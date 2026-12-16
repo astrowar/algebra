@@ -1,2 +1,0 @@
-{"case": "FU-01", "check": "sin(x/2)=0 rede 2*pi*k", "verdict": "OK numeric dps=60"}
-{"case": "FU-06", "check": "sin(sqrt2*x)=0 rede pi*k/sqrt2", "verdict": "OK numeric dps=60"}

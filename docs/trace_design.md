@@ -21,7 +21,7 @@ nomeados por convenção `modulo/regra` (ex.: `integrate/row_log_ratio`, `numeri
 entrada/saída parciais e nota decisiva. Goldens verificam PASSOS (sequência de estagios + forma de
 entrada/saída), não só o resultado final, rodando em build-diagnóstico dedicado (`build-trace-on`),
 registrado como ctest opcional `trace_steps` (só existe quando `SYMMATH_TRACE=ON`, padrão OFF no ctest
-diário, ecoando `SYMMATH_STRICT_CHECKS`).
+diário (o gate `SYMMATH_STRICT_CHECKS` saiu com `tools/`; rode o build de diagnóstico explicitamente).
 
 ## Decisões registradas
 

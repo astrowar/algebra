@@ -1,5 +1,14 @@
 # Registro de incidentes operacionais
 
+> **Retired tooling (owner decision).** The whole `tools/` tree (shell/awk/python gates, probes,
+> manifests, baselines) and the historical audit records under `docs/audit/**` were deleted. Build
+> tooling is CMake-only now and there is no Python in this project. Citations below to those paths
+> are HISTORICAL records whose files no longer exist; recover them with `git show <commit>:<path>`.
+> The ctest targets that ran them (`api_docs_inventory`, `trace_gate`, `api_surface_signatures`,
+> `static_analysis_baseline`, `api_symbol_coverage`, `api_public_markers`, `text_boundary`,
+> `module_budget`, `function_length`, `sanitize_wsl`) no longer exist.
+
+
 Log persistente de travamentos/anomalias operacionais do fluxo de agentes. Formato: data · frentes afetadas · sintoma · ação tomada · desfecho/pendência.
 
 ## INC-01 — 2026-06-XX · onda13 / worker INT-02 (autopiloto-todo)

@@ -2,8 +2,9 @@
 
 Este documento é a fonte única das regras de **nomenclatura**, **metodologia** e **uso das APIs**
 para tudo sob `tests/**` e para os `examples/` registrados no ctest. Regra por linha, com exemplo
-certo × errado. Gate correlato: `python tools/function_length.py --check` vale para testes também
-(corpo ≤ 30 linhas).
+certo × errado. O gate correlato de comprimento de função (`python tools/function_length.py --check`)
+EXISTIU mas foi APOSENTADO junto com a árvore `tools/` por decisão do dono: não há Python no projeto e a
+regra "corpo ≤ 30 linhas" continua valendo como CONVENÇÃO declarada, agora sem enforcement automático.
 
 ---
 
@@ -39,10 +40,11 @@ uma string que aparece em golden/saída esperada, PARA-se nesse item e registra-
 não muda por causa de estética.
 
 **R5 — O corpus de rede (`tests/net_corpus.hpp`: `id`, `categoria`, campos `known_defect`,
-`GAP`, `ausencia`) é imune a renomeação.** O runner reimprime esses campos no emit JSONL consumido
-por `tools/audit/verify_net_cases.py` (contrato documentado em `docs/tests/runner_schema.md`);
-renomear campo/valor interno do corpus quebra o verificador externo. Os tokens estruturais
-`[KNOWN-DEFECT:ID]` e `GAP` no log são igualmente verbais.
+`GAP`, `ausencia`) é imune a renomeação.** Os ids e os tokens estruturais `[KNOWN-DEFECT:ID]`/`GAP`
+são âncoras históricas citadas em commits, docs e relatórios de auditoria; renomear campo/valor
+interno do corpus quebra essa rastreabilidade. (O motivo ORIGINAL desta regra era o emit JSONL
+consumido pelo verificador externo `tools/audit/verify_net_cases.py`; esse gate foi aposentado por
+decisão do dono e a imunidade permanece pela rastreabilidade histórica.)
 
 **R6 — Descrições de check (`check(cond, desc)`) são prosa pt-BR livre.** Não seguem R1 (não são
 IDs); mantêm acentos e legibilidade. Casos novos nomeiam a decisão exercitada (`DEC-xx`, `BUG-nn`,
@@ -87,9 +89,16 @@ de procedência NÃO prova ausência (BUG-17/DEC-15): assert também o status
 (M2). Proibido checar só substring/string quando existe forma canônica verificável, e vice-versa
 (nunca comparar dump como "conteúdo" quando o contrato é número).
 
-**M5 — Verificador externo: UM gate.** Casos que precisam de oráculo independente (SymPy/mpmath)
-entram na tabela `NetCase` (`tests/net_corpus.hpp`) e são julgados pelo gate único
-`net_external_verify` via `--emit`. Caso novo needing oracle NÃO vira ctest solto nem script avulso.
+**M5 — In-process judging; there is no external gate.** The single gate `net_external_verify` and its
+JSON Lines path were **retired by owner decision** (the project uses no JSON anywhere):
+`tools/audit/net_verifiers.sh` and `tools/audit/verify_net_cases.py` are deleted and no `--emit`
+remains. Everything that gate used to judge is now judged inside ctest, with expectations derived by an
+independent means (M1): exact rationals by hand, decimals/trigonometry against the host standard library.
+Practical consequence: a new case needing an oracle does NOT become a loose script or a JSONL line — it
+becomes a group of a C++ suite in the right family (when an independent numeric check is needed, use the
+host stdlib and name the tolerance constant, M2). The historical audit probes and verifiers
+(`tools/audit/*`) no longer exist either: the whole `tools/` tree was retired by the same owner
+decision, so independent expectations are derived offline and recorded in the test itself.
 
 ---
 
@@ -171,8 +180,8 @@ sink, refator) PROVAM saída byte-idêntica contra log de referência capturado 
 | Tolerâncias canônicas | `tests/harness.hpp` (`tol_decimal`/`tol_numeric`/`tol_complex`) |
 | Registro nome→família de suíte | linha `SYM_MATH_REGISTER` de cada arquivo + `CMakeLists.txt` |
 | Casos da rede (dados) | `tests/net_corpus.hpp` |
-| Formato do emit/JSONL externo | `docs/tests/runner_schema.md` |
-| Cobertura por família | `docs/tests/coverage_map.md` |
+| Formato lógico dos casos da rede | `docs/tests/runner_schema.md` |
+| Cobertura por família | `docs/tests/corpus.md` |
 | Este documento (regras) | `tests/CONVENTIONS.md` |
 
 ---
@@ -206,7 +215,8 @@ mesma tabela acima.
 
 **Binários e seus entry-points (estáveis, R3):** `symmath_contract_tests` ← `runner_contract_tests.cpp`;
 `symmath_math_tests` ← `runner_math_tests.cpp`; `symmath_net_regression` ← `runner_net_regression.cpp`
-(é este runner que também implementa `--emit ARQUIVO`, caminho do gate externo).
+(alvo atualmente podado; quando voltar, julga as tabelas in-process — o modo `--emit ARQUIVO` que existia
+aqui foi removido junto com o gate externo aposentado).
 
 ---
 
@@ -226,8 +236,9 @@ Três condições que preservam a transparência sem abrir mão da regra:
    parecer o resultado final.
 3. **Critérios de aceitação intactos.** As conferências analíticas (`h(t_apice)=0`, resíduo, conference ok) e os
    asserts continuam exatamente como estão; a regra altera APRESENTAÇÃO, não verificação. Exemplo registrado em
-   ctest (`physics_example`) precisa continuar passando; `tools/embedded_size.sh` mede `symmath_api_tour.exe`
-   stripped, então delta de tamanho desse binário deve ser reportado, não presumido zero.
+   ctest (`physics_example`) precisa continuar passando; a medição de flash do `symmath_api_tour.exe`
+   stripped deve ser reportada, não presumida zero (o script que media isso saiu com `tools/`; meça com
+   `strip --strip-all` + `size`/`nm` diretamente e registre o artefato/target/toolchain na medida).
 
 Escopo atual: `examples/api_tour.cpp`, `physics_throw.cpp`, `quartic_oscillator.cpp`, `wolfram_recipes.cpp`,
 `embedded_min.cpp`, `demo_solve_verify.cpp`, `demo_integral_quadrature.cpp`, `demo_limit_two_routes.cpp`,

@@ -1,5 +1,14 @@
 # Desempenho de build/testes nesta máquina (medições 2026-12-14)
 
+> **Retired tooling (owner decision).** The whole `tools/` tree (shell/awk/python gates, probes,
+> manifests, baselines) and the historical audit records under `docs/audit/**` were deleted. Build
+> tooling is CMake-only now and there is no Python in this project. Citations below to those paths
+> are HISTORICAL records whose files no longer exist; recover them with `git show <commit>:<path>`.
+> The ctest targets that ran them (`api_docs_inventory`, `trace_gate`, `api_surface_signatures`,
+> `static_analysis_baseline`, `api_symbol_coverage`, `api_public_markers`, `text_boundary`,
+> `module_budget`, `function_length`, `sanitize_wsl`) no longer exist.
+
+
 Auditoria pedida pelo usuário ("a compilação e os testes estão demorando"). Todas as linhas abaixo
 são **medições desta sessão**, não estimativas: build-dirs limpos (`rm -rf` antes), MinGW Makefiles,
 GCC 16.2.0 UCRT, cmake 4.3.3, ccache 4.14.2, **20 núcleos lógicos**. Configuração-base usada nas

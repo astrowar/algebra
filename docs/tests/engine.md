@@ -138,7 +138,8 @@ fixo acotado, fábricas de regra (`definitions.cpp`), tabelas por valor, conjunt
 **Por quê existe.** Valores dourados do motor de regras (`transform`), composição funcional real
 (map/nest/fold/select/beta), limites de recursos com `StopReason`/`FailureKind` honestos e registro
 de operações. Cenários portados de C:/dev/algebra_old/algebra/tests/expression_rewrite_rules_tests.cpp
-(TR-*/RR-*). Blocos novos citam DEC-13, SHC-046/104/205/206/234, BUG-11/11b (=F13), cases-c16 e
+(TR-*/RR-*). **Atenção:** esse caminho está FORA deste repositório — os goldens TR-*/RR-* precisam ser
+portados (ou recuperados do repositório antigo) antes da reescrita de `math_engine`. Blocos novos citam DEC-13, SHC-046/104/205/206/234, BUG-11/11b (=F13), cases-c16 e
 F13 diretamente.
 
 | Grupo | O que cobre | Referências |

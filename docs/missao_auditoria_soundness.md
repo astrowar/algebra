@@ -1,5 +1,11 @@
 # Missão consolidada: Auditoria de soundness & completeness do SymMath (REPORT ONLY)
 
+> **Retired tooling (owner decision).** The `tools/` tree and `docs/audit/**` were deleted: build
+> tooling is CMake-only and there is no Python in this project. References below to those paths are
+> historical records whose files no longer exist (`git show <commit>:<path>` recovers them); the
+> ctest gates that ran them no longer exist either.
+
+
 > Texto canônico — especificação-base do usuário preservada integralmente; adaptações ao repo marcadas ⟦ADAP⟧.
 
 ## 1. Objetivo

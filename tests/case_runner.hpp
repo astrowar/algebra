@@ -8,10 +8,11 @@
 //
 // O runner:
 //   1. executa o motor e compara com o `esperado` declarado (verificável DENTRO do processo);
-//   2. com --emit <arquivo>, imprime uma linha JSON por caso com a serialização s-expression
-//      do que o motor produziu, para o verificador EXTERNO tools/audit/verify_net_cases.py
-//      julgar com mpmath/SymPy >= 50 dígitos (padrão dos probes de auditoria). Formato de saída
-//      IDÊNTICO ao dos runners JSONL antigos (chave ordenada, mesmo escape) — diffs antes/depois.
+//   2. nada mais: o caminho de emissão JSON Lines (`--emit`) e o verificador externo que o consumia
+//      foram APOSENTADOS por decisão do dono (o projeto não usa JSON em lugar nenhum). O que havia
+//      de matematicamente portátil naquele verificador (discriminação de buracos de domínio D01/D04/
+//      N1 + amostragem de testemunhas) foi MOVIDO para tests/core_domain_contracts_test.cpp e é
+//      julgado no mesmo processo, pela API pública. Não reintroduzir emissor nem gate externo.
 //
 // KNOWN-DEFECT: campo known_defect marca um caso cujo esperado é o valor CORRETO mas o motor tem
 // defeito provado catalogado. Quando o caso falha, entra como "[KNOWN-DEFECT:ID]" no log (não é
@@ -24,10 +25,8 @@
 #include "expr_parser.hpp"
 
 #include <algorithm>
-#include <fstream>
 #include <functional>
 #include <iostream>
-#include <sstream>
 #include <string>
 #include <utility>
 #include <vector>
@@ -200,88 +199,15 @@ inline SolveStatus solve_status_by_name(std::string_view name) {
   symmath::reject("solve status desconhecido: " + std::string(name));
 }
 
-// ---------------------------------------------------------------------------
-// Emissão JSONL para o verificador externo — MESMO formato dos runners JSONL antigos:
-// chaves em ordem alfabética (como std::map), mesmo escape (" e \), números crus.
-inline std::string escape_json(const std::string& text) {
-  std::string out;
-  for (const char c : text) {
-    if (c == '"' || c == '\\') out += '\\';
-    out += c;
-  }
-  return out;
-}
-
-using JsonField = std::pair<std::string, std::string>;   // chave → valor já serializado
-
-inline std::string json_object(std::vector<JsonField> fields) {
-  std::sort(fields.begin(), fields.end(),
-            [](const JsonField& a, const JsonField& b) { return a.first < b.first; });
-  std::string out = "{";
-  for (std::size_t i = 0; i < fields.size(); ++i) {
-    if (i) out += ",";
-    out += "\"" + escape_json(fields[i].first) + "\":" + fields[i].second;
-  }
-  return out + "}";
-}
-
-inline std::string json_str(S text) { return "\"" + escape_json(std::string(text)) + "\""; }
-
-// Reconstrói o objeto "entrada" de um caso com EXATAMENTE as chaves do caso original.
-inline std::string entrada_json(const NetCase& c) {
-  const S categoria = c.categoria;
-  std::vector<JsonField> fields;
-  const auto put = [&fields](const char* key, S value) { fields.emplace_back(key, json_str(value)); };
-  if (categoria == "eq_true" || categoria == "eq_false" || categoria == "rat_eq") {
-    put("lhs", c.lhs); put("rhs", c.rhs);
-    if (!c.premises.empty()) put("premissas", c.premises);
-  } else if (categoria == "eq_cond") {
-    put("lhs", c.lhs); put("rhs", c.rhs); put("hipotese", c.hypotheses);
-  } else if (categoria == "limit") {
-    put("f", c.f); put("var", c.var); put("point", c.point);
-    if (!c.direction.empty()) put("direction", c.direction);
-    if (!c.hypotheses.empty()) put("hipotese", c.hypotheses);
-  } else if (categoria == "integral_definite") {
-    put("f", c.f); put("var", c.var); put("lo", c.lo); put("hi", c.hi);
-    if (!c.hypotheses.empty()) put("hipotese", c.hypotheses);
-  } else if (categoria == "derivative_eq") {
-    put("f", c.f); put("var", c.var);
-  } else if (categoria == "taylor_eq") {
-    put("f", c.f); put("var", c.var);
-    fields.emplace_back("order", std::to_string(c.order));
-  } else if (categoria == "solve") {
-    put("eq", c.eq); put("unk", c.unk);
-    if (!c.hypotheses.empty()) put("hipotese", c.hypotheses);
-  } else {   // apart_eq / rule_domain_guard
-    put("expr", c.expr);
-  }
-  return json_object(std::move(fields));
-}
-
-// Reconstrói o objeto "esperado" com exatamente as chaves do caso original.
-inline std::string esperado_json(const NetCase& c) {
-  std::vector<JsonField> fields;
-  if (c.categoria == "eq_cond")
-    fields.emplace_back("com_hipotese", json_str(c.proves_under_hypotheses ? "true" : "refuse"));
-  if (c.categoria == "rat_eq") {
-    fields.emplace_back("prova", json_str(c.want_proof ? "true" : "false"));
-    if (!c.contain_nonzero.empty())
-      fields.emplace_back("contem_nonzero", json_str(c.contain_nonzero));
-  }
-  if (!c.want_status.empty())
-    fields.emplace_back("status", json_str(c.want_status));
-  if (c.want_count >= 0) fields.emplace_back("count", std::to_string(c.want_count));
-  if (!c.want_value.empty())
-    fields.emplace_back("value", json_str(c.want_value));
-  return json_object(std::move(fields));
-}
+// [GATE-EXTERNAL-RETIRED] aqui morava aserialização JSON Lines (escape_json/json_object/
+// json_str/entrada_json/esperado_json) usada pelo gate aposentado net_external_verify. Removida:
+// os casos são julgados apenas dentro do processo (run_case abaixo).
 
 struct CaseOutcome {
   bool pass = true;                // divergência motor×esperado (excluindo known-defect hits)
   bool known_defect_hit = false;   // motor falhou o esperado correto sob marca [KNOWN-DEFECT]
   bool gap = false;                // ausência legítima aceita via ausencia:true
-  std::string engine;              // resumo compacto (log/emit)
-  std::string engine_ser;          // s-expression do resultado (para verify_net_cases.py)
+  std::string engine;              // resumo compacto (log)
 };
 
 // Veredito de UM assert: passa, vira [KNOWN-DEFECT] visível, GAP de completude ou falha dura.
@@ -325,7 +251,6 @@ inline void handle_equivalence(const NetCase& c, const CaseVerdict& verdict, Cas
   const Expression rhs = parse_expression(c.rhs);
   const bool got = equivalent(lhs, rhs);
   out.engine = got ? "true" : "false";
-  out.engine_ser = "{\"lhs\":" + ser(lhs) + ",\"rhs\":" + ser(rhs) + "}";
   verdict(got == want_true,
           "equivalent(" + std::string(c.lhs) + ", " + std::string(c.rhs) + ") == "
               + (want_true ? "true" : "false")
@@ -343,7 +268,6 @@ inline void handle_eq_cond(const NetCase& c, const CaseVerdict& verdict, CaseOut
   const bool want_with = c.proves_under_hypotheses;
   out.engine = std::string("sem_hyp=") + (without ? "true" : "false")
              + ",com_hyp=" + (with ? "true" : "false");
-  out.engine_ser = "{\"lhs\":" + ser(lhs) + ",\"rhs\":" + ser(rhs) + "}";
   verdict(!without, "COND sem hipotese recusa: " + std::string(c.lhs) + " vs " + std::string(c.rhs));
   verdict(with == want_with,
           std::string("COND com hipotese[") + std::string(c.hypotheses) + "] espera "
@@ -388,7 +312,6 @@ inline void handle_limit(const NetCase& c, const CaseVerdict& verdict, CaseOutco
   const LimitResult result = limit(f, lp, assumptions);
   const LimitStatus want_status = limit_status_by_name(c.want_status);
   out.engine = std::string("status=") + limit_status_name(result.status) + ",value=" + format(result.value);
-  out.engine_ser = ser(result.value);
   verdict(result.status == want_status,
           "limit status de " + std::string(c.f) + " == " + std::string(c.want_status)
               + " (obtido " + std::string(limit_status_name(result.status)) + ")",
@@ -410,7 +333,6 @@ inline void handle_integral(const NetCase& c, const CaseVerdict& verdict, CaseOu
       options);
   const IntegrationStatus want_status = integration_status_by_name(c.want_status);
   out.engine = std::string("status=") + integration_status_name(result.status) + ",value=" + format(result.value);
-  out.engine_ser = ser(result.value);
   verdict(result.status == want_status,
           "integrate_definite status de " + std::string(c.f) + " [" + std::string(c.lo) + ","
               + std::string(c.hi) + "] == " + std::string(c.want_status) + " (obtido "
@@ -429,7 +351,6 @@ inline void handle_integral(const NetCase& c, const CaseVerdict& verdict, CaseOu
 inline void handle_derivative(const NetCase& c, const CaseVerdict& verdict, CaseOutcome& out) {
   const Expression got = differentiate(parse_expression(c.f), parse_expression(c.var));
   out.engine = "d/dx=" + format(got);
-  out.engine_ser = ser(got);
   verdict(equivalent(got, parse_expression(c.want_value)),
           "d/dx(" + std::string(c.f) + ") ≡ " + std::string(c.want_value),
           [&got]() { return is_derivative_operator(got); });
@@ -439,25 +360,14 @@ inline void handle_taylor(const NetCase& c, const CaseVerdict& verdict, CaseOutc
   if (c.order < 0) symmath::reject("taylor_eq sem 'order': " + std::string(c.id));
   const Expression got = normal_series(taylor(parse_expression(c.f), parse_expression(c.var), c.order));
   out.engine = "taylor=" + format(got);
-  out.engine_ser = ser(got);
   verdict(equivalent(got, parse_expression(c.want_value)),
           "taylor(" + std::string(c.f) + ", o" + std::to_string(c.order) + ") ≡ "
               + std::string(c.want_value),
           [&got]() { return got.is_null() || has_residual_term(got); });
 }
 
-inline std::string solve_roots_ser(const SolutionSet& result, const Expression& unk) {
-  std::string out = "[";
-  for (std::size_t i = 0; i < result.solutions.size(); ++i) {
-    for (const Replacement& replacement : result.solutions[i]) {
-      if (replacement.from == unk) out += (i ? "," : "") + ser(replacement.to);
-    }
-  }
-  return out + "]";
-}
-
 // Soundness in-process onde FECHA: raízes que substituem em residual exatamente-zero.
-// Resíduos paramétricos ficam para o verificador externo — registrados, nunca suprimidos.
+// Resíduos paramétricos não fecham aqui: ficam REGISTRADOS no resumo do caso, nunca suprimidos.
 inline void note_unclosed_residuals(const SolutionSet& result, const Expression& equation,
                                     const Expression& unk, std::string& engine) {
   for (const auto& solution : result.solutions) {
@@ -478,7 +388,6 @@ inline void handle_solve(const NetCase& c, const CaseVerdict& verdict, CaseOutco
   const SolutionSet result = solve({cond_equal(equation, number(0))}, {unk}, assumptions);
   out.engine = std::string("status=") + solve_status_name(result.status)
              + ",roots=" + std::to_string(result.size());
-  out.engine_ser = solve_roots_ser(result, unk);
   if (!c.want_status.empty()) {
     verdict(std::string(solve_status_name(result.status)) == c.want_status,
             "solve status == " + std::string(c.want_status) + " (obtido "
@@ -574,8 +483,9 @@ inline std::optional<ExactRat> eval_exact(const Expression& e) {
 
 // ALG-001: decomposição completa exige Q(x) + somas K_i/(x-r_i) — o esperado CORRETO é que
 // apart(f) reproduza f em TODOS os pontos onde ambas estão definidas. Medido por avaliação
-// racional exata própria (equivalent() sozinho não fecha somas de Pow⁻¹ hoje — medição @HEAD;
-// o verificador externo confirma com mpmath dps=60).
+// racional exata própria (equivalent() sozinho não fecha somas de Pow⁻¹ hoje — medição @HEAD);
+// conferência independente de alta precisão ficou no gate externo, aposentado por decisão do dono:
+// a evidência in-process continua sendo a avaliação racional exata deste teste.
 enum class ApartPointVerdict { Matched, Mismatched, NoEvidence };
 
 inline ApartPointVerdict apart_check(const Expression& original, const Expression& decomposed,
@@ -600,7 +510,6 @@ inline void handle_apart(const NetCase& c, const CaseVerdict& verdict, CaseOutco
   const Expression original = parse_expression(c.expr);
   const Expression decomposed = apart(original);
   out.engine = "apart=" + format(decomposed);
-  out.engine_ser = ser(decomposed);
   std::string note;
   const ApartPointVerdict points_verdict = apart_check(original, decomposed, note);
   if (points_verdict == ApartPointVerdict::Mismatched) out.engine += ";diverge:" + note;
@@ -627,7 +536,6 @@ inline void handle_rule_guard(const NetCase& c, const CaseVerdict& verdict, Case
   out.engine = std::string("after=") + format(result.expression) + ",failed="
              + std::string(result.failed() ? "true" : "false")
              + ",aplicadas=" + std::to_string(result.applied.size());
-  out.engine_ser = "{\"before\":" + ser(original) + ",\"after\":" + ser(result.expression) + "}";
   verdict(result.failed() || equivalent(original, result.expression),
           "reescrita preserva contrato de domínio: " + std::string(c.expr) + " → "
               + format(result.expression) + " continua equivalent() ao original (ou recusa nomeada)");
@@ -662,22 +570,8 @@ struct NetRunSummary {
   std::vector<std::string> known_defect_ids;
 };
 
-inline std::string emit_line(const NetCase& net_case, const CaseOutcome& outcome) {
-  std::ostringstream line;
-  line << "{\"id\":\"" << net_case.id << "\",\"categoria\":\"" << net_case.categoria << "\""
-       << ",\"decisao\":\"" << escape_json(std::string(net_case.meta.decisao)) << "\""
-       << ",\"known_defect\":\"" << escape_json(std::string(net_case.meta.known_defect)) << "\""
-       << ",\"entrada\":" << entrada_json(net_case)
-       << ",\"esperado\":" << esperado_json(net_case)
-       << ",\"engine\":\"" << escape_json(outcome.engine) << "\""
-       << ",\"engine_ser\":" << (outcome.engine_ser.empty() ? "{}" : outcome.engine_ser)
-       << ",\"pass\":" << (outcome.pass ? "true" : "false")
-       << ",\"gap\":" << (outcome.gap ? "true" : "false") << "}";
-  return line.str();
-}
-
 inline NetRunSummary tally(const NetRunSummary& base, const NetCase& net_case,
-                           const CaseOutcome& outcome, std::ofstream& emitted) {
+                           const CaseOutcome& outcome) {
   NetRunSummary summary = base;
   ++summary.total;
   if (!outcome.pass && net_case.meta.known_defect.empty()) ++summary.hard_failures;
@@ -687,7 +581,6 @@ inline NetRunSummary tally(const NetRunSummary& base, const NetCase& net_case,
     summary.known_defect_ids.push_back(std::string(net_case.id) + "→"
                                        + std::string(net_case.meta.known_defect));
   }
-  if (emitted.is_open()) emitted << emit_line(net_case, outcome) << "\n";
   return summary;
 }
 

@@ -17,8 +17,9 @@ correções de interação entre módulos (F1–F13: `expr_equal` com payload/fn
 por Index, `head(nulo)`=trap, `truncate` via Taylor real, `substitute` profundo simultâneo) e a
 implementação ampliada (integração geral L7–L9: partes LIATE, frações parciais cover-up, divisão
 imprópria; Cardano/Ferrari + RootOf tipado; complexos exatos em ℚ(i): `complex_expand`/
-`conjugate`/`abs` — ver `docs/TODO.md §CPL`). Está CONCLUÍDA a missão de **cobertura da tabela G&R**: a amostra representativa versionada em
-`tools/gr_sample.tsv` (89 casos das famílias elementares) fecha em **79/89 = 88% resolvida por
+`conjugate`/`abs` — ver `docs/TODO.md §CPL`). Está CONCLUÍDA a missão de **cobertura da tabela G&R**: a amostra representativa (89 casos das famílias
+elementares; o arquivo versionado `tools/gr_sample.tsv` saiu com a árvore `tools/`, recuperável por
+`git show <commit>:tools/gr_sample.tsv`) fecha em **79/89 = 88% resolvida por
 técnicas genéricas** (medido pós-INT-01 `2bf3869`; re-medição de confirmação sem flips sobre HEAD
 `1fc9e46`). Meta declarada ≥80% ALCANÇADA E EXCEDIDA; residuais classificados em
 `docs/TODO.md §COB-04` (elípticas permanentemente fora por Liouville; teto real da amostra 86/89). Continuam stubs honestos apenas os itens listados na tabela abaixo + gaps
@@ -234,18 +235,21 @@ docs/TODO.md                       — fonte ÚNICA de pendências: bugs §BUG, 
                            procedência e recuperação no git em §PROC)
 docs/reference/integral_tables/    — tabela Gradshteyn & Ryzhik transcrita (fonte dourada)
 
-tools/module_budget.sh             — portão: ≤200 KiB compilados POR módulo (build-embed)
-tools/function_length.py           — portão: corpo >30 linhas = violação (>15 = aviso)
-tools/watchdog_scan.sh             — varredura anti-travamento (>8min; PowerShell/CIM)
-tools/regen_api_inventory.sh       — regere o apêndice D (há --check)
-tools/api_coverage.sh              — garante que todo símbolo declarado é testado
-tools/gr_sample.tsv                — amostra G&R da meta de cobertura (coluna resolvido)
 ```
+
+> **Ferramental removido (decisão do dono):** a árvore `tools/` inteira foi apagada — não há Python no
+> projeto e a ferramenta de build é somente CMake. Saíram com ela os portões `module_budget` (≤200 KiB
+> compilados por módulo), `function_length` (corpo ≤30 linhas), `api_coverage`/`mark_api`/`text_boundary`/
+> `regen_api_inventory`/`gen_api_surface`, o watchdog anti-travamento e as medições `embedded_size`. As
+> disciplinas continuam valendo como CONVENÇÃO verificada à mão e reportada (ver `tests/CONVENTIONS.md`);
+> nenhum ctest alvo corresponder a elas existe mais. Registros históricos em `docs/audit/**` também foram
+> removidos; recupere por `git show <commit>:<caminho>`.
 
 O padrão é **exception-free**: entrada inválida vira trap (`abort` ou gancho `SYMMATH_TRAP`). Exceções
 existem apenas com `-DSYMMATH_ALLOW_EXCEPTIONS=ON`, para diagnóstico em host. Outras opções:
-`SYMMATH_EMBEDDED_FLAGS` (gc-sections, ~40% menos binário), `SYMMATH_STRICT_CHECKS` (clang-tidy no
-ctest) e `SYMMATH_SANITIZED_WSL` (ASan/UBSan/LSan dentro do WSL).
+`SYMMATH_EMBEDDED_FLAGS` (gc-sections, ~40% menos binário). Duas opções morreram com a remoção da árvore
+`tools/`: `SYMMATH_STRICT_CHECKS` (clang-tidy no ctest) e `SYMMATH_SANITIZED_WSL` (ASan/UBSan/LSan); análise
+estática e sanitizers continuam possíveis compilando diretamente, fora do ctest.
 
 ## Build
 
@@ -272,8 +276,8 @@ O portão do dia a dia NÃO é "suíte inteira". Medido em 2026-12-15 (31 alvos)
 | Noturna | HY-03 + sanitizers + cache frio eventual | periódica na principal |
 
 Regras derivadas: build-dir PERSISTENTE reutilizado (nunca clean build; nunca apagar o build-dir —
-reportar se parecer errado); reconfigurar o CMake só quando `CMakeLists.txt` ou
-`tools/modules.manifest` mudou; como editar um cabeçalho público recompila tudo (19–22 s medido;
+reportar se parecer errado); reconfigurar o CMake só quando `CMakeLists.txt` mudou (o manifesto `tools/modules.manifest` saiu com a
+árvore `tools/`); como editar um cabeçalho público recompila tudo (19–22 s medido;
 7 s com ccache quente), **agrupe mudanças de cabeçalho em lote** e rode o regen HY-07 uma vez.
 
 ### Perfil embarcado (ESP32, ~1 MiB de flash)
@@ -282,7 +286,8 @@ reportar se parecer errado); reconfigurar o CMake só quando `CMakeLists.txt` ou
 cmake -S . -B build-embed -DSYMMATH_NO_EXCEPTIONS=ON -DSYMMATH_NO_IO=ON \
         -DSYMMATH_EMBEDDED_FLAGS=ON -DSYMMATH_EMBEDDED_PROFILE=ON -DCMAKE_BUILD_TYPE=MinSizeRel
 cmake --build build-embed -j6
-bash tools/embedded_size.sh build-embed     # codigo proprio, binario vinculado e orcamento
+# Medição de flash: feito à mão desde a remoção de tools/ — strip --strip-all + size/nm sobre o alvo
+# stripped e os objetos do perfil; declare artefato, alvo, toolchain e flags na medida registrada.
 ```
 
 O que cada opção compra, medido nesta máquina APÓS a implementação completa (re-medido em
@@ -322,16 +327,17 @@ vetores seguintes de qualquer crescimento são dependências, não nós da AST:
 `shared_ptr` (blocos de controle instanciados para `Node`), `std::function` (regras/transformações) e
 `basic_string`. Reduzir isso exige trocar ponteiros compartilhados por arena/ponteiro intrusivo e
 callbacks por ponteiro de função + contexto — decisão de design, não flag de compilador. A política
-contratual atual é o teto ABSOLUTO de 200 KiB compilados POR MÓDULO (`tools/module_budget.sh`).
+contratual atual é o teto ABSOLUTO de 200 KiB compilados POR MÓDULO (medido à mão; o script que media
+saiu com `tools/`).
 
 ## Política de tamanho (decisão registrada)
 
-O orçamento é ABSOLUTO por módulo: nenhum dos 23 módulos lógicos pode passar de **200 KiB de código
-compilado** medido nos objetos do build-embed (`tools/module_budget.sh --check`). O antigo teto global
-de flash (64 KiB) foi removido do ctest — `tools/size_budget.sh` permanece como medição manual, e o
-consumidor mínimo atual ocupa ~44,6 KB strippado. Portões correlatos: `tools/function_length.py`
-(corpo >30 linhas = violação; debt grandfathered em `tools/function_baseline.txt`, ratchet descendente)
-e `tools/watchdog_scan.sh` (processos >8min são candidatos a travamento).
+The budget is ABSOLUTE per module: none of the 23 logical modules may exceed **200 KiB of compiled code**
+measured on the objects of the embedded profile. The old global flash ceiling (64 KiB) was removed from
+ctest long ago and the current minimal consumer occupies ~44.6 KB stripped. **[Owner decision]** the
+scripts that enforced this (`module_budget.sh`, `function_length.py` with its ratchet baseline,
+`watchdog_scan.sh`) were deleted together with `tools/`, so both disciplines are now verified BY HAND and
+reported per change instead of being gated by ctest.
 
 ## Próximo passo
 
@@ -352,4 +358,5 @@ execução delas. Painel atual (espelho canônico em `docs/TODO.md` §GAP-DEC):
 6. **SZ-P1/SZ-P3**: LTO Fase 2 (aguarda hardware físico do usuário) e design heap/pilha dedicado.
 
 Decisões DEC-01..11 e o pacote D1–D7 estão TODAS tomadas e landeadas — registro vinculante em
-`docs/TODO.md §DEC`; inventário documental vivo em `docs/audit/docs_inventario.md`.
+`docs/TODO.md §DEC`. (O inventário documental `docs/audit/docs_inventario.md` foi removido junto com
+`docs/audit/**`; histórico recuperável em `git show <commit>:docs/audit/docs_inventario.md`.)

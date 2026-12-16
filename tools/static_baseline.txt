@@ -1,3 +1,0 @@
-bugprone-unused-local-non-trivial-variable=1
-misc-const-correctness=20
-misc-explicit-constructor=67

@@ -1,5 +1,11 @@
 # Prep F2 — TRG-03 (π não-opaco) + famílias trig n∈ℤ — RASCUNHO DE CONTRATO
 
+> **Retired tooling (owner decision).** The `tools/` tree and `docs/audit/**` were deleted: build
+> tooling is CMake-only and there is no Python in this project. References below to those paths are
+> historical records whose files no longer exist (`git show <commit>:<path>` recovers them); the
+> ctest gates that ran them no longer exist either.
+
+
 > Briefing consumado (executado — `docs/solver_engine_report_fecho.md`); conservado porque o código cita seus §§ como proveniência de goldens.
 
 > **Status: PREPARAÇÃO READ-ONLY** (gate D4/SOLV-D1 fechado em bc70a88 — nada implementado).

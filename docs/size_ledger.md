@@ -1,5 +1,14 @@
 # size_ledger — baseline e trilha de medição da missão de tamanho
 
+> **Retired tooling (owner decision).** The whole `tools/` tree (shell/awk/python gates, probes,
+> manifests, baselines) and the historical audit records under `docs/audit/**` were deleted. Build
+> tooling is CMake-only now and there is no Python in this project. Citations below to those paths
+> are HISTORICAL records whose files no longer exist; recover them with `git show <commit>:<path>`.
+> The ctest targets that ran them (`api_docs_inventory`, `trace_gate`, `api_surface_signatures`,
+> `static_analysis_baseline`, `api_symbol_coverage`, `api_public_markers`, `text_boundary`,
+> `module_budget`, `function_length`, `sanitize_wsl`) no longer exist.
+
+
 > Regido por `docs/missao_otimizacao_tamanho.md` (texto canônico). Este ledger é o artefato
 > vivo: baseline (§3), candidatos (§4) e histórico do ciclo (§6/§9).
 

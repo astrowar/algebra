@@ -12,8 +12,8 @@
 //   atom  := número | símbolo | fn '(' expr (',' expr)* ')' | '(' expr ')' | '|' expr '|'
 //   número:= dígitos ['/' dígitos]           // sempre RACIONAL exato; sem floats
 //   fn    ∈ {sin cos tan exp log sqrt sinh cosh tanh arcsin arccos arctan abs floor sign pi}
-// O MESMO subconjunto é aceito pelo verificador externo tools/audit/verify_net_cases.py
-// (via sympy parse_expr + convert_xor), o que mantém a DSL única entre host e verificador.
+// The DSL subset is defined ONCE here; the external SymPy-side parser that used to mirror it was
+// retired together with the JSON Lines gate (owner decision), so no second implementation exists.
 #pragma once
 
 #include "symmath/symmath.hpp"
@@ -252,47 +252,8 @@ class ExprParser {
 
 inline Expression parse_expression(std::string_view view) { return ExprParser(std::string(view)).parse(); }
 
-// Serializador s-expression no MESMO esquema textual dos probes de auditoria
-// (tools/audit/eq_probe.cpp / calc_probe.cpp): ["tag",arg,arg,...]. Consumido diretamente
-// pelo verificador externo verify_net_cases.py — independente de format().
-inline std::string net_fn_name(FnKind kind) {
-  switch (kind) {
-    case FnKind::Sin: return "sin"; case FnKind::Cos: return "cos"; case FnKind::Tan: return "tan";
-    case FnKind::ArcSin: return "arcsin"; case FnKind::ArcCos: return "arccos";
-    case FnKind::ArcTan: return "arctan"; case FnKind::Erf: return "erf";
-    case FnKind::Floor: return "floor"; case FnKind::Sign: return "sign";
-    case FnKind::Sinh: return "sinh"; case FnKind::Cosh: return "cosh";
-    case FnKind::Tanh: return "tanh"; case FnKind::Exp: return "exp";
-    case FnKind::Log: return "log"; case FnKind::Gamma: return "gamma";
-    case FnKind::Abs: return "abs"; default: return "?";
-  }
-}
-
-inline std::string ser(const Expression& e) {
-  if (e.is_null()) return "null";
-  auto qa = [&](const std::string& tag) {
-    std::string out = "[\"" + tag + "\"";
-    for (const Expression& arg : e.args()) out += "," + ser(arg);
-    return out + "]";
-  };
-  switch (e.type()) {
-    case NodeType::Rational: {
-      const Rational r = e.rational_value();
-      return "[\"rat\"," + r.numerator().to_decimal() + "," + r.denominator().to_decimal() + "]";
-    }
-    case NodeType::Symbol: return "[\"sym\",\"" + std::string(e.symbol_identity().text()) + "\"]";
-    case NodeType::Constant:
-      return "[\"const\",\"" + std::string(e.symbol_identity().text()) + "\"]";
-    case NodeType::Add: return qa("add");
-    case NodeType::Mul: return qa("mul");
-    case NodeType::Pow: return qa("pow");
-    case NodeType::Fn:
-      return qa(is_custom_function(e) ? "cfn:" + std::string(custom_function_name(e).text())
-                                      : net_fn_name(e.fn_kind()));
-    case NodeType::Extended:
-      return "[\"ext\",\"" + std::string(extended_kind_name(extended_kind_of(e))) + "\"]";
-    default: return "[\"other\"]";
-  }
-}
+// [GATE-EXTERNAL-RETIRED] This file used to end with the s-expression serializer
+// (net_fn_name/ser) whose only consumer was the retired external verifier reading the
+// --emit JSONL. Both functions are gone with that path; history stays in git.
 
 }  // namespace symmath::testing::net

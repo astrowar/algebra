@@ -38,6 +38,12 @@ esperada, "para que ligar o Algebra Engine quebre aqui antes de quebrar em produ
 | `usage_scenarios` | `scenarios` | `tests/usage_scenarios_test.cpp` | `contract_usage_scenarios` | `symmath_contract_usage_scenarios usage_scenarios` |
 | `physics_scenarios` | `scenarios` | `tests/physics_scenarios_test.cpp` | `contract_physics_scenarios` | `symmath_contract_physics_scenarios physics_scenarios` |
 
+> **Rewrite status (post-`7febeaa`).** The three files above do not exist yet; their ctest targets are
+> commented placeholders in `CMakeLists.txt` and keep the same names as anchors. Structure counts quoted
+> below (52 `group(...)` calls, 58 test functions) and symbols that lived only inside the deleted
+> `api_shape_test.cpp` — notably `shc205_apply_term_with_status_surface()` — describe the previous revision
+> and must be re-derived from this document during the rewrite.
+
 Detalhes de infraestutura (CMakeLists.txt):
 
 * Os três alvos linkam o entry-point genérico `tests/runner_contract_tests.cpp` + **apenas** o TU
@@ -244,7 +250,8 @@ significa 'decisao avançou', nunca 'regressao introduzida'"*. Casos: comutativi
 canônica (D3/D12 avançaram); `sqrt(x²)=x` vale sob `positive(x)` e **não** é afirmada sem hipótese.
 
 ### `cobertura_simbolos`
-Por quê: todo símbolo declarado no header deve ser exercitado (mantido por `tools/api_coverage.sh`).
+Why: every symbol declared in the header must be exercised. The gate that used to prove it
+(`tools/api_coverage.sh`) was removed with the `tools/` tree; the requirement stands and is checked by hand.
 Casos: catálogo completo fecha ida-e-volta nome↔enumerador (17 entradas); classificadores
 (`is_constant`, `is_operator`, nomes de `NodeType`/`HeadKind`/`ExtendedKind`); constantes `e`/`i`;
 `igcd` sem transbordar; `limit_nested`/`limit_multivariate` seguem o contrato de ausência; helper
@@ -353,7 +360,7 @@ matemático vive no módulo dono e aqui só entram nomes, aridades, dumps e recu
 | `odo_rmult_enum_append_only` | EDO-R-MULT / DEC-35 | **REGRA-PIN-ATÓMICO**: legados 0..6 bit-a-bit intactos e os sete nomes kebab congelados — "string pública é âncora citada por docs/tests (R3/R4)" |
 | `dec48_matrix_arithmetic_surface` | DEC-48 censo #1 | `matrix_add/sub/scale/negate/commutator`: nomes e aridades (REGRA-PIN-ATÓMICO com o header) |
 | `shc156_sync_posicional` | SHC-156 sync pós-SHC-150 | DAG compartilhado: troca posicional-única por ordinal NÃO toca o irmão reusante; paridade `Position(n) ≡ FromEnd(size+1−n)`; contraste — `replace_all` mantém substituição MÚLTIPLA por design-distinto |
-| `shc205_apply_term_surface` | SHC-205 | `apply_term_with_status` abaixo do teto beta reporta sucesso com a forma observável; mantém o símbolo público referenciado para `tools/api_coverage.sh` |
+| `shc205_apply_term_surface` | SHC-205 | `apply_term_with_status` abaixo do teto beta reporta sucesso com a forma observável; keeps the public symbol referenced by a test (the coverage gate that used to enforce it left with `tools/`) |
 
 ---
 
@@ -612,5 +619,5 @@ séries entram como RACIONAIS/INTIROS EXATOS (zero float na camada simbólica). 
   comparação com tolerância (M4).
 * Entrada inválida → `EXPECT_REJECT` sempre (A2); ausência afirmada com o canal de status/procedência
   correspondente (M3/A5).
-* Gate correlato: `python tools/function_length.py --check` (corpo ≤30 linhas) — é o motivo explícito
+* Regra correlata: corpo ≤30 linhas (`tests/CONVENTIONS.md`; o gate automático saiu com `tools/`) — é o motivo explícito
   de vários grupos extraírem blocos para helpers neste arquivo.

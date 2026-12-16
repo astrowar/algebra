@@ -1,8 +1,0 @@
-{"case": "SELF", "claim": "k=pi satisfaz sin(k)=0 (controle positivo)", "value": "3.14159265358979323846264338328", "residual_original": "1.141993699e-61", "verdict": "OK-esperado"}
-{"case": "SELF", "claim": "k=pi/2 N\u00c3O satisfaz sin(k)=0 (controle negativo)", "value": "1.57079632679489661923132169164", "residual_original": "0.0", "verdict": "REFUTADO-esperado"}
-{"case": "KN-02", "claim": "ponto-fixo gerador1 k=2*pi*k => k=0", "value": "0.0", "residual_original": "0.0", "verdict": "solucao (coincidence)"}
-{"case": "KN-02", "claim": "ponto-fixo gerador2 k=pi+2*pi*k", "value": "-0.594639875553962650012460801881", "residual_original": "0.5602104816", "verdict": "FALSA-COMPLETE: Complete publicado, raiz NAO satisfaz a equacao original"}
-{"case": "KN-02", "claim": "solucao verdadeira k=pi coberta pelos geradores?", "value": "None", "residual_original": "None", "verdict": "INCOMPLETO: pi nao e imagem alguma binding sob kinZ (k=2*pi*m ou pi/(1-2*pi))"}
-{"case": "KN-03", "claim": "ponto-fixo k=pi*k => k=0", "value": "0.0", "residual_original": "0.0", "verdict": "solucao por coincidencia; rede verdadeira {pi*m} perdida sob Complete"}
-{"case": "KN-04", "claim": "ponto-fixo do gerador afim auto-referencial", "value": "-0.122245183910354988331949567769", "residual_original": "0.7420618801", "verdict": "FALSA-COMPLETE: raiz publicada NAO resolve sin(2k)=1/2"}
-{"case": "KN-04-ctrl", "claim": "solucao verdadeira k=arcsin(1/2)/2+pi cobre?", "value": "3.40339204138894267500119699855", "residual_original": "3.889384549e-62", "verdict": "solucao legitima (referencia)"}

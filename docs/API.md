@@ -20,21 +20,20 @@ erro quando o padrão virou trap, e não mencionava orçamento de memória nem l
 Nada neste arquivo deve ser aceito por credibilidade. Cada afirmação verificável tem comando:
 
 ```bash
-cmake -S . -B build -G "MinGW Makefiles" && cmake --build build -j6
-cmake --build build --target check          # suíte paralela (~1 s de trabalho)
-bash tools/regen_api_inventory.sh --check   # Apêndice D em dia (símbolos)
-bash tools/regen_api_inventory.sh --prose-check      # quantos símbolos a prosa cita
-bash tools/gen_api_surface.sh --check       # Apêndice E em dia (assinaturas reais)
-bash tools/mark_api.sh --check              # toda declaração pública carrega SYMMATH_API
-bash tools/api_coverage.sh                  # todo símbolo exercitado por teste
-bash tools/static_analysis.sh               # clang-tidy + baseline (opt-in no ctest)
-bash tools/hardened_build.sh                # libstdc++ endurecida (_GLIBCXX_DEBUG)
-bash tools/sanitize_wsl.sh                  # ASan/UBSan/LSan dentro do WSL
-bash tools/size_report.sh                   # decomposição de tamanho (bloaty/size)
+cmake -S . -B build -G Ninja && cmake --build build -j6
+ctest --test-dir build                     # suíte registrada (alvos de família + exemplos/demos)
+grep -rn 'SYMMATH_API' include/            # superfície pública declarada, lida direto dos headers
+nm --defined-only build/libsymmath.a | grep symmath   # símbolos efetivamente compilados
+strip --strip-all <target> && size <target>.stripped  # medida de flash (declare artefato/toolchain)
 ```
 
-Os Apêndices **D** (inventário de símbolos) e **E** (assinaturas reais) são **gerados**: se um header
-muda e o documento não, o cheque falha. É o mecanismo que impede o drift deste texto.
+**[Owner decision — tooling retired]** the scripts that used to be listed here (`regen_api_inventory.sh`,
+`gen_api_surface.sh`, `mark_api.sh`, `api_coverage.sh`, `static_analysis.sh`, `hardened_build.sh`,
+`sanitize_wsl.sh`, `size_report.sh`) were deleted together with the whole `tools/` tree: build tooling is
+CMake-only and there is no Python in this project. Appendix **D** (symbol inventory) and **E** (real
+signatures) are therefore edited BY HAND now; the canonical order when regenerating them manually is
+appendix D first and appendix E last (E replaces from its marker to EOF, so E-before-D self-invalidates).
+The corresponding ctest targets no longer exist.
 
 Consequência deliberada de design: a prosa **não** lista assinatura por símbolo — esse papel migrou para
 o Apêndice E, gerado. Assim o texto descreve contratos e medições (onde reside o juízo humano) e não
@@ -68,7 +67,7 @@ Rastreio por ferramenta externa:
 
 ```bash
 grep -rn 'SYMMATH_API' include/     # superfície declarada, sem passar pelas ferramentas do repo
-bash tools/mark_api.sh             # declarações públicas sem marca (falha no ctest)
+# (o gate mark_api.sh saiu com tools/; marque manualmente: toda declaração pública leva SYMMATH_API)
 ```
 
 Detalhe de implementação, campos privados e tipos auxiliares de diagnóstico **não** levam a marca: é
@@ -260,10 +259,10 @@ identificadores internados, traversal iterativo com pilha limitada, relógio inj
 | --- | --- | --- |
 | `SYMMATH_ALLOW_EXCEPTIONS` | OFF | liga lançamentos **só para diagnóstico em host**; no caminho embarcado entrada inválida vira trap |
 | `SYMMATH_EMBEDDED_FLAGS` | OFF | `-ffunction-sections`/`-fdata-sections` + `--gc-sections` (~40% menos binário) |
-| `SYMMATH_STRICT_CHECKS` | OFF | inclui clang-tidy com baseline no ctest (~12 s) |
-| `SYMMATH_SANITIZED_WSL` | OFF | registra teste ASan/UBSan/LSan rodando no WSL |
+| ~~`SYMMATH_STRICT_CHECKS`~~ | REMOVIDA | a opção só registrava o gate `tools/static_analysis.sh`, que saiu com a árvore `tools/` (decisão do dono: build tooling é só CMake) |
+| ~~`SYMMATH_SANITIZED_WSL`~~ | REMOVIDA | idem para o gate `tools/sanitize_wsl.sh`; sanitizers continuam disponíveis fora do ctest, compilando direto com `-fsanitize=address,undefined` |
 | `SYMMATH_DEV_OPT` | OFF | builds de host/dev: `-O2` só nos TUs da lib (suíte medida 67→~37 s; docs/build_performance.md); ignorado no perfil embarcado |
-| `SYMMATH_CCACHE` | OFF | usa ccache como launcher se encontrado (setup único: tools/setup_ccache.sh) |
+| `SYMMATH_CCACHE` | OFF | usa ccache como launcher se encontrado (setup único à mão: `ccache --set-config base_dir=<abs>` + `hash_dir=false`; o script saiu com `tools/`) |
 | `CHECK_JOBS` | núcleos lógicos (piso 4) | jobs usados pelo alvo `check` |
 
 Modo sem exceções aplica `-fno-exceptions -fno-rtti` (GCC/Clang) ou `/GR-` (MSVC) e define
@@ -406,7 +405,7 @@ aceita `u ∈ Vectors[n]` / `u ∈ Matrices[{m,n}]`, ou seja, incognita vetorial
 | `tests/usage_scenarios_test.cpp` | cenários de uso — 20 fluxos completos (125 verificações) |
 | `tests/harness.hpp` | harness compartilhado, agnóstico ao modo de exceção |
 | `examples/physics_throw.cpp` | formulação de problema físico + conferência externa |
-| `tools/*.sh` | verificações: inventário, assinaturas, cobertura, análise estática, sanitização, tamanho |
+| ~~`tools/*.sh`~~ | REMOVIDO por decisão do dono: verificações de inventário/assinaturas/cobertura/análise estática/sanitização/tamanho deixaram de existir como gate |
 
 ## Apêndice C — Proveniência
 
@@ -588,7 +587,7 @@ páginas da Wolfram em Apêndice A.
 
 ## Apêndice D — Inventário completo de símbolos públicos
 
-Gerado por `tools/regen_api_inventory.sh` via `tools/api_decls.awk`; não é prosa.
+Generated historically by `tools/regen_api_inventory.sh` (script removed with `tools/`; maintained by hand now); not prose.
 Membros aparecem como `Tipo::nome`. Campos de dados e enumeradores não são listados aqui:
 existem só como ASSINATURA no Apêndice E.
 
@@ -1511,7 +1510,7 @@ _Total de símbolos públicos listados: 663._
 
 ## Apêndice E — Assinaturas reais extraídas dos headers
 
-Gerado por `tools/gen_api_surface.sh` via `tools/api_decls.awk`: estas linhas saíram dos
+Generated historically by `tools/gen_api_surface.sh` (script removed with `tools/`; maintained by hand now): these lines came from the
 headers, não da memória. Comentários foram removidos; tipos, aridades e ENUMERADORES são os
 reais. Membros aparecem sob o comentário do tipo dono; nada privado é listado.
 

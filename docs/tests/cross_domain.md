@@ -13,7 +13,8 @@ differentiate↔limits).
 Princípios da casa que atravessam o domínio (ver `tests/CONVENTIONS.md`): ausência é afirmação com
 canal afiançado (M3/A5 — status explícito antes de valor); esperado calculado POR OUTRO MEIO (M1 —
 aritmética inteira à mão, SymPy/mpmath citados por proveniência, nunca oráculo em tempo de teste —
-M5 mantém o gate único `net_external_verify`); tolerâncias canônicas só do harness (`tol_decimal`
+there is no external oracle at test time any more — the retired gate `net_external_verify` is gone by
+owner decision); tolerâncias canônicas só do harness (`tol_decimal`
 1e-10, `tol_numeric` 1e-7, `tol_complex` 1e-6; racional/exato = igualdade estrutural sem epsilon).
 
 ## Tabela das suítes
@@ -46,7 +47,8 @@ dourados gr-X01..X05 citam bugs sonoros corrigidos nesta missão (docs/TODO.md �
 Os blocos são nomeados XD1..XD9 (+ XDO-03, DEF-EVAL/DEF-INF, DEC-34, SER-LAU) e os cenários das
 três "matrizes do usuário" def56/cross39/series76 (docs/reference/provas_definitas_56.md,
 provas_cross_dominio_39.md, provas_series_76.md), com vereditos esperados vindos da derivação à mão
-do usuário (spec) e medições capturadas por tools/audit/probe_{def56,cross39,series76}.cpp.
+do usuário (spec) e medições capturadas por probes de auditoria (`tools/audit/probe_*.cpp`, removidos com
+a árvore `tools/`; os números medidos permanecem registrados neste guia).
 
 ### Bloco XD1/XDO — diferenciacao × linalg (gruppos `xd1_*`, N4=A)
 
@@ -218,9 +220,9 @@ reportado" (DOM-001).
 conecta dois módulos e exige convergência entre eles, com segundo meio independente — "a saída do
 solver nunca julga a si própria". Metodologia M1 com derivações nos comentários (raízes/Vieta por
 aritmética inteira à mão; coeficientes pela forma fechada c_k=(−1)^k/(k!(2k+1)) confirmado por SymPy
-1.14). NOTA DE PROCEDÊNCIA (M5): nenhum oráculo externo roda em tempo de teste — valores SymPy/mpmath
-calculados ANTES e citados por proveniência (precedente BUG-21/BUG-05c/RAD-01), mantendo o gate
-único `net_external_verify` intacto.
+1.14). PROCEDURAL NOTE (M5): no external oracle runs at test time — SymPy/mpmath values computed BEFORE and cited
+by provenance (precedent BUG-21/BUG-05c/RAD-01). The single external gate `net_external_verify` was retired
+by owner decision, so this rule is now the only mechanism there is.
 
 | Grupo (`run(...)`) | Par | Cobertura |
 |---|---|---|

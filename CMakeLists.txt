@@ -25,10 +25,9 @@ option(SYMMATH_NO_IO
        "Remove operator<< dos headers: saida só por format_into (perfil ESP32, sem iostream)" OFF)
 option(SYMMATH_EMBEDDED_PROFILE
        "Perfil completo de flash para ESP32: flags de codigo pequeno + gc-sections" OFF)
-option(SYMMATH_STRICT_CHECKS
-       "Roda clang-tidy com baseline no ctest (~12 s; use antes de push)" OFF)
-option(SYMMATH_SANITIZED_WSL
-       "Registra o teste de sanitização ASan/UBSan/LSan no WSL" OFF)
+# [TOOLS-RETIRED] as duas opções que só existiam para registras gates de shell/python
+# (SYMMATH_STRICT_CHECKS -> tools/static_analysis.sh; SYMMATH_SANITIZED_WSL -> tools/sanitize_wsl.sh)
+# foram removidas junto com a árvore tools/: não há mais o que habilitar.
 # Build de INVESTIGACAO: coletor de tracing estruturado (TRACE_STEP). OFF = release/shipped:
 # a macro compila a nada, custo zero (docs/trace_design.md).
 option(SYMMATH_TRACE
@@ -47,8 +46,9 @@ option(SYMMATH_DEV_OPT
 # absoluto — em instalações winget o binário pode NÃO estar no PATH).
 # IMPORTANTE (medido): o ccache só acerta entre build-dirs distintos com a config da máquina
 # ajustada (`base_dir` + `hash_dir=false`; padrão true mete o nome do build-dir na chave e todo
-# dir novo erra cache). Rode UMA vez `bash tools/setup_ccache.sh` — explica o que muda e como
-# reverter (docs/build_performance.md §ccache). Wrapper por-build-dir foi testado e descartado:
+# dir novo erra cache). O script que configurava isso (`tools/setup_ccache.sh`) foi removido com a
+# árvore tools/ por decisão do dono: a configuração viva é `ccache --set-config base_dir=<abs>` +
+# `hash_dir=false` (reverter: `hash_dir=true`). Wrapper por-build-dir foi testado e descartado:
 # o mingw32-make mangia aspas/barra ao invocar script .sh.
 option(SYMMATH_CCACHE
        "Use ccache como compiler launcher se encontrado; sem ele, degrada silenciosamente" OFF)
@@ -60,7 +60,7 @@ if(SYMMATH_CCACHE)
   endif()
   if(SYMMATH_CCACHE_PROGRAM)
     set(CMAKE_CXX_COMPILER_LAUNCHER "${SYMMATH_CCACHE_PROGRAM}")
-    message(STATUS "ccache ativo: ${SYMMATH_CCACHE_PROGRAM} (rode tools/setup_ccache.sh uma vez para hits entre build-dirs)")
+    message(STATUS "ccache ativo: ${SYMMATH_CCACHE_PROGRAM} (configure base_dir/hash_dir uma vez no host para hits entre build-dirs)")
   else()
     message(STATUS "ccache NAO encontrado — compilando direto (degradacao silenciosa)")
   endif()
@@ -296,6 +296,7 @@ add_executable(symmath_contract_core
   tests/core_context_test.cpp
   tests/core_format_test.cpp
   tests/core_integrity_test.cpp
+  tests/core_domain_contracts_test.cpp     # [ports-domain-contracts] D01/D04/N1 domain holes ported from the retired external verifier
   tests/core_stack_budget_test.cpp
   tests/core_foundation_c30_test.cpp          # [cases-c30] camada-core tsv ciclo-30
   tests/output_serialization_c36_test.cpp)    # [cases-c36] output/serialization layer tsv ciclo-36
@@ -312,14 +313,16 @@ add_dependencies(check ${SYMMATH_MODULE_TEST_TARGETS})
 # [REWRITE-CORE] Poda temporária: os sete alvos math_* e seus fontes foram apagados em 7febeaa;
 # cada família readiciona seu bloco ao ser reescrita (receita intacta em git show
 # 7febeaa~1:CMakeLists.txt; nomes ctest math_<família> são âncoras R2/R3, não renomear).
-# symmath_net_regression / runner_net_regression.cpp também foi apagado — junto com o gate
-# externo net_external_verify (que consome $<TARGET_FILE:symmath_net_regression>): quem reescrever
-# a frente "regressions" restaura ambos de uma vez. O restante da infraestrutura compartilhada
-# (tests/net_corpus.hpp, tools/audit/*) permanece no lugar.
+# Alvos restantes permanecem podados até suas famílias serem reescritas:
+# symmath_net_regression / runner_net_regression.cpp também foi apagado — junto com ele a suíte
+# tests/corpus_suites_test.cpp sai; o RESTAURO desta frente é apenas esse binário (nomes ctest
+# net_corpus/net_regressions são âncoras R3). O gate externo que consumia $<TARGET_FILE:...>
+# NÃO volta: ver decisão registrada abaixo.
 add_dependencies(check ${SYMMATH_MODULE_TEST_TARGETS})
 
-# Goldens do canal de tracing: so existem no build-diagnostico (-DSYMMATH_TRACE=ON), como
-# STRICT_CHECKS fora da execucao diaria. Verificam PASSOS, nao só resultados finais.
+# Goldens do canal de tracing: so existem no build-diagnostico (-DSYMMATH_TRACE=ON). Verificam PASSOS,
+# nao só resultados finais. (O gate estático que antes os cobria rotineiramente, SYMMATH_STRICT_CHECKS,
+# foi removido junto com tools/ — ver [TOOLS-RETIRED] abaixo.)
 # [REWRITE-CORE] tests/trace_steps_test.cpp foi apagado em 7febeaa — alvo comentado até a
 # reescrita (nome ctest trace_steps é âncora R3; receita em git show 7febeaa~1:CMakeLists.txt).
 if(SYMMATH_TRACE)
@@ -344,93 +347,38 @@ endif()
 # migradas para tabelas C++ (net_corpus.hpp). NENHUM destes alvos entra no alvo embarcado
 # (embedded_min) nem nos portões de módulo.
 # [REWRITE-CORE] Fontes apagados em 7febeaa: symmath_net_regression + runner_net_regression.cpp
-# + corpus_suites/failures_regression/properties/abstract_functions_net somem juntos; o gate
-# externo net_external_verify (abaixo) depende deste alvo e sai com ele — restaurar tudo numa
-# única retomada (receita em git show 7febeaa~1:CMakeLists.txt).
+# + corpus_suites/failures_regression/properties/abstract_functions_net somem juntos (receita em
+# git show 7febeaa~1:CMakeLists.txt).
 
 # Corpus migrados: os seis runners run_<area>_net e o foreach SYMMATH_NET_AREAS desapareceram —
 # os casos vivem em tests/net_corpus.hpp (tabela C++ canônica, sem SYMMATH_NET_DATA_DIR).
+#
+# [GATE-EXTERNAL-RETIRED] Owner decision: the external verification gate and its JSON Lines machinery
+# are GONE — `tools/audit/net_verifiers.sh` and `tools/audit/verify_net_cases.py` were deleted and no
+# emit path remains in tests/case_runner.hpp. The project uses no JSON anywhere, so there is nothing
+# to restore here: the mathematically portable part of that verifier (domain-hole discrimination
+# D01/D04/N1 + witness sampling) was moved into tests/core_domain_contracts_test.cpp and every case
+# is now judged IN-PROCESS. Do not reintroduce an external verifier or a --emit flag.
+#
+# [TOOLS-RETIRED] Owner decision: BUILD TOOLING IS CMAKE-ONLY — there is no Python in this project and
+# the whole `tools/` tree (shell/awk/python gates, probes, manifests and baselines) was deleted, together
+# with the historical audit records under `docs/audit/**`. Consequently these ctest targets no longer
+# exist and are NOT to be revived by rewriting the scripts in another language:
+#   api_docs_inventory, trace_gate, api_surface_signatures, static_analysis_baseline,
+#   api_symbol_coverage, api_public_markers, text_boundary, module_budget, function_length, sanitize_wsl.
+# The structural discipline those gates enforced (doc/API appendix consistency, public-symbol coverage,
+# textual-border boundary, per-module flash budget, function length <= 30 lines, sanitizer run) is no
+# longer ENFORCED IN-SUITE; it survives only as a documented convention (tests/CONVENTIONS.md). Registers
+# that used to report them as green have been marked retired accordingly.
 
-# Verificador EXTERNO independente (SymPy/mpmath >=50 dígitos): ÚNICO gate de verificação externa —
-# roda o binário consolidado em --emit (todas as famílias das tabelas C++) e julga todas as linhas.
-# Sai não-zero se houver DEFECT ou expectativa-ruim; GAP/UNKNOWN são reportados sem falhar
-# (ausência é comportamento legítimo da casa). Antes eram seis runners JSONL; hoje há UMA tabela
-# canônica em tests/net_corpus.hpp e UM caminho de emissão.
-# BASH_EXECUTABLE precisa ser descoberto ANTES do if abaixo: num configure FRESCO a variável
-# ainda estaria vazia e o teste nunca seria registrado (silenciosamente consertado só no segundo
-# configure, quando o find_program daqui embaixo já populou o cache — bug observado em configure limpo).
-find_program(BASH_EXECUTABLE bash)
-find_program(PY_VERIFY_EXECUTABLE NAMES python3 python)
-# [REWRITE-CORE] net_external_verify comentado junto com symmath_net_regression (alvo ausente).
-# if(BASH_EXECUTABLE AND PY_VERIFY_EXECUTABLE)
-#   add_test(NAME net_external_verify
-#            COMMAND ${BASH_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/audit/net_verifiers.sh
-#                    $<TARGET_FILE:symmath_net_regression>
-#                    ${PY_VERIFY_EXECUTABLE}
-#                    ${CMAKE_SOURCE_DIR}/tools/audit/verify_net_cases.py)
-# endif()
-
-# Cheques de consistência doc/API: apêndice D regenerado e todo símbolo público exercitado.
-# (BASH_EXECUTABLE já foi descoberto acima, antes do bloco net_external_verify.)
-if(BASH_EXECUTABLE)
-  add_test(NAME api_docs_inventory
-           COMMAND ${BASH_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/regen_api_inventory.sh --check)
-  # [OBS-TRACE-LINALG] gate: flag OFF evapora os args de TRACE_STEP — sem este gate um call site
-  # mal tipado do canal de trace nunca e exercitado pelo ctest diario (defeito nasceu assim).
-  add_test(NAME trace_gate
-           COMMAND ${BASH_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/trace_gate.sh ${CMAKE_SOURCE_DIR})
-  set_tests_properties(trace_gate PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
-  add_test(NAME api_surface_signatures
-           COMMAND ${BASH_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/gen_api_surface.sh --check)
-  # Análise estática custa ~12 s por varredura completa; fica fora da execução diária e
-  # roda explicitamente (-DSYMMATH_STRICT_CHECKS=ON ou tools/static_analysis.sh).
-  if(SYMMATH_STRICT_CHECKS)
-    add_test(NAME static_analysis_baseline
-             COMMAND ${BASH_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/static_analysis.sh)
-    set_tests_properties(static_analysis_baseline
-                         PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
-  endif()
-  add_test(NAME physics_example COMMAND physics_throw)
-  # Programa minimo de consumo: exercita o caminho sem iostream e serve de medidor de flash.
-  add_test(NAME embedded_min COMMAND embedded_min)
-  #Politica de tamanho (decisao registrada): o portao global de flash foi REMOVIDO; a disciplina
-  #agora e absoluta por modulo � tools/module_budget.sh --check mede cada modulo em build-embed
-  #com teto de MAX_KB KiB (padrao 200). O script size_budget.sh permanece como ferramenta de
-  #medicao manual, fora do ctest.
-  # Receita traduzida de sessoes Wolfram: roda como teste porque a SAIDA e parte do contrato
-  # (declara o que e esqueleto em vez de esconder).
-  add_test(NAME wolfram_recipes COMMAND wolfram_recipes)
-  add_test(NAME quartic_oscillator COMMAND quartic_oscillator)
-  add_test(NAME api_symbol_coverage
-           COMMAND ${BASH_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/api_coverage.sh)
-  # Marca de superfície pública: o que o usuário consome precisa ser visível no CÓDIGO, não só
-  # nos apêndices gerados (é o que ferramenta externa consegue rastrear).
-  add_test(NAME api_public_markers
-           COMMAND ${BASH_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/mark_api.sh --check)
-  # Fronteira da borda textual: formatação vive só em src/internal/text.cpp.
-  add_test(NAME text_boundary
-           COMMAND ${BASH_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/check_text_boundary.sh)
-  # Portões estruturais: orçamento por módulo (<= MAX_SHARE% do total) e comprimento de função
-  # (>30 linhas = violação; >15 = aviso). Debt conhecido vive nas baselines ao lado dos scripts.
-  add_test(NAME module_budget
-           COMMAND ${BASH_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/module_budget.sh --check)
-  set_tests_properties(module_budget PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
-  find_package(Python3 COMPONENTS Interpreter QUIET)
-  if(Python3_Interpreter_FOUND)
-    add_test(NAME function_length
-             COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/function_length.py --check)
-    set_tests_properties(function_length PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
-  endif()
-  set_tests_properties(api_docs_inventory api_surface_signatures api_symbol_coverage
-                       api_public_markers text_boundary
-                       PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
-
-  # Sanitização real só existe em Linux; opt-in para não encarecer a execução diária.
-  if(SYMMATH_SANITIZED_WSL)
-    add_test(NAME sanitize_wsl COMMAND ${BASH_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/sanitize_wsl.sh)
-    set_tests_properties(sanitize_wsl PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
-  endif()
-endif()
+# Exemplos/demos registrados: continuam sendo testes de verdade (saída determinística + autoverificação).
+add_test(NAME physics_example COMMAND physics_throw)
+# Programa minimo de consumo: exercita o caminho sem iostream e serve de medidor de flash.
+add_test(NAME embedded_min COMMAND embedded_min)
+# Receita traduzida de sessoes Wolfram: roda como teste porque a SAIDA e parte do contrato
+# (declara o que e esqueleto em vez de esconder).
+add_test(NAME wolfram_recipes COMMAND wolfram_recipes)
+add_test(NAME quartic_oscillator COMMAND quartic_oscillator)
 
 # gc-sections só tem efeito depois que os alvos existem.
 if(SYMMATH_EMBEDDED_FLAGS)

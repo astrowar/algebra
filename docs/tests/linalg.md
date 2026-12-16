@@ -44,7 +44,7 @@ SYM_MATH_REGISTER("linalg", "linalg", symmath_suite_linalg)
 
 O runner escolhe as suítes pelo filtro `argv` (`runner_math_tests.cpp` passa `"linalg"`).
 Casos longos são registrados por helpers `register_*_scenarios()` apenas para manter os corpos
-≤ 30 linhas (gate `tools/function_length.py`, CONVENTIONS §1).
+≤ 30 linhas (convenção de `tests/CONVENTIONS.md` §1; o gate que a media saiu com a árvore `tools/`).
 
 ---
 

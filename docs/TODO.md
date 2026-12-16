@@ -1,5 +1,14 @@
 # TODO — active queue only (rewritten 2026-12-16; read `docs/INDEX.md` first)
 
+> **Retired tooling (owner decision).** The whole `tools/` tree (shell/awk/python gates, probes,
+> manifests, baselines) and the historical audit records under `docs/audit/**` were deleted. Build
+> tooling is CMake-only now and there is no Python in this project. Citations below to those paths
+> are HISTORICAL records whose files no longer exist; recover them with `git show <commit>:<path>`.
+> The ctest targets that ran them (`api_docs_inventory`, `trace_gate`, `api_surface_signatures`,
+> `static_analysis_baseline`, `api_symbol_coverage`, `api_public_markers`, `text_boundary`,
+> `module_budget`, `function_length`, `sanitize_wsl`) no longer exist.
+
+
 Only items that are queued or running live here. Full history and legacy cards: `docs/TODO_old.md`
 (old references like "TODO.md:NNN" resolve against TODO_old). Known defects: `docs/BUGS.md`.
 Stopped work and why: `docs/BLOCKING.md`. Owner decisions and directives: `docs/decisoes_dono_2026-12-16.md`.
@@ -71,11 +80,11 @@ Status legend: **IN PROGRESS** · **QUEUED** (dispatch when an executor slot fre
 | DES-10 / DES-11 | Solver-engine F0 prerequisite auxiliaries already queued by the plan: trig collapse at special points under hypothesis (sin(0)→0, cos(0)→1; psi(0)=B; the normalization integral does not close) and numeric evaluation/integration over the pi atom (n_value/nintegrate refuse to sample pi() at src/numeric/value.cpp:74). | coordinate with F0 / GATE-F3F5. |
 | COB-02 | Integration-suite backlog PER MODULE PAIR (not run; full list in TODO_old §4) — coverage mission. | tests/. |
 | DIR-2 sweep | Label every behavior-fixing test as `contract` (a promise to the user) or `characterization` (a portrait of current state, droppable by a soundness correction with justification). Mechanical across tests; start with today's lots that already use the labeling in fragments. | tests/. |
-| DIR-6 infra | Per-profile size gate INCLUDING an LTO-on row + a global per-module budget register within the ~1 MiB denominator; every measurement declares artifact/target/toolchain/flags. | tools/ + CMakeLists (shared zone: orchestrator or explicit brief). |
-| DIR-7 infra | Heap reports include live-bytes peak + largest free block, beyond allocs/op (on ESP32 the killers are fragmentation and peak). | tools/reporting. |
+| DIR-6 infra | Per-profile size measurement INCLUDING an LTO-on row + a global per-module budget register within the ~1 MiB denominator; every measurement declares artifact/target/toolchain/flags. **[SCOPE CHANGED]** the gate itself was retired with `tools/` (owner decision: build tooling is CMake-only), so this is now a MEASUREMENT discipline executed by hand and reported, not an automated gate. | CMakeLists + manual measurement. |
+| DIR-7 infra | Heap reports include live-bytes peak + largest free block, beyond allocs/op (on ESP32 the killers are fragmentation and peak). **[SCOPE CHANGED]** reporting tooling left with `tools/`; the requirement stays, executed by hand. | manual instrumentation. |
 | DIR-5 docs | Every public recursive API documents minimum stack per depth level and per profile; the depth limit derives from the profile stack budget; exceeding returns a structured status (never a crash); the abort path uses minimum stack. Real xtensa frames already exist (7c424ce). | docs/API.md + src headers. |
 | DIR-3 contracts | New public APIs distinguish "couldn't do it" from "correct result identical to input" (status or channel); legacy APIs are grandfathered with a written contract in docs/reference (start with the `apart` returning-input-intact case). | docs/reference/ + additive headers. |
-| DOCS-hygiene | Verify whether API.md appendices D/E need regeneration (canonical scripts) after behavior-visible lands. EXECUTED today for the SHC-195 landings; CANONICAL ORDER ESTABLISHED BY MEASUREMENT: `regen_api_inventory.sh --write` FIRST, then `gen_api_surface.sh --write` LAST (the E writer replaces from its marker to EOF, so E-before-D self-invalidates — measured loop on mstate-b3/b3c). Also: any new SYMMATH_API symbol needs an identifier usage inside one of the three DEFAULT coverage files (tools/api_coverage.sh set: api_shape / usage_scenarios / physics_scenarios) or api_symbol_coverage fails — routed to the symbol's author executor. | scripts only; orchestrator runs regenerations from committed-state archives only. |
+| DOCS-hygiene | **[RETIRED — manual]** Appendix D/E consistency after behaviour-visible landings is no longer gated by scripts (the generator scripts left with `tools/`). The measurement-established canonical order still holds when editing them BY HAND: D first, E last (E replaces from its marker to EOF, so E-before-D self-invalidates). The public-symbol coverage gate (`api_symbol_coverage`) no longer exists either: a new SYMMATH_API symbol must be exercised by a test file of its family, checked by grep rather than by a gate. | manual doc edits; no script to run. |
 | DOCS-lang | Translate remaining active documents to English per the official-language policy (INDEX): priority by usage — then legacy summaries in mission_rules as touched; TODO_old + historical reports stay tagged HISTORICAL and are NOT translated. | docs/. |
 | MISSION upkeep | Recurring auditor every 90 min (schedule id ritmmcgg); keep `tmp/briefs/state/shc_state.json` (last audited hash, classified IDs, recorded gaps) + mirrors `shc_cycle_NNN.md/.tsv`. | tmp/briefs. |
 

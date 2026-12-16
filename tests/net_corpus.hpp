@@ -8,11 +8,15 @@
 //   * ausencia=true → recusa do motor conta como GAP de completude (registrado), nunca falha dura;
 //     valor ERRADO publicado continua sendo falha dura;
 //   * known_defect="ID" → esperado é o valor CORRETO; se o motor erra, vira [KNOWN-DEFECT:ID]
-//     visível no log/resumo e no emit — nunca suprimido. Quando o defeito for corrigido, o caso
+//     visível no log/resumo — nunca suprimido. Quando o defeito for corrigido, o caso
 //     passa a verificar direto.
 // HOLDOUT (frente 4): casos de livro/SymPy que NÃO aparecem na suíte original — mede
 // GENERALIZAÇÃO (taxa aqui vs na suíte); paredes de soundness (eq_false, statuses de divergência)
 // são rígidas: erro = falha dura.
+// PROVENIANCE DO CAMPO `verificador`: os valores deste campo citam ferramentas de auditoria da época em
+// que cada expectativa foi derivada (a maioria: o verificador externo hoje APOSENTADO por decisão do
+// dono, junto com seu emit JSON Lines). Essas citações são REGISTRO HISTÓRICO de origem do dado e ficam
+// intactas; o julgamento atual é exclusivamente in-process (run_case em tests/case_runner.hpp).
 #pragma once
 
 #include "case_runner.hpp"

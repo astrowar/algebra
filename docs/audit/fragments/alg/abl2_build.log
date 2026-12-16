@@ -1,4 +1,0 @@
-[  3%] Building CXX object CMakeFiles/symmath.dir/src/internal/trig_identities.cpp.obj
-[  3%] Building CXX object CMakeFiles/symmath.dir/src/algebra/rational.cpp.obj
-[  3%] Linking CXX static library libsymmath.a
-[100%] Built target symmath

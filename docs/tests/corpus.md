@@ -1,8 +1,23 @@
 # Domínio corpus — Guia de Testes
 
-Este guia documenta a família **`corpus`**: os 158 casos da "rede de testes" que vivem como TABELAS C++
-em `tests/net_corpus.hpp`, executados pela suíte registrada em `tests/corpus_suites_test.cpp` e julgados
-de fora pelo verificador independente `tools/audit/verify_net_cases.py`.
+This guide documents the **`corpus`** family: the 158 cases of the "test network" that live as C++ TABLES
+in `tests/net_corpus.hpp` and are judged IN PROCESS by `run_case()` (`tests/case_runner.hpp`). The
+external verifier that used to consume an emitted JSONL stream was retired by owner decision; see the
+status banner below and `docs/tests/runner_schema.md`. Este documento é também o registro de cobertura por família da rede
+(substitui o antigo `docs/tests/coverage_map.md`, aposentado por estar congelado em um topo de repo que
+já não existe).
+
+> **Estado do runner hoje.** Two separate facts, kept apart on purpose:
+> * The binary that runs these tables (`symmath_net_regression` and its suite
+>   `tests/corpus_suites_test.cpp`) was removed in commit `7febeaa` together with the rest of the local
+>   suite and stays commented out in `CMakeLists.txt`. Restoring THAT front is still queued work.
+> * The external gate is **gone by owner decision**: `net_external_verify`, `tools/audit/net_verifiers.sh`
+>   and `tools/audit/verify_net_cases.py` are deleted, and the JSON Lines emit path was removed from
+>   `tests/case_runner.hpp`. Nothing here is to be restored — cases are judged in process only.
+>
+> The canonical DATA (`tests/net_corpus.hpp`) and the shared infrastructure (`tests/case_runner.hpp`,
+> `tests/expr_parser.hpp`) remain in place. Case counts verified in the current file:
+> 44+19+29+8+8+50 = **158**.
 
 ## O que o domínio protege
 
@@ -10,9 +25,9 @@ O corpus é a frente de **cobertura por área matemática com defeitos conhecido
 e governam todos os 158 casos:
 
 * Cada caso declara o que espera (`esperado`) e, quando necessário, dois campos honestos:
-  * `known_defect = "ID"` — *"o esperado é o valor CORRETO e o motor tem defeito provado catalogado;
-    falha aqui vira `[KNOWN-DEFECT:ID]` visível no log/resumo e no emit — **nunca suprimida**. Quando o
-    defeito for corrigido o caso passa a verificar direto"*;
+  * `known_defect = "ID"` — *"the expectation is the CORRECT value and the engine has a catalogued,
+    proven defect; a failure here shows up as `[KNOWN-DEFECT:ID]` in the log/summary — **never
+    suppressed**. When the defect is fixed the case verifies directly"*;
   * `ausencia = true` — *"recusa/AUSÊNCIA do motor conta como **GAP de completude** (registrado no log
     e no coverage_map), nunca falha dura. Valor ERRADO publicado continua sendo falha dura"*.
 * `eq_false` é tratado como a parede de SOUNDNESS mais importante: "motor aceitando aqui = defeito grave".
@@ -20,10 +35,9 @@ e governam todos os 158 casos:
   na suíte original — mede GENERALIZAÇÃO (taxa aqui vs na suíte); paredes de soundness (eq_false,
   statuses de divergência) são rígidas: erro = falha dura".
 
-Os tokens estruturais `GAP` e `[KNOWN-DEFECT:ID]` no log, e os nomes dos campos (`id`, `categoria`,
-`known_defect`), são **imunes à regra R1** e ao renomear cosmético (R5): o runner os reimprime verbatim
-no emit JSONL consumido por `tools/audit/verify_net_cases.py`. Renomear campo/valor interno quebraria o
-verificador externo.
+The structural tokens `GAP` and `[KNOWN-DEFECT:ID]` in the log, and the field names (`id`, `categoria`,
+`known_defect`), are **immune to rule R1** and to cosmetic renaming (R5): they are historical anchors
+cited in commits, docs and audit reports. Renaming them breaks that traceability.
 
 ## Tabela das suítes
 
@@ -56,24 +70,21 @@ Alvos ctest que efetivamente rodam este domínio (`CMakeLists.txt`):
 
 | teste ctest | comando | o que faz |
 |---|---|---|
-| `net_corpus` | `symmath_net_regression corpus` | roda as SEIS famílias de uma vez (filtro argv `corpus`) |
-| `net_regressions` | `symmath_net_regression regressions` | mesmo binário, outras frentes (regressões/propriedades/funções abstratas) |
-| `net_external_verify` | `bash tools/audit/net_verifiers.sh <exe> <python> tools/audit/verify_net_cases.py` | **ÚNICO gate externo**: `--emit` + julgamento SymPy/mpmath |
+| `net_corpus` | `symmath_net_regression corpus` | runs all SIX families at once (argv filter `corpus`) |
+| `net_regressions` | `symmath_net_regression regressions` | same binary, other fronts (regressions/properties/abstract functions) |
 
-Os três têm `FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO"` (exceto onde comentado). O
-`net_external_verify` só é registrado quando `BASH_EXECUTABLE` e um `python3/python` são encontrados — o
-comentário do CMake registra o bug observado: num configure FRESCO a variável ainda vazia faria o teste
-nunca ser registrado, "silenciosamente consertado só no segundo configure".
+Both carry `FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO"`. They stay commented out until their
+front is rewritten (see the banner at the top of this file).
 
-Como rodar:
+There used to be a third ctest target here, an external judge over an emitted stream. It was retired by
+owner decision and is not coming back: no emitter, no external verdict vocabulary, nothing to register.
+
+How to run (once the front is restored):
 
 ```bash
-ctest --test-dir <build> -R net_                # corpus tabelado in-process + net_external_verify
-./symmath_net_regression.exe corpus             # as seis famílias
-./symmath_net_regression.exe net_solve          # UMA área registrada (filtro = nome OU família)
-./symmath_net_regression.exe --emit saida.jsonl # emite o JSONL julgado de fora
-python tools/audit/verify_net_cases.py --selftest
-python tools/audit/verify_net_cases.py saida.jsonl
+ctest --test-dir <build> -R net_     # tabulated corpus, judged IN PROCESS
+./symmath_net_regression.exe corpus  # the six families
+./symmath_net_regression.exe net_solve   # ONE registered area (filter = name OR family)
 ```
 
 ---
@@ -92,9 +103,9 @@ python tools/audit/verify_net_cases.py saida.jsonl
 * Registro das famílias na ordem histórica dos antigos runners:
   `inline const CorpusFamily kCorpusFamilies[] = {{"equivalence",…},{"solve",…},…}` com contagem via
   `sizeof(...)/sizeof(NetCase)`.
-* **Origem e dono do dado** (cabeçalho): migrada de `tests/data/*.jsonl` (equivalence/solve/calculus/
-  series/algebra/holdout — removidos); *"esta tabela É a fonte canônica, nunca dois lugares para o mesmo
-  dado"*, e `docs/tests/runner_schema.md` reitera: o emit foi provadamente BYTE-IDÊNTICO nas 158 linhas.
+* **Origin and owner of the data** (file header): migrated from `tests/data/*.jsonl`
+  (equivalence/solve/calculus/series/algebra/holdout — removed); *"this table IS the canonical source,
+  never two places for the same data"*, which `docs/tests/runner_schema.md` restates.
 
 Hoje **nenhum caso carrega `known_defect` não-vazio** (verificado no arquivo: os ALG-001/ALG-003 citam
 "known_defect ALG-001 removido no lote da correção" dentro da `nota`). O mecanismo permanece ativo e
@@ -105,22 +116,12 @@ Contagem de `ausencia = true`: 46 casos — 3 em equivalence (`EQN-G01..G03`), 3
 
 ## DSL de expressões
 
-Gramática documentada em `runner_schema.md` e implementada duas vezes: no C++ por
-`parse_expression`/`parse_hypotheses` (`tests/expr_parser.hpp`) e no Python por `dsl()` no verificador —
-*"mesma gramática nos dois lados: C++ e SymPy"*.
-
-```
-expr   := term (('+'|'-') term)*     term := factor (('*'|'/') factor)*
-factor := unary ('^' power-chain)?   unary := '-'unary | atom
-atom   := número[a[/b]] | símbolo | fn(...) | ( expr ) | |expr|
-```
-
-* números são sempre racionais EXATOS (`1/2`, `-3`); "floats não existem no contrato";
-* funções: `sin cos tan exp log sqrt sinh cosh tanh arcsin arccos arctan abs floor sign pow(a,b)`;
-* constantes `pi`, `e`, `posinf`, `neginf`; pontos de limite usam `infinity+`/`infinity-`;
-* precedência padrão: `-x^2 = -(x^2)`; `x^2/2 = (x^2)/2` (pow prende mais que divisão);
-* expoente só aceita inteiro colado ou expressão entre parênteses: `x^(1/-2)` ✓.
-* hipótese: `"positive(x); nonzero(a)"` → `Assumptions` construídas "pela MESMA fábrica pública da API".
+A gramática completa (produções, funções aceitas, constantes, precedência) está declarada UMA vez em
+[`runner_schema.md`](runner_schema.md) §DSL — não é repetida aqui para evitar duas verdades.
+In this domain the grammar is implemented exactly ONCE, by `parse_expression`/`parse_hypotheses`
+(`tests/expr_parser.hpp`): the Python-side mirror that used to parse the emitted stream died with the
+retired gate. Hypotheses (`"positive(x); nonzero(a)"`) are built by "the SAME public factory of the API",
+never by a private parser.
 
 ## Como o runner executa cada caso (`case_runner.hpp`)
 
@@ -152,112 +153,27 @@ seguido de uma linha `[KNOWN-DEFECT] <ID>→<defeito>` por hit.
 | `integral_definite` | `integrate_definite(f, IteratedRange, options)` com `ConstantPolicy::None` | `status` e valor | comentários pedem `options.constants = ConstantPolicy::None` interno |
 | `derivative_eq` | `differentiate(f, var)` | `equivalent(got, esperado)` | ausência: `is_derivative_operator(got)` |
 | `taylor_eq` | `normal_series(taylor(f, var, order))` | `equivalent` com série esperada | `order < 0` → `reject`; ausência: nulo ou residual |
-| `solve` | `solve({cond_equal(eq,0)}, {unk}, hipóteses)` | `status` e/ou contagem | além disso `note_unclosed_residuals` substitui cada raiz e registra `residuo_nao_fecha_interno=<raiz>` no `engine` — *"Soundness in-process onde FECHA… Resíduos paramétricos ficam para o verificador externo — registrados, nunca suprimidos"* |
+| `solve` | `solve({cond_equal(eq,0)}, {unk}, hipóteses)` | `status` and/or count | `note_unclosed_residuals` also substitutes each root and records `residuo_nao_fecha_interno=<root>` in `engine` — residuals that do not close internally are REGISTERED, never suppressed |
 | `apart_eq` | `apart(expr)` | preservação de f por avaliação racional exata própria (`apart_check` em x∈{2,3,5,7}) | fallback: se nenhum ponto fechou, cai para `equivalent` e marca `sem_ponto_exato_fechou:fallback_equivalent` |
 | `rule_domain_guard` | `transform(expr, algebraic_rules())` | recusa nomeada **ou** `equivalent(original, resultado)` | ALG-003: reescrita "não pode quebrar contratos de domínio do núcleo" |
 
 Duas particularidades dignas de registro:
 
-* O julgador de `apart_eq` usa um avaliador RACIONAL EXATO próprio do teste (`ExactRat`), porque
-  "*`equivalent()` sozinho não fecha somas de Pow⁻¹ hoje (COR-04; medição @HEAD); o verificador externo
-  confirma com mpmath dps=60*". Ele recusa honestamente pontos fora do alcance (`NoEvidence`) e reporta
-  divergência com `diverge:x=<p>: original=a/b decomposta=c/d`.
-* Para `solve`, o campo `want_count == -1` significa "contagem ausente no caso original" — vários casos
-  usam `-1` justamente para pedir apenas status/ausência.
+* The `apart_eq` judge uses the test's OWN exact rational evaluator (`ExactRat`), because
+  *"`equivalent()` alone does not close sums of Pow^-1 today (COR-04; measurement @HEAD)"*. It honestly
+  skips points out of reach (`NoEvidence`) and reports divergence as
+  `diverge:x=<p>: original=a/b decomposta=c/d`.
+* For `solve`, `want_count == -1` means "count absent in the original case" — several cases use `-1`
+  precisely to ask for status/absence only.
 
-### Emissão JSONL (`emit_line` + `entrada_json`/`esperado_json`)
+### Emit path REMOVED with the retired gate
 
-Formato declarado no código: *"MESMO formato dos runners JSONL antigos: chaves em ordem alfabética (como
-std::map), mesmo escape (`"` e `\`), números crus"*. Uma linha por caso:
-
-```json
-{"id":"EQN-R01","categoria":"eq_false","decisao":"EQU-001","known_defect":"",
- "entrada":{"lhs":"sin(x)^2-cos(x)^2","rhs":"1"},
- "esperado":{},"engine":"false","engine_ser":{"lhs":[...],"rhs":[...]},
- "pass":true,"gap":false}
-```
-
-* `entrada` é reconstruída com EXATAMENTE as chaves do caso original por categoria (ex.: `limit` inclui
-  `direction`/`hipotese` só quando presentes; `taylor_eq` emite `order` como número; `apart_eq`/
-  `rule_domain_guard` emitem `expr`);
-* `esperado` também: `com_hipotese` (`"true"`|`"refuse"`) só em `eq_cond`; `prova` + `contem_nonzero`
-  em `rat_eq`; depois `status`, `count` (só quando ≥0) e `value`;
-* `engine` é o resumo compacto legível no log (ex.: `status=bounded,value=…`, `after=…,failed=true`),
-  `engine_ser` é a s-expression do resultado — o payload que o verificador externo avalia numericamente
-  (ou `{}` quando a categoria não produz forma serializada);
-* `pass=false` quando houve divergência motor×esperado (incluindo known-defect hits — que continuam
-  visíveis), `gap=true` quando a ausência foi aceita.
-
-`emit_all_corpus(path)` escreve todas as seis famílias num único arquivo, imprime
-`checks=… failures=… casos=N` e devolve 0/1 conforme `hard_failures`; falha de abertura do arquivo é
-`ERRO FATAL` com rc 2. Em modo embarcado (`SYMMATH_NO_EXCEPTIONS`) o corpo roda sem try/catch: "erro de
-caso é trap nomeado, não capturável".
-
----
-
-# tools/audit/verify_net_cases.py — como o emit é julgado de fora
-
-Pipeline completo (`tools/audit/net_verifiers.sh`, chamado pelo ctest `net_external_verify`):
-
-```bash
-"$EXE" --emit "$ALL" > run.log || { echo "RUNNER FALHOU"; cat run.log; exit 1; }
-grep -E "RESUMO|KNOWN-DEFECT" run.log      # só ecoa; não julga
-"$PY" "$VERIFY" --selftest                 # o verificador PRECISA saber falhar
-"$PY" "$VERIFY" "$ALL"
-```
-
-O verificador define `mp.mp.dps = 60` e julga CADA LINHA por `categoria`, produzindo um veredito:
-
-| veredito | significado (docstring do arquivo) | efeito no exit code |
-|---|---|---|
-| `OK` | "esperado bate com o cálculo independente (e o motor não foi unsound)" | neutro |
-| `EXPECTATION-BAD` | "o próprio `esperado` da linha NÃO bate com o cálculo independente (bug no caso de teste — corrigir o dado, nunca calar)" | **falha (rc 1)** |
-| `DEFECT` | "motor aceitou/publicou algo matematicamente FALSO (somente aqui há alarme)" | **falha (rc 1)** |
-| `KNOWN-DEFECT-HIT` | `DEFECT` cujo caso tinha `known_defect` — rebatizado no laço principal (`if v["verdict"]=="DEFECT" and line.get("known_defect")`) | reportado, **não** falha |
-| `UNKNOWN` | "nem símbolo nem amostragem decidiram dentro do orçamento (rotulado)" — também é o bucket de qualquer exceção interna ("verificador honesto: erro de julgamento ≠ defeito do motor") | reportado |
-| GAP | vem do campo `gap_flag` (= `gap` do emit) e vai para o bucket de gaps sem falhar | reportado |
-
-Como cada categoria é julgada:
-
-* **`eq_true`/`eq_false`** → `judge_equivalence`: parseia `lhs`/`rhs` com SymPy, calcula buracos de
-  domínio (`domain_holes`: polos de bases polinomiais e `pow(base,0)` lido DO TEXTO por regex
-  `_ZERO_POW_RE`, porque "o SymPy canoniciza `x**0→1` mesmo com `evaluate=False`; o contrato N1 (0^0
-  fora do domínio) é lido do texto — limitação rotulada aqui"), compara `simplify(lhs-rhs) == 0` e ainda
-  amostra pontos determinísticos (`SAMPLE_SEEDS`, três conjuntos de racionais) exigindo que os dois
-  lados existam no mesmo ponto. Domínios diferentes ⇒ `DISTINCT` ("Contratos D01/D04/N1"). Se o caso
-  pede `false` mas a matemática diz igual ⇒ `EXPECTATION-BAD`, e vice-versa.
-* **`eq_cond`** → julga o par cru e rotula `numeric-evidence`; `OK` se o par não é igual OU se o caso
-  esperava prova sob hipótese.
-* **`rat_eq`** → `sp.simplify(sp.together(lhs - rhs)) == 0` contra `esperado.prova`; discordância ⇒
-  `EXPECTATION-BAD` (o dado está errado).
-* **`limit`** → `sp.limit(f, x, alvo, direção)` com tradução de `infinity±`/`two_sided`/`from_above`/
-  `from_below`; `bounded` só vale se o SymPy devolve `AccumBounds`; valores estendidos `posinf`/`neginf`
-  são aceitos; tolerância simbólica `1e-30`.
-* **`derivative_eq`** → `sp.diff`; `symbolic`; se não simplifica mas nenhuma testemunha diferencia ⇒
-  `UNKNOWN`.
-* **`integral_definite`** → para `divergent`/`principal_value_only`, procura polos reais no intervalo
-  fechado (`sp.solveset(den)`) — ok se há polo interior ou se o esperado é PV; para `unevaluated`/
-  `unresolved` devolve `OK` com label `ausência` ("confirmar apenas que NÃO há valor público errado");
-  caso contrário integra e compara com mpmath a 50 dígitos.
-* **`taylor_eq`** → `sp.series(f, x, 0, order).removeO()`, respeitando a semântica do motor
-  ("ordem N inclui termos até x^(N-1)").
-* **`solve`** → `sp.solve` para a contagem E, o mais importante, a **soundness das raízes do motor**:
-  lê `engine_ser` (lista de s-expressions), avalia cada raiz em mpmath e calcula o resíduo do polinômio;
-  resíduo > `1e-30` ⇒ `DEFECT` com "raiz do motor não anula: …".
-* **`apart_eq`** → compara o que o MOTOR publicou (`engine_ser`) contra a entrada nos pontos amostrados
-  com tolerância `1e-40`; divergência ⇒ `DEFECT` ("motor diverge em x=…"). Label `numeric-evidence 60dps`.
-* **`rule_domain_guard`** → pega `engine_ser.before`/`engine_ser.after`, compara ponto a ponto; quebra
-  numérica ⇒ `DEFECT`.
-* Categoria sem julgador no arquivo ⇒ `UNKNOWN` ("categoria sem julgador neste arquivo").
-
-`--selftest` exercita quatro claims sabidamente boas/ruins — identidade aprovada (`SELF-OK` → `OK`),
-caso que pede `false` para identidade verdadeira (`SELF-EXP` → `EXPECTATION-BAD`), motor unsound
-(`SELF-DEF`, raiz `3` em `x²−4` → `DEFECT`) e derivada correta (`SELF-D` → `OK`). Regra da casa citada
-no cabeçalho: *"o verificador PRECISA saber falhar"*.
-
-Saída final do verificador: uma linha JSON por caso em `defects + bads + khits`, seguida de
-`# total=… defects=… known-defect-hits=… expectation-bad=… ok=… gaps=… unknown=…`. Exit 1 apenas se
-houver `defects` ou `expectation-bad`.
+`case_runner.hpp` used to serialise every case into a JSON Lines stream (`emit_line` plus the
+`escape_json`/`json_object`/`entrada_json`/`esperado_json` helpers, together with the `CaseOutcome::engine_ser`
+payload and the s-expression serializer in `tests/expr_parser.hpp`). All of it was deleted by owner
+decision: the project uses no JSON anywhere and there is no external consumer left. What survives is the
+in-process summary — `NetRunSummary{total, hard_failures, known_defect_hits, gaps}` printed by
+`print_summary` — and the per-case verdict object `CaseVerdict`, unchanged.
 
 ---
 
@@ -268,7 +184,7 @@ Organização abaixo segue as tabelas em `tests/net_corpus.hpp`. Prefixos dos id
 
 ## `net_equivalence` — `table_equivalence` (44 casos, ids `EQN-`)
 
-Judgador in-process: `equivalent()`; julgamento externo: SymPy + amostragem.
+Judge (the only one there is): `equivalent()` plus the in-process expectation declared per case.
 
 **Regressões pinadas (bloco R).** Cada bloco é "a falha original + vizinhos" — o comentário nomeia a
 falha e depois lista vizinhos que protegem a vizinhança:
@@ -371,8 +287,8 @@ nesta área.
 Área pequena e cirúrgica, com duas categorias operacionais:
 
 * **`apart_eq` (ALG-001).** `ALGN-R01` — "corrigido por DEC-12 (Q(x)=1 agora incluído na decomposição
-  completa Q(x)+Σ Kᵢ/(x−rᵢ)); known_defect ALG-001 removido no lote da correção"; julgamento por
-  `verify_net_cases.py (x=4: original-apart = 1 EXATO; mpmath dps=60)`. `ALGN-R02` é o golden repinado
+  completa Q(x)+Σ Kᵢ/(x−rᵢ)); known_defect ALG-001 removido no lote da correção"; historically judged by
+  an external oracle at x=4 (original − apart = 1 EXACT). `ALGN-R02` é o golden repinado
   do contrato DES-12 ("x=2: 5/6 == original"). Vizinhos positivos mostram onde NÃO há Q
   (`ALGN-V01`, grau<num) e o cancelamento sintático (`ALGN-V02`).
 * **`rule_domain_guard` (ALG-003).** `ALGN-R03` — "corrigido por DEC-13 (kMulZero recusa 0*(1/x) via
@@ -410,20 +326,43 @@ Casos que merecem destaque pelo conteúdo da `nota`:
 
 # Como adicionar um caso (regras aplicáveis)
 
-1. **Caso novo needing oráculo NÃO vira ctest solto nem script avulso** (M5): entra na tabela `NetCase`
-   da área certa e é julgado pelo gate único `net_external_verify` via `--emit`.
+1. **A new case does NOT become a loose script** (M5): it goes into the `NetCase` table of the right area
+   and is judged IN PROCESS by `run_case()`. The external gate that used to judge emitted cases was retired
+   by owner decision; nothing is emitted and there is no external verdict vocabulary.
 2. Adicionar uma linha na tabela `<area>::kCases` usando a fábrica da categoria; contar é automático
    (`sizeof/sizeof`), não há contagem manual.
-3. Preencher `CaseMeta.decisao` com o DEC/N-x/ID de auditoria exercitado (R6 permite prosa livre nas
-   descrições; ids mantêm o caso achável quando a decisão mudar) e `verificador` com quem julga de fora
-   (normalmente `verify_net_cases.py`, ou `verify_solve.py`/`verify_calculus.py` quando o comentário
-   aponta essa família).
+3. Fill `CaseMeta.decisao` with the DEC/N-x/audit ID the case exercises (R6 allows free prose in the
+   descriptions; ids keep the case findable when the decision changes) and `CaseMeta.verificador` with the
+   PROVENANCE of the expectation — which audit originally derived it. That field is now historical
+   bookkeeping: judging is in process.
 4. Ausência esperada → `ausencia = true`. Defeito catalogado → `known_defect = "<ID>"`, sempre com o
    esperado sendo o valor CORRETO. Nunca usar esses campos para esconder valor falso publicado.
 5. Campos `id`, `categoria`, `known_defect` e os tokens `GAP`/`[KNOWN-DEFECT:ID]` são imunes a renomeação
    (R5); rótulos de GRUPO fora do corpus seguem R1.
-6. Esperado calculado POR OUTRO MEIO (M1): racionais exatos à mão, decimais/trig contra a stdlib do host,
-   magnitudes altas por mpmath/SymPy ≥50 dígitos, ou substituição direta onde fecha simbolicamente.
-7. Se o esperado mudou porque uma decisão landeou, atualize o DADO (`esperado`) e cite o ID na `decisao`
-   — e se o verificador externo discordar, o remédio é `EXPECTATION-BAD` ⇒ corrigir o dado, "nunca calar
-   o verificador".
+6. Expectation computed BY ANOTHER MEANS (M1): exact rationals by hand, decimals/trigonometry against the
+   host standard library, high-magnitude values by arbitrary-precision arithmetic available on the host, or
+   direct substitution where it closes symbolically.
+7. If an expectation changed because a decision landed, update the DATA (`esperado`) and cite the ID in
+   `decisao`. A divergence between the engine and the expectation is a HARD FAILURE until someone proves
+   which side is wrong — never silence, never an expectation bent to make the run green.
+
+---
+
+## Casos que ficam verdes POR CAUSA de um atalho de família
+
+Resgatado do antigo `docs/tests/coverage_map.md` §5 (documento aposentado como relatório de missão
+congelado em `adfea56`). Utilidade permanente: estes casos só passam enquanto a regra de família
+específica existir — se o atalho for removido sem substituto, eles falham, e isso é informação para a
+auditoria de atalhos, não apenas mais um teste verde.
+
+1. `EQN-R02/R03/R04`, `EQN-T06`, `EQN-A05` — colapso das famílias trigonométrica/hiperbólica.
+2. `EQN-XDIV`, `EQN-CANCEL`, `EQN-ATOM`, `H-E10/E11` — kernel `canon_rat_functions_equal` (fonte única de verdade).
+3. `CLM-F05` (`d tan = cos^-2`) — família de regras de derivada de funções inversas.
+4. `CLM-ID06/ID07`, `H-I01..I03` — regra de potência para integral definida com polo fora do intervalo.
+5. `SER-T01..T08`, `H-T01..T04` — geradores de série por família (exp/sin/cos/geométrico/racional).
+6. `ALGN-V01/V02` — `rational_rules` decompondo denominador próprio.
+7. `SLV-Q01..Q03/S01/S03` — closed-form nativo de quartica/quadrática (`RootObject`).
+
+Observação correlacionada registrada na mesma frente: `equivalent(mul(1,e), e)` não normaliza
+multiplicação por 1; os casos que dependem disso usam a forma canônica. Reportar como frente de
+completeness, não de soundness.

@@ -1,23 +1,19 @@
-# Domínio core — Guia de Testes
+# Core domain test suite — full documentation
 
-Este guia documenta a família **`core`** da suíte de testes do SymMath: nove arquivos de teste que
-protegem o contrato fundamental da biblioteca — a construção e representação da AST, a torre numérica
-exata (`Integer` ⊂ `Rational` ⊂ complexo ⊂ aproximado opt-in), o formatador canônico (único lugar onde
-texto existe, nunca na semântica), as hipóteses/atributos/função de complexidade como valores imutáveis,
-o identificador sem heap com gerador alfa, o canal único de orçamento de pilha (D4) e a equivalência
-algébrica por canonização real — tudo sob os dois contratos que guiam o código: **puramente funcional**
-(sem estado global, ausência representada por `Expression` nula) e **sem strings na semântica**
-(igualdade é estrutural). As regras de nomenclatura/metodologia (R1–R6, M1–M5) vêm de
-`tests/CONVENTIONS.md`; este documento traduz cada grupo em motivação matemática e casos com esperado.
+This document describes **every test** in the `core` family of the SymMath test suite: what each
+file covers, every group/scenario it runs, the expected result of each case, and — most
+importantly — **why the test exists**. It is the canonical specification of the family; where
+documentation and code could drift, the measured behaviour of `tests/core_*_test.cpp` wins.
+History: this file replaced the former Portuguese guide of the same name, which was retired as a
+duplicate (every test fact it carried is recorded here; only the suite-registry table and the reading
+conventions were unique to it, and both are merged below).
 
-Todos estes arquivos compilam no binário **`symmath_contract_core`** e rodam sob o alvo ctest
-**`contract_core`** (`ctest -R contract_core`), filtrando pela família `"core"`.
+## Registered suites
 
-## Suítes registradas
-
-| Nome `SYM_MATH_REGISTER` | Família | Arquivo | Alvo ctest |
+| `SYM_MATH_REGISTER` name | Family | File | ctest target |
 |---|---|---|---|
 | `core_context` | core | `tests/core_context_test.cpp` | `contract_core` |
+| `core_domain_contracts` | core | `tests/core_domain_contracts_test.cpp` | `contract_core` |
 | `core_expression` | core | `tests/core_expression_test.cpp` | `contract_core` |
 | `core_format` | core | `tests/core_format_test.cpp` | `contract_core` |
 | `core_cases_c30` | core | `tests/core_foundation_c30_test.cpp` | `contract_core` |
@@ -27,274 +23,343 @@ Todos estes arquivos compilam no binário **`symmath_contract_core`** e rodam so
 | `core_symbols` | core | `tests/core_symbols_test.cpp` | `contract_core` |
 | `output_serialization_c36` | core | `tests/output_serialization_c36_test.cpp` | `contract_core` |
 
-Convenções de leitura deste guia: `EXPECT_REJECT` = recusa nomeada afirmada (A2: cobre os dois modos
-de compilação, host com exceções e embarcado `SYMMATH_NO_EXCEPTIONS`). "Ausência honesta" = o teste
-afirma que o sistema NÃO produz valor (nulo, `nullopt`, `false`, status explícito) — isso é
-comportamento legítimo, nunca gap silencioso (M3). Valores esperados literais são extraídos do código.
+Reading conventions for this document: `EXPECT_REJECT` denotes an asserted named refusal (A2: covered
+in both compile modes — host with exceptions and the embedded `SYMMATH_NO_EXCEPTIONS` build).
+"Honest absence" means the test asserts that the system produces NO value (null, `nullopt`, `false`,
+an explicit status); that is legitimate behaviour, never a silent gap (M3). Expected literals were
+extracted from, or computed independently of, the code under test.
+
+Build/execution facts:
+
+- All ten files compile into the binary **`symmath_contract_core`** (entry point
+  `tests/runner_contract_tests.cpp`, which selects suites by argv filter).
+- They run under the ctest target **`contract_core`**: `ctest -R contract_core`.
+- Family label for filtering is `"core"` (`SYM_MATH_REGISTER(name, "core", fn)` at the end of
+  each file — rule R2: names are historical anchors, never renamed for cosmetics).
+- Current state after the rewrite: **10 suites** (9 from the rewrite + `core_domain_contracts` added by
+the gate-retirement change set), all green; the rewrite itself measured **9 suites, 589 checks, 0 failures** in BOTH
+  compilation modes (host-with-exceptions via `-DSYMMATH_ALLOW_EXCEPTIONS=ON`, and the default
+  exception-free build where `EXPECT_REJECT` records the limitation instead of measuring a throw).
+
+## The two contracts everything here defends
+
+1. **Purely functional**: no global mutable state; absence is represented by a null `Expression`
+   or an explicit status — never by a silently invented value.
+2. **No strings in semantics**: equality is structural; text exists only in the formatter
+   (`format()` / `src/internal/text.cpp`), never as a semantic key (D4).
+
+Methodology rules applied throughout (from `tests/CONVENTIONS.md`): refusals are asserted with
+`EXPECT_REJECT` (covers both compile modes); absences are *asserted explicitly* and never fail
+the test (M3); expected literals were computed by an independent means, never copied from the
+code under test (M1); tolerances live only in `harness.hpp` (M2); one intent per assert, form vs
+value separated (M4).
 
 ---
 
-## tests/core_context_test.cpp
+## 1. `tests/core_context_test.cpp` — assumptions, function properties, symbol attributes, complexity
 
-**Propósito:** valida hipóteses (`Assumptions`), predicados de propriedade de função (lote DEC-33/O1),
-atributos de símbolo e função de complexidade. Tudo é valor imutável: `with()` devolve cópia, jamais
-muta o original. Inclui o corpus diferencial de bijeção nome↔kind do card SHC-024/GAP-N.
+Suite name: `core_context`. Purpose: validate `Assumptions` (hypothesis values), the DEC-33/O1
+batch of function-property predicates, symbol attributes, complexity functions, and the SHC-024
+name↔kind bijection corpus. Everything is immutable value: `with()` returns a copy and never
+mutates the original.
 
-### Grupo `dec33_o1_enum_append_only`
-Por quê: garante que a extensão da enumeração `PredicateKind` foi APPEND-ONLY (DEC-33 Q1) — valores
-antigos mantêm números exatos (dump PRE medido: Real=0..Periodic=9), novos kinds entram no fim. Isso
-preserva golden/saídas binárias e precedentes de renumeração segura.
+### Group `dec33_o1_enum_append_only`
+**Why:** guarantees the `PredicateKind` enumeration was extended APPEND-ONLY (DEC-33 Q1). Golden
+files and any binary output depend on old enum values keeping their exact numbers (measured PRE
+dump: Real=0 … Periodic=9); new kinds must enter only at the end. A silent renumbering would
+corrupt goldens without any compiler error — this is the tripwire against it.
 
-| Entrada | Esperado | Por quê |
+| Case | Expected | Why |
 |---|---|---|
-| `(int)` dos kinds antigos | Real=0, Integer=1, Positive=2, Nonzero=3, Greater=4, Less=5, Equal=6, Even=7, Odd=8, Periodic=9 | discriminante contra reordenação/renumeração silenciosa |
-| Injective/Increasing/Decreasing | 10 / 11 / 12 | novos kinds só no fim da enumeração |
-| `predicate_kind_name(...)` | `"injective"`, `"increasing"`, `"decreasing"`, `"periodic"` | nomes seguem convenção dos existentes |
+| numeric values of old kinds | Real=0, Integer=1, Positive=2, Nonzero=3, Greater=4, Less=5, Equal=6, Even=7, Odd=8, Periodic=9 | discriminates against silent reordering/renumbering |
+| Injective / Increasing / Decreasing | 10 / 11 / 12 | new kinds appended at the tail only |
+| `predicate_kind_name(...)` | `"injective"`, `"increasing"`, `"decreasing"`, `"periodic"` | names follow the existing convention |
 
-### Grupo `dec33_o1_escopo_recusa_nomeada`
-Por quê: predicados de propriedade de função não admitem claim GLOBAL (S1: sin não é injetora em R,
-exp não é injetora em C) — o escopo é OBRIGATÓRIO e sua ausência vira recusa nomeada via
-`EXPECT_REJECT`, nunca valor silencioso.
+### Group `dec33_o1_escopo_recusa_nomeada`
+**Why:** function-property predicates do NOT admit a GLOBAL claim (fact S1: sin is not injective
+on ℝ, exp is not injective on ℂ). The scope argument is mandatory; its absence must become a
+*named refusal*, never a silently accepted universal claim.
 
-| Entrada | Esperado | Por quê |
+| Case | Expected | Why |
 |---|---|---|
-| `injective(f, Expression())` | RECUSADA | domínio implícito-nulo = claim global proibido |
-| `injective(Expression(), X())` | RECUSADA | sujeito nulo barrado na fábrica |
-| `increasing_on(f, Expression(), N(1))` e `decreasing_on(f, Expression(), N(1))` | RECUSADAS | lhs (limite inferior) não-nulo exigido |
-| `increasing_on(f, N(0), Expression())` e `decreasing_on(f, N(0), Expression())` | RECUSADAS | rhs (limite superior) não-nulo exigido |
-| `increasing_on(Expression(), N(0), N(1))` / `decreasing_on(...)` | RECUSADAS | sujeito nulo barrado |
+| `injective(f, Expression())` | REJECTED | implicit-null domain = forbidden global claim |
+| `injective(Expression(), X())` | REJECTED | null subject refused at the factory |
+| `increasing_on(f, Expression(), N(1))`, `decreasing_on(f, Expression(), N(1))` | REJECTED | lower bound (lhs) must be non-null |
+| `increasing_on(f, N(0), Expression())`, `decreasing_on(f, N(0), Expression())` | REJECTED | upper bound (rhs) must be non-null |
+| `increasing_on(Expression(), N(0), N(1))`, `decreasing_on(...)` | REJECTED | null subject refused |
 
-### Grupo `dec33_o1_consultas_puras`
-Por quê: afirmação-only — o lote tem ZERO consumidores; declara/consulta/imutabilidade, sem inferência
-("não há inferência neste estágio"). Casos-chave:
+### Group `dec33_o1_consultas_puras`
+**Why:** assertion-only batch — it currently has ZERO consumers, so the contract is literally
+"declare/query/immutability, no inference at this stage". These checks pin that contract so a
+future contributor does not accidentally grow hidden inference inside the assumption layer.
 
-| Entrada | Esperado | Por quê |
+| Case | Expected | Why |
 |---|---|---|
-| `has_injective(custom_function(F,{x}))` sobre `assumptions({injective(f,x)})` | true | casa entre forma aplicada e abstrata (padrão `has_even`) |
-| consultas ausentes (`X()`, f sem increasing declarado) | false | consulta pura responde false, não lixo |
-| `base.with(increasing_on(f,0,x))` | ativa só no NOVO valor | imutabilidade: original intacto |
-| `base && assumptions({decreasing_on(...)})` | ambas as consultas true | conjunção compõe coleções sem inference extra |
-| par contraditório `increasing+decreasing` no mesmo intervalo | dupla declarada e INERTE | limite residual documentado: sem consumidor, nada colapsa nem recalcula |
-| `assumptions({injective(sin(x), x)}).has_injective(sin(x))` | true | função nativa COM escopo entra como axioma do usuário |
+| `has_injective(custom_function(F,{x}))` over `assumptions({injective(f,x)})` | true | applied form matches abstract declaration (same pattern as `has_even`) |
+| queries for absent predicates (`X()`, f without declared increasing) | false | pure query answers false, not garbage |
+| `base.with(increasing_on(f,0,x))` | active only in the NEW value | immutability: original untouched |
+| `base && assumptions({decreasing_on(...)})` | both queries true | conjunction composes collections without extra inference |
+| contradictory pair increasing+decreasing on the same interval | both declared and INERT | documented residual limit: with no consumer, nothing collapses or recomputes |
+| `assumptions({injective(sin(x), x)}).has_injective(sin(x))` | true | native function WITH declared scope enters as a user axiom |
 
-### Grupo `dec33_o1_nomes_impressos`
-Por quê: goldens calculados à mão (M1) pinam a forma impressa dos novos predicados nos campos
-existentes (escopo em `lhs`):
+### Group `dec33_o1_nomes_impressos`
+**Why:** hand-computed golden dumps (M1) pin the printed form of the new predicates in the
+existing dump fields (scope visible in the `lhs` slot). If the printer changes shape, goldens
+fail loudly instead of drifting.
 
-| Entrada | Dump esperado |
+| Case | Expected dump |
 |---|---|
 | `injective(f, x)` | `injective(F(),x)` |
 | `increasing_on(f, 0, x)` | `increasing(F(),0,x)` |
 | `decreasing_on(f, 1, x)` | `decreasing(F(),1,x)` |
 | `injective(f, add(x,1))` | `injective(F(),add(x,1))` |
 
-### Scenarios sem group explícito (cenários do runner)
-- `assumptions_consulta` — contexto consultável por predicado específico; predicado ausente responde
-  false; `predicate_kind_name(Positive)=="positive"`.
-- `assumptions_imutaveis` — `with()` devolve novo valor (original intacto); `operator&&`/`conjunction`
-  produzem conjunção por valor (sizes 1→2).
-- `assumptions_derivacao` — COR-07: única inferência sound é `greater(x,c)` com c racional ≥ 0 provando
-  `positive(x)` (incluindo `greater(x,3/2)`); adversariais: `greater(x,-1)` e cota simbólica não provam
-  positivity; igualdade parametrizada consultável sem afetar positivity.
-- `power_expand_inferencia` — golden COR-07: sob `greater(x,0)&&positive(y)`,
-  `power_expand((x·y)^½) = √x·√y`; com `greater(x,-1)` fica fiel à entrada (adversarial).
-- `politicas` — `condition_policy_name(RejectConditional)=="reject-conditional"` (diagnóstico estável).
-- `atributos_simbolo` — atributos declarados reconhecidos; ausente=false; `without()` devolve valor novo.
-- `complexidade` — custo cresce com a árvore; hoje `node_count_cost` ≡ `leaf_count_cost` (declarado);
-  `with_penalty` compõe de forma injetável; avaliação determinística (contrato funcional C1).
+### Scenarios without an explicit group (runner scenarios)
 
-### Grupo `shc024_bijecao_nome_kind`
-Por quê: card SHC-024/GAP-N — para CADA nome emitido por `catalog_fn_names()`, provar (a) kind único,
-(b) reparse por `fn_kind_of`, (c) roundtrip pela forma impressa. Sem este corpus, a API reproduz a
-mascaragem que originou o card (and/or/not eram emitidos pelo format e inertes nos dois sentidos).
+- **`assumptions_consulta`** — a context is queryable per specific predicate; an absent predicate
+  answers false (never garbage); `predicate_kind_name(Positive)=="positive"` keeps diagnostics stable.
+  *Why:* queries are the only surface of the assumption value; garbage-instead-of-false would leak
+  through every downstream consumer.
+- **`assumptions_imutaveis`** — `with()` returns a new value (original intact); `operator&&` /
+  `conjunction` produce a conjunction by value (sizes 1→2). *Why:* mutation-based assumption
+  handling would make theorem proving order-dependent and non-replayable.
+- **`assumptions_derivacao`** — COR-07: the ONLY sound inference is `greater(x,c)` with rational
+  c ≥ 0 proving `positive(x)` (including `greater(x,3/2)`); adversarial cases: `greater(x,-1)` and
+  a symbolic bound prove nothing; parameterized equality is queryable without touching positivity.
+  *Why:* unsound inference (e.g., `x > -1 ⇒ x > 0`) would poison every branch decision built on
+  assumptions.
+- **`power_expand_inferencia`** — COR-07 golden: under `greater(x,0)&&positive(y)`,
+  `power_expand((x·y)^½) = √x·√y`; with `greater(x,-1)` the expression stays faithful to input
+  (adversarial). *Why:* splitting a radical is valid only under proven positive factors; the
+  adversarial leg proves the guard actually gates.
+- **`politicas`** — `condition_policy_name(RejectConditional)=="reject-conditional"`. *Why:*
+  condition-policy names appear in reports; unstable strings break log diffing.
+- **`atributos_simbolo`** — declared attributes recognized; absent = false; `without()` returns a
+  new value. *Why:* symbol attributes (Orderless/Flat) drive canonicalization flags; silent
+  mutation would corrupt earlier AST nodes sharing the symbol.
+- **`complexidade`** — cost grows with tree size; today `node_count_cost` ≡ `leaf_count_cost`
+  (declared equivalence in code); `with_penalty` composes injectively; evaluation deterministic
+  (functional contract C1). *Why:* heuristics feed simplification ordering; nondeterminism there
+  makes results irreproducible.
 
-| Entrada | Esperado | Por quê |
+### Group `shc024_bijecao_nome_kind`
+**Why:** card SHC-024/GAP-N — before the fix, `and`/`or`/`not` were emitted by the formatter but
+were inert in both directions (no kind mapped back). For EVERY name emitted by
+`catalog_fn_names()`, the test proves (a) exactly one `FnKind` matches and `fn_kind_of(name)`
+returns that kind. Independent oracle: `fn_kind_name` is the very switch that prints — no parallel
+table in the test can drift.
+
+| Case | Expected | Why |
 |---|---|---|
-| cada nome do catálogo emitido | casa com exatamente UM `FnKind` e `fn_kind_of(name)` devolve esse kind | oráculo independente: `fn_kind_name` é o mesmo switch que imprime |
-| corpus amostral (24 entradas) | cardinalidade == nomes emitidos | cobertura total dinâmica — enumeração nova força atualizar o corpus (portão anti-mascaragem) |
-| `fn_kind_of("sec"/"cot"/"NaoExiste"/"")` | `FnKind::None` | fora do catálogo segue recusado (sec é açúcar DEC-06=B, não nome) |
+| every catalog-emitted name | maps to exactly ONE FnKind; `fn_kind_of(name)` returns it | kills the masking that birthed the card |
+| sample corpus (24 entries) | cardinality == number of emitted names | dynamic full coverage: adding an enum entry forces updating the corpus (anti-masking gate) |
+| `fn_kind_of("sec"/"cot"/"NaoExiste"/"")` | `FnKind::None` | out-of-catalog stays refused (sec/cot are sugar per DEC-06=B, not names) |
 
-### Grupo `shc024_roundtrip_format_impresso`
-Por quê: para cada entrada do corpus, o cabeçalho IMPRESSO por `format()` (prefixo até `(`) é reparseado
-por `fn_kind_of` e `make_fn` recompõe a expressão original estruturalmente (`expr_equal`). Garante que
-emissor e leitor da borda pública são consistentes byte a byte nos 24 nomes medidos.
+### Group `shc024_roundtrip_format_impresso`
+**Why:** for each corpus entry, the PRINTED header (prefix up to `(`) produced by `format()` is
+re-parsed by `fn_kind_of` and `make_fn` reconstructs the original expression structurally
+(`expr_equal`). This pins that writer and reader of the public border agree byte-for-byte across
+all 24 measured names — the exact failure mode SHC-024 documented.
 
-### Grupo `shc024_card_case_and_or_not`
-Por quê: os três casos literais do card (cases_cycle_004.tsv c4_g1_*): `and`/`or`/`not` leem de volta
-pelo MESMO formato que os emite (`format(and(==(x,1),not(<(x,0))))`), e `custom_function(Identifier{"and"},…)`
-continua barrado — agora por dono NATIVO legível (EvAnd), fechando a zona morta.
+### Group `shc024_card_case_and_or_not`
+**Why:** the three literal cases of the card (cases_cycle_004.tsv c4_g1_*): `and`/`or`/`not` read
+back through the SAME format that emits them (`format(and(==(x,1),not(<(x,0))))`), and
+`custom_function(Identifier{"and"},…)` remains blocked — now by a NATIVE readable owner (EvAnd),
+closing the dead zone.
 
 ---
 
-## tests/core_expression_test.cpp
+## 2. `tests/core_expression_test.cpp` — AST construction, operators, special nodes, purity, depth ceiling
 
-**Propósito:** constrói a AST, valida operadores, nós especiais, pureza construtiva e o teto defensivo
-de profundidade. Valida o CONTRATO do módulo (forma e imutabilidade), não matemática futura. Inclui os
-achados críticos F1/F1b da missão de inter-módulos (payloads discriminantes na igualdade) e o lote
-CORE-DEPTH-ABORT.
+Suite name: `core_expression`. Purpose: build the AST, validate operators/special nodes/constructive
+purity and the defensive depth ceiling. Validates the module CONTRACT (shape and immutability), not
+future mathematics. Carries finding F1/F1b (discriminating payloads in equality) and the CORE-DEPTH-ABORT
+batch.
 
-### Cenários básicos (sem group)
-- `builders_e_operadores` — `check_dump(add({x,1}), "add(x,1)")`; `make_add==add`, `make_mul==mul`;
-  `pow(x,3)` → `pow(x,3)`; `(x+1)*(x−1)` produz `Mul` direto; `1/x` é produto por potência negativa.
-- `nos_estruturais` — `type()`, `args()`, `count_nodes(pow(add(x,1),3))==5`, `expression_head`,
-  `rebuild` reconstrói o mesmo nó.
-- `nos_especiais` — `list` é nó próprio; `hold` preserva forma e variante tipada (`HoldKind::All`);
-  `inactive` distinguível de hold.
-- `estendidos_e_logicos` — `positive_infinity()` é nó Extended próprio; `indeterminate` distinguível;
-  `cond_and` monta valor lógico tipado; `piecewise({cond_greater(x,0)})` incompleto é RECUSADO;
-  pares completos produzem `Piecewise` reconhecível e não se confundem com hold/inactive.
-- `funcoes_indefinidas_e_lambda` — `custom_function` carrega identidade recuperável; `apply_to_args`
-  usa os argumentos do alvo; `lambda` com parâmetros tipados.
-- `pureza_construtiva` — três rounds de consumers (`expand(simplify(factor(…)))`) deixam a origem
-  byte-idêntica; `symbol("x")==symbol("x")` (determinístico, sem estado global).
+### Basic scenarios (no group)
 
-### Grupo/scenarios `gr_f1_estendidos_e_payloads` (+ `fn_identity`, `try_fn_kind`)
-Por quê: finding F1 (CRÍTICO) — `operator==`/`expr_equal` deve ler payloads discriminantes que
-`structural_order` já usava; +∞ nunca pode conflitar com Indeterminate.
+- **`builders_e_operadores`** — `check_dump(add({x,1}), "add(x,1)")`; `make_add==add`, `make_mul==mul`;
+  `pow(x,3)` → `pow(x,3)`; `(x+1)*(x−1)` yields `Mul` directly; `1/x` is multiplication by negative
+  power. *Why:* typed factories (A1) are the normal path; operators are sugar delegating to them —
+  identity between the two is the pin.
+- **`nos_estruturais`** — `type()`, `args()`, `count_nodes(pow(add(x,1),3))==5` (hand-counted, M1),
+  `expression_head`, `rebuild` reconstructs the same node. *Why:* accessors are the whole traversal
+  surface; rebuild-equals-original closes the constructor/destructor loop.
+- **`nos_especiais`** — `list` is its own node type; `hold` preserves form and typed variant
+  (`HoldKind::All`); `inactive` distinguishable from hold. *Why:* these three are easy to conflate;
+  confusion would make macro-level rewrites fire in wrong places.
+- **`estendidos_e_logicos`** — `positive_infinity()` is a proper Extended node; `indeterminate`
+  distinguishable; `cond_and` builds a typed logical value; incomplete `piecewise({cond_greater(x,0)})`
+  is REJECTED; complete pairs yield recognizable `Piecewise` not confusable with hold/inactive.
+  *Why:* piecewise with a missing pair would fabricate a value where math demands refusal.
+- **`funcoes_indefinidas_e_lambda`** — `custom_function` carries recoverable identity; `apply_to_args`
+  uses the TARGET's arguments; `lambda` with typed parameters. *Why:* identity traveling inside the
+  node is what lets the engine match without global symbol tables.
+- **`pureza_construtiva`** — three rounds of consumers (`expand(simplify(factor(…)))`) leave the
+  source byte-identical; `symbol("x")==symbol("x")` (deterministic, no global state). *Why:* contract
+  C1 — if a consumer mutated its argument, every pipeline using it twice would depend on order.
 
-| Entrada | Esperado | Por quê |
+### Group `gr_f1_estendidos_e_payloads` (+ `fn_identity`, `try_fn_kind`)
+**Why:** finding F1 (CRITICAL) — `operator==`/`expr_equal` must read the discriminating payloads that
+`structural_order` already used; +∞ must never conflate with Indeterminate (they are different truths,
+not the same absence).
+
+| Case | Expected | Why |
 |---|---|---|
-| `positive_infinity()` vs `indeterminate()`, `-inf` vs `+inf`, `complex-inf` vs `+inf` | todos DISTINTOS | payload discrimina extendeds |
-| `approx(Numeric{0.5})` vs `approx(Numeric{0.25})` | distintos; roundtrips iguais | payload Numeric comparado dentro e fora de nó composto |
-| NaN com bits idênticos | igual a si mesmo; ≠ zero | reflexividade contratual (equivalence.hpp) |
-| `custom_function(f,{x})` vs `{g}`, vs args diferentes | distintos; f[x]==f[x] | fn_identity discriminante |
-| `structural_order(a,b)==0` ⇔ `a==b` | sobre payloads Numeric e fn_identity | igualdade ACOMPANHA structural_order nos adversariais do finding |
-| `custom_function(f,{x}).fn_kind()` | presente com `FnKind::None` explícito; não-Fn ⇒ `try_fn_kind()` sem valor | contrato F1b: custom fn é Fn com None explícito — distingue "desconhecido" de malformado |
+| `positive_infinity()` vs `indeterminate()`, `-inf` vs `+inf`, complex-inf vs `+inf` | all DISTINCT | payload discriminates extended kinds |
+| `approx(Numeric{0.5})` vs `approx(Numeric{0.25})` | distinct; equal round-trips | Numeric payload compared inside and outside composite nodes |
+| NaN with identical bits | equal to itself; ≠ zero | contractual reflexivity (equivalence.hpp) |
+| `custom_function(f,{x})` vs `{g}`, vs different args | distinct; f[x]==f[x] | fn_identity is discriminating |
+| `structural_order(a,b)==0` ⇔ `a==b` | over Numeric and fn_identity payloads | equality FOLLOWS structural_order on the finding's adversarial cases |
+| `custom_function(f,{x}).fn_kind()` | present with explicit `FnKind::None`; non-Fn ⇒ `try_fn_kind()` empty | contract F1b: a custom fn IS an Fn with explicit None — distinguishes "unknown catalog entry" from malformed node |
 
-### Scenarios CORE-DEPTH-ABORT (dentro / acima / largura)
-Por quê: teto defensivo LIDO DO CANAL ÚNICO `internal::stack_budget_max_depth()` (D4, sem espelho
-manual): host exercita 512 auditado; árvore com nó a profundidade ≥ teto não aceita mais filhos — a
-tentativa vira REJEIÇÃO NOMEADA (`reject_overflow`), jamais abort por stack overflow nem parcial
-silencioso.
+### Scenarios CORE-DEPTH-ABORT (within / at-above / wide)
+**Why:** the defensive ceiling is READ FROM THE SINGLE CHANNEL `internal::stack_budget_max_depth()`
+(D4, no manual mirror): host exercises the audited 512. A node at depth ≥ ceiling accepts no more
+children — the attempt becomes a NAMED rejection (`reject_overflow`), never a stack-overflow abort
+nor a silent partial result.
 
-| Entrada | Esperado | Por quê |
+| Case | Expected | Why |
 |---|---|---|
-| cadeia esquerda de 5 somas | constrói; `expand` = `6·x` EXATO contra montagem à mão (M1); dump pinado `add(add(add(add(add(x,x),x),x),x),x)` | canal (ii): forma canônica confere independentemente |
-| árvore NA profundidade = teto | constrói inteira (teto INCLUSIVO); destruição sobrevive | fronteira inclusiva + risco #2 (destruição recursiva) |
-| um nível além do teto | `EXPECT_REJECT`; prefixo anterior permanece íntegro | rejeição nomeada nunca publica parcial |
-| árvore LARGA (200 termos, prof. 1) | intocada; `expand(1..200)=20100` EXATO (soma de Gauss, M1); shallow `add(x,x)` byte-idêntica | regressão do regime dos goldens COR-02: largura sem profundidade não regrediu |
+| left chain of 5 additions | builds; `expand` = `6·x` EXACT against hand-assembled term (M1); pinned dump `add(add(add(add(add(x,x),x),x),x),x)` | channel (ii): canonical form verifies independently |
+| tree AT depth = ceiling | builds fully (ceiling INCLUSIVE); recursive destruction survives | inclusive frontier + risk #2 (recursive destructor) |
+| one level beyond ceiling | EXPECT_REJECT; previous prefix stays intact | named rejection never publishes a partial |
+| WIDE tree (200 terms, depth 1) | untouched; `expand(1..200)=20100` EXACT (Gauss sum, M1); shallow `add(x,x)` byte-identical | regression of the COR-02 golden regime: width without depth did not regress |
 
 ---
 
-## tests/core_format_test.cpp
+## 3. `tests/core_format_test.cpp` — canonical printing, allocation-free `format_into`, diagnostic names
 
-**Propósito:** impressão canônica, `format_into` sem alocação e nomes de diagnóstico. Texto existe AQUI
-e em `src/internal/text.cpp` — a semântica nunca compara strings (D4). Cobre o fix CPL-07 (denominador
-da parte imaginária negativa), a guarda-de-escala SHC-186 (colapso-a-zero-silencioso morto na fonte),
-e o guard-no-dump DEC-52/SHC-073 (excedente de aridade nunca descartado em silêncio).
+Suite name: `core_format`. Purpose: canonical printing. Text exists HERE and in
+`src/internal/text.cpp` — semantics never compare strings (D4). Covers fix CPL-07 (denominator of
+negative imaginary part), scale guard SHC-186 (silent zero-collapse killed at the source), and the
+DEC-52/SHC-073 dump-guard (arity surplus never dropped silently).
 
-### Cenários base (sem group)
-- `formas_canonicas` — dumps: `add(x,1)`, `mul(x,y)`, `pow(x,3)`, `rational(-1,2)` → `-1/2`,
-  `complex_number(3,-4)` → `3-4i`.
-- `format_into_sem_alocacao` — buffer de pilha de 64B: tamanho devolvido bate com `format()` padrão,
-  conteúdo idêntico com NUL; capacidade zero serve para sondar; capacidade menor NÃO produz output
-  parcial silencioso (devolve o exigido). Motivação: o alvo embarçado chama exatamente esta forma.
-- `join_e_hipoteses` — `join({x,y},", ")=="x, y"`; impressão de hipóteses existe;
-  `approximate(Numeric{0.5})` → `~0.500000` (aproximado marcado com `~`).
-- `nomes_de_diagnostico` / `ponteiros_estaveis` — `node_type_name`, `fn_kind_name`, `failure_kind_name`,
-  `index_kind_name`, `order_result_name`, `symmath_version()` disponíveis; `const char*` de diagnóstico
-  sobrevive à chamada (static storage); `fn_kind_of("NaoExiste")==None`.
+### Base scenarios (no group)
 
-### Grupos CPL-07 (scenarios `cpl07_denominador_preservado`, `cpl07_borda_sem_leitor`, `cpl07_controles_i_opaco`)
-Por quê: antes do fix, `format(complex_number(1/2,−3/4))` devolvia `"1/2-3i"` — denominador perdido,
-forma lossy. Agora a magnitude sai exata em ℚ. E a AUSÊNCIA do parser de literal complexo é pinada
-(D-complex-9): a AST não carrega strings; o writer existe, o reader NÃO.
+- **`formas_canonicas`** — dumps `add(x,1)`, `mul(x,y)`, `pow(x,3)`, `rational(-1,2)` → `-1/2`,
+  `complex_number(3,-4)` → `3-4i`. *Why:* the dump IS the shape contract (M4/D4); these five pin the
+  basic vocabulary.
+- **`format_into_sem_alocacao`** — 64-byte stack buffer: returned size matches `format()`, content
+  identical with NUL terminator; capacity zero serves as a probe; smaller capacity does NOT produce
+  silent partial output (returns the required size). *Why:* the embedded target calls exactly this
+  form; a silent truncation there would ship corrupted output on hardware with no heap.
+- **`join_e_hipoteses`** — `join({x,y}, ", ")=="x, y"`; hypothesis printing exists;
+  `approximate(Numeric{0.5})` → `~0.500000` (approximation marked with `~`). *Why:* `~` is the
+  honesty marker — approximated value must never look exact.
+- **`nomes_de_diagnostico` / `ponteiros_estaveis`** — `node_type_name`, `fn_kind_name`,
+  `failure_kind_name`, `index_kind_name`, `order_result_name`, `symmath_version()` available;
+  `const char*` diagnostics survive the call (static storage); `fn_kind_of("NaoExiste")==None`.
+  *Why:* report generators dereference these pointers later; lifetime bugs would crash far from cause.
 
-| Entrada | Esperado | Por quê |
+### Groups CPL-07 (`cpl07_denominador_preservado`, `cpl07_borda_sem_leitor`, `cpl07_controles_i_opaco`)
+**Why:** before the fix, `format(complex_number(1/2,−3/4))` returned `"1/2-3i"` — denominator lost,
+lossy shape. Now the magnitude is exact in ℚ. The ABSENCE of a complex-literal parser is also pinned
+(D-complex-9): the AST carries no strings; the writer exists, the reader does NOT — absence beats guess.
+
+| Case | Expected | Why |
 |---|---|---|
-| `complex_number(1/2, -3/4)` | dump `1/2-3/4i`; round-trip de partes ℚ bate com os literais | fix CPL-07: denominador preservado, sem aproximação decimal |
-| `complex_number(3, 3/4)` / `complex_number(3,-4)` / `(3,0)` / `(3,x)` | `3+3/4i` / `3-4i` / `3` / `3+xi` | caminhos vizinhos INTACTOS: positiva fracionária, caminho histórico, im=0 colapsa, im não-literal não inventa forma (D28) |
-| `symbol("3+4i")` | permanece Símbolo opaco; `equivalent()` recusa a ponte → Complex | D-complex-9: ausência > palpite (não há leitor textual na library) |
-| `symbol("3+4 i")` | Símbolo opaco | literal malformado também opaco |
-| `imaginary_unit()` vs `symbol("i")` | tipos distintos (Constant vs Symbol), dumps diferem | DEC-02: política de átomos preservada |
-| `(x+i)(x−i)` vs `x²+1` em `equivalent()` | NÃO equivalente | controle negativo D-complex-6 registrado |
-| `complex_number(3,0).type()` | `NodeType::Complex` | colapso seria transform, não fábrica |
+| `complex_number(1/2, -3/4)` | dump `1/2-3/4i`; ℚ round-trip of parts matches the literals | CPL-07 fix: denominator preserved, no decimal approximation |
+| `complex_number(3, 3/4)` / `(3,-4)` / `(3,0)` / `(3,x)` | `3+3/4i` / `3-4i` / `3` / `3+xi` | neighboring paths INTACT: fractional-positive, historical path, im=0 collapse, non-literal im invents no shape (D28) |
+| `symbol("3+4i")` | stays opaque Symbol; `equivalent()` refuses the bridge → Complex | D-complex-9: absence > guess (no textual reader in the library) |
+| `symbol("3+4 i")` | opaque Symbol | malformed literal also opaque |
+| `imaginary_unit()` vs `symbol("i")` | distinct types (Constant vs Symbol), different dumps | DEC-02: atom policy preserved |
+| `(x+i)(x−i)` vs `x²+1` in `equivalent()` | NOT equivalent | registered negative control D-complex-6 |
+| `complex_number(3,0).type()` | `NodeType::Complex` | collapsing would be a transform, not the factory |
 
-### Grupos SHC-186 (`shc186_guard_d6`, `shc186_guard_d18_drift`, `shc186_canal_honesto_janela_arredondamento`)
-Por quê: defecto-medido-pré-fix por probe próprio — o caminho-exato estreitava `|x|·10^d+0.5` em u64
-SEM guarda ⇒ COLAPSO-A-ZERO-silencioso acima de `floor((2^64−1)/10^d)` (ex.: `approximate(1e15)` virava
-`~0.000000`). Pós-guarda, a reserva-documentada imprime o dígito-verdadeiro sob `~`. Pins de drift-zero
-provam que magnitudes pequenas NÃO foram tocadas.
+### Groups SHC-186 (`shc186_guard_d6`, `shc186_guard_d18_drift`, `shc186_canal_honesto_janela_arredondamento`)
+**Why:** defect measured pre-fix by a dedicated probe — the exact path narrowed `|x|·10^d+0.5` into
+u64 WITHOUT a guard ⇒ silent ZERO-COLLAPSE above `floor((2^64−1)/10^d)` (e.g., `approximate(1e15)`
+printed `~0.000000`). Post-guard, the documented reservation prints the TRUE digits under `~`.
+Drift-zero pins prove small magnitudes were not touched.
 
-| Entrada | Esperado | Por quê |
+| Case | Expected | Why |
 |---|---|---|
-| `format(approximate(1e15))` | `~1000000000000000.000000` | dígito verdadeiro publicado, colapso morto |
-| `Numeric{-2.5e13}.to_string(6)` | `-25000000000000.000000` | negativo-grande, sinal preservado |
-| `Numeric{18446744073709.0}.to_string(6)` | `18446744073709.000704` | teto-exato (d=6) segue caminho exato — artefato double honesto |
-| `Numeric{18446744073711.0}.to_string(6)` | `18446744073711.000000` | primeiro-u64-overflow cai na reserva com dígito verdadeiro |
-| `Numeric{19.0}.to_string(18)` / `Numeric{18.0}` | `19.000...0` / `18.000...0` | d=18: fronteira \|x\|=19 publica verdadeiro; interior byte-idêntico |
-| `format(approximate(0.5))`, `Numeric{1/3}.to_string(4)`, `~-2.5` | `~0.500000`, `0.3333`, `~-2.500000` | drift-zero: ablação-B2/intactos — a guarda nunca dispara para magnitudes pequenas |
-| `format(approximate(1e30))` | `~1000000000000000019884624838656.000000` | [HARDEN F-1] expectativa EXATA medida (probe): disjunção anterior era infalsificável; aqui qualquer dígito/truncamento/zero-silencioso falha |
-| `Numeric{18446744073709.55}.to_string(6)` e dump | `18446744073709.550781` / `~18446744073709.550781` | [HARDEN F-2] janela de arredondamento exatamente em 2^64 — sabotagem da comparação da guarda regrediria só aqui |
+| `format(approximate(1e15))` | `~1000000000000000.000000` | true digit published; collapse dead |
+| `Numeric{-2.5e13}.to_string(6)` | `-25000000000000.000000` | large negative, sign preserved |
+| `Numeric{18446744073709.0}.to_string(6)` | `18446744073709.000704` | exact ceiling (d=6) still takes the exact path — honest double artifact |
+| `Numeric{18446744073711.0}.to_string(6)` | `18446744073711.000000` | first-u64-overflow falls to the reservation with true digits |
+| `Numeric{19.0}.to_string(18)` / `Numeric{18.0}` | `19.000…0` / `18.000…0` | d=18: boundary \|x\|=19 publishes truth; interior byte-identical |
+| `format(approximate(0.5))`, `Numeric{1/3}.to_string(4)`, `~-2.5` | `~0.500000`, `0.3333`, `~-2.500000` | drift-zero: the guard NEVER fires for small magnitudes |
+| `format(approximate(1e30))` | `~1000000000000000019884624838656.000000` | [HARDEN F-1] exact measured expectation (probe): the previous disjunction was unfalsifiable; here ANY digit/truncation/quiet-zero fails |
+| `Numeric{18446744073709.55}.to_string(6)` and dump | `18446744073709.550781` / `~18446744073709.550781` | [HARDEN F-2] rounding window exactly at 2^64 — sabotaging the guard comparison regresses HERE only |
 
-### Grupos DEC-52 (`dec52_guard_no_dump`, `dec52_wrappers_intactos`)
-Por quê: excedente de aridade nunca é descartado em silêncio — recusa-nomeada espelha a disciplina dos
-acessores complex. Esperados `[exact]`: contrato-de-espécie fixa Pow/Derivative/RootOf/Complex = 2
-operandos; bem-formado permanece byte-idêntico. (Caso FALTA fora daqui de propósito: abort
-determinístico derrubaria o runner — evidência medida por subprocesso isolado.)
+### Groups DEC-52 (`dec52_guard_no_dump`, `dec52_wrappers_intactos`)
+**Why:** arity surplus is never discarded silently — a named refusal mirrors the discipline of the
+complex accessors. Expected `[exact]`: species contract fixes Pow/Derivative/RootOf/Complex = 2
+operands; well-formed stays byte-identical. (The MISSING-case lives deliberately outside: a
+deterministic abort would kill the runner — evidence was measured in an isolated subprocess.)
 
-| Entrada | Dump esperado | Por quê |
+| Case | Expected dump | Why |
 |---|---|---|
-| `rebuild(Pow, {x,x,x})` | `<pow-fora-de-arity:3>` | antes: `pow(x,x)` lossy |
-| `rebuild(Derivative, {x,list(1),x})` | `<derivative-fora-de-arity:3>` | 3º operando não some |
-| `rebuild(RootOf, {x^5,2,x})` / `rebuild(Complex,{1,2,3})` | `<rootof-fora-de-arity:3>` / `<complex-fora-de-arity:3>` | idem complex (antes `1+2i` lossy) |
-| wrappers bem-formados | `pow(x,3)`, `rootof(pow(x,5),2)`, `derivative(x,list(1))`, `3-4i`, `sin(x)` | drift-zero: a guarda só toca o malformado |
-| `rebuild(Fn,{make_fn(Sin,{}),x})` / `make_fn(None,{x})` | `<fn-sem-cabecalho>` | AUSÊNCIA rotulada (antes `(sin(),x)` / `(x)`); invariante já reportava violação |
+| `rebuild(Pow, {x,x,x})` | `<pow-fora-de-arity:3>` | before: lossy `pow(x,x)` |
+| `rebuild(Derivative, {x,list(1),x})` | `<derivative-fora-de-arity:3>` | third operand must not vanish |
+| `rebuild(RootOf, {x^5,2,x})` / `rebuild(Complex,{1,2,3})` | `<rootof-fora-de-arity:3>` / `<complex-fora-de-arity:3>` | same for complex (before: lossy `1+2i`) |
+| well-formed wrappers | `pow(x,3)`, `rootof(pow(x,5),2)`, `derivative(x,list(1))`, `3-4i`, `sin(x)` | drift-zero: the guard only touches the malformed |
+| `rebuild(Fn,{make_fn(Sin,{}),x})` / `make_fn(None,{x})` | `<fn-sem-cabecalho>` | labeled ABSENCE (before `(sin(),x)` / `(x)`); the invariant detector already reported violation |
 
 ---
 
-## tests/core_foundation_c30_test.cpp
+## 4. `tests/core_foundation_c30_test.cpp` — cycle-30 TSV regression conversion
 
-**Propósito:** conversão-a-regressão das 62 verificações da camada-core do TSV ciclo-30
-(`shc_cycle_030_cases.tsv`). Tudo RE-MEDIDO localmente pré-conversão contra a lib PRISTINA — os pins
-assertam o MEDIDO. Dedup documentado no cabeçalho: colisões com suites existentes ficam lá (só deltas
-entraram aqui). Nota: o registro ctest é `core_cases_c30` (nome ≠ filename).
+Suite name: `core_cases_c30` (registered name ≠ filename, per R2). Purpose: regression conversion of
+the 62 core-layer verifications from `shc_cycle_030_cases.tsv`. Everything RE-MEASURED locally
+pre-conversion against the PRISTINE library — pins assert the MEASURED behavior; expected values
+verified by Python-int/Fraction and hand arithmetic (M1). Deduplication documented in the file header:
+collisions with existing suites stay there (only deltas entered here).
 
-### Grupo `cases_c30_factory_parity`
-Por quê: `rational` normaliza em ponto único e o SINAL vive no numerador.
+### Group `cases_c30_factory_parity`
+**Why:** `rational` normalizes at a single point and the SIGN lives in the numerator — a fraction
+that collapses non-reduced or moves sign to the denominator breaks the header convention every
+consumer relies on.
 
-| Entrada | Esperado | Por quê |
+| Case | Expected | Why |
 |---|---|---|
-| `rational(4,2)` | ≡ `number(2)`, dump `2` | normalização única (verificado Python-Fraction no ciclo, M1) |
-| `rational(-4,-2)` / `rational(0,5)` / `rational(3,-2)` | `2` / `0` / `-3/2` | sinal sempre no numerador (convenção do header) |
+| `rational(4,2)` | ≡ `number(2)`, dump `2` | unique normalization (Python-Fraction verified in-cycle, M1) |
+| `rational(-4,-2)` / `rational(0,5)` / `rational(3,-2)` | `2` / `0` / `-3/2` | sign always on the numerator (header convention) |
 
-### Grupo `cases_c30_integer_roundtrip`
-Por quê: `Integer::from_decimal → to_decimal` BYTE-IDÊNTICO ×9 casos — bordas ±2^63, 2^63+1 e ∓40
-dígitos, verificados contra Python-int (M1). Bignum não perde dígito nem trunca.
+### Group `cases_c30_integer_roundtrip`
+**Why:** `Integer::from_decimal → to_decimal` BYTE-IDENTICAL ×9 cases — edges ±2^63, 2^63+1 and
+∓40-digit numbers, checked against Python-int (M1). Bignum must not lose a digit nor truncate.
 
-### Grupo `cases_c30_null_e_gates`
-Por quê: documenta quirrel conhecido e gates ruidosos de símbolo.
+### Group `cases_c30_null_e_gates`
+**Why:** documents a known quirk (null masquerading as Rational in `type()` while `try_rational()`
+stays empty — defensive try_* documented in the header) and the noisy symbol gates: loud refusal is
+legitimate behavior, silence is not.
 
-| Entrada | Esperado | Por quê |
+| Case | Expected | Why |
 |---|---|---|
-| `Expression{}` (nulo) | `type()==Rational`, valor 0, MAS `try_rational()==nullopt` | quirrel-documentado-do-header (try_* defensivos): state medido, observado sem cartão |
-| `symbol("#bad")` | EXPECT_REJECT | marcador pertence ao gerador — recusa nomeada |
-| `symbol(40×'a')` | EXPECT_REJECT | excesso de comprimento recusado, sem truncamento silencioso |
-| `symbol("")` | CONSTRÓI mas `node_invariants_hold` declara VIOLATION | gate-diagnóstico ativo: ausência > presunção (nada lançado na fábrica) |
+| `Expression{}` (null) | `type()==Rational`, value 0, BUT `try_rational()==nullopt` | header-documented quirk; observed-and-pinned state |
+| `symbol("#bad")` | EXPECT_REJECT | marker belongs to the generator — named refusal |
+| `symbol(40×'a')` | EXPECT_REJECT | length excess refused, never truncated silently |
+| `symbol("")` | CONSTRUCTS but `node_invariants_hold` declares VIOLATION | active diagnostic gate: absence > presumption (nothing thrown at the factory) |
 
-### Grupo `cases_c30_display_collision`
-Por quê: reconfirma colisões de display conhecidas (SHC-112/SHC-130-A3) no HEAD — identidade perdida
-por impressão é o risco medido:
+### Group `cases_c30_display_collision`
+**Why:** reconfirms known display collisions at HEAD (SHC-112/SHC-130-A3): identity LOST BY PRINTING
+is the measured risk — same dump with unequal expressions is a trap for anyone parsing output back.
 
-| Par | expr_equal | dump | Por quê |
+| Pair | expr_equal | dump | Why |
 |---|---|---|---|
-| `complex_number(3,0)` vs `number(3)` | FALS | ambos `3` | colisão conhecida reconfirmada |
-| `symbol("pi")` vs `pi()` | FALS | ambos `pi` | mesma classe (staleness-ok medido) |
+| `complex_number(3,0)` vs `number(3)` | FALSE | both `3` | known collision reconfirmed |
+| `symbol("pi")` vs `pi()` | FALSE | both `pi` | same class (staleness-ok measured) |
 
-### Grupo `cases_c30_bignum_arith`
-Por quê: aritmética-exata-vs-Python-int (M1) em pares ~29 dígitos:
+### Group `cases_c30_bignum_arith`
+**Why:** exact-arithmetic-vs-Python-int (M1) on ~29-digit pairs — silent overflow in bignum would be
+a soundness bug invisible at ordinary magnitudes. big_a=12345678901234567890123456789,
+big_b=98765432109876543210987654321.
 
-| Operação | Resultado esperado (literal) |
+| Operation | Expected literal |
 |---|---|
 | `big_a + big_b` | `111111111011111111101111111110` |
 | `big_a − big_b` | `-86419753208641975320864197532` |
 | `big_a × big_b` | `1219326311370217952261850327336229233322374638011112635269` |
 | `big_a < big_b` | true |
 
-(Onde `big_a=12345678901234567890123456789`, `big_b=98765432109876543210987654321`.) Sem overflow silencioso.
-
-### Grupo `cases_c30_divmod_sinal`
-Por quê: convenção trunc-zero — resto SEGUE o sinal do DIVIDENDO nos 6 sinais de operandos:
+### Group `cases_c30_divmod_sinal`
+**Why:** truncate-toward-zero convention — remainder FOLLOWS the sign of the DIVIDEND across all 6
+sign combinations; plus the bignum delta `LLONG_MIN / −1` which lives in bignum where long-long would
+overflow (conversion guard separates the named channel; division by zero stays EXPECT_REJECT, pinned
+in core_numbers).
 
 | a, b | q | r |
 |---|---|---|
@@ -305,314 +370,440 @@ Por quê: convenção trunc-zero — resto SEGUE o sinal do DIVIDENDO nos 6 sina
 | 0, 5 | 0 | 0 |
 | −1, 3 | 0 | −1 |
 
-Delta bignum: `LLONG_MIN / −1` ⇒ q=`9223372036854775808` (=2^63), r=0 — divmod vive em bignum onde
-long-long estouraria (guarda-de-conversão separa o canal nomeado; divisor zero segue EXPECT_REJECT).
+Plus: `LLONG_MIN / −1` ⇒ q=`9223372036854775808` (=2^63), r=0.
 
-### Grupo `cases_c30_comparacao`
-Por quê: `compare_values` decide racionais gigantes cross-forma SEM overflow (`10^12/3·10^12` ≡ `1/3`,
-match Fraction Python); e o total-order é honesto: aproximado e complexo ⇒ `NotComparable` TIPADO
-(honest-absence — só racionais são ordenáveis).
+### Group `cases_c30_comparacao`
+**Why:** `compare_values` decides gigantic cross-form rationals WITHOUT overflow (`10^12/3·10^12` ≡
+`1/3`, matching Python Fraction); and the total order is honest: approximate and complex ⇒ typed
+`NotComparable` (only rationals are orderable — a lying total order on ℂ would be worse than none).
 
-### Grupo `cases_c30_parsing_bordas`
-Por quê: deltas complementares ao teto já pinado em `api_shape_test`:
+### Group `cases_c30_parsing_bordas`
+**Why:** deltas complementary to the ceiling already pinned in api_shape: conversion-boundary
+truths, hostile parsing refused by name (8 entries measured in the pre-conversion probe), and gcd
+deltas.
 
-| Entrada | Esperado | Por quê |
+| Case | Expected | Why |
 |---|---|---|
-| `fits_long_long()` em 2^63−1; `to_long_long()` em −2^63 | verdadeiro; OK | borda complementar do guard de conversão único-canal |
-| `from_decimal("")`, `" +"`, `"-"`, `"1a"`, `" 1"`, `"--1"`, `"1 "`, `"+-1"` | EXPECT_REJECT ×8 | parsing hostil recusa-nomeado (medido no probe pré-conversão) |
-| `from_decimal("+0012")` | `12` | zerozeled tolerado documentado |
-| `gcd(0,5)` / `gcd(-9,6)` | 5 / 3 | deltas da contratación (básicos pinados em core_numbers) |
+| `fits_long_long()` at 2^63−1; `to_long_long()` at −2^63 | true; OK | complementary edge of the single-channel conversion guard |
+| `from_decimal("")`, `" +"`, `"-"`, `"1a"`, `" 1"`, `"--1"`, `"1 "`, `"+-1"` | EXPECT_REJECT ×8 | hostile parsing refuses by name |
+| `from_decimal("+0012")` | `12` | zero-padded tolerated, documented |
+| `gcd(0,5)` / `gcd(-9,6)` | 5 / 3 | contracting deltas (basics pinned in core_numbers) |
 
-### Grupo `cases_c30_nan_e_mixed_paths`
-Por quê: total-order POR-BITS consistente com o declarado (dois NaN de bits distintos: `expr_equal`=FALS,
-ordem≠0); e divergência POR-DESIGN de caminho: `make_mul(2,3)≡6` (T) porém `rational(6,4)` vs
-`number(6)/number(4)` dá `==` FALS com `equivalent` TRUE — construtor-fold-vs-operador diverge porque
-"operator== nunca simplifica" (insumo SHC-100-canonical, pinado como estado-medido-hoje).
+### Group `cases_c30_nan_e_mixed_paths`
+**Why:** bit-wise total order consistent with the declared contract (two NaNs with different bits:
+`expr_equal`=FALSE, order≠0); and a BY-DESIGN divergence of paths: `make_mul(2,3)≡6` (TRUE) but
+`rational(6,4)` vs `number(6)/number(4)` gives `==` FALSE with `equivalent` TRUE — constructor-fold
+vs operator diverge because "operator== never simplifies" (input SHC-100-canonical, pinned as
+measured-state-today so a future unification is a deliberate act, not an accident).
 
 ---
 
-## tests/core_integrity_test.cpp
+## 5. `tests/core_integrity_test.cpp` — real canonicalization equality, total order, invariants, heads, indices, failure kinds, traps
 
-**Propósito:** equivalência por CANONIZAÇÃO REAL (goldens portados de `algebra_old` e da matriz
-FORMULA_MANIPULATION_TEST_MATRIX.csv), ordem total estrutural sobre TODOS os NodeTypes, invariantes por
-espécie, cabeçalhos, índices, motivos de falha e trap. Tudo EXATO (inteiros/racionais arbitrários) —
-não há epsilon porque a prova é algébrica, não numérica.
+Suite name: `core_integrity`. Purpose: equivalence by REAL CANONIZATION (goldens ported from the old
+equality suite and the FORMULA_MANIPULATION_TEST_MATRIX.csv), structural total order over ALL
+NodeTypes, per-species invariants, heads, indices, failure reasons and traps. Everything EXACT
+(arbitrary integers/rationals) — no epsilon because the proof is algebraic, not numerical.
 
-### Cenários de equivalência (sem group)
-- `igualdade_estavel` — `expr_equal(x^2, x*x)` estável e não consome operandos; `equivalent(l,l)` aceita
-  forma idêntica.
-- `equivalencia_canonica` — EQ-01..04 + PL-01: comutatividade `x+y≡y+x`, associatividade, `x+0≡x`,
-  `x·1≡x`, dupla negação `−(−x)≡x`, AC misto `2x+xy≡xy+2x`, produto triplo reordenado; PL-01: reexecução
-  dá mesmo resultado (função pura, sem cache/estado).
-- `equivalencia_polinomial` — EQ-05..08, EQ-27: `x·x≡x²`, `(x+1)²≡x²+2x+1`, `(x+y)(x−y)≡x²−y²`,
-  `2x+3x≡5x`, distributividade; `x+x≡2x`; `1/2·x≡x·1/2`; PL-11/NS-04 `1/3+1/6≡1/2` em racionais EXATOS.
-  Inclui os pins DEC-09=A (abaixo).
-- `nao_equivalencias` — disequivalências DECIDIDAS pela diferença não-nula (prova, não falha): `x²+1`
-  vs `x²+2`, `x²` vs `x`, `x+y` vs `x+z`, `x²y` vs `xy²`, `sin(x)` vs `sin(y)`; EQ-23: aplicação de
-  função é OPACA no núcleo — `f(x+y)` vs `f(y+x)` não provado.
+### Equivalence scenarios (no group)
 
-#### Pins DEC-09=A (expoente zero)
-Motivação: `x^0≡1` SEM hipótese é a convenção do produto vazio; a política exige `Nonzero(base)` — em
-x=0, 0⁰ é indeterminado (mesmo princípio de x/x ≢ 1 sem condição). Sem hipótese é AUSÊNCIA honesta:
+- **`igualdade_estavel`** — `expr_equal(x^2, x*x)` stable and non-consuming; `equivalent(l,l)` accepts
+  identical form. *Why:* equality is called repeatedly inside search; instability or operand consumption
+  would make results position-dependent.
+- **`equivalencia_canonica`** — EQ-01..04 + PL-01: commutativity `x+y≡y+x`, associativity, `x+0≡x`,
+  `x·1≡x`, double negation `−(−x)≡x`, mixed AC `2x+xy≡xy+2x`, reordered triple product; PL-01:
+  re-execution gives the same result (pure function, no cache/state). *Why:* these are the minimum
+  ring identities the canonicalizer must prove; PL-01 pins determinism.
+- **`equivalencia_polinomial`** — EQ-05..08, EQ-27: `x·x≡x²`, `(x+1)²≡x²+2x+1`, `(x+y)(x−y)≡x²−y²`,
+  `2x+3x≡5x`, distributivity; `x+x≡2x`; `1/2·x≡x·1/2`; PL-11/NS-04 `1/3+1/6≡1/2` in EXACT rationals.
+  Includes the DEC-09=A pins below. *Why:* polynomial tier is the workhorse of simplification proofs.
+- **`nao_equivalencias`** — disequivalences DECIDED by nonzero difference (proof, not failure):
+  `x²+1` vs `x²+2`, `x²` vs `x`, `x+y` vs `x+z`, `x²y` vs `xy²`, `sin(x)` vs `sin(y)`; EQ-23: function
+  application is OPAQUE in the kernel — `f(x+y)` vs `f(y+x)` NOT proven. *Why:* a canonicalizer that
+  proves too much is unsound; opacity at function application is the declared conservative boundary.
 
-| Entrada | Esperado | Por quê |
+#### DEC-09=A pins (zero exponent) — inside `equivalencia_polinomial`
+**Why:** `x^0≡1` WITHOUT hypothesis would be the empty-product convention; the policy requires
+`Nonzero(base)` — at x=0, 0⁰ is indeterminate (same principle as x/x ≢ 1 unconditionally). Without
+hypothesis this is honest ABSENCE.
+
+| Case | Expected | Why |
 |---|---|---|
-| `equivalent(x^0, 1)` | FALSE | 0⁰ indeterminado — ausência honesta, não convenção |
-| `equivalent(x^0, 1, {nonzero(x)})` | TRUE | identidade vale condicionalmente |
-| `differentiate(x,x)` / `differentiate(x^3,x)` | `1` / `3x²` sem hipótese | adversarial: fold sintático de `tidy` dobra pow(_,0) ANTES do kernel (caminho distinto do equivalent) |
+| `equivalent(x^0, 1)` | FALSE | 0⁰ indeterminate — honest absence, not convention |
+| `equivalent(x^0, 1, {nonzero(x)})` | TRUE | identity holds conditionally |
+| `differentiate(x,x)` / `differentiate(x^3,x)` | `1` / `3x²` without hypotheses | adversarial: syntactic fold in `tidy` folds pow(_,0) BEFORE the kernel (distinct path from equivalent) |
 
-### Cenário `equivalencia_dominio` + `torre_soundness_pins`
-Motivação: divisão não é polynomializável; fusão de torre `(u^r)^n → u^{r·n}` é sound só com expoente
-EXTERNO inteiro (log principal não cruza ramo) — o limite fica pinado nos dois lados.
+### Scenario `equivalencia_dominio` + `torre_soundness_pins`
+**Why:** division is not polynomializable; tower fusion `(u^r)^n → u^{r·n}` is sound only with INTEGER
+EXTERNO exponent (principal log does not cross branches) — the limit is pinned on BOTH sides.
 
-| Entrada | Esperado | Por quê |
+| Case | Expected | Why |
 |---|---|---|
-| `equivalent(x/x, 1)` | FALSE | D01/D02: DEC-01(B) mantém contrato BOOL intacto; porta aditiva `rational_equivalent` prova sob Nonzero(x) publicadamente |
-| `equivalent(log(xy), log(x)+log(y))` | FALSE | D03: quebra para x,y<0 |
-| `equivalent(0·(1/x), 0)` | FALSE | D04: normalizador valida TODOS os fatores antes do zero absorver |
-| `sqrt(x²)` vs `x`: sem hipótese / só nonzero / positive | FALSE / FALSE / TRUE | radix classic: `sqrt(x²)=\|x\|`; hipótese habilita regra segura |
-| `equivalent(approx(0.5), rational(1,2))` | FALSE | NS-05: ilha aproximada NEVER entra em raciocínio exato |
-| `x²·10^18·10^18` vs 0 | FALSE decidido | NS-07: coeficiente além de int64 — Integer arbitrário decide sem overflow |
-| `equivalent(0^0, 1)` | FALSE | 0⁰ indeterminado, nunca 1 disfarçado |
-| `equivalent((x²)^{1/2}, x)` | FALSE | expoente externo fracionário NÃO funde (\|x\|≠x sem hipótese) |
-| `canon_rat_functions_equal(Q^{-1/2}, (√Q)^{-1})` | TRUE | Torre: prova na camada canônica (destrava provas L6) |
+| `equivalent(x/x, 1)` | FALSE | D01/D02: DEC-01(B) keeps the BOOL contract intact; additive door `rational_equivalent` proves under Nonzero(x) publicly |
+| `equivalent(log(xy), log(x)+log(y))` | FALSE | D03: breaks for x,y<0 |
+| `equivalent(0·(1/x), 0)` | FALSE | D04: normalizer validates ALL factors before zero absorbs |
+| `sqrt(x²)` vs `x`: no hyp / nonzero only / positive | FALSE / FALSE / TRUE | classic radix: `sqrt(x²)=|x|`; a hypothesis enables the safe rule |
+| `equivalent(approx(0.5), rational(1,2))` | FALSE | NS-05: the approximate island NEVER enters exact reasoning |
+| `x²·10^18·10^18` vs 0 | FALSE decided | NS-07: coefficient beyond int64 — arbitrary Integer decides without overflow |
+| `equivalent(0^0, 1)` | FALSE | 0⁰ indeterminate, never disguised as 1 |
+| `equivalent((x²)^{1/2}, x)` | FALSE | fractional outer exponent does NOT fuse (\|x\|≠x without hypotheses) |
+| `canon_rat_functions_equal(Q^{-1/2}, (√Q)^{-1})` | TRUE | tower: proved in the canonical layer (unlocks L6 proofs) |
 
-### Cenário `matriz_formulas`
-A01–A06 da matriz FORMULA_MANIPULATION: expansão/fatoração prováveis provadas —
-`(x+1)(x+2)≡x²+3x+2`, `(x+y)³≡x³+3x²y+3xy²+y³`, `x²−1≡(x−1)(x+1)`, `6x²+9x≡3x(2x+3)`. A05/A06
-(`1/x+1/y` vs `(x+y)/(xy)` etc.) permanecem NÃO-provados no `equivalent()` BOOL por DEC-01=B; desde lá
-existem PROVADOS pelo canal aditivo `rational_equivalent` (goldens em `algebra_simplify_rational_test`).
+### Scenario `matriz_formulas`
+**Why:** A01–A06 of the FORMULA_MANIPULATION matrix — plausible expansions/factorizations proven where
+the BOOL contract can prove them: `(x+1)(x+2)≡x²+3x+2`, `(x+y)³≡x³+3x²y+3xy²+y³`, `x²−1≡(x−1)(x+1)`,
+`6x²+9x≡3x(2x+3)`. A05/A06 (`1/x+1/y` vs `(x+y)/(xy)` etc.) remain NOT-proven in `equivalent()` BOOL
+by DEC-01=B; since then they are PROVEN by the additive channel `rational_equivalent` (goldens in
+`algebra_simplify_rational_test`). *Why:* pinning both sides documents the exact reach of each channel.
 
-### Cenário `equivalencia_budget`
-Motivação: degradação graciosa — orçamento esgotado produz AUSÊNCIA (false), nunca palpite:
+### Scenario `equivalencia_budget`
+**Why:** graceful degradation — exhausted budget produces ABSENCE (false), never a guess. A CAS
+system that guesses when short on budget is how wrong answers get trusted.
 
-| Consulta | Esperado | Por quê |
+| Query | Expected | Why |
 |---|---|---|
-| `equivalent(x+y, y+x, budget 4 nodes)` | FALSE | orçamento interno esgota → ausência |
-| igualdade estrutural com max_nodes=0 | TRUE | identidade bypassa orçamento (já é prova) |
-| `equivalent(x+y, y+x, max_nodes=0)` | FALSE | vedação: formas distintas ficam não-provadas |
-| `x^100000` vs `x^99999` | FALSE | expoente gigante decide/aborta por orçamento sem explosionar memória |
+| `equivalent(x+y, y+x, budget 4 nodes)` | FALSE | internal budget exhausts → absence |
+| structural equality with max_nodes=0 | TRUE | identity bypasses budget (already a proof) |
+| `equivalent(x+y, y+x, max_nodes=0)` | FALSE | seal: distinct forms stay unproven |
+| `x^100000` vs `x^99999` | FALSE | giant exponent decides/aborts by budget without exploding memory |
 
-### Cenários de ordem
-- `ordem_de_valores` — `compare_values`: racionais ordenam exato; complexo → `NotComparable` (ordem mentirosa
-  recusada), com diagnóstico `"not-comparable"`.
-- `ordem_estrutural` — antissimetria nos símbolos; Hold discrimina modo tipado; RootOf discrimina índice;
-  Fn discrimina FnKind; Extended discrimina ExtendedKind.
-- `ordem_total_node_types` — varredura: um representante por NodeType (18 nós), par completo checado
-  contra reflexividade (empata consigo), antissimetria estrita (`order(i,j)==-order(j,i)≠0`) e
-  transitividade amostrada nas pontas.
+### Order scenarios
 
-### Cenários de invariantes/cabeçalhos/índices/motivos
-- `invariantes` — nós do núcleo satisfazem invariantes; ausência satisfai trivialmente; apertadas por
-  espécie: Lambda exige corpo (params vazia ok); Apply com termo aplicado; Hold rejeita modo fora do
-  enumerador ou ausente; Add/Mul exigem arity≥1 no contrato-de-espécie (a camada canônica publiciza
-  `add({})≡0`/`mul({})≡1` — ver dec52 abaixo); List aceita sequência vazia; RootOf exige índice literal
-  numérico; Piecewise exige ≥1 par.
-- `cabecalhos` — Head estrutural/simbólico/funcional carregam tipo/identidade/termo;
-  `head_kind_name(Structural)=="structural"`.
-- `indices_e_traps` — `position(0)` RECUSADO (índice base 1); `from_end(-2)` RECUSADO; espécies de índice
-  nunca se confundem (`position(1)` ≠ `from_end(1)`; span distinguível).
-- `motivos_de_falha` — `FailureKind::None` não é falha; NotSupported/ResourceLimit são falhas explícitas;
-  InvalidArgument tem nome próprio.
-- `gr_f2_cabeca_ausencia_e_lookup` — gr-F2: `head(nulo)` é TRAP na fábrica (ausência não se disfarça de
-  Rational); head(7) é Structural Rational legítimo; dispatch planejado alcança tabela; GAP F2 fixado
-  (head de fn custom permanece Functional); F11: regras User não casam com ids Generated (Origin entra
-  na identidade).
+- **`ordem_de_valores`** — `compare_values`: rationals order exactly; complex → `NotComparable`
+  (lying order refused), with diagnosis `"not-comparable"`. *Why:* a total order pretending ℂ is
+  ordered would silently corrupt sorting/search; typed absence is the honest answer.
+- **`ordem_estrutural`** — antisymmetry on symbols; Hold discriminates typed mode; RootOf
+  discriminates index; Fn discriminates FnKind; Extended discriminates ExtendedKind. *Why:* payload
+  blindness in structural order would equate semantically different nodes.
+- **`ordem_total_node_types`** — sweep: one representative per NodeType (18 node kinds), full pairwise
+  check against reflexivity (matches self), strict antisymmetry (`order(i,j)==-order(j,i)≠0`) and
+  sampled transitivity at the extremes. *Why:* totality is a contract; a gap appears exactly when a
+  new NodeType is added without ordering rules.
 
-### Grupo `dec52_convencao_aridade_vazia`
-Por quê: DEC-52/GAP-AM — forma-c: DOCUMENTAR, não endurecer. Esperado `[exact]` por álgebra de anel:
-soma vazia é identidade aditiva (0), produto vazio é identidade multiplicativa (1). O detector estrutural
-CONTINUA reportando violação — as duas verdades convivem; recusa é contrato para AUSÊNCIA-de-suporte,
-nunca para identidade-algébrica-provada.
+### Invariants / heads / indices / failure-reason scenarios
 
-| Entrada | Esperado | Por quê |
+- **`invariantes`** — core nodes satisfy invariants; absence trivially satisfies; tightened per species
+  via a declarative table: Lambda requires body (empty params OK); Apply carries applied term; Hold
+  rejects out-of-enumerator or missing mode; Add/Mul require arity≥1 in the SPECIES contract (the
+  canonical layer publicizes `add({})≡0`/`mul({})≡1` — see dec52 below); List accepts empty sequence;
+  RootOf requires literal numeric index; Piecewise requires ≥1 pair. *Why:* detectors name violations
+  for diagnostics; the species contract must stay stricter than the algebraic convenience layer.
+- **`cabecalhos`** — structural/symbolic/functional Head carry type/identity/term;
+  `head_kind_name(Structural)=="structural"`. *Why:* head dispatch is the entry point of rewriting;
+  mislabeled heads route rules to the wrong nodes.
+- **`indices_e_traps`** — `position(0)` REFUSED (base-1 indexing); `from_end(-2)` REFUSED; index
+  species never confuse (`position(1)` ≠ `from_end(1)`; span distinguishable). *Why:* off-by-one
+  indices are the classic silent-corruption bug; base-1 removes the ambiguous zero.
+- **`motivos_de_falha`** — `FailureKind::None` is NOT a failure; NotSupported/ResourceLimit are
+  explicit failures; InvalidArgument has its own name. *Why:* callers must distinguish "proved",
+  "unsupported", "out of resource" and "bad input" — collapsing them destroys diagnosability (A5).
+- **`gr_f2_cabeca_ausencia_e_lookup`** — gr-F2: `head(null)` is a TRAP at the factory (absence must not
+  disguise as Rational); `head(7)` is legitimate Structural Rational; planned dispatch reaches the
+  table; GAP F2 fixed (head of custom fn remains Functional); F11: User rules do not match Generated
+  ids (Origin participates in identity). *Why:* absence-as-Rational would fabricate a value at the most
+  load-bearing accessor; origin-sensitivity prevents generated tokens from capturing user rules.
+
+### Group `dec52_convencao_aridade_vazia`
+**Why:** DEC-52/GAP-AM — form-c: DOCUMENT, do not harden. Expected `[exact]` by ring algebra: empty sum
+is the additive identity (0), empty product the multiplicative identity (1). The structural detector
+CONTINUES reporting violation — both truths coexist; refusal is a contract for LACK-OF-SUPPORT, never
+for proven algebraic identity.
+
+| Case | Expected | Why |
 |---|---|---|
-| `equivalent(make_add({}), 0)` | TRUE | identidade de anel na canon/equivalência |
-| `equivalent(make_mul({}), 1)` | TRUE | idem multiplicativa |
-| `expand(make_mul({make_add({}), x}))` | dump `0` | contexto propaga a convenção |
+| `equivalent(make_add({}), 0)` | TRUE | ring identity in canon/equivalence |
+| `equivalent(make_mul({}), 1)` | TRUE | multiplicative identity |
+| `expand(make_mul({make_add({}), x}))` | dump `0` | context propagates the convention |
 
-### Grupo `dec52_rootof_indices`
-Por quê: DEC-52/SHC-075 — gate NO invariante, regime único: fábricas permanecem permissivas (blast-radius
-vetado); o DETECTOR passa a nomear índice negativo como violação.
+### Group `dec52_rootof_indices`
+**Why:** DEC-52/SHC-075 — gate ON the invariant, single regime: factories stay permissive (blast radius
+vetoed by DEC-52); the DETECTOR now names negative index as violation. Discriminants: k=0 at the
+boundary stays valid; well-formed does not narrow.
 
-| Entrada | Esperado | Por quê |
+| Case | Expected | Why |
 |---|---|---|
-| `node_invariants_hold(root_of(p,-2))` | false | índice negativo viola (detecção apenas) |
-| `node_invariants_hold(root_of(p,0))` / `root_of(p,3)` | true | k=0 na fronteira permanece válido; gate não estreitou o legítimo |
+| `node_invariants_hold(root_of(p,-2))` | false | negative index violates (detection only) |
+| `node_invariants_hold(root_of(p,0))` / `root_of(p,3)` | true | k=0 boundary stays valid; gate did not narrow the legitimate |
 
 ---
 
-## tests/core_numbers_test.cpp
+## 6. `tests/core_numbers_test.cpp` — Integer, Rational, Numeric
 
-**Propósito:** Integer arbitrário, Rational normalizado e Numeric aproximado. A torre inteira é EXATA
-até a fronteira opt-in de double (D7/D29).
+Suite name: `core_numbers`. Purpose: arbitrary Integer, normalized Rational, approximate Numeric. The
+whole tower is EXACT up to the opt-in double boundary (D7/D29).
 
-### Cenários (sem group)
-- `integer_aritmetica` — −2^63 ainda cabe em long long; `3·4=12`; `2^10=1024`; `gcd(12,18)=6`;
-  `gcd(0,0)=0` declarado no contrato; abs/sign coerentes.
-- `integer_divisao` — `divmod(17,5)` → q=3, r=2; divisor zero é EXPECT_REJECT; conversão estourada
-  (`2^63−1 squared .to_long_long()`) LANÇA em vez de truncar; `1208925819614629174706176` (2^80) tem
-  bit_length > 64.
-- `integer_ordem` — ordem exata além da precisão de double (−2^63 < 2^63−1); `is_zero` sem sinal falso;
-  inversão involutiva; hash determinístico (contrato de mapa).
-- `racional_normalizacao` — `Rational{2,4}` normaliza para 1/2 (gcd na construção); ordem por
-  multiplicação cruzada EXATA; frações próximas (2^63±1) distinguíveis — double colapsaria ambas em 1.0;
-  zero padrão e integralidade; `igcd` na borda.
-- `numeric_aproximado` — `0.1+0.2 != 0.3` (honestidade binária mantida); `approximately_equal` exige
-  tolerância explícita e funciona; tolerância apertada (1e-20) recusa; finitude é consulta do próprio
-  tipo; `to_string(4)` de 1/3 = `"0.3333"`.
-- `ponte_com_ast` — dumps `3` e `1/2`; literal arbitrário entra como Rational exato com formatação lida;
-  `estimate_footprint` cobra o excedente no orçamento de memória; payload racional recuperável sem
-  pattern matching manual.
+### Scenarios (no group)
 
----
-
-## tests/core_stack_budget_test.cpp
-
-**Propósito:** caracterização do canal ÚNICO de teto de profundidade (D4, `src/internal/stack_budget.hpp`,
-frames origens `docs/size_ledger.md §8`). Pina o CONTRATO do accessor; a AUSÊNCIA HONESTA antes de
-estourar vive no consumidor (lote CORE-DEPTH-ABORT, pineada em `core_expression_test.cpp`) — aqui o
-canal não pode divergir por construção. Cobertura dos DOIS RAMOS: build host espera 512; build
-embarcado (`SYMMATH_NO_EXCEPTIONS`+`SYMMATH_NO_IO`) espera PROVISORIAMENTE 512 também (o valor derivado
-de bytes-HWM, 16, foi medido INSUFICIENTE para cargas legítimas — bisseção falhava até N=128;
-recalibração pendente).
-
-### Cenários (sem group)
-- `contrato_do_accessor` — estável entre chamadas (função pura C1); positivo em qualquer modo; nunca
-  excede o máximo auditado no host (512); valor esperado do modo corrente fixado pelo `#if`.
-- `helpers_de_orcamento` — frame por nível positivo; `reserved_bytes == max_depth × frame` por construção
-  (leitura pronta p/ HWM, sem refazer conta).
+- **`integer_aritmetica`** — −2^63 still fits in long long; `3·4=12`; `2^10=1024`; `gcd(12,18)=6`;
+  `gcd(0,0)=0` declared in the contract; abs/sign coherent. *Why:* small-value references computed by
+  hand (M1) anchor the bignum machinery before trusting edges.
+- **`integer_divisao`** — `divmod(17,5)` → q=3, r=2; zero divisor is EXPECT_REJECT; overflowing
+  conversion (`(2^63−1)².to_long_long()`) THROWS instead of truncating; `2^80` has bit_length > 64.
+  *Why:* silent truncation on conversion is data corruption dressed as a return value; throwing (or
+  trapping in embedded mode) is the honest channel.
+- **`integer_ordem`** — exact order beyond double precision (−2^63 < 2^63−1); `is_zero` without false
+  sign; involutive negation; deterministic hash (map contract). *Why:* double would collapse both
+  endpoints to the same float; hash determinism is required for any hashed container use.
+- **`racional_normalizacao`** — `Rational{2,4}` normalizes to 1/2 (gcd at construction); order by EXACT
+  cross multiplication; near fractions (2^63±1) distinguishable — double would collapse both to 1.0;
+  default zero and integrality; `igcd` at the boundary. *Why:* single-point normalization makes equality
+  structural-safe; cross-multiplication avoids any floating point in rational comparison.
+- **`numeric_aproximado`** — `0.1+0.2 != 0.3` (binary honesty kept); `approximately_equal` requires
+  explicit tolerance and works; tight tolerance (1e-20) refuses; finitude is a query of the type
+  itself; `to_string(4)` of 1/3 = `"0.3333"`. *Why:* hiding binary representation error behind an
+  assumed epsilon is how approximate results masquerade as exact; explicit tolerance forces the caller
+  to declare intent.
+- **`ponte_com_ast`** — dumps `3` and `1/2`; arbitrary literal enters as exact Rational with printed
+  form; `estimate_footprint` charges the surplus in the memory budget; rational payload recoverable
+  without manual pattern matching. *Why:* numbers crossing into the AST must keep exactness (never
+  launder through double) and be charged honestly in resource accounting.
 
 ---
 
-## tests/core_symbols_test.cpp
+## 7. `tests/core_stack_budget_test.cpp` — the single depth-ceiling channel (D4)
 
-**Propósito:** Identifier sem heap, gerador alfa, símbolos e constantes nomeadas.
+Suite name: `core_stack_budget`. Purpose: characterize the SINGLE depth-limit channel
+(`src/internal/stack_budget.hpp`, frames sourced from `docs/size_ledger.md §8`). Pins the ACCESSOR
+contract; honest absence BEFORE blowing the stack lives in the consumer (CORE-DEPTH-ABORT batch,
+pinned in `core_expression_test.cpp`) — here the channel cannot diverge by construction. Covers BOTH
+branches: host build expects 512; embedded build (`SYMMATH_NO_EXCEPTIONS`+`SYMMATH_NO_IO`) ALSO
+expects 512 PROVISIONALLY (the bytes-HWM-derived value, 16, was measured INSUFFICIENT for legitimate
+loads — bisection failed until N=128; recalibration pending).
 
-### Cenários (sem group)
-- `identifier_limites` — nome no limite exato aceito inteiro; limite+1 RECUSADO (nunca truncado);
-  `data()` sempre terminada em NUL; `identifier_text` expõe texto sem cópia.
-- `origens_e_ordenacao` — origem User/Generated distinguível no tipo; ordenação textual determinística;
-  igualdade textual-exata, não por ponteiro.
-- `gerador_alfa` — primeiro token `x#0` (marcador documentado); `advance` é puro; dois geradores iguais
-  produzem o mesmo token (sem estado global); `symbol("x#1")` ESCITO À MÃO é RECUSADO — usuário não
-  consegue escrever o marcador do gerador.
-- `simbolos` — `symbol()` cria nó Symbol atômico sem operandos; igualdade estrutural por identidade;
-  `"xy"` ≠ `x·y` (sem ambiguidade de parser); satisface invariantes.
-- `constantes_e_catalogo` — constante é nó próprio com identidade; `is_constant_named` só casa a correta;
-  `fn_kind_of("sin")==Sin`, `fn_kind_name(Cos)=="cos"`; catálogo exposto para ferramentas.
-- `funcao_indefinida` — identidade viaja no nó; nomes reservados do catálogo e de tipo nativo
-  (`custom_function("sin"/"complex",…)`) são RECUSADOS.
-- `abstract_function_fase1` — [ABSTRACT] Fase 1 (DEC-A=A1): fábrica aditiva da função abstrata — assento
-  Fn+fn_identity sem argumentos delegando no MESMO gate; `abstract_function("sin")` e `("add")` RECUSADOS
-  com motivo nomeado.
-- `gr_f11_gates_simetricos_pos_renomeacao` — F11: após renomeação alfa, tokens gerados (`x#0`, `f#0`)
-  podem continuar como símbolo E receber definição (pipeline renomear→definir não é beco sem saída);
-  procedência Origin sobrevive; texto escrito à mão com `#` continua barrado nos dois portões; token
-  gerado sobre nome de catálogo NÃO colide (`f[sin#0]` ≠ `sin(x)` — identidade, não texto).
+### Scenarios (no group)
+
+- **`contrato_do_accessor`** — stable across calls (pure function C1); positive in any mode; never
+  exceeds the audited host maximum (512); expected value of the current mode fixed by `#if`. *Why:*
+  two consumers mirroring the number would diverge silently; everyone reads the channel; a ceiling
+  above the audit margin risks the very stack overflow it exists to prevent.
+- **`helpers_de_orcamento`** — frame-per-level positive; `reserved_bytes == max_depth × frame` by
+  construction (ready-made reading for HWM without redoing the arithmetic). *Why:* the high-water-mark
+  budget tooling multiplies these constants; inconsistency would misreport flash usage.
 
 ---
 
-## tests/output_serialization_c36_test.cpp
+## 8. `tests/core_symbols_test.cpp` — heap-free Identifier, alpha generator, symbols, named constants
 
-**Propósito:** pins de regressão permanente da auditoria ciclo-36 da camada de output/serialização
-(`format()`/`operator<</to_string/to_decimal` × todos os node types; honestidade de round-trip
-cross-type). Cada pin foi RE-MEDIDO pré-conversão contra a lib PRISTINA, rotulado conforme Directive 2:
-**CONTRACT** (promessa contratual da library) ou **CHARACTERIZATION** (comportamento medido sem promessa,
-com comentário TRIPWIRE dizendo o que uma virada significaria). Exclusões: emissão crua de identificadores
-pertencentes ao bug aberto B-10/SHC-187 não é pineada (codificar superfície em disputa como correta é
-proibido enquanto a direção de fix não está decidida); duplicatas de suites existentes puladas com
-file:line registrados.
+Suite name: `core_symbols`. Purpose: heap-free Identifier, alpha generator (reserved `x#N` marker),
+atomic symbols and named constants. The hard rule guarded here is the text↔semantics boundary: names
+hand-written with `#` are REFUSED at both gates; the generator is the sole owner of the marker.
 
-### Grupo `c36_rational_integer_exact_emission` (R01–R09, CONTRACT)
-Por quê: emissão exacta Integer/Rational nunca trunca; dígitos de precisão arbitrária saem verbatim.
+### Scenarios (no group)
 
-| Entrada | Dump esperado |
+- **`identifier_limites`** — name at the exact limit accepted whole; limit+1 REFUSED (never truncated);
+  `data()` always NUL-terminated; `identifier_text` exposes text without copying. *Why:* silent
+  truncation would merge two distinct identifiers into one; zero-copy exposure keeps hot loops cheap.
+- **`origens_e_ordenacao`** — Origin User/Generated distinguishable in the type; deterministic textual
+  ordering; equality is textual-exact, not pointer-based. *Why:* origin feeds the F11 rule-matching
+  boundary (generated tokens must not capture user rules).
+- **`gerador_alfa`** — first token `x#0` (documented marker); `advance` is pure; two equal generators
+  produce the same token (no global state); `symbol("x#1")` HAND-WRITTEN is REFUSED — the user cannot
+  write the generator's marker. *Why:* collision control — if users could mint `x#N`, renames would
+  clash with future generated tokens.
+- **`simbolos`** — `symbol()` creates an atomic Symbol node without operands; structural equality by
+  identity; `"xy"` ≠ `x·y` (no parser ambiguity); satisfies invariants. *Why:* string-shaped symbols
+  must not be mistaken for products — the parser-ambiguity guarantee keeps the AST unambiguous.
+- **`constantes_e_catalogo`** — constant is its own node kind with identity; `is_constant_named` matches
+  only the correct one; `fn_kind_of("sin")==Sin`, `fn_kind_name(Cos)=="cos"`; catalog exposed for tools.
+  *Why:* constants keep identity through emission (no fabricated values); tools enumerate the catalog
+  dynamically rather than hardcoding lists.
+- **`funcao_indefinida`** — identity travels inside the node; reserved names from catalog and native
+  types (`custom_function("sin"/"complex",…)`) are REFUSED. *Why:* shadowing a native name would create
+  two meanings for one identifier inside the same namespace.
+- **`abstract_function_fase1`** — [ABSTRACT] Phase 1 (DEC-A=A1): additive factory for abstract functions
+  — Fn seat + fn_identity with NO arguments, delegating to the SAME reserved-name gate;
+  `abstract_function("sin")` and `("add")` REFUSED with named reason. *Why:* abstraction must reuse the
+  name-safety gate rather than open a second, weaker entrance.
+- **`gr_f11_gates_simetricos_pos_renomeacao`** — F11: after alpha renaming, generated tokens (`x#0`,
+  `f#0`) can continue as symbol AND receive definition (rename→define pipeline is not a dead end);
+  provenance Origin survives; hand-written `#` text stays blocked at BOTH gates; a generated token over
+  a catalog name does NOT collide (`f[sin#0]` ≠ `sin(x)` — identity, not text). *Why:* asymmetric gates
+  would make automated renaming destructive; the collision leg proves identity-based (not string-based)
+  dispatch.
+
+---
+
+## 9. `tests/output_serialization_c36_test.cpp` — cycle-36 output/serialization audit pins
+
+Suite name: `output_serialization_c36`. Purpose: permanent regression pins from the cycle-36 audit of
+the output/serialization layer (`format()`/`operator<</to_string/to_decimal` × all node types;
+cross-type round-trip honesty). Every pin was RE-MEASURED pre-conversion against the PRISTINE library
+and labelled per Directive 2: **CONTRACT** (promise of the library) or **CHARACTERIZATION** (measured
+behavior without promise, carrying a TRIPWIRE comment stating what a flip would mean). Exclusions:
+raw emission of identifiers owned by open bug B-10/SHC-187 is NOT pinned (encoding a disputed surface
+as correct is forbidden while the fix direction is undecided); duplicates of existing suites skipped
+with file:line recorded.
+
+### Group `c36_rational_integer_exact_emission` (R01–R09, CONTRACT)
+**Why:** exact Integer/Rational emission NEVER truncates; arbitrary-precision digits go out verbatim.
+
+| Case | Expected dump |
 |---|---|
 | `number(0)` / `number(-7)` | `0` / `-7` |
 | `rational(3,2)` / `rational(-7,3)` | `3/2` / `-7/3` |
-| `rational(1,-4)` | `-1/4` (sinal normalizado no numerador) |
+| `rational(1,-4)` | `-1/4` (sign normalized into numerator) |
 | `number(LONG_MAX)` | `2147483647` |
 | `rational(9·10^17, 7)` | `900000000000000000/7` |
-| `number(2^80)` / negativo | `1208925819614629174706176` / `-1208925819614629174706176` (25 dígitos verbatim) |
+| `number(2^80)` / negative | `1208925819614629174706176` / `-1208925819614629174706176` (25 digits verbatim) |
 
-### Grupo `c36_numeric_magnitudes_pos_guard` (N02/N04–N12, CONTRACT)
-Por quê: magnitudes Numeric sob a guarda-de-escala SHC-186 (fix 47ae900). A banda mentirosa pré-fix
-(~0.000000 para 1.9e13..1e18) está morta na fonte; TRIPWIRE: qualquer retorno a `~0.000000` é
-regressão de silent-lies-about-value.
+### Group `c36_numeric_magnitudes_pos_guard` (N02/N04–N12, CONTRACT)
+**Why:** Numeric magnitudes under the SHC-186 scale guard (fix 47ae900). The pre-fix lying band
+(~0.000000 for 1.9e13..1e18) is dead at the source; TRIPWIRE: any return to `~0.000000` is a
+silent-lies-about-value regression.
 
-| Valor | Dump esperado |
+| Value | Expected dump |
 |---|---|
 | π | `~3.141593` |
 | 1e12 / 1.8e13 / 1.9e13 | `~1000000000000.000000` / `~18000000000000.000000` / `~19000000000000.000000` |
 | 1e17 / 1e18 / 9.99e17 | `~100000000000000000.000000` / `~1000000000000000000.000000` / `~999000000000000000.000000` |
 | −1e15 / 1e19 | `~-1000000000000000.000000` / `~10000000000000000000.000000` |
 
-### Grupo `c36_labels_absences_null` (N13–N17/O18, misto)
-Por quê: rótulos honestos e ausências em valores extremos e no nó nulo.
+### Group `c36_labels_absences_null` (N13–N17/O18, mixed)
+**Why:** honest labels and absences at extreme values and on the null node — absence visibly labeled,
+never an invented number.
 
-| Entrada | Dump esperado | Por quê |
+| Case | Expected dump | Why |
 |---|---|---|
-| `approximate(1e60)` | `<numeric-fora-de-range>` | além de qualquer representação publica o rótulo de AUSÊNCIA nomeada, nunca um dígito |
-| NaN / +∞ / −∞ | `~nan` / `~inf` / `~-inf` | rótulos sob o marcador de aproximação |
-| `approximate(-0.0)` | `~0.000000` | CHARACTERIZATION c36-OBS: sinal de zero-negativo não preservado — observação registrada, não defeito; flip = revisar a OBS, não a matemática |
-| `format(Expression())` | `<null>` | AUSÊNCIA visível rotulada, nunca número inventado |
+| `approximate(1e60)` | `<numeric-fora-de-range>` | beyond any representation the dump publishes the NAMED absence label |
+| NaN / +∞ / −∞ | `~nan` / `~inf` / `~-inf` | labels under the approximation marker |
+| `approximate(-0.0)` | `~0.000000` | CHARACTERIZATION c36-OBS: negative-zero sign not preserved — registered observation, not defect; flip = revisit the OBS, not the math |
+| `format(Expression())` | `<null>` | visible labeled ABSENCE, never an invented number |
 
-### Grupo `c36_u64_ceiling_e2e` (BND1/BND2/E2E1, misto)
-Por quê: vizinhança do teto u64 exato e alcance end-to-end do caminho honesto pela API pública.
+### Group `c36_u64_ceiling_e2e` (BND1/BND2/E2E1, mixed)
+**Why:** neighborhood of the exact u64 ceiling and end-to-end reach of the honest path through the
+public API.
 
-| Entrada | Esperado | Por quê |
+| Case | Expected | Why |
 |---|---|---|
-| `Numeric{18446744072999.999488}.to_string(6)` | `18446744072999.999488` | CHARACTERIZATION: ulp artifact (~5e-17 rel) é ruído de representação registrado, fora de qualquer banda de colapso |
-| `Numeric{18446744074000.0}.to_string(6)` | `18446744074000.000000` | TRIPWIRE: pré-fix isto colapsava silenciosamente para `0.000000` (defecto SHC-186) |
-| `evaluate_numeric(exp(35))` | dump `~1586013452313430.750000` | E2E pela API pública; prefixo de verdade `1586013452313430` byte-exato (mpmath .17g = …430.8; double expande a …430.75) — M1 |
+| `Numeric{18446744072999.999488}.to_string(6)` | `18446744072999.999488` | CHARACTERIZATION: ulp artifact (~5e-17 rel) is registered representation noise, outside any collapse band |
+| `Numeric{18446744074000.0}.to_string(6)` | `18446744074000.000000` | TRIPWIRE: pre-fix this collapsed silently to `0.000000` (SHC-186 defect) |
+| `evaluate_numeric(exp(35))` | dump `~1586013452313430.750000` | E2E through the public API; truth prefix `1586013452313430` byte-exact (mpmath .17g = …430.8; the double expands to …430.75) — M1 |
 
-### Grupo `c36_internal_channel_parity` (PAR1–PAR4, CONTRACT)
-Por quê: uma fonte única de regra numérica, quatro canais:
+### Group `c36_internal_channel_parity` (PAR1–PAR4, CONTRACT)
+**Why:** one source of numeric rules, four channels — parity byte-identical.
 
-| Canal | Paridade |
+| Channel | Parity |
 |---|---|
-| PAR1 | `operator<<(Expression)` delega `format()` byte-idêntico |
-| PAR2 | stream de Integer == `to_decimal` (fonte única integer.cpp) |
-| PAR3 | stream de Rational == dump do nó (fonte única rational_value.cpp) |
-| PAR4 | `Numeric.to_string(6)` == `format(approximate)` sem o marcador `~` (núcleo compartilhado) |
+| PAR1 | `operator<<(Expression)` delegates `format()` byte-identically |
+| PAR2 | Integer stream == `to_decimal` (single source integer.cpp) |
+| PAR3 | Rational stream == node dump (single source rational_value.cpp) |
+| PAR4 | `Numeric.to_string(6)` == `format(approximate)` minus the `~` marker (shared core) |
 
-### Grupo `c36_defensive_depth_limit` (D100/D1000, CONTRACT)
-Por quê: o orçamento defensivo de profundidade recusa construção profunda POR NOME antes de qualquer
-formatador rodar (guard do stack_budget; estabilidade medida a 1000/5000/…/100000 — aqui os dois
-profundidades-flanking pinadas).
+### Group `c36_defensive_depth_limit` (D100/D1000, CONTRACT)
+**Why:** the defensive depth budget refuses deep construction BY NAME before any formatter runs
+(stack_budget guard; stability measured at 1000/5000/…/100000 by the audit harness; here the two
+flanking depths are pinned).
 
-| Entrada | Esperado |
+| Case | Expected |
 |---|---|
-| profundidade ~100 (99 wrapping) | formata com sucesso (tamanho byte 694) |
-| profundidade 1000 | EXPECT_REJECT (`std::overflow_error`, limite defensivo) antes do formatador |
+| depth ~100 (99 wrapping) | formats successfully (byte length 694) |
+| depth 1000 | EXPECT_REJECT (`std::overflow_error`, defensive limit) before the formatter |
 
-### Grupo `c36_canonical_operator_dumps` (O06/O07/O10/O15/O16/O17, CHARACTERIZATION)
-Por quê: dumps canônicos library-side de nós compostos que a gramática de texto do ui não expressa;
-TRIPWIRE global: são rótulos da casa SEM contrato de reparse (DEC-50: dump não é linguagem) — flip
-significa que o vocabulário de emissão mudou; atualizar deliberadamente, não em silêncio.
+### Group `c36_canonical_operator_dumps` (O06/O07/O10/O15/O16/O17, CHARACTERIZATION)
+**Why:** canonical library-side dumps of composite operator nodes the ui text grammar cannot express;
+global TRIPWIRE: these are house labels with NO reparse contract (DEC-50: dump is not a language) — a
+flip means the emission vocabulary changed; update deliberately, not silently.
 
-| Entrada | Dump esperado |
+| Case | Expected dump |
 |---|---|
 | `cond_equal(x,y)` | `==(x,y)` |
 | `cond_and({x,y})` | `and(x,y)` |
-| `hold(HoldKind::All,{x,y})` | `hold(1,x,y)` (modo via numeral puro; obs. c21-A5-OBS) |
-| piecewise com 2 pares + default | `piecewise(>(x,0),1,<(mul(-1,x),0),-1,0)` |
+| `hold(HoldKind::All,{x,y})` | `hold(1,x,y)` (mode as bare numeral; obs. c21-A5-OBS) |
+| piecewise with 2 pairs + default | `piecewise(>(x,0),1,<(mul(-1,x),0),-1,0)` |
 | `lambda({t}, add(x,y))` | `lambda(t,add(x,y))` |
 | `apply(sin(x),1,2)` | `apply(sin(x),1,2)` |
 
-### Grupo `c36_complex_emission_complements` (X03/X05/X07/X11, CONTRACT)
-Por quê: formas de emissão Complex ainda não pineadas (X01–X10 pares são duplicatas dos pins CPL-07 em
-`core_format_test.cpp`).
+### Group `c36_complex_emission_complements` (X03/X05/X07/X11, CONTRACT)
+**Why:** Complex emission shapes not yet pinned elsewhere (X01–X10 pairs duplicate the CPL-07 pins in
+`core_format_test.cpp` — dedup registered).
 
-| Entrada | Dump esperado | Por quê |
+| Case | Expected dump | Why |
 |---|---|---|
-| `complex(0,4)` | `0+4i` | zero real mantém o zero líder |
-| `complex(-3,4)` | `-3+4i` | real negativo com imaginária positiva |
-| `complex(3,-3/4)` | `3-3/4i` | família CPL-07, nova shape de bytes |
-| `complex(0, 41152263004115226300411522630/1)` | `0+41152263004115226300411522630i` | bignum 30 dígitos verbatim em Complex |
+| `complex(0,4)` | `0+4i` | zero real part keeps the leading zero |
+| `complex(-3,4)` | `-3+4i` | negative real with positive imaginary |
+| `complex(3,-3/4)` | `3-3/4i` | CPL-07 family, new byte shape |
+| `complex(0, 41152263004115226300411522630/1)` | `0+41152263004115226300411522630i` | 30-digit bignum verbatim inside Complex |
 
-### Grupo `c36_safe_names_constants` (S01/S05/C01/C02, CONTRACT controles)
-Por quê: emissão grammar-safe de nomes nus permanece estável; a constante mantém identidade through
-emissão (nenhum valor fabricado). Imunes à decisão de escaping B-10/D17, servem de controle positivo:
-`symbol("x")→x`, `symbol("sin")→sin` (não vira Fn), `constant("pi")→pi`, `constant("i")→i`.
+### Group `c36_safe_names_constants` (S01/S05/C01/C02, CONTRACT controls)
+**Why:** grammar-safe bare-name emission stays stable; the constant keeps its identity through emission
+(no value fabricated). Immune to the pending B-10/D17 escaping decision, making them valid positive
+controls: `symbol("x")→x`, `symbol("sin")→sin` (does not become Fn), `constant("pi")→pi`,
+`constant("i")→i`.
+
+---
+
+## 10. `tests/core_domain_contracts_test.cpp` — domain holes D01/D04/N1 and witness sampling
+
+**Provenance:** this file is the in-process successor of the retired EXTERNAL verifier
+`tools/audit/verify_net_cases.py` (deleted together with its JSON Lines emit path by owner decision — the
+project uses no JSON anywhere). It ports exactly the two portable ideas of that verifier and nothing else:
+(a) DOMAIN-HOLE discrimination (D01/D04/N1) and (b) WITNESS SAMPLING over deterministic rational seeds.
+Everything else in the old verifier was an ORACLE (SymPy limits, derivatives, pole-in-interval), which house
+rule M5 forbids inside tests; it stays out. Public API only: `equivalent(...)` overloads and
+`expr_equal(...)`.
+
+### Group `dominio_hole_x_sobre_x` (D01/D02 + DEC-01=B)
+**Why:** `x/x` carries the hole `pole-of:x` while the constant `1` is defined everywhere; per D01/D04 the two
+are DISTINCT functions even though they agree on the common domain. Pinned: `equivalent(x/x,1)=false`, the
+reciprocal shape `x*x^-1` refused the same way, the BOOL door still closed under `Nonzero(x)` (DEC-01=B: the
+guarded channel proves elsewhere, the strict bool never unlocks), and structural identity absent too.
+**Engine behaviour: REFUSED** (all four assertions are honest absences, not aspirational values).
+
+### Group `zero_pow_base_simbolica_n1` (N1 / DEC-09=A, controls F6e/F6f)
+**Why:** at x=0 the left side is 0^0, outside the contract, so `pow(x,0)=1` is conditional on x≠0. Pinned:
+refusal without a declaration (**REFUSED**), proof once `Nonzero(x)` is declared (**PROVED** — the positive
+control showing the refusal is a domain decision, not missing power), refusal for the composite base `x+y`
+(**REFUSED**, declarations are per-base and nothing is inferred), and literal `0^0` staying indeterminate
+(**REFUSED**).
+
+### Group `signo_dominio_real_raiz_quadrada` (radix classics)
+**Why:** sqrt returns the principal root, so `sqrt(x²)=|x|` on ℝ and equals x only for x≥0. Pinned:
+`sqrt(x²)` vs `|x|` unproven because `abs` is an opaque atom (**GAP**, completeness), `|x|` vs `x` unproven
+unconditionally (**GAP**), `sqrt(x²)` vs `x` unproven without hypotheses (**REFUSED**) and proven under
+`Positive(x)` (**PROVED**).
+
+### Group `ramo_dominio_log_do_quadrado` (D03-style branch control)
+**Why:** `log(x²)=2·log|x|` for every x≠0, while `2·log(x)` needs x>0 to be meaningful; the unconditional pair
+is therefore FALSE by mathematics, not merely unproven. Pinned: refusal without positivity (**decided false,
+correct**), proof under `Positive(x)` (**PROVED**), and `log(x²)` vs `2·log(|x|)` unproven (**GAP**: the abs
+atom blocks the branch-correct form).
+
+### Group `carveout_polo_transcendental` (the carve-out, preserved verbatim in reasoning)
+**Why:** the retired verifier counted `pole-of:` holes ONLY for POLYNOMIAL bases, precisely so that a
+transcendental pole such as `cos(x)` inside `sin(x)/cos(x)` would NOT count — `tan(x)` already carries those
+poles in its own atom. Without that carve-out the two sides would report different hole sets and the identity
+`tan ≡ sin/cos` would be judged falsely DISTINCT. Pinned: the identity is **PROVED** in both operand orders,
+and host arithmetic agrees at all three ported rationals within `tol_decimal`.
+
+### Group `inverso_cos_quadrado_distinto_de_tan_ao_quadrado` (DEC-06 gap)
+**Why:** derived independently — `sec²−tan²=1`, so at x=0 the two sides are 1 and 0: genuinely DIFFERENT
+functions with a VALUE witness, not just a hole. Expected result is therefore FALSE and pinned as such; the
+mathematically correct partner `sec² = tan²+1` is currently NOT proven (**GAP DEC-06**, same gap the algebra
+family pins for `tan²=sec²−1`), recorded as absence and never as an aspirational value.
+
+### Group `amostragem_testemunha_separa_tan_de_sen` (ported SAMPLE_SEEDS)
+**Why:** the retirement-portable witness rule — if some sampled point separates the sides beyond the
+threshold, they are distinct. The three x-seeds (`-4/9`, `7/13`, `5/7`) and the distinction threshold
+(`1e-30`, named constant with justification per M2) come from the retired table unchanged; separation is
+computed by HOST arithmetic (M1) and the engine's answer is asserted to AGREE (**REFUSED**, matching the
+witness).
+
+### Group `definicao_um_lado_ausente` (definedness mismatch)
+**Why:** `(x²−1)/(x−1)` has the hole `pole-of:x−1` (polynomial base ⇒ counts) while `x+1` has none, so the
+pair is DISTINCT as functions; at x=1 one side is undefined and the other is 2. Pinned: no proof from the
+engine (**REFUSED**, the correct answer — any unconditional proof would erase the hole), the same under
+`Nonzero(x−1)` on the strict BOOL door (measured ceiling), and host agreement at x=-4/9 (both sides 5/9),
+which shows the distinction rests on DEFINEDNESS alone.
+
+---
+
+## Verification record (rewrite commit)
+
+- Configure + build green: CMake 4.x + Ninja + MinGW (UCRT), fresh build dir `tmp/build-rw-core`.
+- `ctest -R contract_core`: PASSED — 9 suites, 589 checks, 0 failures, in BOTH modes
+  (default exception-free `SYMMATH_NO_EXCEPTIONS`, and `-DSYMMATH_ALLOW_EXCEPTIONS=ON` where every
+  `EXPECT_REJECT` genuinely measures a throw).
+- Function-length check: recorded here as HISTORICAL evidence — the gate script (`tools/function_length.py`)
+  was later deleted with the whole `tools/` tree by owner decision, so nothing enforces it any more. At that
+  commit it was green (no violation in the rewritten files; the baseline-registered violations were
+  pre-existing library/example items outside this module).

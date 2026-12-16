@@ -31,16 +31,16 @@ forma × valor separados (M4).
 
 ## Tabela das suítes da família
 
-Os cinco arquivos linkam num único binário `symmath_math_algebra` (`CMakeLists.txt`; o runner genérico
-`runner_math_tests.cpp` seleciona pela linha `SYM_MATH_REGISTER`). Alvo ctest comum: **`math_algebra`**.
+Os cinco arquivos linkam num único binário `symmath_math_algebra` (`CMakeLists.txt`; o entry-point local
+`tests/runner_math_algebra.cpp` seleciona pela linha `SYM_MATH_REGISTER`). Alvo ctest comum: **`math_algebra`**.
 
 | Nome registrado | Arquivo | Alvo ctest | Report final |
 |---|---|---|---|
-| `algebra_expand_factor` | `tests/algebra_expand_factor_test.cpp` (650 l.) | `math_algebra` | `algebra-expand-factor valida` |
-| `algebra_simplify_rational` | `tests/algebra_simplify_rational_test.cpp` (1611 l.) | `math_algebra` | `algebra-simplify-rational valida` |
-| `algebra_trig_structural` | `tests/algebra_trig_structural_test.cpp` (868 l.) | `math_algebra` | `algebra-trig-structural valida` |
-| `algebra_trig_identities` | `tests/algebra_trig_identities_test.cpp` (884 l.) | `math_algebra` | `MÓDULO TRANSCENDENTES OK` |
-| `algebra_cases_c27` | `tests/algebra_part_substitute_c27_test.cpp` (241 l.) | `math_algebra` | `[cases-c27] parte/substituto tsv-27 verde` |
+| `algebra_expand_factor` | `tests/algebra_expand_factor_test.cpp` (679 l.) | `math_algebra` | `algebra-expand-factor valida` |
+| `algebra_simplify_rational` | `tests/algebra_simplify_rational_test.cpp` (1392 l.) | `math_algebra` | `algebra-simplify-rational valida` |
+| `algebra_trig_structural` | `tests/algebra_trig_structural_test.cpp` (796 l.) | `math_algebra` | `algebra-trig-structural valida` |
+| `algebra_trig_identities` | `tests/algebra_trig_identities_test.cpp` (849 l.) | `math_algebra` | `MÓDULO TRANSCENDENTES OK` |
+| `algebra_cases_c27` | `tests/algebra_part_substitute_c27_test.cpp` (211 l.) | `math_algebra` | `[cases-c27] parte/substituto tsv-27 verde` |
 
 Rótulos impressos: `scenario("id", fn)` chama `group(id)` internamente, então o rótulo é o nome do cenário. Em
 `algebra_trig_identities_test.cpp` cada bloco roda por `run(fn)` e chama `group("…")` próprio — o rótulo impresso
@@ -882,7 +882,8 @@ Goldens STRUCTURAIS via `equivalent()`: nunca decimais (DES-11 pendente: `n_valu
 ### `equ001_colapso_circular`, `equ001_colapso_hiperbolicas`, `equ001_colapso_numerico`
 
 Grupo EQU-001 — colapso de SINAIS das piragóricas ao quadrado. Origem: regressão EQU-001/EQU-HYP, auditoria de soundness
-(`docs/audit/soundness_report.md` + `docs/audit/failures.jsonl` @47e1016): a ramificação circular de `collapse_hit` devolvia 1 para
+(auditoria de soundness + `failures.jsonl` @47e1016 — ambos removidos com `docs/audit/**` por decisão do
+dono; o achado permanece descrito aqui): a ramificação circular de `collapse_hit` devolvia 1 para
 TODAS as combinações de sinal (linhas 705-706 inalcançáveis) e o `return doubled` hiperbólico caía errado em `(−,+)` e `(−,−)`. Regras
 corretas nos 4 sinais:
 

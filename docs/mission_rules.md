@@ -1,5 +1,14 @@
 # Regras da missão SymMath (vale para TODOS os agentes implementadores)
 
+> **Retired tooling (owner decision).** The whole `tools/` tree (shell/awk/python gates, probes,
+> manifests, baselines) and the historical audit records under `docs/audit/**` were deleted. Build
+> tooling is CMake-only now and there is no Python in this project. Citations below to those paths
+> are HISTORICAL records whose files no longer exist; recover them with `git show <commit>:<path>`.
+> The ctest targets that ran them (`api_docs_inventory`, `trace_gate`, `api_surface_signatures`,
+> `static_analysis_baseline`, `api_symbol_coverage`, `api_public_markers`, `text_boundary`,
+> `module_budget`, `function_length`, `sanitize_wsl`) no longer exist.
+
+
 Repositório: C:/dev/algebra (C++17, MinGW UCRT, ctest). Read this whole file before coding.
 
 ## Regras duras (não negociáveis)
@@ -9,8 +18,9 @@ Repositório: C:/dev/algebra (C++17, MinGW UCRT, ctest). Read this whole file be
 > quando necessário (ex.: dar canal de falha alterando a assinatura existente em vez de criar função
 > irmã duplicada; remover caminho duplo). Permanece a PREFÊNCIA por adição; toda alteração de API
 > existente exige, no MESMO commit: atualização dos consumidores no repo (grep completo, incluindo
-> `examples/`, `tests/`, `ui/adapter`), regeneração pelos scripts da casa (`bash tools/gen_api_surface.sh`,
-> `bash tools/regen_api_inventory.sh` — apêndices D/E nunca editados à mão), nota no commit descrevendo
+> `examples/`, `tests/`, `ui/adapter`), atualização DOS APÊNDICES D/E à mão (os geradores
+> `tools/gen_api_surface.sh` / `tools/regen_api_inventory.sh` foram removidos com a árvore `tools/`; ordem
+> canônica quando regerar manualmente: D primeiro, E por último), nota no commit descrevendo
 > o que mudou de contrato e por quê, marcação no TODO `API alterada — requer revisão de design` e
 > classificação **ALTO impacto** em commit isolado/revertível (reportar hash + consumidores tocados).
 
@@ -20,30 +30,32 @@ Repositório: C:/dev/algebra (C++17, MinGW UCRT, ctest). Read this whole file be
 2. Corpo de função ≤ 30 linhas (duro); prefira ≤ 15. Extraia helpers privados (anonymous
    namespace no mesmo .cpp, ou arquivo privado novo sob o MESMO diretório, ex.:
    src/core/equivalence_canon.{hpp,cpp}). Arquivos novos DEVEM ser registrados em
-   tools/modules.manifest (como parte do MESMO módulo) E adicionados à lista add_library do
-   CMakeLists.txt. Antes de editar esses dois arquivos compartilhados, releia-os logo antes da
+   ao manifesto de módulos (o arquivo `tools/modules.manifest` saiu com a árvore `tools/`: o registro
+   vivo é o `add_library` do CMakeLists.txt) E adicionados à lista add_library do CMakeLists.txt. Antes de editar esses dois arquivos compartilhados, releia-os logo antes da
    edição e faça adições mínimas em âncoras estáveis (outros agentes podem editá-los também).
 3. SYMMATH_NO_EXCEPTIONS é o caminho embarcado: NUNCA lance exceções na library (exceto nada —
    use reject()/reject_overflow()). Entrada inválida vira reject(). Zero dependências novas
    (nada de iostream/%f na library; std::function/vector/string já são aceitos).
 4. Sem estado global, sem cache implícito; funções puras e determinísticas (contrato C1).
-5. NÃO fazer git commit. NÃO editar tools/function_baseline.txt (o orquestrador gerencia).
-   A baseline de módulos FOI REMOVIDA: a política atual é teto absoluto de 200 KiB compilados
-   POR MÓDULO (tools/module_budget.sh mede os objetos de build-embed; MAX_KB ajustável).
+5. NÃO fazer git commit.
+   A baseline de módulos FOI REMOVIDA e o portão de orçamento por módulo (`tools/module_budget.sh`)
+   saiu com a árvore `tools/`: a política continua sendo teto absoluto de 200 KiB compilados POR MÓDULO,
+   agora MEDIDO À MÃO (build-embed + `size`/`nm` sobre os objetos) e registrado no relatório, sem gate.
 6. Portões que VOCÊ deve manter verdes no seu build-dir:
    - cmake --build <seu-build-dir> -j<N/3> && ctest --test-dir <seu-build-dir> -j4 -R "<familia_do_modulo>|vizinhos" (100% da camada rápida + módulo+dependentes)
      REGRA DE CAMADAS: o executor NUNCA roda clean build nem a suíte inteira. Build é
      INCREMENTAL no build-dir PERSISTENTE (um por frente/worktree); reconfigurar o CMake só
-     quando `CMakeLists.txt` ou `tools/modules.manifest` mudou. A suíte COMPLETA e o perfil real
+     quando `CMakeLists.txt` mudou. A suíte COMPLETA e o perfil real
      (HY-03) são papel do ORQUESTRADOR, uma vez por integração, no estado mesclado.
      NUNCA apague o build-dir: se o build parecer errado, REPORTE em vez de limpar.
      Com 3 frentes paralelas na mesma máquina, o `-j` de cada uma divide os núcleos.
-   - python tools/function_length.py --check (corpo >30 linhas falha; violações grandfathered
-     não podem PIORAR)
-   - tools/module_budget.sh --check (mede bytes compilados por módulo via objetos do perfil
-     embarcado): o módulo pode EXCEDER durante implementação se passar de 200 KiB compilados —
-     capture os bytes finais por módulo afetado e reporte; particione apenas se estourar o teto.
-     O portão global de flash (64 KiB) foi REMOVIDO da política.
+   - [RETIRED] os dois portões abaixo deixaram de existir com a árvore `tools/` (decisão do dono:
+     ferramentas de build são só CMake; não há Python no projeto). As disciplinas continuam valendo como
+     convenção e DEVEM ser verificadas à mão e REPORTADAS no fragmento, não presumidas verdes:
+     * comprimento de função ≤ 30 linhas (corpo);
+     * bytes compilados por módulo ≤ 200 KiB no perfil embarcado — capture os bytes finais dos módulos
+       afetados e reporte; particione apenas se estourar o teto. O portão global de flash (64 KiB) já
+       havia sido REMOVIDO da política.
 7. Testes: transforme cenários de fidelidade de stub em asserts matemáticos dourados no seu
    arquivo de teste atribuído. Tolerâncias sempre explícitas: inteiro/racional exato; decimal/trig
    1e-10; derivada/integral numéricas 1e-7; complexo 1e-6. Cenários stub removidos devem virar
@@ -73,7 +85,8 @@ atual. Onde o caso antigo exigir API inexistente aqui, documente como gap, não 
 ## Formato do relatório final (self-contained, para o orquestrador)
 - O que foi implementado por arquivo (resumo algorítmico, 1-3 linhas/arquivo).
 - Casos dourados portados: contagem + origem (CSV id / arquivo old). Gaps documentados.
-- Bytes compilados por módulo afetado (saída de tools/module_report.txt) para registro.
+- Bytes compilados por módulo afetado (medidos à mão; o gerador `tools/module_report.txt` saiu com a
+  árvore `tools/`) para registro.
 - Violações function_length que melhoraram (podem pedir --update pelo orquestrador).
 - Estado dos portões no seu build-dir e no modo default. Anything you skipped and why.
 ## Regra anti-travamento (política do usuário)
@@ -95,7 +108,8 @@ atual. Onde o caso antigo exigir API inexistente aqui, documente como gap, não 
 - A fonte única de trabalho pendente é docs/TODO.md. NÃO criar novos marcadores `TODO(...)`
   inline; registrar o item lá e, se o contexto local exigir, deixar apenas um ponteiro "T##".
 - Goldens de passos rodam no build-diagnóstico dedicado (ctest opcional `trace_steps`, padrão OFF
-  no diário, ecoando SYMMATH_STRICT_CHECKS); portões de tamanho continuam medidos na release.
+  (o gate estático rotineiro, SYMMATH_STRICT_CHECKS, saiu com tools/); portões de tamanho continuam
+  medidos à mão na release.
 
 ## Regra de ouro do Git (decisão do usuário — NÃO NEGOCIÁVEL)
 SOMENTE o agente 'mantenedor-docs' executa operações git escritas (commit, push, add, stash,
@@ -110,7 +124,8 @@ relatório. Violação desta regra já causou perda de trabalho nesta sessão (i
 Medições de flash/módulo em builds incrementais podem ser INFLADAS por objetos STALE do link
 (incidente documentado: ~121 KB reportados vs 44.046 B reais — causa-raiz FINAL identificada:
 CONFIGURE PARCIAL DE FLAGS, ver dupla evidência independente na linha HY-03 de docs/TODO.md; o header
-de tools/embedded_size.sh é a casa canônica dos quatro flags do perfil contratual.
+O conjunto de flags canônico dos quatro flags do perfil contratual é o bloco SYMMATH_EMBEDDED_PROFILE
+deste CMakeLists.txt (o script `tools/embedded_size.sh` saiu com a árvore `tools/`).
 segundo caso: module_budget reportando 'linalg 204 KiB > teto' num build fora do
 perfil contratual, verde no embed real). Regra vale para flash E module_budget por módulo:
 antes de REPORTAR bytes, faça rebuild LIMPO do build-alvo (`rm -rf <build-dir>` + configure

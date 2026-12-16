@@ -1,8 +1,0 @@
-{"id":"FU-01-sin-divx2-zero","status":"unknown","failure":"not-supported","nsol":0,"roots":[]}
-{"id":"FU-02-sin-mulhalf-x-zero","status":"unknown","failure":"not-supported","nsol":0,"roots":[]}
-{"id":"FU-03-cos-divx3-pio2-half","status":"unknown","failure":"not-supported","nsol":0,"roots":[]}
-{"id":"FU-04-sin-negx-half","status":"unknown","failure":"not-supported","nsol":0,"roots":[]}
-{"id":"FU-05-sin-decimal-x-half","status":"unknown","failure":"not-supported","nsol":0,"roots":[]}
-{"id":"FU-06-sin-irrational-a-x","status":"unknown","failure":"not-supported","nsol":0,"roots":[]}
-{"id":"FU-07-sin-halfx-zero-domain-int","status":"unknown","failure":"not-supported","nsol":0,"roots":[]}
-{"id":"FU-08-sin-half-complex-explicit","status":"branch-limited","failure":"none","nsol":0,"roots":[]}

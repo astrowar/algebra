@@ -1,7 +1,8 @@
 # BUGS — known measured defects (rewritten 2026-12-16; read `docs/INDEX.md` first)
 
 Confirmed by reproducible measurement. NOT capability gaps: an honest refusal is not a defect
-(house rule); refusal-shaped gaps live in TODO_old / audit reports as informational entries.
+(house rule); refusal-shaped gaps live in TODO_old as informational entries (the audit reports under
+`docs/audit/**` were removed by owner decision — recover them from git history if a citation needs them).
 Items whose correction needs an owner choice are cross-referenced in `docs/BLOCKING.md` section A.
 Corrections landed today are registered in section 3.
 

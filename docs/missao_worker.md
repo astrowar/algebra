@@ -1,5 +1,11 @@
 # Missão do worker implementador — ponteiro canônico
 
+> **Retired tooling (owner decision).** The `tools/` tree and `docs/audit/**` were deleted: build
+> tooling is CMake-only and there is no Python in this project. References below to those paths are
+> historical records whose files no longer exist (`git show <commit>:<path>` recovers them); the
+> ctest gates that ran them no longer exist either.
+
+
 Este arquivo existe para que briefings de missão referenciaem um caminho estável. O conteúdo normativo do worker está em:
 
 - **`docs/mission_rules.md`** — regras operacionais obrigatórias (ciclos de ack serial §3, gates, ordem, embedded path, regra de ouro do git: escritas git exclusivas do `mantenedor-docs`).

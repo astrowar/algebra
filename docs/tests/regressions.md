@@ -1,7 +1,9 @@
 # Domínio regressions — Guia de Testes
 
-Este guia documenta a família **`regressions`**: as três frentes da "rede de testes" da missão
-`symmath_net_regression` — regressão permanente dos achados auditados (`docs/audit/failures.jsonl`),
+This guide documents the **`regressions`** family: the three fronts of the mission `symmath_net_regression`
+— the permanent regression of the audited findings (the raw evidence file `docs/audit/failures.jsonl` was
+removed with `docs/audit/**`; every finding it carried stays documented IN THIS GUIDE, which is now the
+record),
 propriedades matemáticas como LEIS verificadas em múltiplas famílias (guards permanentes contra
 regressões pontuais) e a rede de funções abstratas (o que a API hoje expõe vira teste com valor; o que
 ainda não existe vira caso esperado-AUSÊNCIA ligado ao ID da decisão). O princípio unificador, declarado
@@ -12,7 +14,15 @@ o teste pinna a AUSÊNCIA (comportamento legítimo), nunca um valor aspiracional
 Todos estes arquivos compilam no binário **`symmath_net_regression`** e rodam sob o alvo ctest
 **`net_regressions`** (`ctest -R net_regressions`), filtrando pela família `"regressions"`.
 
-## Suítes registradas
+## Registered suites
+
+> **Rewrite status (post-`7febeaa`).** None of the three files below exist, and their binary
+> `symmath_net_regression` with its entry point `tests/runner_net_regression.cpp` was removed; restoring
+> that binary is queued work. The EXTERNAL gate `net_external_verify` is a separate matter: it was retired
+> by owner decision (no Python, no JSON Lines) and will NOT come back — cases are judged in process only.
+> The regression knowledge in this document remains valid input for that front. NOTE: the raw evidence
+> file `docs/audit/failures.jsonl` was removed together with `docs/audit/**` by owner decision — this guide
+> is now the only place those findings are written down.
 
 | Nome `SYM_MATH_REGISTER` | Família | Arquivo | Alvo ctest |
 |---|---|---|---|
@@ -96,7 +106,8 @@ Por quê: casos esperado-AUSÊNCIA ligados a decisões pendentes — aqui só se
 
 ## tests/failures_regression_test.cpp
 
-**Propósito:** frente 1 da rede — regressão permanente dos achados de `docs/audit/failures.jsonl`.
+**Purpose:** front 1 of the network — the permanent regression of the audited findings. The raw evidence
+file (`docs/audit/failures.jsonl`) is gone; the findings themselves are the table below.
 Cada grupo nomeia o ID do achado original e cobre (a) a instância ORIGINAL da falha e (b) os VIZINHOS
 que a auditoria não cobriu (ordem de termos trocada, termo ausente, sinal invertido, parâmetro
 simbólico). Os casos "fixed-verified" no jsonl foram replays @d980b5c/7f74405; aqui viram guardas: se o
@@ -115,9 +126,9 @@ slot B AUSENTE era preenchido com coeficiente 1. Seis instâncias cobrem a origi
 | linear `b·x+c=0` | `Complete` não-vazio | linear paramétrica completa |
 | linear `b·x=0` | `Complete` não-vazio | c ausente (o slot que causava a falha) |
 
-Soundness in-process fecha só para raízes exatas; resíduos paramétricos (sqrt) são julgados pelo
-verificador externo (`verify_net_cases.py`, substituição com mpmath dps=60) — sem checagem fingida aqui
-(M5: UM gate externo).
+Soundness in-process closes only for exact roots; parametric residuals (sqrt) do not close here and stay
+REGISTERED in the case summary rather than being faked as checked (M5: in-process judging only, since the
+external oracle gate was retired by owner decision).
 
 ### Grupo `solv_001_vizinhos_raizes_exatas_fecham_por_substituicao`
 Por quê: quando o parâmetro SAI da equação, as raízes fecham por substituição EXATA (M1 — residual
@@ -317,7 +328,7 @@ Por quê: Lei 9 — USABILIDADE: o status descreve o caminho; erro nomeia causa;
 ctest --test-dir build -R net_regressions --output-on-failure
 ```
 
-Um caso falhar ⇒ `FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO"` marca o alvo. Os casos que
-precisam de oráculo externo (SymPy/mpmath ≥50 dígitos) NÃO vivem aqui: entram na tabela `NetCase`
-(`tests/net_corpus.hpp`) e são julgados pelo gate único `net_external_verify` via `--emit` (M5), sem
-falhar por GAP/UNKNOWN — ausência é comportamento legítimo da casa.
+Um caso falhar ⇒ `FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO"` marca o alvo. Casos que
+historicamente pediam oráculo externo não vivem aqui nem em scripts avulsos: o gate `net_external_verify`
+foi aposentado por decisão do dono, e tudo é julgado DENTRO do processo (M5) — recusa/AUSÊNCIA continua
+sendo comportamento legítimo da casa e nunca falha dura.

@@ -27,7 +27,14 @@ Princípio comum (M3 das convenções): recusa/ausência é **afirmação**, nun
 conferem o canal explícito (`!equivalent(...)`, `nullopt`, `NotSupported`), e gaps não pinados não
 viram `check(true)` ("cobertura fingida").
 
-## Tabela das suítes
+## Suite registry
+
+> **Rewrite status (post-`7febeaa`).** None of the three files below exist yet; `symmath_math_adversarial`
+> / `ctest -R math_adversarial` is a commented placeholder in `CMakeLists.txt`. Two anchors described in this
+> guide lived only inside the deleted suite and must be recreated during the rewrite: the markers
+> `kShc171ParidadeLandada` / `kShc165MatchingLandado` and the helper `declared_boundaries()`.
+> Both reference specs cited by this guide (`docs/reference/provas_100_expressoes.md`,
+> `docs/reference/pegadinhas_20_cas.md`) are still present.
 
 | Suíte (`SYM_MATH_REGISTER`) | Família | Arquivo | Binário / alvo ctest |
 |---|---|---|---|
