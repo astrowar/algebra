@@ -37,6 +37,7 @@ Resumo operacional de `docs/TODO.md` (~634 linhas, difícil de navegar). Uma lin
 
 ## Aguardando decisão arbitral antes de implementação
 
+- SHC-103 (TIPO-REAL-COM-EXPRESSAO, demanda do dono) — DESIGN ENTREGUE (tmp/design-real-type/DESIGN_REAL_TYPE.md): aguarda 3 arbitragens do dono — R1-tipo-novo vs R2-preservação-aditiva-nos-nós [medições favorecem R2-primeiro]; fatia-S2≡SHC-093-A-i (união/split); S6 canal-numérico-opt-in agora-vs-YAGNI. Perdas medidas P1-P8 nomeadas com file:line; reconciliação kComplexRealOnly pré-código (§5.7).
 - SHC-100 — normalização-canal-condições: fix PRONTO (+7/-1, donos integ_detail.cpp:755 etc.) mas bloqueado: pins l8/dec11 em TU com WIP alheio + escolha-de-canon (a) constant-first pleno vs (b) zero-only-fold — aguarda arbitragem do dono + serialização atrás do land SHC-098 + REPIN-R2. Frag: tmp/orch-integration/frag-cond-normal.md.
 - SHC-093 — forcantes-complexos-na-variação: despacho bloqueado por medida (causa-raiz em src/algebra/complex.cpp NORMALIZAÇÃO + integrate.cpp com WIP de outra frente); opções (A) serialized-owner fatias i+ii [recomendada], (B) lote-parcial-local, (C) undetermined-coefficients HIGH-design — aguarda arbitragem do dono. Evidência: tmp/orch-integration/frag-ode-093.md.
 - SHC-099 — caudas quadráticas com √d∉Q recusam CORRETAMENTE por DEC-63/65 mas sem golden_absence: pins-aditivos-agora vs esperar-política-de-radicais (card do auditor ciclo 15 p2; decisão NÃO tomada).
