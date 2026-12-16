@@ -23,7 +23,7 @@ SYMMATH_API Expression together(const Expression& expression);
 /// Ausência honesta fora da família coberta; motivo nomeado via `apart_report()`.
 /// Ex.: `apart((3*x + 5) / ((x - 1) * (x + 2)))` separa termos em 1/(x-1) e 1/(x+2).
 SYMMATH_API Expression apart(const Expression& expression);
-/// Variante declaring the split variable explicitly.
+/// Variante que declara explicitamente a variável da decomposição.
 SYMMATH_API Expression apart(const Expression& expression, const Expression& variable);
 
 /// Cancela fatores comuns entre numerador e denominador.

@@ -1,0 +1,375 @@
+// Contrato das familias SIMBOLICAS de EDO (OAF-001..005) — include/symmath/solver/ode_families.hpp.
+//
+// Duas metades, na mesma suite:
+//   (a) RECUSA NOMEADA por face nova — cada ausencia tem de vir com o FailureKind declarado no
+//       doc-comment (InvalidArgument = entrada fora do dominio; NotSupported = forma fora da classe;
+//       ResourceLimit = "nao provei dentro do orcamento"). Ausencia != palpite, e a CANAL certo.
+//   (b) PIN DE NAO-REGRESSAO das familias JA resolvidas que estas faces REUSAM por dentro
+//       (Separable / FirstOrderLinear / DirectIntegrate / ConstantCoefficients): se uma reducao nova
+//       quebrar o nucleo vizinho, este pin grita antes do usuario ver valor errado.
+//
+// Rotulagem DIR-2: cada verificacao diz se é [CONTRACT] (promessa ao usuario, do header) ou
+// [CHARACTERIZATION] (retrato do estado medido hoje — podavel por correcao de sonoridade).
+#include "harness.hpp"
+
+#include <symmath/solver/ode_families.hpp>
+#include <symmath/solver/ode_exact.hpp>
+
+#include <string>
+
+namespace symmath::testing {
+namespace {
+
+Expression X() { return symbol("x"); }
+Expression Y() { return symbol("y"); }
+
+// ---------------------------------------------------------------- OAF-001 exata M dx + N dy = 0
+void suite_ode_families_exact_differential() {
+  run([] {
+    // [CONTRACT] Forma EXATA publica a relacao implicita F = C#1 com residuo provado nos dois lados.
+    const Expression mx = make_add({make_mul({number(2), X()}), Y()});        // 2x + y
+    const Expression nx = make_add({X(), make_mul({number(-2), Y()})});       // x − 2y
+    OdeExactSpec spec{mx, nx, Expression(), Expression()};
+    const SymbolicOdeResult result = ode_solve_exact_differential(spec);
+    check(result.failure == FailureKind::None,
+          "[CONTRACT] (2x+y)dx+(x−2y)dy=0 publica sem recusa nomeada");
+    check(result.residual_verified, "[CONTRACT] potencial re-provado: ∂F/∂x≡M e ∂F/∂y≡N");
+    check(result.implicit_form, "[CONTRACT] solucao implicita declarada como tal (F=C, nao atribuição)");
+    check(!result.family.is_null() && result.family.fn_kind() == FnKind::EvEqual,
+          "[CONTRACT] a familia e uma relacao cond_equal(...) na arvore");
+    check(result.constants.size() == 1 && !result.constants[0].text().empty(),
+          "[CONTRACT] exatamente UMA constante arbitraria fresca, identificada");
+    check(result.status == SolveStatus::Generic,
+          "[CONTRACT] cobertura de familia nunca alegada (SOLV-002: default conservador Generic)");
+    // Forma esperada do potencial: x² + x·y − y² (medido; a arvore sai canonicalizada pelo full_simplify).
+    // Forma esperada do potencial: x² + x·y − y². A prova de resíduo (acima) é o contrato; este dump
+    // é CHARACTERIZATION — retrata a apresentação canônica medida hoje, não a matemática.
+    if (!result.family.is_null())
+      check_dump(result.family.args()[0], "add(mul(-1,pow(y,2)),pow(x,2),mul(x,y))",
+                 "[CHARACTERIZATION] potencial canônico de (2x+y)dx+(x−2y)dy=0 é x^2+xy-y^2");
+  });
+
+  run([] {
+    // [CONTRACT] Segunda instancia: y·dx + x·dy = 0 (exata, potencial x·y).
+    OdeExactSpec spec{Y(), X(), Expression(), Expression()};
+    const SymbolicOdeResult result = ode_solve_exact_differential(spec);
+    check(result.failure == FailureKind::None && result.residual_verified,
+          "[CONTRACT] y dx + x dy = 0 resolve com prova (potencial x*y)");
+  });
+
+  run([] {
+    // [CONTRACT] NAO-exata ⇒ NotSupported: fator integrante esta fora do escopo declarado, e isso e
+    // saida nomeada — nunca um potencial chutado.
+    OdeExactSpec spec{Y(), make_mul({make_pow(X(), number(2))}), Expression(), Expression()};
+    const SymbolicOdeResult result = ode_solve_exact_differential(spec);
+    check(result.failure == FailureKind::NotSupported,
+          "[CONTRACT] y dx + x^2 dy = 0 (∂M/∂y≠∂N/∂x) recusa NotSupported");
+    check(result.family.is_null(), "[CONTRACT] recusa nao carrega familia (ausencia != valor)");
+  });
+
+  run([] {
+    // [CONTRACT] Campos obrigatorios ausentes ⇒ InvalidArgument (entrada fora do dominio).
+    OdeExactSpec missing_m{Expression(), X(), Expression(), Expression()};
+    check(ode_solve_exact_differential(missing_m).failure == FailureKind::InvalidArgument,
+          "[CONTRACT] M ausente recusa InvalidArgument");
+    OdeExactSpec missing_n{Y(), Expression(), Expression(), Expression()};
+    check(ode_solve_exact_differential(missing_n).failure == FailureKind::InvalidArgument,
+          "[CONTRACT] N ausente recusa InvalidArgument");
+    // dx e dy sobre a MESMA variavel nao e equacao diferencial: recusa propria.
+    OdeExactSpec same_variable{Y(), X(), X(), X()};
+    check(ode_solve_exact_differential(same_variable).failure == FailureKind::InvalidArgument,
+          "[CONTRACT] duas variaveis identicas recusa InvalidArgument");
+  });
+}
+
+// ------------------------------------------------------- OAF-002 homogenea y' = F(y/x) via v=y/x
+void suite_ode_families_homogeneous() {
+  run([] {
+    // [CONTRACT] F(v) = 1+v (isto e, y' = 1 + y/x): publica a relacao em (x,y) com prova LOCAL.
+    OdeHomogeneousSpec spec{make_add({number(1), symbol("v")}), Expression(), Expression()};
+    const SymbolicOdeResult result = ode_solve_homogeneous(spec);
+    check(result.failure == FailureKind::None, "[CONTRACT] y'=1+y/x publica sem recusa nomeada");
+    check(result.residual_verified,
+          "[CONTRACT] derivada total dR/dx + F(y/x)·dR/dy fecha a zero (prova local)");
+    check(result.implicit_form, "[CONTRACT] relacao implicita em (x,y), sem fingir explicitabilidade");
+    check(result.conditions.has_nonzero(X()),
+          "[CONTRACT] dominio x≠0 viaja com o resultado (a separacao divide por x)");
+    check_dump(result.family, "==(mul(y,pow(x,-1)),add(log(x),C#1))",
+               "[CHARACTERIZATION] relação canônica medida: y/x = log(x) + C#1");
+  });
+
+  run([] {
+    // [CONTRACT] F contaminada com x/y nao e "y' = F(y/x)" declarado ⇒ InvalidArgument, nao chute.
+    OdeHomogeneousSpec contaminated{make_add({X(), symbol("v")}), Expression(), Expression()};
+    check(ode_solve_homogeneous(contaminated).failure == FailureKind::InvalidArgument,
+          "[CONTRACT] F(v) mencionando a variavel independente recusa InvalidArgument");
+    OdeHomogeneousSpec null_spec{Expression(), Expression(), Expression()};
+    check(ode_solve_homogeneous(null_spec).failure == FailureKind::InvalidArgument,
+          "[CONTRACT] F(v) ausente recusa InvalidArgument");
+  });
+
+  run([] {
+    // [CHARACTERIZATION] Fronteira MEDIDA: primitiva impossivel para o oraculo espelha a ausencia do
+    // integrador (NotSupported) — a reducao existe, o calculo nao fecha; nada é publicado.
+    const Expression v = symbol("v");
+    OdeHomogeneousSpec spec{(make_pow(v, number(2)) + number(1)) /
+                                (make_add({make_pow(v, number(2)), v})), Expression(), Expression()};
+    const SymbolicOdeResult result = ode_solve_homogeneous(spec);
+    check(is_failure(result.failure),
+          "[CHARACTERIZATION] F(v)=(v^2+1)/(v^2+v) devolve ausencia tipada (oraculo nao fecha)");
+    check(result.family.is_null(), "[CHARACTERIZATION] ausencia nao carrega familia");
+  });
+}
+
+// ------------------------------------------------------------------- OAF-003 Bernoulli y'+Py=Qy^n
+void suite_ode_families_bernoulli() {
+  run([] {
+    // [CONTRACT] Regime delegado n=1: y' + P·y = Q·y É a linear y' + (P−Q)·y = 0 — prova herdada.
+    OdeBernoulliSpec spec{number(1), number(1), number(1), Expression(), Expression()};
+    const SymbolicOdeResult result = ode_solve_bernoulli(spec);
+    check(result.failure == FailureKind::None && result.residual_verified,
+          "[CONTRACT] n=1 cai na forma linear e publica com residuo provado");
+    check(!result.family.is_null(), "[CONTRACT] familia explicita publicada (nao eh ausencia disfarçada)");
+  });
+
+  run([] {
+    // [CONTRACT] Regime delegado n=0: y' + P·y = Q já é FirstOrderLinear (fator integrante do núcleo).
+    OdeBernoulliSpec spec{number(2), X(), number(0), Expression(), Expression()};
+    const SymbolicOdeResult result = ode_solve_bernoulli(spec);
+    check(result.failure == FailureKind::None && result.residual_verified,
+          "[CONTRACT] n=0 delega ao núcleo linear e herda a prova");
+  });
+
+  run([] {
+    // [CONTRACT] Regime geral n=2 MEDIDO: a redução z=y^{-1} fecha COM prova no núcleo, mas o resíduo
+    // da forma explícita y = Z^(1/(1−n)) não canonicaliza a zero hoje (Pow aninhado). Ausência honesta
+    // ResourceLimit — nunca publicação sem prova (follow-up OAF-003b registrado no doc da suíte).
+    OdeBernoulliSpec spec{number(1), X(), number(2), Expression(), Expression()};
+    const SymbolicOdeResult result = ode_solve_bernoulli(spec);
+    check(result.failure == FailureKind::ResourceLimit,
+          "[CONTRACT] y'+y=x·y^2 recusa ResourceLimit ('não provei'), não palpite");
+    check(result.family.is_null(), "[CONTRACT] recusa de prova não publica família");
+  });
+
+  run([] {
+    // [CONTRACT] Expoente fora de Q e campos ausentes têm canais DISTINTOS.
+    OdeBernoulliSpec irrational{number(1), number(1), constant("pi"), Expression(), Expression()};
+    check(ode_solve_bernoulli(irrational).failure == FailureKind::NotSupported,
+          "[CONTRACT] expoente nao-racional recusa NotSupported (fora da classe publicada)");
+    OdeBernoulliSpec missing{Expression(), number(1), number(2), Expression(), Expression()};
+    check(ode_solve_bernoulli(missing).failure == FailureKind::InvalidArgument,
+          "[CONTRACT] P ausente recusa InvalidArgument");
+    OdeBernoulliSpec missing_q{number(1), Expression(), number(2), Expression(), Expression()};
+    check(ode_solve_bernoulli(missing_q).failure == FailureKind::InvalidArgument,
+          "[CONTRACT] Q ausente recusa InvalidArgument");
+  });
+}
+
+// --------------------------------------------- OAF-004 soluções por series de potencias locais
+void suite_ode_families_power_series() {
+  const Expression a = symbol("A");
+  const Expression b = symbol("B");
+
+  run([&a, &b] {
+    // [CONTRACT] y'' + y = 0 com y(0)=A, y'(0)=B: a recorrência é a própria EDO em x₀ e o corpo
+    // publicado reproduz seus próprios dados de Taylor (verificação independente).
+    OdePowerSeriesSpec spec{{number(1), number(0), number(1)}, Expression(), Expression(), 6,
+                            std::vector<Expression>{a, b}};
+    const SymbolicSeriesSolution solution = ode_solve_power_series(spec);
+    check(solution.failure == FailureKind::None, "[CONTRACT] y''+y=0 publica corpo de série");
+    check(solution.recurrence_verified,
+          "[CONTRACT] cada derivada k≥ordem foi re-conferida diferenciando o corpo em x₀");
+    check(solution.order == 2 && solution.terms == 6 && solution.truncated_at == 6,
+          "[CONTRACT] ordem/termos/truncamento reportados de forma coerente");
+    check(solution.derivative_values.size() == 6 && expr_equal(solution.derivative_values[0], a) &&
+              expr_equal(solution.derivative_values[1], b),
+          "[CONTRACT] dados iniciais preservados íntegros na lista de valores derivados");
+    // y''(0)=−A, y'''(0)=−B, y⁗(0)=A: cada nível usa a EDO DERIVADA uma vez (recorrência deslocada).
+    const auto normalized = [](const Expression& value) { return full_simplify(value); };
+    check(expr_equal(normalized(solution.derivative_values[2]), normalized(make_mul({number(-1), a}))),
+          "[CONTRACT] D₂ = −y(0) vem da recorrência (y''+y=0)");
+    check(expr_equal(normalized(solution.derivative_values[3]), normalized(make_mul({number(-1), b}))),
+          "[CONTRACT] D₃ = −y'(0) vem da recorrência");
+    check(expr_equal(normalized(solution.derivative_values[4]), normalized(a)),
+          "[CONTRACT] D₄ = y(0) fecha o ciclo");
+    if (!solution.series.is_null())
+      check_dump(solution.series,
+                 "add(add(add(add(add(add(mul(A,pow(x,0))),mul(B,x)),mul(-1/2,A,pow(x,2))),"
+                 "mul(-1/6,B,pow(x,3))),mul(1/24,A,pow(x,4))),mul(1/120,B,pow(x,5)))",
+                 "[CHARACTERIZATION] corpo de Taylor de A·cos(x)+B·sin(x) até grau 5");
+    check(!solution.series.is_null(), "[CONTRACT] corpo truncado presente na saida");
+  });
+
+  run([] {
+    // [CONTRACT] Coeficientes racionais puros: y'' + 2y' + y = 0 com y(0)=1, y'(0)=0 dá D₂=−1, D₃=2,
+    // D₄=−3/2... (recorrência exata em Q, sem aproximacao).
+    OdePowerSeriesSpec spec{{number(1), number(2), number(1)}, Expression(), Expression(), 5,
+                            std::vector<Expression>{number(1), number(0)}};
+    const SymbolicSeriesSolution solution = ode_solve_power_series(spec);
+    check(solution.failure == FailureKind::None && solution.recurrence_verified,
+          "[CONTRACT] serie de coeficientes inteiros fecha com verificacao independente");
+    // Solução fechada real: y = (1+x)·e^{−x} ⇒ c₂=−1/2, c₃=1/3, c₄=−1/8 ⇒ D_k = k!·c_k.
+    check(expr_equal(solution.derivative_values[2], number(-1)), "[CONTRACT] D₂ = −1 exato em Q");
+    check(expr_equal(solution.derivative_values[3], number(2)), "[CONTRACT] D₃ = 2 exato em Q");
+    check(expr_equal(solution.derivative_values[4], number(-3)),
+          "[CONTRACT] D₄ = −3 exato em Q (cruzado com (1+x)e^{-x}: 4!·(−1/8))");
+  });
+
+  run([&a, &b] {
+    // [CONTRACT] Portoes de entrada: teto declarado e tamanho de dados — recusa nomeada, nunca trava.
+    OdePowerSeriesSpec too_many{{number(1), number(0), number(1)}, Expression(), Expression(),
+                                kOdePowerSeriesMaxTerms + 1, std::vector<Expression>{a, b}};
+    check(ode_solve_power_series(too_many).failure == FailureKind::InvalidArgument,
+          "[CONTRACT] terms acima do teto declarado recusa InvalidArgument");
+    OdePowerSeriesSpec zero_terms{{number(1), number(0), number(1)}, Expression(), Expression(), 0,
+                                  std::vector<Expression>{a, b}};
+    check(ode_solve_power_series(zero_terms).failure == FailureKind::InvalidArgument,
+          "[CONTRACT] terms=0 recusa InvalidArgument");
+    OdePowerSeriesSpec wrong_data{{number(1), number(0), number(1)}, Expression(), Expression(), 6,
+                                  std::vector<Expression>{a}};
+    check(ode_solve_power_series(wrong_data).failure == FailureKind::InvalidArgument,
+          "[CONTRACT] initial_data menor que a ordem recusa InvalidArgument (dados nao inventados)");
+    OdePowerSeriesSpec too_small{{number(1)}, Expression(), Expression(), 4, std::vector<Expression>{}};
+    check(ode_solve_power_series(too_small).failure == FailureKind::InvalidArgument,
+          "[CONTRACT] menos de dois coeficientes (ordem < 1) recusa InvalidArgument");
+  });
+
+  run([] {
+    // [CONTRACT] Fora da classe declarada: coeficiente nao-racional e lider nulo ⇒ NotSupported.
+    OdePowerSeriesSpec irrational{{constant("pi"), number(0), number(1)}, Expression(), Expression(), 4,
+                                  std::vector<Expression>{symbol("A"), symbol("B")}};
+    check(ode_solve_power_series(irrational).failure == FailureKind::NotSupported,
+          "[CONTRACT] coeficiente nao-racional recusa NotSupported");
+    OdePowerSeriesSpec null_leading{{number(1), number(0), number(0)}, Expression(), Expression(), 4,
+                                    std::vector<Expression>{symbol("A"), symbol("B")}};
+    check(ode_solve_power_series(null_leading).failure == FailureKind::NotSupported,
+          "[CONTRACT] lider nulo (ordem declarada falsa) recusa NotSupported");
+    OdePowerSeriesSpec symbolic_point{{number(1), number(0), number(1)}, Expression(), symbol("c"), 4,
+                                      std::vector<Expression>{symbol("A"), symbol("B")}};
+    check(ode_solve_power_series(symbolic_point).failure == FailureKind::NotSupported,
+          "[CONTRACT] ponto de expansao nao-racional recusa NotSupported (classe declarada e Q)");
+  });
+}
+
+// ---------------------------------------------------- OAF-005 rota de Laplace (facility AUSENTE)
+void suite_ode_families_laplace_absence() {
+  run([] {
+    // [CONTRACT] A casa NAO tem transformada de Laplace: a face devolve recusa de CAPACIDADE
+    // nomeada (NotSupported) — jamais um valor simulado, nem InvalidArgument disfarçado.
+    OdeSpec spec;
+    spec.kind = OdeClass::ConstantCoefficients;
+    spec.coeffs = {number(1), number(0), number(1)};      // y'' + y = 0
+    spec.qx = X();
+    std::vector<OdeInitialValue> conditions{{0, number(0), number(1)}, {1, number(0), number(0)}};
+    const SymbolicIvResult result = ode_solve_ivp_laplace(spec, conditions);
+    check(result.failure == FailureKind::NotSupported,
+          "[CONTRACT] rota de Laplace recusa NotSupported (capacidade ausente, medida na triagem)");
+    check(!result.determined && !result.inconsistent,
+          "[CONTRACT] ausencia nao e 'provadamente sem solucao': determined/inconsistent ficam falsos");
+    check(result.general.is_null(), "[CONTRACT] nada herdado — a rota nao existe, nao falhou no caminho");
+  });
+
+  run([] {
+    // [CONTRACT] Validacao de forma roda ANTES da recusa de capacidade: os dois canais distinguiveis.
+    OdeSpec order_zero;
+    order_zero.kind = OdeClass::ConstantCoefficients;
+    order_zero.order = 0;
+    order_zero.coeffs = {number(1)};
+    const std::vector<OdeInitialValue> one{{0, number(0), number(0)}};
+    check(ode_solve_ivp_laplace(order_zero, {}).failure == FailureKind::InvalidArgument,
+          "[CONTRACT] ordem < 1 recusa InvalidArgument antes da recusa de capacidade");
+    check(ode_solve_ivp_laplace(order_zero, one).failure == FailureKind::InvalidArgument,
+          "[CONTRACT] IVP sem condicao recusa InvalidArgument (nao eh IVP)");
+    OdeSpec valid;
+    valid.kind = OdeClass::FirstOrderLinear;
+    valid.px = number(1);
+    valid.qx = X();
+    OdeInitialValue broken{0, Expression(), number(0)};
+    check(ode_solve_ivp_laplace(valid, {broken}).failure == FailureKind::InvalidArgument,
+          "[CONTRACT] condicao com ponto ausente recusa InvalidArgument");
+    check(ode_solve_ivp_laplace(valid, one).failure == FailureKind::NotSupported,
+          "[CONTRACT] forma valida + ausencia de facility = NotSupported (canal distinto)");
+  });
+}
+
+// ------------------------------- PIN DE NAO-REGRESSAO: familias ja resolvidas que as novas usam
+void suite_ode_families_non_regression() {
+  run([] {
+    // [CONTRACT] DirectIntegrate (EDO-006.1): y'' = x continua publicando com prova de residuo.
+    OdeSpec spec;
+    spec.kind = OdeClass::DirectIntegrate;
+    spec.order = 2;
+    spec.fx = X();
+    const SymbolicOdeResult result = ode_solve_exact(spec);
+    check(result.residual_verified && result.failure == FailureKind::None,
+          "[CONTRACT-SOLV-006.1] y''=x continua resolvido (familia tocada pela triagem)");
+  });
+
+  run([] {
+    // [CONTRACT] Separable (EDO-006.2): y' = x·y — a classe que OAF-002 reduz para dentro.
+    OdeSpec spec;
+    spec.kind = OdeClass::Separable;
+    spec.fx = X();
+    spec.gy = Y();
+    const SymbolicOdeResult result = ode_solve_exact(spec);
+    check(result.residual_verified && result.implicit_form,
+          "[CONTRACT-SOLV-006.2] y'=x*y continua publicando relacao implicita provada");
+  });
+
+  run([] {
+    // [CONTRACT] FirstOrderLinear (EDO-006.3): y' + y = x — a classe que OAF-003 reduz para dentro.
+    OdeSpec spec;
+    spec.kind = OdeClass::FirstOrderLinear;
+    spec.px = number(1);
+    spec.qx = X();
+    const SymbolicOdeResult result = ode_solve_exact(spec);
+    check(result.residual_verified && result.failure == FailureKind::None,
+          "[CONTRACT-SOLV-006.3] y'+y=x continua resolvido por fator integrante");
+  });
+
+  run([] {
+    // [CONTRACT] ConstantCoefficients (EDO-006.4): y'' + y = 0 segue pela equacao caracteristica.
+    OdeSpec spec;
+    spec.kind = OdeClass::ConstantCoefficients;
+    spec.order = 2;
+    spec.coeffs = {number(1), number(0), number(1)};
+    const SymbolicOdeResult result = ode_solve_exact(spec);
+    check(result.residual_verified && result.constants.size() == 2,
+          "[CONTRACT-SOLV-006.4] y''+y=0 continua com base de duas constantes verificada");
+    check(!result.family.is_null(), "[CONTRACT-SOLV-006.4] familia homogênea presente");
+  });
+
+  run([] {
+    // [CONTRACT] Os nomes de diagnostico sao literal estavel (superficie publica de log/grep).
+    check(std::string(ode_family_name(OdeFamily::ExactDifferential)) == "exact-differential",
+          "[CONTRACT] ode_family_name(exact-differential) estavel");
+    check(std::string(ode_family_name(OdeFamily::HomogeneousFirstOrder)) == "homogeneous-first-order",
+          "[CONTRACT] ode_family_name(homogeneous-first-order) estavel");
+    check(std::string(ode_family_name(OdeFamily::Bernoulli)) == "bernoulli",
+          "[CONTRACT] ode_family_name(bernoulli) estavel");
+    check(std::string(ode_family_name(OdeFamily::PowerSeriesLocal)) == "power-series-local",
+          "[CONTRACT] ode_family_name(power-series-local) estavel");
+    check(std::string(ode_family_name(OdeFamily::LaplaceInitialValue)) == "laplace-initial-value",
+          "[CONTRACT] ode_family_name(laplace-initial-value) estavel");
+    check(std::string(ode_family_name(OdeFamily::Unspecified)) == "unspecified",
+          "[CONTRACT] Unspecified tem literal proprio: nesta superficie NAO ha deteccao automatica");
+  });
+}
+
+}  // namespace
+}  // namespace symmath::testing
+
+// Fora do namespace: o macro SYM_MATH_REGISTER cola o nome da funcao num identificador proprio, o
+// que exige nome simples (mesma forma de tests/core_expression_test.cpp).
+int symmath_suite_ode_families() {
+  using namespace symmath::testing;
+  scenario("ode_families/exact_differential", suite_ode_families_exact_differential);
+  scenario("ode_families/homogeneous", suite_ode_families_homogeneous);
+  scenario("ode_families/bernoulli", suite_ode_families_bernoulli);
+  scenario("ode_families/power_series", suite_ode_families_power_series);
+  scenario("ode_families/laplace_absence", suite_ode_families_laplace_absence);
+  scenario("ode_families/non_regression", suite_ode_families_non_regression);
+  return report("OK suites ode_families");
+}
+
+SYM_MATH_REGISTER("ode_families", "ode_families", symmath_suite_ode_families)

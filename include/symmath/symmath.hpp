@@ -60,3 +60,15 @@
 #include "symmath/solver/numeric.hpp"
 #include "symmath/solver/solve.hpp"
 #include "symmath/engine/status.hpp"
+
+// APPEND-ONLY (DEC-35): a face AVANCADA de EDO entra DEPOIS de tudo que ja existe — nenhum
+// include acima muda de lugar, logo nada existente repina por causa disto. Contrato: superficie
+// DECLARADA das lacunas numericas de EDO + recusa NAMENADA ate haver corpo medido
+// (cards EDO-002b eventos / SOLV-F4b contorno / EDO-005 rigidez / ROAD-012 jacobiana).
+#include "symmath/numeric/ode_advanced.hpp"
+
+// APPEND-ONLY (mesma regra DEC-35 acima): familias SIMBOLICAS de EDO do roadmap §3 que ainda nao
+// existiam como face — exata M dx+N dy, homogenea y'=F(y/x), Bernoulli, series de potencias locais
+// e a rota de Laplace (face DECLARADA com recusa nomeada: a casa nao tem transformada). Ver
+// docs/tests/ode_familias_simbolicas.md. Nenhum include acima muda de lugar.
+#include "symmath/solver/ode_families.hpp"

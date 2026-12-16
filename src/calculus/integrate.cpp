@@ -1650,9 +1650,16 @@ DensePoly poly_remainder_desc(DensePoly numerator, const DensePoly& denominator_
     const auto quotient_term = canon_rat_div(rem.front(), den.front());
     if (!quotient_term) break;
     const std::size_t shift = rem.size() - den.size();
-    DensePoly scaled(den.size() + shift, Rational{0});
+    // [HANG-FIX / design-review] Alinhamento da subtração na dense-descending:
+    // den[k] tem grau D-1-k; multiplicado por q·x^shift vira grau D-1-k+shift, que no
+    // array de tamanho D+shift ocupa EXATAMENTE o indice k (indices D..D+shift-1 ja sao
+    // os termos de maior grau do dividendo). A antiga placement em [k+shift] deslocava o
+    // produto para baixo: o termo lider nao cancelava, `strip_leading_zeros` nunca encolhia
+    // `rem` e o laco girava para sempre (medido: ∫₀¹ x²·x⁻² dx em 100% CPU dentro de
+    // poly_remainder_desc via base_divides_numerator — o pin singularidade_removivel).
+    DensePoly scaled(rem.size(), Rational{0});
     for (std::size_t k = 0; k < den.size(); ++k)
-      scaled[k + shift] = canon_rat_mul(den[k], *quotient_term);
+      scaled[k] = canon_rat_mul(den[k], *quotient_term);
     for (std::size_t k = 0; k < rem.size(); ++k)
       rem[k] = rat_diff(rem[k], scaled[k]);
     rem = strip_leading_zeros(rem);

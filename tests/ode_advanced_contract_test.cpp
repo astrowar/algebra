@@ -1,0 +1,426 @@
+// ode_advanced_contract — família "numeric". Superfície DECLARADA das lacunas numéricas de EDO do
+// docs/roadmap_edo.txt (§2 métodos/contorno, §5 BVP, §6 eventos/rigidez/jacobiana) — ver
+// include/symmath/numeric/ode_advanced.hpp e docs/tests/ode_avancado_numerico.md.
+//
+// O QUE ESTE ARQUIVO PROTEGE (duas metades distintas, propositalmente no mesmo binário):
+//   A) RECUSA NAMENADA — cada face nova tem que recusar pelo canal certo: entrada malformada vira
+//      `InvalidArgument` com motivo próprio, entrada bem-formada vira `NotSupported` com o literal de
+//      `ode_advanced_absence_reason`. Se alguém trocar um canal pelo outro, ou publicar valor antes de
+//      existir corpo, os pinos abaixo quebram. Isso é o DIR-3 ("não conseguiu ≠ resultado correto")
+//      aplicado à fronteira de EDO.
+//   B) FATOS EXISTENTES tocados na triagem — o que `ode_solve_numeric` faz HOJE com os slots de
+//      método (BDF/implícito/extrapolação recusam; adaptativo integra), o denso output de EDO-004 e
+//      a integração para trás. Pinar o MEDIDO, nunca o suposto: são os fatos que a triagem registrou
+//      como "já existe", e pini-los impede regressão silenciosa quando as faces novas crescerem.
+//
+// EXPECTATIVAS DERIVADAS À MÃO (M1): nada aqui usa número mágico de tolerância emprestado de outra
+// frente. Os casos exatos comparam por igualdade estrutural de racionais; os decimais usam as
+// tolerâncias canônicas do harness (M2) e onde o esperado é DECIMAL derivado à mão, a constante nomeada
+// leva a justificativa ao lado. Recusa é afirmação tipada (M3): checa-se o KIND e o MOTIVO. Status
+// antes de valor (A5): nenhum teste lê conteúdo numérico sem antes ler o canal de falha.
+//
+// PERFIS: nenhuma asserção depende de exceção. As faces novas devolvem ausência TIPADA (funcionam
+// igual em host com exceções e no perfil embarcado sem unwind); os únicos pontos que lançam de fato
+// (`interpolate` fora dos nós / interpolante sem nós) passam por EXPECT_REJECT, que já sabe se
+// adaptar aos dois modos.
+#include "harness.hpp"
+
+#include <string>
+
+#include "symmath/numeric/ode_advanced.hpp"
+
+using namespace symmath;
+using namespace symmath::testing;
+
+namespace {
+
+// --- Sistemas usados pelos cenários -------------------------------------------------------------
+// Mesma convenção pública do integrador (src/numeric/ode.cpp cabeçalho): equação i escreve
+// y_i' = g_i(x, y_1..y_n) com cada componente lida como custom_function("y_i", {x}); UMA condição
+// inicial por componente na âncora x=0. Derivadas vêm de `derivative_term`, condições de `cond_equal`.
+
+OdeSystem scalar_decay() {   // y'(x) = -2·y(x), y(0) = 1  ⇒ y(1) = e⁻²
+  const Expression y = symbol("y");
+  OdeSystem system;
+  system.equations = {cond_equal(derivative_term(y, {1}), mul({number(-2), custom_function(y.symbol_identity(), {X()})}))};
+  system.conditions = {cond_equal(custom_function(y.symbol_identity(), {number(0)}), number(1))};
+  system.unknowns = {y};
+  system.variable = X();
+  return system;
+}
+
+OdeSystem rotation_system() {   // x' = y, y' = -x — sistema acoplado de duas componentes
+  const Expression x = symbol("x");
+  const Expression y = symbol("y");
+  OdeSystem system;
+  system.equations = {cond_equal(derivative_term(x, {1}), custom_function(y.symbol_identity(), {X()})),
+                      cond_equal(derivative_term(y, {1}), mul({number(-1), custom_function(x.symbol_identity(), {X()})}))};
+  system.conditions = {cond_equal(custom_function(x.symbol_identity(), {number(0)}), number(1)),
+                       cond_equal(custom_function(y.symbol_identity(), {number(0)}), number(0))};
+  system.unknowns = {x, y};
+  system.variable = X();
+  return system;
+}
+
+OdeOptions forward_unit() {
+  OdeOptions options;
+  options.method = OdeMethod::ExplicitRungeKutta;
+  options.starting_step = Rational(1, 10);
+  return options;
+}
+
+bool same_reason(const char* got, const char* expected) {
+  return got != nullptr && std::string(got) == expected;
+}
+
+// --- GRUPO 1: registro observável das faces -----------------------------------------------------
+
+// Por que: os nomes são canal de diagnostico (log), não texto de apresentação. Trocar um literal
+// silenciosamente mudaria o vocabulário que consumidores e testes usam para SEPARAR as faces.
+void test_nomes_das_faces() {
+  check(std::string(ode_advanced_face_name(OdeAdvancedFace::Events)) == "events",
+        "face de eventos se chama \"events\" (literal ASCII estável)");
+  check(std::string(ode_advanced_face_name(OdeAdvancedFace::BoundaryValue)) == "boundary-value",
+        "face de valor de contorno se chama \"boundary-value\"");
+  check(std::string(ode_advanced_face_name(OdeAdvancedFace::StiffnessDiagnosis)) == "stiffness-diagnosis",
+        "face de rigidez se chama \"stiffness-diagnosis\"");
+  check(std::string(ode_advanced_face_name(OdeAdvancedFace::AutomaticJacobian)) == "automatic-jacobian",
+        "face de jacobiana se chama \"automatic-jacobian\"");
+}
+
+// Por que: capacidade ZERO hoje é a declaração executável da ausência (docs/BLOCKING.md §C). Um flip
+// para true só pode vir junto de corpo medido — este pino obriga o flip a ser deliberado e documentado.
+void test_capacidade_zero_declarada() {
+  check(!ode_advanced_available(OdeAdvancedFace::Events),
+        "eventos: capacidade indisponivel ate o gancho do integrador existir (EDO-002b)");
+  check(!ode_advanced_available(OdeAdvancedFace::BoundaryValue),
+        "valor de contorno: backend ausente ate SOLV-F4b ter corpo");
+  check(!ode_advanced_available(OdeAdvancedFace::StiffnessDiagnosis),
+        "rigidez: medicao ausente ate EDO-005 (espectro/jacobiana) landed");
+  check(!ode_advanced_available(OdeAdvancedFace::AutomaticJacobian),
+        "jacobiana: conversao de estado nao tem face publica ate ROAD-012");
+}
+
+// Por que: os quatro motivos precisam ser DISTINTOS. Dois sítios de recusa compartilhando literal
+// tornariam impossivel dizer, pelo diagnostico, qual lacuna falta (lição SHC-206/SHC-251 do ciclo).
+void test_motivos_distintos_e_nomes() {
+  check(same_reason(ode_advanced_absence_reason(OdeAdvancedFace::Events), "no_event_detection_hook"),
+        "motivo de eventos = \"no_event_detection_hook\" (falta o gancho entre nos aceitos)");
+  check(same_reason(ode_advanced_absence_reason(OdeAdvancedFace::BoundaryValue), "bvp_backend_not_implemented"),
+        "motivo de contorno = \"bvp_backend_not_implemented\" (shooting/FD/colocacao sem corpo)");
+  check(same_reason(ode_advanced_absence_reason(OdeAdvancedFace::StiffnessDiagnosis), "stiffness_measure_not_implemented"),
+        "motivo de rigidez = \"stiffness_measure_not_implemented\" (nada medido => nada declarado)");
+  check(same_reason(ode_advanced_absence_reason(OdeAdvancedFace::AutomaticJacobian), "state_back_substitution_not_implemented"),
+        "motivo de jacobiana = \"state_back_substitution_not_implemented\"");
+  const char* reasons[] = {ode_advanced_absence_reason(OdeAdvancedFace::Events),
+                           ode_advanced_absence_reason(OdeAdvancedFace::BoundaryValue),
+                           ode_advanced_absence_reason(OdeAdvancedFace::StiffnessDiagnosis),
+                           ode_advanced_absence_reason(OdeAdvancedFace::AutomaticJacobian)};
+  bool distinct = true;
+  for (int i = 0; i < 4; ++i)
+    for (int j = i + 1; j < 4; ++j)
+      if (std::string(reasons[i]) == std::string(reasons[j])) distinct = false;
+  check(distinct, "os quatro motivos sao pairwise distintos — recusa sem nome e recusa ambigua");
+}
+
+// --- GRUPO 2: eventos — recusa namenada ---------------------------------------------------------
+
+// Por que: entrada BEM-FORMADA tem que cair em capacidade ausente (NotSupported), nunca em
+// InvalidArgument — dizer "entrada inválida" sobre uma pergunta legítima transfere a culpa ao chamador.
+void test_eventos_bem_formados_recusam_por_capacidade() {
+  const OdeEvent cross{custom_function(X().symbol_identity(), {X()})};   // g = x; cruzamento em x = 0
+  const OdeEventsOutcome out = locate_ode_events(scalar_decay(), OdeRange{number(0), number(7)}, {cross});
+  check(out.failure == FailureKind::NotSupported,
+        "evento bem-formado recusa por capacidade: FailureKind::NotSupported (nao InvalidArgument)");
+  check(same_reason(out.reason, ode_advanced_absence_reason(OdeAdvancedFace::Events)),
+        "evento bem-formado carrega o motivo canonico da face de eventos");
+  check(out.crossings.empty() && !out.resolved(),
+        "nenhum cruzamento publicado: vazio SIGNIFICA nada-medido, jamais zero travessias");
+  check(out.status == NumericStatus::NotConverged,
+        "status default permanece ausencia explicita (NotConverged) — sucesso mudo nao existe");
+}
+
+// Por que: lista vazia é pergunta sem objeto. Recusa ANTES da capacidade deixa claro que a ordem de
+// checagem é contrato (validacao > capacidade), como documentado no cabecalho.
+void test_eventos_entrada_malformada() {
+  const OdeEventsOutcome vazio = locate_ode_events(scalar_decay(), OdeRange{number(0), number(1)}, {});
+  check(vazio.failure == FailureKind::InvalidArgument && same_reason(vazio.reason, "empty_event_list"),
+        "lista de eventos vazia => InvalidArgument \"empty_event_list\" (antes de qualquer capacidade)");
+  const OdeEvent nulo{Expression()};
+  const OdeEventsOutcome cond = locate_ode_events(scalar_decay(), OdeRange{number(0), number(1)}, {nulo});
+  check(cond.failure == FailureKind::InvalidArgument && same_reason(cond.reason, "null_condition"),
+        "condicao nula => InvalidArgument \"null_condition\": evento sem condicao nao se monitora");
+  const OdeEvent ruim{X(), 2};   // direction = +2 nao existe como "qualquer sinal"
+  const OdeEventsOutcome dir = locate_ode_events(scalar_decay(), OdeRange{number(0), number(1)}, {ruim});
+  check(dir.failure == FailureKind::InvalidArgument && same_reason(dir.reason, "direction_out_of_range"),
+        "direction = 2 => InvalidArgument \"direction_out_of_range\" (so -1/0/+1 tem sentido)");
+}
+
+// Por que: direcoes LITERAIS (-1, +1) sao dominios validos: o gate de direcao tem que aceitar o que
+// a superficie promete, senão a recusa viraria muralha falsa (classe GAP/ALCANCE da casa).
+void test_eventos_direcoes_validas_passam_o_gate() {
+  const OdeEvent descendo{custom_function(Y().symbol_identity(), {X()}), -1};
+  const OdeEvent subindo{custom_function(Y().symbol_identity(), {X()}), +1};
+  const OdeEventsOutcome a = locate_ode_events(rotation_system(), OdeRange{number(0), number(1)}, {descendo});
+  const OdeEventsOutcome b = locate_ode_events(rotation_system(), OdeRange{number(0), number(1)}, {subindo});
+  check(a.failure == FailureKind::NotSupported && b.failure == FailureKind::NotSupported,
+        "direcoes -1 e +1 atravessam a validacao e caem na mesma ausencia nomeada de capacidade");
+}
+
+// Por que: sistema mal-formado e intervalo nao-racional tambem sao ENTRADA. Sem estes pinos, uma
+// futura implementacao poderia publicar cruzamento sobre uma borda simbólica — plausivel e errado.
+void test_eventos_sistema_e_intervalo_invalidos() {
+  OdeSystem sem_unknowns;
+  sem_unknowns.equations = {cond_equal(derivative_term(X(), {1}), X())};
+  sem_unknowns.variable = X();
+  const OdeEvent cross{custom_function(X().symbol_identity(), {X()})};
+  const OdeEventsOutcome um = locate_ode_events(sem_unknowns, OdeRange{number(0), number(1)}, {cross});
+  check(um.failure == FailureKind::InvalidArgument && same_reason(um.reason, "system_without_unknowns"),
+        "sistema sem unknowns => InvalidArgument \"system_without_unknowns\"");
+  OdeSystem sem_variavel = rotation_system();
+  sem_variavel.variable = Expression();
+  const OdeEventsOutcome dois = locate_ode_events(sem_variavel, OdeRange{number(0), number(1)}, {cross});
+  check(dois.failure == FailureKind::InvalidArgument && same_reason(dois.reason, "system_without_variable"),
+        "sistema sem variavel => InvalidArgument \"system_without_variable\"");
+  const OdeEventsOutcome tres = locate_ode_events(scalar_decay(), OdeRange{number(0), X()}, {cross});
+  check(tres.failure == FailureKind::InvalidArgument && same_reason(tres.reason, "non_rational_interval_bounds"),
+        "borda simbolica => InvalidArgument \"non_rational_interval_bounds\" (contrato exato da casa)");
+}
+
+// --- GRUPO 3: valor de contorno — recusa namenada ----------------------------------------------
+
+BvpProblem bvp_formado() {   // y'' + y = 0 como par canonico, y(0)=0, y(1)=1 — problema BEM posto
+  BvpProblem problem;
+  problem.system = rotation_system();
+  problem.interval = OdeRange{number(0), number(1)};
+  problem.conditions = {BvpCondition{0, number(0), number(1)}};
+  return problem;
+}
+
+void test_contorno_bem_posto_recusa_por_backend() {
+  const ShootingOutcome out = bvp_shooting(bvp_formado());
+  check(out.failure == FailureKind::NotSupported,
+        "BVP bem-posto recusa por backend ausente: FailureKind::NotSupported (SOLV-F4b sem corpo)");
+  check(same_reason(out.reason, ode_advanced_absence_reason(OdeAdvancedFace::BoundaryValue)),
+        "BVP bem-posto carrega o motivo canonico da face de contorno");
+  check(!out.integrated && out.residual.has_value() == false,
+        "nada integrado e NENHUM residuo alegado: opcional vazio = nada medido, nao zero");
+  check(out.solution.status == NumericStatus::NotConverged && out.solution.failure == FailureKind::NotSupported,
+        "a solucao interna tambem permanece em ausencia explicita — shooting nao esconde sucesso mudo");
+}
+
+// Por que: as cinco portas de validacao do BVP precisam de pino individual. Cada uma delas declara
+// UM motivo; se colapsarem todas em NotSupported, o chamador perde a informacao de que sua entrada
+// era rejeitável (mesma lição de canal-generico registrada em SHC-251).
+void test_contorno_portas_de_validacao() {
+  BvpProblem sem_cond = bvp_formado();
+  sem_cond.conditions.clear();
+  check(bvp_shooting(sem_cond).failure == FailureKind::InvalidArgument &&
+            same_reason(bvp_shooting(sem_cond).reason, "missing_boundary_conditions"),
+        "sem condicao de contorno => InvalidArgument \"missing_boundary_conditions\" (problema sub-determinado)");
+  BvpProblem componente_ruim = bvp_formado();
+  componente_ruim.conditions[0].component = 9;
+  check(bvp_shooting(componente_ruim).failure == FailureKind::InvalidArgument &&
+            same_reason(bvp_shooting(componente_ruim).reason, "component_out_of_range"),
+        "componente fora de unknowns => InvalidArgument \"component_out_of_range\"");
+  BvpProblem valor_nulo = bvp_formado();
+  valor_nulo.conditions[0].at_end = Expression();
+  check(bvp_shooting(valor_nulo).failure == FailureKind::InvalidArgument &&
+            same_reason(bvp_shooting(valor_nulo).reason, "null_boundary_value"),
+        "valor de borda nulo => InvalidArgument \"null_boundary_value\"");
+  BvpProblem borda_simbolica = bvp_formado();
+  borda_simbolica.interval = OdeRange{number(0), X()};
+  check(bvp_shooting(borda_simbolica).failure == FailureKind::InvalidArgument &&
+            same_reason(bvp_shooting(borda_simbolica).reason, "non_rational_interval_bounds"),
+        "borda nao-racional => InvalidArgument \"non_rational_interval_bounds\"");
+  BvpProblem sem_sistema;
+  check(bvp_shooting(sem_sistema).failure == FailureKind::InvalidArgument &&
+            same_reason(bvp_shooting(sem_sistema).reason, "system_without_unknowns"),
+        "sistema vazio => InvalidArgument \"system_without_unknowns\"");
+}
+
+// --- GRUPO 4: rigidez — recusa namenada --------------------------------------------------------
+
+// Por que: "stiff" sem espectro eh OPINIAO. O pino fixa que a face devolve opcionais VAZIOS e
+// `stiff_declared=false`: ausencia declarada, nao zeros plausiveis nem bool achista.
+void test_rigidez_nao_declara_sem_medicao() {
+  const StiffnessDiagnosis out = stiffness_diagnosis(rotation_system(), OdeRange{number(0), number(1)});
+  check(out.failure == FailureKind::NotSupported,
+        "rigidez recusa por capacidade: FailureKind::NotSupported (EDO-005 HOLD sob prioridade-TAMANHO)");
+  check(same_reason(out.reason, ode_advanced_absence_reason(OdeAdvancedFace::StiffnessDiagnosis)),
+        "rigidez carrega o motivo canonico da face de stiffness");
+  check(out.fastest_scale.has_value() == false && out.slowest_scale.has_value() == false &&
+            out.ratio_estimate.has_value() == false && out.sampled_nodes == 0 && !out.stiff_declared,
+        "escalas opcionais vazias, zero nos amostrados, stiff_declared=false — ausencia, nao palpite");
+  check(!out.resolved(), "resolved() falso: sem medicao nao ha veredito de rigidez alegavel");
+}
+
+void test_rigidez_portas_de_validacao() {
+  OdeSystem sem_equacoes;
+  sem_equacoes.unknowns = {symbol("y")};
+  sem_equacoes.variable = X();
+  check(stiffness_diagnosis(sem_equacoes, OdeRange{number(0), number(1)}).failure == FailureKind::InvalidArgument &&
+            same_reason(stiffness_diagnosis(sem_equacoes, OdeRange{number(0), number(1)}).reason,
+                        "system_without_unknowns"),
+        "sistema sem equacoes => InvalidArgument \"system_without_unknowns\"");
+  OdeSystem sem_variavel = rotation_system();
+  sem_variavel.variable = Expression();
+  check(same_reason(stiffness_diagnosis(sem_variavel, OdeRange{number(0), number(1)}).reason,
+                    "system_without_variable"),
+        "sistema sem variavel => InvalidArgument \"system_without_variable\"");
+  check(same_reason(stiffness_diagnosis(rotation_system(), OdeRange{number(0), X()}).reason,
+                    "non_rational_interval_bounds"),
+        "intervalo com borda simbolica => InvalidArgument \"non_rational_interval_bounds\"");
+}
+
+// --- GRUPO 5: jacobiana — recusa namenada ------------------------------------------------------
+
+// Por que: `components` reflete o tamanho de estado DECLARADO (informacao gratuita e verdadeira do
+// sistema), enquanto `rows` continua vazio. Separação importante: declarar o que o chamador pediu nao
+// eh publicar calculo — e pinar os dois impede que alguém preencha linhas sem corpo.
+void test_jacobiana_declara_tamanho_mas_publica_nada() {
+  const JacobianOutcome out = ode_jacobian(rotation_system());
+  check(out.components == 2, "jacobiana declara o tamanho de estado lido do sistema (2 componentes)");
+  check(out.rows.empty() && !out.complete(),
+        "zero linhas publicadas e complete()==false — nada foi diferenciado");
+  check(out.failure == FailureKind::NotSupported &&
+            same_reason(out.reason, ode_advanced_absence_reason(OdeAdvancedFace::AutomaticJacobian)),
+        "jacobiana recusa por capacidade ausente com o motivo canonico da face (ROAD-012)");
+  check(out.status == NumericStatus::NotConverged, "status permanece ausencia explicita (NotConverged)");
+}
+
+void test_jacobiana_portas_de_validacao() {
+  const JacobianOutcome sem = ode_jacobian(OdeSystem{});
+  check(sem.failure == FailureKind::InvalidArgument && same_reason(sem.reason, "system_without_unknowns"),
+        "sistema vazio => InvalidArgument \"system_without_unknowns\"");
+  OdeSystem sem_variavel = rotation_system();
+  sem_variavel.variable = Expression();
+  check(same_reason(ode_jacobian(sem_variavel).reason, "system_without_variable"),
+        "sistema sem variavel => InvalidArgument \"system_without_variable\"");
+}
+
+// --- GRUPO 6: fatos EXISTENTES pinados pela triagem --------------------------------------------
+
+// Por que: o roadmap pede Euler implicito/BDF/Rosenbrock. Hoje `ode_solve_numeric` RECUSA esses slots
+// com ausencia estruturada (NUM-03 method-honesty: rodar RK4 rotulado de BDF seria fingir integracao).
+// Este pino congela esse fato — a face nova de rigidez nao o reabre nem o contradiz.
+void test_slots_stiff_recusam_com_ausencia() {
+  const OdeSystem system = scalar_decay();
+  const OdeRange range{number(0), number(1)};
+  OdeOptions bdf = forward_unit();
+  bdf.method = OdeMethod::BDF;
+  const OdeSolution out_bdf = ode_solve_numeric(system, range, bdf);
+  check(out_bdf.failure == FailureKind::NotSupported && out_bdf.status == NumericStatus::NotConverged &&
+            out_bdf.branches.empty(),
+        "slot BDF recusa com ausencia estruturada (NotSupported/NotConverged/sem branches) — EDO-005 pendente");
+  OdeOptions implicito = forward_unit();
+  implicito.method = OdeMethod::ImplicitRungeKutta;
+  const OdeSolution out_imp = ode_solve_numeric(system, range, implicito);
+  check(out_imp.failure == FailureKind::NotSupported && out_imp.branches.empty(),
+        "slot implicito de Runge-Kutta tambem recusa com ausencia — nenhum metodo fantasma roda");
+  OdeOptions extrap = forward_unit();
+  extrap.method = OdeMethod::Extrapolation;
+  const OdeSolution out_ext = ode_solve_numeric(system, range, extrap);
+  check(out_ext.failure == FailureKind::NotSupported && out_ext.branches.empty(),
+        "slot de extrapolacao recusa com ausencia — promessa de metodo exige metodo");
+}
+
+// Por que: controle POSITIVO da mesma porta. Sem ele, a recusa acima poderia ser uma muralha generica
+// que barra tudo — o discriminador prova que o machinery vive e so os slots sem corpo e que recusam.
+void test_metodos_com_corpo_integram() {
+  const OdeSystem system = scalar_decay();
+  const OdeRange range{number(0), number(1)};
+  const OdeSolution explicito = ode_solve_numeric(system, range, forward_unit());
+  check(explicito.failure == FailureKind::None && explicito.status == NumericStatus::Converged,
+        "controle: ExplicitRungeKutta (RK4 classico) CONVERGE — a recusa dos slots stiff nao e muralha");
+  check(!explicito.branches.empty() && explicito.reached == Rational(1),
+        "controle: RK4 alcanca a borda direita (reached == 1) e devolve a branch da trajetoria");
+  OdeOptions adaptativo = forward_unit();
+  adaptativo.method = OdeMethod::AdaptiveRungeKutta;
+  adaptativo.abs_tol = Rational(1, 1000000000);   // 1e-9: tolerancia explicita por chamada (EDO-001)
+  adaptativo.rel_tol = Rational(1, 1000000000);
+  const OdeSolution dp = ode_solve_numeric(system, range, adaptativo);
+  check(dp.failure == FailureKind::None && dp.status == NumericStatus::Converged,
+        "controle: AdaptiveRungeKutta (Dormand–Prince 5(4)) CONVERGE com tolerancias declaradas");
+}
+
+// Por que: densidade (EDO-004) e integracao para tras (§5 do roadmap) sao capacidades JA EXISTENTES.
+// Piná-las aqui custa duas assercoes e impede que o crescimento das faces novas apague o que funciona.
+void test_denso_output_e_marcha_para_tras() {
+  const OdeSystem system = scalar_decay();
+  const OdeSolution out = ode_solve_numeric(system, OdeRange{number(0), number(1)}, forward_unit());
+  const Interpolant& linha = out.branches.front();
+  check(linha.nodes.size() >= 2 && linha.derivs.size() == 1 && linha.derivs[0].size() == linha.nodes.size(),
+        "EDO-004: linha DENSE existe (derivadas nodais alinhadas aos nos) — dense output ja entregue");
+  // Ponto STRICTAMENTE INTERIOR a um passo: 3/20 = 0,15 nao é nó da grade de passo 1/10 usada
+  // acima. Em um nó o denso output devolveria o próprio nó e a comparacao com a corda seria vazia.
+  const Rational ponto(3, 20);
+  std::size_t index = 0;
+  bool interno_a_passo = false;
+  for (; index + 1 < linha.nodes.size(); ++index)
+    if (linha.nodes[index] < ponto && ponto < linha.nodes[index + 1]) {
+      interno_a_passo = true;
+      break;
+    }
+  check(interno_a_passo, "pre-condicao: existe um passo cuja abertura estrita contém x = 3/20");
+  const Approximation dentro = interpolate(linha, 0, ponto);
+  // CONTROLE interno da mesma porta: a MESMA trajetoria com `derivs` limpo cai no fallback historico
+  // (corda linear). Comparar as duas rotas prova qual delas de fato rodou — sem tocar em aritmetica
+  // interna nem inventar tolerancia: e comparacao EXATA entre dois racionais.
+  Interpolant so_corda = linha;
+  so_corda.derivs.clear();
+  const Approximation corda = interpolate(so_corda, 0, ponto);
+  check(dentro.bound == BoundKind::Unknown && dentro.error.is_negative() == false,
+        "denso output devolve valor com rastreio Unknown e erro nao-negativo (sem modelo proprio de resto)");
+  check(dentro.value != corda.value,
+        "Medido: a rota DENSE (hermitica cubica, EDO-004) NAO coincide com a corda linear do mesmo par"
+        " de nos — o fallback historico continua vivo, mas nao e o que roda aqui");
+  // Integracao para tras: ancora na borda DIREITA caminha em direcao negativa ate a esquerda.
+  OdeSystem reverso = scalar_decay();
+  reverso.conditions = {cond_equal(custom_function(symbol("y").symbol_identity(), {number(1)}), number(2))};   // y(1) = 2
+  const OdeSolution atras = ode_solve_numeric(reverso, OdeRange{number(0), number(1)}, forward_unit());
+  check(atras.failure == FailureKind::None && atras.status == NumericStatus::Converged &&
+            atras.reached == Rational(0),
+        "integracao para tras: ancora em x=1 marcha ate reached == 0 (direcao -1 ja suportada)");
+}
+
+// Por que: fora dos nos nao ha extrapolacao silenciosa — recusa LANÇADA (reject/domain_error) e nao
+// canal tipado, contract ja estabelecido em ode.hpp. EXPECT_REJECT cobre os dois perfis de build.
+void test_extrapolacao_fora_dos_nos_e_recusada() {
+  const OdeSolution out = ode_solve_numeric(scalar_decay(), OdeRange{number(0), number(1)}, forward_unit());
+  const Interpolant& linha = out.branches.front();
+  check(linha.nodes.size() >= 2, "pre-condicao do pino de recusa: a trajetoria tem nos para delimitar dominio");
+  EXPECT_REJECT(interpolate(linha, 0, Rational(2)),
+                "ponto fora do dominio dos nos: recusa lancada (extrapolacao silenciosa e proibida)");
+  EXPECT_REJECT(interpolate(linha, 5, Rational(1, 2)),
+                "componente fora do alcance: recusa lancada — indíce invalido nao devolve zero mudo");
+  const Interpolant sem_nos;
+  EXPECT_REJECT(interpolate(sem_nos, 0, Rational(0)),
+                "interpolante sem nos: recusa lancada — ausencia afirmada, nunca corda sobre nada");
+}
+
+}  // namespace
+
+static int symmath_suite_ode_advanced_contract() {
+  std::cout << "SymMath " << symmath_version() << " — contrato da face avancada de EDO\n";
+  scenario("nomes_das_faces", test_nomes_das_faces);
+  scenario("capacidade_zero_declarada", test_capacidade_zero_declarada);
+  scenario("motivos_distintos_e_nomes", test_motivos_distintos_e_nomes);
+  scenario("eventos_bem_formados_recusam_por_capacidade", test_eventos_bem_formados_recusam_por_capacidade);
+  scenario("eventos_entrada_malformada", test_eventos_entrada_malformada);
+  scenario("eventos_direcoes_validas_passam_o_gate", test_eventos_direcoes_validas_passam_o_gate);
+  scenario("eventos_sistema_e_intervalo_invalidos", test_eventos_sistema_e_intervalo_invalidos);
+  scenario("contorno_bem_posto_recusa_por_backend", test_contorno_bem_posto_recusa_por_backend);
+  scenario("contorno_portas_de_validacao", test_contorno_portas_de_validacao);
+  scenario("rigidez_nao_declara_sem_medicao", test_rigidez_nao_declara_sem_medicao);
+  scenario("rigidez_portas_de_validacao", test_rigidez_portas_de_validacao);
+  scenario("jacobiana_declara_tamanho_mas_publica_nada", test_jacobiana_declara_tamanho_mas_publica_nada);
+  scenario("jacobiana_portas_de_validacao", test_jacobiana_portas_de_validacao);
+  scenario("slots_stiff_recusam_com_ausencia", test_slots_stiff_recusam_com_ausencia);
+  scenario("metodos_com_corpo_integram", test_metodos_com_corpo_integram);
+  scenario("denso_output_e_marcha_para_tras", test_denso_output_e_marcha_para_tras);
+  scenario("extrapolacao_fora_dos_nos_e_recusada", test_extrapolacao_fora_dos_nos_e_recusada);
+  return report("contrato da face avancada de EDO valido");
+}
+
+SYM_MATH_REGISTER("ode_advanced_contract", "numeric", symmath_suite_ode_advanced_contract)

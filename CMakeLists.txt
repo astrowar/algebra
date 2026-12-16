@@ -468,3 +468,42 @@ if(SYMMATH_LTO AND SYMMATH_EMBEDDED_PROFILE AND NOT MINGW
     endif()
   endforeach()
 endif()
+
+# --- Face avancada de EDO: alvo PROPRIO da familia "numeric" -----------------------------------
+# APPEND-ONLY: nada acima muda. O arquivo-fonte entra pela frente via target_sources (CMake aceita
+# adicionar fontes depois do add_library) para nao reescrever a lista central de add_library(symmath),
+# que e zona compartilhada — mesma razao pela qual o runner da familia e um executavel proprio.
+# Modelado no bloco symmath_math_calculus (precedente recente): runner LOCAL + TU autorregistrado +
+# add_test obrigatorio (CTest usage é obrigatorio por decisao do dono 2026-12-16 / INFRA-TEST-SPEED).
+# Escopo deste alvo: superficie DECLARADA das lacunas numericas de EDO (eventos/contorno/rigidez/
+# jacobiana) + pins dos fatos existentes tocados na triagem. Ver docs/tests/ode_avancado_numerico.md.
+target_sources(symmath PRIVATE src/numeric/ode_advanced.cpp)
+
+add_executable(symmath_math_ode_advanced
+  tests/runner_math_ode_advanced.cpp          # entry-point LOCAL da familia (padrao runner_math_calculus)
+  tests/ode_advanced_contract_test.cpp)
+target_link_libraries(symmath_math_ode_advanced PRIVATE symmath)
+add_test(NAME math_ode_advanced COMMAND symmath_math_ode_advanced numeric)
+set_tests_properties(math_ode_advanced PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
+# O alvo `check` roda o ctest inteiro, mas seus DEPENDS decidem o que é CONSTRUÍDO antes dele:
+# sem esta linha o novo binário ficaria de fora do build do gate paralelo.
+add_dependencies(check symmath_math_ode_advanced)
+
+# --- Familias simbolicas de EDO (solver): alvo PROPRIO da familia "ode_families" -----------------
+# APPEND-ONLY: nada acima muda. O fonte entra pela frente via target_sources (mesma receita do bloco
+# symmath_math_ode_advanced) para nao reescrever a lista central de add_library(symmath), que e zona
+# compartilhada. Precedente estrutural: symmath_math_calculus — runner LOCAL + TU autorregistrado +
+# add_test obrigatorio (CTest usage é obrigatorio por decisao do dono 2026-12-16 / INFRA-TEST-SPEED).
+# Escopo deste alvo: as familias do roadmap_edo §3 que AINDA nao existiam (exata M dx+N dy, homogenea
+# y'=F(y/x), Bernoulli, series de potencias locais, rota de Laplace ausente) + pins de nao-regressao
+# das familias ja resolvidas tocadas na triagem. Ver docs/tests/ode_familias_simbolicas.md.
+target_sources(symmath PRIVATE src/solver/ode_families.cpp)
+
+add_executable(symmath_math_ode_families
+  tests/runner_math_ode_families.cpp         # entry-point LOCAL da familia (padrao runner_math_calculus)
+  tests/ode_families_contract_test.cpp)
+target_link_libraries(symmath_math_ode_families PRIVATE symmath)
+add_test(NAME math_ode_families COMMAND symmath_math_ode_families ode_families)
+set_tests_properties(math_ode_families PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
+# Sem esta linha o novo binario ficaria fora do build do gate paralelo `check`.
+add_dependencies(check symmath_math_ode_families)
