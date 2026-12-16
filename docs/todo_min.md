@@ -28,11 +28,15 @@ Resumo operacional de `docs/TODO.md` (~634 linhas, difícil de navegar). Uma lin
 
 ## Despachável sem decisão nova (backlog puro, zona livre)
 
+- SHC-098 — dispatch Pow sem linha u-sub/composite do Mul + `affine_shape` exige intercepto racional ⇒ ∫(x−a)⁻²dx recusa enquanto vizinhos fecham (auditoria ciclo 15 p2; wiring ~20–60 LOC EST, caminho geral partial no repo; zero S1 na área). Zona src/calculus LIVRE — candidato a realocação da frente harmonics se ela consumir.
+
 - ~~SHC-046 follow-up~~ — EM VOO desde 2026-12-16 (ver seção acima): guard de word-size da base e exponentiação binária em `exact_rational_power` (src/numeric/num_detail.cpp:70).
 - SHC-091..SHC-095 (auditoria ciclo 14) — backlogs numerados com gatilhos: canal-de-domínio-ramo-gated (DEC-66) · reach-map descritores (Legendre/Hermite) · forcantes-com-raízes-complexos-na-variação · Bernoulli/Riccati-com-verificação-DEC-39 · integral-de-cot-na-separável. Backlogs-sem-DEC: CAND-D/I/J.
 - SHC-096 normalizações-de-exp-residuais — gatilho DE ABERTURA: consumidor-fraseado-medido OU promoção-por-exemplo-errado-medido; nenhuma frente de código enquanto o gatilho permanece íncode.
 
 ## Aguardando decisão arbitral antes de implementação
+
+- SHC-099 — caudas quadráticas com √d∉Q recusam CORRETAMENTE por DEC-63/65 mas sem golden_absence: pins-aditivos-agora vs esperar-política-de-radicais (card do auditor ciclo 15 p2; decisão NÃO tomada).
 
 - GAP-AE (`sin(i·x)=i·sinh(x)`) — ausência declarada no código; publicar exige política de ramo/domínio na fronteira complexa onde o ciclo 6 achou S1.
 - BUG-SHC-037/DEC-40 — `(e^t)^r` para expoente racional sem hypothesis; três formas candidatas roteadas ao árbitro (fronteira medida é π ⇒ condição pode ser RESTRIÇÃO MODULAR).
