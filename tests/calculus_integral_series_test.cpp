@@ -1728,6 +1728,37 @@ void test_dec11_dominio_restrito() {
 void register_scenario_groups();
 void register_gr_and_series_scenarios();
 
+// --- [SHC-137 S1] RECUSA-tipada das Q-degeneradas (T=B²−4AC=0) na FTC √ ------------------------
+// As 5 instâncias-irmãs medidas pelo auditor ciclo-23 PUBLICAVAM Closed 0 (S1 wrong-value: a verdade
+// é ln2/ln(3/2)/ln3−ln2). Esperados-INDEPENDENTES por linha (sympy/mpmath/nintegrate-da-casa no
+// tsv c23): pós-guard cada uma é AUSÊNCIA tipada honesta — ausência-sobre-suposição, jamais palpite.
+// Vizinhos T≠0 (R12 da matriz c23) permanecem fechando byte-idêntico. Invariante medido: a rota
+// numérica nintegrate (~0.693147...) discorda-da-publicação-muerta POR DESIGN — recusa é a única
+// resposta coherente sem o case-split |x| (sub-escopo NÃO-implementado: arbitragem do dono).
+void test_shc137_recusa_degeneradas_definidas() {
+  const Expression x = X();
+  const auto inv_sqrt = [](const Expression& q) { return make_pow(q, rational(-1, 2)); };
+  const Expression x2 = make_pow(x, number(2));
+  const std::vector<std::pair<Expression, std::pair<long long, long long>>> irmas{
+      {inv_sqrt(x2), {-2, -1}},   // verdade ln2 (sympy+mpmath+nintegrate concordantes)
+      {inv_sqrt(x2), {-3, -2}},   // verdade ln(3/2)
+      {inv_sqrt(make_add({make_pow(make_add({x, number(-3)}), number(2))})), {0, 1}},
+      {inv_sqrt(make_add({x2, make_mul({number(2), x}), number(1)})), {-2, -1}},
+      {inv_sqrt(make_add({x2, make_mul({number(-4), x}), number(4)})), {-1, 0}}};
+  for (const auto& caso : irmas) {
+    const IntegrationResult r = integrate_definite(
+        caso.first, IteratedRange{x, number(caso.second.first), number(caso.second.second)});
+    check(r.status != IntegrationStatus::Closed && r.value.is_null(),
+        "[SHC-137 S1] Q-quadrado-perfeito em definida NÃO publica valor (era Closed 0 indevido; "
+        "ausência tipada substitui — generalização |x| fica p/ arbitragem do dono)");
+  }
+  const IntegrationResult legitimo = integrate_definite(
+      inv_sqrt(make_add({x2, make_mul({number(4), x}), number(5)})),
+      IteratedRange{x, number(0), number(1)});
+  check(legitimo.status == IntegrationStatus::Closed && !legitimo.value.is_null(),
+        "[SHC-137 vizinho] T≠0 (x²+4x+5) segue fechando — o guard não mata a família legítima R12");
+}
+
 static int symmath_suite_calculus_integral_series() {
   std::cout << "SymMath " << symmath_version() << " — modulo calculus-integral-series\n";
   register_scenario_groups();
@@ -1798,7 +1829,7 @@ void register_scenario_groups() {
 void register_unit_scenarios() {
   scenario("unidade5_recorrencias_pares", test_unidade5_recorrencias_pares);
   scenario("unidade5_recorrencias_impares", test_unidade5_recorrencias_impares);
-  scenario("unidade6_sqrt_quadraticas", test_unidade6_sqrt_quadraticas);
+  scenario("unidade6_sqrt_quadraticas", test_unidade6_sqrt_quadraticas); scenario("shc137_recusa_degeneradas", test_shc137_recusa_degeneradas_definidas);   // [SHC-137] irmãs-c23 viraram recusa-tipada
   scenario("unidade6_ausencias", test_unidade6_ausencias);
   scenario("unidade7_definicao_produto_soma", test_unidade7_definicao_produto_soma);
   scenario("unidade7_produto_quadrados_resolvido", test_unidade7_produto_quadrados_resolvido);

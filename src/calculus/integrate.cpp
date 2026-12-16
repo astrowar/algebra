@@ -1162,9 +1162,24 @@ std::optional<Expression> sqrt_log_form(const DensePoly& q, const Expression& va
   return scale_by(canon_rat_expr(*inverse), make_fn(FnKind::Log, {inner}));
 }
 
+// [SHC-137 S1] Guard FAIL-CLOSED do discriminante-zero: Q quadrado-perfeito-de-afim (T=B²−4AC=0)
+// SEM case-split produz forma-log cujo argumento colapsa em 0 numa semi-reta e o fold da FTC
+// racional CANCELA log(0)−log(0)→Rational 0, PUBLICANDO valor errado (medido ciclo-23:
+// ∫1/sqrt(x²)[-2,-1] = Closed 0; verdade ln2; sósia x/(x-x) classe-SHC-138 separada).
+// AUSÊNCIA tipada substitui a publicação-indevida; a generalização |x|-com-case-split pertence à
+// arbitragem-de-radicales do dono (card SHC-137 sub-escopo registrado — NÃO implementada aqui).
+bool perfect_square_degenerate(const DensePoly& q) {
+  if (q.size() != 3 || q[2].is_zero()) return false;
+  const Rational discrim =
+      canon_rat_add(canon_rat_mul(q[1], q[1]),
+                    canon_rat_neg(canon_rat_mul(canon_rat_mul(Rational{4}, q[0]), q[2])));
+  return discrim.is_zero();   // T=0 ⇒ raiz dupla racional ⇒ afim ao quadrado sobre Q
+}
+
 // Forma-padrão ∫dx/√(ax²+bx+c): completa o quadrado e emite log-form (a>0) ou asin-form (a<0).
 std::optional<Expression> sqrt_standard_form(const DensePoly& q, const Expression& var) {
   if (q.size() != 3 || q[2].is_zero()) return std::nullopt;   // grau ≠ 2: fora daqui
+  if (perfect_square_degenerate(q)) return std::nullopt;       // [SHC-137] T=0: recusa nomeada
   const Expression root_expression = quadratic_from_coeffs(q, var);
   if (const auto k = rational_square_root(q[2])) return sqrt_log_form(q, var, *k, root_expression);
   const auto k_neg = rational_square_root(canon_rat_neg(q[2]));   // −a = k² → asin-form
