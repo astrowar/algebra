@@ -17,7 +17,6 @@
 // Mutable copies keep using Expression::args().
 #pragma once
 
-#include "internal/ast_args.hpp"
 #include <cstddef>
 
 #include "symmath/core/expression.hpp"
