@@ -2381,10 +2381,60 @@ void shc214_maximization_sign_alignment() {
         "[SHC-214] Converged maximization path unchanged (max 3-x^2 still arrives at 3)");
 }
 
+// --- [SHC-239] cauchy_bound honors its OWN theorem: |x| <= 1 + max |a_i / a_n| -----------------------
+// Measured red state before the fix (probe tmp/probe_s239.*, QA cycle-49): the loop compared SIGNED
+// coefficient ratios, so negative non-leading coefficients produced a sub-sized sweep box and existing
+// rational roots were silently dropped under success vocabulary: nroots(x^2 - 10^6) published
+// converged/none with ZERO roots although +-1000 are exact rational roots; nroots(x^2 - 3x - 4)
+// dropped integer root 4 while the sign-flipped twin found both. The fix takes rat_abs BEFORE the
+// maximum, aligning the implementation with the function's own declared contract (owner directive DIR-8;
+// executor authority; final severity label stays reserved to the owner).
+void shc239_cauchy_signed_ratio_contract() {
+  group("shc239_cauchy_contract");
+  const RootsResult quadratic = nroots(make_add({make_pow(X(), number(2)),
+                                                 make_mul({number(-3), X()}), number(-4)}), X());
+  bool found_minus_one = false;
+  bool found_four = false;
+  for (const ComplexApproximation& root : quadratic.roots)
+    if (root.re.value == Rational{-1} && root.re.error.is_zero()) found_minus_one = true;
+    else if (root.re.value == Rational{4} && root.re.error.is_zero()) found_four = true;
+  check(quadratic.status == NumericStatus::Converged && found_minus_one && found_four,
+        "[CONTRACT] SHC-239: x^2 - 3x - 4 publishes BOTH exact rational roots -1 and 4; the signed-ratio "
+        "Cauchy box no longer decides which roots get scanned");
+}
+
+void shc239_drift_zero_nonzero_faces() {
+  group("shc239_drift_zero");
+  // Far-but-exact shape from the QA face: honest NAMED resource behavior replaces the silent empty list.
+  const RootsResult distant = nroots(make_pow(X(), number(2)) - number(1000000), X());
+  check(distant.status != NumericStatus::Converged || !distant.roots.empty(),
+        "[CONTRACT] SHC-239: x^2 - 10^6 no longer publishes converged-with-zero-roots; the corrected "
+        "box reaches an honest named outcome instead of a silent drop (SHC-240 owns the remaining "
+        "label-distinguishability refinement)");
+  // Drift zero: faces already publishing correct nonzero counts keep them byte-stable.
+  const RootsResult unit_square = nroots(pow(X(), number(2)) - number(1), X());
+  bool has_both_unit = false;
+  int count = 0;
+  for (const ComplexApproximation& root : unit_square.roots) {
+    ++count;
+    if ((root.re.value == Rational{1} || root.re.value == Rational{-1}) && root.re.error.is_zero())
+      has_both_unit = true;
+  }
+  check(unit_square.status == NumericStatus::Converged && count >= 2 && has_both_unit,
+        "[CHARACTERIZATION drift zero] x^2 - 1 keeps publishing its exact pair -1 and 1");
+  const RootsResult cubic = nroots(make_add({make_pow(X(), number(3)),
+                                             make_mul({number(-1), make_pow(X(), number(2))}),
+                                             make_mul({number(2), X()}), number(-2)}), X());
+  check(cubic.status == NumericStatus::Converged && !cubic.roots.empty(),
+        "[CHARACTERIZATION drift zero] the mixed-sign cubic of the SHC-146 family keeps completing");
+}
+
+
 void register_honestidade_s1() {
   shc177_recusa_polo_interior();   // [SHC-176+177] S1-soundness numeric junto da família de raízes
   shc176_guard_massa_subflow();     // [SHC-176+177] guard-de-massa junto da família de integrais
   f1_fixforward_posicao_da_raiz_bracket();   // [SHC-176+177-fixforward] F1 qa-s1fix: posição-da-raiz
+  shc239_cauchy_signed_ratio_contract(); shc239_drift_zero_nonzero_faces();   // [SHC-239] cauchy_bound signed-ratio contract + drift zero
   f1_fixforward_posicao_da_raiz_varredura(); // [SHC-176+177-fixforward] F1: varredura+wrapper DEC-07
   shc213_scale_aware_acceptance();   // [BATCH-opt-fixes] member 1
   shc214_maximization_sign_alignment();   // [BATCH-opt-fixes] member 2

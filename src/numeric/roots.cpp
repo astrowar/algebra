@@ -167,11 +167,18 @@ univariate_view(const Expression& polynomial, const Expression& variable) {
 std::optional<Rational> cauchy_bound(long long degree, const std::map<long long, Rational>& coeffs) {
   const auto lead = coeffs.find(degree);
   if (lead == coeffs.end() || lead->second.is_zero()) return std::nullopt;
+  // [SHC-239] The stated theorem is |x| <= 1 + max |a_i / a_n|; the old loop compared SIGNED ratios,
+  // so negative coefficient ratios could never win the maximum and the bound collapsed below its own
+  // declared value (measured: nroots(x^2 - 10^6) published zero roots although +-1000 are exact;
+  // nroots(x^2 - 3x - 4) dropped integer root 4). Taking rat_abs BEFORE the comparison aligns the
+  // implementation with the function's own contract; rat_abs is this TU's existing helper.
   Rational spread;
   for (const auto& entry : coeffs) {
     if (entry.first == degree) continue;
     const auto ratio = canon_rat_div(entry.second, lead->second);
-    if (ratio && *ratio > spread) spread = *ratio;
+    if (!ratio) continue;
+    const Rational magnitude = rat_abs(*ratio);
+    if (magnitude > spread) spread = magnitude;
   }
   return canon_rat_add(Rational(1), spread);
 }
