@@ -34,7 +34,30 @@ typedef struct {
   bool quit_requested;       /* "quit"/"exit" pedem encerrar o REPL */
   char argbuf[SYM_UI_MAX_ARGS][SYM_UI_MAX_LINE]; /* storage dos args da linha atual */
   sm_u16 cmd_count;          /* comandos executados nesta sessao */
+  /* ---- CLI-complete: continuacao multilinha (camada REPL) ----
+   * 'acc' guarda a expressao aguardando fechamento de delimitadores; linhas
+   * novas sao unidas com espaco ate o balanceamento retornar zero.
+   * run_line continua
+   * ESTRITA (linha unica); a politizacao-multilinha vive apenas no REPL. */
+  char acc[SYM_UI_CONT_MAX_LEN + 1u];
+  sm_u16 acc_len;            /* bytes usados em acc */
+  bool in_cont;              /* true enquanto delimitadores estao abertos */
+  char acc_open_ch;          /* primeiro abrir ainda sem fechador no EOF */
+  unsigned acc_open_col;     /* coluna (0-based) desse abrir na linha de entrada */
+  unsigned acc_line_no;      /* ordinal (1-based) da linha onde o abrir ocorreu */
 } sm_session;
+
+/* Escaneia delimitadores de um texto. Retorna:
+ *    0  balanceado (profundidade volta a zero sem ficar negativa);
+ *   >0  quantos abertos sem fechador (ch/col recebem o PRIMEIRO abrir nao
+ *       fechado; col eh offset 0-based);
+ *   -1  fechante sobrando (nao eh candidato a continuacao; erro estrito). */
+int sm_scan_delims(const char* line, char* ch, unsigned* col);
+
+/* Chamado pelo hospede quando a entrada termina (EOF). Se a sessao ficou com
+ * delimitadores abertos, reporta erro [delimitador] HONESTO (qual caractere,
+ * em qual linha/coluna abriu) e descarta a acumulacao pendente. */
+void sm_session_eof(sm_session* s);
 
 void sm_session_init(sm_session* s, const sm_engine* engine, sm_io io);
 

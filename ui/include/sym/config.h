@@ -80,4 +80,23 @@
 #define SYM_UI_MAX_ARGS 8u
 #endif
 
+/* ---- Missao CLI-complete: continuacao multilinha e bindings de sessao ---- */
+
+/* Comprimento MAXIMO (bytes) da expressao acumulada nas linhas de continuacao.
+ * Estourar produz erro [tamanho] nomeado, nunca truncamento silencioso. */
+#ifndef SYM_UI_CONT_MAX_LEN
+#define SYM_UI_CONT_MAX_LEN 1024u
+#endif
+
+/* Prompt impresso pela camada REPL enquanto delimitadores estao abertos
+ * (estilo Python '... '). Sobrescrevivel por -D com literal C. */
+#ifndef SYM_UI_CONT_PROMPT
+#define SYM_UI_CONT_PROMPT "... "
+#endif
+
+/* Bindings de sessao 'nome = expressao' (slot '_' usa uma entrada tambem). */
+#ifndef SYM_UI_MAX_VARS
+#define SYM_UI_MAX_VARS 8u
+#endif
+
 #endif /* SYM_UI_CONFIG_H */

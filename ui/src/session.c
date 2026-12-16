@@ -9,7 +9,12 @@
  * Comandos de sessao: help version format width height clear quit exit.
  * Atribuicao ':=' e definicao de funcao abstrata NAO sao suportadas nesta camada
  * (registrado em docs/limits.md com o que as destrava).
- */
+ *
+ * CONTINUACAO MULTILINHA (camada REPL): quando uma linha termina com delimitadores
+ * abertos ('(' ou '['), o REPL acumula linhas (join com espaco) e imprime o prompt
+ * de continuacao ate o balanceamento; EOF com delimitadores aberto produz erro
+ * [delimitador] honesto via sm_session_eof. sm_session_run_line continua ESTRITO
+ * (contrato de linha unica preservado para testes/scripts). */
 #include "sym/session.h"
 #include "sym/util.h"
 
@@ -525,6 +530,62 @@ static bool run_session_cmd(sm_session* s, const char* line) {
   return false;
 }
 
+int sm_scan_delims(const char* line, char* ch, unsigned* col) {
+  int depth = 0;
+  char first_ch = '\0';
+  unsigned first_col = 0;
+  bool first_set = false;
+  unsigned i = 0;
+  while (line[i] != '\0') {
+    char c = line[i];
+    if (c == '(' || c == '[') {
+      if (depth == 0) {
+        /* transicao 0->1: este eh o abrir do grupo atualmente pendente */
+        first_ch = c;
+        first_col = i;
+        first_set = true;
+      }
+      depth++;
+    } else if (c == ')' || c == ']') {
+      if (depth == 0) {
+        return -1; /* fechante sobrando: nao eh continuacao */
+      }
+      depth--;
+      if (depth == 0) {
+        first_set = false; /* grupo fechado: proximo 0->1 reescolhe */
+      }
+    }
+    i++;
+  }
+  if (ch != NULL) {
+    *ch = first_ch;
+  }
+  if (col != NULL) {
+    *col = first_set ? first_col : 0u;
+  }
+  return depth; /* 0 = balanceado; >0 = abertos sem fechador */
+}
+
+void sm_session_eof(sm_session* s) {
+  if (s->in_cont && s->acc_len > 0u) {
+    char msg[96];
+    sm_buf b;
+    sm_buf_init(&b, msg, sizeof(msg));
+    sm_buf_puts(&b, "end of input with '");
+    sm_buf_ch(&b, s->acc_open_ch);
+    sm_buf_puts(&b, "' still open (input line ");
+    sm_buf_int(&b, (long)s->acc_line_no);
+    sm_buf_puts(&b, ", column ");
+    sm_buf_int(&b, (long)(s->acc_open_col + 1u));
+    sm_buf_ch(&b, ')');
+    msg[b.len < sizeof(msg) ? b.len : sizeof(msg) - 1u] = '\0';
+    emit_err(s, SYM_ERR_DELIM, s->acc_open_col, msg);
+  }
+  s->in_cont = false;
+  s->acc_len = 0;
+  s->acc[0] = '\0';
+}
+
 sm_status sm_session_run_line(sm_session* s, const char* line) {
   const char* p;
   unsigned len;
@@ -618,6 +679,12 @@ void sm_session_init(sm_session* s, const sm_engine* engine, sm_io io) {
   s->show_conditions = true;
   s->quit_requested = false;
   s->cmd_count = 0;
+  s->acc_len = 0;
+  s->acc[0] = '\0';
+  s->in_cont = false;
+  s->acc_open_ch = '\0';
+  s->acc_open_col = 0;
+  s->acc_line_no = 0;
 }
 
 /* ---- REPL: alimenta o editor de linha com bytes arbitrarios ---- */
@@ -644,6 +711,65 @@ static void repl_putc(void* user, int c) {
   re->chunk[re->n++] = (char)c;
 }
 
+/* Uma linha completa do editor passa por aqui: decide entre execucao imediata
+ * e acumulacao-multilinha (politica vive APENAS na camada REPL). */
+static void handle_input_line(sm_session* s, const char* line) {
+  char ch = '\0';
+  unsigned col = 0;
+  int bal;
+  unsigned line_len;
+  if (!s->in_cont) {
+    bal = sm_scan_delims(line, &ch, &col);
+    if (bal <= 0) {
+      sm_session_run_line(s, line); /* linha completa (ou erro estrito conhecido) */
+      return;
+    }
+    line_len = (unsigned)sm_strlen(line);
+    if (line_len > SYM_UI_CONT_MAX_LEN) {
+      emit_err(s, SYM_ERR_SIZE, 0, "line too long to accumulate for continuation");
+      return;
+    }
+    sm_cpy(s->acc, sizeof(s->acc), line);
+    s->acc_len = (sm_u16)sm_strlen(s->acc);
+    s->in_cont = true;
+    s->acc_open_ch = ch;
+    s->acc_open_col = col;
+    s->acc_line_no = 1;
+    s->io.puts(s->io.user, SYM_UI_CONT_PROMPT);
+    return;
+  }
+  /* Em continuacao: junta com espaco e reverifica o balanceamento total.
+   * Linha vazia (ex.: par \r\n do terminal) nao adiciona separador nem conta. */
+  if (line[0] == '\0') {
+    s->io.puts(s->io.user, SYM_UI_CONT_PROMPT);
+    return;
+  }
+  s->acc_line_no++;
+  line_len = (unsigned)sm_strlen(line);
+  if ((unsigned)s->acc_len + 1u + line_len > SYM_UI_CONT_MAX_LEN) {
+    emit_err(s, SYM_ERR_SIZE, 0,
+             "continuation exceeded the maximum accumulated length");
+    s->in_cont = false;
+    s->acc_len = 0;
+    s->acc[0] = '\0';
+    return;
+  }
+  s->acc[s->acc_len] = ' ';
+  sm_cpy(s->acc + s->acc_len + 1u, sizeof(s->acc) - (size_t)s->acc_len - 1u, line);
+  s->acc_len = (sm_u16)sm_strlen(s->acc);
+  bal = sm_scan_delims(s->acc, &ch, &col);
+  if (bal > 0) {
+    s->io.puts(s->io.user, SYM_UI_CONT_PROMPT);
+    return;
+  }
+  /* bal == 0 (balanceado) ou -1 (fechante sobrando): executa e o parser erra
+   * estrito com coluna; a acumulacao termina de qualquer forma. */
+  sm_session_run_line(s, s->acc);
+  s->in_cont = false;
+  s->acc_len = 0;
+  s->acc[0] = '\0';
+}
+
 void sm_session_repl(sm_session* s, const unsigned char* input, size_t input_len) {
   repl_echo re;
   size_t i;
@@ -656,9 +782,7 @@ void sm_session_repl(sm_session* s, const unsigned char* input, size_t input_len
   sm_edit_reset(&s->edit);
   for (i = 0; i < input_len; i++) {
     if (sm_edit_feed(&s->edit, &echo, input[i], line, sizeof(line))) {
-      if (sm_session_run_line(s, line) != SYM_OP_ABORTED) {
-        /* mantem fluxo; status individual ja foi impresso */
-      }
+      handle_input_line(s, line);
       if (s->quit_requested) {
         return;
       }
