@@ -18,6 +18,13 @@
 // RULAGEM-DIRECTIVE-2(primeiro-uso-no-repo; registrado-no-frag docs/sr14_flip_pow_reciprocal.md):
 // cada pin rotulado [CONTRACT] (promessa-ao-usuário) ou [CHARACTERIZATION] (retrato-do-estado-atual;
 // derrubável-por-correção-de-sonoridade-com-justificativa-documentada).
+//
+// Label promotion recorded here (qa-sr14 adversarial verdict, finding N-2): the hypothesis-gate
+// non-vacuity pin carries [CONTRACT], not [CHARACTERIZATION]. Its failure mode is unsound silent
+// publication rather than benign portrait drift — sabotage S1 in that verdict makes it fail loudly —
+// so treating it as droppable under a soundness justification would weaken the guarantee that protects
+// the core promise of the flip. The two remaining honest-absence pins in the same group keep their
+// [CHARACTERIZATION] label.
 #include "harness.hpp"
 
 #include <string>
@@ -108,13 +115,13 @@ void characterization_vizinhos_anti_solv003() {
         "[CHARACTERIZATION] (x+1)^(−3/2): rota-legada-independente-do-flip (frac-k fora-do-escopo-SR-14)");
 }
 
-// [CHARACTERIZATION] Gate-da-hipótese + ausências-honestas-permanentes (drift-visível: quando uma
-// generalização-póstera-fechar-alguma, o-pin-quebra-e-devolve-gatilho-ao-owner).
+// Mixed-label group: the hypothesis gate is a CONTRACT promise (see header note, qa-sr14 N-2); the two
+// remaining honest absences are portraits of the measured state and stay droppable with justification.
 void characterization_gate_e_ausencias_honestas() {
   group("sr14_characterization_gate");
   const IntegrationResult sem_hipotese = integrar(make_pow(quadrado_soma(), number(-2)));
   check(!sem_hipotese.resolved(),
-        "[CHARACTERIZATION] forma-POW SEM nonzero(base): permanece-AUSÊNCIA (gate-obrigatório-DEC-S2; "
+        "[CONTRACT] forma-POW SEM nonzero(base): permanece-AUSÊNCIA (gate-obrigatório-DEC-S2; "
         "discriminador-de-não-vacuidade-do-flip)");
   const Expression base_cubica = make_add({pow(X(), number(3)), number(1)});
   const IntegrationResult nao_afim = integrar(make_mul({X(), make_pow(base_cubica, number(-2))}),
