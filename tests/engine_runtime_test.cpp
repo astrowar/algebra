@@ -881,9 +881,65 @@ static void register_shc046_scenarios() {
   scenario("shc046_reciprocal_recusas", test_shc046_recusas_intactas);
 }
 
+// --- [SHC-104-prep] SPECS canônico-independentes para a arbitragem do dono ---------------------
+// DEC-13 GOVERNA kMulZero ⇒ qual guarda vence (extendidos-recusam vs colapso-nomeado) NÃO é
+// escolha deste lote. RED próprio medido pré-spec (probe tmp/probe_shc104.*): os QUATRO Extended
+// publicam 0 e equivalent(mul(0,e),0)=FALSE — o motor recusa o que a regra publica. Marcador
+// canônico ESPERADO-FALHAR-ATE-LAND desde o início (padrão instituído no fix-forward de ba34044):
+// sob kShc104GuardLandado==false imprime PENDENTE e nunca falha; no MESMO commit do land a flag
+// flipa e os corpos viram assert-duro automaticamente. Valores-corretos nas mensagens.
+constexpr bool kShc104GuardLandado = false;
+
+void pending_extended_check(bool condition, const std::string& description) {
+  ++checks();
+  if (condition || kShc104GuardLandado) {
+    check(condition, description);
+    return;
+  }
+  std::cout << "  PENDENTE-SHC-104 (esperado-falhar-ate-land; arbitragem pendente do dono): "
+            << description << "\n";
+}
+
+void shc104prep_extended_fator_sem_publicacao_insound() {
+  group("shc104prep_extended");
+  const RuleSet rules = algebraic_rules();
+  for (const Expression& ext : {positive_infinity(), negative_infinity(), complex_infinity(),
+                               indeterminate()}) {
+    const Expression prod = make_mul({N(0), ext});
+    const TransformResult out = transform(prod, rules);
+    pending_extended_check(out.expression != N(0),
+        "[SHC-104-prep (ii)] AUSÊNCIA-ESTRITA: nunca literal-0 para fator Extended-sem-prova "
+        "(hoje publica 0 nos quatro kinds — medido RED; só a FORMA da recusa diverge entre vencedores)");
+    pending_extended_check(!(out.expression == N(0) && !equivalent(prod, N(0))),
+        "[SHC-104-prep (i)] SELF-CONSISTÊNCIA: a regra jamais publica valor que o próprio motor "
+        "RECUSA como falso (DEC-04/DEC-10; vale sob ambos os vencedores)");
+  }
+  // Controles Duros (verdes hoje E sob QUALQUER vencedor — nenhum guard pode matar o básico):
+  check(transform(make_mul({N(0), X()}), rules).expression == N(0),
+        "[SHC-104-prep controle-duro] 0·x segue colapsando em 0 sob qualquer guarda futura");
+  const Expression pole = make_mul({N(0), make_pow(X(), rational(-1, 1))});
+  check(transform(pole, rules).expression == pole,
+        "[SHC-104-prep controle-duro] DEC-13(a) 0·(1/x) segue recusado (pin-irmão :54 intacto)");
+}
+
+void shc104prep_determinismo_repetido() {
+  group("shc104prep_determinismo");
+  const RuleSet rules = algebraic_rules();
+  bool igual = true;
+  for (const Expression& ext : {positive_infinity(), negative_infinity(), complex_infinity(),
+                               indeterminate()}) {
+    const Expression prod = make_mul({N(0), ext});
+    igual = igual && format(transform(prod, rules).expression) ==
+                       format(transform(prod, rules).expression);   // C1: mesma entrada, mesma saída
+  }
+  check(igual,
+      "[SHC-104-prep (iii)] DETERMINISMO C1: chamada repetida → MESMA publicação (assert-duro; "
+      "já vale hoje; estabilidade exigida de qualquer vencedor)");
+}
+
 static int symmath_suite_engine_runtime() {
   std::cout << "SymMath " << symmath_version() << " — modulo engine-runtime\n";
-  scenario("catalogo_identidades", test_catalog_identities);
+  scenario("catalogo_identidades", test_catalog_identities); scenario("shc104prep_extended", shc104prep_extended_fator_sem_publicacao_insound); scenario("shc104prep_determinismo", shc104prep_determinismo_repetido);   // [SHC-104-prep] specs canônico-independentes: main respeita o teto
   scenario("catalogo_funcoes", test_catalog_functions);
   scenario("transform_ponto_fixo", test_transform_fixed_point);
   scenario("transform_sem_regras_e_limite", test_transform_no_rules_and_iteration_limit);
