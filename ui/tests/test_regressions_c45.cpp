@@ -161,5 +161,48 @@ int main() {
     HT_CHECK(strstr(buf, "<UIF_O1_NAMED_REASON>") != nullptr);
   }
 
+  /* --- [UIF-F1][CONTRACT] The missing pin suggested by the qa-uifix verdict: an UNPARSEABLE slot-2
+   * at the apart door refuses through the named invalid-input channel instead of silently downgrading
+   * to the one-argument form and publishing OK (session-reachable via split args forwarded
+   * unvalidated). The regression corpus proves zero drift on every currently-working invocation:
+   * parseable two-variable shapes, the variable-absent refusal reason, and the one-argument form. */
+  {
+    sm_result out{};
+    HT_CHECK(invoke_list(SYM_OP_APART, {"(x^2+1)/(x^2-1)", "3+"}, &out) == SYM_OP_INVALID_ARG);
+    HT_CHECK(std::strlen(out.text) == 0);
+  }
+  {
+    sm_result out{};
+    HT_CHECK(invoke_list(SYM_OP_APART, {"(x^2+1)/(x^2-1)", "@@@"}, &out) == SYM_OP_INVALID_ARG);
+    HT_CHECK(std::strlen(out.text) == 0);
+  }
+  {
+    sm_result out{};
+    HT_CHECK(invoke_list(SYM_OP_APART, {"(x^2+1)/(x^2-1)", "x"}, &out) == SYM_OP_OK);
+    HT_CHECK_STR(out.text,
+        "add(1,add(pow(add(-1,x),-1),mul(-1,pow(add(1,x),-1))))");   /* wired path untouched */
+  }
+  {
+    sm_result out{};
+    HT_CHECK(invoke_list(SYM_OP_APART, {"(x^2+1)/(x^2-1)"}, &out) == SYM_OP_OK);
+    HT_CHECK(std::strlen(out.text) > 0);   /* one-argument form untouched */
+  }
+  {
+    sm_result out{};
+    HT_CHECK(invoke_list(SYM_OP_APART, {"(x^2+1)/(x^2-1)", "y"}, &out) == SYM_OP_INVALID_ARG);
+    HT_CHECK(strstr(out.qualifier, "variable_absent_from_denom") != nullptr);   /* SHC-223 reason intact */
+  }
+
+  /* --- [UIF-F2][CONTRACT] Uniform entry guard: EVERY operation id called directly with argc=0 /
+   * argv=NULL refuses through the named invalid-input channel instead of dereferencing argv[0]. The
+   * eight previously-segfaulting doors (simplify, expand, factor, together, apart, cancel,
+   * trig_expand, trig_reduce) were each verified individually pre-fix (exit code 139 per door).
+   * In-process assertions are safe post-fix because the guard precedes any argv access. ---------- */
+  for (int op = SYM_OP_EVAL; op < SYM_OP_COUNT; ++op) {
+    sm_result out{};
+    std::memset(&out, 0, sizeof(out));
+    HT_CHECK(g_engine.invoke(g_engine.user, (sm_op)op, nullptr, 0, &out) == SYM_OP_INVALID_ARG);
+  }
+
   return HT_SUMMARY();
 }
