@@ -17,7 +17,7 @@ Resumo operacional de `docs/TODO.md` (~634 linhas, difícil de navegar). Uma lin
 - SHC-052 reconciliação-de-comentário — **LANDADO** (`5bfa9b2`): constant_leaf_allowed declara alcance real medido (base concreta obrigatória; expoente símbolo permitido), probe-medir-antes-documentar cumprido, diff 100% comentário, gate mesclado verde (lib+family solver). Risco LOW.
 
 - SHC-051 dedup-borda-\|c\|=1 — **PERMANENTE**: veredito QA APPROVED (prova de que gatilho==condição-de-duplicação exata; pares-idênticos-como-conjuntos em ℝ; repin-legítimo por history — nasceu sem matrícula-de-intencionalidade, contraste com golden_fam_c_sin_zero_unfolded; drift delta exatamente-a-classe-autorizada). Nota S4-info backlog: normalizar radicais-pura-de-inteiros antes do teste-gatilho é opcional-futuro.
-- SHC-097 binder-colisão charpoly (S1) — **LANDADO** `fe74701` + gate mesclado verde (31/31); QA adversarial qa-s097 em curso (permanência condicional). Followup: varredura da mesma classe em outras portas com nome-de-variável.
+- SHC-097 binder-colisão charpoly (S1) — **PERMANENTE**: veredito qa-s097 APPROVED (12 variantes colidentes recusam; goldens byte-idênticos pre/post; negctl duplo diverge; varredura-mesma-classe informativa S5 sem espelhos do bug). Findings registrados: SHC-108 (residual-fold-raiz pré-existente + spec-scratch não-flipa).
 - Assimetria harmonics × menos-unário — **LANDADA** (`33f2c79`: retry read_affine_folded no fold, wiring vivo trig_solve.cpp:467 [HARM-UN]; confirmado pelo fragmento tmp/orch-integration/frag-harmfold.md + verificação do orquestrador; probe da QA corrobora sin(-(2x))+cos(-(2x))=0 resolvendo).
 - GAP-AL — **LANDADO** (`90e364f`): canonicalização pré-Laurent fecha formas aninhadas + corrige drop-latente de coeficiente; excedeu o card: T2/L1 (adição `1/x+2/x`) fechado com execução confirmada sob esse hash (registrado em SHC-095).
 - Parser público revertido — revert-forward executado e COMMITADO (`cae86f0` DEC-50) + portões fechados no estado publicado (`1b0ecf8` PAR-ATÔMICO parser). Texto-I/O vive em `ui/src/parser.c`; políticas Q0–Q7 seguem válidas como design lá.
@@ -40,6 +40,9 @@ Resumo operacional de `docs/TODO.md` (~634 linhas, difícil de navegar). Uma lin
 - SHC-096 normalizações-de-exp-residuais — gatilho DE ABERTURA: consumidor-fraseado-medido OU promoção-por-exemplo-errado-medido; nenhuma frente de código enquanto o gatilho permanece íncode.
 
 ## Aguardando decisão arbitral antes de implementação
+
+- ⚠️ SHC-104 — **S1 SOUNDNESS NA MAINLINE (prioridade-alerta)**: kMulZero publica 0·(±∞/complex-inf)=0 enquanto equivalent() da própria casa RECUSA a igualdade; DEC-13 governa ⇒ guarda-a-vencedora é decisão do dono. Endurecimento ~5–10 LOC EST. Relatório: tmp/briefs/reports/shc_cycle_016_*.md.
+- SHC-105 — quinto-sítio-cru + Pow-arity-3-B05 publica-x-descartando-args; decisions node_invariants.hpp (junto SHC-044) bloqueiam guards ad-hoc.
 
 - SHC-103 (TIPO-REAL-COM-EXPRESSAO, demanda do dono) — DESIGN ENTREGUE (tmp/design-real-type/DESIGN_REAL_TYPE.md): aguarda 3 arbitragens do dono — R1-tipo-novo vs R2-preservação-aditiva-nos-nós [medições favorecem R2-primeiro]; fatia-S2≡SHC-093-A-i (união/split); S6 canal-numérico-opt-in agora-vs-YAGNI. Perdas medidas P1-P8 nomeadas com file:line; reconciliação kComplexRealOnly pré-código (§5.7).
 - SHC-100 — normalização-canal-condições: fix PRONTO (+7/-1, donos integ_detail.cpp:755 etc.) mas bloqueado: pins l8/dec11 em TU com WIP alheio + escolha-de-canon (a) constant-first pleno vs (b) zero-only-fold — aguarda arbitragem do dono + serialização atrás do land SHC-098 + REPIN-R2. Frag: tmp/orch-integration/frag-cond-normal.md.
