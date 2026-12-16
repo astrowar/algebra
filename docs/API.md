@@ -1501,6 +1501,8 @@ _Total de símbolos públicos listados: 661._
 
 ---
 
+---
+
 ## Apêndice E — Assinaturas reais extraídas dos headers
 
 Gerado por `tools/gen_api_surface.sh` via `tools/api_decls.awk`: estas linhas saíram dos
@@ -1545,6 +1547,9 @@ struct FactorTermsResult
   Expression content
   Expression primitive_part
 SYMMATH_API FactorTermsResult factor_terms_list(const Expression& expression)
+SYMMATH_API FrontierReport factor_report(const Expression& expression)
+SYMMATH_API FrontierReport factor_report(const Expression& expression,
+  const Assumptions& assumptions)
 ```
 
 ### `algebra/polynomial.hpp`
