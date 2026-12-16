@@ -239,9 +239,27 @@ Expression map_terms(const Expression& expression, ExprFunction function) {
 
 Expression map_at_levels(const Expression& expression, ExprFunction function, LevelSpec levels) {
   if (expression.is_null()) return expression;
-  return rewrite_levels(expression, levels, [&](const Expression& node, long long) {
-    return std::optional<Expression>(function(node));
-  });
+  // [SHC-234] Honest absence must not be reinterpreted as corrupt construction. Measured red state
+  // before this fix (probe tmp/probe_s234.*): the beta-ceiling absence of SHC-205 (a faithful null from
+  // the functor) flowed into this wrapper, where an optional-wrapped NULL counted as a replacement and
+  // the parent rebuild hit the push_operand named reject — leaking a construction error through the pure
+  // face, and aborting under the NO_EXCEPTIONS profile (exit 127 measured). The walk now records any
+  // element-wise absence and propagates honest absence for the WHOLE mapped tree instead of attempting
+  // a rebuild around a null operand; refusal beats publication (owner directive DIR-8). Semantics note
+  // registered: an element that cannot be mapped makes the entire mapping absent rather than silently
+  // publishing the unmapped neighbours as if complete.
+  bool element_absent = false;
+  const Expression rebuilt = rewrite_levels(expression, levels,
+      [&](const Expression& node, long long) -> std::optional<Expression> {
+        const Expression applied = function(node);
+        if (applied.is_null()) {
+          element_absent = true;
+          return std::nullopt;   // local no-op keeps the walk well-formed; absence travels upward
+        }
+        return std::optional<Expression>(applied);
+      });
+  if (element_absent) return Expression();
+  return rebuilt;
 }
 
 Expression compose(const Expression& expression, const std::initializer_list<ExprFunction>& steps) {

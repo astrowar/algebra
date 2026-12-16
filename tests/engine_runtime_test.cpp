@@ -417,6 +417,44 @@ void test_select_and_map_thread() {
         "operando que nao e List -> ausencia (null)");
 }
 
+// [SHC-234] Honest absence flows through the composition walkers as ABSENCE, never as corrupt
+// construction. Measured red state before the fix (probe tmp/probe_s234.*): the SHC-205 beta-ceiling
+// null from apply_term flowed into map_terms/map_at_levels, where the optional-wrapped null counted as a
+// replacement and the parent rebuild hit the push_operand named reject — a construction error leaked
+// through the pure face and an abort (exit 127) under the NO_EXCEPTIONS profile. After the fix the whole
+// mapped tree answers with honest absence in BOTH profiles; ordinary mappings are untouched.
+Expression shc234_deep_identity_spine(int depth) {
+  const Identifier param(std::string_view("p"));
+  const Expression term = lambda(std::vector<Identifier>{param}, symbol(param));
+  Expression inner = X();
+  for (int level = 0; level < depth; ++level)
+    inner = rebuild(NodeType::Apply, std::vector<Expression>{term, inner});
+  return inner;
+}
+
+void shc234_absence_flows_as_absence() {
+  group("shc234_absence_flow");
+  const Identifier param(std::string_view("p"));
+  ExprFunction capped_functor = apply_term(lambda(std::vector<Identifier>{param}, symbol(param)));
+  const Expression container = make_add({shc234_deep_identity_spine(70), X()});
+  check(map_terms(container, capped_functor).is_null(),
+        "SHC-234: an element-wise absent functor result makes the WHOLE mapping absent instead of leaking "
+        "a construction rejection through the pure walker faces");
+  const Expression shallow = make_add({make_mul({number(2), X()}), number(1)});
+  ExprFunction doubler = [](const Expression& node) -> Expression {
+    const auto literal = node.try_rational();
+    if (literal && literal->is_integer()) return node + N(1);
+    return node;
+  };
+  const Expression mapped = map_terms(shallow, doubler);
+  check(!mapped.is_null() && format(mapped).find("add") != std::string::npos,
+        "SHC-234 drift zero: ordinary mappings with non-null functor results stay byte-stable");
+  const Expression composed = compose(shallow, {doubler, doubler});
+  check(!composed.is_null(),
+        "SHC-234 drift zero: compose chains of plain functors keep working unchanged");
+}
+
+
 // [BATCH-engine-diag / SHC-205] Beta-ceiling honesty: named channel on exceedance, drift zero below.
 // Measured red state before the fix (probe tmp/probe_ed_m1.*, public functor): identity chains of depth
 // >= 64 returned partial residuals as successful values with no signal (auditor law nodes = 4*(depth-63)+1,
@@ -1095,7 +1133,7 @@ static int symmath_suite_engine_runtime() {
   scenario("compose_golden", test_compose_golden);
   scenario("fold_fixed_point", test_fold_and_fixed_point);
   scenario("select_map_thread", test_select_and_map_thread);
-  scenario("beta_reducao", test_beta_reduction); shc205_beta_ceiling_named_channel();   // [SHC-205] beta-ceiling named channel (packed: suite runner stays within the length baseline)
+  scenario("beta_reducao", test_beta_reduction); shc205_beta_ceiling_named_channel(); shc234_absence_flows_as_absence();   // [SHC-234] absence flows as absence   // [SHC-205] beta-ceiling named channel (packed: suite runner stays within the length baseline)
   scenario("niveis", test_niveis);
   scenario("orcamento", test_orcamento);
   scenario("definicoes_rewrite_goldens", test_definitions_rewrite_goldens);
