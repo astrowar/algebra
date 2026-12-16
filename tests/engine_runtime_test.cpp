@@ -3,6 +3,7 @@
 // registro de operações. Cenários portados de C:/dev/algebra_old/algebra/tests/
 // expression_rewrite_rules_tests.cpp (TR-*/RR-*), adaptados à API atual de RuleFunction.
 #include "harness.hpp"
+#include "symmath/core/node_invariants.hpp"   // [cases-c16] B05: verificador estrutural sem motor
 
 #include <string>
 #include <vector>
@@ -937,9 +938,67 @@ void shc104prep_determinismo_repetido() {
       "já vale hoje; estabilidade exigida de qualquer vencedor)");
 }
 
+// --- [cases-c16] Cenários-regressão convertidos de tmp/briefs/reports/cases_cycle_016.tsv -------
+// Regra da missão §8: ausência-HONESTA medida OK no ciclo vira cenário com ausência-documentada —
+// cada mensagem nomeia a linha-do-tsv e o card-fonte; a ausência é declarada como ESTADO-MEDIDO
+// hoje, nunca como intenção (expansão-legítima-futura exige repin deliberado, padrão da casa).
+// Linhas WRONG-S1 do kMulZero NÃO são duplicadas aqui (cobertas pelo prep SHC-104 logo abaixo);
+// linhas dependitive-da-arbitragem-shc104 usam o marcador-PENDENTE canônico, jamais assert-duro.
+
+void cases_c16_recusas_honestas_documentadas() {
+  group("cases_c16_recusas");
+  const RuleSet rules = algebraic_rules();
+  // Cada par = (entrada da linha-tsv, recusa-honesta medida localmente pré-conversão).
+  const std::vector<Expression> entradas{
+      add({X(), approximate(Numeric{0.0})}),                     // C16-A03 ~0.0 não é literal
+      make_mul({N(0), make_pow(X(), rational(-1, 1))}),          // C16-A06 DEC-13(a) polo vigiado
+      make_mul({X(), make_pow(X(), rational(-1, 1))}),           // C16-A07 símbolo-sem-nonzero
+      make_pow(sqrt(number(2)), number(0)),                      // C16-A12 √2≠0 não-demonstrável
+      sin(pi()),                                                  // C16-A14 âncora simbólica fora
+      log(number(0)),                                            // C16-A17 nenhum -oo inventado
+      make_pow(X(), number(Integer(2).pow(63)))};                // C16-A24 fits_long_long guard
+  for (const Expression& entrada : entradas)
+    check(transform(entrada, rules).expression == entrada,
+        "[cases-c16] recusa-honesta-preservada (ausência-documentada; expansão-futura⇒repin): " +
+            format(entrada));
+}
+
+void cases_c16_publicacoes_e_guardas() {
+  group("cases_c16_publicacoes");
+  const RuleSet rules = algebraic_rules();
+  check(format(transform(make_mul({number(1), X(), -number(1)}), rules).expression) == "mul(x,-1)",
+      "[cases-c16/C16-A23] kMulOne drena SÓ o literal 1 → mul(x,-1) (unit=-1 fora do gatilho)");
+  const Expression produto = make_mul({make_fn(FnKind::Exp, {X()}), make_fn(FnKind::Exp, {Y()})});
+  check(equivalent(produto, make_fn(FnKind::Exp, {add({X(), Y()})})) &&
+            format(transform(produto, rules).expression) == format(produto),
+        "[cases-c16/C16-E05] forma preservada sem fusão (resíduo-SHC-096) e equivalent()=TRUE "
+        "correto — loop-family LIMPA (SHC-087 fechado)");
+  check(transform(make_fn(FnKind::Sin, {}), algebraic_rules()).expression.type() == NodeType::Fn,
+        "[cases-c16/C16-B02] trig_zero_rule (:189) recusa-clean em arity-0 — CONTRASTE da família");
+  check(format(transform(rebuild(NodeType::Add, {}), rules).expression) == "add()",
+        "[cases-c16/C16-B06] drop_from_add/mul iteram seguro em arity-0 (recusa limpa)");
+  const Expression bad_node = rebuild(NodeType::Pow, {X(), number(1), X()});
+  check(!node_invariants_hold(bad_node),
+      "[cases-c16/C16-B05] nó-malformado arity-3 é DETECTÁVEL pelo verificador estrutural (motor "
+      "não é chamado aqui: chamada aborta até SHC-105 landear — omission registrada no PACKAGE)");
+}
+
+void cases_c16_d03_ctx_nao_basta_pos_arbitragem() {
+  group("cases_c16_d03_ctx");
+  // C16-D03 depende da arbitragem SHC-104 (qual guarda vence) ⇒ marcador-PENDENTE canônico,
+  // NUNCA assert-duro pré-arbitragem. Propriedade sob QUALQUER vencedor: hipótese declarada
+  // não pode legitimar 0·Extended — ou a regra recusa o Extended, ou colapsa-nomeado coerente.
+  const Expression prod = make_mul({N(0), positive_infinity()});
+  const Assumptions decl({nonzero(positive_infinity())});
+  const TransformResult out = transform(prod, algebraic_rules(), TransformOptions{}, decl);
+  pending_extended_check(out.expression != N(0),
+      "[cases-c16/C16-D03] canal-assumptions NÃO legitima 0·(+inf): medido hoje OUT=0 mesmo com "
+      "Nonzero(+inf) declarada (regra não consulta ctx — kMulZero :102)");
+}
+
 static int symmath_suite_engine_runtime() {
   std::cout << "SymMath " << symmath_version() << " — modulo engine-runtime\n";
-  scenario("catalogo_identidades", test_catalog_identities); scenario("shc104prep_extended", shc104prep_extended_fator_sem_publicacao_insound); scenario("shc104prep_determinismo", shc104prep_determinismo_repetido);   // [SHC-104-prep] specs canônico-independentes: main respeita o teto
+  scenario("catalogo_identidades", test_catalog_identities); scenario("shc104prep_extended", shc104prep_extended_fator_sem_publicacao_insound); scenario("shc104prep_determinismo", shc104prep_determinismo_repetido); scenario("cases_c16_recusas", cases_c16_recusas_honestas_documentadas); scenario("cases_c16_publicacoes", cases_c16_publicacoes_e_guardas); scenario("cases_c16_d03", cases_c16_d03_ctx_nao_basta_pos_arbitragem);   // [cases-c16] regressões do tsv ciclo-16 junto daqui: main respeita o teto
   scenario("catalogo_funcoes", test_catalog_functions);
   scenario("transform_ponto_fixo", test_transform_fixed_point);
   scenario("transform_sem_regras_e_limite", test_transform_no_rules_and_iteration_limit);
