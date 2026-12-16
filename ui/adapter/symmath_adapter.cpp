@@ -767,27 +767,14 @@ sm_status dispatch(void* user, sm_op op, const char* const* argv, int argc,
         return SYM_OP_INVALID_ARG;
       }
     }
-    case SYM_OP_FACTOR: {
-      try {
-        Expression e;
-        sm_err_cat cat = SYM_ERR_NONE;
-        bool big = false;
-        if (!text_to_expr(argv[0], &e, &cat)) {
-          return SYM_OP_INVALID_ARG;
-        }
-        out->exact = true;
-        Expression r = factor(e);
-        if (r.is_null()) {
-          return SYM_OP_ABSENT;
-        }
-        if (!expr_to_text(r, out, &big)) {
-          return SYM_OP_RESOURCE_LIMIT;
-        }
-        return SYM_OP_OK;
-      } catch (...) {
-        return SYM_OP_INVALID_ARG;
-      }
-    }
+    case SYM_OP_FACTOR:
+      // [SHC-226 / BATCH-ui-seam-fixes member 1] The factor door now routes through the PUBLIC
+      // factor_report sibling (SHC-195) instead of pure factor(): interrupted scans and domain
+      // refusals reach the user as typed statuses with named reasons via the SAME emission helper
+      // extracted for SHC-223 (that extraction was built for exactly this moment). The report's
+      // expression echoes the INPUT under refusal and is never published as an outcome.
+      return run_frontier_report<>(
+          [](const Expression& e) { return factor_report(e); }, argv[0], out);
     case SYM_OP_TOGETHER:
       return run_frontier_report<>(
           [](const Expression& e) { return together_report(e); }, argv[0], out);

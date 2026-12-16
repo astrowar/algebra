@@ -15,6 +15,17 @@
 #include "sym/render.h"
 #include "sym/util.h"
 
+/* [SHC-227] Shared named-reason emission: when the engine layer produced a populated qualifier,
+ * every branch that declares a typed outcome carries it in angle brackets (previously only ABSENT did;
+ * drift-zero for ABSENT rendering — identical bytes before and after). */
+static void append_named_reason(sm_buf* out, const sm_result* res) {
+  if (res->qualifier[0] != '\0') {
+    sm_buf_puts(out, " <");
+    sm_buf_puts(out, res->qualifier);
+    sm_buf_puts(out, ">");
+  }
+}
+
 static void emit(sm_buf* out, sm_status st, const sm_result* res) {
   switch (st) {
     case SYM_OP_OK: {
@@ -83,23 +94,28 @@ static void emit(sm_buf* out, sm_status st, const sm_result* res) {
     }
     case SYM_OP_ABSENT: {
       sm_buf_puts(out, "ausente: o motor nao produziu resultado matematico");
-      if (res->qualifier[0] != '\0') {
-        sm_buf_puts(out, " <");
-        sm_buf_puts(out, res->qualifier);
-        sm_buf_puts(out, ">");
-      }
+      append_named_reason(out, res);
       sm_buf_ch(out, '\n');
       break;
     }
+    /* [SHC-227 / BATCH-ui-seam-fixes member 2] A named reason produced honestly by an inner layer
+     * must not lose its name at this boundary: every typed refusal carries the populated qualifier
+     * when one exists (the ABSENT branch already did; presentation-only change, no lib touched). */
     case SYM_OP_NOT_SUPPORTED:
-      sm_buf_puts(out, "recusado: operacao nao suportada pelo motor\n");
+      sm_buf_puts(out, "recusado: operacao nao suportada pelo motor");
+      append_named_reason(out, res);
+      sm_buf_ch(out, '\n');
       break;
     case SYM_OP_INVALID_ARG:
-      sm_buf_puts(out, "recusado: entrada invalida para esta operacao\n");
+      sm_buf_puts(out, "recusado: entrada invalida para esta operacao");
+      append_named_reason(out, res);
+      sm_buf_ch(out, '\n');
       break;
     case SYM_OP_RESOURCE_LIMIT:
       sm_buf_puts(out, "parcial: limite de recurso do motor atingido "
-                       "(resultado nao garantido)\n");
+                       "(resultado nao garantido)");
+      append_named_reason(out, res);
+      sm_buf_ch(out, '\n');
       break;
     default:
       sm_buf_puts(out, "falha estrutural na camada de interface\n");
