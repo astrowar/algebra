@@ -735,6 +735,15 @@ sm_status dispatch(void* user, sm_op op, const char* const* argv, int argc,
   if (out == NULL) {
     return SYM_OP_OK;
   }
+  // [UIF-F2 / BATCH-ui-followups member 2] Uniform entry guard: eight frontier doors
+  // (simplify, expand, factor, together, apart, cancel, trig_expand, trig_reduce) dereference
+  // argv[0] before any arity check, so a direct engine call with argc=0/argv=NULL segfaulted. The
+  // session door never produced this shape, but the public entry point exists; every affected door
+  // now refuses through the named invalid-input channel BEFORE any argv access (same convention
+  // family as SHC-221/SHC-222). Ops that already validated internally keep identical behavior.
+  if (argc < 1 || argv == NULL) {
+    return SYM_OP_INVALID_ARG;
+  }
   memset(out, 0, sizeof(*out));
   out->n_entries = 1;
   switch (op) {
@@ -791,9 +800,14 @@ sm_status dispatch(void* user, sm_op op, const char* const* argv, int argc,
       }
       FrontierReport apart_rep;
       try {
-        apart_rep = argc >= 2 && text_to_expr(argv[1], &apart_v, &apart_cat)
-                        ? apart_report(apart_e, apart_v)
-                        : apart_report(apart_e);
+        if (argc >= 2 && !text_to_expr(argv[1], &apart_v, &apart_cat)) {
+          // [UIF-F1 / BATCH-ui-followups member 1] An UNPARSEABLE slot-2 is a documented refusal,
+          // not a silent downgrade to the one-argument form: the verdict's faces (apart(e, 3+),
+          // apart(e, @@)) previously fell back and published OK. Named invalid-input refusal, same
+          // channel family and diagnostic style as SHC-222; parseable slots keep their exact paths.
+          return SYM_OP_INVALID_ARG;
+        }
+        apart_rep = argc >= 2 ? apart_report(apart_e, apart_v) : apart_report(apart_e);
       } catch (...) {
         return SYM_OP_INVALID_ARG;
       }
