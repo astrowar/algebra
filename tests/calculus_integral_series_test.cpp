@@ -2705,10 +2705,140 @@ void register_scenario_groups_dec55() {
 
 }  // namespace
 
+// --- SHC-098: dispatch Pow sem a linha u-sub/composite que o dispatch Mul tem -----------------
+//golden_case da casa + normalização DOS DOIS LADOS pela mesma camada compartilhada (expand +
+//fold_exact): fold reordera operandos de Add e equivalent() é conservador sob Potência — a forma
+//À MÃO só precisa casar CANONICAMENTE (o oráculo diff(F)−f≡0 continua sendo a verdade central).
+void shc098_golden(const char* gr_id, const Expression& integrand, const Expression& expected) {
+  const IntegrationResult r = integrate(integrand, X(), antiderivative_only());
+  const Expression canon_expected = calc_detail::fold_exact(expand(expected));
+  check(r.resolved() &&
+            equivalent(calc_detail::fold_exact(expand(r.value)), canon_expected),
+        std::string("G&R ") + gr_id + ": primitiva fecha na forma canônica (dois lados normalizados)");
+  check(derivation_oracle(integrand, r.value),
+        std::string("G&R ") + gr_id + ": confirmada derivando o resultado");
+}
+// ∫(x−a)^(−2)dx = −1/(x−a) é elementar (auditado ciclo 15 p2, TG-A: affine_shape exigia
+// intercepto RACIONAL e o Pow pelado recusava enquanto a·(x−a)^(−2) e (x−1)^(−2) fechavam).
+// A técnica geral é a MESMA do L4: base g=ax+b como núcleo composto com resto 1; a jacobiana
+// lê-se SIMBOLICAMENTE (s = slope⁻¹). Esperados independentes: derivadas À MÃO em Q + ilha de
+// avaliação racional exata + derivada numérica central (deriv_close, tol canônica).
+namespace {
+
+void shc098_case_expoentes() {
+  const Expression x = X();
+  const Expression a = symbol("a");
+  const Expression base = addv({x, make_mul({number(-1), a})});          // x − a
+  // Central: ∫(x−a)^(−2)dx = −(x−a)^(−1)   [d/dx −(x−a)⁻¹ = (x−a)⁻² em Q]
+  shc098_golden("SHC-098 central (x-a)^(-2)", pow(base, number(-2)),
+                make_mul({number(-1), pow(base, number(-1))}));
+  // Vizinho expoente −3: ∫(x−a)^(−3)dx = −½(x−a)^(−2)   [−½·(−2)(x−a)⁻³=(x−a)⁻³]
+  shc098_golden("SHC-098 vizinho (x-a)^(-3)", pow(base, number(-3)),
+                make_mul({rational(-1, 2), pow(base, number(-2))}));
+  // Vizinho expoente fracionário −1/2: ∫(x−a)^(−1/2)dx = 2(x−a)^(1/2)
+  shc098_golden("SHC-098 vizinho (x-a)^(-1/2)", pow(base, rational(-1, 2)),
+                make_mul({number(2), pow(base, rational(1, 2))}));
+}
+
+void shc098_case_geometria() {
+  const Expression x = X();
+  const Expression a = symbol("a");
+  // Argumento NEGADO (slope −1): ∫(a−x)^(−2)dx = (a−x)^(−1)
+  const Expression flipped = addv({a, make_mul({number(-1), x})});
+  shc098_golden("SHC-098 vizinho (a-x)^(-2)", pow(flipped, number(-2)),
+                pow(flipped, number(-1)));
+  // Argumento ESCALADO (slope 2): ∫(2x−a)^(−2)dx = −½(2x−a)^(−1)
+  const Expression scaled_base = addv({make_mul({number(2), x}), make_mul({number(-1), a})});
+  shc098_golden("SHC-098 vizinho (2x-a)^(-2)", pow(scaled_base, number(-2)),
+                make_mul({rational(-1, 2), pow(scaled_base, number(-1))}));
+}
+
+void shc098_case_wrappers_e_simbolicos() {
+  const Expression x = X();
+  const Expression a = symbol("a");
+  const Expression b = symbol("b");
+  const Expression base = addv({x, make_mul({number(-1), a})});
+  const Expression expected_central = make_mul({number(-1), pow(base, number(-1))});
+  // PERMUTAÇÃO de operandos da soma + wrappers triviais (×1 no nó, +0 na base): mesma família.
+  shc098_golden("SHC-098 permutacao (-a+x)^(-2)",
+                pow(addv({make_mul({number(-1), a}), x}), number(-2)), expected_central);
+  shc098_golden("SHC-098 wrapper ×1", make_mul({number(1), pow(base, number(-2))}),
+                expected_central);
+  shc098_golden("SHC-098 wrapper +0", pow(addv({base, number(0)}), number(-2)),
+                expected_central);
+  // Coeficientes TOTALMENTE simbólicos: ∫(a·x+b)^(−2)dx — forma estrutural incerta (s=lê-se
+  // como ax+b′⁻¹), então o critério é resolved + oráculo (diff(F)−f≡0) + ilha exata adiante.
+  const IntegrationResult r_param = integrate(pow(addv({make_mul({a, x}), b}), number(-2)), x,
+                                             antiderivative_only());
+  check(r_param.resolved() &&
+            derivation_oracle(pow(addv({make_mul({a, x}), b}), number(-2)), r_param.value),
+        "SHC-098 família (a·x+b)^(-2): fecha e prova derivando (coeficientes simbólicos)");
+}
+
+void shc098_negative_honest_refusals() {
+  const Expression x = X();
+  const Expression a = symbol("a");
+  // Expoente SIMBÓLIO: substituição não tem primitiva tabelada — recusa nomeada (jamais palpite).
+  golden_absence("SHC-098 expoente simbolico", pow(addv({x, make_mul({number(-1), a})}),
+                                                   symbol("y")),
+                 "expoente não racional: fora da família de potências");
+  // Jacobiana NÃO proporcional ao resto (=1): (x²+a)′=2x não é constante — ausência honesta
+  // (é exatamente a hypothesis da técnica: g precisa ter jacobiana constante ≠ 0).
+  golden_absence("SHC-098 jacobiana nao-constante", pow(addv({pow(x, number(2)), a}),
+                                                        number(-2)),
+                 "jacobiana 2x não-proporcional a 1: outra técnica necessária");
+  // Polo INTERIOR sem PV declarado: divergence mantida (invariante DEC-55/polo racional).
+  const IntegrationResult crossed =
+      integrate_definite(pow(addv({x, number(-2)}), number(-2)),
+                         IteratedRange{x, number(0), number(3)});
+  check(crossed.status == IntegrationStatus::Divergent,
+        "SHC-098 negativo: ∫₀³(x−2)^(−2) atravessa polo x=2 ⇒ Divergent (não Closed/PV)");
+}
+
+void shc098_exact_island_and_numeric_deriv() {
+  const Expression x = X();
+  const Expression a = symbol("a");
+  // Ilha INDEPENDENTE (mission_rules §7): valor da primitiva publicada avaliado em ponto
+  // racional EXATO via ilhas Rational — sem passar pelo motor derivativo.
+  // a=3/2, x=5: F = −1/(5−3/2) = −2/7 exato (Fraction à mão).
+  const IntegrationResult r_central =
+      integrate(pow(addv({x, make_mul({number(-1), a})}), number(-2)), x,
+                antiderivative_only());
+  if (r_central.resolved()) {
+    const Expression fa = substitute(r_central.value, {{symbol("a"), rational(3, 2)}});
+    const Expression subbed = substitute(fa, {{X(), rational(5, 1)}});
+    const auto value = evaluate_numeric(subbed);
+    const auto exact = value.try_rational();
+    check(exact && (*exact == Rational(-2, 7)),
+          "SHC-098 ilha exata: F(5)|a=3/2 = −2/7 (−1/(x−a) à mão, sem o integrator)");
+    // Derivada numérica central da primitiva com parâmetro substituído vs integrando no host
+    // (independente do differentiates simbólico; tol canônica mission_rules §7: 1e-7).
+    const Expression f_a =
+        substitute(pow(addv({x, make_mul({number(-1), a})}), number(-2)),
+                   {{symbol("a"), rational(3, 2)}});
+    check(deriv_close(fa, 5.0, eval_double(f_a, 5.0)),
+          "SHC-098 derivada numérica confere em x=5|a=3/2 (tol 1e-7, ilha host)");
+  } else {
+    check(false, "SHC-098 ilha exata: primitiva deveria fechar (RED esperado pré-fix)");
+  }
+}
+
+void test_shc098_pow_parametrica() {
+  group("shc098_pow_parametrica");
+  shc098_case_expoentes();
+  shc098_case_geometria();
+  shc098_case_wrappers_e_simbolicos();
+  shc098_negative_honest_refusals();
+  shc098_exact_island_and_numeric_deriv();
+}
+
+}  // namespace
+
 void register_scenario_groups_bug_merge_oob() {
   scenario("merge_exps_ancora_morta", test_merge_exps_ancora_morta);
   scenario("wronskian3_fechabilidade", test_wronskian3_fechabilidade);
   register_scenario_groups_dec55();   // apêndice DEC-55/SHC-078: ordem alheia intacta
+  scenario("shc098_pow_parametrica", test_shc098_pow_parametrica);   // apêndice SHC-098 no fim
 }
 
 SYM_MATH_REGISTER("calculus_integral_series", "calculus", symmath_suite_calculus_integral_series)

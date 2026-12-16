@@ -585,6 +585,20 @@ std::optional<Expression> row_composite(const Expression& e, const Expression& x
   return std::nullopt;
 }
 
+// [SHC-098] u-sub COMPOSTA para Pow de base afim-paramétrica (irmã da linha L4 acima): o próprio
+// nó é o núcleo, com resto 1 — a jacobiana g′ lê-se SIMBOLICAMENTE quando constante (s = g′⁻¹),
+// cobrindo bases ax+b com coeficientes/interceptos simbólicos que affine_shape (só-racional)
+// recusava. Hypothesis honesta por construção: expoente simbólico, jacobiana não-proporcional a
+// 1 (ex. bases de grau ≥ 2) e bases Fn (fatia DEC-06=B pinada) seguem recusa-nomeada; o ORÁCULO
+// confirma toda proposta no topo (verified_primitive) — forma estrutural propõe, derivação prova.
+std::optional<Expression> row_pow_parametric(const Expression& e, const Expression& x) {
+  const auto args = e.args();
+  if (args.size() != 2 || args[0].type() == NodeType::Fn) return std::nullopt;
+  const auto kernel = composite_kernel(e);
+  if (!kernel) return std::nullopt;
+  return composite_proposal({e}, 0, *kernel, x);
+}
+
 // --- L4 ext.: par derivada (a · c·a′) -----------------------------------------------------------------
 // Quando um dos núcleos é PROPORCIONAL à derivada do outro, u-sub fecha direto: ∫a·(c·da/dx)dx
 // = c·a²/2 (família G&R 2.145 adjacentes: sen x·cos x = sen²x/2, sinh x·cosh x = sinh²x/2,
@@ -919,6 +933,7 @@ std::optional<Expression> integrate_node(const Expression& e_in, const Expressio
       if (const auto alone = ibp_alone_row(e, x, depth, trail, options)) return alone;   // [7e] log^n etc.
       if (const auto sech = row_sech_squared(e)) return sech;             // [DEC-06=B] ∫cosh^{−2}=tanh
       if (const auto power = row_power(e, x)) return power;
+      if (const auto param = row_pow_parametric(e, x)) return param;      // [SHC-098] afim-paramétrico
       if (const auto expanded = row_expand_fallback(e, x, depth, trail, options)) return expanded;
       return row_identity_candidate(e, x, depth, trail, options);
     case NodeType::Symbol:   // ∫x dx = x²/2; símbolo outro já caiu em free_of acima
