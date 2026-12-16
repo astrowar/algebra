@@ -33,6 +33,8 @@ Resumo operacional de `docs/TODO.md` (~634 linhas, difícil de navegar). Uma lin
 
 ## Despachável sem decisão nova (backlog puro, zona livre)
 
+- SHC-109 — collapse_pythagorean spelling-only; equivalent()-da-casa prova o resíduo mas nunca é consultado (flip sin²/cos² medido; remoção-vetada-por-ablação, fix=wiring) — frente ATIVA: executor feat-pythag-oracle. NOTA-staleness-confirmada-pelo-ciclo-17: linhas antigas de SHC-050 (landed ccd6b72) e SHC-054/GAP-AB (landed 42cf13b, tan-afim Working) seguem descrivendo estado-pré-fix nos cards-fonte — varredura-de-staleness é responsabilidade-do-orquestrador no próximo ciclo documental.
+
 - SHC-098 — **LANDADO** (`77239a8`): row_pow_parametric no dispatch Pow (+15/−0), RED 14-falhas, esperados sympy-exatos, gate mesclado verde 31/31, Δ+144B module_budget. QA VEREDITO **APPROVED** (zero S1/S2/S3; 15×54 pontos exatos independentes) ⇒ LOTE PERMANENTE. Follow-up registrado: S4-N1 coerência nonzero(slope).
 
 - ~~SHC-046 follow-up~~ — EM VOO desde 2026-12-16 (ver seção acima): guard de word-size da base e exponentiação binária em `exact_rational_power` (src/numeric/num_detail.cpp:70).
@@ -40,6 +42,8 @@ Resumo operacional de `docs/TODO.md` (~634 linhas, difícil de navegar). Uma lin
 - SHC-096 normalizações-de-exp-residuais — gatilho DE ABERTURA: consumidor-fraseado-medido OU promoção-por-exemplo-errado-medido; nenhuma frente de código enquanto o gatilho permanece íncode.
 
 ## Aguardando decisão arbitral antes de implementação
+
+- ⚠️ SHC-110 —DirectIntegrate/Separable publicam solução-com-residual-autoconsistente-mas-refutado-por-sympy (y''=y → série-em-y com residual_verified=1); auditor delega severidade ao dono: wrong-value-publicado (S1 máx) vs semântica-current-como-contrato (gap-de-validação). Decide-se a política-de-verificação-de-soluções. Relatório: tmp/briefs/reports/shc_cycle_017_*.md.
 
 - ⚠️ SHC-104 — **S1 SOUNDNESS NA MAINLINE (prioridade-alerta)**: kMulZero publica 0·(±∞/complex-inf)=0 enquanto equivalent() da própria casa RECUSA a igualdade; DEC-13 governa ⇒ guarda-a-vencedora é decisão do dono. Endurecimento ~5–10 LOC EST. Relatório: tmp/briefs/reports/shc_cycle_016_*.md. PREP canônico-independente LANDADO (`a764a18`, gate mesclado verde 31/31): specs-i-ii pendentes-com-marcação + controls duros verdes; RED próprio reproduziu triplo-concorde; land futuro = flip-de-uma-linha de kShc104GuardLandado. REGRESSÕES-cases-c16 LANDADAS (`c7ec028`, gate mesclado verde 31/31): 7 ausências-documentadas + asserts-duros determinísticos (A23/E05/B02/B05/B06) + D03 sob-PENDENTE; não-cobertas com motivos (duplicação-prep-104, crash-B01..B04-awaiting-guards, zonas-c17).
 - SHC-105 — quinto-sítio-cru + Pow-arity-3-B05 publica-x-descartando-args; decisions node_invariants.hpp (junto SHC-044) bloqueiam guards ad-hoc.
