@@ -15,7 +15,7 @@ Sections: **A** awaits owner decision · **B** awaits hardware or external depen
 | mesa D1 | Indeterminate-value cluster (SHC-104/144/163/113/142/143 = bugs B-03) | Prep pin verified (`kClusterDefinedLandado`); measured fact (c30-b): the canonical layer ALREADY encodes the sound policy the engine fails to consult — remaining work is contract + wiring, not capacity; c35 found an asymmetry in limits strengthening the case. **Posture closed by DIR-8** (refusal beats publication): site harmonization queued as CLUSTER-harm in TODO. |
 | mesa D2 | SHC-179 tight-bracket leak near poles (bug B-01) | Options A/B/C with costs in report c34; DIR-8: choice of refusal mechanism stands. |
 | mesa D3 | SHC-180/O1 generalized mass guard vs warning (bug B-02) | Class verdict from c34 (instances vs classes); colliding pins tabled in the decision doc. |
-| mesa D4 | node_invariants central vs local guard (bug B-05 family) | Both options cost-calculated (c30-a ablation: SEGFAULT hard data; blast radius tables). |
+| mesa D4 | node_invariants central vs local guard (bug B-05 family) | Both options cost-calculated (c30-a ablation: SEGFAULT hard data; blast radius tables). **NEW MEASURED INPUT (CLUSTER-harm site 3, commit `3a3dd23`):** broad harmonization regressed two ODE pins carrying proven residues; the narrowed exposure-keyed form is structurally indistinguishable from the BUG-21 case after canonicalization — site 3 of the indeterminate cluster cannot land without this decision (consumer-aware refinement vs central wiring). Registered in BUGS B-03 SHC-113 bullet. |
 | mesa D5 | SHC-169 silent unknown drop (option A publish-all / option B typed refusal; bug B-06) | Flip-ready pin landed (tests/solver_systems_multi_test.cpp); DIR-8 lean = option B. |
 | mesa D6 | SHC-168 substitution bridge single-pass vs fixpoint (option A normalize, Gate-1 green zero pins broken / option B header declaration; bug B-12) | Flip-ready pins landed; Gate-1 measured (c29 ablation 31/31); DIR-8: documentation alone insufficient. |
 | mesa D7 | SHC-178-i/ii overflow classification (option A post-assembly channel / option B resource-limit pre-assembly; bug B-07) | Flip-ready pins landed (`kPrepMesa3Landado`). |
@@ -82,6 +82,7 @@ Sections: **A** awaits owner decision · **B** awaits hardware or external depen
 | OBS-RULE-DELAYED-NINHO | Engine-rules ↔ examples backlog (mapped line-by-line by c35, NOT adherent to the series zone) | Registered backlog; opens with a front in the engine-rules zone |
 | SHC-126/127 trigger-gated | Trigger cards registered in cycles 19/20 (see TODO_old §1) | Triggers declared in each card |
 | SER-142-STALE | Card awaiting arbitration / not recreated (the c35 TSV itself declares; pin shape would collide with the mesa) | Mesa arbitration / reactivated with dedup when the conversion series revisits |
+| NUM-ODE-TRACE | ODE `record_trace` channel gap: the trace mechanism covers nintegrate/bisection/value paths (b668944) but NOT the ODE integrator; src/numeric/ode.cpp:36 formally registers the residual as requiring a coordinated decision (public field vs stage convention) | Trigger = measured consumer demand for ODE tracing (executor num01 found zero consumers today; no-new-surface rule respected). Source: frag-num01.md + cycle-37 SHC-190. |
 
 ---
 
