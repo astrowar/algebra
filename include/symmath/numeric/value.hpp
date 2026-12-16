@@ -100,7 +100,15 @@ struct NumericOptions {
   long long working_digits = 16;   // TETO da precisão; as metas ficam abaixo dele
   Goals goals;
   NumericLimits limits;
-  bool record_trace = false;       // trace devolvido no resultado, não efeito colateral (C1)
+  // B-17: comment aligned with the measured implementation (reference: docs/trace_design.md and
+  // src/internal/trace.{hpp,cpp}; live wiring documented in tmp/orch-integration/frag-num01.md).
+  // The recorded steps are NOT returned inside a result object: this flag gates whether the numeric
+  // path contributes its steps to the single module-level collector of src/internal/trace.cpp, which
+  // the investor reads through symmath::trace_drain()/trace_clear(). The collector itself exists only
+  // when the library is built with -DSYMMATH_TRACE=ON; with the toggle off, TRACE_STEP expands to
+  // ((void)0) and no collection code compiles, so the shipped path keeps contract C1 and pays zero
+  // cost. Declaration, type and default value are unchanged by this comment.
+  bool record_trace = false;
 };
 
 // N[expr, n]: avaliação com dígitos declarados. NÃO é stub: quando a trajetória do argumento é
