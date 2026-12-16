@@ -5,6 +5,7 @@
 // usam JANELAS RACIONAIS exatas (nunca double solto): alvo ± tolerância escrita à mão.
 #include "harness.hpp"
 #include "internal/poly_canon.hpp"   // mesma camada canônica compartilhada usada pelas demais suítes (src/ está no include path da lib)
+#include "numeric/num_detail.hpp"    // [SHC-046] donos internos de exact_power/exact_rational_power
 
 #include <cmath>
 #include <string>
@@ -2177,6 +2178,65 @@ void register_num03_scenarios() {
   register_shc029_scenarios();      // BUG-SHC-029/GAP-O (corte de fronteira RK4) junto daqui
 }
 
+// --- [SHC-046] exact_power/exact_rational_power: invariantes + guard de word-size -----------
+// Dono: src/numeric/num_detail.{hpp,cpp}. Os valores esperados abaixo foram calculados FORA da
+// lib (python/Fraction: 1234567^13, (-2/5)^3, (3/7)^5, 2^64) — verificador independente do motor.
+
+void test_ratpower_invariantes_central() {
+  check(num_detail::exact_power(Rational(3), 3) == Rational(27), "3^3 = 27 exato");
+  check(num_detail::exact_power(Rational(2, 3), 3) == Rational(8, 27), "(2/3)^3 = 8/27 exato");
+  check(num_detail::exact_power(Rational(-2, 5), 3) == Rational(-8, 125),
+        "golden python: (-2/5)^3 = -8/125 (sinal de base negativa preservado por Integer::pow)");
+  const auto grande = num_detail::exact_power(Rational(1234567), 13);
+  check(grande && *grande == Rational(Integer::from_decimal(
+            "15477137222312081288949229750794595560025508582227276452249450953274173544394087")),
+        "golden python: 1234567^13 bate dígito a dígito (caminho novo preserva o valor)");
+  check(num_detail::exact_power(Rational(2), 64) ==
+            Rational(Integer::from_decimal("18446744073709551616")),
+        "2^64 fecha no teto positivo com valor python-idêntico");
+}
+
+void test_ratpower_vizinhos_e_ausencias() {
+  check(num_detail::exact_power(Rational(5), 0) == Rational(1), "expoente zero = 1");
+  check(num_detail::exact_power(Rational(7), 1) == Rational(7), "expoente um = identidade");
+  check(num_detail::exact_power(Rational(-1), 64) == Rational(1) &&
+            num_detail::exact_power(Rational(-1), 3) == Rational(-1),
+        "base -1: par vira +1, ímpar fica -1");
+  check(num_detail::exact_power(Rational(0), 4) == Rational(0), "0^positivo = 0");
+  check(!num_detail::exact_power(Rational(0), -3).has_value(), "0^-3: fora do domínio, ausência honesta");
+  check(!num_detail::exact_power(Rational(2), 65).has_value(), "|expoente| > 64 segue recusado");
+  check(num_detail::exact_rational_power(Rational(8), Rational(1, 3)) == Rational(2), "8^(1/3) = 2");
+  check(num_detail::exact_rational_power(Rational(-8), Rational(1, 3)) == Rational(-2),
+        "base negativa só em índice ÍMPAR (ramo real único)");
+  check(num_detail::exact_rational_power(Rational(9, 4), Rational(1, 2)) == Rational(3, 2), "(9/4)^(1/2) = 3/2");
+  check(num_detail::exact_rational_power(Rational(27), Rational(2, 3)) == Rational(9), "27^(2/3) = 9");
+  check(!num_detail::exact_rational_power(Rational(2), Rational(1, 2)).has_value(),
+        "√2 estrutural: jamais aproximado — ausência honesta");
+  check(!num_detail::exact_rational_power(Rational(-4), Rational(1, 2)).has_value(),
+        "índice par sobre negativo: ℝ sem ramo — ausência");
+}
+
+void test_ratpower_guard_word_size() {
+  // [SHC-046] Guard de recursos na BASE, precedente canônico no MESMO arquivo (integer_root:
+  // bit_length > 4096 => ausência declarada). Antes do guard, base gigante era elevada a um
+  // bigint sem cota; agora é AUSÊNCIA nomeada — nunca valor fabricado. RED antes do fix.
+  const Integer gigante = Integer(2).pow(16000);   // ~16000 bits: muito além do alcance dos consumidores
+  check(!num_detail::exact_power(Rational(gigante), 2).has_value(),
+        "[SHC-046] base acima do teto de word-size RECUSA (antes: bigint sem cota publicado)");
+  check(!num_detail::exact_power(Rational(Integer(1), Integer(2).pow(16000)), 2).has_value(),
+        "[SHC-046] guard cobre também o denominador");
+  check(num_detail::exact_power(Rational(Integer(2).pow(4095)), 2).has_value(),
+        "controle legítimo: base com EXATAMENTE 4096 bits continua publica");
+  check(!num_detail::exact_power(Rational(Integer(2).pow(4096)), 2).has_value(),
+        "borda medida: 4097 bits cruzou o teto e recusa");
+}
+
+void register_ratpower_scenarios() {
+  scenario("ratpower_invariantes_central", test_ratpower_invariantes_central);
+  scenario("ratpower_vizinhos_e_ausencias", test_ratpower_vizinhos_e_ausencias);
+  scenario("ratpower_guard_word_size", test_ratpower_guard_word_size);
+}
+
 static int symmath_suite_numeric_solver() {
   std::cout << std::unitbuf;
   std::cout << "SymMath " << symmath_version() << " — modulo numeric-solver\n";
@@ -2206,7 +2266,7 @@ static int symmath_suite_numeric_solver() {
   scenario("num05_conversor_preserva_boundkind", test_num05_conversor_preserva_boundkind);
   scenario("num05_adversariais_do_conversor", test_num05_adversariais_do_conversor);  // DEC-07=B
   scenario("num05_canal_triplo_de_falha", test_num05_canal_triplo_de_falha); scenario("num05_leitura_defensiva_anti_zero_magico", test_num05_leitura_defensiva_anti_zero_magico); register_num02_scenarios();   // NUM-02 no fim da linha: main respeita o teto
-  register_num03_scenarios();
+  register_num03_scenarios(); register_ratpower_scenarios();   // [SHC-046] guard-de-word-size + invariantes python-golden junto daqui
   return report("numeric-solver valida");
 }
 

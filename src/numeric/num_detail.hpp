@@ -53,6 +53,8 @@ std::optional<Rational> rational_of_double(double value, long long digits);
 std::optional<double> rational_to_double(const Rational& value);
 
 // Potência inteira exata |n| <= 64 de base racional (negativa exige base != 0); nullopt fora disso.
+// [SHC-046] Teto de word-size na BASE: componente com bit_length > 4096 (mesmo precedente
+// canônico de integer_root) devolve nullopt — ausência de recursos declarada, nunca bigint sem cota.
 std::optional<Rational> exact_power(Rational base, long long exponent);
 
 // Potência RACIONAL exata (b)^(m/n) com raiz EXATA de base racional: a raiz n-ésima de numerador

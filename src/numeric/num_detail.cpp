@@ -34,6 +34,11 @@ std::optional<Rational> exact_power(Rational base, long long exponent) {
   const bool negative_exponent = exponent < 0;
   const unsigned magnitude = static_cast<unsigned>(negative_exponent ? -exponent : exponent);
   if (base.is_zero() && negative_exponent) return std::nullopt;   // 0^-m: fora do dominio
+  // [SHC-046] Guard de word-size da BASE antes de exponentiar: mesmo teto-canônico do vizinho
+  // integer_root acima (bit_length > 4096 => ausência declarada). Sem ele, base gigante virava
+  // bigint sem cota (até ~262k bits em |exp|=64); agora é AUSÊNCIA honesta, nunca valor fabricado.
+  if (base.numerator().bit_length() > 4096 || base.denominator().bit_length() > 4096)
+    return std::nullopt;
   Integer numerator = base.numerator().pow(magnitude);
   Integer denominator = base.denominator().pow(magnitude);
   if (negative_exponent) return Rational(denominator, numerator);
