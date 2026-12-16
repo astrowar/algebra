@@ -86,7 +86,7 @@ OdeOptions adaptive(double absolute, double relative) {
 bool route_scalar_decay() {
   // Alvo analítico à mão: e^-2 = 0.1353352832366127 (série exponencial em 16 casas).
   const OdeSolution solution =
-      ode_solve_numeric(decay_system(-2), OdeRange{number(0), number(1)}, adaptive(1e-10, 1e-10));
+      n_ode_solve(decay_system(-2), OdeRange{number(0), number(1)}, adaptive(1e-10, 1e-10));
   const Approximation endpoint = interpolate(solution.branches[0], 0, Rational(1));
   const double error = std::fabs(as_double(endpoint.value) - 0.13533528323661269);
   say(std::string("(1) y'=-2y adaptativo: ") + numeric_status_name(solution.status) + " em " +
@@ -98,7 +98,7 @@ bool route_scalar_decay() {
 
 bool route_rotation_invariant() {
   const OdeSolution solution =
-      ode_solve_numeric(rotation_system(), OdeRange{number(0), number(1)}, adaptive(1e-10, 1e-10));
+      n_ode_solve(rotation_system(), OdeRange{number(0), number(1)}, adaptive(1e-10, 1e-10));
   const Interpolant& branch = solution.branches[0];
   double worst_drift = 0.0;
   for (std::size_t node = 0; node < branch.nodes.size(); ++node) {
@@ -116,7 +116,7 @@ bool route_honest_refusal() {
   OdeOptions capped = adaptive(1e-10, 1e-10);
   capped.max_steps = 200;
   const OdeSolution severe =
-      ode_solve_numeric(decay_system(-3000), OdeRange{number(0), number(1)}, capped);
+      n_ode_solve(decay_system(-3000), OdeRange{number(0), number(1)}, capped);
   say(std::string("(3) rigidez severa lambda=-3000 sob teto de 200 passos: ") +
       numeric_status_name(severe.status) + "; alcançou t=" + rational_text(severe.reached) +
       " (parada tipada honesta, jamais Converged fingido)\n");

@@ -5,10 +5,10 @@
 // puras devolvem apenas Expression; os limites defensivos vem de default_limits() e o estouro
 // devolve a ultima forma observavel sem sinalizar erro (gap historico documentado no relatorio).
 // [BUG-11/DEC-24(5)] As rotas ITERATIVAS ganharam irmaS com canal de falha NOMEADO
-// (*_with_status / try_*): mesmo nucleo compartilhado => a API antiga permanece byte-idêntica
+// (*_report / try_*): mesmo nucleo compartilhado => a API antiga permanece byte-idêntica
 // por construcao; o struct CompositionOutcome carrega converged/steps_used/FailureKind/reason.
 // [BUG-11b (=F13)] compose/nest_list/fold_left (rotas NAO iterativas) ganharam irmaS
-// *_with_status por ADICAO pura: as APIs puras ficam textualmente intactas e cada nucleo
+// *_report por ADICAO pura: as APIs puras ficam textualmente intactas e cada nucleo
 // nomeia a propria ausencia (FailureKind + reason ASCII); ver include/.../composition.hpp.
 #include "engine/term_apply.hpp"
 
@@ -214,9 +214,9 @@ ExprFunction apply_term(const Expression& function_term) {
   };
 }
 
-CompositionOutcome apply_term_with_status(const Expression& function_term,
+CompositionOutcome apply_term_report(const Expression& function_term,
                                           const Expression& argument) {
-  // [SHC-205] Named-exceedance channel: mirrors the *_with_status family semantics (expression keeps
+  // [SHC-205] Named-exceedance channel: mirrors the *_report family semantics (expression keeps
   // the last observable form; converged/failure/reason carry the truth about the stop).
   CompositionOutcome outcome;
   if (function_term.is_null()) return outcome;
@@ -294,7 +294,7 @@ Expression nest_while(const Expression& expression, ExpressionPredicate keep_goi
   return nest_while_core(expression, std::move(keep_going), std::move(function)).expression;
 }
 
-CompositionOutcome nest_while_with_status(const Expression& expression, ExpressionPredicate keep_going,
+CompositionOutcome nest_while_report(const Expression& expression, ExpressionPredicate keep_going,
                                           ExprFunction function) {
   return nest_while_core(expression, std::move(keep_going), std::move(function));
 }
@@ -354,17 +354,17 @@ CompositionOutcome fold_left_core(const Expression& initial,
   return outcome;
 }
 
-CompositionOutcome compose_with_status(const Expression& expression,
+CompositionOutcome compose_report(const Expression& expression,
                                        const std::initializer_list<ExprFunction>& steps) {
   return compose_core(expression, steps);
 }
 
-CompositionOutcome nest_list_with_status(const Expression& expression, long long times,
+CompositionOutcome nest_list_report(const Expression& expression, long long times,
                                          ExprFunction function, std::vector<Expression>& history) {
   return nest_list_core(expression, times, function, history);
 }
 
-CompositionOutcome fold_left_with_status(const Expression& initial,
+CompositionOutcome fold_left_report(const Expression& initial,
                                          const std::vector<Expression>& elements,
                                          ExprBinary operation) {
   return fold_left_core(initial, elements, operation);
@@ -374,7 +374,7 @@ Expression fixed_point(const Expression& expression, ExprFunction function) {
   return fixed_point_core(expression, std::move(function)).expression;
 }
 
-CompositionOutcome fixed_point_with_status(const Expression& expression, ExprFunction function) {
+CompositionOutcome fixed_point_report(const Expression& expression, ExprFunction function) {
   return fixed_point_core(expression, std::move(function));
 }
 

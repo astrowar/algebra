@@ -61,7 +61,7 @@ o catálogo real (não inventar `sqrt`).
 | solver numérico | `solver/numeric.hpp` | `bounded_roots/bounded_roots_outcome`, `bracketed_root`, `definite_integral` | `BoundedValue` com `Approximation` rastreada |
 | simplificar | `algebra/simplify.hpp` | `simplify/full_simplify(+report)` | `FrontierReport` nas irmãs `_report` |
 | equivalência | `core/equivalence.hpp` | `equivalent(l,r[,...])` → bool; `compare_values` → `OrderResult{Less,Equal,Greater,NotComparable}` | bool direto / enum tipado |
-| avaliação numérica | `algebra/structural.hpp` | `evaluate_numeric(e[,assumptions])` → Expression; `substitute(e,bindings...)` | Numeric (double) é ilha opt-in; sempre marcar como APROXIMADO na UI |
+| avaliação numérica | `algebra/structural.hpp` | `n_evaluate(e[,assumptions])` → Expression; `substitute(e,bindings...)` | Numeric (double) é ilha opt-in; sempre marcar como APROXIMADO na UI |
 | séries | `calculus/series.hpp` | `series(e,x,order,pt)` → `SeriesData`; `taylor` | `normal_series(SeriesData)` → Expression |
 | expand | `algebra/expand.hpp` | `expand/expand_all(e[,assumptions])` | Expression |
 | factor | `algebra/factor.hpp` | `factor/factor_complete/factor_terms` | Expression + listas |

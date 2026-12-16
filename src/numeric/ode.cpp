@@ -947,7 +947,7 @@ OdeSolution run_adams(const CoupledShape& shape, const InitialValues& initial, c
 
 }  // namespace
 
-OdeSolution ode_solve_numeric(const OdeSystem& system, const OdeRange& range,
+OdeSolution n_ode_solve(const OdeSystem& system, const OdeRange& range,
                               const OdeOptions& options) {
   // NUM-03 (method-honesty): implícito/extrapolação NÃO existem no machinery — devolver RK4 rotulado
   // de outro método seria fingir integração (classe do CPL-07): ausência estruturada.

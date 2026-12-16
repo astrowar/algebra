@@ -111,7 +111,7 @@ a árvore `tools/`; os números medidos permanecem registrados neste guia).
 | Caso | Entrada → esperado | Por quê |
 |---|---|---|
 | limite sobre List | escalar devolve AUSÊNCIA estruturada; controle escalar 9 exato; `limit_vector` sobre o MESMO list devolve (1,4) | pin XD6a do escalar + porta nova N4=A |
-| numérico sobre complexos | `n_value(3+4i)` não confiável (ilha aproximada não cobre ℂ, CPL-04); `nroots(x²+1)` fecha par ±i por fórmula com cotas Rigorous; bisseção de expressão Complex ⇒ NotSupported; n_value com símbolo livre sem rastreio | NUM-04/D-complex-2 fechado no caminho numérico (`append_quadratic_pair` em src/numeric/roots.cpp); ausência onde a ilha não cobre |
+| numérico sobre complexos | `n_value(3+4i)` não confiável (ilha aproximada não cobre ℂ, CPL-04); `n_roots(x²+1)` fecha par ±i por fórmula com cotas Rigorous; bisseção de expressão Complex ⇒ NotSupported; n_value com símbolo livre sem rastreio | NUM-04/D-complex-2 fechado no caminho numérico (`append_quadratic_pair` em src/numeric/roots.cpp); ausência onde a ilha não cobre |
 | validação cruzada | Simpson confirma ∫₀¹x³/3 = 1/12 dentro da cota e ≤1e-7 da spec | primitiva simbólica consumida como integrando numérico (M1/M2) |
 | otimização | `n_minimize` sobre resultado de integrate fecha x*=2 em 1e-6; otimalidade jamais Rigorosa por amostragem | contrato do header |
 | LP × integrate | objetivo contendo símbolo (resultado de integrate) ⇒ NotSupported estruturado (MAT-02); LP racional puro segue exato | recusa com canal |
@@ -148,7 +148,7 @@ golden. Grupos e conteúdo:
 | `xdo07_def56_56_generalizacao_linear` | 1/(x−3/2) em [1,2] ⇒ PrincipalValueOnly + 0 por simetria | [XDO-07/QV2 item 6]: critério é ESTRUTURAL (polo simples interior tratável); geralização linear exercitada (base ax+b com b=−3/2) |
 | `def56_propriedades_42_48_a/b` | aditividade, parcialidade (ímpar=0), inversão (soma 0 em Q), ida-e-volta TFC f=x³−x, polo concorde diverge JUNTAS | propriedades algébricas com valores à mão |
 | `def56_renomear_captura_39_41` | renomear t/u → ambos 1/3; reordenar operandos; variável de integração NÃO contamina o resultado | def56-39..41 |
-| `def56_cross_numerico_49` | integrate ≈ nintegrate dentro de 1e-7 em trio | concordância simbólica×numérica com tolerância EXPLÍCITA |
+| `def56_cross_numerico_49` | integrate ≈ n_integrate dentro de 1e-7 em trio | concordância simbólica×numérica com tolerância EXPLÍCITA |
 | `cross39_tfc_leibniz_31_32` | primitiva (t−1)e^t; TFC d/dx∫₀ˣ teᵗdt ≡ xeˣ; log carrega condição de domínio; Leibniz 2x·f(x²)−f(x) pinado por check_dump (forma atual; equiv 1/x exige cancelamento racional D01/D04 — contrato, não bug) | §5 |
 | `cross39_impropias_status_10_22` | ∫₀¹ln x=−1 Closed; x^(−1/2)[0,1] DECLARADO Divergent (GAP CPL-11: p<1 converge — recusahonesta≠valor errado); ∫₁^∞ x⁻²=1 fechado pela rota F(+∞)−F(e) ([DEF-INF], SymPy); controles: polo na semi-reta ⇒ Divergent PROVADO, gaussiana √π/2 permanece ausência (CPL-04/DEC-02), ∫₁^∞ dx/x não fecha | statuses das imprópias atuais |
 | `cross39_limites_ausencia_section1` | (1−cos x)/x²@0 = 1/2 fechado pela rota geral de líderes [GLD-01 repin]; ∫₀ˣsen em ∞ NÃO publica valor (oscilante, DNE certo); ∫sin√t ausente ⇒ bilateral jamais publica 2/3 (DEC-10 somidade) | limites de integrais |

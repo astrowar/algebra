@@ -389,8 +389,8 @@ Expression replace_all(const Expression& expression, const std::initializer_list
 
 namespace {
 
-// Núcleo compartilhado pelas DUAS faces de replace_part (índice cru legado e Index tipado): troca
-// SOMENTE a posição endereçada — substituição ÚNICA do contrato (patterns.hpp), MESMO quando o
+// Núcleo da face única de replace_part (Index tipado — a face crua legada foi removida na
+// unificação A6): troca SOMENTE a posição endereçada — substituição ÚNICA do contrato (patterns.hpp), MESMO quando o
 // nó-objeto é compartilhado entre ramos (SHC-150). Endereçamento-por-posição-no-percorrido: o
 // contador de visitas pré-order casa termo-a-termo com linear_index (mesma ordem; cada posição
 // alcançante de um NodePtr compartilhado é uma entrada própria), então as demais posições que
@@ -405,7 +405,7 @@ Expression replace_at_position(const Expression& expression, long long ord,
                         });
 }
 
-// Resolução D-index sobre a ordem pré-order (a MESMA endereçamento da face legada, base 1):
+// Resolução D-index sobre a ordem pré-order (endereçamento base 1 canônico da casa):
 // Position n → enésima parte; FromEnd n → contada do fim; devolve a ORDINAL da parte selecionada.
 // All/Span são seleção múltipla e replace_part é substituição única: recusa nomeada em vez de
 // interpretação calada. Guarda local <1||>size cobre também o POD direto fora-da-faixa (recusa
@@ -430,15 +430,6 @@ long long indexed_ord(const std::vector<const Node*>& order, const Index& index)
 }
 
 }  // namespace
-
-Expression replace_part(const Expression& expression, long long index,
-                        const Expression& replacement) {
-  const std::vector<const Node*> order = linear_index(expression);
-  if (index < 0 || static_cast<std::size_t>(index) >= order.size())
-    reject("replace_part: índice fora do alcance da árvore");
-  if (replacement.is_null()) reject("replace_part: substituto nulo");
-  return replace_at_position(expression, index, replacement);
-}
 
 Expression replace_part(const Expression& expression, const Index& index,
                         const Expression& replacement) {

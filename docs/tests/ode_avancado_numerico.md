@@ -80,7 +80,7 @@ observável hoje), **DECLARADO-SEM-CORPO** (enum/tipo existe, implementação re
 
 | Item | Estado real | Onde vive | Ação |
 |---|---|---|---|
-| BDF | DECLARADO-SEM-CORPO: `OdeMethod::BDF` existe mas recusa | `ode_solve_numeric` devolve `OdeSolution{}` (NotSupported/NotConverged, sem branches) | **pino do fato real** em `slots_stiff_recusam_com_ausencia`; nada foi reaberto |
+| BDF | DECLARADO-SEM-CORPO: `OdeMethod::BDF` existe mas recusa | `n_ode_solve` devolve `OdeSolution{}` (NotSupported/NotConverged, sem branches) | **pino do fato real** em `slots_stiff_recusam_com_ausencia`; nada foi reaberto |
 | Runge-Kutta implícito | DECLARADO-SEM-CORPO | idem (`ImplicitRungeKutta`) | pino |
 | Extrapolação | DECLARADO-SEM-CORPO | idem (`Extrapolation`) | pino |
 | Rosenbrock | INEXISTENTE (nem slot) | — | nenhuma API nova: sem corpo, sem surface (card EDO-005) |
@@ -207,7 +207,7 @@ do sistema) não é publicar cálculo. Esperado: `components == 2`, `rows` vazio
 Esperado: sistema vazio → `system_without_unknowns`; variável nula → `system_without_variable` (2 checks).
 
 ### `slots_stiff_recusam_com_ausencia` — PIN DO FATO EXISTENTE
-Por quê: o roadmap quer BDF/implícito; hoje `ode_solve_numeric` RECUSA esses slots com ausência
+Por quê: o roadmap quer BDF/implícito; hoje `n_ode_solve` RECUSA esses slots com ausência
 estruturada (NUM-03 method-honesty: rodar RK4 rotulado de BDF seria fingir integração, classe CPL-07).
 Congelar esse fato impede que o crescimento das faces novas reabra a porta por acidente. Esperado para
 `BDF`, `ImplicitRungeKutta` e `Extrapolation`: `failure == NotSupported`, `status == NotConverged`,

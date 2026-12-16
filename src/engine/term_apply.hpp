@@ -27,8 +27,8 @@ Expression term_apply(const Expression& function_term, const Expression& argumen
 // the private round ceiling used to leak silent partial residuals through the public functor — callers
 // could not distinguish "reduced" from "stopped at the internal ceiling". The pure face now answers with
 // honest absence (null) on ceiling exceedance; this sibling names the stop for consumers that need the
-// observable form plus the reason. Public wrapper: apply_term_with_status reuses CompositionOutcome
-// (no parallel enum, no second truth — same convention as the composition *_with_status family).
+// observable form plus the reason. Public wrapper: apply_term_report reuses CompositionOutcome
+// (no parallel enum, no second truth — same convention as the composition *_report family).
 struct TermApplyOutcome {
   Expression expression;        // last observable form (equals the pure result below the ceiling)
   bool converged = false;       // true <=> reduction stabilized before the internal ceiling

@@ -1,13 +1,13 @@
 // Camada de projeção numérica — FRENTE B (gap F10 fechado). Ver include/symmath/solver/numeric.hpp.
 //
 // Os três pontos de entrada deixaram de ser stub e ligam-se ao machinery REAL do núcleo numérico:
-//   * bounded_roots[_outcome]  -> nroots (varredura de sinais + bisseção racional com cota RIGOROSA,
+//   * bounded_roots[_outcome]  -> n_roots (varredura de sinais + bisseção racional com cota RIGOROSA,
 //                                deflation de raízes múltiplas incluída). Desde NUM-04/D-complex-2
-//                                nroots também fecha pares conjugados de QUADRÁTICAS (disc<0, raiz
+//                                n_roots também fecha pares conjugados de QUADRÁTICAS (disc<0, raiz
 //                                em Q) por fórmula exata; a projeção cá continua sendo REAIS-ONLY:
 //                                testemunhas com im≠0 ficam fora (BoundedValue não tem slot
 //                                imaginário e include/ é fora do escopo desta missão — o conjunto
-//                                completo vive em symmath::nroots/RootsResult);
+//                                completo vive em symmath::n_roots/RootsResult);
 //   * bracketed_root           -> expansão de bracket verificável por volta da estimativa + bisseção;
 //   * definite_integral        -> Simpson adaptativo de src/numeric/integrate.cpp (cota Estimated).
 // O canal de falha vive nos campos ADITIVOS de BoundedValue (failure/status/bound): "não suportado"
@@ -124,7 +124,7 @@ BoundedRootsOutcome bounded_roots_outcome(const std::vector<Expression>& equatio
     if (!var) { aggregate = FailureKind::NotSupported; continue; }
     const auto func = num_detail::equation_as_function(equations[i]);
     if (!func) { aggregate = FailureKind::NotSupported; continue; }   // forma não amostrável
-    const RootsResult swept = nroots(*func, *var);
+    const RootsResult swept = n_roots(*func, *var);
     if (is_failure(swept.failure) && aggregate == FailureKind::None) aggregate = swept.failure;
     for (const auto& root : swept.roots) {
       // D-complex-2: BoundedValue carrega só intervalo REAL; testemunha com parte imaginária
@@ -180,7 +180,7 @@ BoundedValue definite_integral(const Expression& expression, const Expression& v
     return absent;
   }
   const NIntegrationResult integral =
-      nintegrate(expression, {IteratedRange{variable, from, to}});
+      n_integrate(expression, {IteratedRange{variable, from, to}});
   BoundedValue bounded = interval_of(integral.value);
   bounded.status = integral.status;
   bounded.failure = integral.failure;
@@ -198,7 +198,6 @@ Approximation approximation_of(const BoundedValue& bounded) {
   return Approximation{*mid, detail::rat_half(detail::rat_sub(*upper, *lower)), bounded.bound};
 }
 
-Approximation to_approximation(const BoundedValue& bounded) { return approximation_of(bounded); }
 
 }  // namespace numeric
 

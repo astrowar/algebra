@@ -103,9 +103,9 @@ void test_c36_u64_ceiling_e2e() {
   // TRIPWIRE: pré-fix este valor colapsava silenciosamente para '0.000000' (defecto SHC-186).
   check(Numeric{18446744074000.0}.to_string(6) == "18446744074000.000000",
         "BND2: acima do teto u64 a reserva documentada imprime dígitos verdadeiros (colapso morto)");
-  const Expression folded = evaluate_numeric(make_fn(FnKind::Exp, {number(35)}));
+  const Expression folded = n_evaluate(make_fn(FnKind::Exp, {number(35)}));
   check(folded.type() == NodeType::Numeric && format(folded) == "~1586013452313430.750000",
-        "E2E1: evaluate_numeric(exp(35)) publica a magnitude verdadeira end-to-end pela API "
+        "E2E1: n_evaluate(exp(35)) publica a magnitude verdadeira end-to-end pela API "
         "pública; prefixo 1586013452313430 byte-exato (mpmath .17g = …430.8; double expande a "
         "…430.75 nas 6 casas) — M1");
 }

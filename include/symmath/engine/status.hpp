@@ -17,7 +17,7 @@ enum class Operation {
   FactorTerms,
   FactorList,
   FactorComplete,
-  FactorTermsList,
+  FactorContentAndPrimitive,
   // Simplificacao
   Simplify,
   Refine,
@@ -77,7 +77,7 @@ enum class Operation {
   NestList,
   NestWhile,
   FoldLeft,
-  CollectSubexpressions,
+  SelectSubexpressions,
   MapTerms,
   ComposeFunctions,
   DerivativeOperator,

@@ -4,7 +4,7 @@
 //   (1) integrate_definite()  -> valor fechado EXATO (racional);
 //   (2) Teorema fundamental: primitiva integrate() avaliada nos extremos (a constante C cancela
 //       na diferença — demonstrado com o motor, não afiançado);
-//   (3) nintegrate()          -> quadratura adaptativa com RAIO de erro tipado (BoundKind);
+//   (3) n_integrate()          -> quadratura adaptativa com RAIO de erro tipado (BoundKind);
 //       a rota fechada deve cair dentro do raio reportado pela numérica.
 // Bônus honesto: uma integral que o motor AINDA não resolve (sqrt) é mostrada como recusa nomeada
 // (Unevaluated) — ausência é comportamento legítimo da casa, não falha do demo.
@@ -43,10 +43,10 @@ bool exact_routes(const Expression& f, const Expression& x) {
   IntegrateOptions closed_options;
   closed_options.constants = ConstantPolicy::None;
   const IntegrationResult closed =
-      integrate_definite(f, IteratedRange{x, number(0), number(2)}, closed_options);
+      integrate_definite(f, IteratedRange{x, number(0), number(2)}, Assumptions{}, closed_options);
   say(std::string("(1) integrate_definite(3x^2+2x, [0,2]) = ") + integration_status_name(closed.status) +
       " -> " + simp(closed.value) + "\n");
-  const IntegrationResult primitive = integrate(f, x, IntegrateOptions{});
+  const IntegrationResult primitive = integrate(f, x, Assumptions{}, IntegrateOptions{});
   const Expression fundamental =
       full_simplify(substitute(primitive.value, {{x, number(2)}})
                     - substitute(primitive.value, {{x, number(0)}}));
@@ -58,9 +58,9 @@ bool exact_routes(const Expression& f, const Expression& x) {
 
 // Rota (3): quadratura com raio de erro tipado; a rota exata deve cair DENTRO do raio.
 bool numeric_route_within_radius(const Expression& f, const Expression& x) {
-  const NIntegrationResult numeric = nintegrate(f, {IteratedRange{x, number(0), number(2)}});
+  const NIntegrationResult numeric = n_integrate(f, {IteratedRange{x, number(0), number(2)}});
   const auto value = trusted_value(numeric.value);
-  say(std::string("(3) nintegrate: ") + numeric_status_name(numeric.status) + " -> " +
+  say(std::string("(3) n_integrate: ") + numeric_status_name(numeric.status) + " -> " +
       (value ? rational_text(*value) : std::string("<nao confiavel>")) +
       " +/- " + rational_text(numeric.value.error) + "\n");
   const double distance = value ? std::abs(12.0 - as_double(*value)) : 1e300;
@@ -75,7 +75,7 @@ bool rational_power_closes_route(const Expression& x) {
   IntegrateOptions gap_options;
   gap_options.constants = ConstantPolicy::None;
   const IntegrationResult gap =
-      integrate_definite(sqrt(x), IteratedRange{x, number(0), number(9)}, gap_options);
+      integrate_definite(sqrt(x), IteratedRange{x, number(0), number(9)}, Assumptions{}, gap_options);
   const auto value = gap.value.try_rational();
   say(std::string("(bonus) integrate_definite(sqrt(x), [0,9]) = ") +
       integration_status_name(gap.status) + " = " + (value ? rational_text(*value) : std::string("?")) +

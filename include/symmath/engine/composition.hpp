@@ -11,7 +11,7 @@
 //   * iterar ate estabilizar        -> fixed_point / rewrite
 //
 // Tudo recebe e devolve valores; nenhuma rotina muta argumentos nem usa estado
-// global. As rotas iterativas têm irmãs `*_with_status` que nomeiam a parada
+// global. As rotas iterativas têm irmãs `*_report` que nomeiam a parada
 // (CompositionOutcome); as faces puras mantêm seu contrato histórico de trap/ausência.
 #pragma once
 #include "symmath/core/api.hpp"
@@ -43,7 +43,7 @@ SYMMATH_API using ExprMultiFunction = std::function<Expression(const std::vector
 /// a redução GERAL pertence ao Algebra Engine). Distinção "dado simbólico" vs "código
 /// executável" preservada (D10).
 /// Ausência honesta: acima do teto interno de rodadas beta a resposta é nula — quem precisa
-/// da forma residual + motivo usa `apply_term_with_status()`.
+/// da forma residual + motivo usa `apply_term_report()`.
 /// Ex.: aplicar `lambda({x}, x + number(1))` construído pela casa devolve a forma
 /// aplicada; o resultado segue sempre o contrato de ausência da rota (nula acima do teto beta).
 SYMMATH_API ExprFunction apply_term(const Expression& function_term);
@@ -51,7 +51,7 @@ SYMMATH_API ExprFunction apply_term(const Expression& function_term);
 
 /// Aplica `function` a cada termo da AST (traversal real por níveis).
 /// Ausência propaga: se um passo devolve nulo, o canal não inventa substituto — o resultado
-/// segue o comportamento documentado da rota; para motivo nomeado use as irmãs _with_status.
+/// segue o comportamento documentado da rota; para motivo nomeado use as irmãs _report.
 /// Ex.: `map_terms(add({x,y}), [](e){ return e; })` preserva a árvore.
 SYMMATH_API Expression map_terms(const Expression& expression, ExprFunction function);
 
@@ -60,7 +60,7 @@ SYMMATH_API Expression map_terms(const Expression& expression, ExprFunction func
 SYMMATH_API Expression map_at_levels(const Expression& expression, ExprFunction function, LevelSpec levels);
 
 /// Encadeia passos à esquerda: compose(e, {f1, f2, f3}) == f3(f2(f1(e))).
-/// Casos-limite (lista de passos vazia) têm motivo NOMEADO em `compose_with_status()`.
+/// Casos-limite (lista de passos vazia) têm motivo NOMEADO em `compose_report()`.
 SYMMATH_API Expression compose(const Expression& expression,
                    const std::initializer_list<ExprFunction>& steps);
 
@@ -68,7 +68,7 @@ SYMMATH_API Expression compose(const Expression& expression,
 SYMMATH_API ExprFunction compose_functions(ExprFunction outer, ExprFunction inner);
 
 /// Nest: aplica `times` vezes, devolvendo apenas o resultado final (times==0 => identidade).
-/// Contagem negativa é entrada inválida na face pura (trap histórico; `nest_list_with_status`
+/// Contagem negativa é entrada inválida na face pura (trap histórico; `nest_list_report`
 /// nomeia "nest_list_negative_times").
 SYMMATH_API Expression nest(const Expression& expression, long long times, ExprFunction function);
 
@@ -79,18 +79,18 @@ SYMMATH_API std::vector<Expression> nest_list(const Expression& expression, long
 
 /// NestWhile: itera enquanto `keep_going` se mantém verdadeiro sobre o estado corrente.
 /// Sem teto próprio aqui: a parada depende do predicado; para parada nomeada use
-/// `nest_while_with_status()`.
+/// `nest_while_report()`.
 SYMMATH_API Expression nest_while(const Expression& expression, ExpressionPredicate keep_going,
                       ExprFunction function);
 
 /// FoldLeft: acumula os elementos com a operação binária na ordem literal.
-/// Elementos vazios/nulos na face pura seguem o trap histórico; a irmã `fold_left_with_status`
+/// Elementos vazios/nulos na face pura seguem o trap histórico; a irmã `fold_left_report`
 /// nomeia cada causa (incluindo lista VAZIA = sucesso legítimo classe-L).
 SYMMATH_API Expression fold_left(const Expression& initial, const std::vector<Expression>& elements,
                      ExprBinary operation);
 
 /// Itera `function` até estabilizar (ponto fixo) ou esgotar tetos — a face estruturada
-/// (`fixed_point_with_status`) carrega converged/failure/reason quando isso importa.
+/// (`fixed_point_report`) carrega converged/failure/reason quando isso importa.
 SYMMATH_API Expression fixed_point(const Expression& expression, ExprFunction function);
 
 /// Filtra os nós que satisfazem o predicado (pre-order), devolvendo uma COPIA imutável.
@@ -120,10 +120,10 @@ struct CompositionOutcome {
   SYMMATH_API bool failed() const { return !converged || is_failure(failure); }
 };
 
-SYMMATH_API CompositionOutcome fixed_point_with_status(const Expression& expression,
+SYMMATH_API CompositionOutcome fixed_point_report(const Expression& expression,
                                                         ExprFunction function);
 
-SYMMATH_API CompositionOutcome nest_while_with_status(const Expression& expression,
+SYMMATH_API CompositionOutcome nest_while_report(const Expression& expression,
                                                        ExpressionPredicate keep_going,
                                                        ExprFunction function);
 
@@ -144,7 +144,7 @@ SYMMATH_API bool try_select_subexpressions(const Expression& expression,
 // [BUG-11b (=F13)] Canal de falha NOMEADO para as rotas de composicao SEM iteracao deterministica
 // (compose / nest_list / fold_left) — adicao pura no mesmo padrao do lote anterior: as assinaturas
 // puras acima permanecem INTACTAS (inclusive seus traps historicos de contagem negativa) e cada irma
-// `_with_status` reutiliza CompositionOutcome — sem enum paralelo, sem segunda verdade. Semantica:
+// `_report` reutiliza CompositionOutcome — sem enum paralelo, sem segunda verdade. Semantica:
 // converged=true <=> todas as aplicacoes planejadas decorreram e a forma final foi observada;
 // failed() = !converged || failure != None, logo ausencia JAMAIS se disfarca de sucesso. Motivos
 // ASCII distintos por caso (lista vazia != functor-nulo != ausencia devolvida != teto != entrada
@@ -156,7 +156,7 @@ SYMMATH_API bool try_select_subexpressions(const Expression& expression,
 // compose com canal: lista de passos vazia -> InvalidArgument "compose_empty_step_list";
 // passo incapaz (std::function vazio) -> "compose_null_functor"; passo devolve ausencia ->
 // "compose_step_returns_absence". Em recusa, expression ecoa a ultima forma valida observada.
-SYMMATH_API CompositionOutcome compose_with_status(const Expression& expression,
+SYMMATH_API CompositionOutcome compose_report(const Expression& expression,
                     const std::initializer_list<ExprFunction>& steps);
 
 // nest_list com canal: contagem negativa -> InvalidArgument "nest_list_negative_times";
@@ -164,16 +164,16 @@ SYMMATH_API CompositionOutcome compose_with_status(const Expression& expression,
 // ANTES de avaliar qualquer passo); functor incapaz -> "nest_list_null_functor"; ausencia devolvida
 // -> "nest_list_functor_returns_absence". history carrega inicial + etapas validas executadas
 // (nunca recebe a ausencia); times==0 permanece {e} com sucesso explicito (paridade gr-F13).
-SYMMATH_API CompositionOutcome nest_list_with_status(const Expression& expression, long long times,
+SYMMATH_API CompositionOutcome nest_list_report(const Expression& expression, long long times,
                     ExprFunction function, std::vector<Expression>& history);
 // [BATCH-engine-diag / SHC-205, ADDITIVE] Outcome sibling of apply_term following the established
-// *_with_status convention (reuses CompositionOutcome; no parallel enum, no second truth):
+// *_report convention (reuses CompositionOutcome; no parallel enum, no second truth):
 //   * below the internal beta-round ceiling the result is identical to the pure functor;
 //   * on ceiling exceedance the pure apply_term answers with honest absence (null), while this face
 //     keeps the last observable form and names the stop: converged=false, failure=ResourceLimit and a
 //     reason string pointing at the round ceiling. Consumers needing the residual-plus-reason use
 //     this face; refusal beats publication under owner directive DIR-8.
-SYMMATH_API CompositionOutcome apply_term_with_status(const Expression& function_term,
+SYMMATH_API CompositionOutcome apply_term_report(const Expression& function_term,
                                                       const Expression& argument);
 
 
@@ -182,7 +182,7 @@ SYMMATH_API CompositionOutcome apply_term_with_status(const Expression& function
 // "fold_left_iteration_ceiling_exceeded"; elemento nulo -> "fold_left_null_element"; a operacao
 // devolve ausencia -> "fold_left_operation_returns_absence". Lista de elementos VAZIA e sucesso
 // legitimo classe-L (fold definido, 0 aplicacoes, expression == inicial) — decisao registrada.
-SYMMATH_API CompositionOutcome fold_left_with_status(const Expression& initial,
+SYMMATH_API CompositionOutcome fold_left_report(const Expression& initial,
                     const std::vector<Expression>& elements, ExprBinary operation);
 
 }  // namespace symmath

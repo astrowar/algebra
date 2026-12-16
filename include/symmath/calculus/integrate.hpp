@@ -57,9 +57,10 @@ struct IntegrateOptions {
   ConstantPolicy constants = ConstantPolicy::NamedConstant;
   AntiderivativeDomain domain = AntiderivativeDomain::Complex;
   bool principal_value = false;
-  Assumptions assumptions;
   ResourceLimits limits;
-};
+};  // [A3-unificação] Assumptions NÃO moram em options: o canal canônico é o parâmetro
+      // POSICIONAL imediatamente antes de options nas três faces abaixo (mesma convenção
+      // de solve()/limit(); o campo legado IntegrateOptions::assumptions foi removido).
 
 // Um intervalo iterado. Ordem em listas: a PRIMEIRA entrada eh a mais externa, feita por
 // ultimo (documentado aqui porque e facil inverter).
@@ -86,21 +87,28 @@ struct IntegrationResult {
 /// Primitiva (antiderivada) em relação a `variable`, com status tipado do que foi provado.
 /// AUSÊNCIA estruturada, nunca exceção de fluxo: quando não resolvido, `value` é nulo e
 /// `status`/`failure` nomeiam por que (Unresolved/Unevaluated + NotSupported etc.).
+/// Convenção A3: `assumptions` é posicional e vem IMEDIATAMENTE ANTES de `options` —
+/// nunca dentro de IntegrateOptions (campo legado removido na unificação).
 /// Ex.: `integrate(sin(x), x).value` vale `-cos(x)` como árvore, com has_free_constant conforme policy.
 SYMMATH_API IntegrationResult integrate(const Expression& expression, const Expression& variable,
+                            const Assumptions& assumptions = {},
                             const IntegrateOptions& options = {});
 
 /// Integral definida sobre um intervalo simples; convergência segue ConditionPolicy
 /// (`options.conditions`). Ausência: mesma disciplina de integrate() — o canal carrega motivo.
+/// Convenção A3: `assumptions` posicional imediatamente antes de `options`.
 /// Ex.: `integrate_definite(exp, {{x, 0, 1}}).status == IntegrationStatus::Closed` quando provado.
 SYMMATH_API IntegrationResult integrate_definite(const Expression& expression, const IteratedRange& range,
+                                     const Assumptions& assumptions = {},
                                      const IntegrateOptions& options = {});
 
 /// Integrais iteradas/aninhadas: a PRIMEIRA entrada é a mais externa (feita por último).
 /// Limites internos podem depender das externas ({x,0,1},{y,0,x}).
 /// Ausência estruturada idêntica às irmãs — nada de palpite sobre ordem de integração.
+/// Convenção A3: `assumptions` posicional imediatamente antes de `options`.
 SYMMATH_API IntegrationResult integrate_iterated(const Expression& expression,
                                      const std::vector<IteratedRange>& ranges,
+                                     const Assumptions& assumptions = {},
                                      const IntegrateOptions& options = {});
 
 

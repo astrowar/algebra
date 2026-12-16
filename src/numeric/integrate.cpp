@@ -48,7 +48,7 @@ using num_detail::sample_double;
 // perf(size) C1: ponteiro-de-função+contexto no lugar de std::function — os dois produtores
 // (expressional e caixa-preta) viviam sendo empacotados em type-erasure com captura além do SBO;
 // aqui o dispatch é direto, a chamada é idêntica e não há alocação por amostrador. Chamadores:
-// APENAS nintegrate/nintegrate_black_box neste TU (linkage interna; uso síncrono => ctx vivo).
+// APENAS n_integrate/n_integrate_black_box neste TU (linkage interna; uso síncrono => ctx vivo).
 struct Sampler {
   using Fn = std::optional<double> (*)(const void*, const Rational&);
   Fn call = nullptr;
@@ -458,7 +458,7 @@ std::optional<std::pair<Rational, Rational>> constant_bounds(const IteratedRange
 
 }  // namespace
 
-NIntegrationResult nintegrate(const Expression& integrand, const std::vector<IteratedRange>& ranges,
+NIntegrationResult n_integrate(const Expression& integrand, const std::vector<IteratedRange>& ranges,
                               const NIntegrateOptions& options) {
   // Um range de bordas constantes; breakpoints enviados exigem particionamento ainda não implementado.
   if (ranges.size() != 1 || !options.breakpoints.empty()) return NIntegrationResult{};
@@ -492,7 +492,7 @@ std::optional<double> bb_probe(const void* ctx, const Rational& x) {
 }
 }  // namespace
 
-NIntegrationResult nintegrate_black_box(
+NIntegrationResult n_integrate_black_box(
     const std::function<Numeric(const std::vector<Numeric>&)>& sample_fn,
     const std::vector<IteratedRange>& ranges, const NIntegrateOptions& options) {
   if (ranges.size() != 1 || !options.breakpoints.empty()) return NIntegrationResult{};
@@ -503,7 +503,7 @@ NIntegrationResult nintegrate_black_box(
   return integrate_kernel(Sampler{&bb_probe, &probe}, bounds->first, bounds->second, options);
 }
 
-ComplexApproximation nintegrate_contour(const Expression&, const Expression&,
+ComplexApproximation n_integrate_contour(const Expression&, const Expression&,
                                         const std::vector<Expression>&, const NIntegrateOptions&) {
   // Contorno complexo exige avaliação complexa no núcleo (par real/imag sem prova de realidade,
   // D28): ausência declarada em vez de parte real fingida.

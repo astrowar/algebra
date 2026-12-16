@@ -12,7 +12,7 @@ Registro honesto (conservador: erro claro vale mais que interpretação esperta)
 | matrices/linalg fora de escopo | requer sintaxe de grade própria | projeto dedicado de sintaxe matricial |
 | render 2D não desenha integrais/somatórios com limites | o motor desta interface nunca produz esses nós (não há nó Integral na AST) | quando o adaptador passar a reportar IntegrationResult estruturado (não-Texto), adicionar caixa própria |
 | raízes com traço superior ausentes no 2D | sem objeto: catálogo sem sqrt node | vira caixa RAIZ junto de um futuro FnKind::Sqrt |
-| numv devolve NOT_SUPPORTED p/ expressões simbólicas (pi etc.) | evaluate_numeric da biblioteca é esqueleto: devolve a entrada | evolução da biblioteca (NAVER mexer); o adaptador já se recusa honestamente |
+| numv devolve NOT_SUPPORTED p/ expressões simbólicas (pi etc.) | n_evaluate da biblioteca é esqueleto: devolve a entrada | evolução da biblioteca (NAVER mexer); o adaptador já se recusa honestamente |
 | pilha ≥16 KB com adaptador ligado | op_solve usa sm_parse_ctx local | mover ctx para storage do handle (heap opcional) se o alvo exigir |
 | `intg(f,x)` com constante livre mostra `C` cru no dump | format() da biblioteca imprime `add(log(x),C)` | apresentação poderia rotular C₁ — exige política do mantenedor, não é deste diretório |
 

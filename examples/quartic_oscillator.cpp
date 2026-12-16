@@ -209,7 +209,7 @@ void step_reference_values() {
 // Cada entrada abaixo é construída com RACIONAL/Integer e sqrt exato — sem ponto flutuante no
 // núcleo. A conferência numérica é feita DEPOIS, por um produto de matrizes independente escrito
 // neste arquivo em double: é a única forma honesta de verificar aqui, porque o SymMath não tem nem
-// avaliação numérica (evaluate_numeric devolve a entrada) nem autovalor.
+// avaliação numérica (n_evaluate devolve a entrada) nem autovalor.
 // Extrações do corpo de step_closed_form (portão de comprimento): impressão das bandas exatas
 // em racionais por estado, e a verificação independente em double.
 void print_pentadiagonal_bands(int n) {

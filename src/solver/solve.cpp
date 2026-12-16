@@ -1497,7 +1497,7 @@ std::optional<std::vector<Replacement>> find_instance(
   return solved.solutions.front();
 }
 
-std::vector<std::vector<Expression>> solve_values_with_status(
+std::vector<std::vector<Expression>> solve_values_report(
     const std::vector<Expression>& equations, const std::vector<Expression>& unknowns,
     const Assumptions& assumptions, const SolveOptions& options, SolveProvenance& provenance) {
   const SolutionSet solved = solve(equations, unknowns, assumptions, options);
@@ -1508,7 +1508,7 @@ std::vector<std::vector<Expression>> solve_values_with_status(
   return values;
 }
 
-std::optional<std::vector<Replacement>> find_instance_with_status(
+std::optional<std::vector<Replacement>> find_instance_report(
     const std::vector<Expression>& equations, const std::vector<Expression>& unknowns,
     const Assumptions& assumptions, const SolveOptions& options, SolveProvenance& provenance) {
   const SolutionSet solved = solve(equations, unknowns, assumptions, options);

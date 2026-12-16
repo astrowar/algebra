@@ -139,7 +139,7 @@ vazia; `3x−7` permanece fator linear único.
 ### `factor_terms_a04`
 
 A04 — extração de conteúdo comum (`factor_terms`), verificada por re-expansão. `6x²+9x` → `equivalent` à origem,
-re-expansão idêntica coeficiente-a-coeficiente e forma `3x(2x+3)`; `factor_terms_list` publica `content == 3` e
+re-expansão idêntica coeficiente-a-coeficiente e forma `3x(2x+3)`; `factor_content_and_primitive` publica `content == 3` e
 `primitive_part == 2x²+3x` (lista sem variável: só o conteúdo sai). Vizinhos: `xy+xz = x(y+z)` (GCD por potência com
 variável mista) e `xy+w` NÃO extrai nada (GCD = 1 — termo sem `x` bloqueia).
 
@@ -375,13 +375,13 @@ não-quadrado-perfeito `x·y`) e R06 (expoente ímpar `x·x·x`).
 ### `gr_f4_f5_pipeline_nao_vazio`
 
 Garante que o pipeline `expand∘factor∘simplify` não "fecha" por vacuidade. `cancel_with_domain` sempre registra restrição
-(stub antigo devolvia vazio — gr-F4). GAP F4 fixado: `substitute`/`evaluate_numeric`/`simplify` tomam `Expression` puro, logo
+(stub antigo devolvia vazio — gr-F4). GAP F4 fixado: `substitute`/`n_evaluate`/`simplify` tomam `Expression` puro, logo
 não há ponto onde o `GuardedExpression` possa ser re-aplicado a jusante sem política nova. gr-F5: `expand((x+1)³) ≠ (x+1)³`;
 `simplify(expanded)` preserva o valor e `expand(factor(p)) == p`; `factor((x+y)²−y²)` devolve forma DIFERENTE da entrada.
 
 ### `avaliacao_numerica_grande_d7`
 
-T02/COR-03 (D7) — inteiro grande atravessa `evaluate_numeric` EXATO; a politicização numérica nunca contamina `Rational` com
+T02/COR-03 (D7) — inteiro grande atravessa `n_evaluate` EXATO; a politicização numérica nunca contamina `Rational` com
 `double`, mesmo fora do intervalo de `long long`. Com `big = 12345678901234567890123456789`: `big·big` permanece
 `NodeType::Rational` sem decimal (D29) e bate com `big*big` calculado diretamente no teste (verificação independente);
 `big² − big·big == 0` EXATO (tolerância zero, mission §7).
@@ -548,7 +548,7 @@ arbitragem flipam e viram assert-duro automaticamente.
 ## `tests/algebra_trig_structural_test.cpp`
 
 **Propósito.** Trigometria/complexos vistos como TRANSFORMAÇÕES, mais a camada estrutural
-(`numerator`/`denominator`/`part`/`substitute`/`evaluate_numeric`). Duas políticas de tolerância convivem: inteiro/racional
+(`numerator`/`denominator`/`part`/`substitute`/`n_evaluate`). Duas políticas de tolerância convivem: inteiro/racional
 sempre EXATO; decimal/trig `tol_decimal` (1e-10); componentes complexas via `close_1e6` sobre `tol_complex`.
 
 ### `transformacoes_trig`
@@ -629,7 +629,7 @@ F3); `span(2,3)` inclusivo e `from_end(1)` reais; `span(3,2)` invertido = seleç
 0); múltiplas substituições aplicam SIMULTANEAMENTE (sem corrente `x→y→z`); payloads discriminantes sobrevivem ao rebuild
 (`fn_identity` de `custom_function`).
 
-### Avaliação `evaluate_numeric` (T02/COR-03, sete cenários)
+### Avaliação `n_evaluate` (T02/COR-03, sete cenários)
 
 Política completa documentada em `src/algebra/structural.cpp`. Cada caso numérico novo traz (a) assert exato quando
 inteiro/racional e (b) verificação INDEPENDENTE — partição alternativa, valor de tabela à mão ou série calculada dentro do próprio

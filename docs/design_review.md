@@ -117,3 +117,27 @@ completa 9/9 checks < 1 s; suíte completa 12/12.
 4. Nome canônico select/collect_subexpressions + README (A8).
 5. Aliases aditivos adiados: `factor_content_and_primitive`, `try_numeric_payload` (B2).
 6. Expansão do padrão `*_report` para expand/polynomial/trig (B4).
+---
+
+## G. Status de aplicação da unificação (missão 2026-12-16 — dono autorizou ajuste de API)
+
+Todas as refações executadas no lugar (include/src/tests/examples/ui + docs vivos), rebuild +
+`ctest --timeout 90` verde após CADA uma em `build-refactor` (logs `ctest_r*.log`). Tabela
+nome-velho → nome-novo completa em **docs/MIGRATION.md**. DEC-35 respeitada (enums: apenas símbolos
+de membros renomeados, valores/posições intocados). Sem aliases duradouros criados.
+
+| # | Veredito | Evidência |
+|---|----------|-----------|
+| A1 | **APLICADA (canal `_report`)** | As 8 faces `*_with_status` renomeadas para `*_report` (`fixed_point_report`, `nest_while_report`, `compose_report`, `nest_list_report`, `apply_term_report`, `fold_left_report`, `solve_values_report`, `find_instance_report`); zero hits de `_with_status` na árvore viva. Familia `try_*` PERMANECE como familia distinta de validação-sem-trap (não é canal de fronteira — ver MIGRATION.md "O que NÃO foi renomeado"); `try_matrix_report` já carregava o sufixo canônico. Convenção normativa escrita no bloco de topo de `core/failure.hpp`. |
+| A2 | **APLICADA** | Prefixo `n_` canonizado: `n_roots`, `n_roots_system`, `n_sum`, `n_product`, `n_integrate(_black_box/_contour)`, `n_ode_solve`, `n_evaluate` (incl. tag de tracing `"n_evaluate"`). Strings do catálogo alinhadas (`operation_name`). `n_value` já era canônica. |
+| A3 | **APLICADA** | Campo `IntegrateOptions::assumptions` REMOVIDO; `integrate`/`integrate_definite`/`integrate_iterated` ganharam `assumptions` posicional imediatamente antes de `options` (transportador interno `IntegRun`). Convenção fixada no header + bloco normativo de failure.hpp. `limit`/`solve` já seguiam o estilo posicional. |
+| A4 | **PARCIAL (diretriz aplicada; sem rename de tipos)** | Regra "novo estruturado ⇒ `Result`; `Outcome` só p/ rotas iterativas legadas" registrada no bloco normativo de `core/failure.hpp`. Tipos `*Outcome` existentes são justamente rotas iterativas legadas (CompositionOutcome etc.) — mantidos por decisão registrada, não por esquecimento. |
+| A5 | **APLICADA** | `factor_terms_list` → `factor_content_and_primitive` (nome não-ambíguo: retorno NÃO é lista); membro `Operation::FactorTermsList` → `Operation::FactorContentAndPrimitive` (mesmo valor). |
+| A6 | **APLICADA** | Face legada `replace_part(expr, long long, repl)` REMOVIDA (zero chamadores verificados por grep case-sensitive exaustivo antes da remoção); face única `Index` com paridade documentada no header. |
+| A7 | **APLICADA** | Alias duplo `to_approximation` ELIMINADO; `approximation_of` permanece como nome canônico citando DEC-07 (como a proposta mandava). README/docs-tests atualizados. |
+| A8 | **APLICADA** | README agora cita `select_subexpressions`; membro `Operation::CollectSubexpressions` → `Operation::SelectSubexpressions` (valor/posição intactos, DEC-35) + string de catálogo `"select_subexpressions"`. `docs/mathScript/CollectSubexpressions.md` descreve a linguagem Wolfram (referência externa) e permanece verbatim. |
+| B1 | **FOLLOW-UP** | Matriz normativa única "quando nulo / optional / struct" segue descentralizada nos headers (doc já correto por família); consolidação vira doc de referência futura — registrado em MIGRATION.md §Follow-ups. |
+| B2 | **FOLLOW-UP** | `try_numeric_payload()` não aplicado: requer teste novo de contrato (igual à decisão original da revisão); registrado em MIGRATION.md §Follow-ups como próxima adição segura. |
+| B3 | SEM AÇÃO (como na revisão) | Par `*_report` já cobre a nomeação; nada mudou. |
+| B4 | **FOLLOW-UP** | Expansão DES12-F (`expand_report`, `polynomial_gcd_report`, …) adiada pelo próprio relatório (§F.6, aguarda decisão); registrada em MIGRATION.md §Follow-ups. |
+| B5 | SEM AÇÃO (como na revisão) | Distinção IntegrationStatus/LimitStatus/NumericStatus é decisão registrada, não inconsistência. |

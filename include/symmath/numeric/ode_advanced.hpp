@@ -106,7 +106,7 @@ struct OdeEventsOutcome {
 ///   alguma condition is_null           -> InvalidArgument "null_condition"
 ///   direction fora de {-1,0,+1}        -> InvalidArgument "direction_out_of_range"
 ///   caso contrário                     -> NotSupported "no_event_detection_hook"
-/// Ausência real (não palpite): o integrador de `ode_solve_numeric` caminha em PASSOS ACEITOS sem
+/// Ausência real (não palpite): o integrador de `n_ode_solve` caminha em PASSOS ACEITOS sem
 /// gancho de root-finding entre nós; publicar cruzamentos exigiria (a) amostrar g em cada nó,
 /// (b) decidir política de refinamento entre nós racionais vizinhos e (c) tratar g nula exata num nó
 /// (tangência ≠ cruzamento). Nenhuma dessas três decisões está ratificada pelo dono, logo a face
@@ -216,7 +216,7 @@ struct StiffnessDiagnosis {
 /// EDO-005) e comparação de espectro autovalor — capacity que a casa registrou como ≥8–12 KiB EST e
 /// HOLD-declarada sob prioridade-TAMANHO. Dizer "stiff" sem espectro seria exatamente o tipo de
 /// resposta plausível que a casa recusa; `stiff_declared` por isso só liga com medição.
-/// Nota de coerência: `OdeMethod::BDF` já devolve ausência estruturada em `ode_solve_numeric` (NUM-03
+/// Nota de coerência: `OdeMethod::BDF` já devolve ausência estruturada em `n_ode_solve` (NUM-03
 /// method-honesty) — esta face NÃO reabre nem contradiz esse fato, só o torna interrogável.
 ///
 /// @code

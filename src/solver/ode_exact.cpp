@@ -467,7 +467,7 @@ SymbolicOdeResult solve_direct_integrate(const OdeSpec& spec, const Expression& 
   options.constants = ConstantPolicy::None;
   Expression current = spec.fx;
   for (long long level = 0; level < spec.order; ++level) {
-    IntegrationResult step = integrate(current, variable, options);
+    IntegrationResult step = integrate(current, variable, Assumptions{}, options);
     if (!integrable_step(step)) {
       // Ausencia nomeada espelhando o oraculo (ex.: e^{x^2} -> not-supported).
       result.failure = step.failure != FailureKind::None ? step.failure : FailureKind::NotSupported;
@@ -524,8 +524,8 @@ bool separable_primitives(const OdeSpec& spec, const Expression& unknown_symbol,
                           IntegrationResult& f_integral) {
   IntegrateOptions options;
   options.constants = ConstantPolicy::None;
-  g_integral = integrate(number(1) / spec.gy, unknown_symbol, options);
-  f_integral = integrate(spec.fx, variable, options);
+  g_integral = integrate(number(1) / spec.gy, unknown_symbol, Assumptions{}, options);
+  f_integral = integrate(spec.fx, variable, Assumptions{}, options);
   return integrable_step(g_integral) && integrable_step(f_integral);
 }
 
@@ -578,9 +578,9 @@ bool integrating_primitives(const OdeSpec& spec, const Expression& variable,
                             IntegrationResult& i_integral, IntegrationResult& j_integral) {
   IntegrateOptions options;
   options.constants = ConstantPolicy::None;
-  i_integral = integrate(spec.px, variable, options);
+  i_integral = integrate(spec.px, variable, Assumptions{}, options);
   if (!integrable_step(i_integral)) return false;
-  j_integral = integrate(exp(i_integral.value) * spec.qx, variable, options);
+  j_integral = integrate(exp(i_integral.value) * spec.qx, variable, Assumptions{}, options);
   return integrable_step(j_integral);
 }
 
@@ -947,9 +947,9 @@ VariationPrimitives variation_primitives(const OdeSpec& spec,
       full_simplify(wronskian_of_pair(homogeneous.basis[0], homogeneous.basis[1], variable)));
   for (const Expression& form : forcing.candidates) {
     const IntegrationResult j_first =
-        integrate(make_mul({homogeneous.basis[1], form}) / wronskian, variable, options);
+        integrate(make_mul({homogeneous.basis[1], form}) / wronskian, variable, Assumptions{}, options);
     const IntegrationResult j_second =
-        integrate(make_mul({homogeneous.basis[0], form}) / wronskian, variable, options);
+        integrate(make_mul({homogeneous.basis[0], form}) / wronskian, variable, Assumptions{}, options);
     if (integrable_step(j_first) && integrable_step(j_second)) {
       primitives.j_first = j_first.value;
       primitives.j_second = j_second.value;
@@ -1060,7 +1060,7 @@ HighOrderVariation high_order_variation(const OdeSpec& spec,
     bool closed = true;
     for (std::size_t k = 0; k < homogeneous.basis.size(); ++k) {
       const IntegrationResult piece =
-          integrate(variation_cofactor_term(rows, k, wronskian, form), variable, options);
+          integrate(variation_cofactor_term(rows, k, wronskian, form), variable, Assumptions{}, options);
       if (!integrable_step(piece)) {
         closed = false;
         last_failure = piece.failure != FailureKind::None ? piece.failure

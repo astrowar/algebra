@@ -592,16 +592,16 @@ void test_refine_produto_quadrado_road001() {
         "R06 expoente ímpar não colapsa — recusa honesta");
 }
 
-// T02/COR-03 (D7): inteiro grande atravessa evaluate_numeric EXATO — a politicização numérica
+// T02/COR-03 (D7): inteiro grande atravessa n_evaluate EXATO — a politicização numérica
 // nunca contamina Rational com double, mesmo fora do intervalo de long long.
 void test_avaliacao_numerica_grande_d7() {
   const Integer big = Integer::from_decimal("12345678901234567890123456789");
-  const Expression square = evaluate_numeric(mul({number(big), number(big)}));
+  const Expression square = n_evaluate(mul({number(big), number(big)}));
   check(square.type() == NodeType::Rational && !is_approximate(square),
         "big·big permanece Rational (sem decimal — D29)");
   check(square == number(big * big), "independente: big·big == big*big calculado à parte");
-  check(evaluate_numeric(pow(number(big), N(2)) - mul({number(big), number(big)})) == number(0),
-        "big²−big² = 0 EXATO via evaluate_numeric (tolerância zero, mission §7)");
+  check(n_evaluate(pow(number(big), N(2)) - mul({number(big), number(big)})) == number(0),
+        "big²−big² = 0 EXATO via n_evaluate (tolerância zero, mission §7)");
 }
 
 }  // namespace

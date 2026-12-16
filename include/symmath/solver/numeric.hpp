@@ -63,7 +63,7 @@ SYMMATH_API BoundedValue definite_integral(const Expression& expression, const E
 // ADITIVO (gap F10): resultado da varredura com canal de falha. roots vazio + failure
 // NotSupported = "não suportado"; roots vazio + failure None + status Converged = varredura
 // concluída sem raiz REAL amostrável (completude completa/prova de todas as raízes vive em
-// nroots de symmath/numeric/roots.hpp — aqui há só testemunhas utilitárias).
+// n_roots de symmath/numeric/roots.hpp — aqui há só testemunhas utilitárias).
 struct BoundedRootsOutcome {
   std::vector<BoundedValue> roots;
   NumericStatus status = NumericStatus::NotConverged;
@@ -81,10 +81,6 @@ SYMMATH_API BoundedRootsOutcome bounded_roots_outcome(const std::vector<Expressi
 //   bound PRESERVADO, jamais promovido: Rigorous→Rigorous; Estimated→Estimated NUNCA vira prova;
 //   convergência ausente OU proveniência sem marca => Unknown (ausência honesta).
 SYMMATH_API Approximation approximation_of(const BoundedValue& bounded);
-
-// Alias aditivo do conversor acima — mesma função, dois nomes de descoberta: mantém o símbolo
-// histórico intacto enquanto `approximation_of` pasa a ser o nome registrado na DEC-07.
-SYMMATH_API Approximation to_approximation(const BoundedValue& bounded);
 
 }  // namespace numeric
 

@@ -108,7 +108,7 @@ struct SolveProvenance {
 
 // Projeção: apenas os valores encontrados para cada incógnita.
 // LOSSY por contrato (BUG-17): `{}` aqui cobre tanto PROVA de ausência quanto busca parcial —
-// use solve_values_with_status quando precisar distinguir (DEC-15).
+// use solve_values_report quando precisar distinguir (DEC-15).
 SYMMATH_API std::vector<std::vector<Expression>> solve_values(const std::vector<Expression>& equations,
                                                  const std::vector<Expression>& unknowns,
                                                  const Assumptions& assumptions = {},
@@ -117,7 +117,7 @@ SYMMATH_API std::vector<std::vector<Expression>> solve_values(const std::vector<
 // [DEC-15] Projeção com canal de procedência: o out-param recebe o mapeamento documentado no
 // header (soluções≠vazio→Values; proven_empty→ProvenEmpty; failure≠None→NotSupported espelhado;
 // resto→Partial). Valores devolvidos idênticos aos da projeção lossy correspondente.
-SYMMATH_API std::vector<std::vector<Expression>> solve_values_with_status(
+SYMMATH_API std::vector<std::vector<Expression>> solve_values_report(
     const std::vector<Expression>& equations, const std::vector<Expression>& unknowns,
     const Assumptions& assumptions, const SolveOptions& options, SolveProvenance& provenance);
 
@@ -129,13 +129,13 @@ SYMMATH_API ReductionResult reduce_equations(const std::vector<Expression>& equa
 
 // Projeção: uma única testemunha, quando existir.
 // LOSSY por contrato (BUG-17): `nullopt` cobre tanto PROVA de ausência quanto "não decidí" —
-// use find_instance_with_status quando precisar distinguir (DEC-15).
+// use find_instance_report quando precisar distinguir (DEC-15).
 SYMMATH_API std::optional<std::vector<Replacement>> find_instance(
     const std::vector<Expression>& equations, const std::vector<Expression>& unknowns,
     const Assumptions& assumptions = {}, const SolveOptions& options = {});
 
-// [DEC-15] Testemunha com canal de procedência (mesmo mapeamento de solve_values_with_status).
-SYMMATH_API std::optional<std::vector<Replacement>> find_instance_with_status(
+// [DEC-15] Testemunha com canal de procedência (mesmo mapeamento de solve_values_report).
+SYMMATH_API std::optional<std::vector<Replacement>> find_instance_report(
     const std::vector<Expression>& equations, const std::vector<Expression>& unknowns,
     const Assumptions& assumptions, const SolveOptions& options, SolveProvenance& provenance);
 

@@ -677,7 +677,7 @@ public API.
 |---|---|---|
 | `Numeric{18446744072999.999488}.to_string(6)` | `18446744072999.999488` | CHARACTERIZATION: ulp artifact (~5e-17 rel) is registered representation noise, outside any collapse band |
 | `Numeric{18446744074000.0}.to_string(6)` | `18446744074000.000000` | TRIPWIRE: pre-fix this collapsed silently to `0.000000` (SHC-186 defect) |
-| `evaluate_numeric(exp(35))` | dump `~1586013452313430.750000` | E2E through the public API; truth prefix `1586013452313430` byte-exact (mpmath .17g = …430.8; the double expands to …430.75) — M1 |
+| `n_evaluate(exp(35))` | dump `~1586013452313430.750000` | E2E through the public API; truth prefix `1586013452313430` byte-exact (mpmath .17g = …430.8; the double expands to …430.75) — M1 |
 
 ### Group `c36_internal_channel_parity` (PAR1–PAR4, CONTRACT)
 **Why:** one source of numeric rules, four channels — parity byte-identical.

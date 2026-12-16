@@ -83,7 +83,7 @@ irrACIONAL é recusada com nome).
 |---|---|---|
 | Σ(1/2)^k, k=70..∞ | `NotConverged` + `NotSupported`, sem `convergence_verified` | expoente além do cap `exact_power` 64 ⇒ reach-cliff (OBS-c) |
 | Σ e^(−k), k=1..∞ | ausente | termo transcendental fora de `eval_exact` (aceleração cobre ℚ) |
-| nroots(3^60·x²+x+1) | roots=0, `ResourceLimit` | box de Cauchy com `bit_length > 40` = inviável declarado |
+| n_roots(3^60·x²+x+1) | roots=0, `ResourceLimit` | box de Cauchy com `bit_length > 40` = inviável declarado |
 | `find_root_bracketed(tan x, [0,3])` | ponto vazio + `NotSupported` | controle SONORO: tan não é amostrável em ℚ |
 
 ### `c33_contidos_de_quadratura`
@@ -92,7 +92,7 @@ Esperado por outro meio: ∫₀³¹ sin x = 1 − cos(31) ≈ 0.0852576421954687
 publicam `Converged` com `BoundKind::Estimated` — quadratura nunca alega prova.
 
 ### `c33_caixa_preta_e_magnitude`
-`nintegrate_black_box(x²)` fecha no MESMO contido estimado (canal idêntico ao simbólico);
+`n_integrate_black_box(x²)` fecha no MESMO contido estimado (canal idêntico ao simbólico);
 ∫₀¹ 1e12·x = 5e11 fica contido com 8 dígitos, com nota registrada de que o modelo de erro estático
 não escala com magnitude (gap informacional).
 
@@ -148,11 +148,11 @@ I_I (x−1/3)⁻² em [0,1] → `EvaluationLimit` + `SlowConvergence` (sem `Cove
 
 ### `c34_parametrica_livre_honesta`
 I_J ∫ a·x com `a` símbolo livre → ausência tipada (símbolo fora de `eval_exact`; rótulo divergente
-é a assimetria OBS-d registrada, não fabricação de valor); nroots(a·x−1) → `NotSupported`
+é a assimetria OBS-d registrada, não fabricação de valor); n_roots(a·x−1) → `NotSupported`
 (multivariado fora da porta).
 
 ### `c34_irma_nroots_porta_validacao`
-nroots(1/(x−1/3)) recusa na PORTA (`canon_polynomial`) — a validação é hoje a defesa contra
+n_roots(1/(x−1/3)) recusa na PORTA (`canon_polynomial`) — a validação é hoje a defesa contra
 flip-de-polo na grade. Sanidade x²−1: duas raízes ±1 com `error.is_zero()` (porta-fechada não
 quebra legítimos).
 
@@ -191,7 +191,7 @@ numéricas 1e-7, complexo 1e-6 — e comparações sempre por **janelas racionai
 | `num02_dois_metodos_concordam` | Σ(−1/2)^k nas rotas AlternatingSigns e Wynn: centros concordam dentro das cotas somadas e batem com −1/3 à mão | M1: dois métodos independentes |
 | `num02_wynn_e_ratio` | Σ(1/2)^k ≈ 1; Σ k/3^k ≈ 3/4 (constantes à mão) | razões monotonamente decrescentes cotam a cauda |
 | `num02_divergencia_mensurada` | Σ k e Σ(−1)^k·k ⇒ `Diverged` + `FailureKind` | Leibniz falha sem monotonicidade |
-| `num02_lacunas_e_escopos_ausentes` | Euler–Maclaurin pedido explicitamente permanece ausência; `nproduct` infinito fora de escopo | gaps declarados |
+| `num02_lacunas_e_escopos_ausentes` | Euler–Maclaurin pedido explicitamente permanece ausência; `n_product` infinito fora de escopo | gaps declarados |
 | `integrais_adaptativas` | ∫₀¹1/x ⇒ `Diverged`; ∫₋₁¹1/x² ⇒ `NonIntegrableSingularity` + aviso; contorno complexo ⇒ ausência; multi-range ⇒ gap | singularidade vira DADO |
 | `bug18_janela_larga_convergente` | ∫₀¹⁰⁰⁰ e^(−x) ≈ 1 convergindo; controles: polos verdadeiros seguem `Diverged`/singularidade | BUG-18: critério local antigo era insatisfatível por ruído em janelas largas |
 | `integrais_improprias_certificadas` / `_controles` | ∫₂³ln(x²−4) ≈ 0.502012117691 e ∫₀¹ln x = −1 certificados; 1/√(1−x²) nas duas bordas ⇒ `EvaluationLimit` honesto | escada de cortes geométricos; subclasse não certificada não finge convergência |
@@ -202,7 +202,7 @@ numéricas 1e-7, complexo 1e-6 — e comparações sempre por **janelas racionai
 | `sistemas_diagonais_e_produtos` | sistema diagonal {x=2,y=3} com testemunhas exatas; produto cartesiano {x²−4}×{y²−4} = 4 pontos completos | redução coordenada, sem palpite acoplado |
 | `sistemas_ausencias_honestas` | {x²+1,y²+1} sem solução real; sen system ⇒ `NotSupported`; x=1 ∧ x=2 conflitam ⇒ recusa | vazio não é mágico |
 | `gr_f10_*` | `BoundedValue` default converte em AUSÊNCIA; identidade do conversor `error = (upper−lower)/2` vale EXATA em ℚ; dígitos ≤ 0 e estimativa irracional ⇒ `EXPECT_REJECT` | F10: canal triplo distinguindo vazio × não-suportado × válido |
-| `num05_conversor_preserva_boundkind` | `approximation_of` preserva `Rigorous`/`Estimated`/`Unknown`; alias `to_approximation` ≡; adversariais (convergido sem proveniência, pontas irracionais) devolvem ausência | DEC-07=B: promoção de prova é proibida |
+| `num05_conversor_preserva_boundkind` | `approximation_of` preserva `Rigorous`/`Estimated`/`Unknown`; conversor canônico DEC-07 (alias legado eliminado); adversariais (convergido sem proveniência, pontas irracionais) devolvem ausência | DEC-07=B: promoção de prova é proibida |
 | `num05_canal_triplo_de_falha` | x²+1 vazio-suportado vs sen x não-suportado; borda ∉ ℚ ⇒ `NotSupported`; limites invertidos ⇒ `InvalidArgument` | três motivos distintos, todos tipados |
 | `num05_leitura_defensiva_anti_zero_magico` | `trusted_value(default)` = `nullopt`; aproximação confiável expõe 4/3 | zero mágico neutralizado na leitura |
 
@@ -454,7 +454,7 @@ grupos `group(...)` reais.
 | `cardano_three_real` / `one_real` / `cube_root` | x³−3x+1 ⇒ 3 raízes trigonométricas (ramo fecha `Complete` sob Real); x³+x+1 ⇒ única raiz real ≈ −0.6823278038280193 (e sob Complex+Radicals o par pendente derruba Complete para `Unknown`, gap D28); x³−2 ⇒ ∛2 EXATO como `pow(2,1/3)` | Cardano com escolha de ramo explícita; radical nunca fabricado |
 | `quartic_nested_radicals`, `quartic_biquadratic_golden`, `quartic_ferrari_resolvent` | x⁴−4x²+2 ⇒ 4 raízes ±√(2±√2) com pó de expoente fracionário; x⁴−4 ⇒ ±√2 (y=−2 filtrado sob Real); x⁴+x²−4 ⇒ só as 2 raízes reais; x⁴−2x²+8x−3 (resolvente z₀=4) ⇒ 2 reais + 2 complexos (1±i√2), filtradas sob Real | quarticas por resolvente/fatoração em y |
 | `rootof_quintic_default_policy`, `rootof_absence_and_refusals` | x⁵−x−1 ⇒ 5 nós `RootOf` compartilhando o MESMO polinômio, índices 0..4 sem repetição (base 0 — convenção INTERNA; o WL `Root[f&,k]` é base 1), dump `rootof(...)`; x⁵−1 absorve a raiz racional; grau ≥5 sob `Radicals` ⇒ ausência honesta (Abel-Ruffini); Real+RootOf exige classificação de Sturm ⇒ gap declarado | canal RootOf coerente end-to-end |
-| `cross_validation_trig_vs_scan`, `cross_validation_quartic_and_bracket` | cada raiz trigonométrica casa com `nroots` em 1e-10; bisseção rigorosa de x²−2 fica dentro da cota + 1e-10 | dois caminhos independentes concordando |
+| `cross_validation_trig_vs_scan`, `cross_validation_quartic_and_bracket` | cada raiz trigonométrica casa com `n_roots` em 1e-10; bisseção rigorosa de x²−2 fica dentro da cota + 1e-10 | dois caminhos independentes concordando |
 
 ### DEC-04 — diagnóstico branch-limited
 | Grupo | Entrada → esperado | Por quê |
@@ -596,7 +596,7 @@ compararem com saída WL devem converter a base.
 | Bloco | Entrada → esperado | Por quê |
 |---|---|---|
 | `dec15_provenance_values_e_testemunha` | x²−1 ⇒ `ProjectionStatus::Values` + failure None + 2 valores IDÊNTICOS à projeção lossy; testemunha presente ⇒ Values nas duas projeções | aditividade não muda extração |
-| `dec15_provenance_proven_empty` | {x=0 ∧ x=1} ⇒ ProvenEmpty distinguível de busca parcial; `find_instance_with_status` ecoa via nullopt + ProvenEmpty | API antiga devolvia {} / nullopt indistinguíveis |
+| `dec15_provenance_proven_empty` | {x=0 ∧ x=1} ⇒ ProvenEmpty distinguível de busca parcial; `find_instance_report` ecoa via nullopt + ProvenEmpty | API antiga devolvia {} / nullopt indistinguíveis |
 | `dec15_provenance_not_supported_e_partial` | log(x)=0 ⇒ `NotSupported` espelhada; sin(x)=0 branch-limited sem publicação ⇒ `Partial` (vazio sem prova nem falha) | exatamente o leitor-enviesado descrito no BUG-17 |
 
 ### BUG-22 / RAD-01 / SLD-08.a-b — canal `cond_equal` de radicais

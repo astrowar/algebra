@@ -81,7 +81,7 @@ struct OdeSolution {
   FailureKind failure = FailureKind::NotSupported;
 };
 
-SYMMATH_API OdeSolution ode_solve_numeric(const OdeSystem& system, const OdeRange& range,
+SYMMATH_API OdeSolution n_ode_solve(const OdeSystem& system, const OdeRange& range,
                                           const OdeOptions& options = {});
 
 // Fora do domínio dos nós é ENTRADA INVÁLIDA: extrapolar em silêncio é o tipo de resposta plausível

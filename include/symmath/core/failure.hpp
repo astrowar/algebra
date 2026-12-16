@@ -9,6 +9,20 @@
 // Este modulo fornece apenas a enumeracao e o diagnostico dos motivos; quem produz
 // resultados estruturados (TransformResult, RewriteOutcome) passa a carregar o campo
 // `failure` desta enumeracao.
+//
+// [UNIFICACAO DE NOMES — canonico da casa, ver docs/MIGRATION.md]
+//   1. Canal de falha estruturada: UM unico sufixo `*_report` devolvendo struct rica
+//      {valor, FailureKind, reason} (FrontierReport/MatrixReadReport/...).
+//      A familia legado `*_with_status` foi renomeada para `*_report` (sem aliases duradouros).
+//      `try_*` PERMANECE como familia distinta de validacao sem-trap (optional/bool + out-param
+//      opcional FrontierReport) — nao e canal de fronteira, e acessorio defensivo.
+//   2. Faces aproximadas opt-in: prefixo `n_` (n_value, n_roots, n_sum, n_product,
+//      n_integrate, n_ode_solve, n_evaluate). O string-do-catalogo Operation/* segue o
+//      vocabulario Historico pinado (DEC-35: valores append-only; strings de diagnostico).
+//   3. Assumptions: SEMPRE parametro posicional imediatamente ANTES de options, nunca um
+//      campo dentro de options (IntegrateOptions::assumptions removido na unificacao A3).
+//   4. Sufixos de tipo-resultado: `Result` para todo resultado estruturado novo;
+//      `Outcome` permanece reservado as rotas iterativas legadas (CompositionOutcome etc.).
 #pragma once
 #include "symmath/core/api.hpp"
 

@@ -49,7 +49,7 @@ struct Replacement {
 /// sem reação em corrente; preserva payloads dos nós; origem nunca consumida.
 /// Ausência: ocorrências ausentes simplesmente não mudam nada (identidade legítima).
 /// Ex.: `substitute(pow(x,2), {{x, number(7)}})` reconstrói `pow(7,2)` — a redução
-/// numérica é papel posterior (evaluate_numeric/expanding), nunca automática aqui.
+/// numérica é papel posterior (n_evaluate/expanding), nunca automática aqui.
 SYMMATH_API Expression substitute(const Expression& expression,
                       const std::initializer_list<Replacement>& replacements);
 // Ponte SOLVE→substitute (auditoria cross-domain gr-X03): ligações chegam como
@@ -84,8 +84,8 @@ SYMMATH_API GuardedExpression substitute(const GuardedExpression& guarded,
 /// converte o que é exatamente avaliável em nós numéricos preservando o restante.
 /// Ausência honesta: subárvores não avaliáveis permanecem intactas — nunca palpite.
 /// Distinta de `rewrite` (reescrita simbólica) e do caminho aproximado opt-in (`Numeric`).
-SYMMATH_API Expression evaluate_numeric(const Expression& expression);
+SYMMATH_API Expression n_evaluate(const Expression& expression);
 /// Variante sob hipóteses.
-SYMMATH_API Expression evaluate_numeric(const Expression& expression, const Assumptions& assumptions);
+SYMMATH_API Expression n_evaluate(const Expression& expression, const Assumptions& assumptions);
 
 }  // namespace symmath

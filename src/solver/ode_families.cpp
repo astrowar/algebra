@@ -57,7 +57,7 @@ bool integrable_step(const IntegrationResult& step) {
 IntegrationResult primitive_without_constants(const Expression& expression, const Expression& variable) {
   IntegrateOptions options;
   options.constants = ConstantPolicy::None;
-  return integrate(expression, variable, options);
+  return integrate(expression, variable, Assumptions{}, options);
 }
 
 void collect_ids(const Expression& expression, std::vector<Identifier>& out) {

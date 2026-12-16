@@ -17,7 +17,7 @@
 // jamais promovido a Rigorous aqui. Fora da dobra (razões crescentes tipo 1/k³, termos crescentes
 // tipo Σk, parcela não amostrável) permanece AUSENTE com FailureKind nomeado.
 // GAP mantido: Euler–Maclaurin explícito (pede derivadas/corretivos de Bernoulli com cota própria —
-// fila adjacente) e nproduct em limite infinito (aceleração multiplicativa é outra mecânica).
+// fila adjacente) e n_product em limite infinito (aceleração multiplicativa é outra mecânica).
 #include "symmath/numeric/sum.hpp"
 
 #include <array>
@@ -206,9 +206,9 @@ NSumResult absent_sum() {
 // rejects deste arquivo; extremos continuam sendo domain logic do chamador.
 std::optional<std::pair<Expression, Rational>> validated_index_step(
     const Expression& index, const Expression& step_expr) {
-  if (index.type() != NodeType::Symbol) reject("nsum/nproduct: índice deve ser símbolo");
+  if (index.type() != NodeType::Symbol) reject("n_sum/n_product: índice deve ser símbolo");
   const auto step = step_expr.try_rational();
-  if (!step || step->is_zero()) reject("nsum/nproduct: step deve ser racional != 0");
+  if (!step || step->is_zero()) reject("n_sum/n_product: step deve ser racional != 0");
   return std::make_pair(index, *step);
 }
 
@@ -319,12 +319,12 @@ NSumResult sum_or_accelerated(const Expression& term, const Expression& index,
 
 }  // namespace
 
-NSumResult nsum(const Expression& term, const Expression& index, const Expression& first_expr,
+NSumResult n_sum(const Expression& term, const Expression& index, const Expression& first_expr,
                 const Expression& last_expr, const Expression& step_expr, const NSumOptions& options) {
   return sum_or_accelerated(term, index, first_expr, last_expr, step_expr, options);
 }
 
-NSumResult nproduct(const Expression& factor, const Expression& index, const Expression& first_expr,
+NSumResult n_product(const Expression& factor, const Expression& index, const Expression& first_expr,
                     const Expression& last_expr, const Expression& step_expr, const NSumOptions&) {
   const auto operands = finite_operands(index, first_expr, last_expr, step_expr);
   if (!operands) return absent_sum();

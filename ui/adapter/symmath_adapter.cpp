@@ -426,7 +426,7 @@ sm_status op_integrate(const char* const* argv, int argc, sm_result* out) {
   try {
     if (argc == 2) {
       IntegrateOptions opts;
-      return integrate_one(integrate(f, x, opts), out, &too_big);
+      return integrate_one(integrate(f, x, Assumptions{}, opts), out, &too_big);
     }
     // [SHC-221 / BATCH-ui-fixes member 1] Bound argument consumption by argc AT THE DOOR: the
     // former code read argv[3] whenever argc > 2, so an argc==3 call consumed an UNINITIALIZED
@@ -442,7 +442,7 @@ sm_status op_integrate(const char* const* argv, int argc, sm_result* out) {
     }
     IteratedRange range{x, lo, hi};
     IntegrateOptions opts;
-    return integrate_one(integrate_definite(f, range, opts), out, &too_big);
+    return integrate_one(integrate_definite(f, range, Assumptions{}, opts), out, &too_big);
   } catch (...) {
     return SYM_OP_INVALID_ARG;
   }
@@ -573,7 +573,7 @@ sm_status op_numeric(const char* const* argv, int argc, sm_result* out) {
     return SYM_OP_INVALID_ARG;
   }
   try {
-    Expression val = evaluate_numeric(e);
+    Expression val = n_evaluate(e);
     out->n_entries = 1;
     if (val.is_null()) {
       return SYM_OP_ABSENT;

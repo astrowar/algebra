@@ -8,7 +8,7 @@
 //      `ode_advanced_absence_reason`. Se alguém trocar um canal pelo outro, ou publicar valor antes de
 //      existir corpo, os pinos abaixo quebram. Isso é o DIR-3 ("não conseguiu ≠ resultado correto")
 //      aplicado à fronteira de EDO.
-//   B) FATOS EXISTENTES tocados na triagem — o que `ode_solve_numeric` faz HOJE com os slots de
+//   B) FATOS EXISTENTES tocados na triagem — o que `n_ode_solve` faz HOJE com os slots de
 //      método (BDF/implícito/extrapolação recusam; adaptativo integra), o denso output de EDO-004 e
 //      a integração para trás. Pinar o MEDIDO, nunca o suposto: são os fatos que a triagem registrou
 //      como "já existe", e pini-los impede regressão silenciosa quando as faces novas crescerem.
@@ -301,7 +301,7 @@ void test_jacobiana_portas_de_validacao() {
 
 // --- GRUPO 6: fatos EXISTENTES pinados pela triagem --------------------------------------------
 
-// Por que: o roadmap pede Euler implicito/BDF/Rosenbrock. Hoje `ode_solve_numeric` RECUSA esses slots
+// Por que: o roadmap pede Euler implicito/BDF/Rosenbrock. Hoje `n_ode_solve` RECUSA esses slots
 // com ausencia estruturada (NUM-03 method-honesty: rodar RK4 rotulado de BDF seria fingir integracao).
 // Este pino congela esse fato — a face nova de rigidez nao o reabre nem o contradiz.
 void test_slots_stiff_recusam_com_ausencia() {
@@ -309,18 +309,18 @@ void test_slots_stiff_recusam_com_ausencia() {
   const OdeRange range{number(0), number(1)};
   OdeOptions bdf = forward_unit();
   bdf.method = OdeMethod::BDF;
-  const OdeSolution out_bdf = ode_solve_numeric(system, range, bdf);
+  const OdeSolution out_bdf = n_ode_solve(system, range, bdf);
   check(out_bdf.failure == FailureKind::NotSupported && out_bdf.status == NumericStatus::NotConverged &&
             out_bdf.branches.empty(),
         "slot BDF recusa com ausencia estruturada (NotSupported/NotConverged/sem branches) — EDO-005 pendente");
   OdeOptions implicito = forward_unit();
   implicito.method = OdeMethod::ImplicitRungeKutta;
-  const OdeSolution out_imp = ode_solve_numeric(system, range, implicito);
+  const OdeSolution out_imp = n_ode_solve(system, range, implicito);
   check(out_imp.failure == FailureKind::NotSupported && out_imp.branches.empty(),
         "slot implicito de Runge-Kutta tambem recusa com ausencia — nenhum metodo fantasma roda");
   OdeOptions extrap = forward_unit();
   extrap.method = OdeMethod::Extrapolation;
-  const OdeSolution out_ext = ode_solve_numeric(system, range, extrap);
+  const OdeSolution out_ext = n_ode_solve(system, range, extrap);
   check(out_ext.failure == FailureKind::NotSupported && out_ext.branches.empty(),
         "slot de extrapolacao recusa com ausencia — promessa de metodo exige metodo");
 }
@@ -330,7 +330,7 @@ void test_slots_stiff_recusam_com_ausencia() {
 void test_metodos_com_corpo_integram() {
   const OdeSystem system = scalar_decay();
   const OdeRange range{number(0), number(1)};
-  const OdeSolution explicito = ode_solve_numeric(system, range, forward_unit());
+  const OdeSolution explicito = n_ode_solve(system, range, forward_unit());
   check(explicito.failure == FailureKind::None && explicito.status == NumericStatus::Converged,
         "controle: ExplicitRungeKutta (RK4 classico) CONVERGE — a recusa dos slots stiff nao e muralha");
   check(!explicito.branches.empty() && explicito.reached == Rational(1),
@@ -339,7 +339,7 @@ void test_metodos_com_corpo_integram() {
   adaptativo.method = OdeMethod::AdaptiveRungeKutta;
   adaptativo.abs_tol = Rational(1, 1000000000);   // 1e-9: tolerancia explicita por chamada (EDO-001)
   adaptativo.rel_tol = Rational(1, 1000000000);
-  const OdeSolution dp = ode_solve_numeric(system, range, adaptativo);
+  const OdeSolution dp = n_ode_solve(system, range, adaptativo);
   check(dp.failure == FailureKind::None && dp.status == NumericStatus::Converged,
         "controle: AdaptiveRungeKutta (Dormand–Prince 5(4)) CONVERGE com tolerancias declaradas");
 }
@@ -348,7 +348,7 @@ void test_metodos_com_corpo_integram() {
 // Piná-las aqui custa duas assercoes e impede que o crescimento das faces novas apague o que funciona.
 void test_denso_output_e_marcha_para_tras() {
   const OdeSystem system = scalar_decay();
-  const OdeSolution out = ode_solve_numeric(system, OdeRange{number(0), number(1)}, forward_unit());
+  const OdeSolution out = n_ode_solve(system, OdeRange{number(0), number(1)}, forward_unit());
   const Interpolant& linha = out.branches.front();
   check(linha.nodes.size() >= 2 && linha.derivs.size() == 1 && linha.derivs[0].size() == linha.nodes.size(),
         "EDO-004: linha DENSE existe (derivadas nodais alinhadas aos nos) — dense output ja entregue");
@@ -378,7 +378,7 @@ void test_denso_output_e_marcha_para_tras() {
   // Integracao para tras: ancora na borda DIREITA caminha em direcao negativa ate a esquerda.
   OdeSystem reverso = scalar_decay();
   reverso.conditions = {cond_equal(custom_function(symbol("y").symbol_identity(), {number(1)}), number(2))};   // y(1) = 2
-  const OdeSolution atras = ode_solve_numeric(reverso, OdeRange{number(0), number(1)}, forward_unit());
+  const OdeSolution atras = n_ode_solve(reverso, OdeRange{number(0), number(1)}, forward_unit());
   check(atras.failure == FailureKind::None && atras.status == NumericStatus::Converged &&
             atras.reached == Rational(0),
         "integracao para tras: ancora em x=1 marcha ate reached == 0 (direcao -1 ja suportada)");
@@ -387,7 +387,7 @@ void test_denso_output_e_marcha_para_tras() {
 // Por que: fora dos nos nao ha extrapolacao silenciosa — recusa LANÇADA (reject/domain_error) e nao
 // canal tipado, contract ja estabelecido em ode.hpp. EXPECT_REJECT cobre os dois perfis de build.
 void test_extrapolacao_fora_dos_nos_e_recusada() {
-  const OdeSolution out = ode_solve_numeric(scalar_decay(), OdeRange{number(0), number(1)}, forward_unit());
+  const OdeSolution out = n_ode_solve(scalar_decay(), OdeRange{number(0), number(1)}, forward_unit());
   const Interpolant& linha = out.branches.front();
   check(linha.nodes.size() >= 2, "pre-condicao do pino de recusa: a trajetoria tem nos para delimitar dominio");
   EXPECT_REJECT(interpolate(linha, 0, Rational(2)),

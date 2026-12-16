@@ -36,11 +36,11 @@ struct NSumResult {
   FailureKind failure = FailureKind::NotSupported;
 };
 
-SYMMATH_API NSumResult nsum(const Expression& term, const Expression& index, const Expression& first,
+SYMMATH_API NSumResult n_sum(const Expression& term, const Expression& index, const Expression& first,
                             const Expression& last, const Expression& step = number(1),
                             const NSumOptions& options = {});
 
-SYMMATH_API NSumResult nproduct(const Expression& factor, const Expression& index,
+SYMMATH_API NSumResult n_product(const Expression& factor, const Expression& index,
                                 const Expression& first, const Expression& last,
                                 const Expression& step = number(1),
                                 const NSumOptions& options = {});

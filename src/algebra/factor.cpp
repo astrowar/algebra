@@ -1,4 +1,4 @@
-// Factor / FactorTerms / FactorList / FactorComplete / FactorTermsList — fatoração sobre Q.
+// Factor / FactorTerms / FactorList / FactorComplete / FactorContentAndPrimitive — fatoração sobre Q.
 //
 // Pipeline (tudo via internal/poly_canon + helpers privados de expand_factor_detail):
 //   normaliza -> conteúdo de Gauss -> try-division por raízes racionais exatas (univariado,
@@ -189,7 +189,7 @@ std::vector<FactorEntry> factor_list(const Expression& expression) {
   return entries;
 }
 
-FactorTermsResult factor_terms_list(const Expression& expression) {
+FactorTermsResult factor_content_and_primitive(const Expression& expression) {
   FactorTermsResult result;   // ausências explícitas por padrão
   const auto normalized = ef::normalize(expression, Assumptions{});
   if (!normalized || canon_is_zero(normalized->poly)) return result;

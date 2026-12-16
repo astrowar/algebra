@@ -18,7 +18,7 @@ bool is_debug_stub_build() { return false; }
 std::vector<Operation> declared_operations() {
   return {
       Operation::Expand, Operation::ExpandAll, Operation::Factor, Operation::FactorTerms,
-      Operation::FactorList, Operation::FactorComplete, Operation::FactorTermsList, Operation::Simplify,
+      Operation::FactorList, Operation::FactorComplete, Operation::FactorContentAndPrimitive, Operation::Simplify,
       Operation::Refine, Operation::CandidateForms, Operation::BestCandidate, Operation::FullSimplify,
       Operation::Together, Operation::Apart, Operation::Cancel, Operation::DomainRestrictions,
       Operation::Collect, Operation::Coefficient, Operation::CoefficientList, Operation::CoefficientRules,
@@ -31,7 +31,7 @@ std::vector<Operation> declared_operations() {
       Operation::ReplaceAll, Operation::ReplacePart, Operation::ReplaceAtLevels, Operation::HeadOf,
       Operation::Hold, Operation::IsHeld, Operation::MapAtLevels, Operation::MapThread,
       Operation::ApplyToArgs, Operation::ApplyAtLevels, Operation::RebuildNode, Operation::Nest,
-      Operation::NestList, Operation::NestWhile, Operation::FoldLeft, Operation::CollectSubexpressions,
+      Operation::NestList, Operation::NestWhile, Operation::FoldLeft, Operation::SelectSubexpressions,
       Operation::MapTerms, Operation::ComposeFunctions, Operation::DerivativeOperator, Operation::IsDerivative,
       Operation::DerivativeOrders, Operation::TotalOrder, Operation::OperatorForm, Operation::ExtendedValue,
       Operation::CustomFunction, Operation::InactiveTerm, Operation::PiecewiseTerm, Operation::DifferentiateMixed,
@@ -52,7 +52,7 @@ const char* operation_name(Operation operation) {
     case Operation::FactorTerms: return "factor_terms";
     case Operation::FactorList: return "factor_list";
     case Operation::FactorComplete: return "factor_complete";
-    case Operation::FactorTermsList: return "factor_terms_list";
+    case Operation::FactorContentAndPrimitive: return "factor_content_and_primitive";
     case Operation::Simplify: return "simplify";
     case Operation::FullSimplify: return "full_simplify";
     case Operation::Refine: return "refine";
@@ -107,7 +107,7 @@ const char* operation_name(Operation operation) {
     case Operation::NestList: return "nest_list";
     case Operation::NestWhile: return "nest_while";
     case Operation::FoldLeft: return "fold_left";
-    case Operation::CollectSubexpressions: return "collect_subexpressions";
+    case Operation::SelectSubexpressions: return "select_subexpressions";
     case Operation::ExtendedValue: return "positive_infinity/indeterminate/...";
     case Operation::CustomFunction: return "custom_function";
     case Operation::InactiveTerm: return "inactive";
@@ -120,9 +120,9 @@ const char* operation_name(Operation operation) {
     case Operation::SolveValues: return "solve_values";
     case Operation::ReduceEquations: return "reduce_equations";
     case Operation::FindInstance: return "find_instance";
-    case Operation::NRoots: return "nroots";
+    case Operation::NRoots: return "n_roots";
     case Operation::RootOf: return "root_of";
-    case Operation::NIntegrate: return "nintegrate";
+    case Operation::NIntegrate: return "n_integrate";
     case Operation::Differentiate: return "differentiate";
     case Operation::DerivativeOperator: return "derivative_operator";
     case Operation::IsDerivative: return "is_derivative_operator";
@@ -139,7 +139,7 @@ const char* operation_name(Operation operation) {
     case Operation::ComposeSeries: return "compose_series";
     case Operation::HasResidualTerm: return "has_residual_term";
     case Operation::SeriesExpansion: return "series";
-    case Operation::EvaluateNumeric: return "evaluate_numeric";
+    case Operation::EvaluateNumeric: return "n_evaluate";
     case Operation::Transform: return "transform";
   }
   return "?";

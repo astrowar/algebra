@@ -15,8 +15,8 @@
 // conta como simples — se a deflation falhou em expor todas as cópias, a soma fica < grau e a
 // completude NÃO é alegada (nunca mágica).
 //
-// SISTEMAS (nroots_system): redução a univariado coordenado — cada equação é lida na SUA variável
-// (univariate_view exige monômio unitário), resolvida por nroots interno e combinada por produto
+// SISTEMAS (n_roots_system): redução a univariado coordenado — cada equação é lida na SUA variável
+// (univariate_view exige monômio unitário), resolvida por n_roots interno e combinada por produto
 // cartesiano com teto explícito. Completude só quando TODAS as coordenadas provaram distintas==grau
 // e o produto coube no teto. Sistemas acoplados genuinely multivariados seguem fora (ausência tipada).
 #include "symmath/numeric/roots.hpp"
@@ -124,7 +124,7 @@ BracketWitness bisect(const Expression& func, const Expression& var, Rational lo
       trace_bisection(traced, lo, hi, mid, *fmid, "zero exato em mid: cotas zero Rigorous");
       // F1-fixforward ([SHC-176+177-ff], qa-s1fix): a testemunha publica a POSIÇÃO da raiz — `mid` —
       // nunca o VALOR-da-função (*fmid==0): defecto-medido-publicava-0-como-LOCAL-em-todo-bracket-que-
-      //achasse-zero-exato-no-midpoint(H1:x²−1/[−2,0]→witness-0±0-Rigorous-em-vez-de−1; H6:nroots-
+      //achasse-zero-exato-no-midpoint(H1:x²−1/[−2,0]→witness-0±0-Rigorous-em-vez-de−1; H6:n_roots-
       //contaminação-{0,1}-em-vez-de-{1/8,1}-com-complete-falso). Uma-palavra:`*fmid`→`mid`; o-resíduo-
       //gate-de-find_root_bracketed-CERTIFICAVA-o-defeito(capa×4-pontas-passava)| resíduo=f(0)=1≤cap=12. */
       return BracketWitness{mid, Rational(0), witness.evaluations, false};
@@ -169,8 +169,8 @@ std::optional<Rational> cauchy_bound(long long degree, const std::map<long long,
   if (lead == coeffs.end() || lead->second.is_zero()) return std::nullopt;
   // [SHC-239] The stated theorem is |x| <= 1 + max |a_i / a_n|; the old loop compared SIGNED ratios,
   // so negative coefficient ratios could never win the maximum and the bound collapsed below its own
-  // declared value (measured: nroots(x^2 - 10^6) published zero roots although +-1000 are exact;
-  // nroots(x^2 - 3x - 4) dropped integer root 4). Taking rat_abs BEFORE the comparison aligns the
+  // declared value (measured: n_roots(x^2 - 10^6) published zero roots although +-1000 are exact;
+  // n_roots(x^2 - 3x - 4) dropped integer root 4). Taking rat_abs BEFORE the comparison aligns the
   // implementation with the function's own contract; rat_abs is this TU's existing helper.
   Rational spread;
   for (const auto& entry : coeffs) {
@@ -302,7 +302,7 @@ void consume_sample(ScanState& state, const Expression& func, const Expression& 
 // Varredura de sinais em grade racional de passo 1/2 dentro da caixa de Cauchy. Zeros racionais
 // caem em células exatas; o que a grade NÃO vê (múltiplas pareadas, pares complexos de grau >= 3)
 // fica de fora — completude só é alegada pelo critério distinto==grau no chamador. Pares
-// complexos de QUADRÁTICAS (D-complex-2/NUM-04) fecham por fórmula em nroots, não pela grade.
+// complexos de QUADRÁTICAS (D-complex-2/NUM-04) fecham por fórmula em n_roots, não pela grade.
 ScanOutcome run_scan(const Expression& func, const Expression& var, const Rational& bound,
                      const Rational& tol, long long& budget, bool traced) {
   ScanState state;
@@ -387,7 +387,7 @@ NewtonStep newton_once(NewtonState& state, const Expression& func, const Express
 
 }  // namespace
 
-RootsResult nroots(const Expression& polynomial, const Expression& variable,
+RootsResult n_roots(const Expression& polynomial, const Expression& variable,
                    ClosedFormPolicy, const NumericOptions& options) {
   const auto view = univariate_view(polynomial, variable);
   if (!view) return RootsResult{};                       // não polinomial/univariado: ausência
@@ -453,11 +453,11 @@ void extend_product(std::vector<std::vector<ComplexApproximation>>& points,
 
 }  // namespace
 
-RootsResult nroots_system(const std::vector<Expression>& polynomials,
+RootsResult n_roots_system(const std::vector<Expression>& polynomials,
                           const std::vector<Expression>& variables, const NumericOptions& options) {
   if (polynomials.empty() || polynomials.size() != variables.size()) return RootsResult{};
   if (polynomials.size() == 1)   // sistema de uma coordenada: delega ao caminho univariado completo
-    return nroots(polynomials.front(), variables.front(), ClosedFormPolicy::RootObjects, options);
+    return n_roots(polynomials.front(), variables.front(), ClosedFormPolicy::RootObjects, options);
   long long budget = options.limits.max_evaluations;
   std::vector<CoordinateSweep> coords;
   bool unsupported_any = false;

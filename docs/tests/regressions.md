@@ -238,7 +238,7 @@ valores, o teste avisa para ATUALIZAR o esperado (deliberação):
 **Propósito:** frente 3 da rede — PROPRIEDDES MATEMÁTICAS como guards permanentes. Não testa casos
 isolados, mas LEIS: ida-e-volta, simetria/transitividade, idempotência, linearidade, aditividade/
 inversão de integrais definidas, derivação termo a termo de séries, comutação com renomear variável e
-concordância `integrate_definite ≈ nintegrate`. Cada lei é verificada em múltiplas famílias (polinômios,
+concordância `integrate_definite ≈ n_integrate`. Cada lei é verificada em múltiplas famílias (polinômios,
 trig, exponencial) para que uma correção pontual não escape por ter testado só um caso.
 
 ### Grupo `propriedade_derivada_integral_ida_e_volta`
@@ -293,7 +293,7 @@ intervalo ([a,b]+[b,c]=[a,c]), além da concordância FTC com quadratura de alta
 | Homogeneidade | `∫₀³ 3x²` | `Closed` e `≡ 3·base.value` | escala sai da integral |
 | Aditividade de intervalo | `∫₀¹x² + ∫₁³x²` vs `∫₀³x²` | todos resolvidos; soma ≡ intervalo completo | intervalos particionam |
 | Aditividade do integrando | `∫₀¹(x²+sen)` | nunca publica valor parcial trapaceiro; `Closed` ≡ `4/3−cos(1)` | [DEF-EVAL repin]: os DOIS lados agora fecham (primitiva x³/3−cos x confirmada pelo oráculo); alvo independente SymPy |
-| Concordância FTC | `\|closed − nintegrate\| ≤ erro declarado` | quadratura confiável dentro do próprio bound | rota simbólica vs quadratura de alta precisão devem concordar |
+| Concordância FTC | `\|closed − n_integrate\| ≤ erro declarado` | quadratura confiável dentro do próprio bound | rota simbólica vs quadratura de alta precisão devem concordar |
 
 ### Grupo `propriedade_derivacao_termo_a_termo_de_series`
 Por quê: Lei 7 — d/dx taylor(f,n) ≡ taylor(df, n−1). Para sin, a série inferior é de cos (a derivada

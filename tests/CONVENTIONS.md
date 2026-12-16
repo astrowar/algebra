@@ -69,7 +69,7 @@ racionais exatos à mão; decimais/trig contra a stdlib do host; magnitudes alta
 
 Nenhuma comparação numérica usa literal solto no corpo do teste: usa-se a constante do harness.
 Tolerância MAIS estrita que a canônica é permitida, mas exige `constexpr` nomeado com justificativa
-no comentário (precedente: raio tipado de `nintegrate`). Proibido comparar flutuante com `==`
+no comentário (precedente: raio tipado de `n_integrate`). Proibido comparar flutuante com `==`
 (exceto no caminho racional/exato, que é comparação estrutural, não numérica).
 
 - certo: `check(std::fabs(evaluated - 6.0) < tol_decimal, "…")`
@@ -81,7 +81,7 @@ explícito) — e AUSÊNCIA nunca falha o teste. Atenção: um `{}`/`nullopt` **
 de procedência NÃO prova ausência (BUG-17/DEC-15): assert também o status
 (`SolveStatus`, `ProjectionStatus`, `SolveProvenance`, `FailureKind`, condições declaradas).
 
-- certo: `auto prov = solve_values_with_status(eq, x); check(prov.proven_empty(), "…recusa provada…")`
+- certo: `auto prov = solve_values_report(eq, x); check(prov.proven_empty(), "…recusa provada…")`
 - errado: `check(solve_values(eq, x).empty(), "…recusou…")` (colapsa prova × não-suportado × parcial)
 
 **M4 — Forma × valor: um assert por intenção.** Contrato de FORMA (dump canônico é o contrato, D4)

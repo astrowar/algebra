@@ -13,11 +13,11 @@
 //     nao carrega |x| dentro de Log nem dominios declarados; a convencao fica registrada aqui.
 //   * fora do escopo deliberado (gaps do relatorio): partes/reducao (x*sin x, 2x*e^(x^2)),
 //     fracoes parciais gerais, limites simbolicos — tudo isso devolve ausencia estruturada,
-//     nunca palpite. Consequentemente options.conditions segue sem efeito observável nesta fase
-//     (documentado); EXCEÇÃO [DEC-29]: options.domain==Real + assumptions.nonzero(parametro) gated
+//     nunca palpite. Consequentemente options.opts.conditions segue sem efeito observável nesta fase
+//     (documentado); EXCEÇÃO [DEC-29]: options.opts.domain==Real + assumptions.nonzero(parametro) gated
 //     a rota atan de discriminante negativo simbólico (row_atan_symbolic mais abaixo). [XDO-07 / QV2 item 6]: a rota PV da FTC definida passa
 //     a cobrir polo simples interior na fatia c/(a·x+b) publicando PrincipalValueOnly + valor
-//     exato — politica B (pedido explicito via options.principal_value) e C (pedido geral)
+//     exato — politica B (pedido explicito via options.opts.principal_value) e C (pedido geral)
 //     publicam o MESMO status declarativo: o nome do enum É a condition informativa (nunca
 //     upgrade silencioso); o flag continua disponível como INTENÇÃO registrada do chamador.
 #include "symmath/calculus/integrate.hpp"
@@ -72,10 +72,18 @@ Rational one_over(const Rational& value) {
 
 // --- política de constante (GeneratedParameters) -------------------------------------------
 
-IntegrationResult resolved(Expression primitive, const IntegrateOptions& options) {
+// [A3-unificacao] Transportador interno compartilhado pelas rotas de integracao:
+// opcoes publicas + canal POSICIONAL de assumptions (convencao: assumptions sempre
+// imediatamente antes de options; nunca dentro de IntegrateOptions).
+struct IntegRun {
+  IntegrateOptions opts;
+  Assumptions assumptions;
+};
+
+IntegrationResult resolved(Expression primitive, const IntegRun& options) {
   IntegrationResult result;
   result.status = IntegrationStatus::Closed;   // chega aqui somente após confirmação por derivação
-  switch (options.constants) {
+  switch (options.opts.constants) {
     case ConstantPolicy::None:
       result.value = primitive;
       break;
@@ -112,18 +120,18 @@ std::optional<Expression> elementary_primitive(FnKind kind, const Expression& ar
 }
 
 std::optional<Expression> integrate_node(const Expression& e, const Expression& x, int depth,
-                                         const calc_integ::IntegrationTrail& trail, const IntegrateOptions& options);
+                                         const calc_integ::IntegrationTrail& trail, const IntegRun& options);
 Expression collapse_tower(const Expression& node);
 std::optional<Expression> row_exponent_combine(const Expression& e, const Expression& x, int depth,
-                                               const calc_integ::IntegrationTrail& trail, const IntegrateOptions& options);
+                                               const calc_integ::IntegrationTrail& trail, const IntegRun& options);
 std::optional<Expression> row_affine_power_reduce(const Expression& e, const Expression& x, int depth,
-                                                 const calc_integ::IntegrationTrail& trail, const IntegrateOptions& options);
+                                                 const calc_integ::IntegrationTrail& trail, const IntegRun& options);
 std::optional<Expression> row_power_reduction(const Expression& e, const Expression& x, int depth,
-                                             const calc_integ::IntegrationTrail& trail, const IntegrateOptions& options);
+                                             const calc_integ::IntegrationTrail& trail, const IntegRun& options);
 std::optional<Expression> row_sqrt_quadratic(const Expression& e, const Expression& x, int depth,
-                                            const calc_integ::IntegrationTrail& trail, const IntegrateOptions& options);
+                                            const calc_integ::IntegrationTrail& trail, const IntegRun& options);
 std::optional<Expression> row_reciprocal_split(const Expression& e, const Expression& x, int depth,
-                                              const calc_integ::IntegrationTrail& trail, const IntegrateOptions& options);
+                                              const calc_integ::IntegrationTrail& trail, const IntegRun& options);
 
 // [SHC-138 S2-adjacente] Guard fail-closed: a linha ∫c dx NÃO publica quando o integrando
 // colapsado-em-div-zero carrega átomo pow(0,−k), k∈ℤ⁺ — não-há-verdade-fechável (status Closed
@@ -217,7 +225,7 @@ std::optional<Expression> row_constant(const Expression& e, const Expression& x)
 
 // ∫(f+g) = ∫f + ∫g: soma achatada, recursão por termo; qualquer termo sem linha → ausência.
 std::optional<Expression> row_sum(const Expression& e, const Expression& x, int depth,
-                                  const calc_integ::IntegrationTrail& trail, const IntegrateOptions& options) {
+                                  const calc_integ::IntegrationTrail& trail, const IntegRun& options) {
   std::vector<Expression> terms;
   canon_flatten(e, NodeType::Add, terms);
   std::vector<Expression> primitives;
@@ -238,7 +246,7 @@ std::optional<Expression> row_sum(const Expression& e, const Expression& x, int 
 // Escalares constantes saem do produto; UM núcleo não-constant é recursivo. Dois núcleos
 // (produto genuíno, ex. x·sin x) exigiria partes — fora do escopo: ausência honesta.
 std::optional<Expression> row_scaled(const Expression& e, const Expression& x, int depth,
-                                     const calc_integ::IntegrationTrail& trail, const IntegrateOptions& options) {
+                                     const calc_integ::IntegrationTrail& trail, const IntegRun& options) {
   std::vector<Expression> factors;
   canon_flatten(e, NodeType::Mul, factors);
   std::vector<Expression> constants;
@@ -432,7 +440,7 @@ std::optional<Expression> proportional_scale_expr(const Expression& numer,
 // Fórmula ∫f'/f = log(f) com f polinomial: cobre ∫dx/x, ∫dx/(ax+b) e ∫2x/(x²+1) (tsv R03-003).
 // O denominador é derivado pelo differentiate() PÚBLICO — nenhuma segunda verdade derivativa.
 std::optional<Expression> row_log_ratio(const Expression& e, const Expression& x,
-                                        const IntegrateOptions& options) {
+                                        const IntegRun& options) {
   // [SR-14] hipóteses-do-chamador-plumbadas-até-o-split (canal-assumptions-DEC-S2 existente).
   const auto reciprocal = split_reciprocal(e, &options.assumptions);
   if (!reciprocal) return std::nullopt;
@@ -572,7 +580,8 @@ std::optional<Expression> row_atan_numeric(const Expression& e, const Expression
 // discriminante −4A·b² sem raiz em Q(a)). Primitiva N·atan(k·u/b)/(k·slope·b): derivada é
 // exatamente N/(A·(u²+b²)) para todo b≠0 — o sinal de b entra ÍMPAR em atan(k·u/b) e PAREADO no
 // coeficiente, logo a forma vale ∀b real≠0 (adversarial b<0 coberto por teste). GATE DECLARADO
-// do chamador (DEC-29): AntiderivativeDomain::Real + nonzero(b) em IntegrateOptions.assumptions.
+// do chamador (DEC-29): AntiderivativeDomain::Real + nonzero(b) no canal posicional de
+// assumptions (unificacao A3: antes de options, nunca dentro de IntegrateOptions).
 // Sem os dois, esta linha devolve nullopt e a AUSÊNCIA nomeada anterior permanece contrato
 // (golden param-ln-x2-plus-a2 intocado; ConditionalUnchecked REJEITADO).
 struct SymbolicSquareDen {
@@ -606,8 +615,8 @@ std::optional<SymbolicSquareDen> read_symbolic_square_den(const Expression& den,
 }
 
 std::optional<Expression> row_atan_symbolic(const Expression& e, const Expression& x,
-                                            const IntegrateOptions& options) {
-  if (options.domain != AntiderivativeDomain::Real) return std::nullopt;
+                                            const IntegRun& options) {
+  if (options.opts.domain != AntiderivativeDomain::Real) return std::nullopt;
   const auto reciprocal = split_reciprocal(e);
   if (!reciprocal) return std::nullopt;
   const auto den = read_symbolic_square_den(reciprocal->denominator, x);
@@ -633,7 +642,7 @@ std::optional<Expression> row_atan_symbolic(const Expression& e, const Expressio
 // Dispatcher da linha atan: a perna NUMÉRICA (discriminante positivo racional) mantém precedência
 // byte-idêntica; a perna simbólica só sai sob o gate declarado do chamador (DEC-29).
 std::optional<Expression> row_atan(const Expression& e, const Expression& x,
-                                   const IntegrateOptions& options) {
+                                   const IntegRun& options) {
   if (const auto numeric = row_atan_numeric(e, x)) return numeric;
   return row_atan_symbolic(e, x, options);
 }
@@ -750,7 +759,7 @@ std::optional<Expression> row_derivative_pair(const Expression& e, const Express
 // (x²·(1+x²)² = x²+2x⁴+x⁶ ⇒ linearidade + regra de potência fecham). Técnica algébrica genérica:
 // nenhuma forma específica é casada. Ciclos evitados pela trilha (integrandos já vistos abortam).
 std::optional<Expression> row_expand_fallback(const Expression& e, const Expression& x, int depth,
-                                              const calc_integ::IntegrationTrail& trail, const IntegrateOptions& options) {
+                                              const calc_integ::IntegrationTrail& trail, const IntegRun& options) {
   const Expression expanded = expand(e);
   if (expanded.is_null() || expr_equal(expanded, e)) return std::nullopt;
   calc_integ::IntegrationTrail deeper = trail;
@@ -766,7 +775,7 @@ std::optional<Expression> row_expand_fallback(const Expression& e, const Express
 std::optional<Expression> improper_primitive(const Expression& integrand,
                                              const calc_integ::ImproperSplit& split,
                                              const Expression& den, const Expression& x, int depth,
-                                             const calc_integ::IntegrationTrail& trail, const IntegrateOptions& options) {
+                                             const calc_integ::IntegrationTrail& trail, const IntegRun& options) {
   (void)integrand;   // só o canal de tracing consome (evapora quando SYMMATH_TRACE está off)
   auto whole = integrate_node(split.quotient, x, depth + 1, trail, options);
   if (!whole) return std::nullopt;
@@ -786,7 +795,7 @@ std::optional<Expression> improper_primitive(const Expression& integrand,
 }
 
 std::optional<Expression> proper_primitive(const calc_integ::ProperPlan& plan, const Expression& x,
-                                           int depth, const calc_integ::IntegrationTrail& trail, const IntegrateOptions& options) {
+                                           int depth, const calc_integ::IntegrationTrail& trail, const IntegRun& options) {
   std::vector<Expression> primitives;
   for (const Expression& term : plan.terms) {
     auto part = integrate_node(term, x, depth + 1, trail, options);
@@ -809,7 +818,7 @@ std::optional<Expression> proper_primitive(const calc_integ::ProperPlan& plan, c
 }
 
 std::optional<Expression> row_rational(const Expression& e, const Expression& x, int depth,
-                                       const calc_integ::IntegrationTrail& trail, const IntegrateOptions& options) {
+                                       const calc_integ::IntegrationTrail& trail, const IntegRun& options) {
   // [SR-14] hipóteses-plumbadas: a rota-de-parciais-também-consume-a-estrutura-recíproca-generic.
   const auto reciprocal = split_reciprocal(e, &options.assumptions);
   if (!reciprocal) return std::nullopt;
@@ -862,7 +871,7 @@ std::optional<PartsPick> pick_liate(const Expression& e, const Expression& x) {
 // Passos por partes com trilha anti-ciclo: integrandos já vistos no caminho abortam a busca
 // (sen x·cos x é circular sob LIATE) em vez de girar até o teto de profundidade.
 std::optional<Expression> row_parts(const Expression& e, const Expression& x, int depth,
-                                    const calc_integ::IntegrationTrail& trail, const IntegrateOptions& options) {
+                                    const calc_integ::IntegrationTrail& trail, const IntegRun& options) {
   if (calc_integ::on_trail(trail, e)) return std::nullopt;
   const auto pick = pick_liate(e, x);
   if (!pick) return std::nullopt;
@@ -907,7 +916,7 @@ std::optional<Expression> ibp_seed_node(const Expression& e) {
 // x⁻¹·(log x)⁻¹ ⇒ log(log x) pela jacobiana d(log x) = 1/x. Só dispara DEPOIS de row_rational
 // (parciais tenta primeiro); o trail corta re-entradas.
 std::optional<Expression> row_reciprocal_split(const Expression& e, const Expression& x, int depth,
-                                              const calc_integ::IntegrationTrail& trail, const IntegrateOptions& options) {
+                                              const calc_integ::IntegrationTrail& trail, const IntegRun& options) {
   if (e.type() != NodeType::Pow || e.args().size() != 2) return std::nullopt;
   if (e.args()[0].type() != NodeType::Mul) return std::nullopt;
   const auto power = e.args()[1].try_rational();
@@ -922,7 +931,7 @@ std::optional<Expression> row_reciprocal_split(const Expression& e, const Expres
 }
 
 std::optional<Expression> ibp_alone_row(const Expression& e, const Expression& x, int depth,
-                                        const calc_integ::IntegrationTrail& trail, const IntegrateOptions& options) {
+                                        const calc_integ::IntegrationTrail& trail, const IntegRun& options) {
   const auto seed = ibp_seed_node(e);
   if (!seed || calc_integ::on_trail(trail, e)) return std::nullopt;
   const Expression du = differentiate(*seed, x);
@@ -949,7 +958,7 @@ std::optional<Expression> ibp_alone_row(const Expression& e, const Expression& x
 // prova. Ambos seguem o padrão fallback: reescrita sonora → recursa com trilha; sem mudança
 // estrutural, ausência honesta.
 std::optional<Expression> row_identity_candidate(const Expression& e, const Expression& x, int depth,
-                                                const calc_integ::IntegrationTrail& trail, const IntegrateOptions& options) {
+                                                const calc_integ::IntegrationTrail& trail, const IntegRun& options) {
   if (calc_integ::on_trail(trail, e)) return std::nullopt;
   const Expression rewritten =
       calc_integ::power_basis_normalize(calc_integ::hyperbolic_definition_pass(e));
@@ -1012,7 +1021,7 @@ std::optional<Expression> row_param_quadratic(const Expression& e, const Express
 // regra de potência generalistas; quociente racional ANTES do núcleo composto — cancellation
 // x/x cai na divisão, não numa proposta log arbitrária) e limite de profundidade.
 std::optional<Expression> integrate_node(const Expression& e_in, const Expression& x, int depth,
-                                         const calc_integ::IntegrationTrail& trail, const IntegrateOptions& options) {
+                                         const calc_integ::IntegrationTrail& trail, const IntegRun& options) {
   // Normalização canônica local: torres colapsadas em TODA chamada (subtermos incluídos) para
   // que as linhas vejam formas únicas; identidade matemática sob expoente externo inteiro.
   const Expression e = collapse_tower(e_in);
@@ -1104,7 +1113,7 @@ Expression collapse_tower(const Expression& node) {
 // Lei de expoentes em produto de potências DA MESMA base: os expoentes somam (vale em todo domínio
 // comum; o oráculo confirma). x·√x = x^{3/2}; (1+x)·(1+x)^{1/2} = (1+x)^{3/2} ⇒ linha de potência.
 std::optional<Expression> row_exponent_combine(const Expression& e, const Expression& x, int depth,
-                                               const calc_integ::IntegrationTrail& trail, const IntegrateOptions& options) {
+                                               const calc_integ::IntegrationTrail& trail, const IntegRun& options) {
   std::vector<Expression> factors;
   canon_flatten(e, NodeType::Mul, factors);
   std::vector<std::pair<Expression, Rational>> groups;   // (base, soma dos expoentes)
@@ -1147,7 +1156,7 @@ std::optional<Expression> row_exponent_combine(const Expression& e, const Expres
 // q·Q^{p+1} + r·Q^p; fecha quando o quociente é CONSTANTE (família G&R 2.24x: ∫x/√(1+x) etc.).
 // Quociente de grau ≥ 1 permanece ausência honesta (território de redução completa/Hermite).
 std::optional<Expression> row_affine_power_reduce(const Expression& e, const Expression& x, int depth,
-                                                 const calc_integ::IntegrationTrail& trail, const IntegrateOptions& options) {
+                                                 const calc_integ::IntegrationTrail& trail, const IntegRun& options) {
   std::vector<Expression> factors;
   canon_flatten(e, NodeType::Mul, factors);
   std::vector<Expression> rest;
@@ -1220,7 +1229,7 @@ std::optional<ReductionFrame> reduction_frame(const Expression& e) {
 }
 
 std::optional<Expression> row_power_reduction(const Expression& e, const Expression& x, int depth,
-                                             const calc_integ::IntegrationTrail& trail, const IntegrateOptions& options) {
+                                             const calc_integ::IntegrationTrail& trail, const IntegRun& options) {
   const auto frame = reduction_frame(e);
   if (!frame) return std::nullopt;
   const Rational n(frame->power);
@@ -1322,7 +1331,7 @@ std::optional<Expression> sqrt_standard_form(const DensePoly& q, const Expressio
 }
 
 std::optional<Expression> row_sqrt_quadratic(const Expression& e, const Expression& x, int depth,
-                                             const calc_integ::IntegrationTrail& trail, const IntegrateOptions& options) {
+                                             const calc_integ::IntegrationTrail& trail, const IntegRun& options) {
   if (calc_integ::on_trail(trail, e)) return std::nullopt;
   std::vector<Expression> factors;
   canon_flatten(e, NodeType::Mul, factors);
@@ -1376,7 +1385,7 @@ std::optional<Expression> row_sqrt_quadratic(const Expression& e, const Expressi
 // Preprocessamento canônico: colapso de torres ANTES das linhas; confirmação SEMPRE contra o
 // integrando original (collapse é identidade matemática sob expoente externo inteiro).
 std::optional<Expression> verified_primitive(const Expression& e, const Expression& x,
-                                             const IntegrateOptions& options = {}) {
+                                             const IntegRun& options = {}) {
   const auto candidate = integrate_node(e, x, 0, calc_integ::IntegrationTrail{}, options);
   if (!candidate) return std::nullopt;
   if (confirms_antiderivative(e, *candidate, x)) {
@@ -1432,11 +1441,12 @@ const char* integration_status_name(IntegrationStatus status) {
 }
 
 IntegrationResult integrate(const Expression& expression, const Expression& variable,
-                            const IntegrateOptions& options) {
+                            const Assumptions& assumptions, const IntegrateOptions& options) {
   if (expression.is_null() || variable.is_null()) reject("integrate: operando nulo");
-  const auto primitive = verified_primitive(expression, variable, options);
+  const IntegRun run{options, assumptions};
+  const auto primitive = verified_primitive(expression, variable, run);
   if (!primitive) return missing(FailureKind::NotSupported);   // Unevaluated honesto
-  IntegrationResult result = resolved(*primitive, options);
+  IntegrationResult result = resolved(*primitive, run);
   // F4 (docs/TODO.md §BUG): raízes racionais dos denominadores viram hipóteses
   // nonzero(x − raiz) publicáveis pelas Assumptions EXISTENTES — needs_conditions() observa o
   // canal hoje; propagação downstream plena segue GAP documentado no relatório da missão.
@@ -1763,24 +1773,25 @@ AlgebraicBaseAudit audit_polynomial_base_roots(const Expression& node, const Exp
 // GENUÍNO em [a,b] inclusivo declara Divergent (status existente no enum). [XDO-07 / QV2 item 6]
 // Antes do Divergent, a rota de VALOR PRINCIPAL DE CAUCHY tenta a fatia recíproca-linear com polo
 // SIMPLES INTERIOR: sucesso ⇒ PrincipalValueOnly + valor exato (demonstração anti-SOLV-003 no
-// comentário de principal_value_form); pedido explícito (options.principal_value, política B) e
+// comentário de principal_value_form); pedido explícito (options.opts.principal_value, política B) e
 // implícito (política C) publicam o MESMO status declarativo — o rótulo PrincipalValueOnly É a
 // condition informativa, sem symbols novos nem upgrade silencioso. Fora da fatia (borda, ordem
 // par/não-inteira, numerador não-constante) segue Divergent exatamente como CAL-001 pinou.
 IntegrationResult integrate_definite(const Expression& expression, const IteratedRange& range,
-                                     const IntegrateOptions& options) {
-  (void)options.constants;   // a constante cancela em F(b)−F(a); políticas não alteram o valor;
+                                     const Assumptions& assumptions, const IntegrateOptions& options) {
+  const IntegRun run{options, assumptions};
+  (void)run.opts.constants;   // a constante cancela em F(b)−F(a); políticas não alteram o valor;
                              // principal_value é intenção registrada — pela política C o status
                              // declarativo sai igual com ou sem o flag (QV2 item 6).
   if (expression.is_null() || range.variable.is_null()) reject("integrate_definite: operando nulo");
   // [ABSTRACT-S2B] SIMETRIA ESTRUTURAL antes de qualquer primitiva: ∫₋ₐᵃ f = 0 sob odd(f)
   // DECLARADA (integrabilidade delegada à hypothesis, publicada em conditions). Par NÃO fecha:
   // gap formal even→2∫₀ᵃ segue ausência-com-motivo (sem nó de integral incomputada no AST).
-  if (const auto symmetric = calc_integ::symmetric_odd_value(expression, range, options.assumptions)) {
+  if (const auto symmetric = calc_integ::symmetric_odd_value(expression, range, run.assumptions)) {
     IntegrationResult closed_by_symmetry;
     closed_by_symmetry.status = IntegrationStatus::Closed;
     closed_by_symmetry.value = *symmetric;                      // number(0) exato, nunca palpite
-    closed_by_symmetry.conditions = options.assumptions;        // carrier: hipóteses consumidas
+    closed_by_symmetry.conditions = run.assumptions;        // carrier: hipóteses consumidas
     return closed_by_symmetry;
   }
   const auto primitive = verified_primitive(expression, range.variable);
@@ -1931,8 +1942,8 @@ bool rational_bounds(const IteratedRange& range) {
 // a mesma base de confiança que impediu a regressão ∫₋₁¹x⁻²dx = −2). Sem prova ⇒ propaga a
 // ausência ORIGINAL estruturada: publica apenas o que a prova fecha.
 IntegrationResult close_rational_outer(const Expression& accumulated, const IteratedRange& outer,
-                                       const IntegrateOptions& options) {
-  const IntegrationResult definite = integrate_definite(accumulated, outer, options);
+                                       const IntegRun& options) {
+  const IntegrationResult definite = integrate_definite(accumulated, outer, options.assumptions, options.opts);
   if (definite.resolved()) return definite;
   const auto lower = outer.lower.try_rational();
   const auto upper = outer.upper.try_rational();
@@ -1960,7 +1971,7 @@ IntegrationResult close_rational_outer(const Expression& accumulated, const Iter
 // oráculo E guarda de colisão de borda (ConditionalUnchecked: convergência assumida).
 IntegrationResult close_outer_stage(const Expression& accumulated,
                                     const std::vector<IteratedRange>& ranges,
-                                    const IntegrateOptions& options) {
+                                    const IntegRun& options) {
   const IteratedRange& outer = ranges.front();
   if (rational_bounds(outer)) return close_rational_outer(accumulated, outer, options);
   if (const auto formal = formal_stage_result(accumulated, outer)) return *formal;
@@ -1975,10 +1986,11 @@ IntegrationResult close_outer_stage(const Expression& accumulated,
 // F(b)−F(a) sob primitiva verificada; a etapa externa fecha por FTC racional quando possível.
 IntegrationResult integrate_iterated(const Expression& expression,
                                      const std::vector<IteratedRange>& ranges,
-                                     const IntegrateOptions& options) {
+                                     const Assumptions& assumptions, const IntegrateOptions& options) {
+  const IntegRun run{options, assumptions};
   if (ranges.empty()) return missing(FailureKind::InvalidArgument);
   if (ranges.size() == 1) {
-    const IntegrationResult definite = integrate_definite(expression, ranges.front(), options);
+    const IntegrationResult definite = integrate_definite(expression, ranges.front(), run.assumptions, run.opts);
     // Fronteiras RACIONAIS preservam a delegação íntegra à definida (exata/PV/Divergent/ausência —
     // pins vigentes). Borda SIMBÓLICA única ganha o caminho FTC-formal da classe (i): forma
     // F(b)−F(a) sob primitiva confirmada pelo oráculo + guarda de colisão de borda.
@@ -1986,14 +1998,15 @@ IntegrationResult integrate_iterated(const Expression& expression,
     if (const auto formal = formal_stage_result(expression, ranges.front())) return *formal;
     return missing(FailureKind::NotSupported);
   }
-  IntegrateOptions stage_options = options;
-  stage_options.constants = ConstantPolicy::None;
+  IntegrateOptions stage_opts = run.opts;
+  stage_opts.constants = ConstantPolicy::None;
+  const IntegRun stage_run{stage_opts, run.assumptions};
   std::optional<Expression> accumulated = expression;
   // Estágios internos: da faixa MAIS INTERNA (fim) para fora, até sobrar a variável externa.
   for (std::size_t k = ranges.size(); k-- > 1;) {
     const IteratedRange& range = ranges[k];
     if (rational_bounds(range)) {
-      const IntegrationResult definite = integrate_definite(*accumulated, range, stage_options);
+      const IntegrationResult definite = integrate_definite(*accumulated, range, stage_run.assumptions, stage_run.opts);
       if (definite.resolved()) {
         accumulated = definite.value;
         continue;
@@ -2009,7 +2022,7 @@ IntegrationResult integrate_iterated(const Expression& expression,
       accumulated = *difference;   // forma formal em símbolos das faixas externas
     }
   }
-  return close_outer_stage(*accumulated, ranges, stage_options);
+  return close_outer_stage(*accumulated, ranges, stage_run);
 }
 
 }  // namespace symmath

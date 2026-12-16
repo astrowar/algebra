@@ -1,5 +1,5 @@
 // Fatoracao REAL sobre Q (content + trinômio + diferença de quadrados). Cobre a superfície
-// de Factor, FactorTerms, FactorList, FactorComplete e FactorTermsList da referência.
+// de Factor, FactorTerms, FactorList, FactorComplete e FactorContentAndPrimitive da referência.
 // Contratos gerais: puramente funcional (C1); fora do domínio polinomial as funções escalares
 // devolvem a PRÓPRIA ENTRADA como identidade honesta (ausência nomeada vive nos canais *_report);
 // quem precisa distinguir "irredutível" de "recusado" usa factor_report() (DES12-F).
@@ -57,8 +57,8 @@ struct FactorTermsResult {
 /// Conteúdo (fator racional de Gauss, sempre positivo no conteúdo) + parte primitiva restante;
 /// recomposição fecha exata (`content · primitive_part == entrada` como equivalência).
 /// Ausência tipada por campos: fora do domínio, `content`/`primitive_part` ficam nulos.
-/// Ex.: `factor_terms_list(6*x + 9).content` carrega 3.
-SYMMATH_API FactorTermsResult factor_terms_list(const Expression& expression);
+/// Ex.: `factor_content_and_primitive(6*x + 9).content` carrega 3.
+SYMMATH_API FactorTermsResult factor_content_and_primitive(const Expression& expression);
 
 // [SHC-195] Report sibling of factor() following the DES12-F additive pattern: names scan
 // interruptions instead of silently returning the input. FailureKind::ResourceLimit with a named

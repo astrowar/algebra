@@ -2,7 +2,7 @@
 // substituicao profunda REAL via Replacement. numerator/denominator ganham EXTRACAO REAL de
 // fracao (T01/F3b): canon unico (internal/poly_canon + algebra/simplify_detail), denominador
 // reduzido por gcd quando ha UM atom compartilhado; fora do dominio racional -> NULL explicito
-// (politica registrada em docs/TODO.md §BUG F3c). evaluate_numeric agora e
+// (politica registrada em docs/TODO.md §BUG F3c). n_evaluate agora e
 // REAL (T02/COR-03): politicizacao numerica documentada no anonymous namespace abaixo.
 #include "symmath/algebra/structural.hpp"
 
@@ -250,7 +250,7 @@ GuardedExpression substitute(const GuardedExpression& guarded, const Expression&
 }
 
 // ---------------------------------------------------------------------------
-// T02/COR-03 — POLITICIZAÇÃO NUMÉRICA de evaluate_numeric (decisão registrada aqui).
+// T02/COR-03 — POLITICIZAÇÃO NUMÉRICA de n_evaluate (decisão registrada aqui).
 //
 // O que conta como "literal puro": árvore SEM nenhum átomo Symbol. Qualquer símbolo livre
 // curto-circuta para identidade — nunca se inventa valor para o que é simbólico (pins:
@@ -447,7 +447,7 @@ Expression eval_add_or_mul(const Expression& source) {
   bool changed = false;
   if (!eval_children(source, children, &changed)) return Expression();
   if (auto folded = fold_linear(source.type() == NodeType::Add, children)) return *folded;
-  return changed ? Expression(rebuild_node(source, children, "evaluate_numeric")) : source;
+  return changed ? Expression(rebuild_node(source, children, "n_evaluate")) : source;
 }
 
 Expression eval_pow_node(const Expression& source) {
@@ -457,7 +457,7 @@ Expression eval_pow_node(const Expression& source) {
   if (children.size() == 2) {
     if (auto folded = fold_pow(children[0], children[1])) return *folded;
   }
-  return changed ? Expression(rebuild_node(source, children, "evaluate_numeric")) : source;
+  return changed ? Expression(rebuild_node(source, children, "n_evaluate")) : source;
 }
 
 Expression eval_fn_node(const Expression& source) {
@@ -470,7 +470,7 @@ Expression eval_fn_node(const Expression& source) {
     if (auto folded = fold_fn_exact(*kind, children[0])) return *folded;
     if (auto folded = fold_fn_trans(*kind, children[0])) return *folded;
   }
-  return changed ? Expression(rebuild_node(source, children, "evaluate_numeric")) : source;
+  return changed ? Expression(rebuild_node(source, children, "n_evaluate")) : source;
 }
 
 Expression eval_complex_node(const Expression& source) {
@@ -478,7 +478,7 @@ Expression eval_complex_node(const Expression& source) {
   bool changed = false;
   if (!eval_children(source, children, &changed)) return Expression();
   // Sem aritmética ENTRE Complex (gap registrado): só as partes internas dobram.
-  return changed ? Expression(rebuild_node(source, children, "evaluate_numeric")) : source;
+  return changed ? Expression(rebuild_node(source, children, "n_evaluate")) : source;
 }
 
 // Despachante: nós avaliáveis descem; todo o resto (Hold/Inactive/List/Piecewise/Extended/
@@ -496,7 +496,7 @@ Expression eval_numeric_node(const Expression& expression) {
 
 }  // namespace
 
-Expression evaluate_numeric(const Expression& expression) {
+Expression n_evaluate(const Expression& expression) {
   if (expression.is_null()) return expression;
   // Símbolo livre em qualquer parte => identidade total (pin das suites api_shape/usage/trig).
   if (has_free_symbol(expression)) return expression;
@@ -509,8 +509,8 @@ Expression evaluate_numeric(const Expression& expression) {
 // numérica é decisão ADIADA (GAP F4 — veja tests/algebra_simplify_rational_test.cpp).
 // Literal puro dobra igual com ou sem hipóteses; árvore com símbolo livre é identidade de qualquer
 // forma, então nenhuma restrição atual muda o comportamento observável. Nada de suporte fingido.
-Expression evaluate_numeric(const Expression& expression, const Assumptions&) {
-  return evaluate_numeric(expression);
+Expression n_evaluate(const Expression& expression, const Assumptions&) {
+  return n_evaluate(expression);
 }
 
 }  // namespace symmath

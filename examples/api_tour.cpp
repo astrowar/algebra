@@ -241,7 +241,7 @@ void sec_guarded_pipeline() {
 // ------------------------------------------------------------------ estrutura e substituição
 
 void sec_estrutura() {
-  section("structural — partes, caminho, substituição, evaluate_numeric sob hipótese");
+  section("structural — partes, caminho, substituição, n_evaluate sob hipótese");
   const Expression raiz_quadrado = sin(pow(x, number(2)) + number(1));
   say("  part/path      => " + format(part(raiz_quadrado, span(1, 1))) + " | " +
       format(part_path(raiz_quadrado, {position(1), position(1)})));
@@ -250,7 +250,7 @@ void sec_estrutura() {
   say("  substitute     => " + simp(substitute(pow(x, number(2)) + number(1), {{x, y}})));
   RewriteRule zera_pow = rule_immediate(7u, of_type(NodeType::Pow), number(42));
   say("  replace_all    => " + simp(replace_all(pow(x, number(2)), {zera_pow})));
-  say("  eval_numeric   => " + simp(evaluate_numeric(add({number(1), rational(1, 2)}))) +
+  say("  eval_numeric   => " + simp(n_evaluate(add({number(1), rational(1, 2)}))) +
       " head_add=" + std::string(node_type_name(expression_head(add({x, y})))));
 }
 // saída real:
@@ -267,7 +267,7 @@ void sec_polinomios() {
   const Expression cubo = pow(x + number(1), number(3));
   say("  expand         => " +  format(expand(cubo)));
   say("  factor         => " +  format(factor(cubo)));
-  const FactorTermsResult primitivo = factor_terms_list(mul({number(6), add({mul({number(3), x}), mul({number(2), y})})}));
+  const FactorTermsResult primitivo = factor_content_and_primitive(mul({number(6), add({mul({number(3), x}), mul({number(2), y})})}));
   say("  fator_terms    => conteudo=" + format(primitivo.content) + " primitiva=" + format(primitivo.primitive_part));
 }
 
@@ -392,7 +392,7 @@ void sec_integrais_definidas() {
       std::string(failure_kind_name(bordo.failure)) + " (polo na borda: DIVERGE, declarado)");
   IntegrateOptions pv;
   pv.principal_value = true;
-  const IntegrationResult simetrica = integrate_definite(number(1) / x, {IteratedRange{x, number(-1), number(1)}}, pv);
+  const IntegrationResult simetrica = integrate_definite(number(1) / x, {IteratedRange{x, number(-1), number(1)}}, Assumptions{}, pv);
   say("  PV pedido [-1,1] 1/x => status=" + std::string(integration_status_name(simetrica.status)) +
       " resolvida=" + yes_no(simetrica.resolved()) + " valor=" + simp(simetrica.value) +
       " (gap ux1 FECHADO via QV2 item 6: vale apenas como valor principal de Cauchy)");
@@ -678,8 +678,8 @@ void sec_numeric_valores() {
   say("  bissecao sqrt2  => st=" + std::string(numeric_status_name(bissecao.status)) + " iters=" + std::to_string(bissecao.iterations) +
       " cota=" + std::string(bound_kind_name(bissecao.point[0].re.bound)) + " val=" + rat(bissecao.point[0].re.value) +
       " erro<=" + rat(bissecao.point[0].re.error));
-  const RootsResult cúbicas = nroots(pow(x, number(3)) - x, x);
-  std::string linha = "  nroots x^3-x   => completo=" + yes_no(cúbicas.complete) + " st=" + numeric_status_name(cúbicas.status);
+  const RootsResult cúbicas = n_roots(pow(x, number(3)) - x, x);
+  std::string linha = "  n_roots x^3-x   => completo=" + yes_no(cúbicas.complete) + " st=" + numeric_status_name(cúbicas.status);
   for (const ComplexApproximation& raiz : cúbicas.roots) linha += " (" + rat(raiz.re.value) + "," + rat(raiz.im.value) + ")";
   say(linha + " mult=" + std::to_string(cúbicas.multiplicities.size()));
 }
@@ -687,36 +687,36 @@ void sec_numeric_valores() {
 //   n_value sqrt2   => exato=nao confiavel=nao cota=unknown (sem politica double: AUSENCIA declarada)
 //   n_value 1+1/3   => 4/3 exato=sim cota=rigorous
 //   bissecao sqrt2  => st=converged iters=50 cota=rigorous val=3184525836262887/2251799813685248 erro<=1/2251799813685248
-//   nroots x^3-x   => completo=sim st=converged (-1/1,0/1) (0/1,0/1) (1/1,0/1) mult=3
+//   n_roots x^3-x   => completo=sim st=converged (-1/1,0/1) (0/1,0/1) (1/1,0/1) mult=3
 
 void sec_numeric_integral_sum() {
   section("numeric integral/sum — convergencia COM witnesses (avaliacoes, warnings); intervalos infinitos = ausencia");
-  const NIntegrationResult finito = nintegrate(exp(-pow(x, number(2))), {IteratedRange{x, number(0), number(1)}});
-  std::string linha = "  nintegrate [0,1] => " + rat(finito.value.value) + " st=" + numeric_status_name(finito.status) +
+  const NIntegrationResult finito = n_integrate(exp(-pow(x, number(2))), {IteratedRange{x, number(0), number(1)}});
+  std::string linha = "  n_integrate [0,1] => " + rat(finito.value.value) + " st=" + numeric_status_name(finito.status) +
                       " avaliacoes=" + std::to_string(finito.evaluations);
   for (const NumericWarning aviso : finito.warnings) { linha += " warn="; linha += numeric_warning_name(aviso); }
   say(linha + " falta=" + failure_kind_name(finito.failure));
-  const NIntegrationResult infinito = nintegrate(exp(-pow(x, number(2))), {IteratedRange{x, negative_infinity(), positive_infinity()}});
-  say("  nintegrate R     => st=" + std::string(numeric_status_name(infinito.status)) + " falta=" + std::string(failure_kind_name(infinito.failure)) +
+  const NIntegrationResult infinito = n_integrate(exp(-pow(x, number(2))), {IteratedRange{x, negative_infinity(), positive_infinity()}});
+  say("  n_integrate R     => st=" + std::string(numeric_status_name(infinito.status)) + " falta=" + std::string(failure_kind_name(infinito.failure)) +
       " (intervalo infinito fora do estagio atual: AUSENCIA com motivo)");
 }
 
 void sec_numeric_sumas() {
-  const NSumResult parcial = nsum(number(1) / pow(symbol("k"), number(2)), symbol("k"), number(1), number(100));
-  say("  nsum Basel@100   => st=" + std::string(numeric_status_name(parcial.status)) + " converg_verificada=" +
+  const NSumResult parcial = n_sum(number(1) / pow(symbol("k"), number(2)), symbol("k"), number(1), number(100));
+  say("  n_sum Basel@100   => st=" + std::string(numeric_status_name(parcial.status)) + " converg_verificada=" +
       yes_no(parcial.convergence_verified) + " metodo=" + std::string(sum_method_name(parcial.method_used)) +
       " val Numer=/Denom= " + parcial.value.value.numerator().to_decimal().substr(0, 12) + "... (fração exata de 97 dígitos)");
-  const NSumResult produto = nproduct(rational(1, 2), symbol("k"), number(1), number(10));
-  say("  nproduct (1/2)^k => " + rat(produto.value.value) + " (=1/1024 exato) st=" + std::string(numeric_status_name(produto.status)));
-  const NIntegrationResult caixa_preto = nintegrate_black_box([](const std::vector<Numeric>& amostra) { return amostra[0] * amostra[0]; },
+  const NSumResult produto = n_product(rational(1, 2), symbol("k"), number(1), number(10));
+  say("  n_product (1/2)^k => " + rat(produto.value.value) + " (=1/1024 exato) st=" + std::string(numeric_status_name(produto.status)));
+  const NIntegrationResult caixa_preto = n_integrate_black_box([](const std::vector<Numeric>& amostra) { return amostra[0] * amostra[0]; },
                                                              {IteratedRange{x, number(0), number(1)}});
   say("  black_box x^2    => " + rat(caixa_preto.value.value) + " (≈1/3) st=" + std::string(numeric_status_name(caixa_preto.status)));
 }
 // saída real:
-//   nintegrate [0,1] => 186706033203107/250000000000000 st=converged avaliacoes=3657 warn=goal-above-working-precision falta=none
-//   nintegrate R     => st=not-converged falta=not-supported (intervalo infinito fora do estagio atual: AUSENCIA com motivo)
-//   nsum Basel@100   => st=converged converg_verificada=sim metodo=direct val Numer=/Denom= 158950869413... (fração exata de 97 dígitos)
-//   nproduct (1/2)^k => 1/1024 (=1/1024 exato) st=converged
+//   n_integrate [0,1] => 186706033203107/250000000000000 st=converged avaliacoes=3657 warn=goal-above-working-precision falta=none
+//   n_integrate R     => st=not-converged falta=not-supported (intervalo infinito fora do estagio atual: AUSENCIA com motivo)
+//   n_sum Basel@100   => st=converged converg_verificada=sim metodo=direct val Numer=/Denom= 158950869413... (fração exata de 97 dígitos)
+//   n_product (1/2)^k => 1/1024 (=1/1024 exato) st=converged
 //   black_box x^2    => 333333333333333/1000000000000000 (≈1/3) st=converged
 
 void sec_numeric_ode() {
@@ -729,7 +729,7 @@ void sec_numeric_ode() {
   sistema.variable = x;
   OdeOptions opcoes;
   opcoes.starting_step = Rational(1, 50);
-  const OdeSolution solucao = ode_solve_numeric(sistema, OdeRange{number(0), number(1)}, opcoes);
+  const OdeSolution solucao = n_ode_solve(sistema, OdeRange{number(0), number(1)}, opcoes);
   say("  y'=y y(0)=1    => st=" + std::string(numeric_status_name(solucao.status)) + " passos=" + std::to_string(solucao.steps) +
       " alcancou=" + rat(solucao.reached) + " nos=" + std::to_string(solucao.branches[0].nodes.size()));
   const Approximation em_um = interpolate(solucao.branches[0], 0, Rational{1});

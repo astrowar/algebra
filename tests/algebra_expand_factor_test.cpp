@@ -259,8 +259,8 @@ void test_factor_terms_a04() {
   check(equivalent(terms, source), "A04 factor_terms preserva o valor");
   check(expand(terms) == expand(source), "A04 re-expansão idêntica coeficiente a coeficiente");
   check(equivalent(terms, mul({N(3), X(), add({mul({N(2), X()}), N(3)})})), "A04 forma 3x(2x+3)");
-  const FactorTermsResult split = factor_terms_list(source);
-  check(split.content == number(3), "factor_terms_list publica content == 3");
+  const FactorTermsResult split = factor_content_and_primitive(source);
+  check(split.content == number(3), "factor_content_and_primitive publica content == 3");
   check(split.primitive_part == expand(add({mul({N(2), pow(X(), 2)}), mul({N(3), X()})})),
         "parte primitiva 2x^2+3x (lista sem variável: só o conteúdo sai)");
   const Expression mixed = add({mul({X(), Y()}), mul({X(), symbol("z")})});

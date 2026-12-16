@@ -28,7 +28,7 @@ struct RootsResult {
   // multiplicidades == grau (cobre raízes múltiplas, ex.: (x-1)² completa com multiplicity 2).
   std::vector<long long> multiplicities;
   // ADITIVO (sistemas): pontos multivariados — uma entrada por vetor de coordenadas na ordem de
-  // `variables` de nroots_system. Vazio quando o problema é univariado (use `roots`) ou ausente.
+  // `variables` de n_roots_system. Vazio quando o problema é univariado (use `roots`) ou ausente.
   std::vector<std::vector<ComplexApproximation>> points;
   // true significa que o número de raízes encontradas == grau do polinômio, PROVADO
   // (Σ multiplicidades == grau após deflation); formas fora do alcance devolvem ausência com motivo.
@@ -51,11 +51,11 @@ struct FindRootResult {
   FailureKind failure = FailureKind::NotSupported;
 };
 
-SYMMATH_API RootsResult nroots(const Expression& polynomial, const Expression& variable,
+SYMMATH_API RootsResult n_roots(const Expression& polynomial, const Expression& variable,
                                ClosedFormPolicy closed_form = ClosedFormPolicy::RootObjects,
                                const NumericOptions& options = {});
 
-SYMMATH_API RootsResult nroots_system(const std::vector<Expression>& polynomials,
+SYMMATH_API RootsResult n_roots_system(const std::vector<Expression>& polynomials,
                                       const std::vector<Expression>& variables,
                                       const NumericOptions& options = {});
 

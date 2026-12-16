@@ -285,7 +285,7 @@ MÃO com `derivative_term/custom_function` (nunca por string):
 - `abstract_ponte_substitute_gapg1`: GAP-G1(ii) — substitute produz f'(2); derivar∘substituir comuta
   (Golden 15); rename f→h transporta identidade (Golden 14).
 - `abstract_ausencias_honestas`: aridade≠1 (D1), ordem 2 (gap), d/dx f(−x)=−f'(-x) exato via cadeia
-  (S2F P4; paridade é gap formal), limit/evaluate_numeric de f seguem ausentes (T10/T11), ∫f' não fecha
+  (S2F P4; paridade é gap formal), limit/n_evaluate de f seguem ausentes (T10/T11), ∫f' não fecha
   (T16 parcial, GAP-G2).
 
 ### Canais-vetor [N4=A / XDO-01/XDO-02]
@@ -453,7 +453,7 @@ publicação):
 - **CLUSTER-harm** (pow00/logpair/small3 N-2/N-3): (x−x)^0, expoente folded (0+0), pow(0,0) literal e
   série do par log(-1)−log(-1) recusados; SHC-233 alinha as faces-irmãs (integrate/definite/limit) com o
   gate de séries B-03; observação registrada SEM assert (par simbólico self-canceling) para triagem do dono.
-- **PREP-mesa3** (SHC-178-i/ii + O5): baseline-medido de classificação FALSA de nintegrate (∫₀¹⁰⁰⁰eˣ
+- **PREP-mesa3** (SHC-178-i/ii + O5): baseline-medido de classificação FALSA de n_integrate (∫₀¹⁰⁰⁰eˣ
   classificado Diverged+InvalidArgument; payload-zeroed com status Converged) impresso como PENDENTE +
   pin-duro verde do verificador O5 (valor congelado 17724538509041/1e15 coberto pela cota 1e-15;
   staleness do "14×" registrada).

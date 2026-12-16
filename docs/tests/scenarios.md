@@ -41,7 +41,7 @@ esperada, "para que ligar o Algebra Engine quebre aqui antes de quebrar em produ
 > **Rewrite status (post-`7febeaa`).** The three files above do not exist yet; their ctest targets are
 > commented placeholders in `CMakeLists.txt` and keep the same names as anchors. Structure counts quoted
 > below (52 `group(...)` calls, 58 test functions) and symbols that lived only inside the deleted
-> `api_shape_test.cpp` — notably `shc205_apply_term_with_status_surface()` — describe the previous revision
+> `api_shape_test.cpp` — notably `shc205_apply_term_report_surface()` — describe the previous revision
 > and must be re-derived from this document during the rewrite.
 
 Detalhes de infraestutura (CMakeLists.txt):
@@ -73,7 +73,7 @@ ctest --test-dir <build> -R contract_                 # todo o grupo contract_* 
 Estrutura contada no arquivo: 52 chamadas `group(...)` em 58 funções de teste. O orquestrador
 `symmath_suite_api_shape()` é uma **tabela de ponteiros**
 (`const std::vector<void (*)()> suites{…}`) percorrida com `testing::run(...)`, seguida de
-`shc205_apply_term_with_status_surface()` fora da tabela. Comentário: *"A suíte é uma TABELA de
+`shc205_apply_term_report_surface()` fora da tabela. Comentário: *"A suíte é uma TABELA de
 ponteiros: o orquestrador fica curto (portão de comprimento) e a ordem dos grupos continua literal."*
 **A ordem de execução é a da tabela, não a do arquivo** — várias funções aparecem no arquivo antes do
 `test_calculus_surface` mas rodam depois dela conforme a lista.
@@ -143,7 +143,7 @@ sem regra aplicável a forma é preservada e o motivo de parada é `FixedPoint` 
 `RuleResult` distingue "aplicada" de "não aplicada"; motivos incluem `cycle-detected` e `time-budget`;
 `union_of` combina conjuntos disjuntos por RuleId. O gate de sincronia enum↔catálogo existe porque
 *"adicionar um valor ao enum nao obriga a tocar o catalogo"* — ele exige nomes únicos e cobertura
-mínima das famílias canônicas (`expand`, `factor`, `factor_terms_list`, …). Dentro dele rodam os pins
+mínima das famílias canônicas (`expand`, `factor`, `factor_content_and_primitive`, …). Dentro dele rodam os pins
 `[META-LEGACY]`: versão fixada em `0.3.0`, build não se declara mais esqueleto, `Operation::Expand` e
 `Operation::Length` reportados funcionais por probe.
 
@@ -169,7 +169,7 @@ Por quê: padrões como valor + matcher real. Casos: `_`, `___`, `_Add`, alterna
 predicados **nomeados** carregam identidade comparável (D9); decisão de três valores —
 `pattern_equality(anon, anon)` → `Indeterminate`, identificado vs anônimo → `Indeterminate`, identidades
 distintas → `Different` (nunca "diferente silencioso"); matcher real com ligações (`{p->x}` impresso pelo
-formatador); `replace_all` estabiliza em ponto fixo; `replace_part(...,0,...)` troca a raiz;
+formatador); `replace_all` estabiliza em ponto fixo; `replace_part(..., position(1), ...)` troca a raiz;
 `bound(p)` ausente devolve Expression nula e `pow(nulo, 2)` é RECUSADO ("NULO nunca entra como operando").
 
 ### `definicoes_e_avaliacao`
@@ -182,7 +182,7 @@ dispatch não casa — o comentário marca onde o check nascerá.
 ### `avaliacao`
 Por quê: cabeçalho tipado, retenção de argumentos por enumerador, atributos imutáveis, limites
 centralizados. Casos: `expression_head` definido até para nó nulo; `HoldAll` consultável e não
-atravessável por `evaluate_numeric`; `SymbolAttributes.with/without` puros; `ResourceLimits` detecta
+atravessável por `n_evaluate`; `SymbolAttributes.with/without` puros; `ResourceLimits` detecta
 estouro de orçamento com nome (`node-budget`).
 
 ### `operacoes_funcionais` / `apply` / `map_por_niveis` / `part_enderecos`
@@ -262,7 +262,7 @@ Por quê: correções derivadas da revisão da documentação. Casos: ordem nega
 `differentiate` e `derivative_of` ("não vira integral silenciosamente"); variável composta
 (`d/x² quanto a sen(x)`) → 0 pela regra do símbolo; `IntegrationResult` fora da tabela reporta
 `NotSupported`; os quatro nomes de `ConditionPolicy` conferidos em tabela; helper
-`check_bounded_value_conversion` (DEC-07=B) fixa `approximation_of ≡ to_approximation`, leitura
+`check_bounded_value_conversion` (DEC-07=B) fixa o conversor `approximation_of` (alias legado `to_approximation` eliminado na unificação de nomes), leitura
 defensiva `trusted_value` devolvendo ausência tipada "sem zero mágico".
 
 ### `ordem_estrutural_total`
@@ -344,14 +344,14 @@ matemático vive no módulo dono e aqui só entram nomes, aridades, dumps e recu
 | *(sem `group`)* `test_abstract_function_surface_fase1` | [ABSTRACT] QV2-7..10 | fábrica `F()` com identidade, zero args, fora do catálogo; colisão com `sin` RECUSADA |
 | *(sem `group`)* `test_frontier_reports_collect_simplify_des12f` | DES12-F sub-lote L2 | `collect_report` variável composta → `non_atomic_variable`; `simplify_report` entrada nula → `null_expression` |
 | `dec33_o1_function_predicate_surface` | DEC-33 Q1/Q4 | append-only de `PredicateKind` (Periodic=9, Injective=10, Increasing=11, Decreasing=12); claim global SEM escopo recusado nomeadamente |
-| *(sem `group`)* `test_dec15_provenance_surface` | DEC-15 / BUG-17 | `solve_values_with_status`/`find_instance_with_status` publicam status além do valor (prova × recusa × busca parcial) |
+| *(sem `group`)* `test_dec15_provenance_surface` | DEC-15 / BUG-17 | `solve_values_report`/`find_instance_report` publicam status além do valor (prova × recusa × busca parcial) |
 | *(sem `group`)* `test_algebra_fundamentos_road_surface` | ROAD-007..010 | det simbólico por cofatores; resultante/discriminante conferidos **à mão**; `SquareFreeResult.parts` tipadas |
 | `series_integracao_surface` | SER-CROSS-I / SER-COEFF | `integrate_series` sobe ordem em +1 com residual `O(x⁵)`; `series_coefficient(-1)` recusado |
 | `series_sum_surface` | DEC-32 / SER-SUM | três `SeriesSumStatus` na ordem autorizada; divergente → `value` NULO "jamás número"; família fora → `RefusedOutOfFamily` |
 | `derivative_orders_canal` | BUG-05b/DEC-24(3) | `try_derivative_orders` lê ordens exatas com `failure == None` |
 | `ode_exact_superficie` | EDO-006.1/.5 | classe com nome estável; `y'=x` resolve com prova de resíduo; canal IVP com `determined`/`inconsistent` distintos |
 | `special_function_superficie` | EDO-008 | descritor consultável; `special_derivative` aplica a regra do descritor; classe `SpecialODE` (Bessel) com prova de resíduo |
-| `composition_canal_falha` | BUG-11 (=F13)/DEC-24(5) | `*_with_status` reportam sucesso explícito e recusas nomeadas (`map_thread_operand_not_a_list`, `select_null_expression`) |
+| `composition_canal_falha` | BUG-11 (=F13)/DEC-24(5) | `*_report` reportam sucesso explícito e recusas nomeadas (`map_thread_operand_not_a_list`, `select_null_expression`) |
 | `composition_canal_falha_b11b` | BUG-11b | contagem de passos exata; `compose_empty_step_list`, `nest_list_negative_times`, `fold_left_null_operation` |
 | `bridge_matriz_autodescritiva` | BUG-07 (=F9) | `try_matrix_report` nomeia List-sem-tag em vez de reler calado; publica matriz da forma autodescritiva |
 | `replace_part_d_index` | BUG-07 | `replace_part(Index)`: base 1 canônica, `position(1)` é a raiz, `from_end(1)` conta do fim |
@@ -359,7 +359,7 @@ matemático vive no módulo dono e aqui só entram nomes, aridades, dumps e recu
 | `odo_rmult_enum_append_only` | EDO-R-MULT / DEC-35 | **REGRA-PIN-ATÓMICO**: legados 0..6 bit-a-bit intactos e os sete nomes kebab congelados — "string pública é âncora citada por docs/tests (R3/R4)" |
 | `dec48_matrix_arithmetic_surface` | DEC-48 censo #1 | `matrix_add/sub/scale/negate/commutator`: nomes e aridades (REGRA-PIN-ATÓMICO com o header) |
 | `shc156_sync_posicional` | SHC-156 sync pós-SHC-150 | DAG compartilhado: troca posicional-única por ordinal NÃO toca o irmão reusante; paridade `Position(n) ≡ FromEnd(size+1−n)`; contraste — `replace_all` mantém substituição MÚLTIPLA por design-distinto |
-| `shc205_apply_term_surface` | SHC-205 | `apply_term_with_status` abaixo do teto beta reporta sucesso com a forma observável; mantém o símbolo público referenciado para `tools/api_coverage.sh` |
+| `shc205_apply_term_surface` | SHC-205 | `apply_term_report` abaixo do teto beta reporta sucesso com a forma observável; mantém o símbolo público referenciado para `tools/api_coverage.sh` |
 
 ---
 
@@ -382,7 +382,7 @@ Fluxo mínimo completo: montar `h(t)=15+20t−5t²`, derivar, achar o apogeu, av
 
 ### `pipeline_de_fracao`
 `apart → together → cancel_with_domain` sobre `(x²−1)/(x−1)`. Esperado: pipeline devolve expressão,
-nunca nulo; condições viajam no mesmo valor (`Assumptions`), "sem saída lateral"; `factor_terms_list`
+nunca nulo; condições viajam no mesmo valor (`Assumptions`), "sem saída lateral"; `factor_content_and_primitive`
 separa conteúdo 6 e primitivo `x²`; `degree` reporta grau ou declara explicitamente que não é
 polinômio.
 

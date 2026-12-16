@@ -85,8 +85,8 @@ fixo acotado, fábricas de regra (`definitions.cpp`), tabelas por valor, conjunt
 |---|---|---|
 | `replace_all_cobrencia` | regra por tipo aplica em TODAS as ocorrências; prioridade por ordem de inserção; `:>` tardia avalia o RHS exatamente nas aplicações | TR-01..TR-04 adaptados |
 | `replace_all_ponto_fixo` | squash→7; regra autorreprodutiva acima do teto ⇒ RECUSA-NOMEADA; lista vazia devolve árvore nova idêntica | SHC-152 |
-| `replace_part_dourado` | índice linear pré-order; bounds e substituto nulo rejeitados | — |
-| `bug07_replace_part_index_tipado` | `Index` tipado base 1: `position(n)` ≡ face legada em `n−1`; `from_end`, `all`/`span` recusados | BUG-07 (=F9) |
+| `replace_part_dourado` | face ÚNICA `Index`: posição pré-order base 1; bounds e substituto nulo rejeitados (face crua legada removida na unificação A6) | — |
+| `bug07_replace_part_index_tipado` | `Index` tipado base 1 canônico (única face): `position(n)` = enésima parte pré-order; `from_end`, `all`/`span` recusados | BUG-07 (=F9) |
 | `shc150_substituicao_unica` (grupo `replace_part_unica_node_compartilhado`) | substituição ÚNICA sob NodePtr compartilhado | SHC-150 |
 | `shc152_canal_honesto_truncamento` | teto parava-SILENCIOSAMENTE → overflow_error canônico com token | SHC-152 (auditoria c26) |
 | `shc152_big_tree_regra_modificadora` | guard-de-teto é ABSOLUTO, não relativo-a-crescimento | SHC-152 F2 (qa-s152) |
@@ -185,7 +185,7 @@ F13 diretamente.
   conjunto para em `MaxIterations` — os vereditos são distintos e ambos afiançados.
 - **Beta (SHC-205/SHC-234)**: antes do fix, cadeias de identidade depth≥64 retornavam resíduos
   parciais como valores de sucesso (nodes = 4·(depth−63)+1, reproduzido: 64→5, 70→29). Depois: face
-  pura devolve ausência nula no teto; `apply_term_with_status` nomeia a parada
+  pura devolve ausência nula no teto; `apply_term_report` nomeia a parada
   (converged=false, ResourceLimit, reason). SHC-234 garante que essa ausência flui por
   `map_terms`/`map_at_levels`/`compose` como ausência HONESTA em vez de vazar o reject de
   `push_operand` pela face pura (abort exit 127 no perfil NO_EXCEPTIONS).

@@ -326,11 +326,13 @@ inline void handle_limit(const NetCase& c, const CaseVerdict& verdict, CaseOutco
 inline void handle_integral(const NetCase& c, const CaseVerdict& verdict, CaseOutcome& out) {
   IntegrateOptions options;
   options.constants = ConstantPolicy::None;
-  if (!c.hypotheses.empty()) options.assumptions = parse_hypotheses(c.hypotheses);
+  // [A3-unificacao] assumptions seguem o canal POSICIONAL (antes de options), nunca dentro dele.
+  const Assumptions hypotheses =
+      c.hypotheses.empty() ? Assumptions{} : parse_hypotheses(c.hypotheses);
   const IntegrationResult result = integrate_definite(
       parse_expression(c.f),
       IteratedRange{parse_expression(c.var), parse_expression(c.lo), parse_expression(c.hi)},
-      options);
+      hypotheses, options);
   const IntegrationStatus want_status = integration_status_by_name(c.want_status);
   out.engine = std::string("status=") + integration_status_name(result.status) + ",value=" + format(result.value);
   verdict(result.status == want_status,
