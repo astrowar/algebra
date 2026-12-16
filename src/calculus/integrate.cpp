@@ -1535,6 +1535,216 @@ std::optional<IntegrationResult> improper_upper_limit(const Expression& expressi
 }
 
 
+// --- [SHC-248] Exact real-root placement verdicts for POLYNOMIAL bases of negative power nodes ----
+// The CAL-001 scan sees RATIONAL roots only, so algebraic irrational poles (x^2-2, x^2-5, x^4-4) went
+// unproven and DEF-EVAL published Closed 0 over DIVERGENT integrals (measured twins T01/T02/T03, map
+// cycle-51 section 10.2). These local helpers decide root placement EXACTLY (Rational arithmetic only,
+// never floats): an endpoint sign change proves INSIDE (intermediate value theorem, edges already
+// ruled out); degree <=2 receives the FULL exact decision by monic completion — comparing sqrt(m)
+// against a rational bound t reduces to comparing the non-negative rationals m versus t^2. Degree >=3
+// without a sign change stays INCONCLUSIVE and every consumer fails closed (named NotSupported or
+// propagated structural absence), per Diretiva-8: publish only what was proven. Edge roots count as
+// poles, mirroring the inclusive CAL-001 boundary semantics. Registered limitation: degree >=3 bases
+// whose interior placement neither endpoints nor a sign change decide refuse honestly rather than
+// publishing; strengthening them (rational-root deflation / Sturm) belongs to a follow-up card.
+
+enum class RootPlacementKind { OutsideOrNone, InsideOrOnEdge, Inconclusive };
+
+Rational rat_diff(const Rational& left, const Rational& right) {   // subtraction via shared primitives
+  return canon_rat_add(left, canon_rat_neg(right));
+}
+
+Rational eval_dense_desc(const DensePoly& desc, const Rational& point) {
+  Rational accumulator{0};
+  for (const Rational& coefficient : desc)
+    accumulator = canon_rat_add(canon_rat_mul(accumulator, point), coefficient);
+  return accumulator;
+}
+
+DensePoly strip_leading_zeros(DensePoly desc) {
+  while (desc.size() > 1 && desc.front().is_zero()) desc.erase(desc.begin());
+  return desc;
+}
+
+// Exact comparisons between s = sqrt(m) (m >= 0) and a rational bound t: squaring both sides is
+// order-preserving when t >= 0, so these are integer-precision decisions, never estimates.
+bool sqrt_less_or_equal(const Rational& m, const Rational& t) {
+  if (t.is_negative()) return false;                 // s > 0 can never sit below a negative bound
+  // s <= t (both sides non-negative) <=> m <= t^2 <=> the difference is NOT strictly positive.
+  return !(rat_diff(m, canon_rat_mul(t, t)).sign() > 0);
+}
+bool sqrt_greater_or_equal(const Rational& m, const Rational& t) {
+  if (t.is_negative()) return true;                  // s >= 0 sits above any negative bound trivially
+  return !rat_diff(m, canon_rat_mul(t, t)).is_negative();
+}
+
+// Full exact quadratic decision on DESCENDING coefficients [a, b, c] (a nonzero after stripping).
+// Endpoint sign changes were excluded by the caller. With vertex xv = -b/(2a) and minimum m = f(xv)
+// < 0, the roots are xv +- s where s^2 = -m; membership of each root in the CLOSED interval reduces
+// to comparing s against the four exact bounds built from xv, lo and hi. Degenerate quotients
+// degrade to Inconclusive instead of throwing (NO_EXCEPTIONS-safe). Hand-verified faces documented in
+// tests/calculus_integral_series_test.cpp pin shc248_*.
+RootPlacementKind quadratic_placement(const DensePoly& desc, const Rational& lo, const Rational& hi) {
+  const auto p_maybe = canon_rat_div(desc[1], desc.front());
+  const auto q_maybe = canon_rat_div(desc[2], desc.front());
+  if (!p_maybe || !q_maybe) return RootPlacementKind::Inconclusive;
+  const Rational half = canon_rat_div(*p_maybe, Rational{2}).value_or(Rational{0});
+  const Rational vertex = canon_rat_neg(half);
+  const Rational minimum = rat_diff(*q_maybe, canon_rat_mul(half, half));
+  if (!minimum.is_negative())
+    return (minimum.is_zero() && lo <= vertex && vertex <= hi)
+               ? RootPlacementKind::InsideOrOnEdge : RootPlacementKind::OutsideOrNone;
+  const Rational radius_square = canon_rat_neg(minimum);        // s^2, strictly positive
+  const Rational lower_span = rat_diff(vertex, lo);             // xv - lo
+  const Rational upper_span = rat_diff(hi, vertex);             // hi - xv
+  const bool smaller_root_inside =
+      sqrt_less_or_equal(radius_square, lower_span) &&
+      (upper_span.is_negative() ? false : sqrt_greater_or_equal(radius_square, canon_rat_neg(upper_span)));
+  const bool larger_root_inside =
+      (lower_span.is_negative() ? true : sqrt_greater_or_equal(radius_square, canon_rat_neg(lower_span))) &&
+      sqrt_less_or_equal(radius_square, upper_span);
+  return (smaller_root_inside || larger_root_inside) ? RootPlacementKind::InsideOrOnEdge
+                                                     : RootPlacementKind::OutsideOrNone;
+}
+
+RootPlacementKind root_placement_verdict(const DensePoly& dense, const Rational& lo, const Rational& hi) {
+  // Measured convention: solver_detail::univariate_coeffs yields ASCENDING coefficients (probe
+  // tmp/probe_s248_uc.* returned [-2, 0, 1] for x^2-2); normalize to DESCENDING here once so every
+  // helper below reads highest degree first.
+  DensePoly desc(dense.rbegin(), dense.rend());
+  desc = strip_leading_zeros(desc);
+  if (desc.size() == 1 && desc.front().is_zero())
+    return RootPlacementKind::InsideOrOnEdge;      // identically vanishing denominator
+  const Rational at_lo = eval_dense_desc(desc, lo);
+  const Rational at_hi = eval_dense_desc(desc, hi);
+  if (at_lo.is_zero() || at_hi.is_zero())
+    return RootPlacementKind::InsideOrOnEdge;      // pole exactly on the boundary counts
+  if (at_lo.is_negative() != at_hi.is_negative())
+    return RootPlacementKind::InsideOrOnEdge;      // intermediate value theorem, edges excluded above
+  switch (desc.size()) {
+    case 2: {                                     // linear a*x + b: root exactly at -b/a
+      const auto root = canon_rat_div(canon_rat_neg(desc[1]), desc.front());
+      if (!root) return RootPlacementKind::Inconclusive;
+      return (lo <= *root && *root <= hi) ? RootPlacementKind::InsideOrOnEdge
+                                          : RootPlacementKind::OutsideOrNone;
+    }
+    case 3:
+      return quadratic_placement(desc, lo, hi);
+    default:
+      return RootPlacementKind::Inconclusive;     // degree >= 3: honest refusal downstream
+  }
+}
+
+// --- [SHC-248 removability discipline] A pole claimed on the interior of B must NOT be cancelled by
+// the numerator: mirrors the existing gate's residue-is-blown-up verification for the class of
+// algebraic poles. Exact criterion: B divides the numerator polynomial => shared factor => the
+// singularity is removable (measured regression caught by the shipped pin x^2/x @ [-1,1], which must
+// keep computing). Polynomial remainder by long division over Rationals; zero remainder proves
+// divisibility, so every decision below stays integer-precision and float-free.
+
+DensePoly poly_remainder_desc(DensePoly numerator, const DensePoly& denominator_desc) {
+  DensePoly rem = strip_leading_zeros(std::move(numerator));
+  const DensePoly den = strip_leading_zeros(denominator_desc);
+  if (den.size() == 1 && den.front().is_zero()) return rem;   // degenerate divisor: nothing proved
+  while (rem.size() > den.size()) {
+    const auto quotient_term = canon_rat_div(rem.front(), den.front());
+    if (!quotient_term) break;
+    const std::size_t shift = rem.size() - den.size();
+    DensePoly scaled(den.size() + shift, Rational{0});
+    for (std::size_t k = 0; k < den.size(); ++k)
+      scaled[k + shift] = canon_rat_mul(den[k], *quotient_term);
+    for (std::size_t k = 0; k < rem.size(); ++k)
+      rem[k] = rat_diff(rem[k], scaled[k]);
+    rem = strip_leading_zeros(rem);
+  }
+  return rem;
+}
+
+bool base_divides_numerator(const DensePoly& numerator_desc, const DensePoly& base_desc) {
+  if (base_desc.size() <= 1) return false;             // constant base carries no variable pole
+  const DensePoly remainder = poly_remainder_desc(numerator_desc, base_desc);
+  return remainder.size() == 1 && remainder.front().is_zero();
+}
+
+struct AlgebraicBaseAudit {
+  bool proven_pole = false;     // some polynomial base provably vanishes on the closed interval
+  bool inconclusive = false;    // some polynomial base could NOT be decided (consumers fail closed)
+};
+
+void absorb_audit(AlgebraicBaseAudit& target, const AlgebraicBaseAudit& child) {
+  target.proven_pole = target.proven_pole || child.proven_pole;
+  target.inconclusive = target.inconclusive || child.inconclusive;
+}
+
+// Applies the placement verdict to one polynomial base, honoring the removability discipline: a shared
+// factor with the numerator downgrades the claim rather than asserting a cancelled pole. Numerator
+// normalization mirrors the caller-side convention (ascending from univariate_coeffs, reversed here).
+AlgebraicBaseAudit verdict_from_base(const DensePoly& base_asc, const Expression& numerator_expr,
+                                     const Expression& var, const Rational& lo, const Rational& hi) {
+  AlgebraicBaseAudit audit;
+  if (numerator_expr.is_null()) {                          // numerator not provably polynomial
+    audit.inconclusive = true;                            // fail closed: publish only what was proven
+    return audit;
+  }
+  const auto numerator = solver_detail::univariate_coeffs(numerator_expr, var, Assumptions{});
+  if (!numerator) {                                       // transcendental numerator: cannot decide
+    audit.inconclusive = true;
+    return audit;
+  }
+  const DensePoly base(strip_leading_zeros(DensePoly(base_asc.rbegin(), base_asc.rend())));
+  const DensePoly num_desc(strip_leading_zeros(DensePoly(numerator->rbegin(), numerator->rend())));
+  if (base_divides_numerator(num_desc, base)) return audit;   // removable: claim withheld honestly
+  const RootPlacementKind verdict = root_placement_verdict(base_asc, lo, hi);
+  if (verdict == RootPlacementKind::InsideOrOnEdge) audit.proven_pole = true;
+  if (verdict == RootPlacementKind::Inconclusive) audit.inconclusive = true;
+  return audit;
+}
+
+AlgebraicBaseAudit audit_polynomial_base_roots(const Expression& node, const Expression& var,
+                                               const Rational& lo, const Rational& hi,
+                                               int budget_remaining) {
+  AlgebraicBaseAudit audit;
+  if (node.is_null() || budget_remaining <= 0) return audit;
+  if (node.type() == NodeType::Mul) {
+    // Sibling-aware face: for each direct negative-power child, the numerator is the product of the
+    // remaining factors; a lone remaining factor stands alone (empty product is the unit). Such
+    // children are consumed HERE and must not be revisited by the generic recursion below.
+    bool revisit_child = false;
+    (void)revisit_child;
+    for (std::size_t i = 0; i < node.args().size(); ++i) {
+      const Expression& factor = node.args()[i];
+      const bool negative_pow =
+          factor.type() == NodeType::Pow && factor.args().size() == 2 &&
+          factor.args()[1].try_rational() && factor.args()[1].try_rational()->is_negative();
+      const auto dense = negative_pow ? solver_detail::univariate_coeffs(factor.args()[0], var,
+                                                                        Assumptions{})
+                                      : std::nullopt;
+      if (negative_pow && dense) {
+        Expression numerator;
+        std::vector<Expression> rest;
+        for (std::size_t j = 0; j < node.args().size(); ++j)
+          if (j != i) rest.push_back(node.args()[j]);
+        numerator = rest.empty() ? Expression(number(1))
+                                 : (rest.size() == 1 ? rest.front() : make_mul(rest));
+        absorb_audit(audit, verdict_from_base(*dense, numerator, var, lo, hi));
+        continue;                                        // consumed; skip generic descent
+      }
+      absorb_audit(audit, audit_polynomial_base_roots(factor, var, lo, hi, budget_remaining - 1));
+    }
+    return audit;
+  }
+  if (node.type() == NodeType::Pow && node.args().size() == 2) {
+    const auto power = node.args()[1].try_rational();
+    if (power && power->is_negative())
+      if (const auto dense = solver_detail::univariate_coeffs(node.args()[0], var, Assumptions{}))
+        // Bare face (no product context around it): the numerator is the structural unit 1.
+        absorb_audit(audit, verdict_from_base(*dense, number(1), var, lo, hi));
+  }
+  for (const Expression& arg : node.args())
+    absorb_audit(audit, audit_polynomial_base_roots(arg, var, lo, hi, budget_remaining - 1));
+  return audit;
+}
+
 // Definida por Fundamento do Cálculo: F(b) − F(a), exigindo frontiers RACIONAIS EXATOS e valores
 // dobráveis exatamente. REGRESSÃO CAL-001 (auditoria soundness @47e1016, S1): antes da varredura
 // de singularidade a FTC publicava Closed atravessando polos (∫₋₁¹ x⁻²dx saía −2); agora polo
@@ -1572,7 +1782,14 @@ IntegrationResult integrate_definite(const Expression& expression, const Iterate
   if (const auto guarded = transcendental_pole_gate(expression, range.variable, *lower, *upper))
     return *guarded;
   // Gate CAL-001: FTC só publica Closed sem singularidade genuína no intervalo fechado.
-  if (calc_integ::has_interior_pole(expression, range.variable, *lower, *upper)) {
+  // [SHC-248] Widening: the rational-only scan gains the exact polynomial placement audit above; a
+  // PROVEN interior/or-edge root joins the existing Divergent/PV routing, and an INCONCLUSIVE one
+  // refuses with the named NotSupported channel instead of letting DEF-EVAL launder divergence into
+  // a Closed publication (Diretiva-8: publish only what was proven).
+  const AlgebraicBaseAudit widened =
+      audit_polynomial_base_roots(expression, range.variable, *lower, *upper, 64);
+  if (calc_integ::has_interior_pole(expression, range.variable, *lower, *upper) ||
+      widened.proven_pole) {
     const auto audit = calc_integ::audit_poles(expression, range.variable, *lower, *upper);
     if (const auto pv_value = calc_integ::principal_value_form(
             expression, range.variable, *lower, *upper, audit)) {
@@ -1584,6 +1801,12 @@ IntegrationResult integrate_definite(const Expression& expression, const Iterate
     IntegrationResult divergent;
     divergent.status = IntegrationStatus::Divergent;   // failure None: divergência É o resultado
     return divergent;                                 // declarado, não uma tentativa falha
+  }
+  if (widened.inconclusive) {                         // [SHC-248] fail-closed named refusal
+    TRACE_STEP("integration/cal001_widening", expression, Expression(),
+               "SHC-248: polo algébrico interior nao decidivel exatamente - recusa nomeada "
+               "NotSupported em vez de publicacao Closed");
+    return missing(FailureKind::NotSupported);
   }
   const Expression at_lower = calc_detail::eval_at(*primitive, range.variable, range.lower);
   const Expression at_upper = calc_detail::eval_at(*primitive, range.variable, range.upper);
@@ -1703,6 +1926,13 @@ IntegrationResult close_rational_outer(const Expression& accumulated, const Iter
   const auto upper = outer.upper.try_rational();
   if (!lower || !upper) return definite;
   if (calc_integ::has_interior_pole(accumulated, outer.variable, *lower, *upper)) return definite;
+  // [SHC-248] Same blindness reached this continuity proof: proven OR undecidable algebraic poles both
+  // propagate the original structural absence instead of publishing ConditionalUnchecked formally.
+  {
+    const AlgebraicBaseAudit widened =
+        audit_polynomial_base_roots(accumulated, outer.variable, *lower, *upper, 64);
+    if (widened.proven_pole || widened.inconclusive) return definite;
+  }
   // [DEC-55] mesma cegueira no estágio iterado: malha transcendental não-auditada aqui derrubaria
   // a continuidade assumida do ConditionalUnchecked — sem prova de ausência, propaga a ausência.
   if (calc_integ::transcendental_pole_verdict(accumulated, outer.variable, *lower, *upper) !=
