@@ -243,7 +243,28 @@ struct ReciprocalShape {
   Expression denominator;
 };
 
-std::optional<ReciprocalShape> split_reciprocal(const Expression& e) {
+// [SR-14/INT-11] Flip-autorizado-do-dono(2026-12-16 docs/decisoes_dono Bônus-SR-14): Pow(b,−k) com
+// k INTEIRO ≥2 vale como estrutura-recíproca PORQUE Pow(b,−k)=1/b^k para b≠0 (identidade de expoentes
+// em Q). HIPÓTESE base≠0 EXPLÍCITA-obrigatória-pelo-canal-Assumptions(nonzero) DEC-S2-style (precedente
+// gate-int-PAR(c)); sem-hipótese a rota-nova-permanece-fechada = ausência-honesta. k=1 e expoentes
+// fracionários NÃO-entram aqui (legado byte-idêntico; generalização-posterior registrada-no-frag).
+std::optional<Expression> generic_reciprocal_denominator(const Expression& factor,
+                                                         const Rational& power,
+                                                         const Assumptions* hypotheses) {
+  if (!hypotheses || !hypotheses->has_nonzero(factor.args()[0])) return std::nullopt;
+  if (!power.numerator().fits_long_long())   // expoente-bilionário: pow-form sem converter
+    return make_pow(factor.args()[0], rational(-power.numerator(), power.denominator()));
+  const long long repeticoes = power.numerator().to_long_long();
+  if (repeticoes < 2 || repeticoes > 32)   // teto-defensivo: pow-form preserva a identidade
+    return make_pow(factor.args()[0], rational(-power.numerator(), power.denominator()));
+  Expression acumulado;                             // produto-repetido = forma-canonical-inv
+  for (long long i = 0; i < repeticoes; ++i)
+    acumulado = acumulado.is_null() ? factor.args()[0]
+                                    : make_mul({acumulado, factor.args()[0]});
+  return acumulado;
+}
+
+std::optional<ReciprocalShape> split_reciprocal(const Expression& e, const Assumptions* hypotheses = nullptr) {
   const Rational minus_one{-1};
   std::vector<Expression> factors;
   if (e.type() == NodeType::Mul) canon_flatten(e, NodeType::Mul, factors);
@@ -254,7 +275,15 @@ std::optional<ReciprocalShape> split_reciprocal(const Expression& e) {
     const auto power = factor.type() == NodeType::Pow ? factor.args()[1].try_rational()
                                                       : std::nullopt;
     const bool reciprocal = power && *power == minus_one;
-    if (reciprocal && denominator) return std::nullopt;      // dois polos: fora do escopo
+    const bool generica = power && *power != minus_one && power->is_negative() &&
+                          power->denominator() == Integer(1);
+    const auto denominator_generica =
+        generica ? generic_reciprocal_denominator(factor, *power, hypotheses) : std::nullopt;
+    if ((reciprocal || denominator_generica) && denominator) return std::nullopt;  // dois polos
+    if (denominator_generica) {
+      denominator = *denominator_generica;
+      continue;
+    }
     if (reciprocal) {
       denominator = factor.args()[0];
       continue;
@@ -341,8 +370,10 @@ std::optional<Expression> proportional_scale_expr(const Expression& numer,
 
 // Fórmula ∫f'/f = log(f) com f polinomial: cobre ∫dx/x, ∫dx/(ax+b) e ∫2x/(x²+1) (tsv R03-003).
 // O denominador é derivado pelo differentiate() PÚBLICO — nenhuma segunda verdade derivativa.
-std::optional<Expression> row_log_ratio(const Expression& e, const Expression& x) {
-  const auto reciprocal = split_reciprocal(e);
+std::optional<Expression> row_log_ratio(const Expression& e, const Expression& x,
+                                        const IntegrateOptions& options) {
+  // [SR-14] hipóteses-do-chamador-plumbadas-até-o-split (canal-assumptions-DEC-S2 existente).
+  const auto reciprocal = split_reciprocal(e, &options.assumptions);
   if (!reciprocal) return std::nullopt;
   const ReciprocalShape& shape = *reciprocal;
   const Expression numer = shape.numerators.empty()
@@ -718,7 +749,8 @@ std::optional<Expression> proper_primitive(const calc_integ::ProperPlan& plan, c
 
 std::optional<Expression> row_rational(const Expression& e, const Expression& x, int depth,
                                        const calc_integ::IntegrationTrail& trail, const IntegrateOptions& options) {
-  const auto reciprocal = split_reciprocal(e);
+  // [SR-14] hipóteses-plumbadas: a rota-de-parciais-também-consume-a-estrutura-recíproca-generic.
+  const auto reciprocal = split_reciprocal(e, &options.assumptions);
   if (!reciprocal) return std::nullopt;
   const Expression numer = reciprocal->numerators.empty()
                                ? number(1)
@@ -928,7 +960,7 @@ std::optional<Expression> integrate_node(const Expression& e_in, const Expressio
   switch (e.type()) {
     case NodeType::Add: return row_sum(e, x, depth, trail, options);
     case NodeType::Mul:
-      if (const auto ratio = row_log_ratio(e, x)) return ratio;
+      if (const auto ratio = row_log_ratio(e, x, options)) return ratio;
       if (const auto atan_row = row_atan(e, x, options)) return atan_row;
       if (const auto rational = row_rational(e, x, depth, trail, options)) return rational;
       if (const auto param_quad = row_param_quadratic(e, x)) return param_quad;
@@ -948,7 +980,7 @@ std::optional<Expression> integrate_node(const Expression& e_in, const Expressio
       if (const auto expanded = row_expand_fallback(e, x, depth, trail, options)) return expanded;
       return row_identity_candidate(e, x, depth, trail, options);
     case NodeType::Pow:   // mesma precedência das recíprocas em forma Pow pura (x^-1 etc.)
-      if (const auto ratio = row_log_ratio(e, x)) return ratio;
+      if (const auto ratio = row_log_ratio(e, x, options)) return ratio;
       if (const auto atan_row = row_atan(e, x, options)) return atan_row;
       if (const auto rational = row_rational(e, x, depth, trail, options)) return rational;
       if (const auto param_quad = row_param_quadratic(e, x)) return param_quad;
