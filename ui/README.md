@@ -1,10 +1,9 @@
 # SymMath UI — camada de entrada/saída em texto (C99 puro + adaptador opcional)
 
-Diretório **isolado** da biblioteca `symmath`: projeto CMake próprio, fora do manifest
-de módulos da raiz (`tools/modules.manifest` cobre apenas `src/` e `include/`) e fora
-do alcance do gate `tools/function_length.py` (que varre `src/ include/ examples/ tests/`).
-A dependência é SEMPRE unidirecional: o adaptador inclui headers da biblioteca; a
-biblioteca nunca inclui nada daqui.
+Diretório **isolado** da biblioteca `symmath`: projeto CMake próprio, fora do build da raiz
+(a árvore `tools/` da raiz foi removida por decisão do dono; o único script de medida vivo é
+`ui/tools/measure.sh`). A dependência é SEMPRE unidirecional: o adaptador inclui headers da
+biblioteca; a biblioteca nunca inclui nada daqui.
 
 ## Estrutura
 
@@ -26,11 +25,11 @@ ui/
     adapter_main.c        hospede stdio (REPL/--script/--selftest)
   test_engine/            motor mínimo de teste (eco/resultados fixos) — permite
                          testar TODO o núcleo sem a biblioteca (paralelismo)
-  tests/                  7 suítes C99 (harness próprio, sem frameworks)
+  tests/                  8 suítes C99 registradas (harness próprio, sem frameworks)
   examples/demo.c         demonstração/medida com motor de teste
   tools/measure.sh        medidas: RAM estática, pilha (-fstack-usage), tamanho -Os
   docs/                   discovery, grammar, interface_contract, porting, limits,
-                         measurements
+                         cli_extensions, measurements
 ```
 
 ## Modo CLI completo (missao CLI-complete)
@@ -64,7 +63,7 @@ Detalhes completos, testes por feature e decisoes registradas:
 ```sh
 cmake -S ui -B ui/build                 # núcleo + testes (C99 -pedantic -Werror)
 cmake --build ui/build
-ctest --test-dir ui/build               # 7 suítes
+ctest --test-dir ui/build               # 8 suítes C99 do núcleo
 
 # sanitizers (requer toolchain com libasan; no host usado: WSL/Ubuntu gcc)
 cmake -S ui -B ui/build-san -DSMU_SANITIZE=ON && cmake --build ui/build-san
@@ -77,6 +76,11 @@ cmake -S ui -B ui/build-adapter -DSMU_BUILD_ADAPTER=ON \
       -DSYMMATH_INCLUDE=<repo>/include -DSYMMATH_LIB=<repo>/ui/build-sym/libsymmath.a
 cmake --build ui/build-adapter
 ./ui/build-adapter/smu_adapter.exe --selftest     # integração: ausencia/recusa/rótulos
+# Com o adaptador habilitado o ctest passa a registrar 10 entradas:
+# as 8 suítes C99 + smoke_adapter + test_regressions_c45 (pins da camada de adaptador).
+```
+
+Estado medido em HEAD: `ctest --test-dir ui/build-adapter` → 10/10 verde.s
 ```
 
 Flags do núcleo: `-std=c99 -pedantic -Wall -Wextra -Werror` (MSVC: `/W4 /WX`).
