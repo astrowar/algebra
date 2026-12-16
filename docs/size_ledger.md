@@ -1,0 +1,512 @@
+# Size Ledger — size-reduction mission ledger
+
+Official language of this document: English (agents.txt). Every number below comes from a
+reproducible command recorded in §1. Non-exact evidence is labeled as such.
+
+## 1. Measurement setup (reproducible)
+
+Toolchain measured on this host: GCC 16.2.0 (MinGW-W64 x86_64-ucrt-posix-seh, Brecht Sanders
+r3), CMake 4.3.3, GNU binutils (objdump/nm/strip). Two dedicated build directories were
+created for this mission (older build-* dirs untouched):
+
+```
+cmake -G "MinGW Makefiles" -S . -B build-size-host  -DCMAKE_BUILD_TYPE=Release -DSYMMATH_CCACHE=ON
+cmake -G "MinGW Makefiles" -S . -B build-size-embed -DCMAKE_BUILD_TYPE=MinSizeRel \
+    -DSYMMATH_EMBEDDED_FLAGS=ON -DSYMMATH_EMBEDDED_PROFILE=ON -DSYMMATH_CCACHE=ON
+```
+
+Commands used per measurement:
+
+- File size: `stat -c %s <exe>`; flash-equivalent = `strip --strip-all` copy (COFF symbol
+  tables do not go to flash; README convention kept: raw exe stays for ctest, `.stripped.exe`
+  is the shipped number).
+- Sections: `objdump -h <exe>` filtered to `.text/.rdata/.data`.
+- Symbols: `nm --size-sort -S` (top-N), grouped by origin class with an awk classifier
+  (`_ZN7symmath*` vs std containers/algorithms vs ABI/runtime).
+- Archive attribution: `nm --print-file-name --size-sort -S --defined-only libsymmath.a`
+  aggregated per member object; per-exe contribution by symbol-set intersection between each
+  `CMakeFiles/symmath.dir/src/**/*.obj` and the linked executable.
+- Raw logs kept under `tmp/size-baseline/` (not committed): `baseline_all.txt`,
+  `final_all.txt`, `sections_host.txt`, `sections_embed.txt`, `topsyms_embed.txt`,
+  `ctest_host_final.txt`, `ctest_embed_final.txt`.
+
+## 2. Baseline (before any intervention)
+
+### 2.1 Executable sizes, KiB (host = Release default; embed = MinSizeRel + EMBEDDED_FLAGS + EMBEDDED_PROFILE)
+
+| Executable | host raw | embed raw | embed stripped (flash number) |
+|---|---:|---:|---:|
+| symmath_api_tour | 2871.1 | 1516.7 | **897.5** |
+| physics_throw | 1403.3 | 639.2 | 316.0 |
+| quartic_oscillator | 1715.9 | 684.0 | 335.5 |
+| wolfram_recipes | 1417.2 | 448.7 | 178.5 |
+| embedded_min | 465.4 | 151.0 | 48.0 |
+| demo_integral_quadrature | 1895.8 | 1092.8 | (no strip artifact at baseline) |
+| demo_limit_two_routes | 1382.6 | 818.6 | (no strip artifact at baseline) |
+| demo_ode_adaptive | 649.8 | 442.2 | (no strip artifact at baseline) |
+| demo_solve_verify | 1270.5 | 735.2 | (no strip artifact at baseline) |
+
+Library pre-link: `libsymmath.a` = 82 member objects, ~506.3 KiB of defined code
+(embed profile, sum of `nm` sizes).
+
+### 2.2 Section breakdown (embedded profile, stripped where available)
+
+| Executable | .text | .rdata | .data |
+|---|---:|---:|---:|
+| symmath_api_tour.stripped | 850.8 | 31.9 | 2.8 |
+| physics_throw.stripped | 289.6 | 10.7 | 2.4 |
+| quartic_oscillator.stripped | 303.2 | 15.8 | 2.6 |
+| wolfram_recipes.stripped | 151.9 | 12.2 | 2.5 |
+| embedded_min.stripped | 30.0 | 4.5 | 2.2 |
+
+Host profile adds `.pdata`+`.xdata` (~85–96 KiB on api_tour) and runs at `-O2` with
+exceptions+RTTI: api_tour host `.text` = 2306.5 KiB.
+
+### 2.3 Where the bytes live (grouped symbol classes)
+
+| Class | api_tour embed | api_tour host |
+|---|---:|---:|
+| symmath code | 414.2 KiB (1045 syms) | 1201.7 KiB |
+| std template instantiations (map/vector/string/sort over symmath types) | 341.8 KiB (1623 syms) | 903.2 KiB |
+| other C++ ABI (tour's own sections, vtables, helpers) | 88.6 KiB | 172.2 KiB |
+| CRT/misc thunks | 48.9 KiB | 144.4 KiB |
+| mingw runtime | 5.6 KiB | 28.7 KiB |
+
+Structural conclusion: only ~49% of the embedded api_tour image is SymMath's own code; the
+rest is inline template instantiation cost driven by the public data shapes
+(`std::map<std::string,…>`, `std::vector<Expression>`). No iostream/locale residue is linked
+into api_tour (verified by `nm` search); `SYMMATH_NO_LIBC_FLOAT` keeps `__gdtoa`/`__pformat_*`
+out of the library path (they remain only in binaries whose own example code printf-formats
+floats, e.g. physics_throw ~9 KiB).
+
+### 2.4 Largest archive members pulled into embedded api_tour (pre-link member size, symbols linked in)
+
+| Member | defined size | syms linked |
+|---|---:|---:|
+| src/calculus/integ_detail.cpp.obj | 127.6 KiB | 341 |
+| src/calculus/integrate.cpp.obj | 116.2 KiB | 243 |
+| src/solver/solve.cpp.obj | 81.6 KiB | 252 |
+| src/linalg/solve.cpp.obj | 75.3 KiB | 262 |
+| src/linalg/eigen.cpp.obj | 73.0 KiB | 230 |
+| src/algebra/polynomial.cpp.obj | 69.5 KiB | 239 |
+| src/internal/trig_identities.cpp.obj | 68.4 KiB | 203 |
+| src/calculus/series.cpp.obj | 62.0 KiB | 153 |
+| src/internal/poly_canon.cpp.obj | 61.7 KiB | 276 |
+| src/numeric/ode.cpp.obj | 53.2 KiB | 193 |
+| src/calculus/limit_detail.cpp.obj | 53.2 KiB | 175 |
+| src/solver/cardano_detail.cpp.obj | 54.0 KiB | 170 |
+
+Top individual functions are modest (max ~15.4 KiB `eigensystem`); the mass is distributed,
+which rules out single-function surgery as a lever.
+
+### 2.5 Generated code per translation unit (section-based, authoritative)
+
+Method: sum of `.text*/.rdata*/.data*` sections per object via `objdump -h` (the nm-symbol
+sums in §2.4 overcount because clone symbols such as `.isra`/`.part` share storage). Whole
+library: 983.3 KiB across 82 objects (embed profile); after COMDAT deduplication and
+gc-sections only ~506 KiB of defined code remains reachable in the full-surface binary.
+
+| Rank | Translation unit | Generated (.text+.rdata+.data) |
+|---:|---|---:|
+| 1 | src/calculus/integ_detail.cpp | 63.8 KiB |
+| 2 | src/calculus/integrate.cpp | 58.3 KiB |
+| 3 | src/solver/ode_exact.cpp | 41.6 KiB |
+| 4 | src/solver/solve.cpp | 40.9 KiB |
+| 5 | src/linalg/solve.cpp | 37.8 KiB |
+| 6 | src/linalg/eigen.cpp | 36.7 KiB |
+| 7 | src/algebra/polynomial.cpp | 34.9 KiB |
+| 8 | src/internal/trig_identities.cpp | 34.3 KiB |
+| 9 | src/calculus/series.cpp | 31.3 KiB |
+| 10 | src/internal/poly_canon.cpp | 31.1 KiB |
+| 11 | src/solver/cardano_detail.cpp | 27.0 KiB |
+| 12 | src/numeric/ode.cpp | 26.9 KiB |
+| 13 | src/calculus/limit_detail.cpp | 26.7 KiB |
+| 14 | src/solver/ode_special.cpp | 26.3 KiB |
+| 15 | src/solver/solve_detail.cpp | 25.4 KiB |
+
+## 3. Intervention log (each isolated; deltas measured individually)
+
+### INT-SZ-1 — gc-sections + `.stripped` coverage extended to every executable (IMPLEMENTED)
+
+Change: `CMakeLists.txt` — one list `SYMMATH_ALL_EXE_TARGETS` replaces the two hand-written
+short lists in the `SYMMATH_EMBEDDED_FLAGS` and `SYMMATH_EMBEDDED_PROFILE` blocks, and a
+trailing block grants `--gc-sections` + POST_BUILD `strip --strip-all` to
+`symmath_math_ode_advanced` / `symmath_math_ode_families` (declared after the central blocks).
+Additive only; no target lost a flag.
+
+Measured delta (embedded profile):
+
+| Executable | before raw | after raw | after stripped | delta raw |
+|---|---:|---:|---:|---:|
+| demo_integral_quadrature | 1092.8 | 793.9 | 411.5 | −298.9 KiB |
+| demo_limit_two_routes | 818.6 | 517.5 | 244.5 | −301.1 KiB |
+| demo_ode_adaptive | 442.2 | 252.5 | 108.0 | −189.7 KiB |
+| demo_solve_verify | 735.2 | 617.2 | 306.5 | −218.0 KiB |
+| (all other targets) | unchanged bytes | unchanged | unchanged | 0 |
+
+The demos had never received `--gc-sections`; that was dead weight at the link level, removed
+with zero behavior change (their ctest results are identical).
+
+### INT-SZ-2 — `-flto` under MinGW (REFUSED, toolchain defect proven)
+
+The repository guard (`SYMMATH_LTO … NOT MINGW`) was honored and then re-verified on this
+toolchain: guard temporarily relaxed in a scratch configure (`build-size-ltoexp`, since
+removed), full rebuild fails during link-time optimization with an internal compiler error:
+
+```
+include/symmath/calculus/limit.hpp:45:31: internal compiler error:
+  in binds_to_current_def_p, at symtab.cc:2611   (lto1.exe, GCC 16.2.0 r3)
+ld.exe: error: lto-wrapper failed
+```
+
+Reproduced across multiple targets. The guard stands; LTO remains a non-MinGW option.
+CMakeLists restored to HEAD state (verified with `git status`).
+
+### INT-SZ-3 — component split of libsymmath.a (REFUSED by measurement)
+
+Hypothesis tested outside the tree (scratch consumers in `tmp/subset_probe/`, linking selected
+module object directories vs all 82 objects, same flags as the embedded profile):
+
+| Consumer program | API surface exercised | subset-linked stripped | ALL objects + gc-sections |
+|---|---|---:|---:|
+| core_min | symbol/expression/format_into | 69.5 KiB | 70.0 KiB |
+| alg_min | + simplify/expand | 153.0 KiB | 154.0 KiB |
+| calc_min | + differentiate/integrate | 322.0 KiB | 323.5 KiB |
+| solver_min | + solve()/cond_equal | 297.0 KiB | 300.0 KiB |
+
+Linking the FULL object set with `--gc-sections` produces binaries within 0.5–3.0 KiB of the
+hand-picked minimal subsets: dead code is already eliminated per-application at link time. A
+component split of the archive would buy ≤3 KiB while adding real maintenance cost and a
+cross-module dependency web (measured: calculus→solver_detail, calculus→num_detail,
+solver→linalg). Not worth it; refusal recorded with data.
+
+Real cross-module dependencies discovered (relevant if a split is ever revisited):
+`calculus → solver_detail::{divisor_candidates, poly_value, deflate_by_root}`,
+`calculus → num_detail::{exact_power, exact_rational_power, fn_notable_value}`,
+`solver → linalg::{Matrix::from_rows, determinant, linear_solve, coefficient_arrays}`.
+
+### INT-SZ-4 — string/message catalog reduction (ASSESSED LOW VALUE, not implemented)
+
+`.rdata` measures 4.5–31.9 KiB per binary (§2.2). Even removing every catalog string in the
+library bounds the win below ~25 KiB on api_tour, against a gap of ~400 KiB to the target.
+Effort/value ratio rejects this lever for now; revisit only if gating (INT-SZ-5 territory)
+lands and `.rdata` becomes proportionally significant.
+
+### INT-SZ-5 — compile-definition gating of heavy subsystems (BLOCKED pending owner decision)
+
+Zero-functional-regression requires ctest green in BOTH profiles, including the embedded test
+loop (`math_calculus`, `math_ode_families`, `math_ode_advanced`, `wolfram_recipes`,
+`quartic_oscillator`, `physics_example`). Those tests demand REAL results from integration,
+symbolic ODE families, Cardano/quartic solving and numeric ODE — so no global gate may remove
+any of them in the embedded profile. What CAN be gated without touching any current test is
+the tour-only remainder; measured approximate payload of the largest removable clusters
+(embedded profile, pre-link member sizes as upper-bound proxies): symbolic ODE extras
+(ode_exact+ode_special+ode_families ≈ 47 KiB def), linear programming + eigen (≈ 27 KiB def),
+series (≈ 8.7 KiB def). Each gate turns a face into a named refusal per house pattern, but it
+changes what api_tour prints, which is a product decision (DEC territory), not an executor
+decision. Recorded as BLOCKED-BY-OWNER with the cost table above rather than guessed.
+
+## 4. Test status after all implemented changes
+
+- Host (build-size-host, Release default): `ctest --timeout 90` — 13/13 PASSED
+  (`tmp/size-baseline/ctest_host_final.txt`).
+- Embedded (build-size-embed): `ctest --timeout 90` — 12/13 PASSED
+  (`tmp/size-baseline/ctest_embed_final.txt`). The single failure, `contract_core`, is
+  PRE-EXISTING: verified byte-identical failure list on a pristine HEAD worktree built with
+  the same profile (15 FALHOU lines, all SHC-186 true-digit tripwires). Root cause is
+  structural, not a regression from this mission: `SYMMATH_NO_LIBC_FLOAT` (part of the
+  embedded profile since EMBED-EST) makes the formatter refuse float digits ("não sei" channel,
+  honest absence), while the c36/shc186 goldens pin byte-exact decimal output. Resolving this
+  tension is a design decision (drop NO_LIBC_FLOAT from the profile at ~10 KiB cost, or make
+  those goldens profile-aware) — flagged for the owner, not taken here.
+- `embedded_min` passes in both profiles and keeps its role as the flash meter (48.0 KiB
+  stripped in the embedded profile).
+
+## 5. Final baseline-vs-final table (after INT-SZ-1; other interventions changed no bytes)
+
+| Executable | host raw (final) | embed raw (final) | embed stripped (final) | Δ vs baseline stripped |
+|---|---:|---:|---:|---:|
+| symmath_api_tour | 2871.1 | 1516.7 | 897.5 | 0 |
+| physics_throw | 1403.3 | 639.2 | 316.0 | 0 |
+| quartic_oscillator | 1715.9 | 684.0 | 335.5 | 0 |
+| wolfram_recipes | 1417.2 | 448.7 | 178.5 | 0 |
+| embedded_min | 465.4 | 151.0 | 48.0 | 0 |
+| demo_integral_quadrature | 1895.8 | 793.9 | 411.5 | new artifact (−298.9 raw) |
+| demo_limit_two_routes | 1382.6 | 517.5 | 244.5 | new artifact (−301.1 raw) |
+| demo_ode_adaptive | 649.8 | 252.5 | 108.0 | new artifact (−189.7 raw) |
+| demo_solve_verify | 1270.5 | 617.2 | 306.5 | new artifact (−218.0 raw) |
+
+Budget check against the 500 KiB per-application ceiling (owner target, stripped numbers):
+every example EXCEPT symmath_api_tour fits today. symmath_api_tour exceeds it (897.5 KiB)
+because it deliberately exercises the ENTIRE public surface (symbolic ODE families, LP,
+eigenvalues, series, numeric optimizer…); see INT-SZ-5 for the gated alternative and its
+cost, pending owner decision.
+
+## 6. Recommended configuration for the user's application (≤500 KiB budget)
+
+1. Build flags (canonical embedded recipe, unchanged):
+   `-DCMAKE_BUILD_TYPE=MinSizeRel -DSYMMATH_EMBEDDED_FLAGS=ON -DSYMMATH_EMBEDDED_PROFILE=ON`
+   (this implies `-Os`, `-fno-exceptions -fno-rtti`, function/data sections + `--gc-sections`,
+   no unwind tables, `SYMMATH_NO_LIBC_FLOAT`).
+2. Link the WHOLE `symmath` static library — do NOT hand-pick members: INT-SZ-3 shows
+   `--gc-sections` already prunes per-application to within ~1% of hand-picked subsets, and
+   hand-picking risks missing the cross-module dependencies listed there.
+3. Ship the `strip --strip-all` artifact (`.stripped.exe`): the COFF symbol table is ~2–3x
+   the code and never reaches the device.
+4. Avoid `iostream` in the app (use `format_into` + `cstdio` exactly like `examples/api_tour.cpp`
+   and `examples/embedded_min.cpp`); avoid printing floats in the app's own code paths
+   (`SNPRINTF` float conversion drags ~9 KiB of `__gdtoa` family per binary that does).
+5. Expected footprint by exercised surface (measured, embedded/stripped):
+   - expression building + formatting only: ~70 KiB;
+   - + algebra (simplify/expand/factor): ~154 KiB;
+   - + calculus (differentiate/integrate) and/or solve(): ~300–325 KiB;
+   - everything the tour touches: ~898 KiB (needs INT-SZ-5 gating decision to fit 500 KiB).
+   All normal-application combinations fit the 500 KiB ceiling with headroom.
+## 7. Critical points and reduction candidates (analysis, 2nd pass)
+
+Measured facts behind the analysis:
+
+1. Template-bloat anatomy of embedded api_tour (342 KiB total, grouped by container):
+   `std::vector<...>` instantiations 249.9 KiB, `std::map<...>` 47.1 KiB,
+   `basic_string` operations 19.2 KiB, sort/algorithm helpers 8.1 KiB. The dominant cost is
+   the vector machinery over `Expression` (copy/move/insert/sort), which follows from the
+   public data shapes (`std::vector<Expression>` by value in signatures such as `solve(...)`,
+   `args()`).
+2. `.rdata` is NOT the problem: largest per-object read-only section measures 5.1 KiB
+   (core/failure_matrix); all catalogs/strings together stay under ~32 KiB per binary.
+3. Code mass is algorithm density, not tables: top 15 TUs (§2.5) are handwritten engines
+   (integration closure, exact ODE families, polynomial canonicalization, eigen). They are
+   already compiled with `-Os` + function sections; there is no low-hanging flag left.
+4. `Expression` is an intrusive shared-node handle; deep-copy semantics are part of the
+   published contract ([UAF-CALC-POLE] history), so containers cannot be changed freely.
+
+Ranked reduction candidates (value x risk):
+
+| # | Candidate | Expected saving (full-surface exe) | Risk / notes |
+|---|---|---:|---|
+| R1 | Interned-key refactor INSIDE library TUs: replace hot `std::map<std::string,…>` work tables with `Identifier`-keyed maps (Identifier already exists publicly; private internals may change) | ~20–40 KiB | Low-medium; behavior-preserving, no public signature change |
+| R2 | Additive zero-copy accessors (`args_view()`/iterator face) + migrate INTERNAL call sites to them, shrinking `vector<Expression>` churn | up to ~50–80 KiB over time | Additive-only compliant; gradual payoff, needs care around [UAF] lesson |
+| R3 | Owner-approved subsystem gating (INT-SZ-5): ODE-exact-family cluster ≈47 KiB, LP+eigen ≈27 KiB, series ≈9 KiB, trig-identity tables ≈34 KiB pre-link | −100…−150 KiB stripped if approved broadly | BLOCKED: changes what tested/toured faces report; product decision |
+| R4 | Unity-build experiment (amalgamate TUs per module) to recover part of what LTO would have given (cross-TU constant folding; LTO refused by toolchain ICE, INT-SZ-2) | unknown, must be measured | Medium effort; verify ctest green before adopting |
+| R5 | String/catalog trimming | <25 KiB upper bound | Rejected earlier (INT-SZ-4): value too low |
+
+Not levers (measured dead ends): strip/gc-sections (already maximal), exception/RTTI removal
+(already off in embedded profile), unwind tables (already off), float printf machinery
+(`SYMMATH_NO_LIBC_FLOAT` already trims ~10 KiB where applicable).
+
+Decision needed from owner: whether R3 gating scope is approved (which faces may become named
+refusals in the embedded profile) and whether R4 warrants an experiment budget.
+
+## 8. CALCULUS+SOLVE OPTIMIZATION (mission: shrink the calculus+solve subset, not the full tour)
+
+Scope of this section: an application whose surface is *definite/improper integration, Cauchy
+principal value, derivatives, limits, symbolic solve and `linear_solve`* — no ODE faces, no series,
+no eigenvalues, no linear programming. Every number below comes from a reproducible command in
+§8.1. New documentation is written in English (agents.txt).
+
+### 8.1 Reproducible setup
+
+Two dedicated build directories were created for this mission; the pre-existing ones were only read:
+
+```
+cmake -G "MinGW Makefiles" -S . -B build-size-cs -DCMAKE_BUILD_TYPE=MinSizeRel \
+    -DSYMMATH_EMBEDDED_FLAGS=ON -DSYMMATH_EMBEDDED_PROFILE=ON -DSYMMATH_CCACHE=ON
+cmake --build build-size-cs --target symmath
+```
+
+The measurement application lives at `tmp/size-cs/app_cs.cpp` (not committed; `tmp/*` is ignored).
+It exercises, through public API only and without iostream or floating-point printf:
+antiderivative (`integrate`), closed definite integral (`integrate_definite`), improper integral with
+an infinite bound (measured result: named refusal — capability boundary, asserted as such), Cauchy
+principal value (`IntegrateOptions::principal_value = true`), first and second derivative
+(`differentiate`), a finite limit and a limit at infinity (`limit`), a cubic solved symbolically with
+each root re-verified by exact substitution, one radical equation (`sqrt(x) = 2`), and a 3x3 exact
+`linear_solve`. The program exits 0 when every asserted face behaves as documented.
+
+Build + measure commands (all under `tmp/size-cs/`, kept for audit):
+
+| Script | Purpose |
+|---|---|
+| `build_app.sh [out.exe]` | link the cs app against `build-size-cs/libsymmath.a` with exactly the embedded-profile flags, then `strip --strip-all` |
+| `build_prefixed.sh` | same link plus a linker map, using an archive copy whose member names carry their module prefix (`calculus__integ_detail.cpp.obj`) so attribution has no basename collisions (`solver/solve.cpp` vs `linalg/solve.cpp`) |
+| `map_attrib.sh <map>` | aggregate allocated bytes per input object from the map (post-gc-sections, authoritative) |
+| `map_sections.sh <map>` | same split by output-section class (.text/.rdata/.data) |
+| `top_funcs.sh <map>` | largest linked functions, demangled |
+| `dup_syms.sh` | symbols defined in more than one translation unit (duplicate-helper census) |
+| `tu_sweep.sh <src> <flags...>` | recompile one TU with candidate flags and report its section-byte delta |
+| `unity_probe.sh <module> <obj> <exe>` | replace one module's objects by a single amalgamated TU and relink |
+
+Attribution method note: symbol-size sums from `nm` account for only ~28% of `.text` on this COFF
+toolchain (many emitted function bodies carry no size record), so all member-level numbers here come
+from the linker map, which lists every allocated input section with its originating object. This is
+stronger evidence than the pre-link member proxies used in §2.4.
+
+### 8.2 Baseline of the calculus+solve subset (before any intervention)
+
+`tmp/size-cs/app_cs.exe` / `app_cs_pref.stripped.exe`, embedded profile:
+
+| Measure | Value |
+|---|---:|
+| raw executable | 987,723 B (964.6 KiB) |
+| **stripped (flash number)** | **541,710 B (529.0 KiB)** |
+| `.text` | 513,712 B (501.9 KiB) |
+| `.rdata` | 12,472 B (12.2 KiB) |
+| `.data` | 2,592 B (2.5 KiB) |
+| other sections (`.idata`, `.pdata`, `.xdata`, headers) | ~2.4 KiB |
+
+Per-module totals of allocated library code (linker map, post-gc-sections):
+
+| Module | Linked bytes | Share |
+|---|---:|---:|
+| calculus | 199.84 KiB | 40.3% |
+| solver | 100.86 KiB | 20.3% |
+| internal | 78.88 KiB | 15.9% |
+| algebra | 55.29 KiB | 11.1% |
+| core | 23.87 KiB | 4.8% |
+| linalg | 23.41 KiB | 4.7% |
+| numeric | 2.67 KiB | 0.5% |
+| application TU + CRT/libstdc++ | 11.2 KiB | 2.3% |
+
+Ten largest contributing translation units (real linked bytes, not pre-link proxies):
+
+| Rank | Translation unit | Linked | Of which .text |
+|---:|---|---:|---:|
+| 1 | src/calculus/integ_detail.cpp | 61.92 KiB | 61.70 |
+| 2 | src/calculus/integrate.cpp | 54.72 KiB | 54.72 |
+| 3 | src/solver/solve.cpp | 37.38 KiB | 37.38 |
+| 4 | src/internal/trig_identities.cpp | 31.92 KiB | 31.92 |
+| 5 | src/internal/poly_canon.cpp | 28.72 KiB | 28.72 |
+| 6 | src/calculus/limit_detail.cpp | 25.39 KiB | 25.39 |
+| 7 | src/solver/cardano_detail.cpp | 24.73 KiB | 24.73 |
+| 8 | src/solver/solve_detail.cpp | 22.17 KiB | 22.17 |
+| 9 | src/linalg/solve.cpp | 21.88 KiB | 21.88 |
+| 10 | src/calculus/calc_detail.cpp | 18.62 KiB | 18.62 |
+
+Largest single linked functions (the mass stays distributed; no single-function surgery lever):
+`solve_single_unknown` 14.27 KiB, `integrate_node` 13.44, `calc_detail::fold_exact` 9.91,
+`trig_id_node_rule` 9.58, `limit_detail::finite_limit` 9.44, `diff_core` 6.58,
+`calc_integ::basis_self_rule` 6.08, `row_sqrt_quadratic` 5.89, `ef::recurse_factor` 5.83.
+
+**Correction to the inherited assumption.** The ranking handed over from the api_tour profile does
+NOT transfer: `eigen`, `linear_programming`, `lp_detail`, `ode_exact`, `ode_special`, `ode_families`,
+`series`, `optimize` and `numeric/roots` contribute **zero bytes** to this subset — they never enter
+the link (verified by searching the map for each member). Their pre-link weights (§2.4) mattered only
+to binaries that touch those faces.
+
+### 8.3 Intervention log (each isolated and measured; stop rule: delta < 5 KiB)
+
+#### INT-CS-1 — `-fno-inline-functions-called-once` in the embedded profile (IMPLEMENTED, ADOPTED)
+
+GCC's IPA pass "inline functions called once" expands single-caller helpers into their caller even
+under `-Os`; the expanded copy survives gc-sections while the standalone copy becomes dead weight that
+is still emitted alongside it. Suppressing the pass is purely a code-generation decision: no
+declaration, no behaviour, no capability changes, and no gating macro involved.
+
+Change: one flag added to the `SYMMATH_EMBEDDED_PROFILE` compile-options block for target `symmath`
+(propagates PUBLIC, so consumers get the same code generation). No other line was touched.
+
+Measured delta (embedded profile, stripped = flash number):
+
+| Target | before | after | delta |
+|---|---:|---:|---:|
+| **cs app (`tmp/size-cs/app_cs`)** | **541,710 B** | **525,326 B** | **−16.0 KiB** |
+| symmath_api_tour | 919,054 | 901,134 | −17.5 KiB |
+| symmath_math_ode_families | 588,302 | 573,454 | −14.5 KiB |
+| demo_integral_quadrature | 421,390 | 408,078 | −13.0 KiB |
+| symmath_math_calculus | 394,766 | 385,038 | −9.5 KiB |
+| demo_solve_verify | 313,870 | 304,654 | −9.0 KiB |
+| physics_throw | 323,598 | 316,942 | −6.5 KiB |
+| demo_limit_two_routes | 250,382 | 245,262 | −5.0 KiB |
+| quartic_oscillator | 343,566 | 341,518 | −2.0 KiB |
+| symmath_contract_core | 436,238 | 435,214 | −1.0 KiB |
+| demo_ode_adaptive / wolfram_recipes | 110,606 / 182,798 | 110,094 / 182,286 | −0.5 KiB each |
+| embedded_min | 49,166 | 49,678 | **+0.5 KiB (only target that grows)** |
+
+Program output of the cs app is byte-identical apart from one label string edited during Phase 1;
+the `contract_core` failure list is identical to the pre-intervention baseline (16 `FALHOU` lines,
+same content), so the known PRE-EXISTING failure did not change. Capability removed: none.
+
+Behavioral equivalence was verified beyond ctest: every example and family binary was executed under
+both builds and their stdout diffed — `symmath_api_tour`, `wolfram_recipes`, `quartic_oscillator`,
+`physics_throw`, `demo_solve_verify`, `demo_integral_quadrature`, `demo_limit_two_routes`,
+`demo_ode_adaptive`, `embedded_min`, `symmath_math_calculus`, `symmath_math_ode_advanced`,
+`symmath_math_ode_families`: OUTPUT IDENTICAL in all twelve, with identical exit codes.
+
+A/B reference build: `tmp/size-cs/build-ab-base` (same tree, CMakeLists with the flag line removed),
+so every "before" number above was produced by this host and toolchain, not quoted from §5.
+
+#### Candidates evaluated and REFUSED with measurement
+
+| # | Candidate (owner list) | Measured evidence | Verdict |
+|---|---|---|---|
+| 1 | Tracing/diagnostic strings under `!SYMMATH_TRACE` | `internal/trace.cpp.obj` is not linked into the cs app at all. Total `.rdata` of the binary is 12.2 KiB, of which ≈9.5 KiB are printable strings; every surviving string is either a refusal/trap message (public behaviour: the typed absence channel) or a libstdc++ assert text. gc-sections already drops unreferenced literals because `-fdata-sections` is on. Ceiling of the whole lever: < 5 KiB, realistically ~1 KiB. | REFUSED (below stop rule; ceiling proven by section size) |
+| 2 | Gradshteyn & Ryzhik style table tiers | There is no data table to gate: `grep` finds no static array; "the table" in `src/calculus/integrate.cpp` is structural rule dispatch implemented as CODE, interleaved with logic, and `.rdata` contribution of these TUs measures 0.00 KiB (map_sections). Tiering therefore means deleting rule families = removing capability, which is the owner decision recorded as INT-SZ-5 / R3, not an executor choice. Measured cluster weights available for that decision: trig-related code 57.6 KiB (`internal/trig_identities` 31.92 + `solver/trig_solve` 16.58 + `calculus/integ_trigpow` 9.11), polynomial-root machinery (`cardano_detail` 24.73 + part of `solve_detail`), PV/pole-audit path ≈15 KiB inside `integ_detail`. | DEFERRED to owner (capability loss; no data-table lever exists) |
+| 3 | Gate eigen / LP used by `linear_solve` | Neither `linalg/eigen.cpp.obj` nor `linalg/linear_programming.cpp.obj`/`lp_detail.cpp.obj` appears anywhere in the cs app map: `linear_solve` does not pull them. Available delta in this subset: **0 KiB**. | NOT APPLICABLE here (tour-only lever; stays under INT-SZ-5) |
+| 4 | ODE-extras (~47 KiB pre-link proxy) | `ode_exact`, `ode_special`, `ode_families` contribute **0 bytes** to the cs app (absent from the map). The 47 KiB figure is a pre-link member size that only reaches binaries touching ODE faces. | NOT APPLICABLE here (tour-only lever; stays under INT-SZ-5) |
+| 5 | Unify duplicated rational/bignum paths | Census of symbols ≥256 B defined in more than one TU across all 82 objects: the largest genuinely shared cluster is 3.25 KiB spread over 26 objects (a failure/status name lookup), everything else ≤0.53 KiB. Reclaimable upper bound well under 1 KiB, and the duplication is anonymous-namespace isolation, not two implementations of one algorithm. | REFUSED (below stop rule by an order of magnitude) |
+| 6 | Exception/RTTI remnants under `SYMMATH_NO_EXCEPTIONS` | Symbols present: `__cxa_demangle` (deliberate EH shim, documented in the CMake block), `_ZSt17__throw_bad_allocv`, `_configthreadlocale`, `__globallocalestatus` — CRT/libstdc++ stubs totalling well under 1 KiB. No typeinfo/vtable/dynamic_cast residue attributable to SymMath code. | REFUSED (nothing measurable left) |
+| 7 | Format/text machinery loading locale-ish state | No iostream/locale machinery is linked: `format.cpp` contributes 2.42 KiB and `internal/text.cpp` 1.08 KiB; the only locale artifacts are the CRT import `_configthreadlocale` and one variable. Combined ceiling < 4 KiB and all of it is reachable formatting work. | REFUSED (below stop rule) |
+
+#### Additional candidates tested beyond the owner list (recorded because both directions matter)
+
+| Candidate | Measured evidence | Verdict |
+|---|---|---|
+| Unity build per module (ledger R4) — amalgamate `src/calculus/*.cpp` into one TU (11 files; one anonymous-namespace clash resolved by suffixing a helper) and relink | stripped 541,710 → **576,014 B (+34.3 KiB)**: merging TUs makes previously-unreferenced bodies reachable and costs more than cross-TU folding recovers | REFUSED with data (R4 hypothesis disproved for this toolchain) |
+| Alignment knobs `-falign-functions=1 -falign-loops=1 -falign-jumps=1` | object files byte-identical (`.text` of `integ_detail.cpp.obj` = 65,104 B in both builds); the apparent 83 KiB of address gaps in the map are section-boundary alignments between `.text`/`.data`/`.rdata`, not intra-section padding, and file layout stays contiguous | REFUSED (no-op) |
+| `-fno-ipa-cp-clone`, `-fno-ipa-ra`, `-fno-tree-pre`, `-fno-gcse`, `-fno-use-cxa-atexit`, `-fno-optimize-sibling-calls`, `--param inline-unit-growth=30`, `--param large-function-growth=60` | per-TU section deltas on the three hottest TUs: 0, +16, +16/+32, +608/+928, −16, +240/+64, 0, 0 | REFUSED (no gain; several actively worse) |
+| Section/file alignment reduction at link time | stripped file is contiguous; slack is bounded by 512-byte file alignment across ~7 loadable sections (< 4 KiB) and lowering PE alignment risks loader compatibility | REFUSED (value too low, risk real) |
+| App-side: replace `format(simplify(e))` by `format(e)` in print paths | identical binary size (525,326 B) — the solve-verification path keeps `full_simplify` referenced | no lever (measurement recorded to stop re-testing) |
+
+### 8.4 Final state of the cs application
+
+| Measure | baseline | after INT-CS-1 | delta |
+|---|---:|---:|---:|
+| raw | 987,723 B | 1,115,811 B | +125.6 KiB (symbol table/relocations grew: fewer inlined clones, more distinct functions) |
+| **stripped (flash)** | **541,710 B (529.0 KiB)** | **525,326 B (513.0 KiB)** | **−16.0 KiB** |
+| `.text` | 513,712 B (501.9 KiB) | 497,648 B (486.0 KiB) | −15.7 KiB |
+| `.rdata` | 12,472 B | 12,472 B | 0 |
+
+The raw number grows because the unstripped image carries the COFF symbol table and relocation info;
+the device-relevant number is the stripped one, per the established convention in §1.
+
+Capabilities gated or removed by any adopted intervention in this section: **none**. No new
+`FailureKind`, no normative-matrix change, no public API change; INT-CS-1 is a compiler flag.
+
+### 8.5 Test status after INT-CS-1
+
+- Host (`build-size-host`, Release default): `ctest --timeout 180` — **13/13 PASSED**.
+- Embedded (`build-size-cs`, MinSizeRel + EMBEDDED_FLAGS + EMBEDDED_PROFILE): `ctest --timeout 180`
+  — **12/13 PASSED**, the single failure being the documented PRE-EXISTING `contract_core`
+  (§4). Verified not a regression: the failing-test output diffed against the A/B reference build
+  (`tmp/size-cs/build-ab-base`) yields an identical failure list (16 `FALHOU` lines, byte-equal).
+
+### 8.6 Recommendation for an application that uses calculus + solve
+
+1. Build recipe (canonical, now including INT-CS-1 automatically):
+   `-DCMAKE_BUILD_TYPE=MinSizeRel -DSYMMATH_EMBEDDED_FLAGS=ON -DSYMMATH_EMBEDDED_PROFILE=ON`
+   (`-Os`, `-fno-exceptions -fno-rtti`, `-ffunction-sections -fdata-sections` + `--gc-sections`,
+   `-fno-threadsafe-statics`, `-fno-ident`, no unwind tables, `-DSYMMATH_NO_LIBC_FLOAT`,
+   `-fno-inline-functions-called-once`).
+2. Link the WHOLE `libsymmath.a`: gc-sections already prunes to the exercised surface — measured in
+   this very subset, unused subsystems (ODE, eigen, LP, series, numeric optimizer) cost 0 bytes.
+   Hand-picking members would add risk for no gain (consistent with INT-SZ-3).
+3. Ship the `strip --strip-all` artifact; avoid iostream and float printf in the application code.
+4. Expected footprint of THIS calculus+solve application, measured on this host (embedded/stripped):
+
+| Exercised surface (cumulative, all measured on variants of `app_cs.cpp`) | Size |
+|---|---:|
+| expression building + formatting only (`embedded_min`) | 48.3 KiB |
+| integration engine alone (antiderivative, definite integral, improper refusal, principal value) | 383.5 KiB |
+| + derivatives and limits | 386.5 KiB |
+| + `linear_solve()` but no symbolic `solve()` call | 411.0 KiB |
+| full calculus+solve app (everything above) | **513.0 KiB** |
+
+   Face-by-face marginal costs measured on the cs app: dropping the `linear_solve` call saves only
+   ~1.0 KiB (shared machinery stays reachable), dropping the symbolic `solve()` call saves ~102 KiB,
+   while the integration engine alone accounts for ~383.5 KiB — i.e. three quarters of the whole image.
+5. Consequence for the 500 KiB ceiling: a calculus+solve application lands at 513.0 KiB, i.e. ~13 KiB
+   above the owner target, driven almost entirely by the integration engine (`integ_detail` +
+   `integrate` + `calc_detail` + `integ_closure` + `integ_trigpow` + `integ_radical` ≈ 163 KiB) and by
+   trig machinery (≈58 KiB). Getting under 500 KiB requires the INT-SZ-5 / R3 capability-tiering
+   decision (which integration families may become named refusals in the embedded profile) — an owner
+   decision, with the post-gc-sections weights now measured in §8.2/§8.3 rather than pre-link proxies.

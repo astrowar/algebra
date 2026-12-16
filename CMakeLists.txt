@@ -398,10 +398,14 @@ add_test(NAME wolfram_recipes COMMAND wolfram_recipes)
 add_test(NAME quartic_oscillator COMMAND quartic_oscillator)
 
 # gc-sections só tem efeito depois que os alvos existem.
+# [SIZE-MISSION] Cobertura total: todos os executáveis do build recebem --gc-sections (antes só
+# exemplos/alvos de teste listados manualmente; demo_* ficava de fora). Aditivo: nenhum alvo perde flag.
+set(SYMMATH_ALL_EXE_TARGETS
+    symmath_api_tour physics_throw embedded_min wolfram_recipes quartic_oscillator
+    demo_solve_verify demo_integral_quadrature demo_limit_two_routes demo_ode_adaptive)
 if(SYMMATH_EMBEDDED_FLAGS)
   target_compile_options(symmath PUBLIC -ffunction-sections -fdata-sections)
-  foreach(target IN ITEMS symmath_api_tour physics_throw embedded_min
-                          wolfram_recipes quartic_oscillator ${SYMMATH_MODULE_TEST_TARGETS})
+  foreach(target IN ITEMS ${SYMMATH_ALL_EXE_TARGETS} ${SYMMATH_MODULE_TEST_TARGETS})
     if(TARGET ${target})
       target_link_options(${target} PRIVATE "-Wl,--gc-sections")
     endif()
@@ -413,8 +417,9 @@ endif()
 # ESSA medida que representa o que caberia no ESP32 — reportar o arquivo bruto superestima em ~2x.
 find_program(STRIP_TOOL strip)
 if(SYMMATH_EMBEDDED_PROFILE AND STRIP_TOOL)
-  foreach(target IN ITEMS symmath_api_tour physics_throw embedded_min
-                          wolfram_recipes quartic_oscillator ${SYMMATH_MODULE_TEST_TARGETS})
+  # [SIZE-MISSION] Todos os executáveis ganham cópia .stripped (antes demo_* não entrava na lista;
+  # sem ela a medida de flash do demo era reportada ~2x superestimada pela tabela de símbolos COFF).
+  foreach(target IN ITEMS ${SYMMATH_ALL_EXE_TARGETS} ${SYMMATH_MODULE_TEST_TARGETS})
     if(TARGET ${target})
       add_custom_command(TARGET ${target} POST_BUILD
                          COMMAND ${STRIP_TOOL} --strip-all "$<TARGET_FILE:${target}>"
@@ -439,6 +444,13 @@ if(SYMMATH_EMBEDDED_PROFILE AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
   target_compile_options(symmath PUBLIC
     -fno-threadsafe-statics -fno-ident -fno-asynchronous-unwind-tables -fno-unwind-tables
     -DSYMMATH_NO_LIBC_FLOAT
+    # [SIZE-MISSION / INT-CS-1] Inline-once suppression: GCC's IPA pass "inline functions called once"
+    # expands each single-caller helper into its caller even under -Os, duplicating the body and
+    # defeating gc-sections (the standalone copy is then unreferenced but still emitted alongside).
+    # Measured on the calculus+solve consumer (docs/size_ledger.md, section CALCULUS+SOLVE OPTIMIZATION):
+    # embedded stripped 541710 -> 525326 bytes (-16.0 KiB), byte-identical program output.
+    # Purely a code-generation decision: no declaration, no behaviour, no capability changes.
+    -fno-inline-functions-called-once
     $<$<BOOL:${SYMMATH_NO_EXCEPTIONS}>:-fno-enforce-eh-specs>)
   # Shim EH de link sob NO_EXCEPTIONS: força a resolução de __cxa_demangle ANTES do archive da
   # libstdc++, para que src/internal/embedded_eh_shim.cpp (definição forte) vença cp-demangle.o.
@@ -448,8 +460,9 @@ if(SYMMATH_EMBEDDED_PROFILE AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
   if(SYMMATH_NO_EXCEPTIONS AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_link_options(symmath PUBLIC "-Wl,-u,__cxa_demangle")
   endif()
-  foreach(target IN ITEMS symmath_api_tour physics_throw embedded_min
-                          wolfram_recipes quartic_oscillator ${SYMMATH_MODULE_TEST_TARGETS})
+  # [SIZE-MISSION] O perfil embarcado completo passa a aplicar --gc-sections também aos demo_*
+  # (coerência com SYMMATH_ALL_EXE_TARGETS acima; antes só a lista curta recebia a flag aqui).
+  foreach(target IN ITEMS ${SYMMATH_ALL_EXE_TARGETS} ${SYMMATH_MODULE_TEST_TARGETS})
     if(TARGET ${target})
       target_link_options(${target} PRIVATE "-Wl,--gc-sections")
     endif()
@@ -510,3 +523,24 @@ add_test(NAME math_ode_families COMMAND symmath_math_ode_families ode_families)
 set_tests_properties(math_ode_families PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
 # Sem esta linha o novo binario ficaria fora do build do gate paralelo `check`.
 add_dependencies(check symmath_math_ode_families)
+
+# [SIZE-MISSION] Os dois alvos de família acima são declarados DEPOIS dos blocos de gc-sections/
+# strip centrais, então recebem as mesmas opções aqui (antes ficavam sem .stripped e sem
+# --gc-sections no link; cobertura agora é completa para todo executável do perfil).
+if(SYMMATH_EMBEDDED_FLAGS)
+  foreach(target IN ITEMS symmath_math_ode_advanced symmath_math_ode_families)
+    if(TARGET ${target})
+      target_link_options(${target} PRIVATE "-Wl,--gc-sections")
+    endif()
+  endforeach()
+endif()
+if(SYMMATH_EMBEDDED_PROFILE AND STRIP_TOOL)
+  foreach(target IN ITEMS symmath_math_ode_advanced symmath_math_ode_families)
+    if(TARGET ${target})
+      add_custom_command(TARGET ${target} POST_BUILD
+                         COMMAND ${STRIP_TOOL} --strip-all "$<TARGET_FILE:${target}>"
+                                 -o "$<TARGET_FILE_DIR:${target}>/${target}.stripped${CMAKE_EXECUTABLE_SUFFIX}"
+                         COMMENT "gerando ${target}.stripped (é este o número que cabe em flash)")
+    endif()
+  endforeach()
+endif()
