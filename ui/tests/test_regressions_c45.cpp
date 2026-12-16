@@ -212,5 +212,21 @@ int main() {
     HT_CHECK(g_engine.invoke(g_engine.user, (sm_op)op, nullptr, 0, &out) == SYM_OP_INVALID_ARG);
   }
 
+  /* --- [TEXTCAP / SEAM-F1][CONTRACT] The text-overflow refusal carries its producer-side name end
+   * to end. RED proof of the empty-qualifier publication on this exact face exists as the pre-fix probe
+   * measurement (tmp/exec-batch-microhard/textcap_probe.cpp against BASE); controls assert zero drift
+   * on the adjacent named channels. ------------------------------------------------------------ */
+  {
+    sm_result out{};
+    HT_CHECK(invoke_list(SYM_OP_FACTOR, {"x^100-1"}, &out) == SYM_OP_RESOURCE_LIMIT);
+    HT_CHECK(std::strlen(out.text) == 0);
+    HT_CHECK_STR(out.qualifier, "text_capacity_exceeded");   /* fits SYM_UI_MAX_QUAL without truncation */
+  }
+  {
+    sm_result out{};
+    HT_CHECK(invoke_list(SYM_OP_FACTOR, {"x^600-1"}, &out) == SYM_OP_RESOURCE_LIMIT);
+    HT_CHECK(strstr(out.qualifier, "degree_ceiling_exceeded") != nullptr);   /* library reason intact */
+  }
+
   return HT_SUMMARY();
 }
