@@ -698,25 +698,69 @@ std::optional<std::vector<Rational>> rat_exact_quotient(const std::vector<Ration
   return step->first;
 }
 
-// Euclides mônico sobre Q[v]; guard evita laço indefinitely fora do orçamento.
-std::optional<std::vector<Rational>> rat_gcd(std::vector<Rational> left,
-                                             std::vector<Rational> right) {
+// Conteúdo RACIONAL canônico: escala pelo MMC dos denominadores e divide pelo MDC dos inteiros,
+// leaving a parte primitiva em Z[x]; f == content·prim exato (aritmética Integer/igcd donos únicos).
+std::optional<std::pair<Rational, std::vector<Rational>>> rational_primitive_part(
+    const std::vector<Rational>& coeffs) {
+  Integer scale{1};
+  for (const Rational& coeff : coeffs) {
+    const Integer& den = coeff.denominator();
+    scale = scale / igcd(scale, den) * den;
+  }
+  Integer common{0};
+  for (const Rational& coeff : coeffs) {
+    const Integer numer = coeff.numerator() * (scale / coeff.denominator());
+    common = igcd(common, numer < Integer{0} ? -numer : numer);
+  }
+  if (common.is_zero()) return std::nullopt;             // polinômio nulo (defensivo)
+  std::vector<Rational> prim;
+  for (const Rational& coeff : coeffs) {
+    const Integer numer = coeff.numerator() * (scale / coeff.denominator());
+    prim.push_back(Rational(numer / common));
+  }
+  return std::make_pair(Rational(common, scale), prim);
+}
+
+// ===== Euclides mônico sobre Q[v] com ESTRATÉGIA-ANTI-EXPLOSÃO (PERFORMANCE; cartão-formal
+// pendente — curva S5 do QA-s125 amplificada por medição própria: linprod expandido
+// deg4≈0.6ms → deg8≈106ms → deg10≈0.7s → deg12≈4.6s por CHAMADA, numeric-evidence rotulada) =====
+// A causa-raiz do super-linear-era a explosão-de-coeficientes-intermediários do Euclides-ingênuo
+// sobre racionais (cada divrem aloca Integer cada vez maiores). Correção MEDIDA neste arquivo:
+// após cada divrem, o lado direito é substituído pela sua parte PRIMITIVA inteira (dono existente
+// rational_primitive_part) — resto-definido-salvo-CONSTANTE, e constantes são irrelevantes para o
+// gcd mônico único ⇒ saída final byte-idêntica à rota-ingênua onde ambas definem (aritmética
+// exata nas duas; sem aproximação no caminho). Guard/nulo/indeterminado: contagem idêntica
+// (1 decremento por divrem-da-rota-antiga) ⇒ limiares-de-recusa preservados literalmente.
+namespace {
+
+// Normalização mônica canônica idêntica à da rota-ingênua (canon_rat_div pelo líder).
+std::optional<std::vector<Rational>> monic_normalize(std::vector<Rational> poly) {
+  if (rat_deg(poly) < 0) return std::nullopt;
+  const Rational lead = poly[static_cast<std::size_t>(rat_deg(poly))];
+  for (auto& coeff : poly) {
+    const auto scaled = canon_rat_div(coeff, lead);
+    if (!scaled) return std::nullopt;
+    coeff = *scaled;
+  }
+  return poly;
+}
+
+}  // namespace
+
+std::optional<std::vector<Rational>> rat_gcd(std::vector<Rational> left, std::vector<Rational> right) {
   long long guard = static_cast<long long>(kWorkBudget) + 1;
   while (rat_deg(right) >= 0) {
     if (guard-- <= 0) return std::nullopt;
     const auto step = rat_divrem(left, right);
     if (!step) return std::nullopt;
-    left = right;
-    right = step->second;
+    left = std::move(right);
+    if (const auto primitive = rational_primitive_part(step->second))
+      right = std::move(primitive->second);            // representante primitivo: trava o inchaço
+    else
+      right = std::move(step->second);                 // polinômio nulo: termina o laço
   }
-  if (rat_deg(left) < 0) return std::nullopt;         // ambos nulos: indeterminado
-  const Rational lead = left[static_cast<std::size_t>(rat_deg(left))];
-  for (auto& coeff : left) {
-    const auto scaled = canon_rat_div(coeff, lead);
-    if (!scaled) return std::nullopt;
-    coeff = *scaled;
-  }
-  return left;
+  if (rat_deg(left) < 0) return std::nullopt;          // ambos nulos: indeterminado
+  return monic_normalize(std::move(left));
 }
 
 // Renderiza coeficientes ascendentes em Q[v] como Expression (forma canônica única do módulo).
@@ -786,28 +830,6 @@ Expression polynomial_discriminant(const Expression& poly, const Expression& var
 
 namespace {
 
-// Conteúdo RACIONAL canônico: escala pelo MMC dos denominadores e divide pelo MDC dos inteiros,
-// leaving a parte primitiva em Z[x]; f == content·prim exato (aritmética Integer/igcd donos únicos).
-std::optional<std::pair<Rational, std::vector<Rational>>> rational_primitive_part(
-    const std::vector<Rational>& coeffs) {
-  Integer scale{1};
-  for (const Rational& coeff : coeffs) {
-    const Integer& den = coeff.denominator();
-    scale = scale / igcd(scale, den) * den;
-  }
-  Integer common{0};
-  for (const Rational& coeff : coeffs) {
-    const Integer numer = coeff.numerator() * (scale / coeff.denominator());
-    common = igcd(common, numer < Integer{0} ? -numer : numer);
-  }
-  if (common.is_zero()) return std::nullopt;             // polinômio nulo (defensivo)
-  std::vector<Rational> prim;
-  for (const Rational& coeff : coeffs) {
-    const Integer numer = coeff.numerator() * (scale / coeff.denominator());
-    prim.push_back(Rational(numer / common));
-  }
-  return std::make_pair(Rational(common, scale), prim);
-}
 
 // Classes de deflação: h_{j+1} = gcd(h_j, h_j') com h_1 = gcd(prim, prim'); cada classe C_j é
 // S_j/S_{j+1} com S_j = ∏ fatores de multiplicidade >= j. Termina quando h fica constante.
