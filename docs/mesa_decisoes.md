@@ -240,4 +240,17 @@ Prioridade: **P0** = soundness S1 medido · **P1** = contrato/honestidade (S2/ov
 
 ---
 
+### D17. DEC-56 (SHC-187, NOVO) — Symbols/Extended emitem texto CRU sem escape → reparseamento silencioso-divergente no consumidor ui
+**Contexto medido (c36):** `symbol("a b")`→reparseia MUL(a,b) silencioso; `"a+b"`→Add; `"(x)"`→nome-perdido; `"complex-infinity"`→SUB. Resposta-à-pergunta-(c)-do-c36: os 3 casos DIVERGENTES do c31-B3 (+infinity→SYM / indeterminate→SYM / 3+4i→infix-equivalent=F) TÊM análogos na camada-de-EMISSÃO-da-lib reproduzidos com harness independente ⇒ o boundary-ui NÃO é o lar isolado da classe; insumo-direto-à-D10-canon-(c)/DEC-50. Opções-com-custo-no-relatório-c36 (§registro-central); nenhuma execução (READ-ONLY respeitado). Addenda-SHC-130-registrada: colisões string MEDIDAS `symbol("+infinity")≡PosInfinity` e `symbol("indeterminate")≡Indeterminate` em nós bem-formados (+2 derivadas por leitura, rotuladas).
+- [ ] **A — Escaping-canônico-na-emissão:** caracteres-estruturais/espaços/em-symbol-são-escapados(padron-grammar-aware) ou nome-special-token-protectido (`+infinity`→ quoted form recuperável).
+  - Prós: fecha-a-classe-raiz(roundtrip-honesty Symbol↔text);mata-os-4-casos-medidos+análogos-lib-side;alinha-com-D10(a)-kernel-canônico-se-arbitrado.
+  - Contras: formato-de-saída-muda(para-melhor-mas-muda)—pins/goldens-de-texto-exigem-re-visão;requires-decidir-gramática-de-escape-compatível-com-ui(D8/D9-gramática-work-interage).
+  - Impacto: roundtrip-honesty-na-camada-de-saída;desbloqueia-DEC-50-completo.
+- [ ] **B — Recusa-tipada-para-símbolos-non-grammar-safe:** symbol-com-espaços/operadores/parênteses→recusa-nomeada-na-emissão(em-vez-de-texto-cru-ambíguo).
+  - Prós: refuses-over-guess;zero-mudança-de-formato-para-símbolos-seguros;diagnóstico-canônico-consistente-com-175/175b.
+  - Contras: reach-reduzido(símbolos-com-espÇOS-legítimos-agora-recusados-em-texto);usuários-perdem-nomes-descritivos.
+  - Impacto: honestidade-conservadora;reach-documentado-como-limitação.
+- [ ] **C — Documentar-boundary+warning-aditivo**(emissão-crúa-continua+canal-de-avisa-risco-de-reparseamento).
+  - Impacto: meio-termo;menor-mudança;warning-requires-chanal(existe-pattern-OBS-a-working_digits-warning).
+
 *Fim-da-fila. Itens D1–D16; responda no formato "D1=A, D2=B+C, …" ou edite os checkboxes diretamente neste arquivo. Anything-blocked-permanece-BLOCKED-até-resposta.*
