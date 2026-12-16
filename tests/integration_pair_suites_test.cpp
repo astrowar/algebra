@@ -438,6 +438,140 @@ static void cob02_par_limits_ponto_simbolico_ausencia() {
         "garante que os Unknown acima refletem lacuna real de PONTO/quociente, não um motor mudo");
 }
 
+// --- [SHC-100] CANAL DE CONDIÇÕES canônico: um polo, UMA forma -------------------------
+// Esperado DERIVADO À MÃO (zeros do denominador = singularidades; a forma canônica é a mais
+// simples — a MESMA regra que os irmãos fold_exact de integ_detail.cpp já seguem): o polo x=0
+// vira nonzero(x) por TODAS as rotas. Medido pelo auditor ciclo-15-p2: V-F1 publicava
+// nonzero(add(x,0)) enquanto V-C1 publicava nonzero(x); V-C3 publicava AMBAS simultaneamente.
+// O VALOR nunca muda — apenas a forma publicada (drift-zero de valores medido no PACKAGE).
+void shc100_canal_conditions_um_polo_uma_forma() {
+  const Expression x = X();
+  IntegrateOptions options;
+  options.constants = ConstantPolicy::None;
+  const IntegrationResult f1 = integrate(make_pow(x, rational(-1, 1)), x, options);
+  check(f1.status == IntegrationStatus::Closed && f1.value == log(x),
+        "[SHC-100 V-F1 controle-de-valor] ∫1/x = log(x) sem constante — valor inalterado");
+  check(f1.conditions.has_nonzero(x),
+        "[SHC-100 V-F1] ∫1/x publica nonzero(x) — era nonzero(add(x,0)); mesmo polo, UMA forma");
+  const IntegrationResult c1 = integrate(log(x), x, options);
+  check(c1.conditions.has_nonzero(x), "[SHC-100 V-C1 controle-permanente] ∫log(x) segue nonzero(x)");
+  std::size_t n_zero = 0;
+  for (const Assumption& item : c1.conditions.items())
+    if (item.kind == PredicateKind::Nonzero && expr_equal(item.subject, x)) ++n_zero;
+  check(n_zero == 1, "[SHC-100 V-C1] exatamente UM nonzero(x) — sem duplicação estrutural");
+  const IntegrationResult c3 = integrate(log(x) / x, x, options);
+  std::size_t n_c3 = 0;
+  for (const Assumption& item : c3.conditions.items())
+    if (item.kind == PredicateKind::Nonzero) ++n_c3;
+  check(c3.conditions.has_nonzero(x) && n_c3 == 1,
+        "[SHC-100 V-C3] ∫log(x)/x tem UM ÚNICO Nonzero canônico — eram DUAS condições simultâneas");
+}
+
+void shc100_vizinhos_forma_nao_zero_preservada() {
+  const Expression x = X();
+  IntegrateOptions options;
+  options.constants = ConstantPolicy::None;
+  // A forma canônica vencedora é a do DONO (calc_detail::fold_exact — o mesmo mecanismo que os
+  // dois emissores irmãos já usavam): Add canônico da casa põe constantes primeiro (mesma ordem
+  // dos VALORES, cf. log(add(1,pow(x,2)))) — pin de string seguindo domain_composto_test.cpp:636.
+  const IntegrationResult shift = integrate(number(1) / (x + number(1)), x, options);
+  check(shift.conditions.has_nonzero(x + number(1)) ||
+            format(shift.conditions.items()[0].subject) == "add(1,x)",
+        "[SHC-100 vizinho] ∫1/(x+1) publica o polo na forma canônica da casa (não colapsado)");
+  const IntegrationResult quad = integrate(number(1) / (x * x + x), x, options);
+  bool viu_x = false;
+  bool viu_raiz_menos_um = false;
+  for (const Assumption& item : quad.conditions.items()) {
+    if (item.kind != PredicateKind::Nonzero) continue;
+    const std::string dumped = format(item.subject);
+    viu_x = viu_x || dumped == "x";
+    viu_raiz_menos_um = viu_raiz_menos_um || dumped == "add(1,x)" || dumped == "add(x,1)";
+  }
+  check(viu_x && viu_raiz_menos_um && quad.conditions.items().size() == 2,
+        "[SHC-100 vizinho] ∫1/(x²+x): polos {0,-1} em DUAS condições canônicas sem duplicatas");
+}
+
+// --- [SHC-100-prep] SPECs CANÔNICO-INDEPENDENTES: 'done' definido sob BOTH (a) e (b) ------------
+// Os DOIS desfechos da arbitragem pendente (a: fold-exact constante-primeiro / b: zero-only-fold
+// preservando var-first em raízes ≠0) DEVEM satisfazer as três propriedades abaixo; elas NÃO
+// codificam QUAL forma vence. Estado medido no RED deste lote (pristine, sem o fix): as props
+// (i)/(ii) FALHAM por desenho (V-C3 publicava nonzero(x)+nonzero(add(x,0)) simultaneamente) e
+// viram verdes no land de QUALQUER vencedor — asserts REAIS, nunca placeholder-passing.
+namespace {
+
+// (i)+(iii) Helpers: lista canônica-impressa das condições Nonzero e par-de-equivalência.
+std::vector<std::string> nonzero_dump(const IntegrationResult& result) {
+  std::vector<std::string> dumped;
+  for (const Assumption& item : result.conditions.items())
+    if (item.kind == PredicateKind::Nonzero) dumped.push_back(format(item.subject));
+  return dumped;
+}
+
+bool subjects_mathematically_equal(const Expression& left, const Expression& right) {
+  return expr_equal(left, right) || equivalent(left, right);
+}
+
+}  // namespace
+
+void shc100prep_spec_dedup_de_classe() {
+  const Expression x = X();
+  IntegrateOptions options;
+  options.constants = ConstantPolicy::None;
+  const std::vector<IntegrationResult> corpus{
+      integrate(make_pow(x, rational(-1, 1)), x, options),   // polo 0 via rota densa
+      integrate(log(x) / x, x, options),                     // borda log + polo densa (era dupla)
+      integrate(number(1) / (x * x + x), x, options),        // polos {0,-1}
+      integrate((x + number(1)) / (pow(x, number(2)) - number(1)), x, options),   // polos ±1
+      integrate(log(x), x, options)};                        // borda log pura (controle)
+  bool violou = false;
+  for (const IntegrationResult& result : corpus) {
+    const auto dumps = nonzero_dump(result);
+    for (std::size_t i = 0; i < dumps.size(); ++i)
+      for (std::size_t j = i + 1; j < dumps.size(); ++j)
+        if (dumps[i] == dumps[j]) violou = true;   // duplicata estrutural idêntica
+    const auto items = result.conditions.items();
+    for (std::size_t i = 0; i < items.size(); ++i)
+      for (std::size_t j = i + 1; j < items.size(); ++j)
+        if (items[i].kind == PredicateKind::Nonzero && items[j].kind == PredicateKind::Nonzero &&
+            subjects_mathematically_equal(items[i].subject, items[j].subject))
+          violou = true;                           // MESMO polo sob formas distintas
+  }
+  check(!violou,
+        "[SHC-100-prep (i)] DEDUP-de-classe: nenhum polo duas vezes sob formas distintas — vale "
+        "sob QUALQUER canon; hoje falha por desenho (medida no RED: C3 dupla-forma)");
+}
+
+void shc100prep_spec_ausencia_estrita_zero() {
+  const Expression x = X();
+  IntegrateOptions options;
+  options.constants = ConstantPolicy::None;
+  bool wrapper_zero = false;
+  for (const IntegrationResult& result :
+       {integrate(make_pow(x, rational(-1, 1)), x, options),
+        integrate(log(x) / x, x, options),
+        integrate(number(1) / (x * x + x), x, options)}) {
+    for (const std::string& subject : nonzero_dump(result))
+      if (subject == "add(x,0)" || subject == "add(0,x)") wrapper_zero = true;
+  }
+  check(!wrapper_zero,
+        "[SHC-100-prep (ii)] AUSÊNCIA-ESTRITA: nunca nonzero(add(x,0)) quando nonzero(x) é a forma "
+        "da mesma classe — em QUALQUIER rota e sob QUALQUER canon (b also colapsa zero)");
+}
+
+void shc100prep_spec_determinismo_repetido() {
+  const Expression x = X();
+  IntegrateOptions options;
+  options.constants = ConstantPolicy::None;
+  const auto primeira = nonzero_dump(integrate(log(x) / x, x, options));
+  const auto segunda = nonzero_dump(integrate(log(x) / x, x, options));
+  bool igual = primeira.size() == segunda.size();
+  for (std::size_t i = 0; igual && i < primeira.size() && igual; ++i)
+    igual = primeira[i] == segunda[i];
+  check(igual,
+        "[SHC-100-prep (iii)] DETERMINISMO C1: mesma entrada → MESMA sequência de condições "
+        "(estabilidade já vale hoje; controle anti-regressão para qualquer canon)");
+}
+
 static int run_integration_pair_suites() {
   run(cob02_par_solve_algebra_residuo_exato);
   run(cob02_par_solve_algebra_vizinhos);
@@ -447,6 +581,11 @@ static int run_integration_pair_suites() {
   run(cob02_par_integra_serie_vizinhos);
   run(cob02_par_integra_serie_ausencias);
   run(cob02_par_limits_ponto_simbolico_ausencia);
+  run(shc100_canal_conditions_um_polo_uma_forma);   // [SHC-100] canal-de-condições canônico
+  run(shc100_vizinhos_forma_nao_zero_preservada);   // [SHC-100] fold não colapsa polo ≠0
+  run(shc100prep_spec_dedup_de_classe);       // [SHC-100-prep] spec canônico-independente (i)
+  run(shc100prep_spec_ausencia_estrita_zero); // [SHC-100-prep] spec canônico-independente (ii)
+  run(shc100prep_spec_determinismo_repetido);// [SHC-100-prep] spec canônico-independente (iii)
   return report("integration_pair_suites OK");
 }
 
