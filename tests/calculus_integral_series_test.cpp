@@ -1983,6 +1983,26 @@ void register_scenario_groups() {
 }
 
 // Cenários das unidades de integração simbólica (mantém register_scenario_groups ≤ 30 linhas).
+// --- [CLUSTER-harm small3 / N-2 and N-3] Folded-exponent escape and entry-point pair placement -------
+// Measured red states before these fixes (probe tmp/probe_bs3.*): integrate((x - x)^(0 + 0)) published
+// Closed x+C because the raw exponent is not yet a rational literal; the constant-literal series
+// log(-1) - log(-1) returned only the O(x^3) residual because the pair folds away inside the term
+// builders before the per-coefficient gate runs. Both faces are now refused with hard asserts (landed
+// under owner directive DIR-8); drift-zero negatives keep the legitimate neighbours byte-identical.
+// Observed neighbour registered WITHOUT assertion (deliberate skip, see fragment): the symbolic
+// self-cancelling pair log(x - x) - log(x - x) still returns the O-residual because its argument folds
+// to ZERO, not to a negative rational; extending the counting rule there is a separate decision.
+void cluster_harm_small3_folded_exponent_refusal() {
+  group("cluster_harm_small3_n2");
+  const IntegrationResult folded_exponent =
+      integrate(make_pow(make_add({X(), make_mul({number(-1), X()})}), make_add({number(0), number(0)})), X());
+  check(!folded_exponent.resolved() || folded_exponent.value.is_null(),
+        "CLUSTER-harm small3/N-2: (x-x)^(0+0) is refused; the guard family covers the folded-exponent "
+        "sibling so no representation escapes the zero-to-the-zero policy");
+}
+
+
+
 // --- [CLUSTER-harm / owner directive DIR-2 characterization] B-03 fixes now landed: the pow(0,0) guard
 // on the constant integration row and the pre-folding log(-1) - log(-1) gate in the series channel.
 // Measured red state before the fixes (probe tmp/probe_cluster_harm.* plus isolated baseline
@@ -2119,6 +2139,7 @@ void register_unit_scenarios() {
   scenario("shc141prep_cluster", shc141prep_cluster_definedade_pendentes); scenario("shc141prep_cluster_sl", shc141prep_cluster_series_limits_e_controles_duros);   // [SHC-141-prep] cluster-definedade família 141..144
   scenario("shc163prep_zero_elevado_a_zero", shc163prep_zero_elevado_a_zero_literal);   // [PREP-mesa] SHC-163: 0⁰-literal (c28)
   cluster_harm_pow_zero_zero_integrate();   // [CLUSTER-harm] B-03 pow(0,0) guard landed
+  cluster_harm_small3_folded_exponent_refusal();   // [CLUSTER-harm small3/N-2] folded-exponent sibling
   cluster_harm_log_pair_gate_pre_fold();     // [CLUSTER-harm] B-03 pre-folding log-pair gate landed
   scenario("prep_mesa3_shc178i", prep_mesa3_shc178_i_classificacao_divergida_falsa); scenario("prep_mesa3_shc178ii", prep_mesa3_shc178_ii_payload_zeroed_com_status_convergido); scenario("prep_mesa3_o5_stale", prep_mesa3_o5_cota_verificada_na_borda_stale);   // [PREP-mesa3] pins 178-i/ii + O5-stale-verifier
   scenario("unidade6_ausencias", test_unidade6_ausencias);

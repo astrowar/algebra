@@ -157,11 +157,19 @@ bool collapses_to_zero_base(const Expression& base) {
   return after && after->is_zero();
 }
 
+bool has_zero_value_after_folding(const Expression& value) {
+  const auto direct = value.try_rational();
+  if (direct && direct->is_zero()) return true;
+  // [CLUSTER-harm small3 / N-2] Folded-exponent sibling: measured escape (x - x)^(0 + 0) bypassed the
+  // guard because the raw exponent is not yet a rational literal; the exact fold decides identically.
+  const auto folded = calc_detail::fold_exact(value).try_rational();
+  return folded && folded->is_zero();
+}
+
 bool carries_pow_zero_zero(const Expression& e) {
   if (e.is_null()) return false;
   if (e.type() == NodeType::Pow && e.args().size() == 2) {
-    const auto exponent = e.args()[1].try_rational();
-    if (exponent && exponent->is_zero() && collapses_to_zero_base(e.args()[0])) return true;
+    if (has_zero_value_after_folding(e.args()[1]) && collapses_to_zero_base(e.args()[0])) return true;
   }
   for (const Expression& child : e.args())
     if (carries_pow_zero_zero(child)) return true;
