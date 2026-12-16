@@ -777,21 +777,28 @@ void edo006_6_pitagorico_cos_menos_sen() {
         "membro C=0 satisfaz y''+y=cos²−sin² em x=3/5 contra stdlib (numeric-evidence)");
 }
 
-// NEGATIVO tipado do input-exato-de-98-nós do QA (logs/null_h1.txt): full_simplify devolve NULL
-// (fronteira-de-recurso) e o lote-v2 devolve AUSÊNCIA TIPADA — nunca abort (FINDING-1 S1:
-// pré-v2 este input matava o processo via make_mul→push_operand→trap em NO_EXCEPTIONS).
+// NEGATIVO tipado do gatilho-REAL-H1 da regressão FINDING-1 (tmp/qa-s109/logs/null_h1.txt;
+// re-veredito v2 corrigiu o rótulo do report v1: este é o H1 real de 41 nós — fs-null MEDIDO=1;
+// a linha-1 de logs/fuzz_nulls.txt é o gatilho-de-98-nós, coberto pelos probes externos
+// tmp/exec-shc-109/probe_null_v2.exe 4/4 rc=0). NÃO-VACUIDADE dupla provada: RED na lib-com-
+// defeito b3aa099 (rc=127 abort via make_mul→push_operand→trap em NO_EXCEPTIONS) e verde na
+// atual (ausência-tipada not-supported rc=0). O input anterior deste pin (27 nós, fs-null=0)
+// nunca atingia o caminho-null — passava até na lib-defeituosa (pin-vácuo, finding do QA-v2).
 void edo006_6_pitagorico_boundary_de_recurso() {
   group("edo006_6_pitagorico_boundary_de_recurso");
   const Expression e = exp(X());
   const Expression c2 = cos(make_mul({number(2), X()}));
-  const Expression termo_a = make_mul({make_add({number(2), e}), make_add({e, number(1)})});
-  const Expression termo_b = make_add({make_mul({make_add({X(), c2}), make_add({c2, number(1)})}),
-                                       number(1)});
-  OdeSpec spec = unit_freq_second_order(pow(make_mul({termo_a, termo_b}), number(2)));
+  const Expression u = make_add({X(), c2});
+  const Expression v = make_add({c2, number(1)});
+  // H1 real: primeiro-fator é a SOMA dos dois produtos (estrutura que esgota o normalizador).
+  const Expression fator_a =
+      make_add({make_mul({make_add({number(2), e}), make_add({e, number(1)})}), make_mul({u, v})});
+  const Expression fator_b = make_add({make_mul({u, v}), number(1)});
+  OdeSpec spec = unit_freq_second_order(pow(make_mul({fator_a, fator_b}), number(2)));
   const SymbolicOdeResult res = symmath::ode_solve_exact(spec);
   check(typed_absence(res) && !res.residual_verified,
-        "PIN F1 (QA FINDING-1): forçante-de-98-nós que esgota o normalizador ⇒ ausência tipada,"
-        " jamais abort do processo (rc=127 pré-v2) nem valor fabricado");
+        "PIN F1 (QA FINDING-1): forçante-H1-de-41-nós que esgota o normalizador (fs-null=1"
+        " medido) ⇒ ausência tipada, jamais abort do processo (RED-provado rc=127 em b3aa099)");
 }
 
 void edo006_6_pitagorico_controles_negativos() {
