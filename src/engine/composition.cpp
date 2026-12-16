@@ -10,6 +10,7 @@
 // [BUG-11b (=F13)] compose/nest_list/fold_left (rotas NAO iterativas) ganharam irmaS
 // *_report por ADICAO pura: as APIs puras ficam textualmente intactas e cada nucleo
 // nomeia a propria ausencia (FailureKind + reason ASCII); ver include/.../composition.hpp.
+#include "internal/ast_args.hpp"
 #include "engine/term_apply.hpp"
 
 #include "internal/walk.hpp"
@@ -52,7 +53,7 @@ bool all_lists(const std::initializer_list<Expression>& operands) {
   return true;
 }
 
-std::size_t list_size(const Expression& operand) { return operand.args().size(); }
+std::size_t list_size(const Expression& operand) { return ast_arg_count(operand); }
 
 bool aligned_lengths(const std::initializer_list<Expression>& operands) {
   std::size_t expected = 0;

@@ -10,6 +10,7 @@
 // Bhaskara parametrico (parametric_quadratic_roots) e autovetores publicados SOMENTE apos prova
 // simbolica A*v - lambda*v == 0 (igualdade canonica direta, ou reducao modular s^2 = disc quando
 // ha radical). Qualquer falha de prova => ausencia estruturada honesta, nunca palpite.
+#include "internal/ast_args.hpp"
 #include "symmath/linalg/eigen.hpp"
 
 #include <algorithm>
@@ -193,7 +194,7 @@ std::optional<AtomKey> atom_key_of(const Expression& atom, CanonBudget& budget) 
 
 bool is_half_power(const Expression& node) {
   if (node.type() != NodeType::Pow) return false;
-  const auto exponent = node.args()[1].try_rational();
+  const auto exponent = ast_arg_at(node, 1).try_rational();
   return exponent.has_value() && *exponent == Rational{1, 2};
 }
 
@@ -573,7 +574,7 @@ bool classify_split_term(const Expression& term, Rational& u, Rational& w, Ratio
     else return false;
   }
   if (!is_half_power(inner)) return false;
-  const auto base = inner.args()[0].try_rational();
+  const auto base = ast_arg_at(inner, 0).try_rational();
   if (!base) return false;
   if (radical_seen && d != *base) return false;
   d = *base;

@@ -735,3 +735,154 @@ Proceed, ranked by the evidence now in hand:
    above now centralizes; require a measured per-consumer win before adoption.
 Keep the current two-profile recipe and the rom_probe + ternary harness as the acceptance gate
 for every Phase-2 commit (fresh-link cumulative line per adopted experiment).
+---
+---
+
+## 11. ROM EXPERIMENTAL (branch rom-experimental)
+
+Scope of this section: PHASE 2 (ROM-07..ROM-11) and the PHASE 3 prototypes (ROM-12..ROM-16) of
+`SYMMATH_ROM_IMPLEMENTATION.md`, executed in an isolated worktree `C:/dev/algebra-romx` on branch
+`rom-experimental` based on `17ae9e0`. Phase 1 (ROM-01..ROM-06) is NOT part of this branch and was
+not re-measured here; every figure below is relative to `17ae9e0`, not to the historical table of
+section 1. No push and no merge into `v2` was performed.
+
+### 11.1 Reproducible setup (toolchain recorded honestly)
+
+| Item | Value |
+|---|---|
+| Worktree / branch | `C:/dev/algebra-romx`, `rom-experimental`, base `17ae9e0` |
+| Compiler | MinGW-W64 x86_64-ucrt-posix-seh, GCC 16.2.0 (Brecht Sanders build r3) |
+| Build system | CMake 4.3.3 with the Ninja generator (`make` is absent on this host) |
+| Linker / format | GNU ld over COFF (PE-COFF object files); symbol table excluded by stripping |
+| Host profile | `-DCMAKE_BUILD_TYPE=Release` (`build-rom-host`) |
+| Embedded profile | `-DCMAKE_BUILD_TYPE=MinSizeRel -DSYMMATH_EMBEDDED_FLAGS=ON -DSYMMATH_EMBEDDED_PROFILE=ON` (`build-rom-embed`), i.e. `-Os` then `-Oz`, gc-sections, `SYMMATH_NO_LIBC_FLOAT`, `SYMMATH_NO_EXCEPTIONS`, `-fno-inline-functions-called-once` |
+| Consumers | `tmp/rom/rom_probe.cpp` (section 5 probe of the brief; compiled WITHOUT `ROM_PROBE_ONE` because ROM-06 does not exist on this branch) and `tmp/rom/app_cs.cpp` (verbatim copy of the round-2 calculus+solve consumer) |
+| Measurement script | `tmp/rom/measure.sh <tag>` — builds both consumers against `build-rom-embed/libsymmath.a` with exactly the embedded-profile flags and records raw size, stripped size and `.text+.data+.rdata` |
+
+```bash
+cmake -G Ninja -S . -B build-rom-host  -DCMAKE_BUILD_TYPE=Release
+cmake --build build-rom-host --parallel 8
+ctest --test-dir build-rom-host
+
+cmake -G Ninja -S . -B build-rom-embed -DCMAKE_BUILD_TYPE=MinSizeRel \
+      -DSYMMATH_EMBEDDED_FLAGS=ON -DSYMMATH_EMBEDDED_PROFILE=ON
+cmake --build build-rom-embed --parallel 8
+ctest --test-dir build-rom-embed
+
+bash tmp/rom/measure.sh <tag>     # writes tmp/rom/results_<tag>.txt
+```
+
+**Metric convention adopted here.** Three numbers are reported per binary: raw file size, stripped
+file size, and the sum of `.text + .data + .rdata` taken from `size -A` of the stripped binary. The
+last one is the primary column because the COFF symbol table makes the raw file roughly twice the
+flash image, while the stripped FILE size quantizes in alignment steps and can stay constant while
+code really shrinks (this happened for ROM-08b). All figures are host proxies for a device with
+about 1 MiB of program memory; they are not an ESP32 firmware forecast.
+
+### 11.2 Baseline at `17ae9e0` (before any change of this branch)
+
+| Consumer | Exit | Raw B | Stripped B | `.text+.data+.rdata` B |
+|---|---:|---:|---:|---:|
+| rom_probe | 0 | 1,134,182 | 539,662 | 524,904 |
+| app_cs | 0 | 1,107,844 | 518,670 | 505,848 |
+
+The `app_cs` stripped figure reproduces §9.4 exactly (518,670 B), which validates the measurement
+chain on this worktree.
+
+Pre-link object code by module (`objdump -h`, ranking only — gc-sections discards most of it):
+calculus 237.0 KiB, solver 197.8 KiB, algebra 147.4 KiB, linalg 109.2 KiB, internal 81.0 KiB,
+numeric 76.4 KiB, engine 41.5 KiB, core 40.7 KiB (total 932.0 KiB before dead-code elimination).
+
+### 11.3 Experiment log (format of section 6; deltas = before − after)
+
+| Revision | Change | Target and consumer | Before B | After B | Saved B | Tests | Decision |
+|---|---|---|---:|---:|---:|---|---|
+| `12917cc` | ROM-09a — ordered flat storage for `CanonPoly` / `CanonAtoms` | host proxy, embedded profile; rom_probe | 524,904 | 524,632 | **272** | host 13/13; embed set unchanged; stdout identical | KEEP |
+| `12917cc` | same | app_cs | 505,848 | 505,576 | **272** | same | KEEP |
+| `1c7484e` | ROM-07 — `ast_arg_count` / `ast_arg_at` at 278 arity and single-child sites | rom_probe | 524,632 | 522,088 | **2,544** | host 13/13; embed set unchanged; stdout identical | KEEP |
+| `1c7484e` | same | app_cs | 505,576 | 503,032 | **2,544** | same | KEEP |
+| `b65b5ef` | ROM-08a — one shared log-scan traversal in `calc_detail`, `std::function` closures removed | rom_probe | 522,088 | 521,768 | **320** | host 13/13; embed set unchanged; stdout identical | KEEP |
+| `b65b5ef` | same | app_cs | 503,032 | 502,712 | **320** | same | KEEP |
+| `ba343a0` | ROM-08b — `normalize_container` takes a plain function pointer | rom_probe | 521,768 | 521,528 | **240** | host 13/13; embed set unchanged; stdout identical | KEEP |
+| `ba343a0` | same | app_cs | 502,712 | 502,472 | **240** | same | KEEP |
+| — | ROM-09b — flatten the two remaining private `std::map` instantiations (`calc_integ::Coord`, `LikeFold::groups`) | rom_probe / app_cs | 521,528 / 502,472 | 521,848 / 502,792 | **−320 / −320** | host 13/13 | REJECTED and reverted |
+| — | ROM-07 extension — `ast_arg_view` range-for iteration instead of `X.args()` loops | `integrate.cpp.obj` pre-link `.text` | 55,792 | 56,096 | **−304** (3 sites) | compiled clean | REJECTED and reverted |
+| — | ROM-15 spike — uncompressed formula interpreter for the differentiation-catalog family | spike binaries `SPIKE_NATIVE` / `SPIKE_VM` | 20,784 (family cost above an empty consumer) | 21,696 | **−912** | both spikes produce equivalent values | REJECTED (see 10.4) |
+
+Cumulative result of the retained changes (fresh link of `17ae9e0` + three kept commits):
+
+| Consumer | Sections before | Sections after | Saved B | Saved % | Stripped before | Stripped after | Saved B |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| rom_probe | 524,904 | 521,528 | 3,376 | 0.64% | 539,662 | 536,078 | 3,584 |
+| app_cs | 505,848 | 502,472 | 3,376 | 0.67% | 518,670 | 515,598 | 3,072 |
+
+Both consumers exit 0 and their stdout is byte-identical to the baseline. No golden, snapshot or
+reference data was modified and no pin needed re-issuing: no observable divergence occurred.
+
+Supporting evidence for ROM-09a: linked `_Rb_tree` / map / set symbol bytes in `app_cs` fell from
+16,816 B (185 symbols) to 2,720 B (33 symbols). The residual trees belong to instantiations that
+survive independently (`std::map<std::string,Rational>`, `std::map<std::vector<MonoKey>,CanonPoly>`,
+`std::set<Rational>`), which is exactly why ROM-09b measured negative.
+
+### 11.4 Items evaluated and NOT implemented (decisions recorded)
+
+| Item | Decision | Evidence / reason |
+|---|---|---|
+| ROM-07 remainder (`const auto args = X.args();` locals, range-for loops, view-based iteration) | DEFERRED, measured rejection of the view variant | A purpose-built `ast_arg_view` iterator added 304 B to `integrate.cpp.obj` for only three converted loops: at `-Oz` the temporary vector is cheaper than iterator machinery. Remaining sites keep `args()`, which also keeps the vector machinery linked anyway. Revisit only if a public-consumer benchmark shows allocation pressure mattering more than Flash. |
+| ROM-08b extension (`internal/walk.hpp` visitors, other `std::function` parameters) | DEFERRED | Total `std::function` machinery in `app_cs` measures only 1,296 B, and the public headers expose these types as API (`engine/composition.hpp`, `patterns.hpp`, `rules.hpp`), so conversion cannot be done additively without keeping both paths. |
+| ROM-09b (remaining rational sets and maps in solver/Cardano/eigen) | REJECTED by measurement | Flattening them costs +320 B in both consumers once ROM-09a removed the largest tree instantiation: the red-black-tree bodies are shared COMDAT code, so removing one user does not remove the tree. |
+| ROM-10 (intern atom keys inside a calculation) | NOT STARTED — assessment only | `MonoKey` is `std::vector<std::pair<std::string,int>>` and canonical LEXICAL order is load-bearing for rendering and for `canon_poly_div`. An interning registry would have to preserve that order separately and would keep two key representations alive at once; string machinery already accounts for a large share of linked code, but no cheap adapter can remove it without changing the key encoding used by `trig_identities` (EQ-23 policy) — a semantics change, outside this assignment. Needs an owner decision, not an executor choice. |
+| ROM-11 (shared non-template dynamic storage) | NOT STARTED — assessment only | Public signatures accept `std::vector<Expression>` / `std::vector<Rational>`; a private pool would need typed wrappers on every boundary and would duplicate STL machinery that public consumers still require. This is precisely the rejection condition the brief states. |
+| ROM-12 (arena indices for internal ownership traffic) | NOT STARTED — structural refusal recorded | Every public result is a `shared_ptr<const Node>`-backed `Expression`, including conditions, provenance and auxiliary returned expressions. An arena cannot publish those without promoting slots back into independently owned nodes, so the adapter would carry BOTH representations through the heaviest path (polynomial/formula construction). Combined with nested operations that escape partial results, the lifetime contract cannot be stated at operation boundaries without a collector; measured context: the retained Phase-2 items total 3.4 KB, i.e. the arena would have to beat an adapter overhead already comparable to that magnitude. Skip rather than ship an unsustainable design. |
+| ROM-13 (small values encoded in handles) | NOT STARTED | Depends on ROM-12; the prerequisite refusal stands. Independently, a second arithmetic implementation is exactly the growth the brief warns about. |
+| ROM-14 (share polynomial algorithms across coefficient types) | NOT STARTED — assessment only | Inventory confirmed: `DensePoly` (`solver/solve_detail.hpp`), `ExprPoly` (`calculus/integ_detail.hpp`) and `CanonPoly` (`internal/poly_canon.hpp`) implement overlapping loops over different coefficient domains with different zero/domain policies (the ledger's INT-SZ-5 census already found no verbatim duplicated bodies and refused consolidation on EQ-23/CONS-01 precedent). A non-template loop over handles would add an indirect-coefficient callback layer whose table defeats dead-code elimination. |
+| ROM-15 (interpret uncompressed formula programs from Flash) | REJECTED for the first family, stop rule applied | Spike measurement (`tmp/rom/vm_spike.cpp`, `tmp/rom/results_rom15_spike.txt`): an empty consumer links 34,808 B of sections; the native construction of the five `DerivShape` cases costs 20,784 B above it; the same five shapes expressed as uncompressed read-only programs plus a bounded operand-stack interpreter cost 21,696 B. Net **+912 B against** the interpreter. The premise does not hold in this codebase because construction is already table-driven (`internal/fn_catalog`, `catalog_derivative`) and each site is a few calls, while matching and exact arithmetic — kept native by the brief — dominate the modules. A second representative batch was judged redundant by this evidence rather than skipped for convenience. |
+| ROM-16 (offline rule-program generation) | NOT STARTED | The brief conditions it on ROM-15 proving a net saving; it did not. |
+| ROM-17 | OUT OF SCOPE | Explicitly separated from this mission by the brief. |
+
+### 11.5 Test status and known divergences
+
+- Host (`build-rom-host`, Release): **ctest 13/13 passed**, before and after every retained commit.
+- Embedded (`build-rom-embed`): **12/13 passed**. The single failure is `contract_core`, PRE-EXISTING
+  at `17ae9e0` under `SYMMATH_NO_LIBC_FLOAT`: 16 failing assertions spread over 12 named cases
+  (`c36_safe_names_constants`, `cases_c30_nan_e_mixed_paths`, `core_depth_abort_largura_e_shallow`,
+  `dec52_rootof_indices`, `dec52_wrappers_intactos`, `definicao_um_lado_ausente`,
+  `gr_f11_gates_simetricos_pos_renomacao`, `helpers_de_orcamento`,
+  `pattern_select_pegadinha_power_head`, `ponte_com_ast`, `shc024_card_case_and_or_not`,
+  `utilitario_diagnostico`). The failing-name set is IDENTICAL before and after the branch
+  (diffed case-by-case), so nothing new is masked and nothing was loosened.
+- Correctness evidence beyond the suite: a reverse-patch check reconstructed the pre-change expression
+  from every line touched by ROM-07 and confirmed equivalence; a real defect found by the suite during
+  ROM-09a (a one-sided key comparison in the first version of the flat container made `find` accept a
+  strictly greater key) was fixed in production code, never in a test.
+- Known limits declared honestly:
+  1. `flat_ordered_map` invalidates iterators/references on structural change, unlike `std::map`.
+     Every call site that holds a pointer or reference into a canonical polynomial was reviewed
+     (`select_leader`, `split_content_and_primitive`, `lead_mono_local`, `division_step`) and none
+     mutates its container afterwards; the contract is documented in the header.
+  2. No dedicated unit-test TARGET was added to the build manifests in this branch (behaviour is
+     covered indirectly by the canonical-polynomial goldens and by the full suite; runner
+     registration belongs to the shared task-list zone). As an independent check, `bash
+     tmp/rom/contract_checks.sh` compiles a host-only program that exercises the flat container
+     contract (lexical order, refused duplicate keys, absent-key absence instead of a nearest-key
+     guess, erase, copy equality, reverse iteration) and the AST read helpers (leaf arity zero,
+     out-of-range read yields absence, escaped operand keeps its structure alive); it currently
+     reports ALL CONTRACT CHECKS PASSED against `build-rom-host/libsymmath.a`.
+  3. Runtime and RAM effects were not profiled; the brief allows higher CPU and RAM, and the flat
+     container trades lookup complexity for locality.
+
+### 11.6 Recommendation for the owner
+
+1. The three retained commits (`12917cc` ROM-09a, `1c7484e` ROM-07, plus the two ROM-08 commits) are
+   internal, behaviour-preserving and individually measured positive on BOTH consumers. They are safe
+   to merge into `v2` whenever the owner decides; no public header changed and no reference data moved.
+2. The honest magnitude is small: **3,376 B (0.64%)** of the calculus+solve consumer on this
+   toolchain. Round 1 and Round 2 (§8, §9) already exhausted the code-generation levers; Phase 2 of
+   the ROM brief yields a comparable but smaller increment, and the Phase 3 structural directions do
+   not pay on this codebase without a capability cut.
+3. Further reduction therefore still requires the pending owner decision INT-SZ-5 (capability
+   tiering). Nothing on this branch changes that conclusion: removing ONE heavy family (PV path, trig
+   solve families, trig identity engine, integral families) lands under 500 KiB; removing none keeps
+   515.6 KiB after this branch.
+4. Do not merge anything else from this branch: ROM-09b, the `ast_arg_view` extension and the ROM-15
+   interpreter are recorded as measured refusals and were reverted or never wired.

@@ -10,6 +10,7 @@
 //   * saida na CONVENCAO DE PARTES: im != 0 vira complex_number(re, im) com im o COEFICIENTE
 //     (o formatador acrescenta o 'i'; solver/solve_detail.cpp usa a mesma forma para k*i);
 //   * Zero exceções: divisão por zero complexo e entrada inválida viram reject() (D8/D17).
+#include "internal/ast_args.hpp"
 #include "symmath/algebra/complex.hpp"
 
 #include "internal/node_build.hpp"
@@ -323,10 +324,10 @@ Expression complex_conjugate(const Expression& value) {
     return distribute_conjugate(value, [](std::vector<Expression> factors) {
       return make_mul(factors);
     });
-  if (value.type() == NodeType::Pow && integer_exponent(value.args()[1])) {
-    const auto base = complex_conjugate(value.args()[0]);
+  if (value.type() == NodeType::Pow && integer_exponent(ast_arg_at(value, 1))) {
+    const auto base = complex_conjugate(ast_arg_at(value, 0));
     if (base.is_null()) return Expression();
-    return make_pow(base, value.args()[1]);
+    return make_pow(base, ast_arg_at(value, 1));
   }
   return Expression();   // ausência honesta: sem representação de conj inerte na AST
 }

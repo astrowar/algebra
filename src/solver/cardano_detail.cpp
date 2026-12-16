@@ -4,6 +4,7 @@
 // contrario via pow(expr, 1/3) (a fabrica sqrt do core ja usa pow(...,1/2) como representacao).
 // Raizes complexas fora do ramo real NAO sao fabricadas: o par conjugado do caso um-real fica
 // como gap declarado (D28/frente-D) em vez de inventar extensao de cubos sobre i.
+#include "internal/ast_args.hpp"
 #include "solver/cardano_detail.hpp"
 
 #include <algorithm>
@@ -102,9 +103,9 @@ bool classify_radical_term(const Expression& term, Rational& rational_part, Rati
     else if (inner.is_null()) inner = factor;
     else return false;
   }
-  if (inner.type() != NodeType::Pow || inner.args().size() != 2) return false;
-  const auto exponent = inner.args()[1].try_rational();
-  const auto base = inner.args()[0].try_rational();
+  if (inner.type() != NodeType::Pow || ast_arg_count(inner) != 2) return false;
+  const auto exponent = ast_arg_at(inner, 1).try_rational();
+  const auto base = ast_arg_at(inner, 0).try_rational();
   if (!exponent || !base || *exponent != Rational(1, 2)) return false;
   if (!radicand.is_zero() && radicand != *base) return false;
   radicand = *base;

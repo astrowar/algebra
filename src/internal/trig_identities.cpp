@@ -1,6 +1,7 @@
 // trig_identities.cpp — implementação do motor de identidades (ver .hpp para o contrato).
 // Estrutura: (1) regras por nó; (2) driver bottom-up; (3) normalização racional exata;
 // (4) candidata menor para simplify. Toda aritmética usa Rational exato via poly_canon.
+#include "internal/ast_args.hpp"
 #include "internal/trig_identities.hpp"
 #include "internal/fn_catalog.hpp"
 #include "internal/notable_angles.hpp"
@@ -203,8 +204,8 @@ std::optional<Expression> pythagorean_rule(const Expression& node) {
 
 // tan(x) = sin(x)/cos(x) (igual onde ambos são definidos; pólos de cos excluem os dois lados).
 std::optional<Expression> tangent_quotient_rule(const Expression& node) {
-  if (node.fn_kind() != FnKind::Tan || node.args().size() != 1) return std::nullopt;
-  const Expression angle = node.args()[0];
+  if (node.fn_kind() != FnKind::Tan || ast_arg_count(node) != 1) return std::nullopt;
+  const Expression angle = ast_arg_at(node, 0);
   return mul({make_fn(FnKind::Sin, {angle}),
               pow(make_fn(FnKind::Cos, {angle}), number(-1))});
 }
@@ -631,8 +632,8 @@ std::optional<Expression> exp_product_rule(const Expression& node, CanonBudget& 
   std::vector<Expression> exponents;
   for (const Expression& factor : flatten_mul(node)) {
     if (factor.type() == NodeType::Fn && factor.fn_kind() == FnKind::Exp &&
-        factor.args().size() == 1) {
-      exponents.push_back(factor.args()[0]);
+        ast_arg_count(factor) == 1) {
+      exponents.push_back(ast_arg_at(factor, 0));
       continue;
     }
     others.push_back(factor);
@@ -685,9 +686,9 @@ std::optional<Expression> trig_id_node_rule(const Expression& node, const Assump
   if (auto hit = special_value_rule(node)) return hit;
   if (auto hit = pi_special_value_rule(node)) return hit;   // TRG-03: antes da Quociente de tan
   if (auto hit = inverse_rule(node)) return hit;
-  if (node.fn_kind() == FnKind::Log && node.args().size() == 1 &&
-      (node.args()[0].type() == NodeType::Mul || node.args()[0].type() == NodeType::Pow))
-    return log_decomposition(node.args()[0], assumptions, budget);
+  if (node.fn_kind() == FnKind::Log && ast_arg_count(node) == 1 &&
+      (ast_arg_at(node, 0).type() == NodeType::Mul || ast_arg_at(node, 0).type() == NodeType::Pow))
+    return log_decomposition(ast_arg_at(node, 0), assumptions, budget);
   if (auto hit = tangent_quotient_rule(node)) return hit;
   if (auto hit = hyperbolic_exp_rule(node)) return hit;
   return conditional_rule(node, assumptions);
@@ -896,7 +897,7 @@ std::optional<Expression> candidate_impl(const Expression& expr, CanonBudget& bu
   }
   if (base.type() != NodeType::Add) return std::nullopt;
   const auto collapsed = collapse_terms(flatten_add(base), budget);
-  if (!collapsed || collapsed->size() == base.args().size()) return std::nullopt;
+  if (!collapsed || collapsed->size() == ast_arg_count(base)) return std::nullopt;
   if (collapsed->size() == 1) return (*collapsed)[0];
   return make_add(*collapsed);
 }

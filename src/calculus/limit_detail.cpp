@@ -1,5 +1,6 @@
 // limit_detail.cpp — ver limit_detail.hpp. Aritmetica racional via internal/poly_canon
 // (campos canon_rat_* e CanonPoly); nenhuma segunda verdade numerica vive aqui.
+#include "internal/ast_args.hpp"
 #include "calculus/limit_detail.hpp"
 
 #include <algorithm>
@@ -109,7 +110,7 @@ EvVal eval_at(const Expression& expression, const Expression& variable, const Ra
     case NodeType::Mul:
       return eval_mul(expression.args(), variable, target);
     case NodeType::Pow:
-      return expression.args().size() == 2 ? eval_pow(expression, variable, target) : unsupported();
+      return ast_arg_count(expression) == 2 ? eval_pow(expression, variable, target) : unsupported();
     case NodeType::Fn:
       return eval_fn(expression, variable, target);
     default:
@@ -219,7 +220,7 @@ std::optional<Parts> parse_expr(const Expression& expression, const Expression& 
     case NodeType::Mul:
       return parse_product(expression.args(), var, key, budget);
     case NodeType::Pow:
-      return expression.args().size() == 2 ? parse_power(expression, var, key, budget)
+      return ast_arg_count(expression) == 2 ? parse_power(expression, var, key, budget)
                                            : std::nullopt;
     default:
       return parts_of(expression, var, key, budget);
@@ -385,9 +386,9 @@ bool contains_var(const Expression& expression, const Expression& var) {
 }
 
 bool has_unbounded_factor(const Expression& expression, const Expression& var) {
-  if (expression.type() == NodeType::Pow && expression.args().size() == 2) {
-    const auto exponent = expression.args()[1].try_rational();
-    if (exponent && exponent->is_negative() && contains_var(expression.args()[0], var))
+  if (expression.type() == NodeType::Pow && ast_arg_count(expression) == 2) {
+    const auto exponent = ast_arg_at(expression, 1).try_rational();
+    if (exponent && exponent->is_negative() && contains_var(ast_arg_at(expression, 0), var))
       return true;
   }
   for (const Expression& kid : expression.args())
@@ -417,7 +418,7 @@ bool has_unbounded_factor(const Expression& expression, const Expression& var) {
 
 bool is_sin_atom(const Expression& expression) {
   return expression.type() == NodeType::Fn && expression.fn_kind() == FnKind::Sin &&
-         expression.args().size() == 1 && expression.node()->fn_identity.empty();
+         ast_arg_count(expression) == 1 && expression.node()->fn_identity.empty();
 }
 
 struct FactorMono {
@@ -428,9 +429,9 @@ struct FactorMono {
 // Consome o fator como potencia inteira da propria variavel; falso => candidato a coeficiente.
 bool take_var_power(const Expression& factor, const Expression& var, long long* power) {
   if (same_var(factor, var)) { *power += 1; return true; }
-  if (factor.type() == NodeType::Pow && factor.args().size() == 2) {
-    const auto exponent = factor.args()[1].try_rational();
-    if (exponent && exponent->is_integer() && same_var(factor.args()[0], var) &&
+  if (factor.type() == NodeType::Pow && ast_arg_count(factor) == 2) {
+    const auto exponent = ast_arg_at(factor, 1).try_rational();
+    if (exponent && exponent->is_integer() && same_var(ast_arg_at(factor, 0), var) &&
         exponent->numerator().fits_long_long()) {
       *power += exponent->numerator().to_long_long();
       return true;
@@ -548,7 +549,7 @@ std::optional<Expression> squeeze_sin_linear(const Expression& expression, const
 // (hook anterior, golden CPL-08 intacto). Nenhum golden do CPL-08 regrediu (suíte verde).
 bool is_exp_atom(const Expression& expression) {
   return expression.type() == NodeType::Fn && expression.fn_kind() == FnKind::Exp &&
-         expression.args().size() == 1 && expression.node()->fn_identity.empty();
+         ast_arg_count(expression) == 1 && expression.node()->fn_identity.empty();
 }
 
 struct ExpTerm {
@@ -590,11 +591,11 @@ std::optional<QuotientShape> split_reciprocal_factor(const Expression& expressio
   bool denominator_seen = false;
   for (const Expression& factor : expression.args()) {
     const auto power =
-        factor.type() == NodeType::Pow ? factor.args()[1].try_rational() : std::nullopt;
+        factor.type() == NodeType::Pow ? ast_arg_at(factor, 1).try_rational() : std::nullopt;
     if (power && *power == Rational{-1}) {
       if (denominator_seen) return std::nullopt;   // dois polos: fora da classe documentada
       denominator_seen = true;
-      shape.denominator = factor.args()[0];
+      shape.denominator = ast_arg_at(factor, 0);
       continue;
     }
     shape.rest.push_back(factor);
@@ -712,10 +713,10 @@ std::optional<std::pair<Rational, Expression>> split_scaled_pole(const Expressio
   std::optional<Expression> denominator;
   for (const Expression& factor : factors) {
     const auto power =
-        factor.type() == NodeType::Pow ? factor.args()[1].try_rational() : std::nullopt;
+        factor.type() == NodeType::Pow ? ast_arg_at(factor, 1).try_rational() : std::nullopt;
     if (power && *power == Rational{-1}) {
       if (denominator) return std::nullopt;   // dois polos: fora da classe documentada
-      denominator = factor.args()[0];
+      denominator = ast_arg_at(factor, 0);
       continue;
     }
     const auto rational = factor.try_rational();
@@ -964,7 +965,7 @@ std::optional<Expression> exponential_tail(const Expression& expression, const E
     const auto literal = factor.try_rational();
     if (literal) { scale = canon_rat_mul(scale, *literal); continue; }
     if (tail || factor.type() != NodeType::Fn || factor.fn_kind() != FnKind::Exp ||
-        factor.args().size() != 1)
+        ast_arg_count(factor) != 1)
       return std::nullopt;
     tail = &factor;
   }
@@ -1003,7 +1004,7 @@ std::optional<Expression> arctan_tail(const Expression& expression, const Expres
     const auto literal = factor.try_rational();
     if (literal) { scale = canon_rat_mul(scale, *literal); continue; }
     if (tail || factor.type() != NodeType::Fn || factor.fn_kind() != FnKind::ArcTan ||
-        factor.args().size() != 1 || !factor.node()->fn_identity.empty())
+        ast_arg_count(factor) != 1 || !factor.node()->fn_identity.empty())
       return std::nullopt;   // segundo átomo ou forma estranha: fora da classe documentada
     tail = &factor;
   }

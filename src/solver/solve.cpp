@@ -21,6 +21,7 @@
 //   * dominio Integer -> NotSupported (isolamento de raizes inteiras não existe aqui);
 //   * grau >= 5 sem politica RootObjects, ou quartica cuja resolvente exige a extensao
 //     Q(√z), ou classificacao REAL de RootOf (Sturm): ausencia honesta, nunca fabricada.
+#include "internal/ast_args.hpp"
 #include "symmath/solver/solve.hpp"
 
 #include <algorithm>
@@ -102,7 +103,7 @@ SolutionSet identity_system_set(const std::vector<Expression>& equations) {
   SolutionSet result;   // status fica no default Unknown; solutions vazio; failure None
   std::vector<Assumption> tautologies;
   for (const Expression& equation : equations)
-    tautologies.push_back(equal(equation.args()[0], equation.args()[1]));
+    tautologies.push_back(equal(ast_arg_at(equation, 0), ast_arg_at(equation, 1)));
   result.conditions = Assumptions(std::move(tautologies));
   TRACE_STEP("solve/identity_system", equations.empty() ? Expression() : equations.front(),
              Expression(),
@@ -313,7 +314,7 @@ RootFinding find_roots(DensePoly coeffs, const Expression& var, SolveDomain doma
 
 std::optional<DensePoly> normalize_equation(const Expression& equation, const Expression& var,
                                             const Assumptions& assumptions) {
-  const Expression difference = equation.args()[0] - equation.args()[1];
+  const Expression difference = ast_arg_at(equation, 0) - ast_arg_at(equation, 1);
   return solver_detail::univariate_coeffs(difference, var, assumptions);
 }
 
@@ -407,7 +408,7 @@ SolutionSet rational_numerator_set(const solver_detail::RationalEquationForm& fo
 
 std::optional<SolutionSet> rational_equation_set(const Expression& equation, const Expression& var,
                                                  const SolveOptions& options) {
-  const Expression difference = equation.args()[0] - equation.args()[1];
+  const Expression difference = ast_arg_at(equation, 0) - ast_arg_at(equation, 1);
   const auto form = solver_detail::rational_equation_form(difference, var);
   if (!form) return std::nullopt;   // fora do alcance reducente: camadas anteriores intactas
   if (form->zero_denominator)
@@ -464,14 +465,14 @@ namespace {
 // radicando nao-polinomial seguem o fluxo anterior intacto (ausencia honesta).
 std::optional<SolutionSet> radical_zero_set(const Expression& equation, const Expression& var,
                                             const SolveOptions& options) {
-  if (equation.args().size() != 2) return std::nullopt;
-  const auto rhs = equation.args()[1].try_rational();
+  if (ast_arg_count(equation) != 2) return std::nullopt;
+  const auto rhs = ast_arg_at(equation, 1).try_rational();
   if (!rhs || !rhs->is_zero()) return std::nullopt;   // so zero-set literal (outros RHS: ausente)
-  const Expression lhs = equation.args()[0];
-  if (lhs.type() != NodeType::Pow || lhs.args().size() != 2) return std::nullopt;
-  const auto exponent = lhs.args()[1].try_rational();
+  const Expression lhs = ast_arg_at(equation, 0);
+  if (lhs.type() != NodeType::Pow || ast_arg_count(lhs) != 2) return std::nullopt;
+  const auto exponent = ast_arg_at(lhs, 1).try_rational();
   if (!exponent || exponent->sign() <= 0) return std::nullopt;
-  const auto coeffs = solver_detail::univariate_coeffs(lhs.args()[0], var, Assumptions{});
+  const auto coeffs = solver_detail::univariate_coeffs(ast_arg_at(lhs, 0), var, Assumptions{});
   if (!coeffs || coeffs->empty()) return std::nullopt;
   const std::size_t trial_limit = static_cast<std::size_t>(
       std::max<long long>(options.limits.max_nodes, 64));
@@ -516,16 +517,16 @@ std::optional<PureRootCase> read_pure_root_case(const Expression& equation, cons
                                                 const ResourceLimits& limits,
                                                 PureRootRead* ceiling = nullptr) {
   if (ceiling != nullptr) *ceiling = PureRootRead::NotPureRoot;
-  if (equation.args().size() != 2) return std::nullopt;
-  const Expression lhs = equation.args()[0];
-  if (lhs.type() != NodeType::Pow || lhs.args().size() != 2) return std::nullopt;
-  const auto exponent = lhs.args()[1].try_rational();
+  if (ast_arg_count(equation) != 2) return std::nullopt;
+  const Expression lhs = ast_arg_at(equation, 0);
+  if (lhs.type() != NodeType::Pow || ast_arg_count(lhs) != 2) return std::nullopt;
+  const auto exponent = ast_arg_at(lhs, 1).try_rational();
   if (!exponent || exponent->sign() <= 0) return std::nullopt;   // expoente nao-fracionario positivo
   const Integer denominator = exponent->denominator();
   if (denominator < Integer{2} || !denominator.fits_long_long()) return std::nullopt;
   const Integer numerator = exponent->numerator();
   if (!numerator.fits_long_long()) return std::nullopt;   // p gigante: ausencia honesta, sem palpite
-  const auto coeffs = solver_detail::univariate_coeffs(lhs.args()[0], var, Assumptions{});
+  const auto coeffs = solver_detail::univariate_coeffs(ast_arg_at(lhs, 0), var, Assumptions{});
   if (!coeffs || coeffs->empty()) return std::nullopt;   // radicando nao-polinomial: fluxo intacto
   const long long budget = std::max<long long>(limits.iterations, 2);
   if (denominator.to_long_long() > budget) {
@@ -537,7 +538,7 @@ std::optional<PureRootCase> read_pure_root_case(const Expression& equation, cons
   }
   PureRootCase matched;
   matched.radicand = *coeffs;
-  matched.rhs = equation.args()[1].try_rational();
+  matched.rhs = ast_arg_at(equation, 1).try_rational();
   matched.index = denominator.to_long_long();   // seguro: fits_long_long+orcamento ja conferidos
   matched.numerator = numerator.to_long_long();   // seguro: fits_long_long conferido acima
   return matched;
@@ -632,7 +633,7 @@ std::optional<SolutionSet> symbolic_hypothesis_root_set(const PureRootCase& matc
                                                         const Expression& var,
                                                         const Assumptions& assumptions) {
   if (matched.numerator != 1 || !radicand_is_unknown(matched.radicand)) return std::nullopt;
-  const Expression rhs = equation.args()[1];
+  const Expression rhs = ast_arg_at(equation, 1);
   if (!assumptions.has_positive(rhs)) return std::nullopt;   // sem declaração: recusa segue intacta
   const Expression value = make_pow(rhs, number(matched.index));
   SolutionSet solved = closed_set(wrap(var, {value}));
@@ -764,7 +765,7 @@ bool mentions_unknown(const Expression& node, const Expression& unknown) {
 }
 
 bool principal_trig_of(const Expression& term, const Expression& unknown) {
-  if (term.type() != NodeType::Fn || term.args().size() != 1 || term.args()[0] != unknown)
+  if (term.type() != NodeType::Fn || ast_arg_count(term) != 1 || ast_arg_at(term, 0) != unknown)
     return false;
   // [CAT-C] pertinência via CATÁLOGO (TRA-42): solver-trig3 = kCircularOnly {Sen,cos,tan},
   // declarado UMA vez em src/internal/fn_catalog.cpp (mesmo conjunto do gate antigo).
@@ -801,7 +802,7 @@ bool branch_ambiguous_equation(const Expression& difference, const Expression& u
 namespace {
 
 bool is_outer_fn(const Expression& node, FnKind kind) {
-  return node.type() == NodeType::Fn && node.args().size() == 1 && node.fn_kind() == kind;
+  return node.type() == NodeType::Fn && ast_arg_count(node) == 1 && node.fn_kind() == kind;
 }
 
 SolutionSet refuse_exp_log_route(const Expression& equation, const char* reason) {
@@ -985,10 +986,10 @@ std::optional<SolutionSet> exp_side_route(const Expression& equation, const Expr
                                           const Assumptions& assumptions,
                                           const SolveOptions& options) {
   if (is_outer_fn(rhs, FnKind::Exp))
-    return injectivity_route(equation, var, lhs.args()[0], rhs.args()[0], assumptions, options,
+    return injectivity_route(equation, var, ast_arg_at(lhs, 0), ast_arg_at(rhs, 0), assumptions, options,
                              false);
   if (mentions_unknown(rhs, var)) return std::nullopt;   // RHS com a incógnita: fora da fatia
-  return exp_value_route(equation, var, lhs.args()[0], rhs, assumptions);
+  return exp_value_route(equation, var, ast_arg_at(lhs, 0), rhs, assumptions);
 }
 
 std::optional<SolutionSet> log_side_route(const Expression& equation, const Expression& var,
@@ -996,10 +997,10 @@ std::optional<SolutionSet> log_side_route(const Expression& equation, const Expr
                                           const Assumptions& assumptions,
                                           const SolveOptions& options) {
   if (is_outer_fn(rhs, FnKind::Log))
-    return injectivity_route(equation, var, lhs.args()[0], rhs.args()[0], assumptions, options,
+    return injectivity_route(equation, var, ast_arg_at(lhs, 0), ast_arg_at(rhs, 0), assumptions, options,
                              true);
   if (mentions_unknown(rhs, var)) return std::nullopt;
-  return log_value_route(equation, var, lhs.args()[0], rhs, assumptions);
+  return log_value_route(equation, var, ast_arg_at(lhs, 0), rhs, assumptions);
 }
 
 // R5: pow(a,n)=c — rota exponencial com CASUÍSTICA DE BASE (SOLV-F3 fatia-2 / DEC-28):
@@ -1064,8 +1065,8 @@ std::optional<SolutionSet> power_rhs_decision(const Expression& equation, const 
 std::optional<SolutionSet> power_value_route(const Expression& equation, const Expression& var,
                                              const Expression& lhs, const Expression& rhs,
                                              const Assumptions& assumptions) {
-  const Expression base = lhs.args()[0];
-  const Expression exponent = lhs.args()[1];
+  const Expression base = ast_arg_at(lhs, 0);
+  const Expression exponent = ast_arg_at(lhs, 1);
   // Fora da fatia: RHS com a incógnita ou expoente constante (igualdade numérica, não exponencial).
   if (mentions_unknown(rhs, var) || !mentions_unknown(exponent, var)) return std::nullopt;
   const auto base_literal = base.try_rational();
@@ -1116,15 +1117,15 @@ std::optional<SolutionSet> power_value_route(const Expression& equation, const E
 std::optional<SolutionSet> exp_log_equation_set(const Expression& equation, const Expression& var,
                                                 const Assumptions& assumptions,
                                                 const SolveOptions& options) {
-  if (equation.args().size() != 2) return std::nullopt;
-  const Expression lhs = equation.args()[0];
-  const Expression rhs = equation.args()[1];
+  if (ast_arg_count(equation) != 2) return std::nullopt;
+  const Expression lhs = ast_arg_at(equation, 0);
+  const Expression rhs = ast_arg_at(equation, 1);
   std::optional<SolutionSet> routed;
   if (is_outer_fn(lhs, FnKind::Exp))
     routed = exp_side_route(equation, var, lhs, rhs, assumptions, options);
   else if (is_outer_fn(lhs, FnKind::Log))
     routed = log_side_route(equation, var, lhs, rhs, assumptions, options);
-  else if (lhs.type() == NodeType::Pow && lhs.args().size() == 2)
+  else if (lhs.type() == NodeType::Pow && ast_arg_count(lhs) == 2)
     routed = power_value_route(equation, var, lhs, rhs, assumptions);   // [SOLV-F3 fatia-2]
   if (!routed.has_value()) return std::nullopt;
   SolutionSet solved = *routed;
@@ -1168,7 +1169,7 @@ SolutionSet solve_single_unknown(const std::vector<Expression>& equations, const
   for (const Expression& equation : equations) {
     const auto poly = normalize_equation(equation, var, assumptions);
     if (!poly) {   // parametrica/transcendental: adiado para a camada quadratica parametrica abaixo
-      refused.push_back(equation.args()[0] - equation.args()[1]);
+      refused.push_back(ast_arg_at(equation, 0) - ast_arg_at(equation, 1));
       continue;
     }
     if (!poly->empty()) active.push_back(*poly);   // 0 = 0 nao impoe restricao
@@ -1297,7 +1298,7 @@ bool sld05_split_row(const CanonPoly& poly, const std::vector<std::string>& keys
 std::optional<std::pair<Vector, Expression>> sld05_one_row(const Expression& equation,
                                                            const std::vector<std::string>& keys,
                                                            CanonAtoms& atoms, CanonBudget& budget) {
-  const auto poly = canon_polynomial(equation.args()[0] - equation.args()[1], Assumptions{},
+  const auto poly = canon_polynomial(ast_arg_at(equation, 0) - ast_arg_at(equation, 1), Assumptions{},
                                      budget, &atoms);
   if (!poly) return std::nullopt;
   std::vector<CanonPoly> coefficients(keys.size());

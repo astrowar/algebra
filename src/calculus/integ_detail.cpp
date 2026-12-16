@@ -4,6 +4,7 @@
 // (primitivas READ-ONLY de solver/solve_detail.cpp; a técnica espelha solve.cpp sem editá-lo),
 // coeficientes por cover-up (G&R 2.102), quadrática por 2.103-5, classificação LIATE pura.
 // Nenhuma função daqui FECHA resultado: tudo é proposta confirmada pelo oráculo em integrate.cpp.
+#include "internal/ast_args.hpp"
 #include "integ_detail.hpp"
 
 #include "calc_detail.hpp"
@@ -678,7 +679,7 @@ std::optional<ExprPoly> read_poly(const Expression& e, const Expression& var) {
   std::vector<Expression> children;
   NodeType kind = e.type();
   if (kind == NodeType::Add || kind == NodeType::Mul) canon_flatten(e, kind, children);
-  else if (kind == NodeType::Pow) children = {e.args()[0]};
+  else if (kind == NodeType::Pow) children = {ast_arg_at(e, 0)};
   else if (kind == NodeType::Symbol && expr_equal(e, var)) return ExprPoly{number(0), number(1)};
   else return std::nullopt;
   std::optional<ExprPoly> acc;
@@ -690,7 +691,7 @@ std::optional<ExprPoly> read_poly(const Expression& e, const Expression& var) {
     else acc = acc ? poly_add(*acc, *part) : *part;
   }
   if (kind != NodeType::Pow) return acc;
-  const auto power = e.args()[1].try_rational();
+  const auto power = ast_arg_at(e, 1).try_rational();
   if (!power || !power->is_integer() || power->is_negative()
       || !power->numerator().fits_long_long()) return std::nullopt;
   const long long times = power->numerator().to_long_long();
@@ -719,10 +720,10 @@ std::optional<FactorTally> tally_product(const Expression& product) {
     Expression base = factor;
     long long exponent = 1;
     if (factor.type() == NodeType::Pow) {
-      const auto power = factor.args()[1].try_rational();
+      const auto power = ast_arg_at(factor, 1).try_rational();
       if (!power || !power->is_integer() || power->is_negative()
           || !power->numerator().fits_long_long()) return std::nullopt;
-      base = factor.args()[0];
+      base = ast_arg_at(factor, 0);
       exponent = power->numerator().to_long_long();
     }
     bool merged = false;
@@ -780,8 +781,8 @@ void collect_base_poles(const Expression& base, const Expression& var, Assumptio
 // prontas: formas fora daqui caem em ausência honesta (Cosh ≥ 1 nunca anula em R; arcos têm
 // domínio ACOTADO sem polo — onda ramos DEC-04 fora deste escopo).
 std::optional<Expression> restricted_pole_source(const Expression& node, bool reciprocal) {
-  if (node.type() != NodeType::Fn || node.args().size() != 1) return std::nullopt;
-  const Expression u = node.args()[0];
+  if (node.type() != NodeType::Fn || ast_arg_count(node) != 1) return std::nullopt;
+  const Expression u = ast_arg_at(node, 0);
   switch (node.fn_kind()) {
     case FnKind::Tan:
       // CHANGES_REQUIRED do revisor (DEC-11A): o recíproco de tan é cot = cos/sin ⇒ polos nos
@@ -808,10 +809,10 @@ std::optional<Expression> restricted_pole_source(const Expression& node, bool re
 Expression peel_power_base(const Expression& base) {
   Expression current = base;
   for (int depth = 0; depth < 4 && current.type() == NodeType::Pow &&
-       current.args().size() == 2; ++depth) {
-    const auto inner_exp = current.args()[1].try_rational();
+       ast_arg_count(current) == 2; ++depth) {
+    const auto inner_exp = ast_arg_at(current, 1).try_rational();
     if (!inner_exp || inner_exp->is_zero()) break;
-    current = current.args()[0];
+    current = ast_arg_at(current, 0);
   }
   return current;
 }
@@ -833,10 +834,10 @@ void publish_restricted_pole(const std::optional<Expression>& source, const Expr
 void collect_poles(const Expression& node, const Expression& var, Assumptions& conditions,
                    std::size_t& found) {
   if (node.is_null() || found >= kMaxPoleConditions) return;
-  if (node.type() == NodeType::Pow && node.args().size() == 2) {
-    if (const auto power = node.args()[1].try_rational())
+  if (node.type() == NodeType::Pow && ast_arg_count(node) == 2) {
+    if (const auto power = ast_arg_at(node, 1).try_rational())
       if (power->is_negative()) {
-        const Expression peeled = peel_power_base(node.args()[0]);
+        const Expression peeled = peel_power_base(ast_arg_at(node, 0));
         collect_base_poles(peeled, var, conditions, found);
         publish_restricted_pole(restricted_pole_source(peeled, true), var, conditions, found);
       }
@@ -1090,10 +1091,10 @@ bool residue_is_blown_up(const Expression& integrand, const Expression& var,
 bool node_has_interior_pole(const Expression& node, const Expression& integrand,
                             const Expression& var, const Rational& lower, const Rational& upper) {
   if (node.is_null()) return false;
-  if (node.type() == NodeType::Pow && node.args().size() == 2) {
-    if (const auto power = node.args()[1].try_rational())
+  if (node.type() == NodeType::Pow && ast_arg_count(node) == 2) {
+    if (const auto power = ast_arg_at(node, 1).try_rational())
       if (power->is_negative())
-        if (const auto dense = solver_detail::univariate_coeffs(node.args()[0], var, Assumptions{}))
+        if (const auto dense = solver_detail::univariate_coeffs(ast_arg_at(node, 0), var, Assumptions{}))
           for (const Rational& root : all_rational_roots(*dense))
             // Intervalos INCLUSIVOS: a FTC exige continuidade no fechado — polo na borda também.
             if (lower <= root && root <= upper && residue_is_blown_up(integrand, var, root))
@@ -1120,10 +1121,10 @@ RayPoleStatus node_ray_scan(const Expression& node, const Expression& integrand,
                             const Expression& var, const Rational& edge,
                             bool saw_fractional) {
   if (node.is_null()) return saw_fractional ? RayPoleStatus::FractionalPole : RayPoleStatus::Clear;
-  if (node.type() == NodeType::Pow && node.args().size() == 2) {
-    if (const auto power = node.args()[1].try_rational())
+  if (node.type() == NodeType::Pow && ast_arg_count(node) == 2) {
+    if (const auto power = ast_arg_at(node, 1).try_rational())
       if (power->is_negative())
-        if (const auto dense = solver_detail::univariate_coeffs(node.args()[0], var, Assumptions{}))
+        if (const auto dense = solver_detail::univariate_coeffs(ast_arg_at(node, 0), var, Assumptions{}))
           for (const Rational& root : all_rational_roots(*dense))
             // Chaves explícitas: encadeamento de if sem chaves disparava -Wdangling-else no
             // modo default (mesma disciplina do precedente 4fe577d — zero mudança semântica).
@@ -1187,10 +1188,10 @@ void node_collect_poles(const Expression& node, const Expression& integrand,
                         const Expression& var, const Rational& lower, const Rational& upper,
                         PoleAudit& audit) {
   if (node.is_null()) return;
-  if (node.type() == NodeType::Pow && node.args().size() == 2) {
-    if (const auto power = node.args()[1].try_rational())
+  if (node.type() == NodeType::Pow && ast_arg_count(node) == 2) {
+    if (const auto power = ast_arg_at(node, 1).try_rational())
       if (power->is_negative())
-        if (const auto dense = solver_detail::univariate_coeffs(node.args()[0], var, Assumptions{}))
+        if (const auto dense = solver_detail::univariate_coeffs(ast_arg_at(node, 0), var, Assumptions{}))
           for (const Rational& root : all_rational_roots(*dense))
             if (lower <= root && root <= upper && residue_is_blown_up(integrand, var, root)) {
               // Intervalos INCLUSIVOS (herda CAL-001): borda jamais entra na simetria do PV.
@@ -1230,8 +1231,8 @@ std::optional<ScaledReciprocal> match_scaled_reciprocal(const Expression& integr
   Rational scale(1);
   const Expression* power_node = nullptr;
   for (const Expression& factor : factors) {
-    if (factor.type() == NodeType::Pow && factor.args().size() == 2) {
-      if (const auto exponent = factor.args()[1].try_rational())
+    if (factor.type() == NodeType::Pow && ast_arg_count(factor) == 2) {
+      if (const auto exponent = ast_arg_at(factor, 1).try_rational())
         if (exponent->is_negative()) {
           if (power_node) return std::nullopt;   // dois polos: fora da fatia
           power_node = &factor;
@@ -1379,17 +1380,17 @@ std::optional<PvTermParts> parse_pv_term(const Expression& term) {
       parts.scalar = canon_rat_mul(parts.scalar, *literal);
       continue;
     }
-    if (factor.type() == NodeType::Pow && factor.args().size() == 2) {
-      const auto exponent = factor.args()[1].try_rational();
+    if (factor.type() == NodeType::Pow && ast_arg_count(factor) == 2) {
+      const auto exponent = ast_arg_at(factor, 1).try_rational();
       if (!exponent || !exponent->is_integer() || !exponent->numerator().fits_long_long())
         return std::nullopt;                            // expoente nao-inteiro: fora da rota v1
       const long long power = exponent->numerator().to_long_long();
       if (power == 0) continue;                         // identidade multiplicativa: neutra
       if (power < 0) {
-        parts.poles.emplace_back(factor.args()[0], -power);
+        parts.poles.emplace_back(ast_arg_at(factor, 0), -power);
         continue;
       }
-      parts.numerators.push_back(make_pow(factor.args()[0], number(power)));
+      parts.numerators.push_back(make_pow(ast_arg_at(factor, 0), number(power)));
       continue;
     }
     parts.numerators.push_back(factor);   // Symbol/parametro/Fn: o planner valida (ou recusa)
@@ -1418,8 +1419,8 @@ std::optional<PvElementaryTerm> read_elementary_term(const Expression& term,
       result.coefficient = canon_rat_mul(result.coefficient, *literal);
       continue;
     }
-    if (factor.type() != NodeType::Pow || factor.args().size() != 2) return std::nullopt;
-    const auto exponent = factor.args()[1].try_rational();
+    if (factor.type() != NodeType::Pow || ast_arg_count(factor) != 2) return std::nullopt;
+    const auto exponent = ast_arg_at(factor, 1).try_rational();
     if (!exponent || !exponent->is_negative() || !exponent->is_integer()
         || !exponent->numerator().fits_long_long())
       return std::nullopt;                             // expoente estranho: forma fora do contrato
@@ -1429,12 +1430,12 @@ std::optional<PvElementaryTerm> read_elementary_term(const Expression& term,
     // exatamente make_add({var, -r}), possivelmente colapsado quando r = 0). [ASAN-UAF-FIX]
     // COPIA obrigatoria: Expression::args() devolve std::vector POR VALOR (referência ligada
     // ao temporário seria use-after-free — mesma disciplina do gate de polos acima).
-    const Expression base = factor.args()[0];
+    const Expression base = ast_arg_at(factor, 0);
     Rational shift{0};
     bool linear_seen = false;
     if (expr_equal(base, var)) {
       linear_seen = true;                             // shift 0: polo na origem
-    } else if (base.type() == NodeType::Add && base.args().size() == 2) {
+    } else if (base.type() == NodeType::Add && ast_arg_count(base) == 2) {
       for (const Expression& summand : base.args()) {
         if (expr_equal(summand, var)) { linear_seen = true; continue; }
         const auto constant = summand.try_rational();
@@ -1640,13 +1641,13 @@ std::optional<Expression> symbolic_square_root(const Expression& radicand) {
     const auto root = solver_detail::exact_sqrt(*value);
     return root ? std::optional<Expression>{canon_rat_expr(*root)} : std::nullopt;
   }
-  if (norm.type() == NodeType::Pow && norm.args().size() == 2) {
-    const auto power = norm.args()[1].try_rational();
+  if (norm.type() == NodeType::Pow && ast_arg_count(norm) == 2) {
+    const auto power = ast_arg_at(norm, 1).try_rational();
     if (!power || !power->is_integer() || power->is_negative()
         || !power->numerator().fits_long_long()) return std::nullopt;
     const long long times = power->numerator().to_long_long();
     if (times % 2 != 0) return std::nullopt;
-    const auto inner = symbolic_square_root(norm.args()[0]);
+    const auto inner = symbolic_square_root(ast_arg_at(norm, 0));
     return inner ? std::optional<Expression>{
                        calc_detail::fold_exact(make_pow(*inner, number(times / 2)))}
                  : std::nullopt;
@@ -1805,20 +1806,20 @@ struct RiskMesh {
 std::size_t collect_risk_mesh(const Expression& node, RiskMesh& mesh) {
   if (node.is_null()) return 0;
   std::size_t found_here = 0;
-  if (node.type() == NodeType::Fn && node.args().size() == 1 &&
+  if (node.type() == NodeType::Fn && ast_arg_count(node) == 1 &&
       internal::fn_in_family(node.fn_kind(), internal::kCircularTrig)) {
     if (node.fn_kind() == FnKind::Tan) {   // polos simples de tan: π/2+kπ
-      mesh.risks.push_back(RiskNode{true, node.args()[0], 1});
+      mesh.risks.push_back(RiskNode{true, ast_arg_at(node, 0), 1});
       ++found_here;
     }
   }
-  if (node.type() == NodeType::Pow && node.args().size() == 2) {
-    const Expression base = node.args()[0];   // cópia: args() devolve vetor temporário
-    if (base.type() == NodeType::Fn && base.args().size() == 1 &&
+  if (node.type() == NodeType::Pow && ast_arg_count(node) == 2) {
+    const Expression base = ast_arg_at(node, 0);   // cópia: args() devolve vetor temporário
+    if (base.type() == NodeType::Fn && ast_arg_count(base) == 1 &&
         internal::fn_in_family(base.fn_kind(), internal::kCircularTrig)) {
       const FnKind kind = base.fn_kind();
       const bool catalog_face = kind == FnKind::Cos || kind == FnKind::Sin || kind == FnKind::Tan;
-      const std::optional<Rational> power = catalog_face ? node.args()[1].try_rational()
+      const std::optional<Rational> power = catalog_face ? ast_arg_at(node, 1).try_rational()
                                                         : std::nullopt;
       if (power && !power->is_zero()) {
         const Integer magnitude = power->numerator().abs();
@@ -1834,7 +1835,7 @@ std::size_t collect_risk_mesh(const Expression& node, RiskMesh& mesh) {
           // tan itself ({pi/2+k*pi}) with the exponent multiplying their order. Hence: odd lattice for
           // cos (any exponent) and for tan under a positive exponent; even lattice for a reciprocal sin/tan.
           const bool lattice_is_odd = kind == FnKind::Cos || !power->is_negative();
-          mesh.risks.push_back(RiskNode{lattice_is_odd, base.args()[0], order});
+          mesh.risks.push_back(RiskNode{lattice_is_odd, ast_arg_at(base, 0), order});
           ++found_here;
           return found_here;   // consumed node: the child Fn(Tan) must not add a duplicate order-1 witness
         }

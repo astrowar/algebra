@@ -2,6 +2,7 @@
 // Regras MECÂNICAS citadas na tabela G&R: piragráficas 2.511/2.512 (sen/cos) e 2.414 família
 // (sinh/cosh); peel de expoente ímpar é a lei de expoentes a^k = a·a^{k−1}. Nada de forma
 // específica casada: qualquer potência de base coberta passa pelas mesmas duas regras.
+#include "internal/ast_args.hpp"
 #include "integ_trigpow.hpp"
 
 #include "calc_detail.hpp"
@@ -114,10 +115,10 @@ bool product_data(const Expression& node, Rational& coeff, std::vector<Expressio
   for (const Expression& factor : node.args()) {
     const auto literal = factor.try_rational();
     if (literal) { coeff = canon_rat_mul(coeff, *literal); continue; }
-    const bool trig = factor.type() == NodeType::Fn && factor.args().size() == 1 &&
+    const bool trig = factor.type() == NodeType::Fn && ast_arg_count(factor) == 1 &&
                       (factor.fn_kind() == FnKind::Sin || factor.fn_kind() == FnKind::Cos);
     if (!trig) return false;
-    angles.push_back(factor.args()[0]);
+    angles.push_back(ast_arg_at(factor, 0));
     kinds.push_back(factor.fn_kind());
   }
   return angles.size() == 2 && !coeff.is_zero();
@@ -174,9 +175,9 @@ std::optional<Expression> basis_self_rule(const Expression& node) {
 Expression hyperbolic_definition_node(const Expression& node) {
   const bool hyperbolic = node.type() == NodeType::Fn &&
                           (node.fn_kind() == FnKind::Sinh || node.fn_kind() == FnKind::Cosh) &&
-                          node.args().size() == 1;
+                          ast_arg_count(node) == 1;
   if (!hyperbolic) return node;
-  const Expression angle = node.args()[0];
+  const Expression angle = ast_arg_at(node, 0);
   const Expression positive = make_fn(FnKind::Exp, {angle});
   const Expression inverse_pair =
       make_fn(FnKind::Exp, {calc_detail::fold_exact(make_mul({number(-1), angle}))});

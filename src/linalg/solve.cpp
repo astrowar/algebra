@@ -2,6 +2,7 @@
 // Ver include/symmath/linalg/solve.hpp para o contrato (ZeroKind injetavel, consistencia em
 // dois eixos, ausencia estruturada em vez de palpite). Toda aritmetica vive em canon_rat_*
 // (internal/poly_canon) e a eliminacao em linalg/rat_detail.hpp — sem segunda verdade.
+#include "internal/ast_args.hpp"
 #include "symmath/linalg/solve.hpp"
 
 #include <algorithm>
@@ -167,7 +168,7 @@ int find_unknown_column(const MonoKey& mono, const std::vector<std::optional<std
 bool extract_one_equation(const Expression& equation, const std::vector<std::optional<std::string>>& keys,
                           CanonBudget& budget, RatVec& coefficients, Rational& constant) {
   if (equation.type() != NodeType::Fn || equation.fn_kind() != FnKind::EvEqual) return false;
-  const Expression difference = equation.args()[0] - equation.args()[1];
+  const Expression difference = ast_arg_at(equation, 0) - ast_arg_at(equation, 1);
   const auto poly = canon_polynomial(difference, Assumptions{}, budget);
   if (!poly) return false;
   for (const auto& [mono, coeff] : *poly) {

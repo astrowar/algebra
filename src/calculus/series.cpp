@@ -14,6 +14,7 @@
 //     (expression nula + metadado); ordem negativa é entrada inválida (reject).
 //   * ponto no infinito (positive_infinity()): expansões assintóticas pertencem ao engine de
 //     limites — aqui a expressão fica ausente e os metadados permanecem coerentes (gap).
+#include "internal/ast_args.hpp"
 #include "symmath/calculus/series.hpp"
 
 #include "calc_detail.hpp"
@@ -144,11 +145,11 @@ bool base_positive_at(const Expression& base, BranchCtx& ctx) {
 // Medido: sqrt((x−2)²) verdadeiro é 2−x; sem essa guarda o coletor publicava 2+x (S1 da QA).
 std::vector<PowerPair> power_pairs(const Expression& factor, bool fractional, BranchCtx& ctx) {
   const auto opaque = std::vector<PowerPair>{PowerPair{canonical_base(factor), Rational{1}}};
-  if (factor.type() != NodeType::Pow || factor.args().size() != 2)
+  if (factor.type() != NodeType::Pow || ast_arg_count(factor) != 2)
     return opaque;
-  const auto exponent = factor.args()[1].try_rational();
+  const auto exponent = ast_arg_at(factor, 1).try_rational();
   if (!exponent) return opaque;
-  const Expression base = factor.args()[0];
+  const Expression base = ast_arg_at(factor, 0);
   std::vector<PowerPair> merged = power_pairs(base, false, ctx);
   if (merged.empty()) return opaque;
   for (PowerPair& item : merged)
@@ -284,29 +285,32 @@ bool push_series_term(std::vector<Expression>& terms, const Expression& value,
 // outside the real domain; two occurrences of such an atom within one derived tree are exactly the
 // configuration the fold launders. Local named refusal through the existing channel of this function
 // (std::nullopt = honest absence); no capacity added, nothing published where it should not be.
+// [ROM-08] Local traversal owner for the series gate: same shape as calc_detail's shared scan but a
+// different predicate (the argument is evaluated AT THE EXPANSION POINT before the sign test), so it
+// is not merged with the integration/limit site. Plain recursion over the tree: no std::function
+// type-erasure state is instantiated for this walk.
+long long series_count_literal_invalid_log_nodes(const Expression& node,
+                                                 const Expression& x,
+                                                 const Expression& x0) {
+  if (node.is_null()) return 0;
+  long long occurrences = 0;
+  if (node.type() == NodeType::Fn && node.fn_kind() == FnKind::Log && ast_arg_count(node) == 1) {
+    const auto arg_at_point = calc_detail::eval_at(ast_arg_at(node, 0), x, x0).try_rational();
+    if (arg_at_point && arg_at_point->is_negative()) ++occurrences;
+  }
+  for (const Expression& child : node.args())
+    occurrences += series_count_literal_invalid_log_nodes(child, x, x0);
+  return occurrences;
+}
+
 bool carries_duplicate_invalid_log(const Expression& e, const Expression& x,
                                    const Expression& x0) {
   if (e.is_null()) return false;
-  if (e.type() == NodeType::Fn && e.fn_kind() == FnKind::Log && e.args().size() == 1) {
-    const auto arg_at_point = calc_detail::eval_at(e.args()[0], x, x0).try_rational();
+  if (e.type() == NodeType::Fn && e.fn_kind() == FnKind::Log && ast_arg_count(e) == 1) {
+    const auto arg_at_point = calc_detail::eval_at(ast_arg_at(e, 0), x, x0).try_rational();
     if (arg_at_point && arg_at_point->is_negative()) return true;   // átomo inválido: conta-as-ocorrências
   }
-  int occurrences = 0;
-  // Deliberately conservative design, registered here: TWO occurrences of ANY log-of-negative-rational
-  // in the same derived tree are sufficient to refuse. Identical pairs are the measured fold-laundry
-  // configuration; distinct invalid pairs are jointly undefined over the reals as well (owner directive
-  // DIR-8: refusal beats publication). No argument-identity map is needed: the total count suffices and
-  // invents no semantics.
-  std::function<void(const Expression&)> count_logs = [&](const Expression& node) {
-    if (node.is_null()) return;
-    if (node.type() == NodeType::Fn && node.fn_kind() == FnKind::Log && node.args().size() == 1) {
-      const auto arg_at_point = calc_detail::eval_at(node.args()[0], x, x0).try_rational();
-      if (arg_at_point && arg_at_point->is_negative()) ++occurrences;
-    }
-    for (const Expression& child : node.args()) count_logs(child);
-  };
-  count_logs(e);
-  return occurrences >= 2;
+  return series_count_literal_invalid_log_nodes(e, x, x0) >= 2;
 }
 
 std::optional<std::vector<Expression>> derivative_terms(const Expression& f, const Expression& x,
@@ -403,12 +407,12 @@ std::optional<std::pair<std::vector<Expression>, std::vector<DenomFactor>>> quot
   std::vector<Expression> numer;          // vazio ≡ numerador 1
   std::vector<DenomFactor> denom;
   for (const Expression& factor : factors) {
-    if (factor.type() == NodeType::Pow && factor.args().size() == 2) {
-      const auto power = factor.args()[1].try_rational();
+    if (factor.type() == NodeType::Pow && ast_arg_count(factor) == 2) {
+      const auto power = ast_arg_at(factor, 1).try_rational();
       if (power && power->is_negative()) {
         if (!power->is_integer()) return std::nullopt;   // Puiseux: fora deste canal
         if (!power->numerator().fits_long_long()) return std::nullopt;
-        denom.push_back(DenomFactor{factor.args()[0], -power->numerator().to_long_long()});
+        denom.push_back(DenomFactor{ast_arg_at(factor, 0), -power->numerator().to_long_long()});
         continue;
       }
     }
@@ -580,8 +584,8 @@ std::optional<MonoTerm> monomial_on_base(const Expression& child, const Expressi
   for (const Expression& factor : factors) {
     if (factor == base) { exponent += 1; seen = true; continue; }
     if (const auto q = factor.try_rational()) { acc = canon_rat_mul(acc, *q); seen = true; continue; }
-    if (factor.type() == NodeType::Pow && factor.args().size() == 2 && factor.args()[0] == base) {
-      const auto power = factor.args()[1].try_rational();
+    if (factor.type() == NodeType::Pow && ast_arg_count(factor) == 2 && ast_arg_at(factor, 0) == base) {
+      const auto power = ast_arg_at(factor, 1).try_rational();
       if (!power || !power->is_integer() || !power->numerator().fits_long_long()) return std::nullopt;
       exponent += power->numerator().to_long_long();
       seen = true;
@@ -803,12 +807,12 @@ std::optional<GeometricReading> read_geometric(const Expression& folded_term,
       reading.poly_factor = true;
       continue;
     }
-    const bool is_pow = factor.type() == NodeType::Pow && factor.args().size() == 2;
-    const bool is_power_of_index = is_pow && expr_equal(factor.args()[1], index);
+    const bool is_pow = factor.type() == NodeType::Pow && ast_arg_count(factor) == 2;
+    const bool is_power_of_index = is_pow && expr_equal(ast_arg_at(factor, 1), index);
     Rational scale(1);
     bool scaled_hit = false;
-    if (is_pow && !is_power_of_index && mentions_index(factor.args()[1], index)) {
-      const ScaleRead scaled = read_scaled_exponent(factor.args()[1], index, scale);
+    if (is_pow && !is_power_of_index && mentions_index(ast_arg_at(factor, 1), index)) {
+      const ScaleRead scaled = read_scaled_exponent(ast_arg_at(factor, 1), index, scale);
       if (scaled == ScaleRead::NonStructural) {   // c·index, c não-inteiro: ausência nomeada
         reading.scale_unproven = true;
         return reading;
@@ -816,8 +820,8 @@ std::optional<GeometricReading> read_geometric(const Expression& folded_term,
       scaled_hit = scaled == ScaleRead::Structural;
     }
     if (is_power_of_index || scaled_hit) {
-      if (ratio_seen || mentions_index(factor.args()[0], index)) return std::nullopt;
-      reading.ratio = factor.args()[0];
+      if (ratio_seen || mentions_index(ast_arg_at(factor, 0), index)) return std::nullopt;
+      reading.ratio = ast_arg_at(factor, 0);
       if (scaled_hit) reading.scale = scale.numerator().to_long_long();
       ratio_seen = true;
       continue;

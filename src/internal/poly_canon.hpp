@@ -24,6 +24,8 @@
 #include <utility>
 #include <vector>
 
+#include "internal/canon_flat_map.hpp"
+
 #include "symmath/core/assumptions.hpp"
 #include "symmath/core/expression.hpp"
 #include "symmath/core/rational_value.hpp"
@@ -41,14 +43,16 @@ struct CanonBudget {
 bool canon_budget_spend(CanonBudget& budget, std::size_t units);
 
 using MonoKey = std::vector<std::pair<std::string, int>>;   // ordenado por chave-átomo
-using CanonPoly = std::map<MonoKey, Rational>;              // monômio -> coeficiente
+// [ROM-09] Armazenamento plano ordenado no lugar da árvore rubro-negra de std::map:
+// iteração em ordem léxica idêntica, chaves únicas preservadas. Ver internal/canon_flat_map.hpp.
+using CanonPoly = flat_ordered_map<MonoKey, Rational>;              // monômio -> coeficiente
 
 bool canon_is_zero(const CanonPoly& poly);                  // polinômio identicamente nulo
 
 // [extensão p3a-expand-factor] Registro OPCIONAL de átomos concretos: chave-átomo da
 // normalização -> Expression original que a gerou. Permite RECONSTRUIR expressões concretas
 // a partir de um CanonPoly sem duplicar o esquema de chaves (proibido: segunda verdade).
-using CanonAtoms = std::map<std::string, Expression>;
+using CanonAtoms = flat_ordered_map<std::string, Expression>;
 
 // Normaliza `expr` como polinômio sob as hipóteses dadas. std::nullopt quando a forma não é
 // polynomializável ou o orçamento esgota — quem chama decide o fallback honesto.

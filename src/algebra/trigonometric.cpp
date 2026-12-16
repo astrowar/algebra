@@ -2,6 +2,7 @@
 // redução de potências pares (ângulo duplo) e conversões exponenciais nos dois sentidos
 // (definições de Euler / hiperbólicas). Tudo puro e determinístico (C1); formas fora do
 // alcance das fórmulas permanecem FIÉIS à entrada (ausência honesta, D3).
+#include "internal/ast_args.hpp"
 #include "symmath/algebra/trigonometric.hpp"
 
 #include "internal/poly_canon.hpp"
@@ -36,9 +37,9 @@ Expression rebuild_with(const Expression& expr, const std::vector<Expression>& c
 }
 
 bool is_two_term_sum(const Expression& arg, Expression& left, Expression& right) {
-  if (arg.type() != NodeType::Add || arg.args().size() != 2) return false;
-  left = arg.args()[0];
-  right = arg.args()[1];
+  if (arg.type() != NodeType::Add || ast_arg_count(arg) != 2) return false;
+  left = ast_arg_at(arg, 0);
+  right = ast_arg_at(arg, 1);
   return true;
 }
 
@@ -79,14 +80,14 @@ std::optional<Expression> addition_formula(FnKind kind, const Expression& a,
 }
 
 std::optional<Expression> addition_rule(const Expression& node) {
-  if (node.type() != NodeType::Fn || node.args().size() != 1) return std::nullopt;
+  if (node.type() != NodeType::Fn || ast_arg_count(node) != 1) return std::nullopt;
   const FnKind kind = node.fn_kind();
   // [CAT-C] porta de família via CATÁLOGO (TRA-04): trig6 = kTrigExpansionMates, declarado UMA
   // vez em src/internal/fn_catalog.cpp — mesma lista do gate antigo e da duplicata trig_family().
   if (!internal::fn_in_family(kind, internal::kTrigExpansionMates)) return std::nullopt;
   Expression left;
   Expression right;
-  if (!is_two_term_sum(node.args()[0], left, right)) return std::nullopt;
+  if (!is_two_term_sum(ast_arg_at(node, 0), left, right)) return std::nullopt;
   return addition_formula(kind, left, right);
 }
 
@@ -207,8 +208,8 @@ std::optional<Expression> tangent_euler(const Expression& angle) {
 }
 
 std::optional<Expression> exponential_conversion(const Expression& node) {
-  if (node.type() != NodeType::Fn || node.args().size() != 1) return std::nullopt;
-  const Expression angle = node.args()[0];
+  if (node.type() != NodeType::Fn || ast_arg_count(node) != 1) return std::nullopt;
+  const Expression angle = ast_arg_at(node, 0);
   switch (node.fn_kind()) {
     case FnKind::Sin: return euler_form(FnKind::Sin, angle);
     case FnKind::Cos: return euler_form(FnKind::Cos, angle);
@@ -264,8 +265,8 @@ bool peel_exp_term(const Expression& term, int& sign, Expression& exponent) {
       continue;
     }
     if (factor.type() == NodeType::Fn && factor.fn_kind() == FnKind::Exp &&
-        factor.args().size() == 1) {
-      exponent = factor.args()[0];
+        ast_arg_count(factor) == 1) {
+      exponent = ast_arg_at(factor, 0);
       return true;
     }
     return false;
@@ -561,7 +562,7 @@ bool integer_proof(const Expression& exponent, const Assumptions& assume) {
 // (x·y)^n -> x^n·y^n exige todos os fatores Positive OU expoente inteiro demonstravel.
 std::optional<Expression> product_power_rule(const Expression& base, const Expression& exponent,
                                              const Assumptions& assume) {
-  if (base.type() != NodeType::Mul || base.args().size() < 2) return std::nullopt;
+  if (base.type() != NodeType::Mul || ast_arg_count(base) < 2) return std::nullopt;
   const auto factors = base.args();   // cópia local: args() devolve por valor
   const bool positive_factors =
       std::all_of(factors.begin(), factors.end(),
@@ -575,13 +576,13 @@ std::optional<Expression> product_power_rule(const Expression& base, const Expre
 // (x^m)^n -> x^(m·n): politica conservadora so com Positive(x) — fora do dominio real
 // positivo a identidade falha (raizes de numeros negativos), entao permanece formal.
 std::optional<Expression> nested_power_rule(const Expression& node, const Assumptions& assume) {
-  if (node.type() != NodeType::Pow || node.args().size() != 2) return std::nullopt;
-  const Expression inner = node.args()[0];
-  if (inner.type() != NodeType::Pow || inner.args().size() != 2) return std::nullopt;
-  const Expression root = inner.args()[0];
+  if (node.type() != NodeType::Pow || ast_arg_count(node) != 2) return std::nullopt;
+  const Expression inner = ast_arg_at(node, 0);
+  if (inner.type() != NodeType::Pow || ast_arg_count(inner) != 2) return std::nullopt;
+  const Expression root = ast_arg_at(inner, 0);
   if (!assume.has_positive(root)) return std::nullopt;
-  const auto m = inner.args()[1].try_rational();
-  const auto n = node.args()[1].try_rational();
+  const auto m = ast_arg_at(inner, 1).try_rational();
+  const auto n = ast_arg_at(node, 1).try_rational();
   if (!m || !n) return std::nullopt;
   return make_pow(root, rational(m->numerator() * n->numerator(),
                                  m->denominator() * n->denominator()));
@@ -599,8 +600,8 @@ Expression power_tree(const Expression& expr, const Assumptions& assume) {
     children.push_back(next);
   }
   const Expression base = changed ? rebuild_with(expr, children) : expr;
-  if (base.type() == NodeType::Pow && base.args().size() == 2) {
-    if (auto hit = product_power_rule(base.args()[0], base.args()[1], assume)) return *hit;
+  if (base.type() == NodeType::Pow && ast_arg_count(base) == 2) {
+    if (auto hit = product_power_rule(ast_arg_at(base, 0), ast_arg_at(base, 1), assume)) return *hit;
     if (auto hit = nested_power_rule(base, assume)) return *hit;
   }
   return base;
