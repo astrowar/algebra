@@ -10,6 +10,8 @@ Sections: **A** awaits owner decision · **B** awaits hardware or external depen
 
 ### A1. Arbitration queue (`docs/mesa_decisoes.md`, items labeled **mesa D1–D17** — OPEN; answer like "mesa D1=A, …" or by editing the checkboxes)
 
+> **NEW OWNER-QUEUE ITEM (received 2026-12-16): Rule Amendment Proposal** — registered at `docs/rule_amendment_proposal_2026-12-16.md`; requires five explicit owner decisions (rule amendment approval, worktree-vs-fallback, global flash limit + registry location, the 44,046 vs 45,070 B anchor relation, exception-profile test split). NOT IN EFFECT until answered. Orchestrator recommendation inside the file: adopt sections 3/4/5 + fallback-of-2 now; defer worktrees to a quiet boundary; ratchet after baseline session.
+
 | Item | One-line summary | Readiness state |
 |---|---|---|
 | mesa D1 | Indeterminate-value cluster (SHC-104/144/163/113/142/143 = bugs B-03) | Prep pin verified (`kClusterDefinedLandado`); measured fact (c30-b): the canonical layer ALREADY encodes the sound policy the engine fails to consult — remaining work is contract + wiring, not capacity; c35 found an asymmetry in limits strengthening the case. **Posture closed by DIR-8** (refusal beats publication): site harmonization queued as CLUSTER-harm in TODO. |
