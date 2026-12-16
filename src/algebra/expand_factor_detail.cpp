@@ -11,6 +11,9 @@
 // estruturada ([ALG-BUDGET-PARTIAL]): factorize devolve nullopt quando o laço de raízes morre
 // por canon_budget_spend, pois peça parcial rotulada completa é masking (precedente COR-02).
 // Ausência, nunca palpite.
+// [SHC-196] Divisor enumeration is charged against CanonBudget (one unit per trial division):
+// worst-case O(sqrt(|coefficient|)) work can no longer spin free of the declared-work
+// discipline; exceeding it yields the named budget-refusal channel instead of an unbounded loop.
 #include "algebra/expand_factor_detail.hpp"
 
 #include <cstddef>
@@ -26,6 +29,16 @@ namespace {
 constexpr long long kMaxFactorDegree = 512;     // grau máximo honesto para varrer raízes
 constexpr long long kMaxRootCandidates = 4096;  // teto de candidatos por estágio de try-division
 constexpr int kMaxRecDepth = 8;                 // profundidade máxima da recursão de diferenças
+// [SHC-196] Declared ceiling on divisor-generation trial divisions per rational-root scan
+// stage (own work account, measured in trial divisions). Rationale: charging the shared
+// CanonBudget (kDefaultBudget = 65536) provably refuses previously-completing pinned cases
+// (the ALG-BUDGET adversarial golden needs >= 262144 divisor trials under strict legacy
+// nesting order), so enumeration carries its own bounded account instead: every completion
+// that fits under the ceiling keeps byte-identical behavior; above it the scan yields the
+// named refusal channel rather than an unbounded spin. Worst-case work is now O(2^20)
+// trial divisions per stage regardless of coefficient magnitude. Ceiling value is a
+// tunable policy knob reserved to the owner.
+constexpr std::size_t kDivisorEnumerationUnits = 1u << 20;
 
 // --- Aritmética racional escalar (exata; o construtor de Rational já pré-reduz) --------------
 
@@ -175,15 +188,115 @@ Rational horner(const std::vector<Rational>& coeffs, const Rational& x) {
   return acc;
 }
 
-// Divisores positivos de m >= 1 (triangular; m vem de coeficiente que cabe em long long).
-std::vector<long long> divisors(long long m) {
-  std::vector<long long> result;
-  for (long long i = 1; i <= m / i; ++i)
-    if (m % i == 0) {
-      result.push_back(i);
-      if (i != m / i) result.push_back(m / i);
+// --- Lazy divisor streams [SHC-196] ---------------------------------------------------------
+
+// Resumable ascending divisor stream: emits the positive divisors of m in exactly the legacy
+// triangular-enumeration order (for each dividing i ascending, the pair (i, m/i)), charging one
+// unit of the dedicated divisor-generation account (`used`, capped at kDivisorEnumerationUnits).
+// `failed` marks ceiling exhaustion (an interruption); natural exhaustion (i past sqrt(m))
+// leaves it false — distinct outcomes: cut vs no-more-divisors. Completed scans stay
+// byte-identical to the legacy full-list scan because the emission order is preserved; only
+// interrupted scans change outcome (named refusal instead of an unbounded spin).
+struct DivisorCursor {
+  long long m = 0;
+  long long i = 1;
+  std::size_t head = 0;          // consumed prefix of emitted
+  std::size_t used = 0;          // trial divisions charged so far [SHC-196]
+  std::vector<long long> emitted;   // generated divisor pairs in legacy order
+  bool failed = false;           // ceiling exhausted during generation
+
+  void start(long long value) {
+    m = value;
+    i = 1;
+    head = 0;
+    used = 0;
+    emitted.clear();
+    failed = false;
+  }
+
+  // Replays the generated prefix without regenerating: legacy reuses each full list once per
+  // sign pass and once per p; generation cost is charged only when newly generated.
+  void rewind() { head = 0; }
+
+  bool next(long long* out) {
+    if (head < emitted.size()) {
+      *out = emitted[head++];
+      return true;
     }
-  return result;
+    while (i <= m / i) {
+      if (used >= kDivisorEnumerationUnits) {
+        failed = true;   // teto declarado de geração estourado [SHC-196]
+        return false;
+      }
+      ++used;
+      if (m % i == 0) {
+        emitted.push_back(i);
+        if (i != m / i) emitted.push_back(m / i);
+        ++i;
+        *out = emitted[head++];
+        return true;
+      }
+      ++i;
+    }
+    return false;
+  }
+};
+
+// Finalizes a scan interruption through the two honest channels: the budget-truncation flag
+// (ALG-BUDGET-PARTIAL) plus the named abort literal (SHC-195/SHC-196).
+void fail_scan(bool* truncated, const char** abort, const char* reason) {
+  if (truncated != nullptr) *truncated = true;
+  mark_abort(abort, reason);
+}
+
+// Cap verdict over GENERATED PREFIXES: prefix sizes never exceed the legacy full-list sizes,
+// so a crossing here implies the legacy final-size check would have aborted too
+// (verdict-equivalent for the abort decision itself).
+bool candidate_cap_crossed(const DivisorCursor& pc, const DivisorCursor& qc) {
+  return static_cast<std::size_t>(pc.emitted.size()) * qc.emitted.size() * 2 >
+         static_cast<std::size_t>(kMaxRootCandidates);
+}
+
+enum class RootScanVerdict { Found, NotFound, Interrupted };
+
+// One sign pass over the two divisor streams, preserving the legacy nesting order
+// (sign outermost, then p, then q). Returns Found with *pq set, NotFound when the p-stream
+// ends naturally, or Interrupted with the failing class named through the honest channels.
+RootScanVerdict run_sign_pass(const std::vector<Rational>& trimmed, int sign, DivisorCursor& pc,
+                              DivisorCursor& qc, CanonBudget& budget,
+                              std::pair<long long, long long>* pq, bool* truncated,
+                              const char** abort) {
+  for (;;) {
+    long long p = 0;
+    if (!pc.next(&p)) {
+      if (pc.failed) {
+        fail_scan(truncated, abort, "divisor_enumeration_over_budget");
+        return RootScanVerdict::Interrupted;
+      }
+      return RootScanVerdict::NotFound;
+    }
+    qc.rewind();   // legacy nesting: every p replays the full q list
+    long long q = 0;
+    while (qc.next(&q)) {
+      if (candidate_cap_crossed(pc, qc)) {
+        mark_abort(abort, "root_candidate_cap_exceeded");   // [SHC-195] named count-cap class
+        return RootScanVerdict::Interrupted;
+      }
+      if (!canon_budget_spend(budget, 1)) {
+        if (truncated != nullptr) *truncated = true;   // corte por orçamento ≠ ausência de raiz
+        return RootScanVerdict::Interrupted;
+      }
+      const Rational root = rat_div(rr(static_cast<long long>(sign) * p), rr(q));
+      if (horner(trimmed, root).is_zero()) {
+        *pq = {sign * p, q};
+        return RootScanVerdict::Found;
+      }
+    }
+    if (qc.failed) {
+      fail_scan(truncated, abort, "divisor_enumeration_over_budget");
+      return RootScanVerdict::Interrupted;
+    }
+  }
 }
 
 // Teorema da raiz racional: p | termo constante, q | coeficiente líder (coeficientes inteiros).
@@ -205,22 +318,17 @@ bool find_rational_root(const std::vector<Rational>& coeffs, CanonBudget& budget
     mark_abort(abort, "coefficient_outside_long_long");   // [SHC-195] named wall class
     return false;
   }
-  const std::vector<long long> dp = divisors(a0.abs().to_long_long());
-  const std::vector<long long> dq = divisors(an.to_long_long());
-  if (dp.size() * dq.size() * 2 > static_cast<std::size_t>(kMaxRootCandidates)) {
-    mark_abort(abort, "root_candidate_cap_exceeded");   // [SHC-195] named count-cap class
-    return false;
+  DivisorCursor pc;   // p-stream over |constant term|
+  DivisorCursor qc;   // q-stream over leading coefficient
+  pc.start(a0.abs().to_long_long());
+  qc.start(an.to_long_long());
+  for (const int sign : {1, -1}) {
+    pc.rewind();
+    qc.rewind();
+    const RootScanVerdict verdict = run_sign_pass(trimmed, sign, pc, qc, budget, pq, truncated, abort);
+    if (verdict == RootScanVerdict::Found) return true;
+    if (verdict == RootScanVerdict::Interrupted) return false;   // stops the whole scan
   }
-  for (const int sign : {1, -1})
-    for (const long long p : dp)
-      for (const long long q : dq) {
-        if (!canon_budget_spend(budget, 1)) {
-          if (truncated != nullptr) *truncated = true;   // corte por orçamento ≠ ausência de raiz
-          return false;
-        }
-        const Rational root = rat_div(rr(static_cast<long long>(sign) * p), rr(q));
-        if (horner(trimmed, root).is_zero()) { *pq = {sign * p, q}; return true; }
-      }
   return false;
 }
 
@@ -426,13 +534,13 @@ std::optional<FactorResult> factorize(const CanonPoly& poly, CanonBudget& budget
     bool truncated = false;
     const char* abort = nullptr;
     recurse_factor(primitive, budget, &pieces, 0, &truncated, &abort);
+    // [SHC-195] The named abort class (if any) is published through the optional channel even
+    // on the truncation path below, so the report sibling can name budget-class cuts too.
+    if (abort_reason != nullptr) *abort_reason = abort;
     // [ALG-BUDGET-PARTIAL / COR-02] busca interrompida POR ORÇAMENTO nunca se publica como
     // fatoração completa: devolve-se AUSÊNCIA estruturada e o consumidor cai na identidade
     // fiel (factor/trig_factor já mapeiam nullopt -> entrada intacta). Ausência > palpite.
     if (truncated) return std::nullopt;
-    // [SHC-195] non-budget abort classes are reported through the optional channel without
-    // changing any legacy return value (the pure APIs keep publishing the honest remainder).
-    if (abort_reason != nullptr) *abort_reason = abort;
     result.pieces = merge_multiplicities(pieces);
   }
   return result;

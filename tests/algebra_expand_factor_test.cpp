@@ -366,10 +366,30 @@ void test_factor_report_interruption_shc195() {
   // W-A11: (x-4000000000)^2 expanded; constant term 1.6e19 beyond the long long wall.
   const Expression w_a11 = expand(pow(sub(X(), N(4000000000)), number(2)));
   check_factor_report_abort_class(w_a11, "coefficient_outside_long_long", "SHC-195 W-A11");
-  // W-A13: 4096-pair candidate cap aborts; (x-1)(x+963761198400) factors exactly (ABL-2 proof).
+  // W-A13 post [SHC-196]: with the lazily interleaved enumeration the true root (x = 1) is
+  // discovered while divisor candidates are still being generated, before the candidate-count
+  // cap would have aborted; the scan now COMPLETES with the exact factorization
+  // (x-1)(x+963761198400) independently proven by audit ABL-2. The honesty contract here is:
+  // either a completed scan that reconstructs the input exactly, or a named refusal.
   const Expression w_a13 =
       add({pow(X(), 2), mul({N(963761198399), X()}), N(-963761198400)});
-  check_factor_report_abort_class(w_a13, "root_candidate_cap_exceeded", "SHC-195 W-A13");
+  const FrontierReport w_a13_report = factor_report(w_a13);
+  check(!w_a13_report.failed() && w_a13_report.reason == nullptr,
+        "SHC-195 W-A13 [CONTRACT] lazy enumeration completes the scan (root behind former cap)");
+  check(expr_equal(expand(sub(w_a13_report.expression, w_a13)), number(0)),
+        "SHC-195 W-A13 [CONTRACT] completed result reconstructs the input exactly");
+  // Cap class preserved by a crafted deterministic input whose scan cannot complete: both
+  // enumerations stay far below every ceiling, yet the candidate product crosses kMaxRootCandidates.
+  // 1440 = 2^5*3^2*5 (tau 36), 720720 = 2^4*3^2*5*7*11*13 (tau 240); discriminant
+  // 4147200001 is not a perfect square, so no rational root exists before the cap crossing.
+  const Expression cap_case = mul({number(1440), pow(X(), 2)}) + X() - number(720720);
+  check_factor_report_abort_class(cap_case, "root_candidate_cap_exceeded", "SHC-195 cap-craft");
+  // Enumeration-ceiling class [SHC-196]: coefficient 1e18 needs ~1e9 trial divisions;
+  // the declared ceiling stops the scan with a named refusal instead of an unbounded spin.
+  const Expression spin_case =
+      mul({number(1000000000000000000LL), pow(X(), 2)}) - number(9);
+  check_factor_report_abort_class(spin_case, "divisor_enumeration_over_budget",
+                                  "SHC-196 enumeration-ceiling");
   // Degree-ceiling class: monomial above kMaxFactorDegree (512) refuses via the to_dense wall.
   // (pow keeps a single Power node; nested multiplication would hit the defensive AST depth limit.)
   check_factor_report_abort_class(pow(X(), number(600)) - number(1), "degree_ceiling_exceeded",
