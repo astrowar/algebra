@@ -17,6 +17,17 @@ static void copy_text(char* dst, size_t cap, const char* src) {
   dst[i] = '\0';
 }
 
+/* Espiao: definicao do par extern declarado no cabecalho. */
+char t_last_spec[SYM_TEST_SPEC_CAP];
+int t_last_argc = 0;
+int t_integrate_calls = 0;
+
+void test_spec_reset(void) {
+  memset(t_last_spec, 0, sizeof(t_last_spec));
+  t_last_argc = 0;
+  t_integrate_calls = 0;
+}
+
 static sm_status t_invoke(void* user, sm_op op, const char* const* argv, int argc,
                           sm_result* out) {
   (void)user;
@@ -35,9 +46,26 @@ static sm_status t_invoke(void* user, sm_op op, const char* const* argv, int arg
       copy_text(out->text, sizeof(out->text), "TECO-diff");
       out->exact = true;
       return SYM_OP_OK;
-    case SYM_OP_INTEGRATE:
+    case SYM_OP_INTEGRATE: {
+      /* [ASSUME] Registra argc e o ULTIMO slot: é o canal por onde as hipóteses viajam. Sem isso um
+       * teste de sessão só veria a resposta fixa e jamais o que foi transportado. */
+      t_integrate_calls++;
+      t_last_argc = argc;
+      /* [ASSUME] O slot de hipoteses só existe no contrato documentado (argc 3 e 5): com argc 2 o
+       * último argv é a VARIÁVEL, e gravá-la como 'spec' inventaria um transporte que não existe. */
+      if (argv != NULL && (argc == 3 || argc == 5)) {
+        const char* last = argv[argc - 1];
+        if (last != NULL) {
+          size_t i = 0;
+          for (; last[i] != '\0' && i + 1 < sizeof(t_last_spec); i++) {
+            t_last_spec[i] = last[i];
+          }
+          t_last_spec[i] = '\0';
+        }
+      }
       /* ausencia matematica tipada: nunca vira zero nem string vazia */
       return SYM_OP_ABSENT;
+    }
     case SYM_OP_LIMIT:
       copy_text(out->text, sizeof(out->text), "TECO-limit");
       copy_text(out->qualifier, sizeof(out->qualifier), "generic");

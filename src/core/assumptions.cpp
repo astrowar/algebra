@@ -1,5 +1,6 @@
 // ESQUELETO: hipoteses sao comparadas por igualdade estrutural. A impressao vive
 // no formatador (core/format.hpp), nunca aqui.
+#include "internal/unreachable.hpp"
 #include "symmath/core/assumptions.hpp"
 
 #include "symmath/core/trap.hpp"   // [ABSTRACT-S2F] reject() nas fabricas de paridade/periodicidade
@@ -28,7 +29,7 @@ const char* predicate_kind_name(PredicateKind kind) {
   }
   // [ABSTRACT-S2F P3] Enumerador novo sem nome aqui dispara -Wswitch/-Wreturn-type em TODOS
   // os modos da casa (fail-loud) e só é alcançável num bug — nunca uma impressao silenciosa '?'.
-  __builtin_unreachable();
+  SYMMATH_UNREACHABLE("assumption_predicate_name");
 }
 
 Assumptions Assumptions::with(const Assumption& item) const {

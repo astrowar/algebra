@@ -94,15 +94,20 @@ enum class IntegrationRefusal {
    * (dominio real nao provado quando sobram parametros livres). Append-only no fim. */
   FormalSubstitutionUnverified,
 
-  /* [QUAD-PARAM] Denominador QUADRATICO com parametro livre: a primitiva clássica é
-   * (1/√a)·arctan(x/√a), que exige raiz de base SIMBÓLICA — e a cadeia de verificação da casa
-   * ("estrutura propoe, derivacao prova") precisa normalizar e COMPARAR essa forma. Medido em HEAD
-   * atual: diff(arctan(x/a^(1/2))/a^(1/2),x) sai, mas simplify/eq recusam nessa forma, logo o oraculo
-   * nao confirma e publicar seria afirmação não verificada. Dois diagnostics distintos, porque a ação
-   * do usuario difere: sem hipotese o sinal nem esta declarado; COM hipotese o bloqueio é a capacidade
-   * de verificação, e 'assume' por si só nao destrava ate a missao de sqrt simbolico existir. */
-  QuadraticSignUndetermined,     /* denominador quadratico c/ parametro; nenhum sinal declarado */
-  QuadraticParamSqrtUnsupported, /* sinal declarado (ou param presente); sqrt simbólico nao verificável */
+  /* [QUAD-PARAM] Recusas DIAGNOSTICAS de denominador quadrático com parâmetro livre. Três causas, uma
+   * por fato distinto — cada uma aponta uma ação diferente para quem lê:
+   *   QuadraticSignUndetermined -> nenhum predicado menciona o parâmetro; declarar o sinal é acionável;
+   *   NegativeParameterBranch   -> o sinal foi declarado NEGATIVO: a primitiva pertence à família
+   *     log/artanh, ainda sem linha nesta fatia (medido: atan sob p<0 seria falso);
+   *   QuadraticRuleAbsent       -> hipótese declarada e ainda assim nenhuma regra verificada cobre o
+   *     formato (ex.: lead não-quadrado-perfeito): ausência de REGRA, não de verificação.
+   * Histórico honesto: a segunda causa chamava-se QuadraticParamSqrtUnsupported com literal
+   * "symbolic_sqrt_unverified", alegando incapacidade de verificar radices simbólicas. MEDIDO depois:
+   * o provador de radicais (Q(atom)[S]/(S²−b)) PROVA essas identidades hoje — a limitação era da
+   * linha proponente, não do verificador. Um literal que deixa de ser verdade é corrigido aqui. */
+  QuadraticSignUndetermined,   /* denominador quadrático c/ parâmetro; nenhum sinal declarado */
+  NegativeParameterBranch,     /* sinal negativo declarado: falta a família log/artanh */
+  QuadraticRuleAbsent,         /* hipótese declarada; nenhuma regra verificada cobre o formato */
 };
 
 /* Nome canonico mantido estavel: 'DefiniteRefusal' descrevia so a face definida, mas o canal passou a

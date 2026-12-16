@@ -434,6 +434,39 @@ static void emit_assumptions(sm_session* s) {
 
 /* Monta o slot de argv que leva as hipoteses ao motor ("a>0;b!=0"). Retorna falso se nao couber —
  * o chamador recusa por NOME em vez de mandar spec truncada. */
+/* Serializa as hipóteses declaradas para o slot extra de argv: 'nomeOPtermo;nomeOPtermo'.
+ *
+ * [ASSUME-SPEC] Medido antes desta correção: com duas hipóteses a saída era "a >0b ;!=0" — o loop
+ * copiava o nome até o primeiro espaço e LI o operador direto nesse espaço (sem pulá-lo), gravando um
+ * espaço como operador e misplaced o separador. Resultado na tela: recusa 'entrada invalida' sem
+ * relação com o que o usuário digitou. Agora cada item é tokenizado independentemente (nome, operador,
+ * lado direito), com separador ANTES do nome e verificação de capacidade item a item. */
+static bool spec_put(char* out, size_t* w, size_t cap, const char* text) {
+  while (*text != '\0') {
+    if (*w + 1u >= cap) {
+      return false;
+    }
+    out[(*w)++] = *text++;
+  }
+  return true;
+}
+
+static bool spec_token(const char** p, char* buf, size_t cap) {
+  size_t n = 0;
+  while (**p == ' ' || **p == '\t') {
+    (*p)++;
+  }
+  while (**p != '\0' && **p != ' ' && **p != '\t') {
+    if (n + 1u >= cap) {
+      return false;
+    }
+    buf[n++] = *(*p);
+    (*p)++;
+  }
+  buf[n] = '\0';
+  return n > 0u;
+}
+
 static bool build_assume_spec(const sm_session* s, char* out, size_t cap) {
   size_t w = 0;
   unsigned i;
@@ -442,49 +475,30 @@ static bool build_assume_spec(const sm_session* s, char* out, size_t cap) {
   }
   out[0] = '\0';
   for (i = 0; i < s->n_assume; i++) {
-    const char* pred = s->assume_preds[i];
-    const char* p = pred;
-    while (*p != '\0' && *p != ' ' && *p != '	') {
-      p++;
+    const char* p = s->assume_preds[i];
+    char name[SYM_UI_ASSUME_TERM_LEN];
+    char op[3];
+    char rhs[SYM_UI_ASSUME_TERM_LEN];
+    if (i > 0u && !spec_put(out, &w, cap, ";")) {
+      return false;
     }
-    while (*p == ' ' || *p == '	') {
-      p++;
+    if (!spec_token(&p, name, sizeof(name))) {
+      return false;
     }
-    {
-      /* normaliza para 'nomeOPlado': espacos fora, sem inventar sintaxe nova */
-      size_t name_len = (size_t)(pred < p ? p - pred : 0);
-      size_t k;
-      if (w + 1u + name_len + 4u >= cap) {
-        return false;
-      }
-      for (k = 0; k < name_len; k++) {
-        out[w++] = pred[k];
-      }
-      if (i > 0) {
-        out[w++] = ';';
-      }
-      /* operador compactado */
-      if (p[0] == '!' && p[1] == '=') {
-        out[w++] = '!';
-        out[w++] = '=';
-        p += 2;
-      } else {
-        out[w++] = p[0];
-        p += 1;
-      }
-      while (*p == ' ' || *p == '	') {
-        p++;
-      }
-      {
-        size_t r = 0;
-        while (*p != '\0' && r + 1u < 32u) {
-          if (*p == ' ' || *p == '	') {
-            break;
-          }
-          out[w++] = *p++;
-          r++;
-        }
-      }
+    if (!spec_put(out, &w, cap, name)) {
+      return false;
+    }
+    if (!spec_token(&p, op, sizeof(op))) {
+      return false;
+    }
+    if (!spec_put(out, &w, cap, op)) {
+      return false;
+    }
+    if (!spec_token(&p, rhs, sizeof(rhs))) {
+      return false;
+    }
+    if (!spec_put(out, &w, cap, rhs)) {
+      return false;
     }
   }
   out[w] = '\0';

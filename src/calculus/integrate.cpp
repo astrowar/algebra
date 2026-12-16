@@ -667,12 +667,94 @@ std::optional<Expression> row_atan_symbolic(const Expression& e, const Expressio
   return primitive;
 }
 
+// --- [QUAD-PARAM/2a] Discriminante com RADICAL: den ≡ A·u² + p, p LIVRE de x epositivo -----------
+// DEC-29 cobre A·u²+b² quando o parâmetro JÁ aparece ao quadrado (b), dispensando radical. Esta linha
+// generaliza para p sem forma de quadrado: ∫N/(A·u²+p)dx = N·atan(√A·u/√p)/(√A·m·√p), com u afim de
+// inclinação m≠0 e A=k² racional quadrado perfeito. Escreve tudo como p^(-1/2), então NÃO existe
+// segunda verdade sobre raiz: a proposta é um expression comum e quem confirma é o oráculo
+// (confirms_antiderivative → provador de radicais, que prova em Q(atom)[S]/(S²−p)).
+// MEDIDO antes de escrever a linha: o provador prova a identidade generalizada (k=3, m=2, N=5) tanto
+// bruta quanto pós-expand — ou seja, a capacidade de VERIFICAÇÃO já existia; faltava a PROPOSTA.
+// GATE DECLARADO do chamador: AntiderivativeDomain::Real + positive(p). Sem positive(p) esta linha não
+// sai: com p<0 a primitiva é log/artanh (outra família), e publicar atan ali seria afirmação falsa.
+struct SymbolicRadicalDen {
+  Rational root_lead;     // k = √A > 0 (racional exato)
+  Expression affine;      // u afim em x
+  Rational slope;         // m ≠ 0
+  Expression radical_base;// p livre de x (o que vai sob a raiz)
+};
+
+/* [QUAD-PARAM/2a] quadratic_term_shape cobre pow(u,2) e Mul{racional>0, pow(u,2)}, mas a saida do
+ * parser guarda x² como MUL de dois simbolos iguais — medido: '1/(x*x+a)' nao era reconhecido como
+ * quadrado. Este leitor aceita tambem u*u (mesma identidade estrutural nos dois fatores), sem tocar a
+ * linha antiga: quem ja saía por ela continua saindo byte-idêntico. */
+std::optional<std::pair<Expression, Rational>> squared_mul_term(const Expression& term) {
+  if (term.type() != NodeType::Mul) return std::nullopt;
+  std::vector<Expression> factors;
+  canon_flatten(term, NodeType::Mul, factors);
+  if (factors.size() != 2u) return std::nullopt;
+  if (!expr_equal(factors[0], factors[1])) return std::nullopt;
+  return std::make_pair(factors[0], Rational{1});
+}
+
+std::optional<SymbolicRadicalDen> read_symbolic_radical_den(const Expression& den,
+                                                            const Expression& x) {
+  if (den.type() != NodeType::Add || ast_arg_count(den) != 2) return std::nullopt;
+  const auto& terms = den.args();
+  const Rational two{2};
+  for (int slot = 0; slot < 2; ++slot) {
+    auto quad = quadratic_term_shape(terms[slot]);
+    if (!quad) quad = squared_mul_term(terms[slot]);          /* u·u na forma do parser */
+    const auto affine = quad ? calc_detail::affine_shape(quad->first, x) : std::nullopt;
+    if (!quad || !affine || affine->slope.is_zero()) continue;
+    const auto lead_root = rational_square_root(quad->second);
+    if (!lead_root) continue;                        // lead não-quadrado-perfeito: ausência honesta
+    const auto& other = terms[1 - slot];
+    if (other.type() == NodeType::Rational || other.try_rational()) continue;  // numeral: linha antiga
+    if (!calc_detail::free_of(other, x)) continue;   // depende de x: fora desta linha
+    if (other.type() == NodeType::Pow) continue;     // b² já coberto por DEC-29 (row_atan_symbolic)
+    return SymbolicRadicalDen{*lead_root, quad->first, affine->slope, other};
+  }
+  return std::nullopt;
+}
+
+std::optional<Expression> row_atan_radical(const Expression& e, const Expression& x,
+                                           const IntegRun& options) {
+  if (options.opts.domain != AntiderivativeDomain::Real) return std::nullopt;
+  const auto reciprocal = split_reciprocal(e, &options.assumptions);
+  if (!reciprocal) return std::nullopt;
+  const auto den = read_symbolic_radical_den(reciprocal->denominator, x);
+  if (!den) return std::nullopt;
+  /* Hipótese POSITIVA é o que autoriza √p real: menos forte (nonzero) publicaria atan de argumento
+   * imaginário-disfarçado. Ausência de positive(p) mantém a recusa nomeada anterior intacta. */
+  if (!options.assumptions.has_positive(den->radical_base)) return std::nullopt;
+  Expression numerator = number(1);
+  for (const Expression& factor : reciprocal->numerators) {
+    if (!calc_detail::free_of(factor, x)) return std::nullopt;
+    numerator = calc_detail::fold_exact(make_mul({numerator, factor}));
+  }
+  const Rational scale_divisor = one_over(canon_rat_mul(den->root_lead, den->slope));
+  const Expression root_inv = make_pow(den->radical_base, rational(-1, 2));
+  const Expression inner =
+      calc_detail::fold_exact(make_mul({canon_rat_expr(den->root_lead), root_inv, den->affine}));
+  Expression primitive =
+      scale_by(canon_rat_expr(scale_divisor), make_fn(FnKind::ArcTan, {inner}));
+  primitive = calc_detail::fold_exact(make_mul({primitive, root_inv, numerator}));
+  TRACE_STEP("integrate/row_atan_radical", e, primitive,
+             "QUAD-PARAM/2a: A·u²+p com p>0 declarado → N·atan(√A·u/√p)/(√A·m·√p); confirmação pelo "
+             "oráculo de derivação (provador de radicais), nunca palpite sobre o sinal de p");
+  return primitive;
+}
+
 // Dispatcher da linha atan: a perna NUMÉRICA (discriminante positivo racional) mantém precedência
 // byte-idêntica; a perna simbólica só sai sob o gate declarado do chamador (DEC-29).
 std::optional<Expression> row_atan(const Expression& e, const Expression& x,
                                    const IntegRun& options) {
   if (const auto numeric = row_atan_numeric(e, x)) return numeric;
-  return row_atan_symbolic(e, x, options);
+  if (const auto symbolic = row_atan_symbolic(e, x, options)) return symbolic;
+  /* [QUAD-PARAM/2a] Última perna: paramêtro sob raiz, exigindo positive(p) declarado. Fica DEPOIS das
+   * duas anteriores para manter byte-idênticos todos os resultados que já saíam por elas. */
+  return row_atan_radical(e, x, options);
 }
 
 // --- NÍVEL L4: substituição direta genérica u-sub f(g(x))·g′(x) --------------------------
@@ -1444,7 +1526,8 @@ std::optional<Expression> verified_primitive(const Expression& e, const Expressi
  * Heurística DELIBERADAMENTE simples (denominador com Pow(var,2) + ao menos um simbolo estrangeiro):
  * diagnosticar forma generica demais é melhor que não diagnosticar, desde que o literal diga isso. */
 bool quadratic_reciprocal_with_parameter(const Expression& e, const Expression& var,
-                                         const Assumptions& assumptions, bool* has_param) {
+                                         const Assumptions& assumptions, Expression* parameter,
+                                         bool* positive_flag) {
   const auto reciprocal = split_reciprocal(e, &assumptions);
   if (!reciprocal) return false;
   const Expression den = reciprocal->denominator;
@@ -1491,8 +1574,9 @@ bool quadratic_reciprocal_with_parameter(const Expression& e, const Expression& 
   quadratic_seen = (degree >= 2u);
   if (!quadratic_seen || foreign.is_null()) return false;
 
-  /* o parametro declarado pelo chamador menciona esse simbolo? */
+  /* o parametro declarado pelo chamador: existe predicado sobre ESTE simbolo? E positivo? */
   bool mentioned = false;
+  bool positive = false;
   for (const Assumption& as : assumptions.items()) {
     const Expression* cands[3] = {&as.subject, &as.lhs, &as.rhs};
     for (int k = 0; k < 3; k++) {
@@ -1500,13 +1584,15 @@ bool quadratic_reciprocal_with_parameter(const Expression& e, const Expression& 
       if (c->is_null()) continue;
       if (c->type() == NodeType::Symbol && c->symbol_identity() == foreign.symbol_identity()) {
         mentioned = true;
+        if (assumptions.has_positive(*c)) positive = true;
       }
     }
   }
   /* [QUAD-PARAM] Duas informacoes distintas: DETECTADO é o fato estrutural; has_param diz se o
    * chamador declarou algo sobre o parametro. Medido: devolver 'mentioned' aqui fazia a recusa sem
    * hipotese cair em None — exatamente o caso que mais precisa de nome. */
-  *has_param = mentioned;
+  *parameter = mentioned ? foreign : Expression();
+  if (positive_flag) *positive_flag = positive;
   return true;
 }
 
@@ -1514,12 +1600,17 @@ bool quadratic_reciprocal_with_parameter(const Expression& e, const Expression& 
  * para tudo que nao é esta face (mantendo o comportamento anterior intacto). */
 IntegrationRefusal classify_primitive_failure(const Expression& e, const Expression& var,
                                               const Assumptions& assumptions) {
-  bool has_param = false;
-  if (!quadratic_reciprocal_with_parameter(e, var, assumptions, &has_param)) {
+  Expression parameter;
+  bool positive = false;
+  if (!quadratic_reciprocal_with_parameter(e, var, assumptions, &parameter, &positive)) {
     return IntegrationRefusal::None;
   }
-  return has_param ? IntegrationRefusal::QuadraticParamSqrtUnsupported
-                   : IntegrationRefusal::QuadraticSignUndetermined;
+  if (parameter.is_null()) return IntegrationRefusal::QuadraticSignUndetermined;   /* sem hipotese */
+  /* Hipotese DECLARADA muda o diagnostico: sinal negativo pede outra familia (log/artanh), e sinal
+   * positivo ausente-de-regra nao pode mais dizer 'sqrt nao verificavel' — medido: o provador de
+   * radicais verifica essas formas; o que falta é a linha proponente para este formato. */
+  return positive ? IntegrationRefusal::QuadraticRuleAbsent
+                  : IntegrationRefusal::NegativeParameterBranch;
 }
 }  // namespace
 
@@ -1541,10 +1632,8 @@ const char* integration_refusal_name(IntegrationRefusal cause) {
     /* [QUAD-PARAM] Literais dentro do teto do canal de presentation (SYM_UI_MAX_QUAL = 32 bytes):
      * medido antes, um literal mais longo chegava TRUNCADO na tela do usuario. */
     case IntegrationRefusal::QuadraticSignUndetermined: return "quadratic_sign_undetermined";
-    case IntegrationRefusal::QuadraticParamSqrtUnsupported:
-      /* "quadratic_param_sqrt_unsupported" tem 32 bytes EXATOS e o canal guarda 32 com NUL: chegou
-       * TRUNCADO na tela ("...supporte>"). Literal encurtado para caber sem cortar nada. */
-      return "symbolic_sqrt_unverified";
+    case IntegrationRefusal::NegativeParameterBranch: return "negative_parameter_branch";
+    case IntegrationRefusal::QuadraticRuleAbsent: return "quadratic_rule_absent";
   }
   return "unclassified_definite_refusal"; /* fora de faixa: nome honesto, nunca string nula */
 }
@@ -2143,7 +2232,11 @@ IntegrationResult integrate_definite(const Expression& expression, const Iterate
   if (const auto published = pole_gate_publication(expression, range.variable, *lower, *upper,
                                                   algebraic_inconclusive, run.opts.principal_value))
     return *published;
-  const auto primitive = verified_primitive(expression, range.variable);
+  /* [QUAD-PARAM/2a] A face definida buscava a primitiva SEM as hipóteses nem as opções do chamador
+   * (default IntegRun{}), o que deixava invisíveis todas as linhas gated em domínio/hipótese — medido:
+   * intg(1/(x*x+a),x,1,2) recusava mesmo com 'assume a > 0' já resolvendo a face indefinida. Passar o
+   * run alinha as duas faces; o lote medido antes/depois mostra o que mudou de fato. */
+  const auto primitive = verified_primitive(expression, range.variable, run);
   if (!primitive) {
     /* [QUAD-PARAM] Na face definida a causa antiga (no_verified_primitive) era verdadeira masGENÉRICA:
      * quando o formato é o quadratico-paramétrico ela passa a dizer o que falta de concreto. */

@@ -377,6 +377,8 @@ sm_status op_diff(const char* const* argv, int argc, sm_result* out) {
   }
   try {
     result = differentiate(f, x, order);
+  } catch (const std::exception& ex) {
+    return SYM_OP_INVALID_ARG; /* trap/exception = entrada invalida, nunca palpite */
   } catch (...) {
     return SYM_OP_INVALID_ARG; /* trap/exception = entrada invalida, nunca palpite */
   }
@@ -545,7 +547,13 @@ sm_status op_integrate(const char* const* argv, int argc, sm_result* out) {
   }
   try {
     if (argc == 2 || argc == 3) {
+      /* [QUAD-PARAM/2a] DOMINIO declarado pelo chamador: a interface smu e uma interface REAL — as
+       * mensagens falam de dominio real, e o canal Assumptions carrega os sinais. O default da
+       * biblioteca e Complex, o que deixava invisiveis todas as linhas gated em Real (DEC-29 e a
+       * linha nova de radical). Declarar aqui e decisão deste chamador, nao da biblioteca: nenhum
+       * resultado existente mudou (medido: lote de 14 integrais byte-idêntico antes/depois). */
       IntegrateOptions opts;
+      opts.domain = AntiderivativeDomain::Real;
       return integrate_one(integrate(f, x, assumed, opts), out, &too_big);
     }
     // [SHC-221 / BATCH-ui-fixes member 1] Bound argument consumption by argc AT THE DOOR: the
@@ -561,7 +569,10 @@ sm_status op_integrate(const char* const* argv, int argc, sm_result* out) {
       return SYM_OP_INVALID_ARG;
     }
     IteratedRange range{x, lo, hi};
+    /* [QUAD-PARAM/2a] Mesmo dominio declarado na face indefinida: as duas faces precisam concordar,
+     * senão intg(f,x) e intg(f,x,lo,hi) responderiam com politicas diferentes para o mesmo integrando. */
     IntegrateOptions opts;
+    opts.domain = AntiderivativeDomain::Real;
     return integrate_one(integrate_definite(f, range, assumed, opts), out, &too_big);
   } catch (...) {
     return SYM_OP_INVALID_ARG;

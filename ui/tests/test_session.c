@@ -646,6 +646,38 @@ static void test_assume_command(void) {
     HT_CHECK(has(&g_cap, "erro[sintaxe]")); /* '>=' nao é vocabulário desta fatia */
     HT_CHECK(s.n_assume == 0u);
   }
+  /* caso 4d: O QUE VIAJA ATÉ O MOTOR. Espiao do motor de teste registra argc e o ultimo slot; sem isto
+   * um teste so veria a resposta fixa e nunca o transporte. Medido antes da correção: duas hipóteses
+   * serializavam como "a >0b ;!=0" (operador lido sem pular espaco; separador no lugar errado) e o
+   * adaptador recusava com 'entrada invalida' sem relacao com o que foi digitado. */
+  {
+    sm_engine spy_eng;
+    sm_session sp;
+    test_engine_init(&spy_eng);
+    test_spec_reset();
+    sp = make_session(&spy_eng);
+    sm_session_run_line(&sp, "assume a>0");
+    sm_session_run_line(&sp, "assume b !=0");
+    sm_session_run_line(&sp, "intg(1/(x*x+a),x)");
+    HT_CHECK(t_integrate_calls == 1);
+    HT_CHECK(t_last_argc == 3);                       /* f, x e o slot extra de hipoteses */
+    HT_CHECK(strcmp(t_last_spec, "a>0;b!=0") == 0);   /* spec normalizada, separador ';', sem espacos */
+
+    /* Sem hipótese declarada NÃO existe slot extra: argc permanece o contrato antigo. */
+    test_spec_reset();
+    sp = make_session(&spy_eng);
+    sm_session_run_line(&sp, "intg(1/(x*x+a),x)");
+    HT_CHECK(t_last_argc == 2);
+    HT_CHECK(t_last_spec[0] == '\0');
+
+    /* Face definida + hipótese: o slot continua sendo o ÚLTIMO argv (contrato documentado). */
+    test_spec_reset();
+    sp = make_session(&spy_eng);
+    sm_session_run_line(&sp, "assume c<7");
+    sm_session_run_line(&sp, "intg(1/x,x,a,b)");
+    HT_CHECK(t_last_argc == 5);
+    HT_CHECK(strcmp(t_last_spec, "c<7") == 0);
+  }
   /* caso 5: capacidade estourada produce erro [tamanho], nunca substituicao silenciosa */
   {
     char line[64];

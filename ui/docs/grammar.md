@@ -96,7 +96,8 @@ RECUSA: ela passou a nomear o que falta, distinguindo as duas situações em vez
 | bordas simbólicas que não dobram em racional | `symbolic_bounds_not_rational` | falta redução das bordas |
 | primitiva ausente, caso desconhecido | *(sem qualifier)* | ausência de nome não vira texto inventado |
 | denominador quadrático com parâmetro, sinal nunca declarado | `quadratic_sign_undetermined` | declare o sinal (`assume a > 0`) |
-| denominador quadrático com parâmetro, sinal declarado | `symbolic_sqrt_unverified` | falta raiz simbólica verificável no núcleo |
+| denominador quadrático com parâmetro, sinal **negativo** declarado | `negative_parameter_branch` | pertence à família log/artanh, ainda sem linha |
+| hipótese declarada e mesmo assim sem regra | `quadratic_rule_absent` | ausência de REGRA proponente (não de verificação) |
 | substituição formal publicada | `formal_substitution` | não é recusa: expressão condicional |
 
 Dois incidentes medidos dentro desta classe, ambos corrigidos: devolver `mentioned` no lugar de
@@ -110,11 +111,37 @@ TRUNCADO na tela ("...supporte>"). Há pin de comprimento para a classe não vol
 > intg(1/(x*x+a),x)          -> recusado ... <symbolic_sqrt_unverified>
 ```
 
-**O que destrava a resolução (peça 2a, pendente):** normalização de raízes de base simbólica
-(`a^(1/2)` ↔ `sqrt(a)`) mais checagem de igualdade suficiente para o oráculo confirmar
-d/dx[(1/√a)·arctan(x/√a)] == 1/(x²+a). Medido hoje: a derivada sai, mas `simplify` e `eq` recusam
-nessa forma — logo nada é publicado enquanto essa verificação não existir, e publicar seria exatamente
-a afirmação não verificada que a casa recusa.
+### Peça 2a entregue: radices simbólicas RESOLVEM (com hipótese positiva)
+
+A incapacidade alegada no parágrafo acima estava ERRADA e foi corrigida por medição. O provador de
+radicais do módulo calculus prova identidades em Q(átomos)[S]/(S^q−b) — ele já verificava
+d/dx[(1/√a)·arctan(x/√a)] ≡ 1/(x²+a), inclusive na forma generalizada N/(A·u²+p) com k=3, m=2, N=5.
+O que faltava era a **linha proponente**, não o verificador. Entrou `row_atan_radical`:
+
+```
+∫ N/(A·u² + p) dx = N · atan(√A·u/√p) / (√A·m·√p)   sob domain Real + positive(p)
+  A = k² racional quadrado perfeito; u afim com inclinação m ≠ 0; p livre de x
+```
+
+Medidas após a mudança (domínio Real declarado pelo adaptador nas duas faces):
+
+```
+assume a > 0 ; intg(1/(x*x+a),x)     → [exato] arctan(a^(-1/2) * x) * a^(-1/2) + C
+assume a > 0 ; intg(1/(x*x+a),x,1,2) → [estado-desconhecido] <formal_substitution> F(b)-F(a)
+intg(1/(x*x+a),x)                    → recusado <quadratic_sign_undetermined>
+assume a < 0 ; intg(1/(x*x+a),x)     → recusado <negative_parameter_branch>
+assume b != 0; intg(1/(x*x+b^2),x)   → [exato] arctan(b^(-1) * x) * b^(-1) + C  (DEC-29 alcançável)
+intg(1/(x*x+4),x)                    → [exato] 1/2 * arctan(1/2 * x) + C         (inalterado)
+```
+
+Duas correções de honestidade vieram junto: (1) o literal `symbolic_sqrt_unverified` deixou de ser
+verdade e virou `quadratic_rule_absent`, reservado ao caso real — hipótese declarada e ainda assim sem
+regra proponente (ex.: lead não-quadrado-perfeito); (2) a face definida buscava a primitiva **sem** as
+hipóteses nem as opções do chamador, então `intg(f,x,lo,hi)` recusava onde `intg(f,x)` já resolvia — as
+duas faces agora usam o mesmo `IntegRun`. Lote de 14 integrais medido antes/depois: byte-idêntico.
+
+Pendência registrada: p < 0 continua sem linha (`negative_parameter_branch`) — pertence à família
+log/artanh, e publicar atan ali seria afirmação falsa.
 
 ## NÃO suportado (registrado, não adivinhado)
 - `a := expr` (atribuição) e definição de funções abstratas — erro de sintaxe claro;

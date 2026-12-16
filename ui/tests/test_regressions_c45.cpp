@@ -13,7 +13,11 @@
 #include <cstring>
 #include <initializer_list>
 
+#include "calculus/integ_radical.hpp"   /* [QUAD-PARAM/2a] pin independente: prova pelo provador privado */
+#include "internal/poly_canon.hpp"       /* CanonBudget do provador acima */
 #include "sym/engine.h"
+#include "symmath/algebra/expand.hpp"
+#include "symmath/calculus/differentiate.hpp"
 #include "sym/render.h"   /* [SHC-227 pins] renderer face of the seam chain */
 
 extern "C" void symmath_engine_init(sm_engine* eng);
@@ -310,15 +314,61 @@ int main() {
     HT_CHECK(invoke_list(SYM_OP_INTEGRATE, {"1/(x*x+a)", "x"}, &quad) == SYM_OP_NOT_SUPPORTED);
     HT_CHECK_STR(quad.qualifier, "quadratic_sign_undetermined");
 
-    sm_result assumed_quad{};
-    HT_CHECK(invoke_list(SYM_OP_INTEGRATE, {"1/(x*x+a)", "x", "a>0"}, &assumed_quad) ==
+    /* [QUAD-PARAM/2a] COM hipotese positive(a) a linha proponente existe e o oraculo confirma:
+     * ∫dx/(x²+a) = atan(x/√a)/√a. O literal anterior desta classe ("symbolic_sqrt_unverified") estava
+     * DESATUALIZADO: medido que o provador de radicais prova essas identidades — a falta era da linha,
+     * não do verificador. Pins abaixo fixam o sucesso e as duas recusas honestas restantes. */
+    sm_result resolved_quad{};
+    HT_CHECK(invoke_list(SYM_OP_INTEGRATE, {"1/(x*x+a)", "x", "a>0"}, &resolved_quad) == SYM_OP_OK);
+    HT_CHECK(strstr(resolved_quad.text, "arctan") != nullptr);        /* família atan sob p > 0 */
+    /* out->text é o formato CANONICO do núcleo (medido): a raiz aparece como pow(a,-1/2), não como
+     * a forma infixada 'a^(-1/2)' que a apresentação escolhe. Pin na forma real do canal. */
+    HT_CHECK(strstr(resolved_quad.text, "pow(a,-1/2)") != nullptr);
+    {
+      /* A apresentação legível também carrega a mesma informação (raiz + arco-tangente). */
+      char rendered[4 * SYM_UI_MAX_TEXT + 256];
+      const size_t n = sm_render_result(rendered, sizeof(rendered), SYM_OP_OK, &resolved_quad);
+      HT_CHECK(n + 1u <= sizeof(rendered));
+      HT_CHECK(strstr(rendered, "[exato]") != nullptr);
+      HT_CHECK(strstr(rendered, "arctan") != nullptr);
+    }
+    {
+      /* Prova independente da publicação: derivar a proposta devolve o integrando. Feito aqui pela API
+       * pública para que o pin não dependa do próprio oráculo que confirmou. */
+      const symmath::Expression x_sym = symmath::symbol("x");
+      const symmath::Expression a_sym = symmath::symbol("a");
+      const symmath::Expression inv = symmath::make_pow(a_sym, symmath::rational(-1, 2));
+      const symmath::Expression candidate =
+          symmath::make_mul({inv, symmath::make_fn(symmath::FnKind::ArcTan,
+                                                   {symmath::make_mul({x_sym, inv})})});
+      const symmath::Expression derived = symmath::differentiate(candidate, x_sym);
+      symmath::CanonBudget budget{4096};
+      const symmath::Expression integrand =
+          symmath::make_pow(symmath::make_add({symmath::make_mul({x_sym, x_sym}), a_sym}),
+                            symmath::rational(-1, 1));
+      HT_CHECK(!derived.is_null());
+      HT_CHECK(symmath::calc_integ::radical_forms_equal(derived, integrand, x_sym, budget));
+    }
+    /* Sinal NEGATIVO declarado: outra família (log/artanh) — a recusa diz isso em vez de prometer atan */
+    sm_result negative_quad{};
+    HT_CHECK(invoke_list(SYM_OP_INTEGRATE, {"1/(x*x+a)", "x", "a<0"}, &negative_quad) ==
              SYM_OP_NOT_SUPPORTED);
-    HT_CHECK_STR(assumed_quad.qualifier, "symbolic_sqrt_unverified");
+    HT_CHECK_STR(negative_quad.qualifier, "negative_parameter_branch");
+    /* Coeficientes generalizados: N/(A·u²+p) com A=9 (k=3), u=2x+1 (m=2), N=5 */
+    sm_result scaled_quad{};
+    HT_CHECK(invoke_list(SYM_OP_INTEGRATE, {"5/(9*(2*x+1)^2+a)", "x", "a>0"}, &scaled_quad) ==
+             SYM_OP_OK);
+    HT_CHECK(strstr(scaled_quad.text, "arctan") != nullptr);
+    /* Face definida alinha-se à indefinida: hipóteses/domínio do chamador agora chegam à busca */
+    sm_result definite_quad{};
+    HT_CHECK(invoke_list(SYM_OP_INTEGRATE, {"1/(x*x+a)", "x", "1", "2", "a>0"}, &definite_quad) ==
+             SYM_OP_OK);
+    HT_CHECK(strstr(definite_quad.conditions, "dominio_real_nao_provedo") != nullptr);
 
     /* TETO DO CANAL: um literal de 32 bytes cabia exactamente em SYM_UI_MAX_QUAL e chegou TRUNCADO
      * na tela ("...supporte>"). Pin de comprimento impede que a classe volte a se cortar. */
     HT_CHECK(std::strlen(quad.qualifier) + 1u <= SYM_UI_MAX_QUAL);
-    HT_CHECK(std::strlen(assumed_quad.qualifier) + 1u <= SYM_UI_MAX_QUAL);
+    HT_CHECK(std::strlen(negative_quad.qualifier) + 1u <= SYM_UI_MAX_QUAL);
 
     /* Nao-regressao: outras recusas mantem o literal anterior (o diagnostico novo nao rouba classes). */
     sm_result other{};

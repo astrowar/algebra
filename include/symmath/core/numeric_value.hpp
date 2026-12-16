@@ -16,6 +16,10 @@
 #include <cmath>
 #include <cstddef>
 #include <limits>
+/* [PORT-Msvc] to_string() devolve std::string, mas o cabecalso so includia <string_view>: sob MSVC
+ * (que nao traz <string> transitivamente por <string_view>) a superficie publica nao compilava —
+ * medido: error C2039 'string': nao é um membro de 'std'. Declaração exige a declaração. */
+#include <string>
 #include <string_view>
 
 namespace symmath {

@@ -7,6 +7,7 @@
 // tudo éappend em std::string por ponteiros/contagens, e `operator<<` (se existirem) delega ao mesmo
 // caminho. Com SYMMATH_NO_IO nem as sobrecargas são declaradas: quem precisa de saída usa
 // format_into(expr, buffer, capacidade), que escreve sem alocação.
+#include "internal/unreachable.hpp"
 #include "symmath/core/format.hpp"
 
 #include <string>
@@ -198,7 +199,7 @@ const char* predicate_label(PredicateKind kind) {
   }
   // [ABSTRACT-S2F P3] Enumerador novo sem nome aqui dispara warning em todos os modos
   // (fail-loud); alcançável apenas num bug — nunca impressao silenciosa '?'.
-  __builtin_unreachable();
+  SYMMATH_UNREACHABLE("predicate_kind");
 }
 
 // Corpo de um Assumption entre parênteses: args por kind. Extraído para manter

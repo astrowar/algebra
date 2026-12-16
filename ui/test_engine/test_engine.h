@@ -11,4 +11,16 @@
 /* Inicializa a tabela (estatica, sem recursos a liberar; destroy = NULL). */
 void test_engine_init(sm_engine* eng);
 
+/* [ASSUME] Espiao do contrato de transporte: guarda o argv/argc da ULTIMA chamada de integrate.
+ * Serve para pinar o que a sessao REALMENTE passa ao motor (a spec de hipoteses), em vez de confiar
+ * no que ela diz passar — medido: 'assume a > 0' + 'assume b != 0' produzia a spec corrompida
+ * "a >0b ;!=0" e o adaptador recusava com 'entrada invalida'. */
+#define SYM_TEST_SPEC_CAP 128
+extern char t_last_spec[SYM_TEST_SPEC_CAP];
+extern int t_last_argc;
+extern int t_integrate_calls;
+
+/* Zera o espiao (chamado pelos testes antes de cada caso). */
+void test_spec_reset(void);
+
 #endif /* SYM_UI_TEST_ENGINE_H */
