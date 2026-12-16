@@ -623,6 +623,26 @@ void shc207_folded_literal_anchors() {
 }
 
 
+// [SHC-232] contains_negative_power fold-awareness: the DEC-13(a) pole guard now sees folded exponents.
+// Measured red state before the fix (probe tmp/probe_s232.*): transform published 0 for
+// 0 * pow(x, add(1,-2)) while the literal twin 0 * pow(x,-1) refused under DEC-13(a), and equivalent()
+// is FALSE on both forms — an internal D04 contradiction. The SHC-207 fold evaluator closes the class;
+// drift-zero negatives keep every currently-correct behavior byte-identical.
+void shc232_folded_exponent_pole_guard() {
+  group("shc232_folded_pole");
+  const RuleSet basic = transformation_rules({algebraic_rules()});
+  const Expression folded_pole = make_pow(X(), make_add({number(1), number(-2)}));
+  const TransformResult refused = transform(make_mul({number(0), folded_pole}), basic);
+  check(!expr_equal(refused.expression, number(0)),
+        "SHC-232: zero times a folded-exponent negative power does NOT collapse to zero — the DEC-13(a) "
+        "guard sees the folded exponent exactly like its literal sibling");
+  check(expr_equal(transform(make_mul({number(0), X()}), basic).expression, number(0)) &&
+            expr_equal(transform(make_mul({number(0), make_add({number(1), number(1)})}), basic).expression,
+                         number(0)),
+        "SHC-232 drift zero: zero times plain factors and ordinary constants still close to zero");
+}
+
+
 static int symmath_suite_engine_rewriting() {
   std::cout << "SymMath " << symmath_version() << " — modulo engine-rewriting\n";
   scenario("replace_all_cobrencia", test_replace_all_cobrencia);
@@ -645,6 +665,7 @@ static int symmath_suite_engine_rewriting() {
   cluster_harm_kmulzero_extended();   // [CLUSTER-harm] kMulZero vs Extended values contract
   cluster_harm_small3_wrapper_extended_product();   // [CLUSTER-harm small3/N-1] wrapper-shaped Extended factors
   shc207_folded_literal_anchors();   // [SHC-207] folded literal anchors
+  shc232_folded_exponent_pole_guard();   // [SHC-232] folded-exponent pole guard
   return report("engine-rewriting valida");
 }
 
