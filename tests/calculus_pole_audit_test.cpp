@@ -97,6 +97,75 @@ void test_singularidade_removivel_nao_e_polo() {
         "cancelamento detectado: o laço não pode declarar polo onde a base divide o numerador");
 }
 
+// ================================================================================================
+// [SHC-248] ALGEBRAIC-IRRATIONAL INTERIOR POLES — severity-1 soundness wall (card original estava
+// em docs/TODO.md, removido nas sanitizacoes; pins reaterrados a partir das auditorias cycle-50/51
+// e do checkpoint de codigo d343369). The CAL-001 scan only walked RATIONAL roots (all_rational_roots,
+// src/calculus/integ_detail.cpp) plus the trig-pi lattice, so algebraic poles such as ±sqrt(2)
+// sailed through the gate while DEF-EVAL folded symmetric log terms over them and published
+// Closed 0 for integrals that DIVERGE. The widening (audit_polynomial_base_roots + root_placement_
+// verdict, src/calculus/integrate.cpp) decides placement EXACTLY with rational arithmetic: endpoint
+// sign change (IVT) or full monic-completion quadratic decision proves INSIDE => Divergent/PV;
+// degree >= 3 without proof stays Inconclusive => named NotSupported refusal. Never Closed by omission.
+// ================================================================================================
+
+// Twin T01 (hand derivation): x/(x^2-2) has simple poles at ±sqrt(2) ≈ ±1.414..., both strictly
+// inside [-2,2]. Denominator signs f(-2) = -2/2 < 0 vs f(2) = 2/2 > 0 flip across the interval, so
+// the IVT decides INSIDE. Must be Divergent, never Closed, never a number.
+void test_shc248_gemeo_sqrt2_diverge() {
+  const IntegrationResult r = definite(X() / (X()*X() - N(2)), N(-2), N(2));
+  check(status_is(r, IntegrationStatus::Divergent),
+        "SHC-248 T01: ∫₋₂² x/(x²−2) dx é Divergent — polos ±√2 internos, FTC exige continuidade no fechado");
+  check(!r.resolved(),
+        "SHC-248 T01: nenhum valor publicado — ausência afirmada sobre integral divergente");
+}
+
+// Twin T02 (same family, sqrt(5)): poles ±sqrt(5) ≈ ±2.236 strictly inside [-3,3]; denominator
+// endpoint signs (-3)/(9-5) = -3/4 < 0 vs 3/4 > 0 decide INSIDE via IVT. Same soundness wall.
+void test_shc248_gemeo_sqrt5_diverge() {
+  const IntegrationResult r = definite(X() / (X()*X() - N(5)), N(-3), N(3));
+  check(status_is(r, IntegrationStatus::Divergent),
+        "SHC-248 T02: ∫₋₃³ x/(x²−5) dx é Divergent — gêmeo confirmado com polos ±√5 internos");
+  check(!r.resolved(),
+        "SHC-248 T02: nenhum valor publicado junto do veredicto divergente");
+}
+
+// Degree-4 fail-closed face: (x^2-2)(x^2-5) = x⁴−7x²+10 vanishes at ±√2 and ±√5; the interval
+// [11/10, 23/10] contains BOTH irrational roots while its endpoints share sign (f(11/10) =
+// (−79/100)·(−379/100) > 0 and f(23/10) = (329/100)·(29/100) > 0), so neither the IVT flip nor the
+// quadratic completion (degree <= 2 only) can place them exactly. Registered limitation of the
+// widening: this case MUST refuse with the named NotSupported channel — publishing any number here
+// would be exactly the SHC-248 hole returning by another door.
+void test_shc248_grau4_indecidivel_recusa() {
+  const Expression quartic = add({pow(X(), 4), mul({N(-7), pow(X(), 2)}), N(10)});
+  const IntegrationResult r = definite(X() / quartic, N(11) / N(10), N(23) / N(10));
+  check(!status_is(r, IntegrationStatus::Closed),
+        "SHC-248 grau>=3 indecidível: JAMAIS Closed por omissão — recusa nomeada no lugar de publicação");
+  check(!r.resolved() && r.failure == FailureKind::NotSupported,
+        "SHC-248 grau>=3 indecidível: ausência ESTRUTURADA failure=NotSupported (polos ±√2,±√5 nao provados exatamente)");
+}
+
+// Mixed-degree sanity face: x⁴−3x²+2 = (x²−1)(x²−2) carries the rational pole x=1 alongside the
+// irrational √2 inside [1/2, 3/2]. Whatever route fires (rational scan carry-over, IVT, or honest
+// refusal when the primitive itself refuses), the ONLY acceptable outcome is structured absence:
+// never a published Closed value across a genuine pole.
+void test_shc248_misto_jamais_closed() {
+  const Expression mixed = add({pow(X(), 4), mul({N(-3), pow(X(), 2)}), N(2)});
+  const IntegrationResult r = definite(X() / mixed, N(1) / N(2), N(3) / N(2));
+  check(!status_is(r, IntegrationStatus::Closed),
+        "SHC-248 misto: polos racionais+irracionais em [1/2,3/2] — nenhuma publicação Closed permitida");
+  check(!r.resolved(),
+        "SHC-248 misto: saída é ausência estruturada (valor nulo), jamais número sobre polo genuíno");
+}
+
+// Completeness control (never over-refuse): x²+2 has NO real root, so ∫₀² x/(x²+2) dx converges
+// and must stay Closed — the widening may not turn clean intervals into refusals.
+void test_shc248_controle_completitude() {
+  const IntegrationResult r = definite(X() / (X()*X() + N(2)), N(0), N(2));
+  check(status_is(r, IntegrationStatus::Closed) && r.resolved(),
+        "SHC-248 completude: ∫₀² x/(x²+2) dx fecha Closed — sem raiz real na base, sem recusa indevida");
+}
+
 }  // namespace
 
 static int symmath_suite_calculus_pole_audit() {
@@ -106,6 +175,11 @@ static int symmath_suite_calculus_pole_audit() {
   scenario("sem_polo_fecha_exato", test_sem_polo_fecha_exato);
   scenario("rostoproduct_com_polo_interno", test_rostoproduto_com_polo_interno);
   scenario("singularidade_removivel_nao_e_polo", test_singularidade_removivel_nao_e_polo);
+  scenario("shc248_gemeo_sqrt2_diverge", test_shc248_gemeo_sqrt2_diverge);
+  scenario("shc248_gemeo_sqrt5_diverge", test_shc248_gemeo_sqrt5_diverge);
+  scenario("shc248_grau4_indecidivel_recusa", test_shc248_grau4_indecidivel_recusa);
+  scenario("shc248_misto_jamais_closed", test_shc248_misto_jamais_closed);
+  scenario("shc248_controle_completitude", test_shc248_controle_completitude);
   return report("auditoria de polos em integral definida valida");
 }
 

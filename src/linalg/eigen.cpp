@@ -780,6 +780,13 @@ std::optional<EigenResult> attempt_higher_degree(long long degree, const RatGrid
 
 EigenResult eigensystem(const Matrix& matrix, ClosedFormPolicy) {
   if (matrix.rows() != matrix.cols()) reject("eigensystem: exige matriz quadrada");
+  // [SHC-209] Matriz 0x0: antes caia em indexacao fora de faixa CRUA dentro de two_by_two_pairs
+  // (matriz vazia indexada como se fosse 2x2; medido: assert std::vector abortava o processo).
+  // Semantica escolhida: RECUSA NOMEADA fail-closed (NotSupported), nao sucesso silencioso com
+  // pares vazios — embora det(tI - A_vazio) = 1 (produto vazio) nao tenha autovalores, a casa nao
+  // publica exito de maquinaria que nunca provou nada neste tamanho; ausencia estruturada explicita
+  // e auditavel. Consumers distinguem "sem autovalores" (pares vazios + None) desta recusa.
+  if (matrix.rows() == 0 || matrix.cols() == 0) return unsupported();
   if (matrix.rows() > 2) {   // SLD-01: grau >= 3 racional fecha por charpoly + Cardano/Ferrari
     const auto grid = detail::try_rational_grid(matrix);
     if (!grid) return unsupported();            // entradas nao racionais: fronteira MAT-05 intacta
