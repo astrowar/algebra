@@ -52,6 +52,19 @@ bool contains_negative_power(const Expression& expr) {
   return false;
 }
 
+// [CLUSTER-harm small3 / N-1] Recursive counterpart of contains_negative_power for Extended values.
+// Measured gap at site 1: the top-level is_extended check missed wrapper-shaped factors such as
+// (x - x) + infinity, because the Extended atom sits below an Add node and the surrounding pipeline
+// folds the wrapper afterwards; transform still published 0 for 0 * ((x - x) + inf). Detecting any
+// Extended descendant among the OTHER factors keeps the refusal consistent through reconstruction:
+// in extended arithmetic a finite factor times a divergent/indeterminate factor is never zero.
+bool contains_extended_value(const Expression& expr) {
+  if (expr.type() == NodeType::Extended) return true;
+  for (const Expression& arg : expr.args())
+    if (contains_extended_value(arg)) return true;
+  return false;
+}
+
 // [DEC-13(b)/(c)] Base COMPROVADAMENTE não-nula: literal numérico ≠0 sempre vale; fora
 // disso só declaração direta Nonzero no contexto (sem motor de inferência — contrato C1).
 bool proven_nonzero_base(const Expression& base, const TransformContext& ctx) {
@@ -127,7 +140,8 @@ Rule mul_zero_rule() {
       // Channel used: the existing not_applicable identity-preserving outcome; capacity unchanged:
       // 0 * x still simplifies to 0 and 0 * rational still publishes 0.
       for (std::size_t j = 0; j < factors.size(); ++j)
-        if (j != i && (contains_negative_power(factors[j]) || is_extended(factors[j])))
+        if (j != i && (contains_negative_power(factors[j]) ||
+                    contains_extended_value(factors[j])))
           return RuleResult::not_applicable();
       return RuleResult::produced(number(0));
     }

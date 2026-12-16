@@ -570,6 +570,26 @@ void cluster_harm_kmulzero_extended() {
 }
 
 
+// [CLUSTER-harm small3 / N-1] Wrapper-shaped Extended factors: the top-level is_extended check missed
+// factors such as (x - x) + infinity because the Extended atom sits below an Add node while the pipeline
+// folds the wrapper afterwards. Measured red state before this fix (probe tmp/probe_bs3.*): transform
+// published 0 for 0 * ((x - x) + inf). After the fix the identity is preserved. Drift-zero negatives kept:
+// ordinary products with no Extended content simplify exactly as before (see the sibling contract pin above).
+void cluster_harm_small3_wrapper_extended_product() {
+  group("cluster_harm_small3_n1");
+  const RuleSet basic = transformation_rules({algebraic_rules()});
+  const Expression wrapper = make_add({make_add({X(), make_mul({number(-1), X()})}), positive_infinity()});
+  const TransformResult r = transform(make_mul({number(0), wrapper}), basic);
+  check(!expr_equal(r.expression, number(0)),
+        "CLUSTER-harm small3/N-1: zero times a wrapper-shaped factor containing an Extended atom does "
+        "not collapse to zero; the recursive descendant check keeps the DEC-13(a) refusal complete");
+  check(expr_equal(transform(make_mul({number(0), make_add({pow(X(), number(2)), number(1)})}), basic).expression,
+                   number(0)),
+        "CLUSTER-harm small3/N-1 drift zero: zero times an ordinary polynomial still closes to zero "
+        "(no capacity lost)");
+}
+
+
 static int symmath_suite_engine_rewriting() {
   std::cout << "SymMath " << symmath_version() << " — modulo engine-rewriting\n";
   scenario("replace_all_cobrencia", test_replace_all_cobrencia);
@@ -590,6 +610,7 @@ static int symmath_suite_engine_rewriting() {
   scenario("cor01_origem_sensible", test_cor01_origem_sensible);
   scenario("cor01_namespace_e_ausencias", test_cor01_namespace_e_ausencias);
   cluster_harm_kmulzero_extended();   // [CLUSTER-harm] kMulZero vs Extended values contract
+  cluster_harm_small3_wrapper_extended_product();   // [CLUSTER-harm small3/N-1] wrapper-shaped Extended factors
   return report("engine-rewriting valida");
 }
 
