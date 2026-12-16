@@ -52,13 +52,13 @@ pelo MESMO parser antes de chegar ao motor.
 |---|---|---|
 | `eval(e)` | 1 | SYM_OP_EVAL |
 | `diff(f,x[,n])` | 2–3 | differentiate |
-| `intg(f,x[,a,b])` | 2–4 | integrate / integrate_definite |
+| `intg(f,x)` / `intg(f,x,a,b)` | 2 ou 4 | integrate / integrate_definite (aridade 3 recusada com motivo — [SHC-221]) |
 | `lim(f,x,a)` | 3 | limit |
 | `series(f,x,a,n)` | 4 | series+taylor path |
 | `simplify(e) expand(e) factor(e) together(e) cancel(e) texp(e) treduce(e) numv(e)` | 1 | fronteira algébrica |
 | `apart(e[,x])` | 1–2 | apart |
 | `eq(l,r)` | 2 | equivalent |
-| `solve(eq,x)` / `solve([eq1,..],[x,y][,..])` | 2–4 | solve (Complete default) |
+| `solve(eq,x)` / `solve([eq1,..],[x,y])` | 2 | solve (Complete default; argumentos extras recusados com motivo — [SHC-222]) |
 
 Atalhos: linha = expressão ⇒ `eval`; `lhs == rhs` no nível zero ⇒ `eq(lhs,rhs)`.
 

@@ -422,6 +422,14 @@ sm_status op_integrate(const char* const* argv, int argc, sm_result* out) {
       IntegrateOptions opts;
       return integrate_one(integrate(f, x, opts), out, &too_big);
     }
+    // [SHC-221 / BATCH-ui-fixes member 1] Bound argument consumption by argc AT THE DOOR: the
+    // former code read argv[3] whenever argc > 2, so an argc==3 call consumed an UNINITIALIZED
+    // POINTER beyond the array (canary proof: the published value depended on the garbage slot).
+    // Arity 3 is not a documented form (intg(f,x) indefinite or intg(f,x,a,b) definite); it now
+    // refuses with the named invalid-input channel instead of reading past the contract.
+    if (argc != 4) {
+      return SYM_OP_INVALID_ARG;
+    }
     Expression lo, hi;
     if (!text_to_expr(argv[2], &lo, &cat) || !text_to_expr(argv[3], &hi, &cat)) {
       return SYM_OP_INVALID_ARG;
@@ -512,20 +520,10 @@ sm_status op_series(const char* const* argv, int argc, sm_result* out) {
 /* Simplify/expand/factor/together/apart/cancel/trig: fronteira algébrica pura.
  * Onde existe Irmae _report, a recusa ESTRUTURADA ([DES12-F]) vira status tipado
  * e o motivo nomeado vira qualifier — nunca silencio. */
-template <typename Fn>
-sm_status run_frontier_report(Fn fn, const char* text_arg, sm_result* out) {
-  Expression e;
-  sm_err_cat cat = SYM_ERR_NONE;
+// Shared emission for frontier reports (extracted verbatim from run_frontier_report so every
+// existing caller keeps the identical code path; only SYM_OP_APART additionally reuses it).
+static sm_status emit_frontier_report(const FrontierReport& rep, sm_result* out) {
   bool too_big = false;
-  FrontierReport rep;
-  if (!text_to_expr(text_arg, &e, &cat)) {
-    return SYM_OP_INVALID_ARG;
-  }
-  try {
-    rep = fn(e);
-  } catch (...) {
-    return SYM_OP_INVALID_ARG;
-  }
   out->n_entries = 1;
   out->exact = true;
   if (rep.failed()) {
@@ -543,6 +541,22 @@ sm_status run_frontier_report(Fn fn, const char* text_arg, sm_result* out) {
     return SYM_OP_RESOURCE_LIMIT;
   }
   return SYM_OP_OK;
+}
+
+template <typename Fn>
+sm_status run_frontier_report(Fn fn, const char* text_arg, sm_result* out) {
+  Expression e;
+  sm_err_cat cat = SYM_ERR_NONE;
+  FrontierReport rep;
+  if (!text_to_expr(text_arg, &e, &cat)) {
+    return SYM_OP_INVALID_ARG;
+  }
+  try {
+    rep = fn(e);
+  } catch (...) {
+    return SYM_OP_INVALID_ARG;
+  }
+  return emit_frontier_report(rep, out);
 }
 
 sm_status op_numeric(const char* const* argv, int argc, sm_result* out) {
@@ -602,7 +616,11 @@ sm_status op_solve(const char* const* argv, int argc, sm_result* out) {
   sm_u16 root;
   bool too_big = false;
   SolutionSet set;
-  if (argc < 2 || argc > 4) {
+  // [SHC-222 / BATCH-ui-fixes member 3] Extra arguments beyond the documented surfaces
+  // (solve(eq,x) or solve([eq...],[x...])) were SILENTLY ignored: parse nothing, publish complete.
+  // Aligned with the named-refusal family (DIR-8 lean; the session's "too many arguments in call"
+  // diagnostic precedent): refuse upfront through the named invalid-input channel.
+  if (argc != 2) {
     return SYM_OP_INVALID_ARG;
   }
   memset(&ctx, 0, sizeof(ctx));
@@ -773,9 +791,27 @@ sm_status dispatch(void* user, sm_op op, const char* const* argv, int argc,
     case SYM_OP_TOGETHER:
       return run_frontier_report<>(
           [](const Expression& e) { return together_report(e); }, argv[0], out);
-    case SYM_OP_APART:
-      return run_frontier_report<>(
-          [](const Expression& e) { return apart_report(e); }, argv[0], out);
+    case SYM_OP_APART: {
+      // [SHC-223 / BATCH-ui-fixes member 2] apart(e[,x]): the second variable is advertised by
+      // grammar.md and the CMD table but was silently dropped; the library's two-argument overload
+      // (apart_report(expr, var), rational.hpp) existed unwired. Wiring the documented behavior is
+      // the honest direction; shapes the overload refuses keep their named absence channel (DIR-8:
+      // no lib capacity expansion in this batch).
+      Expression apart_e, apart_v;
+      sm_err_cat apart_cat = SYM_ERR_NONE;
+      if (!text_to_expr(argv[0], &apart_e, &apart_cat)) {
+        return SYM_OP_INVALID_ARG;
+      }
+      FrontierReport apart_rep;
+      try {
+        apart_rep = argc >= 2 && text_to_expr(argv[1], &apart_v, &apart_cat)
+                        ? apart_report(apart_e, apart_v)
+                        : apart_report(apart_e);
+      } catch (...) {
+        return SYM_OP_INVALID_ARG;
+      }
+      return emit_frontier_report(apart_rep, out);
+    }
     case SYM_OP_CANCEL:
       return run_frontier_report<>(
           [](const Expression& e) { return cancel_report(e); }, argv[0], out);
