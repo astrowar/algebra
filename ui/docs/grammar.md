@@ -84,11 +84,37 @@ Transporte: as hipóteses viajam como **slot extra de argv** nas portas que já 
 hipóteses vira argc 5. O adaptador converte em `positive/greater/less/nonzero` e recusa spec mal
 formada pelo canal nomeado de entrada inválida.
 
-**Estado honesto do efeito:** hoje NENHUMA regra de integração consome estas hipóteses —
-`verified_primitive(expr,var)` recebe apenas expressão e variável. Ou seja: `assume a > 0` muda o que
-é *passado* ao motor, não (ainda) o resultado; `intg(1/(x*x+a),x)` continua recusando com
-`no_verified_primitive` até existir a regra que ramifica quadrática por sinal (peça 2). Documentar isto
-aqui é parte da entrega: um comando que parece ativo e não altera nada precisa dizer isso na cara.
+**Estado honesto do efeito:** nenhuma regra de integração RESOLVE ainda com estas hipóteses —
+`verified_primitive(expr,var)` recebe apenas expressão e variável. O que mudou na peça 2b é a
+RECUSA: ela passou a nomear o que falta, distinguindo as duas situações em vez de dizer tudo como
+"não suportado".
+
+### Causas nomeadas de recusa (`<qualifier>` na mensagem)
+
+| ocorrencia | qualifier | leitura |
+|---|---|---|
+| bordas simbólicas que não dobram em racional | `symbolic_bounds_not_rational` | falta redução das bordas |
+| primitiva ausente, caso desconhecido | *(sem qualifier)* | ausência de nome não vira texto inventado |
+| denominador quadrático com parâmetro, sinal nunca declarado | `quadratic_sign_undetermined` | declare o sinal (`assume a > 0`) |
+| denominador quadrático com parâmetro, sinal declarado | `symbolic_sqrt_unverified` | falta raiz simbólica verificável no núcleo |
+| substituição formal publicada | `formal_substitution` | não é recusa: expressão condicional |
+
+Dois incidentes medidos dentro desta classe, ambos corrigidos: devolver `mentioned` no lugar de
+"detectado" fazia a recusa SEM hipótese cair sem nome — justamente o caso que mais precisa dele; e o
+literal `quadratic_param_sqrt_unsupported` tem 32 bytes exatos num canal de 32 com NUL, chegando
+TRUNCADO na tela ("...supporte>"). Há pin de comprimento para a classe não voltar a se cortar.
+
+```
+> intg(1/(x*x+a),x)          -> recusado ... <quadratic_sign_undetermined>
+> assume a > 0
+> intg(1/(x*x+a),x)          -> recusado ... <symbolic_sqrt_unverified>
+```
+
+**O que destrava a resolução (peça 2a, pendente):** normalização de raízes de base simbólica
+(`a^(1/2)` ↔ `sqrt(a)`) mais checagem de igualdade suficiente para o oráculo confirmar
+d/dx[(1/√a)·arctan(x/√a)] == 1/(x²+a). Medido hoje: a derivada sai, mas `simplify` e `eq` recusam
+nessa forma — logo nada é publicado enquanto essa verificação não existir, e publicar seria exatamente
+a afirmação não verificada que a casa recusa.
 
 ## NÃO suportado (registrado, não adivinhado)
 - `a := expr` (atribuição) e definição de funções abstratas — erro de sintaxe claro;

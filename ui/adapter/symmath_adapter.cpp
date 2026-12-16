@@ -446,9 +446,9 @@ sm_status integrate_one(const IntegrationResult& r, sm_result* out, bool* too_bi
 bool parse_assume_spec(const char* spec, Assumptions* out) {
   std::vector<Assumption> items;
   const char* p = spec;
-  while (*p != ' ') {
+  while (*p != '\0') {
     const char* semi = p;
-    while (*semi != ' ' && *semi != ';') {
+    while (*semi != '\0' && *semi != ';') {
       semi++;
     }
     std::string one(p, semi);
@@ -506,7 +506,7 @@ bool parse_assume_spec(const char* spec, Assumptions* out) {
     } else {
       items.push_back(less(l, r));
     }
-    p = (*semi == ' ') ? semi : semi + 1;
+    p = (*semi == '\0') ? semi : semi + 1;
   }
   if (items.empty()) {
     return false;

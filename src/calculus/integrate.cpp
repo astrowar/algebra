@@ -82,7 +82,10 @@ bool contains_free_symbol(const Expression& expr) {
   return false;
 }
 
-IntegrationResult missing(FailureKind kind, DefiniteRefusal cause = DefiniteRefusal::None) {
+
+
+IntegrationResult missing(FailureKind kind,
+                          IntegrationRefusal cause = IntegrationRefusal::None) {
   IntegrationResult result;
   // "motor não resolveu" é o status documentado do header para ausência calculada; o motivo
   // estruturado (FailureKind) carrega o porquê. Nunca fica Unresolved silencioso.
@@ -1432,23 +1435,116 @@ std::optional<Expression> verified_primitive(const Expression& e, const Expressi
   return candidate;
 }
 
+/* [QUAD-PARAM] Diagnostico estrutural: o integrando é RECÍPROCO de um denominador QUADRATICO que
+ * contem parametro livre (simbolo diferente da variável)? Serve apenas para NOMEAR a recusa — nenhuma
+ * afirmação matemática é feita aqui, e nada é publicado. Duas saídas distinguem a ação do usuário:
+ *   QuadraticSignUndetermined      -> nenhum predicado menciona o parametro;
+ *   QuadraticParamSqrtUnsupported  -> o parametro aparece em hipoteses (ex.: assume a > 0) mas a
+ *     verificação continua impossible enquanto sqrt de base simbolica nao for normalizada/comparável.
+ * Heurística DELIBERADAMENTE simples (denominador com Pow(var,2) + ao menos um simbolo estrangeiro):
+ * diagnosticar forma generica demais é melhor que não diagnosticar, desde que o literal diga isso. */
+bool quadratic_reciprocal_with_parameter(const Expression& e, const Expression& var,
+                                         const Assumptions& assumptions, bool* has_param) {
+  const auto reciprocal = split_reciprocal(e, &assumptions);
+  if (!reciprocal) return false;
+  const Expression den = reciprocal->denominator;
+  if (den.is_null()) return false;
+
+  /* coleta simbolos estrangeiros e detecta o termo quadratico na variavel */
+  std::vector<const Expression*> stack;
+  Expression foreign;
+  unsigned degree = 0;
+  bool quadratic_seen = false;
+  stack.push_back(&den);
+  while (!stack.empty()) {
+    const Expression node = *stack.back();
+    stack.pop_back();
+    if (node.is_null()) continue;
+    if (node.type() == NodeType::Symbol) {
+      const bool is_var = var.type() == NodeType::Symbol &&
+                          node.symbol_identity() == var.symbol_identity();
+      /* [QUAD-PARAM] Medido com sonda: a versao anterior fazia 'continue' AQUI, antes de contar grau,
+       * e o ramo Symbol que contava ficava inalcançável — degree saía 0 para x*x. O simbolo da
+       * variavel conta grau 1 no proprio lugar; simbolo estrangeiro marca o parametro. */
+      if (is_var) {
+        degree += 1u;
+      } else if (foreign.is_null()) {
+        foreign = node;
+      }
+      continue;
+    }
+    /* GRAU em var vale por soma de exposientes: 'x*x' (Mul de dois simbolos iguais) é o mesmo grau 2
+     * que 'pow(x,2)', e a saida canonica usa as duas formas — medido: 1/(x*x+a) nao era detectado pela
+     * versao que exigia Pow(var,2) puro. Contar exposientes cobre ambas sem heurística textual. */
+    if (node.type() == NodeType::Pow) {
+      const auto power = ast_arg_at(node, 1).try_rational();
+      const auto base = ast_arg_at(node, 0);
+      const bool base_is_var = var.type() == NodeType::Symbol && base.type() == NodeType::Symbol &&
+                               base.symbol_identity() == var.symbol_identity();
+      if (base_is_var && power && power->is_integer() && power->numerator().fits_long_long()) {
+        const long long n = power->numerator().to_long_long();
+        if (n > 0) degree += static_cast<unsigned>(n);
+      }
+    }
+    for (const auto& arg : node.args()) stack.push_back(&arg);
+  }
+  quadratic_seen = (degree >= 2u);
+  if (!quadratic_seen || foreign.is_null()) return false;
+
+  /* o parametro declarado pelo chamador menciona esse simbolo? */
+  bool mentioned = false;
+  for (const Assumption& as : assumptions.items()) {
+    const Expression* cands[3] = {&as.subject, &as.lhs, &as.rhs};
+    for (int k = 0; k < 3; k++) {
+      const Expression* c = cands[k];
+      if (c->is_null()) continue;
+      if (c->type() == NodeType::Symbol && c->symbol_identity() == foreign.symbol_identity()) {
+        mentioned = true;
+      }
+    }
+  }
+  /* [QUAD-PARAM] Duas informacoes distintas: DETECTADO é o fato estrutural; has_param diz se o
+   * chamador declarou algo sobre o parametro. Medido: devolver 'mentioned' aqui fazia a recusa sem
+   * hipotese cair em None — exatamente o caso que mais precisa de nome. */
+  *has_param = mentioned;
+  return true;
+}
+
+/* Classifica a recusa quando verific_primitive falhou: causa especifica para o caso conhecido, None
+ * para tudo que nao é esta face (mantendo o comportamento anterior intacto). */
+IntegrationRefusal classify_primitive_failure(const Expression& e, const Expression& var,
+                                              const Assumptions& assumptions) {
+  bool has_param = false;
+  if (!quadratic_reciprocal_with_parameter(e, var, assumptions, &has_param)) {
+    return IntegrationRefusal::None;
+  }
+  return has_param ? IntegrationRefusal::QuadraticParamSqrtUnsupported
+                   : IntegrationRefusal::QuadraticSignUndetermined;
+}
 }  // namespace
 
 /* [DEFNAMED] Literal unico por causa: quem formata presentation consome desta funcao, entao nao
  * existe segundo vocabulario para o mesmo fato (norma da matriz normativa: familia Calculus usa
  * canal TIPADO, e o literal mora aqui). */
-const char* definite_refusal_name(DefiniteRefusal cause) {
+const char* integration_refusal_name(IntegrationRefusal cause) {
   switch (cause) {
-    case DefiniteRefusal::None: return "none";
-    case DefiniteRefusal::SymbolicBounds: return "symbolic_bounds_not_rational";
-    case DefiniteRefusal::NoVerifiedPrimitive: return "no_verified_primitive";
-    case DefiniteRefusal::PolePlacementInconclusive: return "pole_placement_inconclusive";
+    case IntegrationRefusal::None: return "none";
+    case IntegrationRefusal::SymbolicBounds: return "symbolic_bounds_not_rational";
+    case IntegrationRefusal::NoVerifiedPrimitive: return "no_verified_primitive";
+    case IntegrationRefusal::PolePlacementInconclusive: return "pole_placement_inconclusive";
     /* [DEFNAMED/TAMANHO] O canal de qualifier da interface tem SYM_UI_MAX_QUAL bytes; o literal
  * mais longo medido antes era "closed_form_not_certified_over_reals" (36) e chegava TRUNCADO
  * como "<closed_form_not_certified_over_>" na tela do dono. Nome curto e fiel: o dominio real
  * nao certificado ja esta descrito no enum e nos docs. */
-    case DefiniteRefusal::ClosedFormNotCertified: return "closed_form_not_certified";
-    case DefiniteRefusal::FormalSubstitutionUnverified: return "formal_substitution";
+    case IntegrationRefusal::ClosedFormNotCertified: return "closed_form_not_certified";
+    case IntegrationRefusal::FormalSubstitutionUnverified: return "formal_substitution";
+    /* [QUAD-PARAM] Literais dentro do teto do canal de presentation (SYM_UI_MAX_QUAL = 32 bytes):
+     * medido antes, um literal mais longo chegava TRUNCADO na tela do usuario. */
+    case IntegrationRefusal::QuadraticSignUndetermined: return "quadratic_sign_undetermined";
+    case IntegrationRefusal::QuadraticParamSqrtUnsupported:
+      /* "quadratic_param_sqrt_unsupported" tem 32 bytes EXATOS e o canal guarda 32 com NUL: chegou
+       * TRUNCADO na tela ("...supporte>"). Literal encurtado para caber sem cortar nada. */
+      return "symbolic_sqrt_unverified";
   }
   return "unclassified_definite_refusal"; /* fora de faixa: nome honesto, nunca string nula */
 }
@@ -1489,7 +1585,13 @@ IntegrationResult integrate(const Expression& expression, const Expression& vari
   if (expression.is_null() || variable.is_null()) reject("integrate: operando nulo");
   const IntegRun run{options, assumptions};
   const auto primitive = verified_primitive(expression, variable, run);
-  if (!primitive) return missing(FailureKind::NotSupported);   // Unevaluated honesto
+  if (!primitive) {
+    /* [QUAD-PARAM] Recusa generica ganha causa quando o formato é conhecido: denominador quadratico
+     * com parametro livre. Sem isto o usuario via só 'operacao nao suportada' sem saber o que falta. */
+    const IntegrationRefusal why0 = classify_primitive_failure(expression, variable,
+                                                               run.assumptions);
+    return missing(FailureKind::NotSupported, why0);
+  }
   IntegrationResult result = resolved(*primitive, run);
   // F4 (docs/TODO.md §BUG): raízes racionais dos denominadores viram hipóteses
   // nonzero(x − raiz) publicáveis pelas Assumptions EXISTENTES — needs_conditions() observa o
@@ -2036,20 +2138,27 @@ IntegrationResult integrate_definite(const Expression& expression, const Iterate
   const auto lower = lower_bound.try_rational();
   const auto upper = upper_bound.try_rational();
   if (!lower || !upper)
-    return missing(FailureKind::NotSupported, DefiniteRefusal::SymbolicBounds); // bordas que nao dobram em racional
+    return missing(FailureKind::NotSupported, IntegrationRefusal::SymbolicBounds); // bordas que nao dobram em racional
   bool algebraic_inconclusive = false;
   if (const auto published = pole_gate_publication(expression, range.variable, *lower, *upper,
                                                   algebraic_inconclusive, run.opts.principal_value))
     return *published;
   const auto primitive = verified_primitive(expression, range.variable);
-  if (!primitive) return missing(FailureKind::NotSupported, DefiniteRefusal::NoVerifiedPrimitive);
+  if (!primitive) {
+    /* [QUAD-PARAM] Na face definida a causa antiga (no_verified_primitive) era verdadeira masGENÉRICA:
+     * quando o formato é o quadratico-paramétrico ela passa a dizer o que falta de concreto. */
+    const IntegrationRefusal why = classify_primitive_failure(expression, range.variable,
+                                                              run.assumptions);
+    return missing(FailureKind::NotSupported,
+                   why == IntegrationRefusal::None ? IntegrationRefusal::NoVerifiedPrimitive : why);
+  }
   if (const auto improper = improper_upper_limit(expression, *primitive, range)) return *improper;
   if (algebraic_inconclusive) {                        // [SHC-248] fail-closed named refusal
     TRACE_STEP("integration/cal001_widening", expression, Expression(),
                "SHC-248/DEC-FUT-01/OAD-103: polo algébrico interior nao decidivel exatamente ou "
                "orcamento do walk de polos estourado - recusa nomeada NotSupported em vez de "
                "publicacao Closed");
-    return missing(FailureKind::NotSupported, DefiniteRefusal::PolePlacementInconclusive);
+    return missing(FailureKind::NotSupported, IntegrationRefusal::PolePlacementInconclusive);
   }
   const Expression at_lower = calc_detail::eval_at(*primitive, range.variable, range.lower);
   const Expression at_upper = calc_detail::eval_at(*primitive, range.variable, range.upper);
@@ -2094,13 +2203,13 @@ IntegrationResult integrate_definite(const Expression& expression, const Iterate
   if (!contains_free_symbol(closed_value)) {
     TRACE_STEP("integration/def_eval_refused", expression, Expression(),
                "DEFNAMED: F(b)-F(a) numerico nao certificavel em R (integrando fora do dominio real)");
-    return missing(FailureKind::NotSupported, DefiniteRefusal::ClosedFormNotCertified);
+    return missing(FailureKind::NotSupported, IntegrationRefusal::ClosedFormNotCertified);
   }
   {
     IntegrationResult result;
     result.status = IntegrationStatus::ConditionalUnchecked;
     result.value = closed_value;
-    result.refusal = DefiniteRefusal::FormalSubstitutionUnverified;
+    result.refusal = IntegrationRefusal::FormalSubstitutionUnverified;
     TRACE_STEP("integration/def_eval_formal", expression, closed_value,
                "FORMAL: F(b)-F(a) publicado como expressao condicional; dominio real nao provado");
     return result;

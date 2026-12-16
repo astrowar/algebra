@@ -83,17 +83,32 @@ struct IteratedRange {
 /// CAUSA estruturada de recusa em integral DEFINIDA (append-only: nunca renumerar valores).
 /// Cada valor tem UM literal canonico em definite_refusal_name(); consumidor presentation publica
 /// esse literal, nunca inventa texto proprio.
-enum class DefiniteRefusal {
+enum class IntegrationRefusal {
   None = 0,               /// sem recusa definida (ou causa ainda nao classificada por esta face)
   SymbolicBounds,         /// limites que nao dobram em racional: F(b)-F(a) nao e decidivel aqui
   NoVerifiedPrimitive,    /// integrando sem primitiva verificada pelo oraculo de derivacao
   PolePlacementInconclusive, /// polo interior nao decidivel exatamente ou budget do walk estourado
   ClosedFormNotCertified, /// ha candidatas, mas o valor nao foi certificado bem-definido em R
-  /* [FORMAL] NAO eh recusa: a substituição formal F(b)-F(a) FOI obtida e publicada como EXPRESSAO,
-   * com status ConditionalUnchecked. A causa fica tipada para presentation rotular e nomear a
-   * pendencia (dominio real nao provado quando sobram parametros livres). Append-only no fim. */
-  FormalSubstitutionUnverified
+  /* [FORMAL] NAO eh recusa: a substituicao formal F(b)-F(a) FOI obtida e publicada como EXPRESSAO,
+   * com status ConditionalUnchecked. A causa fica tipada para presentation rotular e nomear a pendencia
+   * (dominio real nao provado quando sobram parametros livres). Append-only no fim. */
+  FormalSubstitutionUnverified,
+
+  /* [QUAD-PARAM] Denominador QUADRATICO com parametro livre: a primitiva clássica é
+   * (1/√a)·arctan(x/√a), que exige raiz de base SIMBÓLICA — e a cadeia de verificação da casa
+   * ("estrutura propoe, derivacao prova") precisa normalizar e COMPARAR essa forma. Medido em HEAD
+   * atual: diff(arctan(x/a^(1/2))/a^(1/2),x) sai, mas simplify/eq recusam nessa forma, logo o oraculo
+   * nao confirma e publicar seria afirmação não verificada. Dois diagnostics distintos, porque a ação
+   * do usuario difere: sem hipotese o sinal nem esta declarado; COM hipotese o bloqueio é a capacidade
+   * de verificação, e 'assume' por si só nao destrava ate a missao de sqrt simbolico existir. */
+  QuadraticSignUndetermined,     /* denominador quadratico c/ parametro; nenhum sinal declarado */
+  QuadraticParamSqrtUnsupported, /* sinal declarado (ou param presente); sqrt simbólico nao verificável */
 };
+
+/* Nome canonico mantido estavel: 'DefiniteRefusal' descrevia so a face definida, mas o canal passou a
+ * decorrer tambem da via INDEFINIDA (mesma recusa, mesma causa). O alias preserva cada consumidor
+ * existente bit-a-bit; codigo novo usa IntegrationRefusal. */
+using DefiniteRefusal = IntegrationRefusal;
 
 struct IntegrationResult {
   Expression value;                       // forma encontrada; vazia se nao resolvida
@@ -109,7 +124,7 @@ struct IntegrationResult {
    * por que — medido na tela do dono com intg(log(x^2-a^2),x,0,2), cujo diagnostico real
    * (forma fechada nao certificavel em R por causa de parametro simbolico) era identico ao de
    * 'faixa cruza singularidade'. Append-only: membro novo no fim dos dados do agregado. */
-  DefiniteRefusal refusal = DefiniteRefusal::None;
+  IntegrationRefusal refusal = IntegrationRefusal::None;
 
 SYMMATH_API bool resolved() const { return !value.is_null(); }
   SYMMATH_API bool needs_conditions() const { return !conditions.empty(); }
@@ -131,7 +146,11 @@ SYMMATH_API bool resolved() const { return !value.is_null(); }
  * valor do enum tem literal, inclusive None ("none") — ausencia de nome nunca vira string nula na
  * cara do consumidor. Fora de faixa devolve "unclassified_definite_refusal": diagnostico honesto em
  * vez de pointer nulo que presentation trataria como silencio. */
-SYMMATH_API const char* definite_refusal_name(DefiniteRefusal cause);
+SYMMATH_API const char* integration_refusal_name(IntegrationRefusal cause);
+/* Legacy: mesmo canal, nome historico. Mantido para consumidores ja escritos. */
+inline const char* definite_refusal_name(IntegrationRefusal cause) {
+  return integration_refusal_name(cause);
+}
 
 /// Primitiva (antiderivada) em relação a `variable`, com status tipado do que foi provado.
 /// AUSÊNCIA estruturada, nunca exceção de fluxo: quando não resolvido, `value` é nulo e

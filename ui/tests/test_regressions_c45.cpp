@@ -303,6 +303,33 @@ int main() {
     HT_CHECK_STR(no_primitive.qualifier, "no_verified_primitive");
   }
   {
+    /* [QUAD-PARAM] Recusa de denominador quadratico com parametro livre passa a dizer O QUE falta.
+     * Antes: 'operacao nao suportada' generica (no qualifier). Duas causas distinguem a acao do
+     * usuario — sinal nunca declarado versus sqrt simbolico sem verificacao possivel hoje. */
+    sm_result quad{};
+    HT_CHECK(invoke_list(SYM_OP_INTEGRATE, {"1/(x*x+a)", "x"}, &quad) == SYM_OP_NOT_SUPPORTED);
+    HT_CHECK_STR(quad.qualifier, "quadratic_sign_undetermined");
+
+    sm_result assumed_quad{};
+    HT_CHECK(invoke_list(SYM_OP_INTEGRATE, {"1/(x*x+a)", "x", "a>0"}, &assumed_quad) ==
+             SYM_OP_NOT_SUPPORTED);
+    HT_CHECK_STR(assumed_quad.qualifier, "symbolic_sqrt_unverified");
+
+    /* TETO DO CANAL: um literal de 32 bytes cabia exactamente em SYM_UI_MAX_QUAL e chegou TRUNCADO
+     * na tela ("...supporte>"). Pin de comprimento impede que a classe volte a se cortar. */
+    HT_CHECK(std::strlen(quad.qualifier) + 1u <= SYM_UI_MAX_QUAL);
+    HT_CHECK(std::strlen(assumed_quad.qualifier) + 1u <= SYM_UI_MAX_QUAL);
+
+    /* Nao-regressao: outras recusas mantem o literal anterior (o diagnostico novo nao rouba classes). */
+    sm_result other{};
+    HT_CHECK(invoke_list(SYM_OP_INTEGRATE, {"exp(x^2)", "x"}, &other) == SYM_OP_NOT_SUPPORTED);
+    HT_CHECK(other.qualifier[0] == ' ');   /* caso desconhecido continua SEM nome inventado */
+
+    /* Sucesso permanece sucesso: a deteccao e só diagnostico de recusa, nunca muda resultado bom. */
+    sm_result solved{};
+    HT_CHECK(invoke_list(SYM_OP_INTEGRATE, {"1/(x*x+4)", "x"}, &solved) == SYM_OP_OK);
+  }
+  {
     /* Borda negativa dobra em racional apos o fold do gate: antes caía em recusa com nome errado. */
     sm_result neg_bounds{};
     HT_CHECK(invoke_list(SYM_OP_INTEGRATE, {"x", "x", "-1", "1"}, &neg_bounds) == SYM_OP_OK);
