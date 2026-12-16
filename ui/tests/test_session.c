@@ -326,6 +326,26 @@ static void test_colon_command_forms(void) {
   HT_CHECK(has(&g_cap, "solve"));
 }
 
+static void test_banner(void) {
+  sm_engine eng;
+  sm_session s;
+  char buf[192];
+  test_engine_init(&eng);
+  s = make_session(&eng);
+  sm_banner(buf, sizeof(buf));
+  HT_CHECK(strstr(buf, "sm-ui 0.1") != NULL);
+  HT_CHECK(strstr(buf, "16 funcs") != NULL);   /* contagem do catalogo fechado */
+  HT_CHECK(strstr(buf, "3 consts") != NULL);
+  HT_CHECK(strstr(buf, ":help") != NULL);
+  /* overflow devolve apresentacao vazia, nunca truncamento/lixo */
+  sm_banner(buf, 8u);
+  HT_CHECK(buf[0] == '\0');
+  sm_session_run_line(&s, "banner");
+  HT_CHECK(has(&g_cap, "sm-ui 0.1"));
+  sm_session_run_line(&s, ":banner");
+  HT_CHECK(has(&g_cap, "catalogo confirmado"));
+}
+
 int main(void) {
   HT_RUN(test_eval_and_labels);
   HT_RUN(test_solve_conditions_visible);
@@ -336,6 +356,7 @@ int main(void) {
   HT_RUN(test_session_variables);
   HT_RUN(test_hist_command);
   HT_RUN(test_colon_command_forms);
+  HT_RUN(test_banner);
   HT_RUN(test_session_commands);
   HT_RUN(test_repl);
   return HT_SUMMARY();

@@ -75,11 +75,26 @@ if(SMU_BUILD_ADAPTER)
       "SMU_BUILD_ADAPTER exige -DSYMMATH_INCLUDE=<repo>/include e "
       "-DSYMMATH_LIB=<libsymmath>")
   endif()
+  # [CLI-complete 6] banner com a revision do repositorio quando git existe;
+  # sem git o macro some e o banner omite a rev (ausencia, nunca inventada).
+  find_package(Git QUIET)
+  set(SMU_GIT_REV "")
+  if(GIT_FOUND)
+    execute_process(
+      COMMAND ${GIT_EXECUTABLE} rev-parse --short HEAD
+      WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+      OUTPUT_VARIABLE SMU_GIT_REV
+      OUTPUT_STRIP_TRAILING_WHITESPACE
+      ERROR_QUIET)
+  endif()
   add_executable(smu_adapter
     adapter/symmath_adapter.cpp
     adapter/adapter_main.c)
   target_include_directories(smu_adapter PRIVATE ${SYMMATH_INCLUDE})
   target_link_libraries(smu_adapter PRIVATE sym_ui_core ${SYMMATH_LIB})
+  if(NOT SMU_GIT_REV STREQUAL "")
+    target_compile_definitions(sym_ui_core PUBLIC SMU_REV="${SMU_GIT_REV}")
+  endif()
   set_target_properties(smu_adapter PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
   add_test(NAME smoke_adapter COMMAND smu_adapter --selftest)
 

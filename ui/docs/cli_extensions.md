@@ -125,3 +125,21 @@ Tests: `tests/test_lineedit.c::test_ctrl_c_clears_line`,
   list (`:=`, abstract functions, matrices; use `x^(1/2)` for sqrt).
 
 Tests: `tests/test_session.c::test_colon_command_forms`.
+
+## 6. Startup banner (interactive REPL only)
+
+- `sm_banner(buf,cap)` (declared in `sym/session.h`, additive) builds the
+  header line: product version, optional compile-time revision `SMU_REV`, the
+  closed-catalog counts read through the parser accessors (currently 16
+  functions, 3 constants — never hardcoded twice), and the `:help` hint.
+  Overflow yields an empty presentation, never truncation or garbage.
+- The adapter build resolves `SMU_REV` from `git rev-parse --short HEAD` at
+  configure time when Git exists (`ui/CMakeLists.txt`, PUBLIC definition on
+  `sym_ui_core`). Without Git the macro is absent and the banner omits the
+  revision — absence instead of a fabricated value.
+- Printed once at interactive REPL start (host prints it; `--script` and
+  `--selftest` stay banner-free) plus the visible `> ` prompt before each
+  blocking read; the core still prints the `... ` continuation prompt itself.
+  The session command `banner` (and `:banner`) reprints it on demand.
+
+Tests: `tests/test_session.c::test_banner`.

@@ -76,6 +76,12 @@ int sm_scan_delims(const char* line, char* ch, unsigned* col);
  * em qual linha/coluna abriu) e descarta a acumulacao pendente. */
 void sm_session_eof(sm_session* s);
 
+/* Monta a linha de cabecalho do REPL (missao CLI-complete 6): versao, revision
+ * de compilacao (SMU_REV, opcional - ausente nao inventa), contagem do catalogo
+ * FECHADO lida dos accessors do parser e a dica ':help'. Escreve NUL-
+ * terminated se couber em cap (contrato de buffer da casa). */
+void sm_banner(char* buf, size_t cap);
+
 void sm_session_init(sm_session* s, const sm_engine* engine, sm_io io);
 
 /* Executa UMA linha pronta (ja sem quebra de linha). Saida somente via io.

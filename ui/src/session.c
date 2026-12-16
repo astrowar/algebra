@@ -18,6 +18,12 @@
 #include "sym/session.h"
 #include "sym/util.h"
 
+/* Revision de compilacao (preenchida pelo build do adaptador via git; sem git
+ * o macro some e o banner omite a rev — ausencia nomeada, nunca inventada). */
+#ifndef SMU_REV
+#define SMU_REV ""
+#endif
+
 /* Adiantamento: o slot '_' e preenchido por run_call/run_bare, definidos antes
  * do bloco de bindings (CLI-complete 2+3). */
 static void set_last_result(sm_session* s, const char* eff);
@@ -353,7 +359,7 @@ static bool validate_expr(sm_session* s, const char* text) {
  * colisao-de-nome, sugestoes e listagem). */
 static const char* const session_cmds[] = {
   "help", "version", "format", "width", "height", "clear", "quit", "exit",
-  "vars", "hist"
+  "vars", "hist", "banner"
 };
 #define N_SESSION_CMDS ((int)(sizeof(session_cmds) / sizeof(session_cmds[0])))
 
@@ -781,6 +787,29 @@ static bool parse_uint_arg(const char* tail, long limit, long* out) {
   return true;
 }
 
+void sm_banner(char* buf, size_t cap) {
+  sm_buf b;
+  sm_buf_init(&b, buf, cap);
+  sm_buf_puts(&b, "sm-ui 0.1");
+  if (SMU_REV[0] != '\0') {
+    sm_buf_puts(&b, " (rev ");
+    sm_buf_puts(&b, SMU_REV);
+    sm_buf_ch(&b, ')');
+  }
+  sm_buf_puts(&b, " | nucleo C99 puro | catalogo confirmado: ");
+  sm_buf_int(&b, (long)sm_catalog_fn_count());
+  sm_buf_puts(&b, " funcs, ");
+  sm_buf_int(&b, (long)sm_catalog_const_count());
+  sm_buf_puts(&b, " consts | digite ':help'");
+  if (b.ovf || b.len + 1u > cap) {
+    if (cap > 0u) {
+      buf[0] = '\0'; /* overflow => apresentacao vazia, nunca lixo/truncamento */
+    }
+    return;
+  }
+  buf[b.len] = '\0';
+}
+
 static bool run_session_cmd(sm_session* s, const char* line) {
   cmd_hit hit;
   long v = 0;
@@ -828,6 +857,20 @@ static bool run_session_cmd(sm_session* s, const char* line) {
                "simplify((x+1)^2) | texp(sin(x))\n"
                "nao suportado: := , funcao abstrata f(x):= , matrizes; "
                "sqrt use x^(1/2)\n");
+    return true;
+  }
+  if (cmd_prefix(line, "banner", &hit)) {
+    tcol = (unsigned)(hit.tail - line);
+    if (*hit.tail != '\0') {
+      emit_err(s, SYM_ERR_SYNTAX, tcol, "unexpected trailing text");
+      return true;
+    }
+    {
+      char line_buf[192];
+      sm_banner(line_buf, sizeof(line_buf));
+      s->io.puts(s->io.user, line_buf);
+      s->io.puts(s->io.user, "\n");
+    }
     return true;
   }
   if (cmd_prefix(line, "version", &hit)) {

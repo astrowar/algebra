@@ -120,15 +120,24 @@ int main(int argc, char** argv) {
   /* REPL interativo via editor de linha do nucleo */
   {
     unsigned char buf[512];
+    char banner[192];
     io.user = NULL;
     io.puts = host_puts;
     symmath_engine_init(&eng);
     sm_session_init(&s, &eng, io);
-    fputs("sm-ui 0.1 — digite 'help'\n", stdout);
+    /* [CLI-complete 6] cabecalho com versao/rev + contagem do catalogo + dica
+     * (somente aqui: --script e --selftest permanecem sem banner). */
+    sm_banner(banner, sizeof(banner));
+    fputs(banner, stdout);
+    fputc('\n', stdout);
     for (;;) {
-      size_t n = fread(buf, 1, sizeof(buf), stdin);
+      size_t n;
       size_t k;
-      int eof = feof(stdin);
+      int eof;
+      fputs("\n> ", stdout); /* prompt visivel antes do read bloqueante */
+      fflush(stdout);
+      n = fread(buf, 1, sizeof(buf), stdin);
+      eof = feof(stdin);
       if (n == 0 && eof) {
         break;
       }
@@ -145,6 +154,8 @@ int main(int argc, char** argv) {
         break;
       }
     }
+    /* EOF com delimitadores abertos = erro honesto nomeado, nunca silencio. */
+    sm_session_eof(&s);
     fputc('\n', stdout);
   }
   return 0;
