@@ -300,6 +300,42 @@ void dom_substitute_transporta_condicao() {
         "AUSENCIA explicita (nunca 1/(x-1) avaliado em 1)");
 }
 
+// --- [PREP-mesa2][SHC-158] canal-Guarded publica HIPÓTESE-FALSA-sem-sinal em predicados != Nonzero.
+// Medido-pré-pin por probe próprio (tmp/probe_s158_cond.*, HEAD 436f077): positive(x-1) com x->1 vira
+// item kind=Positive subject=add(1,-1) = Positive(0) PUBLICADO sem qualquer recusa/ausência — enquanto
+// o irmão Nonzero colapsa para AUSENCIA (pin-existing acima) e pow(0,-k) é pego pelo guard-landed
+// SHC-138v2 carries_div_zero_atom OUTRO caminho (simetria-cluster-definedade 141..144 pendente de dono).
+// Flip-futuro: UMA flag (kPrepMesa2Landado-local-aTU) no commit-do-land torna os PENDENTE-duros.
+namespace {
+constexpr bool kPrepMesa2LandadoDomGuard = false;
+void pending_mesa2_dom_check(bool condition, const std::string& description) {
+  ++checks();
+  if (condition || kPrepMesa2LandadoDomGuard) { check(condition, description); return; }
+  std::cout << "  PENDENTE-arbitragem-mesa2 (esperado-falhar-ate-land): " << description << "\n";
+}
+
+void prep_mesa2_shc158_publicacao_positive_falsa() {
+  group("prep_mesa2_shc158_guard_false_hypothesis");
+  GuardedExpression falso{X() - number(1), pos(X() - number(1))};
+  const auto caido = substitute(falso, {Replacement{X(), number(1)}});
+  // formato-exato-medido-no-probe-do-TU (X()-number(1) ⇒ sub não-pré-reduzido; idêntico ao
+  // string-do-relatório-c27): positive(add(1,mul(-1,1))) PUBLICADO como hipótese-corrente.
+  check(symmath::format(caido.expression) == "add(1,mul(-1,1))"
+            && !caido.conditions.items().empty()
+            && caido.conditions.items()[0].kind == PredicateKind::Positive
+            && symmath::format(caido.conditions.items()[0].subject) == "add(1,mul(-1,1))",
+        "[SHC-158 baseline-medido] hoje Positive(x-1)+x->1 PUBLICA positive(add(1,-1))=Positive(0) "
+        "(hipotese-FALSA-sem-recusa nem ausencia — contrato-de-regressão-pinado); contraste: o irmão "
+        "Nonzero-colapsa-acima-e pow(0,-k)-pego-pelo-guard-SHC-138v2-em-outro-caminho");
+  // Flip-dependente-de-arbitragem: recusa-tipada/ausência NO CANAL em vez da hipótese-falsa publicada.
+  pending_mesa2_dom_check(caido.conditions.items().empty() || caido.expression.is_null(),
+      "[SHC-158 pós-arbitragem] ponto-caído-dentro-do-domínio-vetado devolve AUSÊNCIA/recusa-tipada "
+      "para TODOS os predicados (não só Nonzero) — cluster-definedade simétrico aos pins 141..144; "
+      "decisão-DO-DONO pendente (op-A generalizar-o-colapso / op-B sinal-no-canal)");
+}
+}  // namespace
+
+
 // Itens 36-38: regra da cadeia com sinal e perda de condição entre APIs (F4/U2 medidos).
 void dom_derivadas_composta() {
   group("dom_derivadas_argumento_composto_itens_36_a_38");
@@ -669,6 +705,7 @@ static int symmath_suite_domain_composto() {
   scenario("equiv_incompletudes_notyet", dom_equiv_incompletudes_notyet);
   scenario("equivalencia_racional_com_dominio_itens_61_62", dom_equivalencia_racional_com_dominio);
   scenario("consistencia_entre_rotas", dom_consistencia_entre_rotas);
+  scenario("prep_mesa2_shc158_guard_false_hypothesis", prep_mesa2_shc158_publicacao_positive_falsa);   // [PREP-mesa2] SHC-158
   scenario("usabilidade_gaps_medidos", dom_usabilidade_gaps_medidos);
   return report("OK: dominio composto 81 itens (docs/dominio_variavel.md) — suíte verde com "
                 "gaps/incompletudes pinados e 1 KNOWN-DEFECT reportado");
