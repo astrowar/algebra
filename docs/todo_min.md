@@ -37,6 +37,7 @@ Resumo operacional de `docs/TODO.md` (~634 linhas, difícil de navegar). Uma lin
 
 ## Aguardando decisão arbitral antes de implementação
 
+- SHC-093 — forcantes-complexos-na-variação: despacho bloqueado por medida (causa-raiz em src/algebra/complex.cpp NORMALIZAÇÃO + integrate.cpp com WIP de outra frente); opções (A) serialized-owner fatias i+ii [recomendada], (B) lote-parcial-local, (C) undetermined-coefficients HIGH-design — aguarda arbitragem do dono. Evidência: tmp/orch-integration/frag-ode-093.md.
 - SHC-099 — caudas quadráticas com √d∉Q recusam CORRETAMENTE por DEC-63/65 mas sem golden_absence: pins-aditivos-agora vs esperar-política-de-radicais (card do auditor ciclo 15 p2; decisão NÃO tomada).
 
 - GAP-AE (`sin(i·x)=i·sinh(x)`) — ausência declarada no código; publicar exige política de ramo/domínio na fronteira complexa onde o ciclo 6 achou S1.
