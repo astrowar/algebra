@@ -116,6 +116,35 @@ void test_shc046_recusas_intactas() {
         "[SHC-046] R3: 0*0^-1 recusado — literal zero não é 'comprovadamente não-nulo'; nunca fabrica valor");
 }
 
+// --- [ENGINE-pins-C-E / BATCH-test-pins member 1] pair-ordering classes from the SHC-046 probe ---
+// Expected values derived INDEPENDENTLY (exact rational substitution; evidence base
+// tmp/exec-batch-small1/out_probe_shc046_post.txt, orderings C and E re-measured pre-pin against the
+// pristine library in tmp/exec-batch-testpins/probe_members.cpp): ordering C places an UNPROVABLE
+// pair before a cancelable one — the cancelable pair must still collapse; ordering E has three pairs
+// whose MIDDLE element is unprovable — both outer provable pairs must process. Both faces end with
+// w·w⁻¹ remaining (no nonzero(w) declared: DEC-13 refusal preserved, never collapsed).
+void test_engine_pins_ordering_c_unprovable_first() {
+  const Expression w = symbol("w");
+  const Expression wi = make_pow(w, rational(-1, 1));
+  const Expression xi = make_pow(X(), rational(-1, 1));
+  check(transform(mul({w, wi, X(), xi}), rational_rules(), TransformOptions{},
+                   Assumptions{nonzero(X())}).expression == mul({w, wi}),
+        "[ENGINE-pins-C] an unprovable pair FIRST must not starve the later cancelable x·x⁻¹; "
+        "result keeps w·w⁻¹ (unproven pair refused per DEC-13)");
+}
+
+void test_engine_pins_ordering_e_bad_middle() {
+  const Expression y = symbol("y");
+  const Expression w = symbol("w");
+  const Expression wi = make_pow(w, rational(-1, 1));
+  const Expression yi = make_pow(y, rational(-1, 1));
+  const Expression xi = make_pow(X(), rational(-1, 1));
+  check(transform(mul({X(), y, w, wi, yi, xi}), rational_rules(), TransformOptions{},
+                   Assumptions{nonzero(X()), nonzero(y)}).expression == mul({w, wi}),
+        "[ENGINE-pins-E] a bad MIDDLE element must not block the outer pairs: both x·x⁻¹ and "
+        "y·y⁻¹ collapse, leaving w·w⁻¹ (DEC-13 refusal preserved)");
+}
+
 void test_catalog_functions() {
   const TransformResult pow1 = transform(pow(X(), N(1)), polynomial_rules());
   check(pow1.expression == X(), "x^1 -> x (polynomial_rules)");
@@ -925,6 +954,8 @@ static void register_bug11b_scenarios() {
 static void register_shc046_scenarios() {
   scenario("shc046_reciprocal_par_completo", test_shc046_par_completo_publica);
   scenario("shc046_reciprocal_recusas", test_shc046_recusas_intactas);
+  scenario("engine_pins_ordering_c", test_engine_pins_ordering_c_unprovable_first);   // [ENGINE-pins-C-E]
+  scenario("engine_pins_ordering_e", test_engine_pins_ordering_e_bad_middle);         // [ENGINE-pins-C-E]
 }
 
 // --- [SHC-104-prep] SPECS canônico-independentes para a arbitragem do dono ---------------------
