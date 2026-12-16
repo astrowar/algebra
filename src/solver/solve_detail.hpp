@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 
+#include "internal/sqrt_detail.hpp"   // [D6-move] shared exact-sqrt primitives (forwarding below)
 #include "symmath/core/assumptions.hpp"
 #include "symmath/core/expression.hpp"
 #include "symmath/core/failure.hpp"
@@ -31,11 +32,18 @@ struct RootFinding {
   bool partial = false;
 };
 
-// Raiz quadrada exata de um racional quando ela existe (num e den ambos quadrados perfectos).
-std::optional<Rational> exact_sqrt(const Rational& value);
+// Exact square root of a rational when it exists (num and den both perfect squares).
+// [D6-move] Pure relocation: implementation now lives in src/internal/sqrt_detail.*; the forwarding
+// alias below preserves the legacy solver_detail name with byte-identical behavior while foreign
+// WIP call sites (src/calculus/integ_detail.cpp, paused) stay untouched. Alias removal is queued
+// with that migration (registered as blocked-with-reason in the D6-move fragment).
+inline std::optional<Rational> exact_sqrt(const Rational& value) {
+  return detail::exact_sqrt(value);
+}
 
-// Raiz inteira floor por Newton sobre Integer arbitrario (sem int64 no caminho).
-Integer isqrt_floor(const Integer& value);
+// Integer floor square root by Newton over arbitrary Integer (no int64 on the path).
+// [D6-move] Same pure relocation and forwarding policy as exact_sqrt above.
+inline Integer isqrt_floor(const Integer& value) { return detail::isqrt_floor(value); }
 
 // Divisores POSITIVOS de |value| em ordem crescente, com teto de tentativas (ResourceLimit
 // estourado devolve nullopt — ausencia honesta, nao lista truncada disfarçada).

@@ -9,28 +9,8 @@
 namespace symmath {
 namespace solver_detail {
 
-Integer isqrt_floor(const Integer& value) {
-  if (value.is_zero()) return Integer{0};
-  // Cima inicial 2^ceil(bits/2) >= raiz; Newton com divisao truncada converge ao piso.
-  Integer guess = Integer{2}.pow(static_cast<unsigned>((value.bit_length() + 1) / 2));
-  while (true) {
-    const Integer next = (guess + value / guess) / Integer{2};
-    if (!(next < guess)) break;
-    guess = next;
-  }
-  while (guess * guess > value) guess = guess - Integer{1};
-  while ((guess + Integer{1}) * (guess + Integer{1}) <= value) guess = guess + Integer{1};
-  return guess;
-}
-
-std::optional<Rational> exact_sqrt(const Rational& value) {
-  if (value.is_negative()) return std::nullopt;
-  const Integer root_num = isqrt_floor(value.numerator());
-  const Integer root_den = isqrt_floor(value.denominator());
-  if (root_num * root_num != value.numerator() || root_den * root_den != value.denominator())
-    return std::nullopt;
-  return Rational(root_num, root_den);
-}
+// [D6-move] isqrt_floor/exact_sqrt implementations relocated verbatim to src/internal/sqrt_detail.cpp
+// (forwarding inline aliases remain in solve_detail.hpp for legacy callers).
 
 std::optional<std::vector<Rational>> divisor_candidates(const Integer& value, std::size_t limit) {
   const Integer magnitude = value.abs();

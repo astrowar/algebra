@@ -29,7 +29,7 @@
 #include "internal/rat_detail.hpp"
 #include "internal/trace.hpp"
 #include "num_detail.hpp"
-#include "solver/solve_detail.hpp"   // exact_sqrt (primitivas do solver, chamado sem edição)
+#include "internal/sqrt_detail.hpp"   // [D6-move] exact_sqrt migrated to shared internal code (called, not edited)
 #include "symmath/algebra/polynomial.hpp"   // polynomial_gcd/polynomial_quotient (chamados, não editados)
 #include "symmath/calculus/differentiate.hpp"
 #include "symmath/core/assumptions.hpp"
@@ -331,7 +331,7 @@ std::optional<std::pair<Rational, Rational>> quadratic_complex_pair(const CoeffM
   const Rational disc = detail::rat_sub(canon_rat_mul(b, b),
                                 canon_rat_mul(Rational(4), canon_rat_mul(a, c)));
   if (!disc.is_negative()) return std::nullopt;                     // só pares puramente complexos
-  const auto square = solver_detail::exact_sqrt(canon_rat_neg(disc));
+  const auto square = detail::exact_sqrt(canon_rat_neg(disc));
   if (!square) return std::nullopt;                                 // √(-disc) fora de Q: ausência
   const auto denom = canon_rat_mul(a, Rational(2));
   const auto re = canon_rat_div(canon_rat_neg(b), denom);

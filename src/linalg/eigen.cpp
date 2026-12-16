@@ -21,6 +21,7 @@
 
 #include "internal/poly_canon.hpp"
 #include "internal/rat_detail.hpp"
+#include "internal/sqrt_detail.hpp"   // [D6-move] shared exact-sqrt primitive (migrated call site)
 #include "solver/cardano_detail.hpp"   // SLD-01: deflacao Ruffini + Cardano/Ferrari (REUSO)
 #include "solver/solve_detail.hpp"
 #include "symmath/core/trap.hpp"
@@ -570,7 +571,7 @@ std::optional<RadicalSplit> split_radical(const Expression& lambda) {
   for (const Expression& term : terms.empty() ? single : terms)
     if (!classify_split_term(term, u, w, d, radical_seen)) return std::nullopt;
   if (!radical_seen || w.is_zero()) return std::nullopt;   // forma racional: outro canal
-  if (solver_detail::exact_sqrt(d)) return std::nullopt;   // d quadrado => lambda racional
+  if (detail::exact_sqrt(d)) return std::nullopt;   // d quadrado => lambda racional ([D6-move] migrated qualifier)
   return RadicalSplit{u, w, d};
 }
 

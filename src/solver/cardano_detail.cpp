@@ -8,6 +8,8 @@
 
 #include <algorithm>
 #include <set>
+
+#include "internal/sqrt_detail.hpp"   // [D6-move] shared exact-sqrt primitive (migrated call sites)
 #include <utility>
 
 #include "internal/poly_canon.hpp"
@@ -121,7 +123,7 @@ std::optional<int> decide_radical_sign(const Expression& expr) {
   for (const Expression& term : terms.empty() ? std::vector<Expression>{expr} : terms)
     if (!classify_radical_term(term, sum, total_k, radicand)) return std::nullopt;
   if (!total_k.is_zero()) {
-    const auto collapsed = exact_sqrt(radicand);   // √m racional volta à forma pura
+    const auto collapsed = detail::exact_sqrt(radicand);   // √m racional volta à forma pura
     if (collapsed) {
       sum = canon_rat_add(sum, canon_rat_mul(total_k, *collapsed));
       total_k = Rational{};
@@ -269,7 +271,7 @@ std::vector<Expression> cardano_terms(const DepressedCubic& form) {
   const Rational half_q_neg = canon_rat_neg(fk(form.q, 1, 2));
   const Rational disc = canon_rat_add(cube(fk(form.p, 1, 3)), sq(half_q_neg));
   std::vector<Expression> terms;
-  const auto square = exact_sqrt(disc);
+  const auto square = detail::exact_sqrt(disc);
   if (square) {
     push_cube_side(terms, canon_rat_expr(canon_rat_add(half_q_neg, *square)));
     push_cube_side(terms, canon_rat_expr(rs(half_q_neg, *square)));
@@ -348,7 +350,7 @@ void append_y_roots(std::vector<Expression>& out, const Expression& y, bool real
     if (!real_only) append_imaginary_pair(out, canon_rat_neg(value));
     return;
   }
-  const auto root = exact_sqrt(value);
+  const auto root = detail::exact_sqrt(value);
   if (root) {
     out.push_back(canon_rat_expr(*root));
     out.push_back(canon_rat_expr(canon_rat_neg(*root)));
@@ -450,7 +452,7 @@ std::optional<std::vector<Expression>> ferrari_rational_factorization(
   if (!probe.root) return std::nullopt;
   const Rational z0 = *probe.root;
   if (z0.is_negative() || z0.is_zero()) return std::nullopt;
-  const auto s = exact_sqrt(z0);
+  const auto s = detail::exact_sqrt(z0);
   if (!s) return std::nullopt;   // z0 nao-quadrado pede a extensao Q(√z0): gap declarado
   return ferrari_from_resolvent_root(form, *s);
 }

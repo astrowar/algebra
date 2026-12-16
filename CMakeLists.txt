@@ -132,6 +132,7 @@ add_library(symmath
   src/internal/node_build.cpp
   src/internal/walk.cpp
   src/internal/trace.cpp
+  src/internal/sqrt_detail.cpp   # [D6-move] shared exact-sqrt primitives (pure relocation from solver)
   src/internal/stack_budget.cpp
   src/linalg/matrix.cpp
   src/linalg/solve.cpp
