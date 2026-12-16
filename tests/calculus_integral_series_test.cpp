@@ -14,6 +14,7 @@
 #include "harness.hpp"
 
 #include "calculus/calc_detail.hpp"   // fold_exact: mesma camada compartilhada usada pela lib
+#include "internal/rat_detail.hpp"    // canon_rat_sub nos pins-de-cota da mesa3 (uso de leitura, precedente poly_canon)
 #include "internal/poly_canon.hpp"   // leitura canônica determinística nos asserts (precedente: algebra_simplify_rational_test)
 #include "calculus/integ_radical.hpp"  // provador de radicais (unidade privada do MESMO módulo)
 #include "calculus/integ_detail.hpp"   // canal F4: calc_integ::pole_conditions (pins DEC-11A)
@@ -1982,6 +1983,87 @@ void register_scenario_groups() {
 }
 
 // Cenários das unidades de integração simbólica (mantém register_scenario_groups ≤ 30 linhas).
+// --- [PREP-mesa3] pins-da-arbitragem-pendente SHC-178-i/ii + O5 (família status>proof) ----------------
+// Padrão-canônico (ba34044/kClusterDefinedLandado-style): baseline-DURO-medido-pré-pin por probe próprio
+// (tmp/probe_prepm3.*, tmp/probe_o5b.* em build-prepm3 DECLARADO — §7 nunca-presuma-formato-do-relatório;
+// ORACLE-INDEPENDENTE mpmath-dps60 com selftest-contra-trocada-de-dígito antes-de-opinar). Cada cartão:
+// (a) pin-duro-do-current-behavior-measured (regressão); (b) PENDENTE-descrevendo-a-propriedade-pós-"
+// arbitragem-do-dono — imprimem e NUNCA falham enquanto kPrepMesa3Landado==false; flip=UMA-flag-no-land.
+// STALENESS-registrada-No-PACKAGE(§omissões): premissa-O5-'cota-missada-14×'-NÃO-reproduce-no-HEAD-atual
+// (ver frag: gap-medido-5.35e-16 ≤ cota 1e-15 na input-do-cartão; o '14×' corresponde-comparação-inválida-"
+// contra-massa-TOTAL, cauda-esquerda-excluída-por-domínio; e a variante-[0,10]-hoje-devolve-AUSÊNCIA-"
+// honesta-via-guard-SHC-176-landido-9b4d7cd). Logo O5 entra-somente-como-pin-verificador-DURO-verde-hoje.
+constexpr bool kPrepMesa3Landado = false;
+
+void pending_mesa3_check(bool condition, const std::string& description) {
+  ++checks();
+  if (condition || kPrepMesa3Landado) {
+    check(condition, description);
+    return;
+  }
+  std::cout << "  PENDENTE-arbitragem-mesa3 (esperado-falhar-ate-land): " << description << "\n";
+}
+
+namespace {
+Expression gaussiano_10000() {
+  return exp(make_mul({number(-10000),
+      make_pow(make_add({X(), make_mul({number(-1), rational(1, 2)})}), number(2))}));
+}
+}  // namespace
+
+void prep_mesa3_shc178_i_classificacao_divergida_falsa() {
+  group("prep_mesa3_shc178i");
+  const NIntegrationResult r = nintegrate(exp(X()), {IteratedRange{X(), number(0), number(1000)}});
+  check(r.status == NumericStatus::Diverged && r.failure == FailureKind::InvalidArgument &&
+            !r.value.trustworthy(),
+        "[SHC-178-i baseline-medido] ∫₀¹⁰⁰⁰e^x dx CONVERGENTE é classificado Diverged+"
+        "InvalidArgument por inf-no-double-na-borda — veredicto-FALSO-sem-sinal (recusa-"
+        "excessiva-que-miente-sobre-a-causa; anti-honestidade medida, classify-before-assemble)");
+  pending_mesa3_check(!(r.status == NumericStatus::Diverged && r.failure == FailureKind::InvalidArgument),
+      "[SHC-178-i pós-arbitragem] classificação-post-assemble-com-canal-honesto (op-A) OU resource-"
+      "limit-tipado-após-value-check (op-B) — decisão-do-dono: semântica-de-contrato-nova, não-corrigível-"
+      "sem-arbitragem (cartão SHC-178 TODO.md)");
+}
+
+void prep_mesa3_shc178_ii_payload_zeroed_com_status_convergido() {
+  group("prep_mesa3_shc178ii");
+  const NIntegrationResult r =
+      nintegrate(make_mul({number(1e12), X()}), {IteratedRange{X(), number(0), number(2)}});
+  check(r.status == NumericStatus::Converged && r.failure == FailureKind::None &&
+            r.value.value.is_zero() && !r.value.trustworthy(),
+        "[SHC-178-ii baseline-medido] ∫₀²1e12·x (=2e12 REAL) publica Converged/failure=None com "
+        "payload-ZEROED-DEFAULT (montagem≥1e12-ilha-ausente-rational_of_double-null SEM-rebaixar-"
+        "status): payload-zeroed-é-direção-conservadora MAS-o-status-alega-MAIS-do-que-provado (S2-classe)");
+  pending_mesa3_check(!r.value.value.is_zero() || r.status != NumericStatus::Converged,
+      "[SHC-178-ii pós-arbitragem] status-claim ≤ provado: payload-montado-NÃO-zero OU status-"
+      "rebaixado-tipado (ResourceLimit/GoalNotReached) — simétrico-ao-flip-do-178-i, dono-pendente");
+}
+
+void prep_mesa3_o5_cota_verificada_na_borda_stale() {
+  group("prep_mesa3_o5_stale_verifier");
+  const NIntegrationResult r =
+      nintegrate(gaussiano_10000(), {IteratedRange{X(), rational(45, 100), number(10)}});
+  // ORACLE-INDEPENDENTE-congelado-à-mão (identidade-erf mpmath dps=60 == quad, |diff|=0.0; selftestado
+  // contra-trocada-de-dígito): verdade([0.45,10])×1e16 arredondada = 177245385090415 (erro-de-arredondamento
+  // ≤5e-17 ≪ margem disponível: gap-medido 5.35e-16 vs cota 1e-15).
+  const Rational oracle_16{Integer{177245385090415LL}, Integer{10000000000000000LL}};
+  const Rational publicado = r.value.value;
+  const Rational diferenca = publicado > oracle_16 ? symmath::detail::rat_sub(publicado, oracle_16)
+                                                   : symmath::detail::rat_sub(oracle_16, publicado);
+  check(r.status == NumericStatus::Converged && r.value.trustworthy() &&
+            diferenca <= r.value.error,
+        "[SHC-O5-STALE-verifier DURO-verde-hoje] ∫₀.₄₅¹⁰e^(−10000(x−½)²): valor-publicado EXATO-"
+        "congelado 17724538509041/1e15 e a cota Estimated 1e-15 COBRE-a-verdade-independentemente-"
+        "medida (gap 5.35e-16 = 0.535×cota): a-claim-'14×-missada'-DO-veredito-NAO-reproduce-no-HEAD-"
+        "(staleness-registrada-no-package; '14×'=comparação-contra-massa-TOTAL-inválida)");
+  // drift-zero-adverso: a variante-[0,10] SEGUE-devolvendo-ausência-honesta (guard-SHC-176-landido).
+  const NIntegrationResult borda = nintegrate(gaussiano_10000(), {IteratedRange{X(), number(0), number(10)}});
+  check(borda.status != NumericStatus::Converged && !borda.value.trustworthy(),
+        "[SHC-O5-drift-zero-adverso] variante [0,10]: convergência-por-vacuidade segue-MORTA (ausência-"
+        "tipada via guard-SHC-176 landado 9b4d7cd) — o-pin-o5-não-ressuscita-o-defeito-fixado");
+}
+
+
 void register_unit_scenarios() {
   scenario("unidade5_recorrencias_pares", test_unidade5_recorrencias_pares);
   scenario("unidade5_recorrencias_impares", test_unidade5_recorrencias_impares);
@@ -1989,6 +2071,7 @@ void register_unit_scenarios() {
   scenario("shc138_recusa_div_zero", test_shc138_recusa_atomo_div_zero_constante); scenario("shc138v2_f1_subfamilia", test_shc138v2_f1_subfamilia_fold);   // [SHC-138/v2] átomos div-zero pré+pós-fold
   scenario("shc141prep_cluster", shc141prep_cluster_definedade_pendentes); scenario("shc141prep_cluster_sl", shc141prep_cluster_series_limits_e_controles_duros);   // [SHC-141-prep] cluster-definedade família 141..144
   scenario("shc163prep_zero_elevado_a_zero", shc163prep_zero_elevado_a_zero_literal);   // [PREP-mesa] SHC-163: 0⁰-literal (c28)
+  scenario("prep_mesa3_shc178i", prep_mesa3_shc178_i_classificacao_divergida_falsa); scenario("prep_mesa3_shc178ii", prep_mesa3_shc178_ii_payload_zeroed_com_status_convergido); scenario("prep_mesa3_o5_stale", prep_mesa3_o5_cota_verificada_na_borda_stale);   // [PREP-mesa3] pins 178-i/ii + O5-stale-verifier
   scenario("unidade6_ausencias", test_unidade6_ausencias);
   scenario("unidade7_definicao_produto_soma", test_unidade7_definicao_produto_soma);
   scenario("unidade7_produto_quadrados_resolvido", test_unidade7_produto_quadrados_resolvido);
