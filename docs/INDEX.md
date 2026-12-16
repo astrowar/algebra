@@ -1,0 +1,63 @@
+# SymMath planning docs — INDEX (start here)
+
+Single entry point for humans and AI agents. Read this file before touching any other register.
+
+## Language policy (owner 2026-12-16): the OFFICIAL LANGUAGE OF THE REPOSITORY IS ENGLISH
+
+All repo-facing artifacts (docs, briefs, fragments, PACKAGE messages, QA verdicts, reports, comments,
+test names where natural) are written in **English**. Portuguese remains acceptable ONLY inside
+verbatim quotes of owner/user utterances (always with an English translation alongside). Historical
+documents (`docs/TODO_old.md`, past audit reports in tmp/briefs/reports/, older decision records) stay
+as-is and are marked HISTORICAL; they get translated only when actively touched. Active registers
+(TODO / BUGS / BLOCKING / INDEX / mesa_decisoes) are already in English.
+
+## File map
+
+| File | Purpose | Consult when |
+|---|---|---|
+| `docs/TODO.md` | The ACTIVE QUEUE only: work that can start now or is running | You want to know what is being done or what to pick up next |
+| `docs/BUGS.md` | Confirmed defects (measured, reproducible) + owner triage dispositions | You need the list of known soundness problems and their agreed direction |
+| `docs/BLOCKING.md` | Everything that cannot progress, and exactly why (pending decision, missing hardware, dormant trigger) | You are tempted to "just implement" something — check here first |
+| `docs/mesa_decisoes.md` | OPEN arbitration questions for the owner, with checkboxes and pros/cons (items labeled **mesa D1–D17**) | You want to see which decisions await the owner, or the owner wants to answer |
+| `docs/decisoes_dono_2026-12-16.md` | RECORD of owner decisions: answered questionnaire (**owner D1–D7** + bonus) + eight binding directives | You need to know what the owner already decided and which rules now bind all work |
+| `docs/mission_rules.md` | House rules + owner addendum (the seven directives) | Before writing any brief, fix, or test |
+| `docs/TODO_old.md` | Full historical register (all legacy cards, fixed-bug history, answered decisions). NEVER edit; reference only | You need history, old line-number references, or a legacy ID lookup |
+| `docs/API.md` | Public API reference (Appendices D/E are script-regenerated — never hand-edit those sections) | Signature/semantics questions |
+| `tmp/briefs/state/shc_state.json`, `tmp/briefs/reports/` | Audit mission state machine + per-cycle mirrors (reports `shc_cycle_NNN_*.md`, cases `.tsv`) | Auditor or orchestrator bookkeeping |
+| `tmp/orch-integration/throughput_log.md` | Orchestrator running log (every gate, verdict, dispatch, cleanup) | Forensics of what happened when |
+
+## ID legend (do not mix series)
+
+| Prefix | Meaning | Defined in |
+|---|---|---|
+| `SHC-nnn` | Audit finding / fix card (legacy numbering space; 001–187 consumed) | TODO_old + report mirrors |
+| `B-nn` | Bug register entry (current open/fixed defect list) | `docs/BUGS.md` |
+| `DEC-n` | Recorded project decision (arbitrated) | TODO_old §3 |
+| `DIR-n` (1–8) | Owner directives (binding rules; #8 = bug triage: real limitations stay "unsupported") | `docs/decisoes_dono_2026-12-16.md` |
+| **owner D1–D7** + bonus | Solver/embedded questionnaire items — ANSWERED by the owner 2026-12-16 | `docs/decisoes_dono_2026-12-16.md` |
+| **mesa D1–D17** | Open arbitration questions for the owner — STILL OPEN, DISTINCT series from owner D1–D7 | `docs/mesa_decisoes.md` |
+| `Qn` (SZ/INT/SLD/MAT/EDO/CPL/DES/NUM/LIM/ROAD/GAP…) | Legacy family prefixes, preserved as-is from TODO_old | TODO_old |
+
+**WARNING — two "D" series exist.** "owner D6" (move `exact_sqrt`) ≠ "mesa D6" (substitution bridge).
+Always qualify: write "owner D#" or "mesa D#". Documents below follow this rule.
+
+## Lifecycle states (house protocol)
+
+1. Executor delivers a **PACKAGE** (commit + fragment + evidence).
+2. Orchestrator runs the **merged gate** on a pristine extraction (`git archive <hash> | tar -x -C <dir>`; both projects lib + ui when applicable).
+3. **QA routing by risk:** production or classification changes → adversarial QA; tests/docs/comment-only low-risk → mechanical gate suffices (documented overflow rule).
+4. Verdict APPROVED → **permanent**; RETURNED → fix-forward loop; S1 in core path → stop, report, wait (owner).
+5. Index registers the permanence. History never rewritten; corrections are new commits.
+
+## Snapshot — 2026-12-16 (end of orchestrator turn N+114)
+
+- Mainline `v2` green. Today: ~30 validated landings (see throughput log), including three soundness fixes in the numeric layer (witness position, pole-flip refusal, quadrature mass guard), the honest truncation channel pair, positional `replace_part`, the complete rational-root theorem + its performance fix-forward, capacity diagnostics in the UI parser, and the format scale-guard (gate green, QA in review).
+- **Active right now:** SR-14 reciprocal-routing flip (executor, owner order 1) · SHC-186 scale guard (merged gate GREEN, adversarial QA dispatched) · audit cycle 37 running (internal support utilities) · recurring auditor every 90 min scheduled.
+- **Queued next (no owner input needed):** cases-c36 regression conversion · CLUSTER-harm indeterminate-refusal harmonization (posture closed by DIR-8) · owner-queue actionable items (Wave S measure-with-LTO first, pure `exact_sqrt` move, `factor()` doc + anti-accident pin, CI job with `SYMMATH_LTO=ON`, F3–F5 gate cost analysis).
+- **Owner action available (highest leverage):** answer `docs/mesa_decisoes.md` — 17 open arbitrations, seven already have ready-to-flip pins (implementation becomes a flag flip, no discovery phase). Mesa D1 (definedade cluster) posture is already directed by DIR-8; its execution is queued as CLUSTER-harm.
+
+## How agents must use these docs
+
+- Before starting work: check TODO queue → confirm the zone has no active front → check BLOCKING (never decide a blocked item; refusals-over-guess is a hard house rule) → follow `mission_rules.md` + directives.
+- Function bodies ≤ 30 lines; zero exceptions in lib (reject/nullopt); NO_EXCEPTIONS profile compiles warning-free; goldens and reference data are never edited or regenerated by executors; appendices D/E regenerate only via scripts.
+- After work: deliver the PACKAGE to the orchestrator channel. Executors never run switch/checkout/branch/reset on the shared tree; staging is explicit per own paths only.

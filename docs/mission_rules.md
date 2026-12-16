@@ -258,3 +258,5 @@ Consequências obrigatórias:
 7. **Métricas de heap:** pico de bytes vivos + maior bloco livre além de allocs/op.
 
 Estas diretivas vigoram para todos os briefs futuros de executores/QA/auditores (aditivas às regras existentes; registros anteriores permanecem como fato histórico).
+
+- **LANGUAGE (owner, 2026-12-16):** the official language of the repository is ENGLISH. New artifacts in English; this document keeps its Portuguese body until actively revised (answers may arrive in Portuguese); items labeled "mesa D#" here are DISTINCT from "owner D1-D7" in docs/decisoes_dono_2026-12-16.md — always qualify the series. Dispositions registered by Directive-8 apply to several items below (see docs/BLOCKING.md section A1 note).
