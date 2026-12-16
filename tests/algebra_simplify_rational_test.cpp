@@ -549,7 +549,13 @@ void test_candidatos_ordem_limites() {
   check(candidate_forms((X() + number(1)) * (X() + number(2)), Assumptions(), tight).size() == 1,
         "limites cortam candidatas acima do orçamento de nós");
   SimplifyOptions custom;
-  custom.transformations = {[](const Expression& expression) { return expression; }};
+  // [ROM-PAS-2] Migracao da face de transformacoes: a lista propria agora e vector<RewriteFunctor>
+  // (funcao livre + contexto opaco) em vez de vector<ExprFunction>. Semantica preservada: uma
+  // identidade como unica transformacao nao produz candidata nova, logo o preset e substituido.
+  custom.transformations = {[](__attribute__((unused)) const Expression& expression,
+                               __attribute__((unused)) void* context) {
+    return expression;
+  }};
   check(simplify(pow(X() + number(1), 3), Assumptions(), custom) == pow(X() + number(1), 3),
         "lista própria de transformações SUBSTITUI o preset (opções viajam puras)");
   SimplifyOptions leafy;

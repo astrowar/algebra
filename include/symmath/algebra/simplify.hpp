@@ -33,13 +33,32 @@ enum class TransformationScope { Automatic, Extended };
 
 SYMMATH_API const char* transformation_scope_name(TransformationScope scope);  // diagnostico
 
-// Transformacoes predefinidas por escopo. Vazio neste estagio; o preset Extended eh
-// o superset usado por full_simplify (identidades de funcoes especiais, etc.).
+// [ROM-PAS-2] Callback sem std::function na superficie publica: uma funcao livre + contexto
+// opaco. O poder expressivo e o MESMO de um lambda com captura (o capturador passa o proprio
+// endereco como contexto), sem a maquina de alocomcao/tabelas-virtuais de std::function no
+// binario de cada consumidor. Nulo em `call` = ausencia nomeada (transformacao nao aplicada).
+struct RewriteFunctor {
+  Expression (*call)(const Expression& expression, void* context) = nullptr;
+  void* context = nullptr;
+};
+
+/// Aplica um functor; functor ausente devolve ausencia (Expression nula), nunca um palpite.
+SYMMATH_API Expression apply_rewrite(const RewriteFunctor& functor, const Expression& expression);
+
+/// Transformacoes predefinidas por escopo, na representacao leve da superficie.
+/// Ordem identica a do preset historico (a ordem eh observavel: decide o desempate do seletor).
+SYMMATH_API std::vector<RewriteFunctor> default_rewrite_functors(TransformationScope scope);
+
+// Face LEGADA (adapter sobre default_rewrite_functors). Mantida para compilar consumidores
+// existentes; codigo novo usa RewriteFunctor, cujo custo de linkage e menor.
 SYMMATH_API std::vector<ExprFunction> default_transformations(TransformationScope scope);
 
 struct SimplifyOptions {
   SYMMATH_API ComplexityFunction cost = node_count_cost();
-  std::vector<ExprFunction> transformations;  // vazio => default_transformations(scope)
+  // [ROM-PAS-2] Breaking change medido: vector<ExprFunction> foi substituido por
+  // vector<RewriteFunctor>. Migracao: um lambda com captura vira uma funcao livre + endereco
+  // do capturador em `context`; um lambda sem captura vira apenas `call`.
+  std::vector<RewriteFunctor> transformations;  // vazio => default_rewrite_functors(scope)
   ResourceLimits limits;   // iteracoes, crescimento da AST e orcamento temporal
   TransformationScope scope = TransformationScope::Automatic;
 };

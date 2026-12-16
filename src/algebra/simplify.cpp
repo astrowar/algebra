@@ -30,25 +30,26 @@ constexpr std::size_t kWorkBudget = 4096;
 
 // --- Transformacoes predefinidas (cada uma uma funcao pura) ------------------------
 
-ExprFunction collect_canonical_transformation() {
-  return [](const Expression& expression) -> Expression {
-    CanonBudget canon_budget{kWorkBudget};
-    const auto poly = canon_polynomial(expression, Assumptions(), canon_budget);
-    if (!poly) return expression;                  // fora do dominio polinomial: identidade
-    CanonBudget atom_budget{kWorkBudget};
-    const auto atoms = collect_atoms(expression, atom_budget);
-    if (!atoms) return expression;
-    const auto rendered = render_poly(*poly, *atoms);
-    return rendered ? *rendered : expression;
-  };
+// [ROM-PAS-2] Cada transformacao predefinida passa a ser uma funcao livre com assinatura
+// (expressao, contexto-opaco). Sem captura e necessario: o contexto existe para consumidores
+// que precisam de estado, nao para o preset.
+Expression collect_canonical_transform(const Expression& expression, void* /*context*/) {
+  CanonBudget canon_budget{kWorkBudget};
+  const auto poly = canon_polynomial(expression, Assumptions(), canon_budget);
+  if (!poly) return expression;                  // fora do dominio polinomial: identidade
+  CanonBudget atom_budget{kWorkBudget};
+  const auto atoms = collect_atoms(expression, atom_budget);
+  if (!atoms) return expression;
+  const auto rendered = render_poly(*poly, *atoms);
+  return rendered ? *rendered : expression;
 }
 
-ExprFunction expand_transformation() {
-  return [](const Expression& expression) { return expand(expression); };
+Expression expand_transform(const Expression& expression, void* /*context*/) {
+  return expand(expression);
 }
 
-ExprFunction factor_transformation() {
-  return [](const Expression& expression) { return factor(expression); };
+Expression factor_transform(const Expression& expression, void* /*context*/) {
+  return factor(expression);
 }
 
 // [BUG-19/BUG-20] Candidata de forma racional canônica: normaliza via internal/poly_canon
@@ -115,25 +116,21 @@ std::optional<Expression> rational_form_candidate(const Expression& expression,
   return make_mul({*numerator, make_pow(*denominator, number(-1))});
 }
 
-ExprFunction rational_canonical_transformation() {
-  return [](const Expression& expression) -> Expression {
-    const auto candidate = rational_form_candidate(expression, Assumptions{});
-    return candidate ? *candidate : expression;
-  };
+Expression rational_canonical_transform(const Expression& expression, void* /*context*/) {
+  const auto candidate = rational_form_candidate(expression, Assumptions{});
+  return candidate ? *candidate : expression;
 }
 
-ExprFunction together_transformation() {
-  return [](const Expression& expression) { return together(expression); };
+Expression together_transform(const Expression& expression, void* /*context*/) {
+  return together(expression);
 }
 
 // Pacote de identidades transcendentes (motor interno único): colapso piragráfico,
 // valores especiais e regras incondicionais seguras. O custo de nós decide se vence.
-ExprFunction identity_transformation() {
-  return [](const Expression& expression) -> Expression {
-    CanonBudget budget{kWorkBudget};
-    const auto candidate = trig_id_candidate(expression, budget);
-    return candidate ? *candidate : expression;
-  };
+Expression identity_transform(const Expression& expression, void* /*context*/) {
+  CanonBudget budget{kWorkBudget};
+  const auto candidate = trig_id_candidate(expression, budget);
+  return candidate ? *candidate : expression;
 }
 
 // --- Honestidade de dominio ---------------------------------------------------------
@@ -368,12 +365,12 @@ CandidateSearch build_candidates(const Expression& expr, const Assumptions& assu
   CandidateSearch search;
   search.origin = expr;
   if (expr.is_null()) return search;
-  const std::vector<ExprFunction>& transformations =
-      options.transformations.empty() ? default_transformations(options.scope)
+  const std::vector<RewriteFunctor>& transformations =
+      options.transformations.empty() ? default_rewrite_functors(options.scope)
                                       : options.transformations;
   search.forms.emplace_back(expr);
   for (std::size_t i = 0; i < transformations.size(); ++i) {
-    const auto produced = transformations[i](expr);
+    const auto produced = apply_rewrite(transformations[i], expr);
     if (produced != expr) {
       trace_candidate(options.cost, static_cast<long long>(i), expr, produced);
       add_candidate(search, produced, options);
@@ -432,11 +429,33 @@ const char* transformation_scope_name(TransformationScope scope) {
   return "?";
 }
 
+// [ROM-PAS-2] Preset na representacao leve. `default_transformations` permanece como adapter
+// legado; quem usa a face nova nunca instancia std::function.
+std::vector<RewriteFunctor> default_rewrite_functors(TransformationScope scope) {
+  std::vector<RewriteFunctor> preset{{collect_canonical_transform, nullptr},
+                                     {expand_transform, nullptr},
+                                     {factor_transform, nullptr},
+                                     {identity_transform, nullptr},
+                                     {rational_canonical_transform, nullptr}};
+  if (scope == TransformationScope::Extended)
+    preset.push_back(RewriteFunctor{together_transform, nullptr});
+  return preset;
+}
+
+Expression apply_rewrite(const RewriteFunctor& functor, const Expression& expression) {
+  if (!functor.call) return Expression();     // ausencia nomeada, nunca um palpite
+  return functor.call(expression, functor.context);
+}
+
 std::vector<ExprFunction> default_transformations(TransformationScope scope) {
-  std::vector<ExprFunction> preset{collect_canonical_transformation(), expand_transformation(),
-                                   factor_transformation(), identity_transformation(),
-                                   rational_canonical_transformation()};
-  if (scope == TransformationScope::Extended) preset.push_back(together_transformation());
+  std::vector<ExprFunction> preset;
+  for (const RewriteFunctor& functor : default_rewrite_functors(scope)) {
+    Expression (*call)(const Expression&, void*) = functor.call;
+    void* context = functor.context;
+    preset.push_back([call, context](const Expression& expression) {
+      return call(expression, context);
+    });
+  }
   return preset;
 }
 
