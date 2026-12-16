@@ -1,4 +1,5 @@
 // solve_detail.cpp — implementacao das primitivas polinomiais. Ver solve_detail.hpp.
+#include "internal/ast_args.hpp"
 #include "solver/solve_detail.hpp"
 
 #include <algorithm>
@@ -148,9 +149,9 @@ std::optional<std::pair<long long, Expression>> read_x_term(const Expression& te
   std::vector<Expression> coefficient;
   for (const Expression& factor : factors) {
     if (factor == var) { ++degree; continue; }
-    const bool x_power = factor.type() == NodeType::Pow && factor.args()[0] == var;
+    const bool x_power = factor.type() == NodeType::Pow && ast_arg_at(factor, 0) == var;
     if (x_power) {
-      const auto exponent = factor.args()[1].try_rational();
+      const auto exponent = ast_arg_at(factor, 1).try_rational();
       if (!exponent || !exponent->is_integer()) return std::nullopt;
       degree += exponent->numerator().to_long_long();
       if (degree < 0) return std::nullopt;
@@ -208,11 +209,11 @@ std::optional<Monomials> convolve_monomials(const Monomials& left, const Monomia
 }
 
 std::optional<Monomials> read_power_monomials(const Expression& node, const Expression& var) {
-  const auto exponent = node.args()[1].try_rational();
+  const auto exponent = ast_arg_at(node, 1).try_rational();
   if (!exponent || !exponent->is_integer() || exponent->is_negative()) return std::nullopt;
   const long long n = exponent->numerator().to_long_long();
   if (n > k_max_power_exponent) return std::nullopt;
-  const auto base = read_poly_monomials(node.args()[0], var);
+  const auto base = read_poly_monomials(ast_arg_at(node, 0), var);
   if (!base) return std::nullopt;
   Monomials power{{{0, {}}}};
   for (long long i = 0; i < n; ++i) {
@@ -250,7 +251,7 @@ std::optional<Monomials> read_poly_monomials(const Expression& node, const Expre
     return sum;
   }
   if (node.type() == NodeType::Mul) return read_product_monomials(node, var);
-  if (node.type() == NodeType::Pow && node.args().size() == 2)
+  if (node.type() == NodeType::Pow && ast_arg_count(node) == 2)
     return read_power_monomials(node, var);
   if (node == var) return Monomials{{{1, {}}}};
   if (!mentions(node, var)) return Monomials{{{0, {node}}}};
@@ -551,10 +552,10 @@ constexpr std::size_t kMaxRationalDenominators = 64;
 // um denominador original; dedup estrutural, ordem de primeira aparição, teto honesto.
 void collect_denominator_bases(const Expression& node, std::vector<Expression>& out,
                                bool* overflow) {
-  if (node.type() == NodeType::Pow && node.args().size() == 2) {
-    const auto exponent = node.args()[1].try_rational();
+  if (node.type() == NodeType::Pow && ast_arg_count(node) == 2) {
+    const auto exponent = ast_arg_at(node, 1).try_rational();
     if (exponent && exponent->is_integer() && exponent->is_negative()) {
-      const Expression base = node.args()[0];   // cópia: args() devolve vetor temporário
+      const Expression base = ast_arg_at(node, 0);   // cópia: args() devolve vetor temporário
       const bool seen = std::find(out.begin(), out.end(), base) != out.end();
       if (!seen) {
         if (out.size() >= kMaxRationalDenominators) *overflow = true;

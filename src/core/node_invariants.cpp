@@ -4,6 +4,7 @@
 // estados conceitualmente invalidos (Rational com argumentos, Pow com tres operandos,
 // Fn sem funcao). A resposta deste estagio e um verificador explicito por NodeType:
 // cada especie declara o que "no bem formado" significa para ela.
+#include "internal/ast_args.hpp"
 #include "symmath/core/node_invariants.hpp"
 
 namespace symmath {
@@ -14,10 +15,10 @@ namespace {
 bool leaf_invariants_hold(const Expression& expression) {
   switch (expression.type()) {
     case NodeType::Rational:
-      return expression.args().empty();
+      return ast_arg_count(expression) == 0;
     case NodeType::Symbol:
     case NodeType::Constant:
-      return expression.args().empty() && !expression.symbol_identity().empty();
+      return ast_arg_count(expression) == 0 && !expression.symbol_identity().empty();
     default:
       return false;
   }
@@ -40,7 +41,7 @@ bool hold_mode_is_typed(const Expression& expression) {
 // Termos de funcao: Lambda carrega parametros opcionais + corpo obrigatorio (>= 1 operando);
 // Apply carrega o termo aplicado + argumentos OPCIONAIS (apply_function(f,{}) eh legitimo).
 bool term_invariants_hold(const Expression& expression) {
-  const auto arity = expression.args().size();
+  const auto arity = ast_arg_count(expression);
   switch (expression.type()) {
     case NodeType::Lambda:
     case NodeType::Apply:
@@ -57,7 +58,7 @@ bool term_invariants_hold(const Expression& expression) {
 // anel a camada canônica publica add({})≡0 / mul({})≡1 como identidades (ver contrato declarado
 // em node_invariants.hpp). LIST aceita aridade zero (sequencia vazia e um valor legitimo).
 bool structural_invariants_hold(const Expression& expression) {
-  const std::size_t arity = expression.args().size();
+  const std::size_t arity = ast_arg_count(expression);
   switch (expression.type()) {
     case NodeType::Add:
     case NodeType::Mul:

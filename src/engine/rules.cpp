@@ -14,6 +14,7 @@
 //   * TransformContext::assumptions é ligado pelo overload aditivo de transform com
 //     Assumptions ([DEC-13]); as sobrecargas antigas seguem com colecao vazia (comportamento
 //     anterior por construcao) — os presets sonoros consultam esse canal.
+#include "internal/ast_args.hpp"
 #include "symmath/core/failure.hpp"
 #include "symmath/core/trap.hpp"
 
@@ -111,14 +112,14 @@ bool is_zero(const Expression& e) { return integer_literal(e, 0); }
 // outro fator de um produto por zero ⇒ recusa (0·(1/x) ≢ 0 como funções — D04/core).
 bool contains_negative_power(const Expression& expr) {
   if (expr.type() == NodeType::Pow) {
-    const auto exponent = expr.args()[1].try_rational();
+    const auto exponent = ast_arg_at(expr, 1).try_rational();
     if (exponent && exponent->is_negative()) return true;
     // [SHC-232] Folded-exponent sibling: the factories keep constant arithmetic raw, so pow(x, add(1,-2))
     // carried a pole-shaped exponent past this LITERAL-only test while its literal twin refused under
     // DEC-13(a) (measured D04 internal contradiction: transform published 0 for the folded form). The
     // fold-aware evaluator introduced by SHC-207 closes exactly this class; free symbols decline by
     // construction, so ordinary symbolic exponents are untouched.
-    const std::optional<Rational> folded_exponent = folded_constant_value(expr.args()[1]);
+    const std::optional<Rational> folded_exponent = folded_constant_value(ast_arg_at(expr, 1));
     if (folded_exponent && folded_exponent->is_integer() && folded_exponent->is_negative()) return true;
   }
   for (const Expression& arg : expr.args())

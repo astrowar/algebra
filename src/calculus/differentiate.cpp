@@ -3,6 +3,7 @@
 // formas fora do dominio das regras devolvem Expression() nula (contrato de core/failure.hpp),
 // ordem negativa continua sendo entrada invalida (reject), e as regras do usuario sao aplicadas
 // ANTES da derivacao interna via rewrite() do engine (semantica registrada no relatorio).
+#include "internal/ast_args.hpp"
 #include "symmath/core/trap.hpp"
 #include "symmath/calculus/differentiate.hpp"
 
@@ -213,7 +214,7 @@ bool try_mixed_partial(const Expression& operator_expression,
     return false;
   }
   for (const auto& element : args[1].args()) {
-    if (!is_list(element) || element.args().size() != 2) {
+    if (!is_list(element) || ast_arg_count(element) != 2) {
       failure = FailureKind::InvalidArgument;   // incl. operador só-de-ordens (Rational ≠ par)
       return false;
     }

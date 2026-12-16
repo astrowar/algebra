@@ -1,6 +1,7 @@
 // calc_detail.cpp — implementação dos helpers privados do módulo calculus-integral-series.
 // Ver o header para o contrato; resumo: substituição estrutural, dobra EXATA, verificação por
 // derivação pública e leitura de forma afim via poly_canon compartilhado.
+#include "internal/ast_args.hpp"
 #include "calc_detail.hpp"
 
 #include "integ_radical.hpp"
@@ -183,7 +184,7 @@ struct BasePower {
 
 std::optional<BasePower> as_powered_factor(const Expression& factor) {
   if (const auto power = rational_exponent_of(factor))
-    return BasePower{factor.args()[0], *power};
+    return BasePower{ast_arg_at(factor, 0), *power};
   return BasePower{factor, Rational{1}};
 }
 
@@ -213,20 +214,20 @@ std::vector<Expression> merge_same_base_powers(const std::vector<Expression>& fa
 // ((e^z)^k = e^{kz} incondicional sob log principal — e^z nunca cruza o corte).
 std::optional<Expression> exponential_node_of(const Expression& factor) {
   if (factor.type() == NodeType::Fn && factor.fn_kind() == FnKind::Exp &&
-      factor.args().size() == 1)
+      ast_arg_count(factor) == 1)
     return factor;
-  if (factor.type() != NodeType::Pow || factor.args().size() != 2) return std::nullopt;
-  const auto base = factor.args()[0];
-  if (base.type() != NodeType::Fn || base.fn_kind() != FnKind::Exp || base.args().size() != 1)
+  if (factor.type() != NodeType::Pow || ast_arg_count(factor) != 2) return std::nullopt;
+  const auto base = ast_arg_at(factor, 0);
+  if (base.type() != NodeType::Fn || base.fn_kind() != FnKind::Exp || ast_arg_count(base) != 1)
     return std::nullopt;
-  const auto power = factor.args()[1].try_rational();
+  const auto power = ast_arg_at(factor, 1).try_rational();
   if (!power) return std::nullopt;
   return make_fn(FnKind::Exp,
-                 {fold_exact(make_mul({canon_rat_expr(*power), base.args()[0]}))});
+                 {fold_exact(make_mul({canon_rat_expr(*power), ast_arg_at(base, 0)}))});
 }
 
 std::string exp_identity_of(const Expression& node) {
-  const Expression base = node.type() == NodeType::Pow ? node.args()[0] : node;
+  const Expression base = node.type() == NodeType::Pow ? ast_arg_at(node, 0) : node;
   return std::string(base.node()->fn_identity.text());
 }
 
@@ -246,7 +247,7 @@ Expression merge_exponent(const Expression& left_arg, const Expression& right_ar
 // Âncora viva para fusão: nó Exp com argumento indexável em [0]. A dobra anterior pode ter
 // colapsado o âncora a escalar (exp(0)=1 dobra via ponto notável) — aí args()[0] é OOB.
 bool exp_anchor_alive(const Expression& e) {
-  return e.type() == NodeType::Fn && e.fn_kind() == FnKind::Exp && !e.args().empty();
+  return e.type() == NodeType::Fn && e.fn_kind() == FnKind::Exp && ast_arg_count(e) != 0;
 }
 
 std::vector<Expression> merge_exp_factors(std::vector<Expression> rest) {
@@ -269,7 +270,7 @@ std::vector<Expression> merge_exp_factors(std::vector<Expression> rest) {
       if (!other || consumed[j] || exp_identity_of(*other) != exp_identity_of(*first))
         continue;
       // refold imediato: exp(0) dobra a 1 via ponto notavel (merge roda APOS o fold recursivo).
-      merged = fold_exact(make_fn(FnKind::Exp, {merge_exponent(merged.args()[0], other->args()[0])}));
+      merged = fold_exact(make_fn(FnKind::Exp, {merge_exponent(ast_arg_at(merged, 0), other->args()[0])}));
       consumed[j] = true;
       changed = true;
     }
@@ -598,12 +599,12 @@ bool pow_domain_real(const Rational& base, const Rational& power) {
 bool closed_form_node(const Expression& node) {
   if (node.is_null()) return false;
   if (node.type() == NodeType::Symbol) return false;      // variável livre ≠ valor fechado
-  if (node.type() == NodeType::Pow && node.args().size() == 2) {
-    const auto base = node.args()[0].try_rational();
-    const auto power = node.args()[1].try_rational();
+  if (node.type() == NodeType::Pow && ast_arg_count(node) == 2) {
+    const auto base = ast_arg_at(node, 0).try_rational();
+    const auto power = ast_arg_at(node, 1).try_rational();
     if (base && power && !pow_domain_real(*base, *power)) return false;
   }
-  if (node.type() == NodeType::Fn && node.fn_kind() == FnKind::Log && !node.args().empty()) {
+  if (node.type() == NodeType::Fn && node.fn_kind() == FnKind::Log && ast_arg_count(node) != 0) {
     const auto arg = node.args().front().try_rational();
     if (arg && arg->sign() <= 0) return false;          // log(q≤0): fora do domínio real
   }

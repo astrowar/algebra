@@ -9,6 +9,7 @@
 // conforme prep F2 §4): a única recursão é a travessia da AST e a leitura do argumento afim
 // (profundidade = árvore, sem acumulação por nível do solver); nenhuma função recursora além
 // disso — o teto defensivo global CORE-DEPTH (eb3c0cc) já cobre as famílias trig.
+#include "internal/ast_args.hpp"
 #include "solver/trig_solve.hpp"
 
 #include <vector>
@@ -43,10 +44,10 @@ bool split_trig_difference(const Expression& difference, FnKind kind,
   bool fn_seen = false;
   for (const Expression& term : terms) {
     const bool shape = term.type() == NodeType::Fn && term.fn_kind() == kind &&
-                       term.args().size() == 1;
-    if (!fn_seen && shape && (linear_argument || term.args()[0] == unknown)) {
+                       ast_arg_count(term) == 1;
+    if (!fn_seen && shape && (linear_argument || ast_arg_at(term, 0) == unknown)) {
       fn_seen = true;
-      argument = term.args()[0];
+      argument = ast_arg_at(term, 0);
       continue;
     }
     if (references_unknown(term, unknown)) return false;   // forma não-reconhecida
@@ -177,8 +178,8 @@ std::optional<SolutionSet> proved_out_of_range(const std::optional<Expression>& 
 // afim-símbólico fica pro sub-lote D (ausência honesta).
 bool constant_leaf_allowed(const Expression& node) {
   if (node.type() == NodeType::Rational || is_constant_named(node, "pi")) return true;
-  if (node.type() == NodeType::Pow && node.args().size() == 2 &&
-      (node.args()[0].type() == NodeType::Rational || is_constant_named(node.args()[0], "pi")))
+  if (node.type() == NodeType::Pow && ast_arg_count(node) == 2 &&
+      (ast_arg_at(node, 0).type() == NodeType::Rational || is_constant_named(ast_arg_at(node, 0), "pi")))
     return true;   // base concreta; expoente pode ser símbolo (SHC-052: alcance real declarado)
   if (node.type() == NodeType::Add || node.type() == NodeType::Mul)
     for (const Expression& child : node.args())
@@ -377,17 +378,17 @@ std::optional<HarmonicTerm> harmonic_term_of(const Expression& term) {
   bool fn_seen = false;
   Rational factor{1};
   if (term.type() == NodeType::Fn) {
-    if (term.args().size() != 1) return std::nullopt;
+    if (ast_arg_count(term) != 1) return std::nullopt;
     out.kind = term.fn_kind();
-    out.argument = term.args()[0];
+    out.argument = ast_arg_at(term, 0);
     fn_seen = true;
   } else {
     if (term.type() != NodeType::Mul) return std::nullopt;
     for (const Expression& child : term.args()) {
       if (child.type() == NodeType::Fn) {
-        if (fn_seen || child.args().size() != 1) return std::nullopt;   // produto: fora
+        if (fn_seen || ast_arg_count(child) != 1) return std::nullopt;   // produto: fora
         out.kind = child.fn_kind();
-        out.argument = child.args()[0];
+        out.argument = ast_arg_at(child, 0);
         fn_seen = true;
         continue;
       }
@@ -555,8 +556,8 @@ bool mentions_symbol(const Expression& node) {
 }
 
 bool negative_power_of(const Expression& node) {
-  if (node.type() != NodeType::Pow || node.args().size() != 2) return false;
-  const auto exponent = node.args()[1].try_rational();
+  if (node.type() != NodeType::Pow || ast_arg_count(node) != 2) return false;
+  const auto exponent = ast_arg_at(node, 1).try_rational();
   return exponent && exponent->is_negative();
 }
 
@@ -582,8 +583,8 @@ void collect_factors(const Expression& node, std::vector<Expression>& out) {
 
 // Travessia rasa da AST (size_ledger §8 @7c424ce — mesma diretriz do resto desta unidade).
 void collect_denominators(const Expression& node, std::vector<Expression>& out) {
-  if (negative_power_of(node) && mentions_symbol(node.args()[0])) {
-    push_unique(out, node.args()[0]);
+  if (negative_power_of(node) && mentions_symbol(ast_arg_at(node, 0))) {
+    push_unique(out, ast_arg_at(node, 0));
     return;
   }
   for (const Expression& child : node.args()) collect_denominators(child, out);

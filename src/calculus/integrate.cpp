@@ -37,6 +37,7 @@
 //     improper integral at an integer-order pole still publishes its PROVEN Divergent (idiv stays idiv).
 //     Independent verification (WolframScript kernel 12.3): Integrate[Tan[x],{x,0,8/5},PrincipalValue->True]
 //     = Log[-Sec[8/5]] while Integrate[Tan[x]^2,{x,0,8/5}] stays non-evaluable (idiv) — see docs/audit_ode_cycle.md.
+#include "internal/ast_args.hpp"
 #include "symmath/calculus/integrate.hpp"
 #include <functional>
 
@@ -158,9 +159,9 @@ std::optional<Expression> row_reciprocal_split(const Expression& e, const Expres
 // A política-de-polos-completa é do SHC-135 (gatilho-incondito — NÃO aberto aqui).
 bool carries_div_zero_atom(const Expression& e) {
   if (e.is_null()) return false;
-  if (e.type() == NodeType::Pow && e.args().size() == 2) {
-    const auto base = e.args()[0].try_rational();
-    const auto exponent = e.args()[1].try_rational();
+  if (e.type() == NodeType::Pow && ast_arg_count(e) == 2) {
+    const auto base = ast_arg_at(e, 0).try_rational();
+    const auto exponent = ast_arg_at(e, 1).try_rational();
     if (base && base->is_zero() && exponent && exponent->is_negative()) return true;
   }
   for (const Expression& child : e.args())
@@ -199,15 +200,15 @@ bool has_zero_value_after_folding(const Expression& value) {
 // expansion point, which this face does not have); the family keeps refusing where it already refuses.
 bool carries_duplicate_literal_invalid_log(const Expression& e, int budget_remaining) {
   if (e.is_null() || budget_remaining <= 0) return false;
-  if (e.type() == NodeType::Fn && e.fn_kind() == FnKind::Log && e.args().size() == 1) {
-    const auto arg = calc_detail::fold_exact(e.args()[0]).try_rational();
+  if (e.type() == NodeType::Fn && e.fn_kind() == FnKind::Log && ast_arg_count(e) == 1) {
+    const auto arg = calc_detail::fold_exact(ast_arg_at(e, 0)).try_rational();
     if (arg && arg->is_negative()) return true;
   }
   int occurrences = 0;
   std::function<void(const Expression&)> count_logs = [&](const Expression& node) {
     if (node.is_null()) return;
-    if (node.type() == NodeType::Fn && node.fn_kind() == FnKind::Log && node.args().size() == 1) {
-      const auto arg = calc_detail::fold_exact(node.args()[0]).try_rational();
+    if (node.type() == NodeType::Fn && node.fn_kind() == FnKind::Log && ast_arg_count(node) == 1) {
+      const auto arg = calc_detail::fold_exact(ast_arg_at(node, 0)).try_rational();
       if (arg && arg->is_negative()) ++occurrences;
     }
     for (const Expression& child : node.args()) count_logs(child);
@@ -218,8 +219,8 @@ bool carries_duplicate_literal_invalid_log(const Expression& e, int budget_remai
 
 bool carries_pow_zero_zero(const Expression& e) {
   if (e.is_null()) return false;
-  if (e.type() == NodeType::Pow && e.args().size() == 2) {
-    if (has_zero_value_after_folding(e.args()[1]) && collapses_to_zero_base(e.args()[0])) return true;
+  if (e.type() == NodeType::Pow && ast_arg_count(e) == 2) {
+    if (has_zero_value_after_folding(ast_arg_at(e, 1)) && collapses_to_zero_base(ast_arg_at(e, 0))) return true;
   }
   for (const Expression& child : e.args())
     if (carries_pow_zero_zero(child)) return true;
@@ -311,7 +312,7 @@ std::optional<Expression> row_power(const Expression& e, const Expression& x) {
 // (d/dx tan(u) = cos(u)^{−2}·u′, mesma garantia do oráculo). Aditiva: nenhuma outra base casou
 // antes desta linha (ausência pinada desde DEC-06).
 std::optional<Expression> row_sech_squared(const Expression& e) {
-  if (e.type() != NodeType::Pow || e.args().size() != 2) return std::nullopt;
+  if (e.type() != NodeType::Pow || ast_arg_count(e) != 2) return std::nullopt;
   const auto args = e.args();
   if (args[0].type() != NodeType::Fn) return std::nullopt;
   const auto kind = args[0].fn_kind();
@@ -337,16 +338,16 @@ struct ReciprocalShape {
 std::optional<Expression> generic_reciprocal_denominator(const Expression& factor,
                                                          const Rational& power,
                                                          const Assumptions* hypotheses) {
-  if (!hypotheses || !hypotheses->has_nonzero(factor.args()[0])) return std::nullopt;
+  if (!hypotheses || !hypotheses->has_nonzero(ast_arg_at(factor, 0))) return std::nullopt;
   if (!power.numerator().fits_long_long())   // expoente-bilionário: pow-form sem converter
-    return make_pow(factor.args()[0], rational(-power.numerator(), power.denominator()));
+    return make_pow(ast_arg_at(factor, 0), rational(-power.numerator(), power.denominator()));
   const long long repeticoes = power.numerator().to_long_long();
   if (repeticoes < 2 || repeticoes > 32)   // teto-defensivo: pow-form preserva a identidade
-    return make_pow(factor.args()[0], rational(-power.numerator(), power.denominator()));
+    return make_pow(ast_arg_at(factor, 0), rational(-power.numerator(), power.denominator()));
   Expression acumulado;                             // produto-repetido = forma-canonical-inv
   for (long long i = 0; i < repeticoes; ++i)
-    acumulado = acumulado.is_null() ? factor.args()[0]
-                                    : make_mul({acumulado, factor.args()[0]});
+    acumulado = acumulado.is_null() ? ast_arg_at(factor, 0)
+                                    : make_mul({acumulado, ast_arg_at(factor, 0)});
   return acumulado;
 }
 
@@ -358,7 +359,7 @@ std::optional<ReciprocalShape> split_reciprocal(const Expression& e, const Assum
   ReciprocalShape shape;
   std::optional<Expression> denominator;
   for (const auto& factor : factors) {
-    const auto power = factor.type() == NodeType::Pow ? factor.args()[1].try_rational()
+    const auto power = factor.type() == NodeType::Pow ? ast_arg_at(factor, 1).try_rational()
                                                       : std::nullopt;
     const bool reciprocal = power && *power == minus_one;
     const bool generica = power && *power != minus_one && power->is_negative() &&
@@ -371,7 +372,7 @@ std::optional<ReciprocalShape> split_reciprocal(const Expression& e, const Assum
       continue;
     }
     if (reciprocal) {
-      denominator = factor.args()[0];
+      denominator = ast_arg_at(factor, 0);
       continue;
     }
     const auto literal = factor.try_rational();
@@ -482,8 +483,8 @@ std::optional<std::pair<Expression, Rational>> quadratic_term_shape(const Expres
   const Rational two{2};
   const Rational one{1};
   if (term.type() == NodeType::Pow) {
-    const auto power = term.args()[1].try_rational();
-    if (power && *power == two) return std::make_pair(term.args()[0], one);
+    const auto power = ast_arg_at(term, 1).try_rational();
+    if (power && *power == two) return std::make_pair(ast_arg_at(term, 0), one);
     return std::nullopt;
   }
   if (term.type() != NodeType::Mul) return std::nullopt;
@@ -492,11 +493,11 @@ std::optional<std::pair<Expression, Rational>> quadratic_term_shape(const Expres
   std::optional<Expression> base;
   Rational coefficient{1};
   for (const auto& factor : factors) {
-    const auto power = factor.type() == NodeType::Pow ? factor.args()[1].try_rational()
+    const auto power = factor.type() == NodeType::Pow ? ast_arg_at(factor, 1).try_rational()
                                                       : std::nullopt;
     if (power && *power == two) {
       if (base) return std::nullopt;                 // dois quadrados: fora do escopo
-      base = factor.args()[0];
+      base = ast_arg_at(factor, 0);
       continue;
     }
     const auto rat = factor.try_rational();
@@ -610,7 +611,7 @@ struct SymbolicSquareDen {
 
 std::optional<SymbolicSquareDen> read_symbolic_square_den(const Expression& den,
                                                           const Expression& x) {
-  if (den.type() != NodeType::Add || den.args().size() != 2) return std::nullopt;
+  if (den.type() != NodeType::Add || ast_arg_count(den) != 2) return std::nullopt;
   const auto& terms = den.args();
   const Rational two{2};
   for (int slot = 0; slot < 2; ++slot) {
@@ -621,10 +622,10 @@ std::optional<SymbolicSquareDen> read_symbolic_square_den(const Expression& den,
     const auto lead_root = rational_square_root(quad->second);
     if (!lead_root) continue;                               // lead não-quadrado: ausência honesta
     const auto& other = terms[1 - slot];
-    if (other.type() != NodeType::Pow || other.args().size() != 2) continue;
-    const auto power = other.args()[1].try_rational();
+    if (other.type() != NodeType::Pow || ast_arg_count(other) != 2) continue;
+    const auto power = ast_arg_at(other, 1).try_rational();
     if (!power || *power != two) continue;
-    const Expression base = other.args()[0];
+    const Expression base = ast_arg_at(other, 0);
     if (base.try_rational() || !calc_detail::free_of(base, x)) continue;   // numeral: linha antiga
     return SymbolicSquareDen{*lead_root, quad->first, affine->slope, base};
   }
@@ -934,13 +935,13 @@ std::optional<Expression> ibp_seed_node(const Expression& e) {
 // (parciais tenta primeiro); o trail corta re-entradas.
 std::optional<Expression> row_reciprocal_split(const Expression& e, const Expression& x, int depth,
                                               const calc_integ::IntegrationTrail& trail, const IntegRun& options) {
-  if (e.type() != NodeType::Pow || e.args().size() != 2) return std::nullopt;
-  if (e.args()[0].type() != NodeType::Mul) return std::nullopt;
-  const auto power = e.args()[1].try_rational();
+  if (e.type() != NodeType::Pow || ast_arg_count(e) != 2) return std::nullopt;
+  if (ast_arg_at(e, 0).type() != NodeType::Mul) return std::nullopt;
+  const auto power = ast_arg_at(e, 1).try_rational();
   if (!power || !power->is_negative()) return std::nullopt;
   if (calc_integ::on_trail(trail, e)) return std::nullopt;
   std::vector<Expression> distributed;
-  for (const Expression& factor : e.args()[0].args())
+  for (const Expression& factor : ast_arg_at(e, 0).args())
     distributed.push_back(make_pow(factor, canon_rat_expr(*power)));
   calc_integ::IntegrationTrail deeper = trail;
   deeper.push_back(e);
@@ -1115,8 +1116,8 @@ std::optional<Expression> integrate_node(const Expression& e_in, const Expressio
 // A POLICY aqui é só a decisão de fusão (expoente externo INTEIRO); a leitura da torre vem do
 // dono único poly_canon::canon_tower_read e a varredura post-order do calc_detail.
 std::optional<Expression> tower_self_rule(const Expression& node) {
-  if (node.type() != NodeType::Pow || node.args().size() != 2) return std::nullopt;
-  const auto outer = node.args()[1].try_rational();
+  if (node.type() != NodeType::Pow || ast_arg_count(node) != 2) return std::nullopt;
+  const auto outer = ast_arg_at(node, 1).try_rational();
   if (!outer || !outer->is_integer()) return std::nullopt;
   const auto tower = canon_tower_read(node, *outer);
   if (!tower) return std::nullopt;
@@ -1182,9 +1183,9 @@ std::optional<Expression> row_affine_power_reduce(const Expression& e, const Exp
   std::optional<Rational> exponent;
   for (const Expression& factor : factors) {
     const auto power = calc_detail::rational_exponent_of(factor);
-    if (power && affine_shape(factor.args()[0], x)) {
+    if (power && affine_shape(ast_arg_at(factor, 0), x)) {
       ++pow_count;
-      base = factor.args()[0];
+      base = ast_arg_at(factor, 0);
       exponent = power;
       continue;
     }
@@ -1357,12 +1358,12 @@ std::optional<Expression> row_sqrt_quadratic(const Expression& e, const Expressi
   std::size_t half_count = 0;
   std::vector<Expression> rest;
   for (const Expression& factor : factors) {
-    const auto power = factor.type() == NodeType::Pow && factor.args().size() == 2
-                           ? factor.args()[1].try_rational()
+    const auto power = factor.type() == NodeType::Pow && ast_arg_count(factor) == 2
+                           ? ast_arg_at(factor, 1).try_rational()
                            : std::nullopt;
     if (power && *power == Rational{-1, 2}) {
       ++half_count;
-      q_base = factor.args()[0];
+      q_base = ast_arg_at(factor, 0);
       continue;
     }
     rest.push_back(factor);
@@ -1863,9 +1864,9 @@ AlgebraicBaseAudit audit_polynomial_base_roots(const Expression& node, const Exp
     for (std::size_t i = 0; i < args.size(); ++i) {
       const Expression& factor = args[i];
       const bool negative_pow =
-          factor.type() == NodeType::Pow && factor.args().size() == 2 &&
-          factor.args()[1].try_rational() && factor.args()[1].try_rational()->is_negative();
-      const auto dense = negative_pow ? solver_detail::univariate_coeffs(factor.args()[0], var,
+          factor.type() == NodeType::Pow && ast_arg_count(factor) == 2 &&
+          ast_arg_at(factor, 1).try_rational() && ast_arg_at(factor, 1).try_rational()->is_negative();
+      const auto dense = negative_pow ? solver_detail::univariate_coeffs(ast_arg_at(factor, 0), var,
                                                                         Assumptions{})
                                       : std::nullopt;
       if (negative_pow && dense) {
@@ -1882,10 +1883,10 @@ AlgebraicBaseAudit audit_polynomial_base_roots(const Expression& node, const Exp
     }
     return audit;
   }
-  if (node.type() == NodeType::Pow && node.args().size() == 2) {
-    const auto power = node.args()[1].try_rational();
+  if (node.type() == NodeType::Pow && ast_arg_count(node) == 2) {
+    const auto power = ast_arg_at(node, 1).try_rational();
     if (power && power->is_negative())
-      if (const auto dense = solver_detail::univariate_coeffs(node.args()[0], var, Assumptions{}))
+      if (const auto dense = solver_detail::univariate_coeffs(ast_arg_at(node, 0), var, Assumptions{}))
         // Bare face (no product context around it): the numerator is the structural unit 1.
         absorb_audit(audit, verdict_from_base(*dense, number(1), var, lo, hi));
   }

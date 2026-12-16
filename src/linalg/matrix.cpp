@@ -1,4 +1,5 @@
 // Matriz imutavel — implementacao. Ver include/symmath/linalg/matrix.hpp para as decisoes de design.
+#include "internal/ast_args.hpp"
 #include "symmath/linalg/matrix.hpp"
 
 #include <limits>
@@ -226,9 +227,9 @@ std::optional<Matrix> read_tagged_matrix(const Expression& value) {
   for (const auto& line : data) {
     if (!is_list(line)) return std::nullopt;
     if (first) {
-      width = line.args().size();
+      width = ast_arg_count(line);
       first = false;
-    } else if (line.args().size() != width) {
+    } else if (ast_arg_count(line) != width) {
       return std::nullopt;
     }
     rows.push_back(line.args());

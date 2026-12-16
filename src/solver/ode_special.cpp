@@ -20,6 +20,7 @@
 //
 // DETERMINISMO C1: tabela de regras é dado POD constexpr; zero avaliação numérica (opt-in
 // desligada por decisão do dono — F10); sem estado global mutável; funções puras.
+#include "internal/ast_args.hpp"
 #include "solver/ode_special.hpp"
 
 #include <algorithm>
@@ -88,7 +89,7 @@ std::string_view family_token(int index) {
 }
 
 bool is_atom_of(const Expression& expression, int index) {
-  if (!is_custom_function(expression) || expression.args().size() != 2) return false;
+  if (!is_custom_function(expression) || ast_arg_count(expression) != 2) return false;
   return family_token(index) == custom_function_name(expression).text();
 }
 
@@ -266,11 +267,11 @@ bool integer_x_power(const Expression& expression, const Expression& variable,
   if (--budget == 0) return false;
   if (expr_equal(expression, variable)) { power = 1; return true; }
   if (expression.type() == NodeType::Pow) {
-    const auto step = expression.args()[1].try_rational();
+    const auto step = ast_arg_at(expression, 1).try_rational();
     if (!step || step->denominator() != Integer{1}) return false;
     if (!step->numerator().fits_long_long()) return false;
     long long base_power = 0;
-    if (!integer_x_power(expression.args()[0], variable, base_power, budget)) return false;
+    if (!integer_x_power(ast_arg_at(expression, 0), variable, base_power, budget)) return false;
     return checked_long_product(base_power, step->numerator().to_long_long(), power);
   }
   if (expression.type() == NodeType::Mul) {
@@ -490,7 +491,7 @@ Expression special_derivative(const Expression& expression, const Expression& va
     case NodeType::Mul:
       return product_rule(expression.args(), variable);
     case NodeType::Pow:
-      return power_rule(expression.args()[0], expression.args()[1], variable);
+      return power_rule(ast_arg_at(expression, 0), ast_arg_at(expression, 1), variable);
     case NodeType::Fn:
       return fn_derivative(expression, variable);
     default:

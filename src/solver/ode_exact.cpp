@@ -10,6 +10,7 @@
 // vira ausencia ResourceLimit — jamais palpite. Status fica em Generic (SOLV-002: completude
 // so com prova de cobertura; o kernel "diferenca de duas soluções eh polinômio de grau < n" eh
 // matematico mas nao maquina-provado aqui).
+#include "internal/ast_args.hpp"
 #include "symmath/solver/ode_exact.hpp"
 
 #include <algorithm>
@@ -183,8 +184,8 @@ void prune_zero_exponents(ExponentMap& exponents) {
 // (aritmética exata, sem ambiguidade); fração acumula em `radicals` para somar entre termos.
 bool factorize_rational_power(const Expression& term, Rational& coefficient,
                               ExponentMap& radicals) {
-  const auto base = term.args()[0].try_rational();
-  const auto exponent = term.args()[1].try_rational();
+  const auto base = ast_arg_at(term, 0).try_rational();
+  const auto exponent = ast_arg_at(term, 1).try_rational();
   if (!base || !exponent) return false;
   if (exponent->denominator() == Integer{1}) {
     const auto powered = rational_integer_power(*base, exponent->numerator().to_long_long());
@@ -193,7 +194,7 @@ bool factorize_rational_power(const Expression& term, Rational& coefficient,
     return true;
   }
   if (base->is_negative() || base->is_zero()) return false;   // ramo: só base positiva
-  const std::vector<Expression> key{term.args()[0]};
+  const std::vector<Expression> key{ast_arg_at(term, 0)};
   radicals[key] = rational_sum(radicals[key], *exponent);
   return true;
 }
@@ -352,13 +353,13 @@ long long integer_exponent_value(const Expression& exponent) {
 // Identidade (1): torre de potências sobre base racional positiva.
 std::optional<Expression> fold_power_tower(const Expression& base, const Expression& exponent) {
   if (base.type() != NodeType::Pow) return std::nullopt;
-  const auto inner_base = base.args()[0].try_rational();
-  const auto inner_exponent = base.args()[1].try_rational();
+  const auto inner_base = ast_arg_at(base, 0).try_rational();
+  const auto inner_exponent = ast_arg_at(base, 1).try_rational();
   const auto outer_exponent = exponent.try_rational();
   if (!inner_base || !outer_exponent) return std::nullopt;
   if (inner_base->is_zero() || inner_base->is_negative()) return std::nullopt;
   const Rational merged = rational_product(*inner_exponent, *outer_exponent);
-  return make_pow(base.args()[0], expression_of_rational(merged));
+  return make_pow(ast_arg_at(base, 0), expression_of_rational(merged));
 }
 
 // Identidade (2): potência inteira pequena sobre PRODUTO distribui nos fatores.
@@ -398,8 +399,8 @@ Expression normalize_powers(const Expression& expression) {
       return rebuild(expression.type(), arguments);
     }
     case NodeType::Pow: {
-      const Expression base = normalize_powers(expression.args()[0]);
-      const Expression exponent = normalize_powers(expression.args()[1]);
+      const Expression base = normalize_powers(ast_arg_at(expression, 0));
+      const Expression exponent = normalize_powers(ast_arg_at(expression, 1));
       const auto exponent_value = exponent.try_rational();
       if (exponent_value && exponent_value->is_one()) return base;          // n¹ = n
       if (exponent_value && exponent_value->is_zero()) {                    // n⁰ = 1 (n ≠ 0;
@@ -842,22 +843,22 @@ Expression wronskian_of_pair(const Expression& first, const Expression& second,
 // palpite). Necessário porque a simplificação da casa não o faz e o oráculo de integração casa
 // padrões sobre forma limpa — ∫sin·cos/(sin²+cos²) ficava unevaluated sem ele (medido .6).
 bool is_unit_power_of(const Expression& term, FnKind kind, Expression& angle) {
-  if (term.type() != NodeType::Pow || term.args().size() != 2) return false;
-  const auto exponent = term.args()[1].try_rational();
+  if (term.type() != NodeType::Pow || ast_arg_count(term) != 2) return false;
+  const auto exponent = ast_arg_at(term, 1).try_rational();
   if (!exponent || *exponent != Rational(2, 1)) return false;
-  const Expression base = term.args()[0];   // cópia: args() devolve vetor temporário
-  if (base.type() != NodeType::Fn || base.fn_kind() != kind || base.args().size() != 1)
+  const Expression base = ast_arg_at(term, 0);   // cópia: args() devolve vetor temporário
+  if (base.type() != NodeType::Fn || base.fn_kind() != kind || ast_arg_count(base) != 1)
     return false;
-  angle = base.args()[0];
+  angle = ast_arg_at(base, 0);
   return true;
 }
 
 Expression collapse_pythagorean(const Expression& expression) {
   if (expression.is_null()) return expression;
   if (expression.type() != NodeType::Add) return expression;
-  std::vector<bool> used(expression.args().size(), false);
+  std::vector<bool> used(ast_arg_count(expression), false);
   std::vector<Expression> kept;
-  for (std::size_t i = 0; i < expression.args().size(); ++i) {
+  for (std::size_t i = 0; i < ast_arg_count(expression); ++i) {
     if (used[i]) continue;
     Expression angle_i;
     if (!is_unit_power_of(expression.args()[i], FnKind::Sin, angle_i)) {
@@ -865,7 +866,7 @@ Expression collapse_pythagorean(const Expression& expression) {
       continue;
     }
     bool paired = false;
-    for (std::size_t j = i + 1; j < expression.args().size(); ++j) {
+    for (std::size_t j = i + 1; j < ast_arg_count(expression); ++j) {
       if (used[j]) continue;
       Expression angle_j;
       if (!is_unit_power_of(expression.args()[j], FnKind::Cos, angle_j)) continue;
@@ -1204,9 +1205,9 @@ Expression fold_rational_constants(const Expression& expression) {
       return rebuilt;
     }
     case NodeType::Fn:
-      if (expression.fn_kind() == FnKind::Exp && !expression.args().empty()) {
+      if (expression.fn_kind() == FnKind::Exp && ast_arg_count(expression) != 0) {
         const Expression rebuilt =
-            make_fn(FnKind::Exp, {fold_rational_constants(expression.args()[0])});
+            make_fn(FnKind::Exp, {fold_rational_constants(ast_arg_at(expression, 0))});
         if (auto value = rational_node_value(rebuilt)) return expression_of_rational(*value);
         return rebuilt;
       }
@@ -1231,9 +1232,9 @@ std::optional<Rational> rational_node_value(const Expression& expression) {
     if (complete) return accumulator;
     return std::nullopt;
   }
-  if (expression.type() == NodeType::Pow && expression.args().size() == 2) {
-    const auto base = rational_node_value(expression.args()[0]);
-    const auto exponent = expression.args()[1].try_rational();
+  if (expression.type() == NodeType::Pow && ast_arg_count(expression) == 2) {
+    const auto base = rational_node_value(ast_arg_at(expression, 0));
+    const auto exponent = ast_arg_at(expression, 1).try_rational();
     if (base && exponent && exponent->denominator() == Integer{1})
       return rational_integer_power(*base, exponent->numerator().to_long_long());
     return std::nullopt;

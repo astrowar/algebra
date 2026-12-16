@@ -3,6 +3,7 @@
 // paridade de multiplicidade nas laterais; +-infinito comparando grau-vs-grau. Oscilacao
 // detectada sintaticamente vira Bounded ("tem cotas"); qualquer forma fora desses dominios
 // devolve Unknown SEM valor — "não sei" nunca vira numero fabricado nem "não existe".
+#include "internal/ast_args.hpp"
 #include "symmath/calculus/limit.hpp"
 #include "calculus/calc_detail.hpp"
 #include <functional>
@@ -124,8 +125,8 @@ bool limit_detail_carries_duplicate_literal_invalid_log(const Expression& expres
   int occurrences = 0;
   std::function<void(const Expression&)> count_logs = [&](const Expression& node) {
     if (node.is_null()) return;
-    if (node.type() == NodeType::Fn && node.fn_kind() == FnKind::Log && node.args().size() == 1) {
-      const auto arg = calc_detail::fold_exact(node.args()[0]).try_rational();
+    if (node.type() == NodeType::Fn && node.fn_kind() == FnKind::Log && ast_arg_count(node) == 1) {
+      const auto arg = calc_detail::fold_exact(ast_arg_at(node, 0)).try_rational();
       if (arg && arg->is_negative()) ++occurrences;
     }
     for (const Expression& child : node.args()) count_logs(child);

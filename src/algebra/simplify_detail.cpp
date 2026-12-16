@@ -1,5 +1,6 @@
 // simplify_detail.cpp — ver simplify_detail.hpp. Constrói SEMPRE sobre internal/poly_canon:
 // nenhuma segunda verdade canônica vive aqui (requisito do revisor da fase 3).
+#include "internal/ast_args.hpp"
 #include "algebra/simplify_detail.hpp"
 
 #include <algorithm>
@@ -197,7 +198,7 @@ std::optional<RatFn> rf_from_expr(const Expression& expr, const Assumptions& ass
     case NodeType::Pow: {
       const auto negative = negative_integer_exponent(expr);
       if (!negative) return std::nullopt;
-      const auto base = rf_from_expr(expr.args()[0], assumptions, budget);
+      const auto base = rf_from_expr(ast_arg_at(expr, 0), assumptions, budget);
       if (!base) return std::nullopt;
       const auto flipped = rf_reciprocal(*base, budget);
       return flipped ? rf_pow(*flipped, *negative, budget) : std::nullopt;
@@ -297,7 +298,7 @@ namespace {
 void walk_denominators(const Expression& expr, std::vector<Expression>& out) {
   if (expr.is_null()) return;
   if (is_negative_integer_power(expr)) {
-    const Expression base = expr.args()[0];
+    const Expression base = ast_arg_at(expr, 0);
     if (std::find(out.begin(), out.end(), base) == out.end()) out.push_back(base);
   }
   for (const Expression& arg : expr.args()) walk_denominators(arg, out);

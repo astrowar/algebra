@@ -4,6 +4,7 @@
 // reduzido por gcd quando ha UM atom compartilhado; fora do dominio racional -> NULL explicito
 // (politica registrada em docs/TODO.md §BUG F3c). n_evaluate agora e
 // REAL (T02/COR-03): politicizacao numerica documentada no anonymous namespace abaixo.
+#include "internal/ast_args.hpp"
 #include "symmath/algebra/structural.hpp"
 
 #include "algebra/simplify_detail.hpp"
@@ -213,7 +214,7 @@ Expression part_path(const Expression& expression, std::initializer_list<Index> 
   return current;
 }
 
-long long length(const Expression& e) { return static_cast<long long>(e.args().size()); }
+long long length(const Expression& e) { return static_cast<long long>(ast_arg_count(e)); }
 
 Expression substitute(const Expression& expression,
                       const std::initializer_list<Replacement>& replacements) {
