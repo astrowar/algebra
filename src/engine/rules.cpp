@@ -17,6 +17,7 @@
 #include "symmath/core/failure.hpp"
 #include "symmath/core/trap.hpp"
 
+#include "internal/poly_canon.hpp"
 #include "internal/walk.hpp"
 #include "symmath/engine/rules.hpp"
 
@@ -30,10 +31,76 @@ namespace {
 
 // --- Predicados atomicos sobre literais --------------------------------------
 
+// [BATCH-engine-diag / SHC-207] Fold-aware constant evaluation for anchor tests. Measured gap before
+// this addition: the public factories do not fold constant arithmetic (make_add({1,-1}) survives as
+// add(1,-1)), so literal-only anchor tests missed exact identities such as x^(1-1), x^(0+0) under a
+// Nonzero declaration, sin(1-1) and complex_number(3, 0+0). The direct literal path below runs FIRST,
+// keeping every currently-literal behaviour byte-identical; only when it declines does the exact fold
+// get consulted. Fail-closed rules: any free symbol, Hold/Inactive node, non-integer or failing
+// exponent, and division by zero all decline (return no value); zero-to-the-zero declines everywhere,
+// matching the house decision DEC-13 ("0^0 refused everywhere"). Arithmetic reuses the canonical
+// rational layer (internal/rat_detail.hpp), so no second truth is introduced.
+std::optional<Rational> folded_constant_value(const Expression& expression);
+
+std::optional<Rational> fold_rational_chain(const Expression& expression, NodeType kind) {
+  std::optional<Rational> accumulator;
+  for (const Expression& child : expression.args()) {
+    const std::optional<Rational> value = folded_constant_value(child);
+    if (!value) return std::nullopt;
+    accumulator = accumulator ? std::optional<Rational>(
+        kind == NodeType::Add ? canon_rat_add(*accumulator, *value)
+                              : canon_rat_mul(*accumulator, *value))
+                              : value;
+  }
+  return accumulator;
+}
+
+std::optional<Rational> fold_rational_power(const std::vector<std::optional<Rational>>& children) {
+  if (children.size() != 2 || !children[0] || !children[1]) return std::nullopt;
+  const Rational base = *children[0];
+  const Rational exponent = *children[1];
+  if (!exponent.is_integer()) return std::nullopt;          // fractional exponents need another layer
+  if (base.is_zero() && exponent.is_zero()) return std::nullopt;   // DEC-13: 0^0 refused everywhere
+  const Integer magnitude = exponent.numerator();
+  if (!magnitude.fits_long_long()) return std::nullopt;
+  const bool power_negative = exponent.is_negative();
+  long long remaining = magnitude.to_long_long();
+  if (remaining < 0) remaining = -remaining;
+  Rational result{1};
+  Rational factor = base;
+  while (remaining > 0) {                                   // exact binary exponentiation on Rational
+    if ((remaining & 1) != 0) result = canon_rat_mul(result, factor);
+    remaining >>= 1;
+    if (remaining > 0) factor = canon_rat_mul(factor, factor);
+  }
+  if (power_negative) return canon_rat_div(Rational{1}, result);   // b^(-k): division may fail closed
+  return result;
+}
+
+std::optional<Rational> folded_constant_value(const Expression& expression) {
+  if (expression.is_null()) return std::nullopt;
+  const auto direct = expression.try_rational();
+  if (direct) return direct;                                // literal fast path stays first
+  if (expression.type() == NodeType::Add || expression.type() == NodeType::Mul)
+    return fold_rational_chain(expression, expression.type());
+  if (expression.type() == NodeType::Pow) {
+    std::vector<std::optional<Rational>> children;
+    for (const Expression& child : expression.args())
+      children.push_back(folded_constant_value(child));
+    return fold_rational_power(children);
+  }
+  return std::nullopt;   // free symbols, Hold/Inactive and everything else decline by construction
+}
+
 bool integer_literal(const Expression& e, long long value) {
   const std::optional<Rational> rational = e.try_rational();
-  if (!rational || !rational->is_integer()) return false;
-  const Integer numerator = rational->numerator();
+  if (rational && rational->is_integer()) {
+    const Integer numerator = rational->numerator();
+    return numerator.fits_long_long() && numerator.to_long_long() == value;
+  }
+  const std::optional<Rational> folded = folded_constant_value(e);
+  if (!folded || !folded->is_integer()) return false;
+  const Integer numerator = folded->numerator();
   return numerator.fits_long_long() && numerator.to_long_long() == value;
 }
 

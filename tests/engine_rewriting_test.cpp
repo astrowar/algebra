@@ -590,6 +590,39 @@ void cluster_harm_small3_wrapper_extended_product() {
 }
 
 
+// [BATCH-engine-diag / SHC-207] Fold-aware literal anchors in the engine presets. Measured red state
+// before the fix (probe tmp/probe_ed_m3.*): pow(x, add(1,-1)) under a Nonzero declaration, sin(add(1,-1))
+// and complex_number(3, add(0,0)) all passed through unfolded because the factories keep constant
+// arithmetic raw and every preset anchor tested literals only. After the fix these exact identities fire;
+// the conservative direction is preserved everywhere else (undecided zero power stays refused, 0^0 stays
+// refused, symbolic or Hold content never folds). Drift-zero corpus below stays byte-identical.
+void shc207_folded_literal_anchors() {
+  group("shc207_folded_anchors");
+  const RuleSet polynomial = transformation_rules({polynomial_rules()});
+  const RuleSet trigonometric = transformation_rules({trigonometric_rules()});
+  const RuleSet algebraic = transformation_rules({algebraic_rules()});
+  check(expr_equal(transform(pow(X(), make_add({number(1), number(-1)})), polynomial,
+                             TransformOptions{}, assumptions({nonzero(X())})).expression,
+                   number(1)),
+        "SHC-207: x^(1-1) fires with a declared Nonzero base — the folded exponent reaches the "
+        "guarded pow-zero rule exactly like the literal form");
+  check(expr_equal(transform(sin(make_add({number(1), number(-1)})), trigonometric).expression, number(0)),
+        "SHC-207: sin(1-1) collapses to 0 through the folded zero anchor");
+  const RuleSet complex_set = transformation_rules({complex_rules()});
+  check(expr_equal(transform(complex_number(number(3), make_add({number(0), number(0)})), complex_set).expression,
+                   number(3)),
+        "SHC-207: complex_number(3, 0+0) reduces to its real part through the folded imaginary anchor");
+  check(expr_equal(transform(pow(X(), make_add({number(0), number(0)})), polynomial).expression,
+                   pow(X(), make_add({number(0), number(0)}))),
+        "SHC-207 conservative direction: an UNDECLARED zero-to-the-zero power stays refused even when "
+        "its exponent folds to zero (DEC-13(b)/(c) guard intact)");
+  check(expr_equal(transform(pow(X(), number(1)), polynomial).expression, X()) &&
+            expr_equal(transform(sin(number(0)), trigonometric).expression, number(0)) &&
+            expr_equal(transform(make_mul({number(0), X()}), algebraic).expression, number(0)),
+        "SHC-207 drift zero: literal-anchor faces behave byte-identically after the change");
+}
+
+
 static int symmath_suite_engine_rewriting() {
   std::cout << "SymMath " << symmath_version() << " — modulo engine-rewriting\n";
   scenario("replace_all_cobrencia", test_replace_all_cobrencia);
@@ -611,6 +644,7 @@ static int symmath_suite_engine_rewriting() {
   scenario("cor01_namespace_e_ausencias", test_cor01_namespace_e_ausencias);
   cluster_harm_kmulzero_extended();   // [CLUSTER-harm] kMulZero vs Extended values contract
   cluster_harm_small3_wrapper_extended_product();   // [CLUSTER-harm small3/N-1] wrapper-shaped Extended factors
+  shc207_folded_literal_anchors();   // [SHC-207] folded literal anchors
   return report("engine-rewriting valida");
 }
 
