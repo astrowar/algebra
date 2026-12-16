@@ -305,6 +305,7 @@ add_executable(symmath_math_tests
   tests/cross_domain_test.cpp
   tests/integration_pair_suites_test.cpp
   tests/calculus_coverage_series_limits_test.cpp
+  tests/series_limits_c35_test.cpp   # [cases-c35] deltas séries/convergência tsv ciclo-35 (aditivo)
   tests/solver_ode_exact_test.cpp
   tests/solver_quartic_factor_test.cpp
   tests/special_functions_test.cpp
