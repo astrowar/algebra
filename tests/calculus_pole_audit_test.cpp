@@ -130,32 +130,79 @@ void test_shc248_gemeo_sqrt5_diverge() {
         "SHC-248 T02: nenhum valor publicado junto do veredicto divergente");
 }
 
-// Degree-4 fail-closed face: (x^2-2)(x^2-5) = x⁴−7x²+10 vanishes at ±√2 and ±√5; the interval
-// [11/10, 23/10] contains BOTH irrational roots while its endpoints share sign (f(11/10) =
-// (−79/100)·(−379/100) > 0 and f(23/10) = (329/100)·(29/100) > 0), so neither the IVT flip nor the
-// quadratic completion (degree <= 2 only) can place them exactly. Registered limitation of the
-// widening: this case MUST refuse with the named NotSupported channel — publishing any number here
-// would be exactly the SHC-248 hole returning by another door.
-void test_shc248_grau4_indecidivel_recusa() {
+// Degree-4 fail-closed face — FLIPPED by DEC-FUT-01 (see docs/bugfix_shc248.md §GRAU GERAL
+// LANDED): (x^2-2)(x^2-5) = x⁴−7x²+10 vanishes at ±√2 and ±√5, and BOTH irrational roots sit
+// strictly inside [11/10, 23/10] while its endpoints share sign (f(11/10) = (−79/100)·(−379/100)
+// > 0 and f(23/10) = (329/100)·(29/100) > 0). Before DEC-FUT-01 the gate stopped at "degree <= 2
+// decided, degree >= 3 inconclusive" and this refused with the named NotSupported channel.
+// After the widening, exact dyadic bisection over Rationals finds a SIGN CHANGE inside the
+// interval (f turns negative between √2 and √5), and the intermediate value theorem PROVES a real
+// root in there — so the honest verdict is now Divergent, the same treatment the rational poles and
+// the degree <= 2 irrationals already receive (DEC-FUT-01 step 2: uniform treatment of algebraic
+// poles, no degree special case, exactly like WL). Pinned as Divergent AND never-with-a-number:
+// if the scan ever regresses, this pin breaks loudly instead of laundering divergence into Closed.
+// [MEDICAO RED] as bordas fracionárias PRECISAM nascer pela fábrica rational(num, den): `N(11)/N(10)`
+// constrói Mul(11, 10^-1), que try_rational() NÃO dobra — integrate_definite recusava em "limites
+// simbólicos" ANTES de qualquer gate de polo. O pin antigo de SHC-248 passava por esse motivo,
+// mascarando o veredicto real do grau>=3; a medição honesta exige frontiers RACIONAIS EXATOS.
+void test_shc248_grau4_bissecao_polo_interno_diverge() {
   const Expression quartic = add({pow(X(), 4), mul({N(-7), pow(X(), 2)}), N(10)});
-  const IntegrationResult r = definite(X() / quartic, N(11) / N(10), N(23) / N(10));
+  const IntegrationResult r = definite(X() / quartic, rational(11, 10), rational(23, 10));
   check(!status_is(r, IntegrationStatus::Closed),
-        "SHC-248 grau>=3 indecidível: JAMAIS Closed por omissão — recusa nomeada no lugar de publicação");
-  check(!r.resolved() && r.failure == FailureKind::NotSupported,
-        "SHC-248 grau>=3 indecidível: ausência ESTRUTURADA failure=NotSupported (polos ±√2,±√5 nao provados exatamente)");
+        "SHC-248 grau>=3: JAMAIS Closed atravessando polos ±√2,±√5 internos — regra de ouro da casa");
+  check(status_is(r, IntegrationStatus::Divergent) && !r.resolved(),
+        "DEC-FUT-01 grau4: bissecao dicotomica prova troca de sinal em [11/10,23/10] => Divergent "
+        "(mesmo tratamento dos graos<=2 e dos polos racionais; valor nulo sempre)");
+}
+
+// Even-multiplicity frontier (DEC-FUT-01 registered boundary): (x^2-2)^2 TOUCHES zero at √2 ≈ 1.414
+// inside [1, 2] without changing sign (f(1) = 1 > 0, f(2) = 4 > 0, and f > 0 everywhere else). A
+// sign-change scan cannot see a tangency, and the residual quartic keeps no rational root to
+// deflate — so the placement is genuinely undecidable within this budget and the gate MUST stay
+// honest: either the named NotSupported refusal (current behaviour, measured) or a Divergent proof
+// from some future strengthening. What is FORBIDDEN is a published number across a double pole.
+void test_shc248_multiplicidade_par_recusa() {
+  const Expression squared = add({pow(X(), 4), mul({N(-4), pow(X(), 2)}), N(4)});
+  const IntegrationResult r = definite(N(1) / mul({squared, squared}), N(1), N(2));
+  check(!status_is(r, IntegrationStatus::Closed),
+        "DEC-FUT-01 fronteira: tangencia de multiplicidade par em sqrt2 — jamais publicação Closed");
+  check(!r.resolved(),
+        "DEC-FUT-01 fronteira: ausencia estruturada (recusa NotSupported nomeada ou Divergent futuro) "
+        "— nunca numero sobre polo duplo");
+}
+
+// Deflation face (DEC-FUT-01 route b): (x−1)(x²−2) = x³ − x² − 2x + 2 on [6/5, 8/5] carries the
+// RATIONAL root x=1 OUTSIDE the interval and the irrational √2 ≈ 1.414 INSIDE it. Hand derivation:
+// f(6/5) = (1/5)·(−14/25) < 0 and f(8/5) = (3/5)·(−14/25) < 0 — endpoints share sign, so neither the
+// IVT nor anything else places √2 without work; the rational-root deflation removes the factor (x−1)
+// exactly (Ruffini), the residual x²−2 falls back to the monic completion, and membership of √2 in
+// [6/5,8/5] is decided by comparing 2 against (6/5)² and (8/5)² — integer arithmetic, no floats.
+// Measured RED: NotSupported refusal before DEC-FUT-01; Divergent after. Never a number.
+void test_shc248_deflacao_quadratica_residual_diverge() {
+  const Expression cubic = add({pow(X(), 3), mul({N(-1), pow(X(), 2)}), mul({N(-2), X()}), N(2)});
+  const IntegrationResult r = definite(N(1) / cubic, rational(6, 5), rational(8, 5));
+  check(!status_is(r, IntegrationStatus::Closed),
+        "DEC-FUT-01 deflacao: JAMAIS Closed atravessando o polo irracional sqrt2 em [6/5,8/5]");
+  check(status_is(r, IntegrationStatus::Divergent) && !r.resolved(),
+        "DEC-FUT-01 deflacao: raiz racional extraida por Ruffini + completação mônica do cofator "
+        "provam o polo interno => Divergent com valor nulo");
 }
 
 // Mixed-degree sanity face: x⁴−3x²+2 = (x²−1)(x²−2) carries the rational pole x=1 alongside the
-// irrational √2 inside [1/2, 3/2]. Whatever route fires (rational scan carry-over, IVT, or honest
-// refusal when the primitive itself refuses), the ONLY acceptable outcome is structured absence:
-// never a published Closed value across a genuine pole.
+// irrational √2 inside [1/2, 3/2]. Two genuine poles ⇒ the integral DIVERGES; measured post-fix the
+// gate proves it (rational scan + placement audit) instead of refusing for lack of a primitive. The
+// INVARIANT pinned here is the soundness wall — never a published Closed value across a real pole —
+// and the concrete verdict below documents today's deterministic outcome.
 void test_shc248_misto_jamais_closed() {
   const Expression mixed = add({pow(X(), 4), mul({N(-3), pow(X(), 2)}), N(2)});
-  const IntegrationResult r = definite(X() / mixed, N(1) / N(2), N(3) / N(2));
+  const IntegrationResult r = definite(X() / mixed, rational(1, 2), rational(3, 2));
   check(!status_is(r, IntegrationStatus::Closed),
         "SHC-248 misto: polos racionais+irracionais em [1/2,3/2] — nenhuma publicação Closed permitida");
   check(!r.resolved(),
         "SHC-248 misto: saída é ausência estruturada (valor nulo), jamais número sobre polo genuíno");
+  check(status_is(r, IntegrationStatus::Divergent),
+        "DEC-FUT-01 misto: polos x=±1 e ±sqrt2 provados => Divergent medido (antes: recusa generica "
+        "NotSupported mascarada pela falta de primitiva)");
 }
 
 // Completeness control (never over-refuse): x²+2 has NO real root, so ∫₀² x/(x²+2) dx converges
@@ -177,7 +224,9 @@ static int symmath_suite_calculus_pole_audit() {
   scenario("singularidade_removivel_nao_e_polo", test_singularidade_removivel_nao_e_polo);
   scenario("shc248_gemeo_sqrt2_diverge", test_shc248_gemeo_sqrt2_diverge);
   scenario("shc248_gemeo_sqrt5_diverge", test_shc248_gemeo_sqrt5_diverge);
-  scenario("shc248_grau4_indecidivel_recusa", test_shc248_grau4_indecidivel_recusa);
+  scenario("shc248_grau4_bissecao_polo_interno_diverge", test_shc248_grau4_bissecao_polo_interno_diverge);
+  scenario("shc248_deflacao_quadratica_residual_diverge", test_shc248_deflacao_quadratica_residual_diverge);
+  scenario("shc248_multiplicidade_par_recusa", test_shc248_multiplicidade_par_recusa);
   scenario("shc248_misto_jamais_closed", test_shc248_misto_jamais_closed);
   scenario("shc248_controle_completitude", test_shc248_controle_completitude);
   return report("auditoria de polos em integral definida valida");

@@ -1551,12 +1551,20 @@ std::optional<IntegrationResult> improper_upper_limit(const Expression& expressi
 // cycle-51 section 10.2). These local helpers decide root placement EXACTLY (Rational arithmetic only,
 // never floats): an endpoint sign change proves INSIDE (intermediate value theorem, edges already
 // ruled out); degree <=2 receives the FULL exact decision by monic completion — comparing sqrt(m)
-// against a rational bound t reduces to comparing the non-negative rationals m versus t^2. Degree >=3
-// without a sign change stays INCONCLUSIVE and every consumer fails closed (named NotSupported or
-// propagated structural absence), per Diretiva-8: publish only what was proven. Edge roots count as
-// poles, mirroring the inclusive CAL-001 boundary semantics. Registered limitation: degree >=3 bases
-// whose interior placement neither endpoints nor a sign change decide refuse honestly rather than
-// publishing; strengthening them (rational-root deflation / Sturm) belongs to a follow-up card.
+// against a rational bound t reduces to comparing the non-negative rationals m versus t^2.
+// [DEC-FUT-01] GRAU GERAL LANDED: the degree >= 3 branch no longer stops at "inconclusive". It now
+// runs two exact proofs in sequence — (a) rational-root deflation through the single owner
+// calc_integ::deflate_rational_roots (rational root theorem + Ruffini; each root found is tested for
+// membership in the CLOSED interval, so multiplicity parity is irrelevant there), and (b) dichotomic
+// bisection for a SIGN CHANGE on the remaining cofactor, which proves a real root by IVT inside the
+// half-interval that flips. A cofactor deflating back to degree <=2 reuses the monic completion above.
+// Fronteira registrada (ausência honesta, nunca Closed por omissão): TANGÊNCIAS de multiplicidade PAR
+// dentro do intervalo não giram sinal e escapam da bisseção (ex.: (x²−2)² em [1,2], pole duplo em
+// √2 ≈ 1.414); um cofator de grau alto cujo orçamento de avalações estoura também fica indeciso.
+// Ambos seguem Inconclusive => recusa nomeada NotSupported no consumidor abaixo (Diretiva-8).
+// Exemplo aterrado: x⁴−7x²+10 = (x²−2)(x²−5) em [11/10,23/10] gira de sinal entre os dois polos
+// irracionais internos ⇒ Divergent (pin shc248_grau4_bissecao_polo_interno_diverge), tratamento
+// uniforme com os graus <=2 e com os polos racionais — DEC-FUT-01 passo (2), igual ao WL medido.
 
 enum class RootPlacementKind { OutsideOrNone, InsideOrOnEdge, Inconclusive };
 
@@ -1617,6 +1625,45 @@ RootPlacementKind quadratic_placement(const DensePoly& desc, const Rational& lo,
                                                      : RootPlacementKind::OutsideOrNone;
 }
 
+DensePoly reversed_desc(const DensePoly& ascending) {
+  return strip_leading_zeros(DensePoly(ascending.rbegin(), ascending.rend()));
+}
+
+// Teto de avaliações da bisseção dicotômica (~64 no fundo, profundidade 4 = 16 subintervalos):
+// orçamento honesto por base polinomial, na mesma escala do budget 64 do chamador.
+constexpr int kBracketDepth = 4;
+constexpr int kBracketBudget = 64;
+
+// [DEC-FUT-01] Bisseção dicotômica de mudança de sinal sobre o intervalo FECHADO, aritmética Rational
+// pura. CONTRATO: devolve true somente quando PROVA que a base tem raiz real em [lo,hi] — há um nó
+// onde a base vale zero, ou dois nós vizinhos de sinais opostos (TVI garante a raiz entre eles).
+// Ausência honesta: cada chamada desconta o orçamento; estourando `budget` ou esgotando a profundidade
+// sem nenhum giro de sinal retorna false, que NÃO significa "sem raiz" (tangências de paridade par e
+// pares de raízes simples somem sob amostragem grosseira) — o chamador traduz em Inconclusive e o
+// consumidor recusa nomeadamente. EXEMPLO: x⁴−7x²+10 em [11/10,23/10] tem f>0 nas duas extremidades
+// mas f<0 entre √2 e √5; a refinação dyadic encontra o giro antes de esgotar o orçamento.
+bool dyadic_bracket_scan(const DensePoly& desc, const Rational& lo, const Rational& hi,
+                         int depth, int& budget_remaining) {
+  if (budget_remaining < 3)
+    return false;                                            // orçamento cortou: nada foi provado
+  const Rational at_lo = eval_dense_desc(desc, lo);
+  const Rational at_hi = eval_dense_desc(desc, hi);
+  budget_remaining -= 2;
+  if (at_lo.is_zero() || at_hi.is_zero()) return true;       // raiz exatamente na borda do subintervalo
+  const auto midpoint_maybe = canon_rat_div(canon_rat_add(lo, hi), Rational{2});
+  if (!midpoint_maybe) return false;                         // quociente degenerado: indeciso, jamais palpite
+  const Rational at_mid = eval_dense_desc(desc, *midpoint_maybe);
+  ++budget_remaining;
+  if (at_mid.is_zero()) return true;
+  if (at_lo.is_negative() != at_mid.is_negative()) return true;   // TVI em [lo, mid]
+  if (at_mid.is_negative() != at_hi.is_negative()) return true;   // TVI em [mid, hi]
+  if (depth <= 0)
+    return false;                                            // paridade par sob orçamento: ausência honesta
+  --budget_remaining;
+  return dyadic_bracket_scan(desc, lo, *midpoint_maybe, depth - 1, budget_remaining) ||
+         dyadic_bracket_scan(desc, *midpoint_maybe, hi, depth - 1, budget_remaining);
+}
+
 RootPlacementKind root_placement_verdict(const DensePoly& dense, const Rational& lo, const Rational& hi) {
   // Measured convention: solver_detail::univariate_coeffs yields ASCENDING coefficients (probe
   // tmp/probe_s248_uc.* returned [-2, 0, 1] for x^2-2); normalize to DESCENDING here once so every
@@ -1640,8 +1687,33 @@ RootPlacementKind root_placement_verdict(const DensePoly& dense, const Rational&
     }
     case 3:
       return quadratic_placement(desc, lo, hi);
-    default:
-      return RootPlacementKind::Inconclusive;     // degree >= 3: honest refusal downstream
+    default: {
+      // [DEC-FUT-01] Grau geral: (a) deflação das raízes RACIONAIS exatas (cada uma testada por
+      // pertinência ao fechado — multiplicidade é irrelevante nessa prova); (b) bisseção dicotômica
+      // de mudança de sinal no COFATOR restante; (c) cofator rebaixado a grau ≤ 2 volta à completação
+      // mônica exata acima. Sem prova em nenhuma das rotas => Inconclusive (recusa nomeada abaixo).
+      // `budget_hit` da deflação só acompanha resíduo de grau >= 2 (o sondador devolve probe vazio
+      // apenas quando não há candidato), portanto a rota (c)-constante abaixo continua PROVADA mesmo
+      // com teto cortado; já o resíduo de grau alto indeciso segue para a bisseção e, sem giro de
+      // sinal, para Inconclusive — ausência honesta nos dois sentidos.
+      const calc_integ::RationalRootDeflation deflated = calc_integ::deflate_rational_roots(dense);
+      for (const auto& entry : deflated.roots)
+        if (lo <= entry.first && entry.first <= hi)
+          return RootPlacementKind::InsideOrOnEdge;          // raiz racional EXATA dentro do fechado
+      const DensePoly residual = reversed_desc(deflated.residual);
+      if (residual.size() <= 1)                             // cofator constante: sem outra raiz real
+        return residual.empty() || residual.front().is_zero()
+                   ? RootPlacementKind::InsideOrOnEdge      // denominador identicamente nulo
+                   : RootPlacementKind::OutsideOrNone;      // PROVADO: nenhum zero restante
+      if (residual.size() == 3)
+        return quadratic_placement(residual, lo, hi);       // completação mônica exata
+      // kBracketBudget/kBracketDepth: estourar o teto aqui devolve Inconclusive, jamais
+      // OutsideOrNone — ausência > afirmação não provada.
+      int bracket_budget = kBracketBudget;
+      return dyadic_bracket_scan(residual, lo, hi, kBracketDepth, bracket_budget)
+                 ? RootPlacementKind::InsideOrOnEdge
+                 : RootPlacementKind::Inconclusive;
+    }
   }
 }
 
@@ -1767,6 +1839,45 @@ AlgebraicBaseAudit audit_polynomial_base_roots(const Expression& node, const Exp
   return audit;
 }
 
+// Gate de SONORIDADE da FTC definida (CAL-001 + DEC-55/SHC-078 + [SHC-248] widening +
+// [DEC-FUT-01] grau geral), extraído do corpo de integrate_definite para poder rodar ANTES da
+// busca por primitiva. CONTRATO: publica o resultado quando há polo PROVADO no intervalo fechado
+// (Divergent, ou PrincipalValueOnly quando a fatia recíproca-linear c/(ax+b) com polo simples
+// interno é elegível); `inconclusive` sai true quando alguma base algébrica NÃO pôde ser decidida
+// exatamente — nesse caso NADA foi provado e o chamador recusa nomeadamente (NotSupported).
+// AUSENCIA: nullopt = nenhum polo provado; nunca transforma indecisão em "sem polo".
+// EXEMPLO: x⁴−7x²+10 em [11/10,23/10] => publicação Divergent mesmo sem primitiva disponível —
+// divergência é prova sobre o INTEGRANDO, não consequência de a integral fechar.
+std::optional<IntegrationResult> pole_gate_publication(const Expression& expression,
+                                                      const Expression& var, const Rational& lower,
+                                                      const Rational& upper, bool& inconclusive) {
+  inconclusive = false;
+  // Gate DEC-55/SHC-078: malha de polos transcendentes (tan, 1/sin, 1/cos, cot) antes do gate
+  // racional — sem ela a FTC publicava Closed atravessando π/2 (S1 ciclo-12 T01..T10/R01/R04/R06).
+  if (const auto guarded = transcendental_pole_gate(expression, var, lower, upper)) return *guarded;
+  // Gate CAL-001: FTC só publica Closed sem singularidade genuína no intervalo fechado.
+  // [SHC-248] Widening: the rational-only scan gains the exact polynomial placement audit above; a
+  // PROVEN interior/or-edge root joins the existing Divergent/PV routing, and an INCONCLUSIVE one
+  // refuses with the named NotSupported channel instead of letting DEF-EVAL launder divergence into
+  // a Closed publication (Diretiva-8: publish only what was proven).
+  const AlgebraicBaseAudit widened = audit_polynomial_base_roots(expression, var, lower, upper, 64);
+  if (calc_integ::has_interior_pole(expression, var, lower, upper) || widened.proven_pole) {
+    const auto audit = calc_integ::audit_poles(expression, var, lower, upper);
+    if (const auto pv_value =
+            calc_integ::principal_value_form(expression, var, lower, upper, audit)) {
+      IntegrationResult principal;
+      principal.status = IntegrationStatus::PrincipalValueOnly;
+      principal.value = *pv_value;   // failure None: PV é resultado publicado, prova simbólica
+      return principal;              // (não é estimativa numérica — F10/D29 intactos)
+    }
+    IntegrationResult divergent;
+    divergent.status = IntegrationStatus::Divergent;   // failure None: divergência É o resultado
+    return divergent;                                 // declarado, não uma tentativa falha
+  }
+  inconclusive = widened.inconclusive;                // fail-closed: o chamador recusa nomeadamente
+  return std::nullopt;
+}
+
 // Definida por Fundamento do Cálculo: F(b) − F(a), exigindo frontiers RACIONAIS EXATOS e valores
 // dobráveis exatamente. REGRESSÃO CAL-001 (auditoria soundness @47e1016, S1): antes da varredura
 // de singularidade a FTC publicava Closed atravessando polos (∫₋₁¹ x⁻²dx saía −2); agora polo
@@ -1794,38 +1905,22 @@ IntegrationResult integrate_definite(const Expression& expression, const Iterate
     closed_by_symmetry.conditions = run.assumptions;        // carrier: hipóteses consumidas
     return closed_by_symmetry;
   }
-  const auto primitive = verified_primitive(expression, range.variable);
-  if (!primitive) return missing(FailureKind::NotSupported);
-  if (const auto improper = improper_upper_limit(expression, *primitive, range)) return *improper;
+  // [DEC-FUT-01] ORDEM DOS GATES: o gate de sonoridade roda ANTES da busca por primitiva. Motivo
+  // medido: um integrando cuja primitiva é incapaz (x/(x⁴−7x²+10): quartica sem raiz racional sobre
+  // Q) recusava por "sem primitiva" MASCANDO a divergência já provável pelos polos irracionais.
+  // Divergência é afirmação sobre o integrando, não subproduto da primitiva — quem tem prova de polo
+  // interno a publica; a recusa por falta de primitiva continua existindo para os casos SEM polo.
   const auto lower = range.lower.try_rational();
   const auto upper = range.upper.try_rational();
   if (!lower || !upper) return missing(FailureKind::NotSupported);   // limites simbólicos: engine
-  // Gate DEC-55/SHC-078: malha de polos transcendentes (tan, 1/sin, 1/cos, cot) antes do gate
-  // racional — sem ela a FTC publicava Closed atravessando π/2 (S1 ciclo-12 T01..T10/R01/R04/R06).
-  if (const auto guarded = transcendental_pole_gate(expression, range.variable, *lower, *upper))
-    return *guarded;
-  // Gate CAL-001: FTC só publica Closed sem singularidade genuína no intervalo fechado.
-  // [SHC-248] Widening: the rational-only scan gains the exact polynomial placement audit above; a
-  // PROVEN interior/or-edge root joins the existing Divergent/PV routing, and an INCONCLUSIVE one
-  // refuses with the named NotSupported channel instead of letting DEF-EVAL launder divergence into
-  // a Closed publication (Diretiva-8: publish only what was proven).
-  const AlgebraicBaseAudit widened =
-      audit_polynomial_base_roots(expression, range.variable, *lower, *upper, 64);
-  if (calc_integ::has_interior_pole(expression, range.variable, *lower, *upper) ||
-      widened.proven_pole) {
-    const auto audit = calc_integ::audit_poles(expression, range.variable, *lower, *upper);
-    if (const auto pv_value = calc_integ::principal_value_form(
-            expression, range.variable, *lower, *upper, audit)) {
-      IntegrationResult principal;
-      principal.status = IntegrationStatus::PrincipalValueOnly;
-      principal.value = *pv_value;   // failure None: PV é resultado publicado, prova simbólica
-      return principal;              // (não é estimativa numérica — F10/D29 intactos)
-    }
-    IntegrationResult divergent;
-    divergent.status = IntegrationStatus::Divergent;   // failure None: divergência É o resultado
-    return divergent;                                 // declarado, não uma tentativa falha
-  }
-  if (widened.inconclusive) {                         // [SHC-248] fail-closed named refusal
+  bool algebraic_inconclusive = false;
+  if (const auto published = pole_gate_publication(expression, range.variable, *lower, *upper,
+                                                  algebraic_inconclusive))
+    return *published;
+  const auto primitive = verified_primitive(expression, range.variable);
+  if (!primitive) return missing(FailureKind::NotSupported);
+  if (const auto improper = improper_upper_limit(expression, *primitive, range)) return *improper;
+  if (algebraic_inconclusive) {                        // [SHC-248] fail-closed named refusal
     TRACE_STEP("integration/cal001_widening", expression, Expression(),
                "SHC-248: polo algébrico interior nao decidivel exatamente - recusa nomeada "
                "NotSupported em vez de publicacao Closed");

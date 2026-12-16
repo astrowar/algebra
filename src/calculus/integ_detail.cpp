@@ -1609,5 +1609,26 @@ bool has_catalog_pole_risk(const Expression& integrand) {
   return !risks.empty();
 }
 
+// --- [DEC-FUT-01] Deflacao de raizes racionais para o gate de polos da FTC (ver contrato no header)
+RationalRootDeflation deflate_rational_roots(const std::vector<Rational>& poly) {
+  RationalRootDeflation result;
+  DensePoly current = poly;                       // convencao crescente, mesma de solver_detail
+  const std::size_t original_size = current.size();
+  while (current.size() >= 2 && result.roots.size() <= original_size) {
+    const RootProbe probe = next_rational_root(current);
+    if (!probe.root) {                           // sem raiz racional encontrada a partir daqui
+      result.budget_hit = probe.probe_budget_hit;
+      break;
+    }
+    int multiplicity = 0;
+    const DensePoly reduced = strip_factor(current, *probe.root, multiplicity);
+    if (reduced.size() == current.size()) break;   // guarda anti-laco: Ruffini sempre encolhe
+    current = reduced;
+    result.roots.emplace_back(*probe.root, static_cast<long long>(multiplicity));
+  }
+  result.residual.assign(current.begin(), current.end());
+  return result;
+}
+
 }  // namespace calc_integ
 }  // namespace symmath

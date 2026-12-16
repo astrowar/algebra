@@ -173,3 +173,144 @@ Zero regressões. Deltas de tamanho (prioridade DONO):
   não são decidíveis por TVI nem por raízes racionais seguem recusa honesta NotSupported —
   fortalecimento (Sturm/bisseção sobre DensePoly, deflação de raízes racionais) pertence a um card
   follow-up, fora do escopo desta missão.
+---
+
+## 7. GRAU GERAL LANDED (card DEC-FUT-01 — apêndice WL, sequência passo 1+2)
+
+**Build dedicado:** `C:/dev/algebra/build-sturm` (ctest --timeout 90, saídas em arquivo). Sem commit.
+**Escopo:** fechar a limitação registrada no §6 acima — bases polinomiais de **grau ≥ 3** voltaram a
+ser decidíveis quanto à colocação de raízes reais no intervalo fechado, completando a família SHC-248
+e destravando o canal PV futuro (passo 3 da sequência DEC-FUT-01 continua FORA desta missão).
+
+### 7.1 Estratégia de isolamento adotada (aritmética Rational pura, zero ponto-flutuante)
+
+A ramificação `default:` (grau ≥ 3) de `root_placement_verdict` (`src/calculus/integrate.cpp`) deixou
+de ser `Inconclusive` seco e passou a rodar três provas exatas em sequência:
+
+| rota | mecânica | prova emitida |
+|---|---|---|
+| (a) deflação | `calc_integ::deflate_rational_roots` — dono único: teorema das raízes racionais + Ruffini sobre `DensePoly` (**novos** export em `integ_detail.hpp/.cpp`, reusando o sondador interno `next_rational_root`/`strip_factor`, sem segunda verdade) | cada raiz racional encontrada é testada por pertinência ao fechado; multiplicidade é irrelevante nessa rota |
+| (b) bisseção dicotômica | `dyadic_bracket_scan` (novo, ~25 LOC): refinamento dyadic de `[lo,hi]` até profundidade 4 (orçamento `kBracketBudget = 64` avaliações), procurando nó-zero ou vizinhos de sinais opostos | TVI: giro de sinal ⇒ raiz real PROVADA dentro do semi-intervalo que gira |
+| (c) completação mônica | cofator rebaixado a grau ≤ 2 volta ao `quadratic_placement` já landed (comparar m vs t²) | decisão COMPLETA do cofator quadrático |
+
+Determinismo/fail-closed: nada disso usa float, amostragem probabilística ou estimativa. Sem prova em
+nenhuma rota ⇒ `Inconclusive` ⇒ recusa nomeada `NotSupported` (nunca `Closed` por omissão — regra de
+ouro da casa). Cofactor constante ⇒ `OutsideOrNone` **provado**.
+
+**Fronteira registrada (ausência honesta, agora PINADA):** tangências de **multiplicidade par** dentro
+do intervalo não giram sinal e escapam da bisseção (ex.: `(x²−2)²` em `[1,2]`, polo duplo em √2);
+cofator de grau alto sob orçamento estourado também fica indeciso. Ambos seguem recusa nomeada.
+
+**Mudança de ORDEM dos gates (necessária, medida):** o gate de sonoridade foi extraído para
+`pole_gate_publication()` e passou a rodar ANTES de `verified_primitive`. Motivo medido: um integrando
+sem primitiva disponível (quartica irredutível sobre Q) recusava por "sem primitiva", MASCARANDO a
+divergência já provável pelos polos irracionais. Divergência é afirmação sobre o INTEGRANDO; a recusa
+por falta de primitiva continua existindo para os casos SEM polo. O bloco normativo `[SHC-248]` no
+topo dos helpers foi reescrito com `[DEC-FUT-01] GRAU GERAL LANDED` + a fronteira acima.
+
+### 7.2 RED-first e o achado colateral das bordas fracionárias
+
+Probe `tmp/probe_sturm.cpp` (mesma disciplina do `probe_s248`). Saída literal PRÉ-fix, mas com as
+bordas construídas pela fábrica `rational(num, den)`:
+
+```
+G01 int x/(x^4-7x^2+10) [11/10,23/10] -> status=Other/Missing resolved=no value=null failure=not-supported
+G02 int x/(x^4-3x^2+2) [1/2,3/2]      -> status=Other/Missing resolved=no value=null failure=not-supported
+G03 int 1/(x^2-2)^2 [1,2]             -> status=Other/Missing resolved=no value=null failure=not-supported
+G04 int 1/(x^3-2) [0,2]               -> status=Other/Missing resolved=no value=null failure=not-supported
+K01/K02 gemeos -> Divergent ; K03/K04/K05 controles -> Closed (1/2, 1, <não-racional>)
+```
+
+**Achado colateral (registrado):** os pins antigos usavam `N(11)/N(10)` como fronteira, que constrói
+`Mul(11, 10^-1)` — `try_rational()` NÃO dobra isso, e `integrate_definite` recusava em "limites
+simbólicos" ANTES de qualquer gate de polo. Ou seja: `shc248_grau4_indecidivel_recusa` passava pelo
+motivo errado. Os pins foram corrigidos para `rational(11, 10)` / `rational(1, 2)` (fábrica pública
+exact-rational, mesma convenção dos demais testes da casa) e só então a medição RED ficou honesta.
+
+Saída literal PÓS-fix (mesmo probe):
+
+```
+G01 int x/(x^4-7x^2+10) [11/10,23/10] -> status=Divergent resolved=no value=null
+G02 int x/(x^4-3x^2+2) [1/2,3/2]      -> status=Divergent resolved=no value=null
+G03 int 1/(x^2-2)^2 [1,2]             -> status=Other/Missing resolved=no value=null failure=not-supported   <- fronteira
+G04 int 1/(x^3-2) [0,2]               -> status=Divergent resolved=no value=null
+K01 int x/(x^2-2) [-2,2]              -> status=Divergent   (não-regressão)
+K02 int x/(x^2-5) [-3,3]              -> status=Divergent   (não-regressão)
+K03 int x/(x^2+2) [0,2]               -> status=Closed value=<não-racional>   (controle de completude)
+K04 int x^-2 [1,2]                    -> status=Closed value=1/2              (controle racional)
+K05 int x^2*x^-2 [0,1]                -> status=Closed value=1                (removível: claim retido)
+```
+
+**Veredicto do caso grau4: FLIPOU.** `shc248_grau4_indecidivel_recusa` virou
+`shc248_grau4_bissecao_polo_interno_diverge` publicando **Divergent** — porque f gira de sinal entre
+√2 e √5 dentro de `[11/10, 23/10]` (f(11/10) = 29941/10000 > 0, f(23/10) = 9541/10000 > 0, valores
+negativos no meio), logo a TVI PROVA raiz real interna. É exatamente o tratamento uniforme que o WL
+dá a todos os polos algébricos reais (DEC-FUT-01 passo 2), sem caso especial por grau.
+
+### 7.3 Pins novos (`tests/calculus_pole_audit_test.cpp`, 20 → 23 verificações)
+
+| cenário | pin | veredicto medido |
+|---|---|---|
+| `shc248_grau4_bissecao_polo_interno_diverge` | x⁴−7x²+10 em [11/10,23/10] (polos ±√2, ±√5 internos; extremos MESMO sinal) | **Divergent** (era recusa NotSupported) + jamais Closed |
+| `shc248_deflacao_quadratica_residual_diverge` | 1/((x−1)(x²−2)) em [6/5,8/5]: raiz racional 1 FORA, √2 DENTRO, extremos mesmo sinal | **Divergent** — exercita deflação (Ruffini) + completação mônica do cofator x²−2 (RED: NotSupported) |
+| `shc248_multiplicidade_par_recusa` | 1/(x²−2)² em [1,2]: tangência em √2, sem giro de sinal | ausência estruturada (recusa nomeada); JAMAIS Closed |
+| `shc248_misto_jamais_closed` (estreado) | x/(x⁴−3x²+2) em [1/2,3/2] | permanece ausencia-com-motivo + check novo fixando **Divergent** medido |
+| gemeos sqrt2/sqrt5, controles racionais/removível/completude | inalterados | verdes (não-regressão) |
+
+### 7.4 Verificação independente (WolframScript local)
+
+`tmp/verify_decfut01.wls` (+ `_b.._e.wls` para os casos cuja mensagem foi suprimida pelo rate-limit
+`General::stop` do kernel). Saídas literais relevantes:
+
+```
+Integrate::idiv: Integral of -------------- does not converge on {--, --}.   (G01 = 1/(x^4-7x^2+10))
+Integrate::idiv: Integral of ------------- does not converge on {-, -}.      (G02 = x/(x^4-3x^2+2))
+Integrate::idiv: Integral of ------------------ does not converge on {-, -}. (I01 = 1/((x-1)(x^2-2)))
+Integrate::idiv: Integral of ------- does not converge on {0, 2}.            (G04 = 1/(x^3-2))
+Integrate::idiv ... {-2, 2} (K01) / {-3, 3} (K02)                            (gemeos confirmados)
+Integrate::idiv: Integral of (-2 + x^2)^(-2) does not converge on {1, 2}.    (G03)
+C01 Log[3]/2 ; C02 1/2 ; C03 1 ; C04 Pi/4 ; C05 0.54930614433405484569762261846126285232`20.
+```
+
+Todos os casos pinados como divergentes DIVERGEM de fato; os controles permanecem EXATOS e casam com
+o que a FTC simbólica da casa publica (Log[3]/2 = ½·ln 3 = F(2)−F(0) de x/(x²+2); 1/2 em ∫₁²x⁻²; 1 na
+singularidade removível). Sobre G03: o kernel confirma que a integral REALMENTE diverge — a recusa da
+casa ali é incompletude honesta sob orçamento declarado, não erro matemático.
+
+### 7.5 Matriz normativa — ZERO literais novos (justificativa)
+
+Nenhum literal canônico nasce nesta missão: a recusa continua saindo pelo canal TIPADO da família
+calculus (`IntegrationStatus::Unevaluated` + `FailureKind::NotSupported` via `missing()`, sem campo
+`reason`). As quatro linhas `{FailureFamily::Calculus, ..., nullptr}` de `kFailureMatrix`
+(`include/symmath/core/failure_matrix.hpp`) cobrem exatamente este caminho e continuam fiéis ao
+código — regra 4 do bloco normativo ("famílias com canal tipado NÃO usam literal"). A paridade
+runtime↔norma é verificada por `tests/core_failure_matrix_test.cpp`, que segue verde no ctest final;
+logo nenhuma linha foi acrescentada (adicionar seria linha aspiracional, vedada pela regra 6).
+
+### 7.6 Deltas medidos
+
+| etapa | comando | resultado | arquivo |
+|---|---|---|---|
+| baseline (ANTES) | `ctest --timeout 90` em build-sturm | **13/13 Passed** (13.82 s) | `tmp/ctest_sturm_baseline.log` |
+| pós-fix final | `ctest --timeout 90` em build-sturm | **13/13 Passed** (13.95 s) | `tmp/ctest_sturm_final.log` |
+
+Zero regressões. Tamanho:
+
+- `src/calculus/integrate.cpp.obj`: text **182656 → 184904 B (+2248 B)** (`tmp/sturm_integrate_pre.o`).
+- `src/calculus/integ_detail.cpp.obj`: text **206028 → 209248 B (+3220 B)** (`tmp/sturm_integ_detail_pre.o`)
+  — o export `deflate_rational_roots` força emissão fora-de-linha do sondador interno antes inline.
+- Total produção: **+5468 B .text**; LOC de código puro adicionado em `src/`: **99** (73 integrate +
+  19 integ_detail + 7 header), dentro do orçamento estimado de 80–150 do card. Em `integrate.cpp`
+  37 linhas removidas são o bloco de gate MOVIDO (não perdido) para `pole_gate_publication`.
+- Testes: `tests/calculus_pole_audit_test.cpp` +65/−16 linhas, +3 verificações (20 → 23).
+- Evidência preservada em `tmp/` (fora do shipped): `probe_sturm.cpp`, `probe_sturm2/3/4.cpp`,
+  `probe_ast.cpp`, `probe_rat_bounds.cpp`, `libsymmath_pre.a`, `sturm_*_pre.o`,
+  `verify_decfut01*.wls|.out`, `probe_sturm_pre_correctbounds.txt`, `probe_sturm_post.txt`.
+
+### 7.7 Próximo passo da sequência DEC-FUT-01 (NÃO feito aqui, por escopo)
+
+Passo (3): canal **PV opt-in** publicando valor exato quando convergente em valor principal
+(precedente WL registrado no apêndice: `PrincipalValue -> True` devolve forma exata com radiciais).
+Hoje a fatia PV elegível é apenas a recíproca-linear `c/(ax+b)` com polo simples interno; polos
+algébricos de grau geral caem em Divergent sem tentativa de PV. Abrir isso exige decisão própria de
+API (`IntegrateOptions`) e foi deliberadamente deixado de fora para manter o diff cirúrgico.

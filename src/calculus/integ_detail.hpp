@@ -17,6 +17,7 @@
 #pragma once
 
 #include <optional>
+#include <utility>
 #include <vector>
 
 #include "symmath/core/assumptions.hpp"
@@ -156,6 +157,22 @@ Expression expr_poly_render(const ExprPoly& coeffs, const Expression& var);
 std::optional<ImproperSplit> param_divide(const ExprPoly& numerator,
                                           const ExprPoly& denominator,
                                           const Expression& var);
+
+// --- [DEC-FUT-01] Deflacao de raizes RACIONAIS (consumida pelo gate de polos da FTC) ------------
+// CONTRATO: extrai TODAS as raizes racionais de um polinomio sobre Q por teorema das raizes
+// racionais + Ruffini (as mesmas primitivas READ-ONLY de solver_detail e o mesmo sondador interno
+// desta unidade — dono unico, sem segunda verdade). Convencao DENSE CRESCENTE (a de solver_detail).
+// AUSENCIA: se o teto de sondagens estoura antes de esgotar os candidatos, `budget_hit` afirma que
+// o COFATOR restante pode ainda ter raiz racional nao encontrada — nada se prova sobre ele (nem
+// "sem raiz", nem "com raiz"); quem consome decide fail-closed. Zero ponto-flutuante em tudo.
+// EXEMPLO: x^4-3x^2+2 -> roots = {(1, 1), (-1, 1)}, residual = {1, 0, 1} (= x^2+1, sem raiz real);
+//          x^2-2      -> roots vazio, residual = o proprio polinomio (irredutivel sobre Q).
+struct RationalRootDeflation {
+  std::vector<std::pair<Rational, long long>> roots;   // (raiz, multiplicidade) ordem deterministica
+  std::vector<Rational> residual;                      // co-fator apos a extracao (grau crescente)
+  bool budget_hit = false;                            // teto de sondagens cortou a busca
+};
+RationalRootDeflation deflate_rational_roots(const std::vector<Rational>& poly);
 
 // Raiz quadrada SIMBÓLICA estrutural: devolve E com E² ≡ radicand (PROVADO por expand) para os
 // padrões c·∏u_i^{2n} (c racional quadrado perfeito; expoentes pares). Senão nullopt — nunca
