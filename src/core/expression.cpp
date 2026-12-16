@@ -227,16 +227,24 @@ Expression& Expression::operator=(Expression&&) = default;
 
 namespace {
 
-Expression build_add(const std::vector<Expression>& terms) {
-  auto node = new_node(NodeType::Add);
-  for (const auto& term : terms) push_operand(node, term, "add");
+// [ROM-03] Nucleo privado de construcao n-aria: um unico corpo para Add/Mul/Pow/Complex/Fn.
+// O intervalo de operandos e consumido sincronicamente (push_operand copia o NodePtr); nenhum
+// ponteiro do chamador e retido. Rejeicao de operando nulo, limites e diagnosticos permanecem
+// nos helpers existentes (new_node/push_operand/adopt).
+Expression build_nary(NodeType type, FnKind fn_kind, const Expression* operands,
+                      std::size_t count, const char* context) {
+  auto node = new_node(type);
+  if (fn_kind != FnKind::None) node->fn = fn_kind;
+  for (std::size_t index = 0; index < count; ++index) push_operand(node, operands[index], context);
   return Expression(adopt(std::move(node)));
 }
 
+Expression build_add(const std::vector<Expression>& terms) {
+  return build_nary(NodeType::Add, FnKind::None, terms.data(), terms.size(), "add");
+}
+
 Expression build_mul(const std::vector<Expression>& factors) {
-  auto node = new_node(NodeType::Mul);
-  for (const auto& factor : factors) push_operand(node, factor, "mul");
-  return Expression(adopt(std::move(node)));
+  return build_nary(NodeType::Mul, FnKind::None, factors.data(), factors.size(), "mul");
 }
 
 }  // namespace
@@ -282,10 +290,9 @@ Numeric numeric_value_of(const Expression& value) {
 }
 
 Expression complex_number(const Expression& real_part, const Expression& imaginary_part) {
-  auto node = new_node(NodeType::Complex);
-  push_operand(node, real_part, "complex_number");        // operando nulo é entrada inválida (D17)
-  push_operand(node, imaginary_part, "complex_number");
-  return Expression(adopt(std::move(node)));
+  const Expression parts[] = {real_part, imaginary_part};
+  // Operando nulo e entrada invalida (D17); a rejeicao vive em push_operand.
+  return build_nary(NodeType::Complex, FnKind::None, parts, 2, "complex_number");
 }
 
 bool is_complex_number(const Expression& value) {
@@ -334,17 +341,12 @@ Expression make_add(const std::vector<Expression>& terms) { return build_add(ter
 Expression make_mul(const std::vector<Expression>& factors) { return build_mul(factors); }
 
 Expression make_pow(const Expression& base, const Expression& exponent) {
-  auto node = new_node(NodeType::Pow);
-  push_operand(node, base, "pow");
-  push_operand(node, exponent, "pow");
-  return Expression(adopt(std::move(node)));
+  const Expression operands[] = {base, exponent};
+  return build_nary(NodeType::Pow, FnKind::None, operands, 2, "pow");
 }
 
 Expression make_fn(FnKind kind, const std::vector<Expression>& args) {
-  auto node = new_node(NodeType::Fn);
-  node->fn = kind;
-  for (const auto& arg : args) push_operand(node, arg, "make_fn");
-  return Expression(adopt(std::move(node)));
+  return build_nary(NodeType::Fn, kind, args.data(), args.size(), "make_fn");
 }
 
 Expression lambda(const std::vector<Identifier>& parameters, const Expression& body) {
