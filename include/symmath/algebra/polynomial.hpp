@@ -12,8 +12,13 @@
 
 namespace symmath {
 
-// Agrupa termos pela(s) variavel(is) indicada(s).
+/// Agrupa/coleta termos pela(s) variável(is) indicada(s) (análogo de Collect).
+/// Variável deve ser átomo; fora do domínio polinomial a saída é identidade honesta
+/// — para NOMEAR a recusa use `collect_report()` (DES12-F).
+/// Ex.: `collect(x*y + x*z, x)` agrupa em `(y + z)·x`.
 SYMMATH_API Expression collect(const Expression& expression, const Expression& variable);
+/// Variante multi-variável; política conservadora: se QUALQUER variável cai fora do
+/// domínio, o canal report marca InvalidArgument (ver abaixo).
 SYMMATH_API Expression collect(const Expression& expression,
                    const std::vector<Expression>& variables);
 
@@ -28,9 +33,17 @@ SYMMATH_API FrontierReport collect_report(const Expression& expression, const Ex
 SYMMATH_API FrontierReport collect_report(const Expression& expression,
                    const std::vector<Expression>& variables);
 
+/// Coeficiente do termo de ordem 0 em `variable` (análogo de Coefficient[expr, var]).
+/// Ausência tipada: coeficiente ZERO OMITIDO da árvore devolve Expression() nulo
+/// ("não achei" ≠ "achei zero") — mesma semântica usada por series_coefficient().
+/// Ex.: `coefficient(3*x^2 + 2, x)` carrega 0 explícito apenas quando escrito na árvore.
 SYMMATH_API Expression coefficient(const Expression& expression, const Expression& variable);
+/// Coeficiente da ordem `n` exata; mesma ausência tipada quando o monômio não existe.
 SYMMATH_API Expression coefficient(const Expression& expression, const Expression& variable, long long n);
 
+/// Coeficientes em ordem crescente de expoente (análogo de CoefficientList).
+/// Ausência: lista vazia quando não há leitura polinomial.
+/// Ex.: `coefficient_list(x^2 - 1, x)` publica os coeficientes de 1, x e x².
 SYMMATH_API std::vector<Expression> coefficient_list(const Expression& expression,
                                          const Expression& variable);
 
@@ -39,9 +52,12 @@ struct CoefficientRule {
   std::vector<long long> exponents;
   Expression coefficient;
 };
+/// Regras (expoentes, coeficiente) como CoefficientRules; vetor vazio = ausência.
 SYMMATH_API std::vector<CoefficientRule> coefficient_rules(const Expression& expression);
 
+/// Monômios distintos da expressão (lista de valores; vazia = ausência).
 SYMMATH_API std::vector<Expression> monomial_list(const Expression& expression);
+/// Termos somados da expressão (par ordenado de monomial_list; vazia = ausência).
 SYMMATH_API std::vector<Expression> terms_list(const Expression& expression);
 
 // Resultado de degree: um inteiro nao carrega bem tres significados distintos
@@ -52,13 +68,27 @@ struct DegreeResult {
   long long degree = -1;   // valido apenas quando is_polynomial && !is_zero
 };
 
+/// Expoente máximo de `variable` na expressão (análogo de Exponent).
+/// Ausência tipada: fora do alcance devolve Expression() nulo.
+/// Ex.: `exponent(pow(x, 3), x)` carrega 3.
 SYMMATH_API Expression exponent(const Expression& expression, const Expression& variable);
+/// Grau como resultado TRIESTADO explícito: um inteiro simples não carregaria bem
+/// "não-polinomial" vs "polinômio zero" vs "grau n" — os campos decidem.
+/// Ex.: grau de 5 em `degree(x^5 + 1, x)` com is_polynomial && !is_zero.
 SYMMATH_API DegreeResult degree(const Expression& expression, const Expression& variable);
 
+/// Quociente da divisão polinomial exata sobre Q[v] (coeficientes racionais arbitrários).
+/// Pré-condição matemática: divisível em Q[v]; fora do domínio (variável não atômica,
+/// expoente fraco...) a saída é identidade honesta, nunca palpite.
+/// Ex.: `polynomial_quotient(x^2 - 1, x - 1, x)` vale x + 1.
 SYMMATH_API Expression polynomial_quotient(const Expression& numerator, const Expression& denominator,
                                const Expression& variable);
+/// Resto da divisão polinomial sobre Q[v]; mesma disciplina de ausência do quociente.
+/// Ex.: `polynomial_remainder(x^2, x - 1, x)` vale o escalar 1.
 SYMMATH_API Expression polynomial_remainder(const Expression& numerator, const Expression& denominator,
                                 const Expression& variable);
+/// MDC polinomial sobre Q[v]; gcd(a, 0) == a (normalizado); fora do domínio, identidade honesta.
+/// Ex.: `polynomial_gcd(x^2 - 1, x - 1, x)` vale x - 1.
 SYMMATH_API Expression polynomial_gcd(const Expression& a, const Expression& b);
 
 // [ROAD-008] Resultante de DOIS polinômios sobre Q[v] (coeficientes racionais EXatos), via

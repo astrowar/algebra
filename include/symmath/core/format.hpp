@@ -15,9 +15,14 @@
 
 namespace symmath {
 
+/// Dump prefixado estável da AST (`add(x,mul(2,y))`, `pow(x,3)`, `sin(x)`).
+/// Expressão nula imprime exatamente `"<null>"` — ausência visível, nunca string vazia ambígua.
+/// Ex.: `format(rational(-1, 2)) == "-1/2"`; `format(Expression()) == "<null>"`.
 SYMMATH_API std::string format(const Expression& expression);
 
+/// Uma hipótese como texto diagnosticável (`positive(x)`, `greater(x, 0)`...).
 SYMMATH_API std::string format(const Assumption& assumption);
+/// Conjunção completa como texto; coleção vazia formata como ausência explícita.
 SYMMATH_API std::string format(const Assumptions& assumptions);
 
 // Impressão SEM alocação (D25): escreve em buffer do chamador e devolve quantos bytes foram
@@ -30,6 +35,9 @@ SYMMATH_API std::size_t format_into(const Expression& expression, char* buffer, 
 // Mesma garantia para hipóteses: em alvo embarcado, imprimir conjunção não deveria exigir std::string.
 SYMMATH_API std::size_t format_into(const Assumptions& assumptions, char* buffer, std::size_t capacity);
 
+/// Concatena os dumps de várias expressões com o separador dado (default quebra de linha).
+/// Borda puramente textual: nada da semântica depende disto.
+/// Ex.: `join({symbol("a"), symbol("b")}, ", ")` une os dois dumps com vírgula.
 SYMMATH_API std::string join(const std::initializer_list<Expression>& expressions,
                  const std::string& separator = "\n");
 

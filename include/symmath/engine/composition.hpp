@@ -1,4 +1,5 @@
-// Composicao e operacoes funcions — ESQUELETO (API puramente funcional).
+// Composicao e operacoes funcionais REAIS desde a Fase 2 (finding F13) —
+// traversal, iteração e fold com limite declarados; funcoes sempre Expression -> Expression.
 //
 // traduz as ideias de "Functional Operations" para o contrato funcional:
 //   * funcao e valor                -> lambda / apply_function (no core)
@@ -10,7 +11,8 @@
 //   * iterar ate estabilizar        -> fixed_point / rewrite
 //
 // Tudo recebe e devolve valores; nenhuma rotina muta argumentos nem usa estado
-// global. Estado atual: construcao funciona, traversal/reducao ainda nao existem.
+// global. As rotas iterativas têm irmãs `*_with_status` que nomeiam a parada
+// (CompositionOutcome); as faces puras mantêm seu contrato histórico de trap/ausência.
 #pragma once
 #include "symmath/core/api.hpp"
 
@@ -36,43 +38,64 @@ SYMMATH_API using ExprBinary = std::function<Expression(const Expression&, const
 // Operacao sobre uma tupla de expressoes correspondentes (MapThread).
 SYMMATH_API using ExprMultiFunction = std::function<Expression(const std::vector<Expression>&)>;
 
-// Embrulha um termo simbolico (Lambda) como funcao executavel em C++.
-// Mantem a distincao entre "dado simbolico" e "codigo executavel" (ver D10).
+/// Embrulha um termo simbólico (Lambda) como função executável em C++:
+/// aplica o corpo aos argumentos capturados na ordem dos parâmetros (beta reduzida local;
+/// a redução GERAL pertence ao Algebra Engine). Distinção "dado simbólico" vs "código
+/// executável" preservada (D10).
+/// Ausência honesta: acima do teto interno de rodadas beta a resposta é nula — quem precisa
+/// da forma residual + motivo usa `apply_term_with_status()`.
+/// Ex.: aplicar `lambda({x}, x + number(1))` construído pela casa devolve a forma
+/// aplicada; o resultado segue sempre o contrato de ausência da rota (nula acima do teto beta).
 SYMMATH_API ExprFunction apply_term(const Expression& function_term);
 
 
-// Aplica `function` a cada termo da AST (traversal real por niveis, ver engine-rewriting).
+/// Aplica `function` a cada termo da AST (traversal real por níveis).
+/// Ausência propaga: se um passo devolve nulo, o canal não inventa substituto — o resultado
+/// segue o comportamento documentado da rota; para motivo nomeado use as irmãs _with_status.
+/// Ex.: `map_terms(add({x,y}), [](e){ return e; })` preserva a árvore.
 SYMMATH_API Expression map_terms(const Expression& expression, ExprFunction function);
 
-// Map[f, expr, levelspec]: aplica somente nos niveis enderecados (padrao {1}).
+/// Map[f, expr, levelspec]: aplica somente nos níveis endereçados (LevelSpec de traversal.hpp;
+/// use at_depth/every_level/including_root como fábricas legíveis).
 SYMMATH_API Expression map_at_levels(const Expression& expression, ExprFunction function, LevelSpec levels);
 
-// Encadeia passos: compose(e, {f1, f2, f3}) == f3(f2(f1(e))).
+/// Encadeia passos à esquerda: compose(e, {f1, f2, f3}) == f3(f2(f1(e))).
+/// Casos-limite (lista de passos vazia) têm motivo NOMEADO em `compose_with_status()`.
 SYMMATH_API Expression compose(const Expression& expression,
                    const std::initializer_list<ExprFunction>& steps);
 
 // Composicao de funcoes como valor: compose_functions(outer, inner)(e).
 SYMMATH_API ExprFunction compose_functions(ExprFunction outer, ExprFunction inner);
 
-// Nest: aplica n vezes, devolvendo apenas o resultado final.
+/// Nest: aplica `times` vezes, devolvendo apenas o resultado final (times==0 => identidade).
+/// Contagem negativa é entrada inválida na face pura (trap histórico; `nest_list_with_status`
+/// nomeia "nest_list_negative_times").
 SYMMATH_API Expression nest(const Expression& expression, long long times, ExprFunction function);
 
-// NestList: todas as etapas intermediarias, em ordem.
+/// NestList: todas as etapas intermediárias EM ORDEM (inicial + sucessivas).
+/// Ausência devolvida por um passo interrompe a rota na face pura; a irmã nomeada reporta.
 SYMMATH_API std::vector<Expression> nest_list(const Expression& expression, long long times,
                                  ExprFunction function);
 
-// NestWhile: itera enquanto o predicado de continuacao se mantem.
+/// NestWhile: itera enquanto `keep_going` se mantém verdadeiro sobre o estado corrente.
+/// Sem teto próprio aqui: a parada depende do predicado; para parada nomeada use
+/// `nest_while_with_status()`.
 SYMMATH_API Expression nest_while(const Expression& expression, ExpressionPredicate keep_going,
                       ExprFunction function);
 
-// FoldLeft: acumula os elementos de uma lista com a operacao binaria.
+/// FoldLeft: acumula os elementos com a operação binária na ordem literal.
+/// Elementos vazios/nulos na face pura seguem o trap histórico; a irmã `fold_left_with_status`
+/// nomeia cada causa (incluindo lista VAZIA = sucesso legítimo classe-L).
 SYMMATH_API Expression fold_left(const Expression& initial, const std::vector<Expression>& elements,
                      ExprBinary operation);
 
-// Itera `function` enquanto o resultado mudar (contrato de parada no topo deste header).
+/// Itera `function` até estabilizar (ponto fixo) ou esgotar tetos — a face estruturada
+/// (`fixed_point_with_status`) carrega converged/failure/reason quando isso importa.
 SYMMATH_API Expression fixed_point(const Expression& expression, ExprFunction function);
 
-// Filtra os nos que satisfazem o predicado (pre-order), devolvendo uma copia.
+/// Filtra os nós que satisfazem o predicado (pre-order), devolvendo uma COPIA imutável.
+/// Zero correspondências é vetor vazio (ausência tipada por contêiner, nunca erro);
+/// entrada nula é recusa — canal nomeado em `try_select_subexpressions()`.
 SYMMATH_API std::vector<Expression> select_subexpressions(const Expression& expression,
                                                ExpressionPredicate predicate);
 

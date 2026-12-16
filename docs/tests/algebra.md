@@ -175,7 +175,7 @@ mantém a reconstrução fiel pré-fix (`expand(factor(input) − input) == 0`).
 |---|---|---|
 | W-A09: `1.024e19·x² − 9` | `coefficient_outside_long_long` | coeficiente além da parede de `long long`; a fatoração exata existe mas a varredura aborta primeiro |
 | W-A11: `(x−4000000000)²` expandido | `coefficient_outside_long_long` | termo constante 1.6e19 na mesma parede |
-| cap-craft: `1440x² + x − 720720` | `root_candidate_cap_exceeded` | enumerações abaixo de todos os tetos, mas o produto de candidatos cruza `kMaxRootCandidates`; discriminante 4147200001 não é quadrado perfeito |
+| cap-craft: `1440x² + x − 720720` | `root_candidate_cap_exceeded` | enumerações abaixo de todos os tetos, mas o produto de candidatos cruza `kMaxRootCandidates`; discriminante 4151347201 (= 1 + 4·1440·720720) não é quadrado perfeito |
 | ceiling de enumeração: `1e18·x² − 9` | `divisor_enumeration_over_budget` | **[SHC-196]** exigiria ~1e9 tentativas; o teto declarado recusa com nome em vez de girar sem limite |
 | acima do grau: `x^600 − 1` | `degree_ceiling_exceeded` | acima de `kMaxFactorDegree` (512): recusa pela parede `to_dense` |
 
@@ -576,7 +576,7 @@ vira `complex_number(re, im)` com `im` o COEFICIENTE — mesma forma das partes 
 
 | ID | Entrada | Esperado |
 |---|---|---|
-| CA01 / CA02 / CA03 | `(3+2i)+(1−4i)` / `−(1−4i)` / `(1−4i)` | `4−2i` / `2+6i` / `11−10i` |
+| CA01 / CA02 / CA03 | `(3+2i)+(1−4i)` / `(3+2i)−(1−4i)` / `(3+2i)·(1−4i)` | `4−2i` / `2+6i` / `11−10i` |
 | CA04 | `(3+2i)/(1−4i)` | `−5/17 + 14i/17` (racionalização exata `(ac+bd)/(c²+d²) + ((bc−ad)/(c²+d²))i`) |
 | CA07/REP05 · CA08/REP07 · CA09 · CA10 | `i+i` · `i²` · `1/i` · `(1+i)(1−i)` | `2i` · `−1` · `−i` · `2` |
 | CD03 / REP01 | `(1+i)/(1−i)` · coerção `3+0i` | `i` (roundtrip via conj/norm²) · colapsa para `3` |
@@ -924,8 +924,8 @@ que o fix NÃO faz colapso ad-hoc por conveniência).
 alocador de quarentena (bloco não-vivo em `trig_identities.cpp:765`). O input é a FORMA exata que exercita o frame: `Add` com termos
 `Mul(coef, Fn²)`, o shape que `root_multiplicity → full_simplify` injeta. Estabilidade (grupo `bug_msq_estabilidade_do_shape_que_abortava`):
 `2·sen²x + 3·cos²x` roda `full_simplify` 50× e permanece igual (chacoalha o estado do alocador); coeficientes não-unitários ⇒ ausência
-honesta de colapso; negativo discriminante — a vizinha `3·sen² + 3·cos²` NÃO é equivalente (sem fusão indevida entre coeficientes
-distintos).
+honesta de colapso; negativo discriminante — a vizinha `3·sen² + 3·cos²` NÃO COLAPSA (permanece igual à entrada): a piragórica
+exige coeficiente unitário, logo não há fusão indevida para `3` nem para forma colapsada alguma.
 
 Controles de regras irmãs (`bug_msq_controles_de_regras_irmas`): o colapso piragráfico exercitado pelo MESMO frame precisa continuar
 disparando pós-fix (prova de que o fix não matou a técnica) — `sen²+cos²=1` colapsa e `−sen²+cos²` colapsa para `cos(2x)` (ramo de sinal

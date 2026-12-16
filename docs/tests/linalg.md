@@ -161,7 +161,7 @@ ACCEPT permanece decisão humana em `docs/TODO.md §BUG-12`.
 
 ### `polinomio_caracteristico`
 GOLDEN: charpoly `[[1,2],[3,4]]` = `x²−5x−2` EXATO (Bareiss + Lagrange); 1×1 → `x−7`;
-entrada `sqrt(2)` → polinômio nulo (ausência honesta).
+entrada `sqrt(2)` → resultado **NULO** (`is_null()`, ausência honesta — JAMAIS o polinômio zero).
 
 ### Recusas nomeadas — SHC-097 (`shc097_recusas_nomeadas`, `shc097_vizinhos_verdes_e_invariante`)
 **Por quê (comentário real):** colisão de binder em `characteristic_polynomial(A; var)` — quando um
@@ -210,7 +210,7 @@ Companion matricial de polinômio mônico gerador (`monic_companion`): `det(tI�
 |---|---|---|
 | `sld01_cubico_split_racional` | companion de `(t−1)(t−2)(t−3)` | 3 autovalores {1,2,3} ordenados; det=6 = produto das raízes; Σraízes = trace = 6 |
 | `sld01_jordan_defeituoso` | bloco Jordan 3×3 | λ=1 mult 3, espaço dim 1 (defeituosa — sem preenchimento) |
-| `sld01_bloco_simetrico_mix` | `[[3,1],[1,3]] ⊕ diag(5)` | espectro {2,4,5}, bases unitárias |
+| `sld01_bloco_simetrico_mix` | `[[3,1],[1,3]] ⊕ diag(5)` | espectro {2,4,5}, UMA base por autoespaço (medido: (−1,1,0)/(1,1,0)/(0,0,1) — racionais EXATOS, sem normalização/unitário) |
 | `sld01_radical_residuo_quadratico` | charpoly `(t²−2)(t−1)` | λ=1 com base provada; radicais com base VAZIA (ausência geométrica honesta); árvores idênticas às do caminho 2×2 vigente (cross-check) |
 | `sld01_bicuadratica_e_multiplicidade` | `(t²−2)(t²−3)` e `(t²−2)²` | 4 raízes simples / duplicadas certificadas por divisão exata pelo polinômio mínimo (teste por derivadas NÃO seria sound com átomos opacos) |
 | `sld01_ferrari_quartico_real` | `t⁴−9t²−6t−1` (resolvente 9=3²) | 4 raízes reais radicales por Ferrari; Σraízes = trace = 0 (<1e-10) |

@@ -1,4 +1,7 @@
-// Operacoes estruturais — ESQUELETO (superfice apenas; tudo devolve a entrada).
+// Operacoes estruturais REAIS (extracao de partes, substituição profunda, leitura numérica).
+// Contratos gerais: puramente funcional (C1); extração fora do alcance devolve Expression()
+// nulo (ausência estruturada, nunca zero/neutro mágico); coordenada inválida por construção
+// é entrada inválida (reject(), core/trap.hpp).
 #pragma once
 #include "symmath/core/api.hpp"
 
@@ -12,24 +15,41 @@
 
 namespace symmath {
 
+/// Numerador quando a expressão é fração reconhecível (Rational ou quotient polinomial);
+/// AUSÊNCIA tipada: qualquer outra forma devolve Expression() nulo.
+/// Ex.: `numerator(rational(3, 4))` carrega 3.
 SYMMATH_API Expression numerator(const Expression& expression);
+/// Denominador da mesma leitura de fração; mesma ausência tipada que numerator().
+/// Ex.: `denominator(rational(3, 4))` carrega 4.
 SYMMATH_API Expression denominator(const Expression& expression);
 
 // Extracao de partes. O endereco diz a especie de selecao (posicao, a partir do
 // fim, All, intervalo); fora de alcance devolve Expression nula.
 SYMMATH_API Expression part(const Expression& expression, const Index& index);
+/// Atalho de `part(e, position(1))` — primeira parte, base 1.
 SYMMATH_API Expression first(const Expression& expression);
+/// Atalho de `part(e, from_end(1))` — última parte.
 SYMMATH_API Expression last(const Expression& expression);
 
 // Extração aninhada por caminho: part_path(e, {position(2), position(3)}).
 SYMMATH_API Expression part_path(const Expression& expression, std::initializer_list<Index> indices);
+/// Número de partes diretas da raiz (aridade do nó). Raiz atômica tem length 0;
+/// Expressão nula é entrada inválida (sem número de partes a reportar).
+/// Ex.: `length(add({x, y})) == 2`.
 SYMMATH_API long long length(const Expression& expression);
 
+/// Par de substituição: toda ocorrência de `from` vira `to`. Valor imutável —
+/// as listas recebidas nunca são consumidas nem mutadas.
 struct Replacement {
-  Expression from;
-  Expression to;
+  Expression from = Expression();   // padrão algébrico a substituir (por padrão ausente)
+  Expression to = Expression();     // forma substituta (por padrão ausente)
 };
 
+/// Substituição PROFUNDA e SIMULTÂNEA (finding F8): x->y e y->z aplicados de uma vez,
+/// sem reação em corrente; preserva payloads dos nós; origem nunca consumida.
+/// Ausência: ocorrências ausentes simplesmente não mudam nada (identidade legítima).
+/// Ex.: `substitute(pow(x,2), {{x, number(7)}})` reconstrói `pow(7,2)` — a redução
+/// numérica é papel posterior (evaluate_numeric/expanding), nunca automática aqui.
 SYMMATH_API Expression substitute(const Expression& expression,
                       const std::initializer_list<Replacement>& replacements);
 // Ponte SOLVE→substitute (auditoria cross-domain gr-X03): ligações chegam como
@@ -38,6 +58,7 @@ SYMMATH_API Expression substitute(const Expression& expression,
 // "ligações aplicáveis direto em substitute()".
 SYMMATH_API Expression substitute(const Expression& expression,
                       const std::vector<Replacement>& replacements);
+/// Forma escalar única: equivale a `substitute(e, {{from, to}})`.
 SYMMATH_API Expression substitute(const Expression& expression, const Expression& from,
                       const Expression& to);
 
@@ -59,7 +80,12 @@ SYMMATH_API GuardedExpression substitute(const GuardedExpression& guarded,
 SYMMATH_API GuardedExpression substitute(const GuardedExpression& guarded,
                              const Expression& from, const Expression& to);
 
+/// Avaliação NUMÉRICA local da AST (política T02/COR-03 registrada em structural.cpp):
+/// converte o que é exatamente avaliável em nós numéricos preservando o restante.
+/// Ausência honesta: subárvores não avaliáveis permanecem intactas — nunca palpite.
+/// Distinta de `rewrite` (reescrita simbólica) e do caminho aproximado opt-in (`Numeric`).
 SYMMATH_API Expression evaluate_numeric(const Expression& expression);
+/// Variante sob hipóteses.
 SYMMATH_API Expression evaluate_numeric(const Expression& expression, const Assumptions& assumptions);
 
 }  // namespace symmath

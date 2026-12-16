@@ -42,9 +42,14 @@ class Head {
   Expression term_;
 };
 
-// Cabecalho de qualquer expressao, Including termos de usuario.
+/// Cabeçalho de QUALQUER expressão, incluindo termos de usuário:
+/// Structural ( NodeType ), Symbolic (definições/own-values) ou Functional (termo arbitrário).
+/// É a visão extensível que o Rule Engine consulta; `expression_head` continua sendo o
+/// enumerador fechado do núcleo.
+/// Ex.: `head(add({x,y})).kind() == HeadKind::Structural`.
 SYMMATH_API Head head(const Expression& expression);
 
+/// Nome diagnóstico do discriminador (borda humana; nunca semântica).
 SYMMATH_API std::string_view head_kind_name(HeadKind kind);  // diagnostico
 
 }  // namespace symmath

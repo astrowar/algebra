@@ -1,4 +1,4 @@
-// Simplificacao — ESQUELETO (Simplify / FullSimplify / Refine).
+// Simplificacao REAL (Simplify / FullSimplify / Refine) guiada por ComplexityFunction injetável.
 //
 // espelha a superficie das referencias de Simplify e FullSimplify:
 //   criterio       ComplexityFunction (valor, nao regra escondida no algoritmo)
@@ -10,8 +10,9 @@
 // transformacoes (Automatic vs Extended): mesmo criterio, mesmos limites. Ambos sem
 // garantia de forma minima — igual ao comportamento documentado no Wolfram.
 //
-// Nada disso existe como algoritmo ainda: simplify devolve a entrada, e
-// candidate_forms expoe justamente a lista que o motor usaria, para auditoria.
+// Motor real desde a Fase 3: simplify escolhe a menor-candidata com desempate
+// determinístico via structural_order; candidate_forms expõe exatamente a lista auditável
+// que o motor considerou. Sem garantia de forma mínima (igual ao Wolfram documentado).
 #pragma once
 #include "symmath/core/api.hpp"
 
@@ -43,29 +44,45 @@ struct SimplifyOptions {
   TransformationScope scope = TransformationScope::Automatic;
 };
 
-// Conjunto controlado de transformacoes, priorizando desempenho.
+/// Conjunto controlado de transformações, priorizando desempenho.
+/// Ausência: no esgotamento de ResourceLimits a API pura pode devolver ausência muda;
+/// `simplify_report()` nomeia o motivo (ResourceLimit "candidate_search_truncated").
+/// Ex.: `simplify(x/x, {nonzero(x)})` vale 1; sem hipótese permanece honesto.
 SYMMATH_API Expression simplify(const Expression& expression);
+/// Variante sob hipóteses (habilitam cancelamentos e regras condicionais guardadas).
 SYMMATH_API Expression simplify(const Expression& expression, const Assumptions& assumptions);
+/// Variante com critério/transformações/limites explícitos.
 SYMMATH_API Expression simplify(const Expression& expression, const Assumptions& assumptions,
                     const SimplifyOptions& options);
 
-// Busca mais ampla (escopo Extended), com custo potencialmente muito maior.
+/// Busca mais ampla (escopo Extended: mesmo critério e limites de simplify,
+/// só o conjunto de regras muda), com custo potencialmente muito maior.
+/// Ausência e recusas seguem a mesma disciplina de simplify() + full_simplify_report().
 SYMMATH_API Expression full_simplify(const Expression& expression);
+/// Variante sob hipóteses.
 SYMMATH_API Expression full_simplify(const Expression& expression, const Assumptions& assumptions);
+/// Variante com opções explícitas.
 SYMMATH_API Expression full_simplify(const Expression& expression, const Assumptions& assumptions,
                          const SimplifyOptions& options);
 
-// Todas as formas candidatas geradas, na ordem em que seriam avaliadas pelo
-// criterio. Expor isso permite auditar por que uma forma foi escolhida.
+/// Todas as formas candidatas geradas (coletada, expandida, fatorada, juntas racionais),
+/// na ordem em que o motor as avaliaria; empate resolvido por structural_order (determinismo).
+/// AUDITORIA: expor a lista permite justificar por que uma forma venceu.
+/// Vetor vazio = nenhuma candidata gerada (ausência tipada por contêiner).
 SYMMATH_API std::vector<Expression> candidate_forms(const Expression& expression,
                                        const Assumptions& assumptions,
                                        const SimplifyOptions& options);
 
-// Melhor candidata segundo o criterio; devolve a entrada quando nada supera.
+/// Melhor candidata segundo o critério de `options.cost`; identidade legítima classe-L:
+/// quando nada supera, devolve a ENTRADA (não é falha).
+/// Ex.: `best_candidate(add(x,y), {}, ...)` permanece `x + y`.
 SYMMATH_API Expression best_candidate(const Expression& expression, const Assumptions& assumptions,
                           const SimplifyOptions& options);
 
-// Avaliacao condicional sob hipoteses (analoge de Refine).
+/// Avaliação condicional sob hipóteses (análogo de Refine): aplica regras do motor ligadas
+/// às hypotheses declaradas (paridade/periodicidade, cancelamento guardado coberto).
+/// Honestidade: SEM hipótese que cubram a forma, a saída tende à identidade — nunca chute.
+/// Ausência: expressão nula entra, expressão nula sai (pura).
 SYMMATH_API Expression refine(const Expression& expression, const Assumptions& assumptions);
 
 // [DEC-05 fase 1 / COR-05] Consumidor receptivo (canal duplo): simplifica la forma del

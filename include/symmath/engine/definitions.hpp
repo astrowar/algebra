@@ -1,4 +1,4 @@
-// Definicoes e avaliacao por regras — ESQUELETO (API puramente funcional).
+// Definicoes e reescrita dirigida por tabelas REAL desde a Fase 2 (API puramente funcional).
 //
 // traduz o tutorial Transformation Rules and Definitions:
 //
@@ -96,7 +96,9 @@ class RewriteTable {
   std::vector<Entry> entries_;
 };
 
-SYMMATH_API RewriteTable definition_table(std::initializer_list<std::pair<const Identifier&, RewriteRule>> initial);
+/// Fábrica canônica da tabela: empacota pares (símbolo, regra) já na ordem de tentativa.
+/// Valor imutável — adicionar depois passa por `with_rule` (cópia nova, C1).
+/// Ex.: `definition_table({{fid, rule_immediate(1, pat, val)}})` despacha sob f.
 
 // ---------------------------------------------------------------------------
 // Reescrita dirigida por definicoes
@@ -109,6 +111,9 @@ struct RewriteOptions {
   bool stop_on_first_match = false;  // primeira regra que casa vence
 };
 
+/// Outcome da reescrita: forma final + trilha AUDITÁVEL de regras aplicadas (RuleId,
+/// nunca texto) + iterações consumidas. Precedência D14: quando `failed()`, apenas
+/// `failure` é significativo — `.expression` ecoa o recebido, jamais como resultado matemático.
 struct RewriteOutcome {
   Expression expression;
   std::vector<RuleId> applied;
@@ -118,7 +123,12 @@ struct RewriteOutcome {
   SYMMATH_API bool failed() const { return is_failure(failure); }
 };
 
+/// Reescrita iterativa com limites padrão (Sequential, max_iterations/max_nodes do struct).
+/// Estabiliza quando nada mais aplica ou esgota tetos (ResourceLimit reportado estruturado).
+/// Ausência nomeada: limites estourados chegam como FailureKind, nunca exceção de fluxo.
+/// Ex.: definir f[x_] := x^2 e rodar `rewrite(pow(x,2), table)` marca id aplicado em `applied`.
 SYMMATH_API RewriteOutcome rewrite(const Expression& expression, const RewriteTable& table);
+/// Variante com estratégia/limites explícitos.
 SYMMATH_API RewriteOutcome rewrite(const Expression& expression, const RewriteTable& table,
                        const RewriteOptions& options);
 

@@ -1,0 +1,165 @@
+# MinimalPolynomial — referência verificada no kernel
+
+**Ambiente:** WolframScript 1.6 / **Wolfram Language 12.3.0 for Microsoft Windows (64-bit) (May 10, 2021)**.
+Dados de `C:/Users/astro/ref_ops/pd_minp.wls`, executados com `wolframscript.exe -file`.
+
+---
+
+## O que faz
+
+`MinimalPolynomial[num, x]` devolve o **polinômio mínimo** de um número algébrico explícito `num`: o único
+polinômio irredutível sobre Q que anula `num`, normalizado pela convenção deste kernel (coeficiente
+líder = conteúdo do denominador, ver Exemplo 7 — não é estritamente mônico em racionais!). Com um só
+argumento, devolve uma **função pura** (`-2 + #1^3 &`). É a ferramenta básica para representar raízes como
+`Root[...]` e para converter expressões algébricas em dados de corpo numérico junto com `ToNumberField`.
+
+---
+
+## Sintaxe e tipos de argumentos
+
+| Forma | Significado | Verificado |
+|---|---|---|
+| `MinimalPolynomial[num, x]` | polinômio em `x` | sim |
+| `MinimalPolynomial[num]` | função pura em `#1` | sim → `-2 + #1^3 &` |
+| `MinimalPolynomial[{n1, n2}, x]` | lista: mapeia | sim → `{-2 + x^2, -3 + x^2}` |
+| `MinimalPolynomial[]` | inválido | `MinimalPolynomial::argt` |
+| argumento transcendente/float | recusa | `MinimalPolynomial::nalg`, fica inerte |
+| aceita | radicais, `GoldenRatio`, `I`, racionais, `AlgebraicNumber`, somas de radicais | todos testados |
+
+Mensagens reais capturadas:
+
+```
+MinimalPolynomial::argt: MinimalPolynomial called with 0 arguments; 1 or 2 arguments are expected.
+MinimalPolynomial::nalg: Pi is not an explicit algebraic number.
+MinimalPolynomial::nalg: 1.41421 is not an explicit algebraic number.
+MinimalPolynomial::optx: Unknown option Foo in MinimalPolynomial[Sqrt[2], x, Foo -> 1].
+```
+
+Existência: `MemberQ[Names["System`*"], "MinimalPolynomial"] -> True`, `Context -> System``.
+`Options[MinimalPolynomial] -> {Extension -> None}`.
+
+---
+
+## Opções (tabela completa + valores inválidos)
+
+| Opção | Padrão | Aceita | Controla |
+|---|---|---|---|
+| `Extension` | `None` | corpo gerador usado durante o cálculo | domínio interno |
+
+Testes de valores inválidos: opção inventada `Foo -> 1` dispara `optx` (mensagem exata acima) e deixa a
+chamada **inerta** — diferentemente de rounds antigos deste diretório, que julgaram opções desconhecidas
+"silenciosas"; nesta rodada a mensagem foi observada diretamente. `Extension -> Automatic` não muda o
+resultado nos casos simples testados (`Sqrt[2]` → `-2 + x^2`).
+
+---
+
+## Exemplos verificados (executados no kernel)
+
+### Exemplo 1 — quadratic classic
+
+```mathematica
+Print["M1 ", MinimalPolynomial[Sqrt[2], x]];
+```
+
+**Saída real:** `-2 + x^2`.
+
+### Exemplo 2 — forma de função pura (1 argumento)
+
+```mathematica
+Print["M2 ", MinimalPolynomial[2 ^ (1 / 3)]];
+```
+
+**Saída real:** `-2 + #1^3 &` — aplique com `[-2 + #1^3 &][expr]` se precisar.
+
+### Exemplo 3 — lista
+
+```mathematica
+Print["M3 ", MinimalPolynomial[{Sqrt[2], Sqrt[3]}, x]];
+```
+
+**Saída real:** `{-2 + x^2, -3 + x^2}`.
+
+### Exemplo 4 — caso-limite: transcendente e float recusados
+
+```mathematica
+Print["M4 ", MinimalPolynomial[Pi, x]];
+Print["M5 ", MinimalPolynomial[N[Sqrt[2]], x]];
+```
+
+**Saída real:** ambas inertes com `MinimalPolynomial::nalg` (mensagens acima). Float **não** é aproximado
+automaticamente: converta antes com `RootApproximant[N[Sqrt[2]]]` ou use a forma exata.
+
+### Exemplo 5 — constantes nativas e rationais
+
+```mathematica
+Print["M6 ", MinimalPolynomial[GoldenRatio, x]];
+Print["M7 ", MinimalPolynomial[7, x]];
+Print["M12 ", MinimalPolynomial[I, x]];
+Print["M13 ", MinimalPolynomial[3 / 7, x]];
+```
+
+**Saída real:** `-1 - x + x^2`, `-7 + x`, `1 + x^2`, `-3 + 7*x`. Note M7/M13: para números racionais o
+kernel devolve `den* x − num` (forma prima-inteira), **não** `x − r`. Normalização: divida pelo coeficiente
+líder para obter a forma mônica.
+
+### Exemplo 6 — soma de dois radicais: grau 4
+
+```mathematica
+Print["M8 ", MinimalPolynomial[Sqrt[2] + Sqrt[3], x]];
+Print["M15 ", Degree[MinimalPolynomial[Sqrt[2] + Sqrt[3], x], x]];
+```
+
+**Saída real:** `1 - 10*x^2 + x^4` e, para o grau, `Degree[1 - 10*x^2 + x^4, x]` — atenção: `Degree[f, x]`
+**não é definido** neste build e ficou inerte (shell!). Use `Exponent[poly, x]` → observei `4`.
+
+### Exemplo 7 — entrada `AlgebraicNumber` aceita
+
+```mathematica
+Print["M10 ", MinimalPolynomial[AlgebraicNumber[Sqrt[2], {0, 1}], x]];
+Print["M9 ", MinimalPolynomial[2 ^ (1 / 3) + 2 ^ (2 / 3), x]];
+Print["M14 ", MinimalPolynomial[Sqrt[2], t]];
+```
+
+**Saída real:** `-2 + x^2`; `-6 - 6*x + x^3` (grau 3 — 2^(1/3)+2^(2/3) tem mínimal x³−6x−6); e `-2 + t^2`
+qualquer variável serve.
+
+---
+
+### Complemento A — Extension tem restrições reais
+
+```mathematica
+Print["MP-ext ", MinimalPolynomial[Sqrt[2], x, Extension -> Sqrt[3]]];
+```
+
+**Saída real (com mensagem):**
+
+```
+ToNumberField::nnfel: Sqrt[2] does not belong to the algebraic number field generated by Sqrt[3].
+MP-ext MinimalPolynomial[Sqrt[2], x, Extension -> Sqrt[3]]
+```
+
+Ou seja, a extensão declarada precisa conter o número mínimo; caso contrário a chamada fica inerte com erro herdado de `ToNumberField`.
+
+### Complemento B — radical aninhado, racional via Rationalize e avaliação da função pura
+
+```mathematica
+Print["MP-nest ", MinimalPolynomial[Sqrt[2 + Sqrt[3]], x]];
+Print["MP-rat ", MinimalPolynomial[Rationalize[2.5], x]];
+Print["MP-fun ", MinimalPolynomial[GoldenRatio][Sqrt[5]]];
+```
+
+**Saída real:** `1 - 4*x^2 + x^4` (grau 4 para √(2+√3)), `-5 + 2*x` (padrão den·x−num confirmado: 5/2) e `4 - Sqrt[5]` — a forma pura devolvida no modo 1 argumento é aplicável a qualquer valor: (−1−φ+φ²) avaliada em √5. Para rationais float→exato, `Rationalize` é a ponte obrigatória.
+## Peculiaridades e armadilhas
+
+1. **Normalização não-mônica:** racionais retornam `den·x − num`; radicais retornam com sinaltroca de convenção (`Sqrt[2] → x²−2` escrito como `-2 + x^2`). Para monizar: `Expand[poly / LeadingCoefficient[poly, x]]`.
+2. `Degree[poly, x]` não existe/utilizável aqui — shell silencioso em `Global``; use `Exponent`.
+3. Floats são rejeitados (`nalg`), mas note que a mensagem mostra `1.41421` truncado — não confunda com arredondamento do cálculo.
+4. `Extension -> None` padrão: o resultado nunca incorpora extensão extra ao minimizador; com radicais compostos o kernel resolve sozinho o grau (4 para √2+√3, 3 para ∛2+∛4).
+5. A forma de função pura (`#1&`) aparece quando você omite a variável — fácil de perder se esperar polinômio.
+6. `Attributes[MinimalPolynomial]` vazio; listas funcionam por definição própria, não por atributo `Listable`.
+
+---
+
+## Funcoes relacionadas
+
+`ToNumberField` (representante canônico do corpo); `Root`, `RootReduce`, `RootApproximant` (raiz como objeto); `AlgebraicNumber`, `AlgebraicNumberPoly` (estruturas de corpo); `Exponent`, `CoefficientList`, `Collect` (grau/coeficientes); `IrreduciblePolynomialQ` (confirma irreducibilidade); `FactorList[..., Extension -> ...]`.

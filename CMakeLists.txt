@@ -244,7 +244,7 @@ set(SYMMATH_MODULE_TEST_TARGETS
     symmath_contract_core
     # symmath_math_algebra            # aguarda reescrita dos tests/algebra_*
     # symmath_math_engine             # aguarda reescrita dos tests/engine_*
-    # symmath_math_calculus           # aguarda reescrita dos tests/calculus_* (+ pegadinhas/sr14/c35)
+    symmath_math_calculus             # 1ª peça da família: pin de regressão da auditoria de polos (ver bloco abaixo)
     # symmath_math_solver             # aguarda reescrita dos tests/solver_* (+ numeric_layer c33/c34, funnel c29)
     # symmath_math_adversarial        # aguarda reescrita (equivalence_100/pegadinhas_20/oracle_sound_c28)
     # symmath_math_linalg             # aguarda reescrita de tests/linalg_test.cpp
@@ -318,6 +318,20 @@ add_dependencies(check ${SYMMATH_MODULE_TEST_TARGETS})
 # tests/corpus_suites_test.cpp sai; o RESTAURO desta frente é apenas esse binário (nomes ctest
 # net_corpus/net_regressions são âncoras R3). O gate externo que consumia $<TARGET_FILE:...>
 # NÃO volta: ver decisão registrada abaixo.
+
+# Família calculus — primeira peça aterrissada (pin de regressão, não a reescrita da família).
+# [UAF-CALC-POLE] AddressSanitizer mediu heap-use-after-free em audit_polynomial_base_roots
+# (src/calculus/integrate.cpp): laço ligava referência a node.args()[i], e args() devolve vector POR
+# VALOR. O veredito de polo — portão de sonoridade da regressão CAL-001 — era calculado de memória
+# liberada. Este alvo fixa esse comportamento; o resto da família continua na fila atrás de
+# docs/tests/calculus.md e acrescenta arquivos a ESTE mesmo add_executable.
+add_executable(symmath_math_calculus
+  tests/runner_math_calculus.cpp        # entry-point LOCAL da família (mesma regra do runner_math_algebra)
+  tests/calculus_pole_audit_test.cpp)
+target_link_libraries(symmath_math_calculus PRIVATE symmath)
+add_test(NAME math_calculus COMMAND symmath_math_calculus calculus)
+set_tests_properties(math_calculus PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
+
 add_dependencies(check ${SYMMATH_MODULE_TEST_TARGETS})
 
 # Goldens do canal de tracing: so existem no build-diagnostico (-DSYMMATH_TRACE=ON). Verificam PASSOS,

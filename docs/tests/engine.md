@@ -44,7 +44,7 @@ antigo; `MT-nn`/`TR-nn` cita os testes portados.
 | Grupo | O que cobre |
 |---|---|
 | `padroes_e_kinds` | nomes diagnósticos de kinds; fecho sem identidade devolve `Indeterminate` |
-| `igualdade_de_padrao` | `pattern_equal` estructural: any≠tipo errado; variável por identidade não por ponteiro |
+| `igualdade_de_padrao` | `pattern_equal` estrutural: any≠tipo errado; variável por identidade não por ponteiro |
 | `casamento_nuclear` | Any/OfType/Variable — espelho PM-001..PM-040 |
 | `ligacoes_consistentes` | valor guardado, ordem de captura, repetição consistente × divergente |
 | `predicados` | guarda `x_/;pred`, `?P` Satisfying, predicado ausente = recusa honesta |

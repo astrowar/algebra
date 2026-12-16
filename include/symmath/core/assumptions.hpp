@@ -34,9 +34,9 @@ SYMMATH_API const char* predicate_kind_name(PredicateKind kind);
 
 struct Assumption {
   PredicateKind kind = PredicateKind::Real;
-  Expression subject;  // Real / Integer / Positive / Nonzero
-  Expression lhs;      // Greater / Less / Equal
-  Expression rhs;
+  Expression subject = Expression();   // Real / Integer / Positive / Nonzero (nulo = não usado pela kind)
+  Expression lhs = Expression();       // Greater / Less / Equal (nulo = predicado unário)
+  Expression rhs = Expression();
 
 };
 
@@ -84,9 +84,14 @@ SYMMATH_API Assumptions conjunction(const Assumptions& a, const Assumptions& b);
 SYMMATH_API Assumptions operator&&(const Assumptions& a, const Assumptions& b);
 
 // Predicados elementares (funcoes puras do operador para o expression).
+/// Hipótese "x é real" como valor imutável (nada é verificado nem inferido —
+/// só o declarado existe). Ex.: `assumptions({real(x)})`.
 SYMMATH_API Assumption real(const Expression& x);
+/// Hipótese "n é inteiro".
 SYMMATH_API Assumption integer(const Expression& n);
+/// Hipótese "x > 0": habilita regras condicionadas em simplify/refine/equivalent.
 SYMMATH_API Assumption positive(const Expression& x);
+/// Hipótese "x != 0": witness de domínio para cancelamento racional guardado.
 SYMMATH_API Assumption nonzero(const Expression& x);
 // [ABSTRACT] Predicados de paridade/periodicidade da fatia QV2-8 (funções abstratas Fase 1):
 // even(f)/odd(f)/periodic(f,T) exigem sujeito FN ABSTRATO (Fn com fn_identity) — símbolo comum
@@ -108,8 +113,12 @@ SYMMATH_API Assumption increasing_on(const Expression& f, const Expression& lo,
                                     const Expression& hi);
 SYMMATH_API Assumption decreasing_on(const Expression& f, const Expression& lo,
                                     const Expression& hi);
+/// Desigualdade estrita como hipótese (`lhs > rhs`); os campos viajam em Assumption::lhs/rhs.
+/// Distinta dos relacionais NÍVEL EXPRESSION cond_greater()/... (equações que solve devolve).
 SYMMATH_API Assumption greater(const Expression& lhs, const Expression& rhs);
+/// `lhs < rhs`, mesma disciplina de greater().
 SYMMATH_API Assumption less(const Expression& lhs, const Expression& rhs);
+/// Igualdade sob hipótese (`lhs == rhs`).
 SYMMATH_API Assumption equal(const Expression& lhs, const Expression& rhs);
 
 // Fabrica canonica usada pelo codigo do usuario.

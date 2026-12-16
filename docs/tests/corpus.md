@@ -260,7 +260,7 @@ falha. É o exemplo didático do campo `ausencia`.
   (a rota com target nulo segue Unknown honesto)"), `CLM-D01` (base conceitual de `(1+1/n)^n`) e
   `CLM-A01` — CAL-S5 medido @HEAD: `Bounded` para `sin(1/x)` ("oscila em [-1,1] … status informativo
   legítimo", nem DNE nem Existe).
-* **Derivadas (`CLM-F01..F09`).** Regra da potência, `sin`, cadeia aninhada (`exp(-x²)`), `log(x)`
+* **Derivadas (`CLM-F01..F06` + `F08/F09` — não há `F07` na tabela; 8 casos).** Regra da potência, `sin`, cadeia aninhada (`exp(-x²)`), `log(x)`
   (DEC-04), `tan` → `pow(cos(x),-2)` (DEC-06/INT-06: "sec² = cos⁻²… sec/csc como Kind é INT-06, forma
   aqui via pow(-2)"), produto+soma, `sqrt` e `arcsin` pelos mesmos padrões de forma.
 * **Integrais definidas (`CLM-ID01..ID12`) — CAL-001, a família mais carregada de regressão.** FTC não
@@ -270,8 +270,9 @@ falha. É o exemplo didático do campo `ausencia`.
   com valor exato (`CLM-ID06 [−1/x]₁² = 1/2`, `CLM-ID07 = −3/8`, `CLM-ID08 ∫₀³x² = 9`,
   `CLM-ID11 partes`); polo na extremidade → `divergent` (não PV-only: "lado único exclui PV bilat.");
   `CLM-ID09` repina que FTC com polo na extremidade fecha exato; `CLM-ID12` é o repin `[DEF-EVAL]`
-  INT-04 — antes `unevaluated`, agora fecha por FTC-exata `1-cos(1)`, com decimal mpmath anotado
-  (0.459697694131860285440585536316). Único caso `ausencia:true` da área: `CLM-ID09b` ("GAP medido
+  INT-04 — antes `unevaluated`, agora fecha por FTC-exata `1-cos(1)`, com decimal anotado
+  (0.459697694131860282599063392557 — dígitos conferidos via Wolfram e série de Taylor Decimal
+  independente; o literal antigo `…860285440585536316` divergia da partir do ~17º dígito). Único caso `ausencia:true` da área: `CLM-ID09b` ("GAP medido
   @HEAD: mesma família unevaluated em [1,2]; valor externamente julgado").
 
 ## `net_series` — `table_series` (8 casos, ids `SER-`)

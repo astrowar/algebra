@@ -1,4 +1,6 @@
-// Expandir expressoes complexas, assumindo variaveis reais quando solicitado.
+// Expansão de expressões complexas com aritmética fechada em Q(i) (D28/D29):
+// tudo exato, sem aproximação; confiança no par informado por construção (não há
+// prova pública de realidade — a ordenação recusa complexos).
 #pragma once
 #include "symmath/core/api.hpp"
 
@@ -7,7 +9,12 @@
 
 namespace symmath {
 
+/// Expande a expressão tratando os componentes como complexos exatos em Q(i)
+/// (re/uniformiza somas e produtos sobre partes real/imaginária).
+/// Ausência honesta: formas fora do alcance reconhecido permanecem intactas.
+/// Ex.: `complex_expand(complex_number(number(1), number(2)) + number(3))` combina as partes reais.
 SYMMATH_API Expression complex_expand(const Expression& expression);
+/// Variante sob hipóteses (ex.: real(x) habilita regras condicionadas).
 SYMMATH_API Expression complex_expand(const Expression& expression, const Assumptions& assumptions);
 
 // --- Operacoes pontuais sobre Complex (aditivo; docs/TODO.md §CPL §4) -----------------

@@ -70,7 +70,11 @@ enum class FnKind {
   BigO
 };
 
-SYMMATH_API FnKind fn_kind_of(std::string_view name);   // borda: Aceita nome para parsing externo
+/// Borda de parsing: converte um nome externo no enumerador do catálogo.
+/// Ausência tipada: nome fora do catálogo devolve `FnKind::None` (não lança).
+/// Ex.: `fn_kind_of("sin") == FnKind::Sin`; `fn_kind_of("banana") == FnKind::None`.
+SYMMATH_API FnKind fn_kind_of(std::string_view name);
+/// Nome ASCII do enumerador (borda diagnóstica; nunca é semântica). Ex.: `fn_kind_name(FnKind::Cos)` -> "cos".
 SYMMATH_API std::string_view fn_kind_name(FnKind kind);  // diagnostico / formatacao
 // Texto de todas as funções nativas do catálogo. Existe para que `custom_function` possa
 // recusar colisões em vez de criar nós indistinguíveis de `sin(x)`.
@@ -132,11 +136,18 @@ class Expression {
 
 // --- Construtores (funcoes puras) ------------------------------------------
 
+/// Cria o nó Symbol com identidade a partir do texto (borda externa).
+/// Pré-condição: texto não-vazio e sem o marcador '#' (reservado ao gerador, D18) —
+/// violação é entrada inválida (reject()/trap, ver core/trap.hpp), nunca valor silencioso.
+/// Determinismo: mesmo nome => mesma identidade estrutural.
+/// Ex.: `symbol("x") == symbol("x")` é true; `is_symbol(symbol("x"))` é true.
 SYMMATH_API Expression symbol(std::string_view name);
 // Sobrecarga por token atômico: é o caminho que os identificadores GERADOS usam, sem
 // precisar voltar a texto. Nomes de usuário contendo '#' são rejeitados, pois esse marcador
 // pertence ao gerador (evita colisão entre x#1 escrito à mão e renomeação alfa).
 SYMMATH_API Expression symbol(const Identifier& id);
+/// Constante como SÍMBOLO sem valor numérico (pi, e, i): identidade tipada;
+/// avaliação pertence ao caminho numérico opt-in. Ex.: `constant("pi") == pi()`.
 SYMMATH_API Expression constant(std::string_view name);   // pi, e, i: identidade, sem valor
 // Torre numérica: Integer ⊂ Rational ⊂ Real(exato) ⊂ Complex.
 // "Real" aqui é EXATO — racional ou irracional simbólico (sqrt(2), pi). Não existe aproximação no núcleo.
@@ -153,16 +164,27 @@ SYMMATH_API Expression complex_real_part(const Expression& value);      // Expre
 SYMMATH_API Expression complex_imaginary_part(const Expression& value); // Expression() se não for Complex
 SYMMATH_API bool is_complex_number(const Expression& value);
 
+/// Inteiro como Expressão (nó Rational com denominador 1). Ex.: `number(3) + x` constrói add.
 SYMMATH_API Expression number(long long value);
+/// Racional exato normalizado (0 denominações reduzidas na construção).
+/// Pré-condição: `denominator != 0` — zero é entrada inválida (reject(), nunca resultado mudo).
+/// Ex.: `rational(1, 2)` representa ½ exato, sem arredondamento.
 SYMMATH_API Expression rational(long long numerator, long long denominator);
 // Variantes para coeficientes arbitrários (D7): sem elas um Integer grande não tem caminho
 // para entrar numa expressão — o corpo cresceu mais rápido que a fábrica.
 SYMMATH_API Expression number(const Integer& value);
 SYMMATH_API Expression rational(const Integer& numerator, const Integer& denominator);
 
+/// Nó Add sobre os termos dados; SEM simplificação/achatamento (isso é papel de expand/equivalent).
+/// Aridade exigida >= 1 (make_add({}) é violação reportável por node_invariants_hold — DEC-52).
 SYMMATH_API Expression make_add(const std::vector<Expression>& terms);
+/// Nó Mul sobre os fatores dados; SEM simplificação. Mesma regra de aridade do make_add.
 SYMMATH_API Expression make_mul(const std::vector<Expression>& factors);
+/// Nó Pow(base, exponent) com exatamente 2 operandos. Não valida domínio:
+/// `pow(x, 1/2)` é a representação canônica de sqrt(x).
 SYMMATH_API Expression make_pow(const Expression& base, const Expression& exponent);
+/// Aplicação de função elementar conhecida (nó Fn). Aridade validada pelo núcleo da espécie.
+/// Ex.: `make_fn(FnKind::Sin, {x}) == sin(x)`.
 SYMMATH_API Expression make_fn(FnKind kind, const std::vector<Expression>& args);
 
 // Termos de funcao (ideia de "Building Up Calculations": funcao e valor).
@@ -185,6 +207,7 @@ SYMMATH_API bool is_held(const Expression& expression);
 // (coefficient_list, nest_list, padroes ___).
 SYMMATH_API Expression list(std::initializer_list<Expression> elements);
 SYMMATH_API Expression list(const std::vector<Expression>& elements);
+/// True quando o nó é List. Ausência: expressão nula ou de outra espécie => false (predicado puro).
 SYMMATH_API bool is_list(const Expression& expression);
 
 // Reconstrui um no trocando apenas o cabecalho estrutural, preservando os operandos.
@@ -192,11 +215,19 @@ SYMMATH_API bool is_list(const Expression& expression);
 SYMMATH_API Expression rebuild(NodeType head, const std::vector<Expression>& arguments);
 
 // --- Valores estendidos (§A do calculo) --------------------------------------
+/// ∞ positivo como nó Extended (fora de Rational — limite/integral imprópria).
 SYMMATH_API Expression positive_infinity();
+/// ∞ negativo como nó Extended.
 SYMMATH_API Expression negative_infinity();
+/// ∞ complexo (direção indeterminada).
 SYMMATH_API Expression complex_infinity();
+/// Valor MATEMATICAMENTE indeterminado (0/0, ∞-∞...): é resultado legítimo,
+/// não ausência — quem quer ausència usa Expression() nulo.
 SYMMATH_API Expression indeterminate();
+/// True quando o nó é Extended (algum dos quatro ExtendedKind).
 SYMMATH_API bool is_extended(const Expression& expression);
+/// Discriminador de Extended; qualquer outro tipo devolve `Indeterminate` (uso defensivo —
+/// para distinguir, cheque `is_extended` antes).
 SYMMATH_API ExtendedKind extended_kind_of(const Expression& expression);
 
 // --- Funcoes indefinidas -----------------------------------------------------
@@ -222,6 +253,9 @@ SYMMATH_API bool is_inactive(const Expression& expression);
 // --- Relacionais e logicos em nivel Expression -----------------------------
 // Equacoes sao Expressions (Solve/Reduce as devolvem), enquanto `greater`, `less` e
 // `equal` de core/assumptions.hpp produzem Assumption. O prefixo Ev_ evita colisao.
+/// Relacionais/lógicos NÍVEL EXPRESSION (equações que solve/reduce devolvem), distintos
+/// dos predicados de Assumption (greater/less/equal em core/assumptions.hpp produzem Assumption).
+/// Ex.: `cond_equal(x, number(1))` é a equação x == 1 como valor inserível em solve().
 SYMMATH_API Expression cond_equal(const Expression& left, const Expression& right);
 SYMMATH_API Expression cond_not_equal(const Expression& left, const Expression& right);
 SYMMATH_API Expression cond_less(const Expression& left, const Expression& right);
@@ -237,8 +271,13 @@ SYMMATH_API bool is_conditional(const Expression& expression);   // relacional o
 SYMMATH_API Expression root_of(const Expression& polynomial, long long index);
 SYMMATH_API bool is_root_object(const Expression& expression);
 
+/// Pares (condição, valor) em ordem literal + valor padrão opcional no final
+/// (`otherwise` nulo = sem caso default explícito). Sem avaliação das condições aqui.
+/// Ex.: `piecewise({{cond_less(x, number(0)), number(-x)}, {cond_greater(x, number(0)), x}}, number(0))`
+/// compõe |x| como árvore tipada.
 SYMMATH_API Expression piecewise(const std::vector<Expression>& condition_value_pairs,
                      const Expression& otherwise = Expression());
+/// True quando o nó é Piecewise.
 SYMMATH_API bool is_piecewise(const Expression& expression);
 
 // Operador de derivacao como valor (ideia de Derivative[n][f]): args[0] e a funcao e
@@ -268,7 +307,9 @@ SYMMATH_API Expression operator*(const Expression& a, const Expression& b);
 SYMMATH_API Expression operator/(const Expression& a, const Expression& b);
 SYMMATH_API Expression operator^(const Expression& a, const Expression& b);
 
+/// Construtor nomeado de Pow (semântica idêntica a `operator^`).
 SYMMATH_API Expression pow(const Expression& base, const Expression& exponent);
+/// Pow com expoente inteiro pequeno; delega a `pow(base, number(exponent))`.
 SYMMATH_API Expression pow(const Expression& base, long long exponent);
 
 SYMMATH_API inline Expression operator+(long long a, const Expression& b) { return number(a) + b; }
@@ -280,6 +321,9 @@ SYMMATH_API inline Expression operator-(const Expression& a, long long b) { retu
 SYMMATH_API inline Expression operator*(const Expression& a, long long b) { return a * number(b); }
 SYMMATH_API inline Expression operator/(const Expression& a, long long b) { return a / number(b); }
 
+/// Fábricas do catálogo elementar: cada uma constrói o nó Fn correspondente,
+/// SEM avaliar nem verificar domínio (ex.: `sin(number(0))` permanece a árvore, não 0).
+/// Ex.: `cos(x) == cos(x)` por igualdade estrutural; `log(e)` não se reduz automaticamente.
 SYMMATH_API Expression sin(const Expression& x);
 SYMMATH_API Expression cos(const Expression& x);
 SYMMATH_API Expression tan(const Expression& x);
@@ -287,6 +331,7 @@ SYMMATH_API Expression exp(const Expression& x);
 SYMMATH_API Expression log(const Expression& x);
 SYMMATH_API Expression gamma(const Expression& x);
 SYMMATH_API Expression abs(const Expression& x);
+/// sqrt(x) ≡ `pow(x, 1/2)` por construção (não há Kind dedicado).
 SYMMATH_API Expression sqrt(const Expression& x);  // representada como potencia de expoente 1/2
 // Fábricas das funções transcendentes restantes do catálogo (implementadas em core/expression.cpp;
 // nomes de catálogo consistentes com fn_kind_name: "sinh", "arcsin"...). Aditivas: nenhuma
@@ -316,9 +361,16 @@ SYMMATH_API Expression csch(const Expression& x);
 
 // --- Utilitarios (funcoes puras) -------------------------------------------
 
+/// Igualdade ESTRUTURAL (mesma pergunta de `operator==`, forma funcional):
+/// compara tipo, payloads discriminantes e filhos recursivamente.
+/// NÃO executa simplificação: `expr_equal(x + y, y + x)` é false até haver canonicalização —
+/// equivalência matemática vive em equivalent() (core/equivalence.hpp).
 SYMMATH_API bool expr_equal(const Expression& a, const Expression& b);   // igualdade estrutural
+/// Número total de nós da floresta (raiz incluída). Expressão nula conta 0.
 SYMMATH_API std::size_t count_nodes(const Expression& e);
 
+/// Impressão via o formatador único (src/internal/text.cpp): dump prefixado estável
+/// (`add(x,mul(2,y))`...). Removido no perfil SYMMATH_NO_IO.
 SYMMATH_API std::ostream& operator<<(std::ostream& os, const Expression& e);  // via formatador
 
 }  // namespace symmath

@@ -16,6 +16,8 @@
 
 namespace symmath {
 
+/// Par autovalor + dados de multiplicidade: nada de preenchimento com vetores nulos
+/// (a divergência deliberada face ao Eigenvectors da Wolfram, documentada no topo).
 struct Eigenpair {
   Expression value;
   long long algebraic_multiplicity = 1;
@@ -27,10 +29,17 @@ struct EigenResult {
   FailureKind failure = FailureKind::NotSupported;
 };
 
+/// Autovalores/autovetores EXATOS: raízes do polinômio característico via charpoly + Cardano
+/// (grau <= 2) ou RootOf tipado k=0..deg-1 (grau >= 3), com desempate determinístico por
+/// structural_order. Ausência nomeada: fora do alcance o canal carrega FailureKind.
+/// Ex.: eigensystem(diagonal({2, 3})) publica dois pares com base unitária cada.
 SYMMATH_API EigenResult eigensystem(const Matrix& matrix,
                                     ClosedFormPolicy closed_form = ClosedFormPolicy::RootObjects);
 
-// Polinômio característico em forma de árvore: coeficientes racionais quando a matriz é racional.
+/// Polinômio característico det(x·I − A) como ÁRVORE: coeficientes racionais exatos
+/// quando a matriz é racional (Bareiss/canon_rat — sem segunda verdade aritmética).
+/// Para A = diag(2, 3) os coeficientes saem RACIONAIS exatos; para entradas simbólicas,
+/// a forma permanece como árvore composicional (equivalência a jusante via equivalent()).
 SYMMATH_API Expression characteristic_polynomial(const Matrix& matrix, const Expression& variable);
 
 }  // namespace symmath

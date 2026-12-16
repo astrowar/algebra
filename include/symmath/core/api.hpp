@@ -16,12 +16,9 @@
 //
 // Como as ferramentas rastreiam:
 //   grep -rn 'SYMMATH_API' include/                     # superfície declarada
-//   bash tools/mark_api.sh --check                      # toda declaração pública está marcada?
-//   bash tools/gen_api_surface.sh --check               # assinaturas em dia + completude D→E
-// Os apêndices D e E passam a exibir a coluna de marcação, e o teste `api_public_markers` falha se
-// uma declaração pública escapar sem marca.
-#pragma once
-#include "symmath/core/api.hpp"
+// (Os scripts `tools/mark_api.sh` / `tools/gen_api_surface.sh` saíram junto com a árvore `tools/`
+// por decisão do dono; a disciplina continua valendo como CONVENÇÃO verificada à mão —
+// todo Apêndice D/E de docs/API.md mantém a coluna de marcação manualmente.)
 #pragma once
 
 // Visibility("default") só significa algo quando há exportação a controlar; nos demais casos a

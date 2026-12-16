@@ -1,0 +1,680 @@
+// algebra_expand_factor — família "algebra".
+// Espelho estrutural de docs/tests/algebra.md §tests/algebra_expand_factor_test.cpp: expansão
+// distributiva real (expand/expand_all) e fatoração completa sobre Q (factor/factor_list/
+// factor_terms/factor_complete), mais os canais de recusa derivados (resultante, discriminante,
+// square-free, factor_report com motivo nomeado). Política do módulo: TUDO inteiro/racional EXATO
+// — igualdade estrutural entre formas canônicas + equivalent() amarrando à origem; validação
+// independente por re-expansão (M1); nenhum decimal neste módulo. Regras: tests/CONVENTIONS.md.
+// Fontes douradas: matriz FORMULA_MANIPULATION_TEST_MATRIX.csv (A01–A04), expression_expand_tests
+// (E6-01..11, R27, R29/R31) e expression_collect_factor_tests (E6-07/08/09/12, R32).
+#include "harness.hpp"
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+using namespace symmath;
+using namespace symmath::testing;
+
+namespace {
+
+Expression neg(const Expression& e) { return mul({N(-1), e}); }
+Expression sub(const Expression& a, const Expression& b) { return add({a, neg(b)}); }
+
+// Forma (csv 'form'): as duas formas passam pelo MESMO pipeline canônico ⇒ identidade estrutural
+// pós-expand é coeficiente-a-coeficiente; equivalent() amarra o resultado à entrada original.
+void check_form(const Expression& produced, const Expression& golden, const std::string& what) {
+  check(expand(produced) == expand(golden), what + " — forma canônica exata");
+  check(equivalent(produced, golden), what + " — equivalência matemática");
+}
+
+// Julgamento independente da fatoração: re-expansão deve fechar caminho distinto (M1).
+void check_factor_roundtrip(const Expression& source, const std::string& what) {
+  const Expression factored = factor(source);
+  check(expand(factored) == expand(source), what + " — expand(factor(x)) == expand(x)");
+  check(equivalent(factored, source), what + " — factor preserva o valor");
+}
+
+// Presença de fator na lista por EQUIVALÊNCIA de base (nunca dump textual).
+bool has_entry(const std::vector<FactorEntry>& entries, const Expression& base, long long exponent) {
+  for (const FactorEntry& entry : entries)
+    if (entry.exponent == exponent && equivalent(entry.base, base)) return true;
+  return false;
+}
+
+// Tabela declarativa de pares (origem → desenvolviço esperado em forma canônica).
+struct ExpandCase { const char* label; Expression source; Expression golden; };
+void run_expand_cases(const std::vector<ExpandCase>& cases, const std::string& prefix) {
+  for (const ExpandCase& c : cases) check_form(c.source, c.golden, prefix + c.label);
+}
+
+}  // namespace
+
+// --- Expansão distributiva ---------------------------------------------------------------------
+
+// A01/A02 da matriz dourada: produto de dois lineares dá trinômio mônico; binômio ao cubo abre
+// via canon_poly_mul. Estrutura do desenvolvimento (4 termos) também é contrato, não só valor.
+void test_expand_csv_a01_a02() {
+  const Expression a01 = mul({add({X(), N(1)}), add({X(), N(2)})});
+  check_form(a01, add({pow(X(), 2), mul({N(3), X()}), N(2)}), "A01 (x+1)(x+2)");
+  const Expression a02 = pow(add({X(), Y()}), 3);
+  check_form(a02, add({pow(X(), 3), mul({N(3), pow(X(), 2), Y()}),
+                       mul({N(3), X(), pow(Y(), 2)}), pow(Y(), 3)}), "A02 (x+y)^3");
+  const Expression expanded = expand(a02);
+  check(expanded.type() == NodeType::Add && expanded.args().size() == 4,
+        "A02 tem exatamente 4 termos (estrutura do desenvolvimento)");
+  check(expand(expanded) == expanded, "expand é idempotente em forma canônica");
+}
+
+// E6 portado do repositório antigo: distributividade elementar com escalares. O caso-chave é a
+// telescopia (x²−1)(x²+1)+1 → x⁴ — prova que a expansão não perde nem duplica termos.
+void test_expand_distributivo_e6() {
+  const std::vector<ExpandCase> cases = {
+      {"5x*(x+1)", mul({N(5), X(), add({X(), N(1)})}),
+       add({mul({N(5), pow(X(), 2)}), mul({N(5), X()})})},
+      {"(x+1)*(x+1)", pow(add({X(), N(1)}), 2),
+       add({pow(X(), 2), mul({N(2), X()}), N(1)})},
+      {"(x+y)*(x-y)", mul({add({X(), Y()}), sub(X(), Y())}),
+       add({pow(X(), 2), neg(pow(Y(), 2))})},
+      {"2*(x+y)", mul({N(2), add({X(), Y()})}), add({mul({N(2), X()}), mul({N(2), Y()})})},
+      {"(x-1)*(x+1)*(x^2+1)+1",
+       add({mul({sub(X(), N(1)), add({X(), N(1)}), add({pow(X(), 2), N(1)})}), N(1)}),
+       pow(X(), 4)},
+  };
+  run_expand_cases(cases, "");
+}
+
+// Fronteira de domínio das potências (DEC-09=A/E6-03/06/11): expoente zero sem Nonzero devolve
+// AUSÊNCIA honesta; com hipótese declarada o colapso é PROVADO; negativo fica Pow; orçamento contém.
+void test_expand_potencias_zero_e_um() {
+  check(expand(pow(add({X(), N(1)}), N(0))) != number(1),
+        "DEC-09=A: (x+1)^0 sem hypothesis NÃO vira 1 (ausência honesta)");
+  const Expression base_sum = add({X(), N(1)});
+  check(expand(pow(base_sum, N(0)), assumptions({nonzero(base_sum)})) == number(1),
+        "DEC-09=A: (x+1)^0 COM nonzero(x+1) declarado vira 1 exato");
+  check(expand(pow(add({X(), N(1)}), N(1))) == expand(add({N(1), X()})),
+        "(x+1)^1 permanece (expoente unitário não inventa simplificação)");
+}
+
+void test_expand_potencias_negativas_e_orcamento() {
+  const Expression inverse = pow(add({X(), N(1)}), N(-1));
+  const Expression expanded_inverse = expand(inverse);
+  check(expanded_inverse.type() == NodeType::Pow, "(x+1)^-1 permanece Pow (E6-06)");
+  check(equivalent(expanded_inverse.args()[0], add({X(), N(1)})), "(x+1)^-1 mantém a base intacta");
+  const Expression trinomial = expand(pow(add({X(), Y(), symbol("z")}), 2));
+  check(trinomial.type() == NodeType::Add && trinomial.args().size() == 6,
+        "E6-03: (x+y+z)^2 expande nos 6 monômios");
+  const Expression big = expand(pow(add({X(), N(1)}), 20));
+  check(big.type() == NodeType::Add && big.args().size() == 21,
+        "E6-11: (x+1)^20 expande em 21 termos (orçamento contém)");
+  check(equivalent(big, pow(add({X(), N(1)}), 20)), "(x+1)^20 é equivalente à origem");
+}
+
+// R27 (regressões de valor do repositório antigo): produtos de potências mistas, com pares
+// simétricos deliberados (swap de expoentes 2/3 pega inversão de sinal acidental).
+void test_expand_r27_produtos() {
+  const std::vector<ExpandCase> cases = {
+      {"(x+1)^2*(x-1)^2", mul({pow(add({X(), N(1)}), 2), pow(sub(X(), N(1)), 2)}),
+       add({pow(X(), 4), neg(mul({N(2), pow(X(), 2)})), N(1)})},
+      {"(x+2)^2*(x-2)^2", mul({pow(add({X(), N(2)}), 2), pow(sub(X(), N(2)), 2)}),
+       add({pow(X(), 4), neg(mul({N(8), pow(X(), 2)})), N(16)})},
+      {"(x+1)^2*(x-1)^3", mul({pow(add({X(), N(1)}), 2), pow(sub(X(), N(1)), 3)}),
+       add({pow(X(), 5), neg(pow(X(), 4)), neg(mul({N(2), pow(X(), 3)})),
+            mul({N(2), pow(X(), 2)}), X(), N(-1)})},
+      {"(x+1)^3*(x-1)^2", mul({pow(add({X(), N(1)}), 3), pow(sub(X(), N(1)), 2)}),
+       add({pow(X(), 5), pow(X(), 4), neg(mul({N(2), pow(X(), 3)})),
+            neg(mul({N(2), pow(X(), 2)})), X(), N(1)})},
+      {"(x+1)^2*(x-1)^2*(x+2)",
+       mul({pow(add({X(), N(1)}), 2), pow(sub(X(), N(1)), 2), add({X(), N(2)})}),
+       add({pow(X(), 5), mul({N(2), pow(X(), 4)}), neg(mul({N(2), pow(X(), 3)})),
+            neg(mul({N(4), pow(X(), 2)})), X(), N(2)})},
+      {"(2x+1)^2*(x-1)^2",
+       mul({pow(add({mul({N(2), X()}), N(1)}), 2), pow(sub(X(), N(1)), 2)}),
+       add({mul({N(4), pow(X(), 4)}), neg(mul({N(4), pow(X(), 3)})),
+            neg(mul({N(3), pow(X(), 2)})), mul({N(2), X()}), N(1)})},
+  };
+  run_expand_cases(cases, "R27 ");
+}
+
+// R29/R31: o sinal atravessa parênteses aninhados e termos semelhantes se mesclam — é onde a
+// normalização de "-" como mul(-1, …) vazava no repositório antigo.
+void test_expand_sinais_e_mescla() {
+  const std::vector<ExpandCase> cases = {
+      {"a-(b-(c-d))", sub(symbol("a"), sub(symbol("b"), sub(symbol("c"), symbol("d")))),
+       add({symbol("a"), neg(symbol("b")), symbol("c"), neg(symbol("d"))})},
+      {"1-(x+(y+z))", sub(N(1), add({X(), add({Y(), symbol("z")})})),
+       add({neg(X()), neg(Y()), neg(symbol("z")), N(1)})},
+      {"-(x^2+1)", neg(add({pow(X(), 2), N(1)})), add({neg(pow(X(), 2)), N(-1)})},
+      {"-(x+1)*(x-1)", mul({N(-1), add({X(), N(1)}), sub(X(), N(1))}), sub(N(1), pow(X(), 2))},
+      {"x*-(x+1)+2x*-(x+1)",
+       add({mul({X(), neg(add({X(), N(1)}))}), mul({N(2), X(), neg(add({X(), N(1)}))})}),
+       add({neg(mul({N(3), pow(X(), 2)})), neg(mul({N(3), X()}))})},
+      {"(x+1)(x-1)(x+2)(x-2)",
+       mul({add({X(), N(1)}), sub(X(), N(1)), add({X(), N(2)}), sub(X(), N(2))}),
+       add({pow(X(), 4), neg(mul({N(5), pow(X(), 2)})), N(4)})},
+      {"(x^2+x+1)(x^2-x+1)",
+       mul({add({pow(X(), 2), X(), N(1)}), add({pow(X(), 2), neg(X()), N(1)})}),
+       add({pow(X(), 4), pow(X(), 2), N(1)})},
+  };
+  run_expand_cases(cases, "R29/R31 ");
+}
+
+// expand_all (recursivo) vs expand (um nível); hypotheses não quebram nada; formas fora do
+// domínio (transcendentes) permanecem átomos honestos.
+void test_expand_all_e_hipoteses() {
+  const Expression nested =
+      mul({add({X(), N(1)}), mul({add({Y(), N(1)}), add({symbol("z"), N(1)})})});
+  const Expression spread = expand_all(nested);
+  check(spread.type() == NodeType::Add && spread.args().size() == 8,
+        "expand_all distribui produtos aninhados (8 monômios)");
+  check(equivalent(spread, expand(nested)), "expand_all concorda com expand quando ambos cabem");
+  const Expression with_context = expand(pow(add({X(), Y()}), 3), assumptions({positive(X())}));
+  check(equivalent(with_context, pow(add({X(), Y()}), 3)), "hipóteses não rompem a expansão");
+  const Expression transcendental = add({make_fn(fn_kind_of("sin"), {X()}), X()});
+  const Expression kept = expand(transcendental);
+  check(kept.type() == NodeType::Add && kept.args().size() == 2, "sin(x)+x permanece Aditivo");
+}
+
+// --- Fatoração sobre Q -------------------------------------------------------------------------
+
+// A03 + generalizações multivariada/pesada: diferença de quadrados. Julgamento por PRESENÇA de
+// entrada com base equivalente, nunca por dump textual.
+void test_factor_diferenca_quadrados() {
+  const Expression squares = sub(pow(X(), 2), N(1));
+  check_factor_roundtrip(squares, "A03 x^2-1");
+  const std::vector<FactorEntry> entries = factor_list(squares);
+  check(has_entry(entries, sub(X(), N(1)), 1) && has_entry(entries, add({X(), N(1)}), 1),
+        "A03 fatores (x-1) e (x+1) na lista");
+  const Expression mv = sub(pow(X(), 2), pow(Y(), 2));
+  check_factor_roundtrip(mv, "x^2-y^2");
+  const std::vector<FactorEntry> mv_entries = factor_list(mv);
+  check(has_entry(mv_entries, sub(X(), Y()), 1) && has_entry(mv_entries, add({X(), Y()}), 1),
+        "x^2-y^2 = (x-y)(x+y)");
+  const Expression weighted = sub(mul({N(4), pow(X(), 2)}), N(9));
+  check_factor_roundtrip(weighted, "4x^2-9");
+  check(has_entry(factor_list(weighted), add({mul({N(2), X()}), N(3)}), 1) &&
+            has_entry(factor_list(weighted), sub(mul({N(2), X()}), N(3)), 1),
+        "4x^2-9 = (2x+3)(2x-3) (líder ≠ 1 — conteúdo respeitado)");
+}
+
+// Trinômios com raiz racional + requisito R32 de content-primitividade: conteúdo empurrado para
+// os fatores lineares — primitivos, SEM frações internas. Multiplicidade preservada na lista.
+void test_factor_trinomio_racional() {
+  const Expression t1 = add({pow(X(), 2), neg(mul({N(5), X()})), N(6)});
+  check_factor_roundtrip(t1, "x^2-5x+6");
+  check(has_entry(factor_list(t1), sub(X(), N(2)), 1) &&
+            has_entry(factor_list(t1), sub(X(), N(3)), 1), "x^2-5x+6 = (x-2)(x-3)");
+  const Expression t2 = add({mul({N(2), pow(X(), 2)}), mul({N(7), X()}), N(3)});
+  check_factor_roundtrip(t2, "2x^2+7x+3");
+  check(has_entry(factor_list(t2), add({mul({N(2), X()}), N(1)}), 1) &&
+            has_entry(factor_list(t2), add({X(), N(3)}), 1),
+        "R32: 2x^2+7x+3 = (2x+1)(x+3) primitivos");
+  const Expression t3 = add({mul({N(6), pow(X(), 2)}), mul({N(7), X()}), N(2)});
+  check_factor_roundtrip(t3, "6x^2+7x+2");
+  check(has_entry(factor_list(t3), add({mul({N(2), X()}), N(1)}), 1) &&
+            has_entry(factor_list(t3), add({mul({N(3), X()}), N(2)}), 1),
+        "R32: 6x^2+7x+2 = (2x+1)(3x+2) dois líderes ≠ 1");
+}
+
+void test_factor_fracao_multiplicidade() {
+  const Expression fractional = add({pow(X(), 2), neg(rational(1, 4))});
+  check_factor_roundtrip(fractional, "x^2-1/4 (fração externa legítima, raízes racionais)");
+  const Expression square = pow(add({X(), N(1)}), 2);
+  check(has_entry(factor_list(square), add({X(), N(1)}), 2), "(x+1)^2 tem multiplicidade 2");
+}
+
+// Lado negativo do contrato — ausência ≠ palpite: factor NÃO finge resultados. Irredutível sobre Q
+// permanece irredutível (sem guess complexo); degenerados fecham exatos; sinal preservado.
+void test_factor_irredutiveis_degenerados() {
+  const Expression sine = make_fn(fn_kind_of("sin"), {X()});
+  check(factor(sine) == sine, "factor(sin(x)) devolve a forma intacta (E6-09)");
+  const Expression irrational_roots = sub(pow(X(), 2), N(2));
+  check(factor(irrational_roots) == expand(irrational_roots) ||
+            equivalent(factor(irrational_roots), irrational_roots),
+        "x^2-2 permanece irredutível (discriminante 8 não é quadrado perfeito)");
+  const std::vector<FactorEntry> stuck = factor_list(irrational_roots);
+  check(stuck.size() == 1 && stuck[0].exponent == 1, "x^2-2: um único fator primitivo");
+  check(factor(add({pow(X(), 2), N(1)})) != mul({add({X(), N(1)}), sub(X(), N(1))}),
+        "x^2+1 não finge fatoração complexa");
+}
+
+void test_factor_degenerados_exactos() {
+  check(factor(number(0)) == number(0), "factor(0) = 0");
+  check(factor(number(1)) == number(1), "factor(1) = 1");
+  check(factor(X()) == X(), "factor(x) = x (grau 1)");
+  check(factor(mul({N(-6), add({X(), N(2)})})) != mul({N(6), add({X(), N(2)})}),
+        "coeficiente negativo não perde o sinal");
+  check(equivalent(factor(mul({N(-6), add({X(), N(2)})})), mul({N(-6), add({X(), N(2)})})),
+        "factor(-6(x+2)) preserva o valor");
+  check(factor_list(mul({N(6), pow(X(), 2)})).size() >= 1, "6x^2 tem lista não vazia");
+  const Expression linear = add({mul({N(3), X()}), N(-7)});
+  check(has_entry(factor_list(linear), linear, 1), "3x-7 permanece fator linear único");
+}
+
+// A04 — extração de conteúdo comum (factor_terms), verificada por re-expansão coeficiente-a-
+// coeficiente + forma 3x(2x+3). Vizinhos: GCD por potência com variável mista e termo bloqueador.
+void test_factor_terms_a04() {
+  const Expression source = add({mul({N(6), pow(X(), 2)}), mul({N(9), X()})});
+  const Expression terms = factor_terms(source, X());
+  check(equivalent(terms, source), "A04 factor_terms preserva o valor");
+  check(expand(terms) == expand(source), "A04 re-expansão idêntica coeficiente a coeficiente");
+  check(equivalent(terms, mul({N(3), X(), add({mul({N(2), X()}), N(3)})})), "A04 forma 3x(2x+3)");
+  const FactorTermsResult split = factor_terms_list(source);
+  check(split.content == number(3), "factor_terms_list publica content == 3");
+  check(split.primitive_part == expand(add({mul({N(2), pow(X(), 2)}), mul({N(3), X()})})),
+        "parte primitiva 2x^2+3x (lista sem variável: só o conteúdo sai)");
+  const Expression mixed = add({mul({X(), Y()}), mul({X(), symbol("z")})});
+  check(equivalent(factor_terms(mixed, X()), mul({X(), add({Y(), symbol("z")})})),
+        "xy+xz = x(y+z) (GCD por potência com variável mista)");
+  check(equivalent(factor_terms(add({mul({X(), Y()}), symbol("w")}), X()),
+                   add({mul({X(), Y()}), symbol("w")})),
+        "termo sem x bloqueia a extração (GCD = 1)");
+}
+
+// Ciclo factor→expand fecha e o contrato C1 de imutabilidade vale: três rounds de consumers não
+// mutam a origem (byte-idêntica). factor_complete age de fato sobre Q.
+void test_ciclo_completo_e_pureza() {
+  const std::vector<Expression> sources = {
+      sub(pow(X(), 2), N(1)),
+      add({mul({N(2), pow(X(), 2)}), mul({N(7), X()}), N(3)}),
+      pow(add({X(), Y()}), 3),
+      sub(pow(X(), 4), mul({N(4), pow(X(), 2)})),
+  };
+  for (std::size_t i = 0; i < sources.size(); ++i)
+    check(expand(factor(sources[i])) == expand(sources[i]),
+          "ciclo factor->expand estável #" + std::to_string(i));
+  const Expression origin = pow(add({X(), N(1)}), 3);
+  const std::string before = format(origin);
+  for (int repeat = 0; repeat < 3; ++repeat) {
+    expand_all(factor(origin));
+    factor_terms(pow(add({X(), Y()}), 2), X());
+  }
+  check(format(origin) == before, "pipeline repetido não muta a origem (contrato C1 — pureza)");
+  const Expression quadratic = add({mul({N(2), pow(X(), 2)}), mul({N(7), X()}), N(3)});
+  check(factor_complete(quadratic) != quadratic,
+        "factor_complete devolve forma DIFERENTE (decomposição completa sobre Q age)");
+}
+
+// --- [ALG-BUDGET-PARTIAL / COR-02] Goldens do canal de truncamento por orçamento ---------------
+// A correção em expand_factor_detail faz factorize devolver AUSÊNCIA quando o laço de raízes morre
+// por canon_budget_spend (antes: peças parciais publicadas como completas). A API pública não expõe
+// budget, então pinamos as DUAS METADES REVERSAS: casos viáveis continuam fatorando COMPLETO.
+
+long long three_pow(long long i) {   // 3^i (i ≤ 8: cabe em long long com folga)
+  long long acc = 1;
+  for (long long k = 0; k < i; ++k) acc *= 3;
+  return acc;
+}
+
+// Fatoração montada À MÃO + multiplicação reversa (M1): x³−6x²+11x−6 = (x−1)(x−2)(x−3).
+void check_budget_golden_reconstruction() {
+  const Expression cubic =
+      add({pow(X(), 3), neg(mul({N(6), pow(X(), 2)})), mul({N(11), X()}), N(-6)});
+  const std::vector<FactorEntry> entries = factor_list(cubic);
+  check(entries.size() == 3 && has_entry(entries, sub(X(), N(1)), 1) &&
+            has_entry(entries, sub(X(), N(2)), 1) && has_entry(entries, sub(X(), N(3)), 1),
+        "ALG-BUDGET: x³−6x²+11x−6 fatora nos 3 lineares esperados (sem regressão)");
+  const Expression product = mul({sub(X(), N(1)), sub(X(), N(2)), sub(X(), N(3))});
+  check(expand(product) == expand(cubic),
+        "ALG-BUDGET multiplicação reversa: (x−1)(x−2)(x−3) ≍ cubico canonicamente");
+}
+
+// Adversarial multifator QUE CABE no budget default (medido: 1498/65536 unidades):
+// ∏_{i=1..8}(2^i·x − 3^i) continua fatorando COMPLETO — o corte não regride o viável.
+void check_budget_golden_multifactor8() {
+  Expression source = number(1);
+  for (long long i = 1; i <= 8; ++i) {
+    const long long q = 1LL << i;
+    source = mul({source, add({mul({N(q), X()}), N(-three_pow(i))})});
+  }
+  check_factor_roundtrip(source, "ALG-BUDGET adversarial: ∏(2^ix−3^i) round-trip");
+  bool all_eight = true;
+  for (long long i = 1; i <= 8; ++i)
+    if (!has_entry(factor_list(source), add({mul({N(1LL << i), X()}), N(-three_pow(i))}), 1))
+      all_eight = false;
+  check(all_eight, "ALG-BUDGET: os 8 fatores lineares esperados estão todos na lista");
+}
+
+// Peso alto dentro do fits-long-long: (2x−3)^12 fatore completo com multiplicidade pesada.
+void check_budget_golden_multiplicity_heavy() {
+  const Expression base = add({mul({N(2), X()}), N(-3)});
+  const Expression power = pow(base, 12);
+  check(has_entry(factor_list(power), base, 12),
+        "ALG-BUDGET: (2x−3)^12 fatora completo (multiplicidade 12)");
+  check_factor_roundtrip(power, "ALG-BUDGET (2x−3)^12 round-trip");
+}
+
+// --- [SHC-195/SHC-196] Canal de honestidade de interrupção: factor_report ----------------------
+// O irmão aditivo factor_report (padrão DES12-F) tem de NAMEAR toda classe de abort de varredura
+// que antes se mascarava como busca completada sobre Q. Pins rotulados [CONTRACT] por DIR-2; o
+// fallback de identidade do factor() puro em scans interrompidos segue byte-idêntico ([CONTRACT]).
+void check_factor_report_abort_class(const Expression& input, const char* expected_reason,
+                                     const std::string& label) {
+  const FrontierReport report = factor_report(input);
+  check(report.failed() && report.failure == FailureKind::ResourceLimit,
+        label + ": [CONTRACT] failure=ResourceLimit on scan interruption");
+  check(report.reason != nullptr && std::string(report.reason) == expected_reason,
+        label + ": [CONTRACT] named reason == " + expected_reason);
+  // Precedência D14: sob recusa só failure/reason significam — .expression ecoa a entrada recebida.
+  check(expr_equal(report.expression, input),
+        label + ": [CONTRACT] expression field echoes the received input (D14)");
+  // Contrato legado intacto: a API pura reconstrói a entrada fielmente (pré-fix preservado).
+  check(expr_equal(expand(sub(factor(input), input)), number(0)),
+        label + ": [CONTRACT] pure factor() keeps the pre-fix faithful reconstruction");
+}
+
+// W-A09/W-A11: coeficiente além da parede de long long — a fatoração exata existe mas a varredura
+// aborta primeiro, com motivo nomeado.
+void check_coefficient_wall_pins() {
+  const Expression w_a09 =
+      add({mul({number(Integer::from_decimal("10240000000000000000")), pow(X(), 2)}), N(-9)});
+  check_factor_report_abort_class(w_a09, "coefficient_outside_long_long", "SHC-195 W-A09");
+  const Expression w_a11 = expand(pow(sub(X(), N(4000000000)), number(2)));
+  check_factor_report_abort_class(w_a11, "coefficient_outside_long_long", "SHC-195 W-A11");
+}
+
+// W-A13 pós-SHC-196: com enumeração interligada-lazy a raiz verdadeira x=1 é descoberta enquanto
+// os candidatos divisors ainda são gerados, antes do cap — contrato: scan completado OU recusa.
+void check_w_a13_completion_shc195() {
+  const Expression w_a13 =
+      add({pow(X(), 2), mul({N(963761198399), X()}), N(-963761198400)});
+  const FrontierReport report = factor_report(w_a13);
+  check(!report.failed() && report.reason == nullptr,
+        "SHC-195 W-A13 [CONTRACT] lazy enumeration completes the scan (root behind former cap)");
+  check(expr_equal(expand(sub(report.expression, w_a13)), number(0)),
+        "SHC-195 W-A13 [CONTRACT] completed result reconstructs the input exactly");
+}
+
+// Classes cap/ceiling: enumerações abaixo de todos os tetos mas produto de candidatos cruza
+// kMaxRootCandidates; teto declarado recusa com nome em vez de girar sem limite; grau acima do
+// teto fecha pela parede to_dense.
+void check_cap_and_ceiling_classes_shc195_196() {
+  const Expression cap_case = mul({number(1440), pow(X(), 2)}) + X() - number(720720);
+  check_factor_report_abort_class(cap_case, "root_candidate_cap_exceeded", "SHC-195 cap-craft");
+  const Expression spin_case =
+      mul({number(1000000000000000000LL), pow(X(), 2)}) - number(9);
+  check_factor_report_abort_class(spin_case, "divisor_enumeration_over_budget",
+                                  "SHC-196 enumeration-ceiling");
+  check_factor_report_abort_class(pow(X(), number(600)) - number(1), "degree_ceiling_exceeded",
+                                  "SHC-195 degree_above_ceiling");
+}
+
+// Acordo de canal: fatoração ordinária reporta failure=None e a forma casa byte a byte com a API
+// pura; x²+1 totalmente varrido é identidade honesta de classe-L, não falha.
+void check_channel_agreement_pins() {
+  const Expression control = pow(X(), 2) - mul({number(5), X()}) + number(6);
+  const FrontierReport success = factor_report(control);
+  check(!success.failed() && expr_equal(success.expression, factor(control)),
+        "SHC-195 [CONTRACT] ordinary factorization: report agrees with the pure API byte-wise");
+  const FrontierReport irreducible = factor_report(pow(X(), 2) + number(1));
+  check(!irreducible.failed() && irreducible.reason == nullptr,
+        "SHC-195 [CONTRACT] full scan of x^2+1: honest identity carries failure=None");
+}
+
+void test_factor_report_interruption_shc195() {
+  check_coefficient_wall_pins();
+  check_w_a13_completion_shc195();
+  check_cap_and_ceiling_classes_shc195_196();
+  check_channel_agreement_pins();
+}
+
+// --- [ROAD-008..010] Resultante, discriminante e square-free sobre Q[x] ------------------------
+// Esperado por OUTRO meio (M1): valores escritos à mão pelas fórmulas clássicas (Res = lc^deg·∏g(αᵢ),
+// b²−4ac, −4p³−27q²) e cruzamentos entre MECANISMOS distintos (disc=0 ⟺ gcd(f,f') não trivial via
+// polynomial_gcd público; square-free recompõe f por expand independente).
+
+void test_polynomial_resultant_road008() {
+  const Expression f1 = sub(X(), number(2));                    // x − 2, raiz 2 à mão
+  const Expression g1 = add({mul({number(3), X()}), number(1)});   // 3x + 1
+  const Expression res = polynomial_resultant(f1, g1, X());
+  check(!res.is_null() && expr_equal(res, number(7)),
+        "GOLDEN Res(x-2, 3x+1) = 1^1·g(2) = 7 EXATO (fórmula clássica)");
+  const Expression invertida = polynomial_resultant(g1, f1, X());
+  check(expr_equal(invertida, number(-7)),
+        "Res(g,f) = (-1)^{mn}·Res(f,g): -7 EXATO (antisimetria de Sylvester)");
+  const Expression quadros = sub(pow(X(), 2), number(4));   // raízes ±1 dão (-3)(-3)
+  const Expression res2 = polynomial_resultant(sub(pow(X(), 2), number(1)), quadros, X());
+  check(expr_equal(res2, number(9)), "GOLDEN Res(x²-1, x²-4) = (-3)·(-3) = 9 EXATO");
+  const Expression compartilhado = expand(mul({sub(X(), number(1)), sub(X(), number(2))}));
+  const Expression vizinho = expand(mul({sub(X(), number(2)), sub(X(), number(3))}));
+  check(expr_equal(polynomial_resultant(compartilhado, vizinho, X()), number(0)),
+        "raiz comum (x-2) ⇒ Res = 0 PROVADO");
+}
+
+// Recusas honestas tipadas: coeficiente fora de Q[x], variável não atômica e grau zero — contrato
+// exige grau ≥ 1 dos dois lados. Ausência é AFIRMAÇÃO (M3), nunca subproduto.
+void test_polynomial_resultant_recusas_road008() {
+  check(polynomial_resultant(add({pow(X(), 2), symbol("y")}), pow(X(), 2), X()).is_null(),
+        "coeficiente y fora de Q[x]: ausencia (null), sem palpite");
+  check(polynomial_resultant(X(), X(), add({X(), number(1)})).is_null(),
+        "variável nao atômica: ausencia");
+  check(polynomial_resultant(number(5), X(), X()).is_null(),
+        "grau zero: contrato exige grau >= 1 dos dois lados");
+}
+
+// Discriminantes dourados à mão + cruzamento com OUTRO mecanismo: disc ≠ 0 ⟺ gcd(f, f') trivial
+// via polynomial_gcd PÚBLICO (publica o 1 constante quando coprimos).
+void check_discriminant_goldens_road009() {
+  const Expression q = add({sub(pow(X(), 2), mul({number(3), X()})), number(2)});
+  check(expr_equal(polynomial_discriminant(q, X()), number(1)),
+        "GOLDEN disc(x²-3x+2) = 9-8 = 1 EXATO (b²-4ac à mao)");
+  const Expression q2 = add({mul({number(2), pow(X(), 2)}), mul({number(3), X()}), number(1)});
+  check(expr_equal(polynomial_discriminant(q2, X()), number(1)),
+        "disc(2x²+3x+1) = 9-8 = 1 EXATO (líder ≠ 1 entra pela fórmula exata)");
+  const Expression cubico = add({pow(X(), 3), mul({number(2), X()}), number(3)});
+  check(expr_equal(polynomial_discriminant(cubico, X()), number(-275)),
+        "GOLDEN disc(x³+2x+3) = -4p³-27q² = -275 EXATO (cubico reduzido, p=2 q=3)");
+  const Expression dupla = expand(mul({pow(sub(X(), number(1)), number(2)), add({X(), number(1)})}));
+  check(expr_equal(polynomial_discriminant(dupla, X()), number(0)),
+        "raiz dupla (x-1)² ⇒ disc = 0 PROVADO");
+}
+
+void check_discriminant_gcd_cross_road009() {
+  const Expression dupla = expand(mul({pow(sub(X(), number(1)), number(2)), add({X(), number(1)})}));
+  const Expression coprimos = polynomial_gcd(sub(pow(X(), 2), number(1)), mul({number(2), X()}));
+  check(!coprimos.is_null() && expr_equal(coprimos, number(1)),
+        "gcd(x²-1, 2x) = 1 constante → coprimos (casa com disc=1≠0)");
+  const Expression derivada = sub(sub(mul({number(3), pow(X(), 2)}), mul({number(2), X()})), number(1));
+  const Expression nao_trivial = polynomial_gcd(dupla, derivada);
+  check(!nao_trivial.is_null() && !expr_equal(nao_trivial, number(1)),
+        "gcd((x-1)²(x+1), 3x²-2x-1) NÃO trivial (casa com disc=0); derivada escrita à mao");
+  check(polynomial_discriminant(add({pow(X(), 2), mul({symbol("y"), X()})}), X()).is_null(),
+        "coeficiente fora de Q: ausencia no discriminante tambem");
+  check(polynomial_discriminant(sub(X(), number(1)), X()).is_null(),
+        "grau < 2: contrato exige grau ≥ 2 (ausencia, sem inventar convenção)");
+}
+
+void test_polynomial_discriminant_road009() {
+  check_discriminant_goldens_road009();
+  check_discriminant_gcd_cross_road009();
+}
+
+// Decomposição square-free com recomposição verificada por expand independente (M1): cada fator
+// confirmado por diferença canônica zero e content·∏partes^mult − f fecha exatamente.
+void test_square_free_decomposition_road010() {
+  const Expression alvo =
+      expand(mul({pow(sub(X(), number(1)), number(2)), pow(sub(X(), number(2)), number(3))}));
+  const SquareFreeResult r = square_free_decomposition(alvo, X());
+  check(r.failure == FailureKind::None && r.parts.size() == 2 &&
+            r.parts[0].multiplicity == 2 &&
+            expr_equal(expand(sub(r.parts[0].factor, sub(X(), number(1)))), number(0)) &&
+            r.parts[1].multiplicity == 3 &&
+            expr_equal(expand(sub(r.parts[1].factor, sub(X(), number(2)))), number(0)),
+        "GOLDEN sqfree((x-1)²(x-2)³) = [(2,x-1),(3,x-2)] EXATO (expoentes à mao)");
+  Expression prod = number(1);
+  for (const auto& parte : r.parts)
+    prod = mul({prod, pow(parte.factor, number(parte.multiplicity))});
+  if (!r.content.is_null()) prod = mul({prod, r.content});
+  check(expr_equal(expand(sub(prod, alvo)), number(0)),
+        "recomposição: conteúdo × ∏ partes^mult == f EXATO (expand independente)");
+  const SquareFreeResult simples = square_free_decomposition(sub(pow(X(), 2), number(1)), X());
+  check(simples.failure == FailureKind::None && simples.parts.size() == 1 &&
+            simples.parts[0].multiplicity == 1 &&
+            expr_equal(expand(sub(simples.parts[0].factor, sub(pow(X(), 2), number(1)))),
+                       number(0)),
+        "x²-1 já é square-free: UMA classe [(1, x²-1)] (refinar é papel de factor)");
+}
+
+// Conteúdo sai como escalar racional separado e a recomposição fecha exata. Ausências: sin(x) e
+// constante ⇒ NotSupported (fora de Q[x] / nada a decompor) — AFIRMADAS (M3).
+void test_square_free_content_e_recusas_road010() {
+  const Expression alvo = mul({number(4), pow(sub(X(), number(1)), number(2))});
+  const SquareFreeResult conteudo = square_free_decomposition(alvo, X());
+  check(conteudo.failure == FailureKind::None && conteudo.parts.size() == 1 &&
+            conteudo.parts[0].multiplicity == 2 &&
+            expr_equal(expand(mul({conteudo.content,
+                                   pow(conteudo.parts[0].factor, number(conteudo.parts[0].multiplicity))})),
+                       expand(alvo)),
+        "conteúdo racional 4 sai como campo separado e a recomposição fecha EXATA");
+  const SquareFreeResult ruim = square_free_decomposition(sin(X()), X());
+  check(ruim.parts.empty() && ruim.failure == FailureKind::NotSupported,
+        "sin(x): ausencia NotSupported (fora de Q[x])");
+  check(square_free_decomposition(number(7), X()).failure == FailureKind::NotSupported,
+        "constante: ausencia honesta (nada a decompor)");
+}
+
+// --- [SHC-125] líder ≠ ±1: recomposição obrigatoriamente fecha -------------------------------
+// Auditoria ciclo-20 mediu decomposições falhas sob failure=None cuja RECOMPOSIÇÃO não fechava
+// (produto = f/c com c ≠ 1). Esperado INDEPENDENTE: multiplicidades conforme o mapa sympy
+// sqf_list e content adicionalmente forçado NÃO-NULO (era onde o escalar faltante morava).
+void check_sqfree_recomposicao(const Expression& alvo, const std::vector<long long>& mults_esperadas,
+                               const Expression& content_esperado, const std::string& rotulo) {
+  const SquareFreeResult r = square_free_decomposition(alvo, X());
+  bool mults_ok = r.parts.size() == mults_esperadas.size();
+  for (std::size_t i = 0; mults_ok && i < r.parts.size(); ++i)
+    mults_ok = r.parts[i].multiplicity == mults_esperadas[i];
+  check(r.failure == FailureKind::None && mults_ok,
+        rotulo + ": failure=None + classes/agrupamento == mapa sympy-sqf_list-regrupado");
+  check(expr_equal(r.content, content_esperado),
+        rotulo + ": content == escalar à mao (=∏ líder^mult; era NULL/f/4 ou f/9 no defecto)");
+  Expression prod = number(1);
+  for (const auto& parte : r.parts)
+    prod = mul({prod, pow(parte.factor, number(parte.multiplicity))});
+  if (!r.content.is_null()) prod = mul({prod, r.content});
+  check(expr_equal(expand(sub(prod, alvo)), number(0)),
+        rotulo + ": recomposição content·∏partes^mult == f EXATO (expand independente)");
+}
+
+// Tabela declarativa: alvo (montado por λ), multiplicidades esperadas e content = ∏ líder^mult.
+struct SqfreeCase {
+  const char* rotulo;
+  Expression alvo;
+  std::vector<long long> mults;
+  Expression content;
+};
+
+void test_square_free_lider_nao_unitario_shc125() {
+  const auto ao_quadrado = [](long long a, long long b) {
+    return pow(sub(mul({number(a), X()}), number(b)), number(2));
+  };
+  const std::vector<SqfreeCase> casos = {
+      {"SHC-125 Q1 (2x-1)²", expand(ao_quadrado(2, 1)), {2}, number(4)},
+      {"SHC-125 Q2 (3x-1)²", expand(ao_quadrado(3, 1)), {2}, number(9)},
+      {"SHC-125 Q3 (2x+3)²", expand(ao_quadrado(2, -3)), {2}, number(4)},
+      {"SHC-125 Q8 (3/2x-1)²", expand(pow(sub(mul({rational(3, 2), X()}), number(1)), number(2))),
+       {2}, rational(9, 4)},
+      {"SHC-125 Q10 (2x-1)^5",
+       expand(pow(sub(mul({number(2), X()}), number(1)), number(5))), {5}, number(32)},
+      {"SHC-125 Q6 (2x-1)³(3x+2)²",
+       expand(mul({pow(sub(mul({number(2), X()}), number(1)), number(3)),
+                   pow(add({mul({number(3), X()}), number(2)}), number(2))})),
+       {2, 3}, number(72)},
+      // Casa AGREPA por multiplicidade-exata: UMA classe de grau 2; escalar forçado = 4·9 = 36.
+      {"SHC-125 Q7 (2x+1)²(3x+2)²",
+       expand(mul({pow(add({mul({number(2), X()}), number(1)}), number(2)),
+                   pow(add({mul({number(3), X()}), number(2)}), number(2))})),
+       {2}, number(36)},
+  };
+  for (const SqfreeCase& c : casos)
+    check_sqfree_recomposicao(c.alvo, c.mults, c.content, c.rotulo);
+  // CONTROLE drift-zero: subtype já-fechante (linear) publica idêntico pré/pós-fix.
+  const SquareFreeResult linear =
+      square_free_decomposition(sub(mul({number(2), X()}), number(1)), X());
+  check(linear.failure == FailureKind::None && linear.parts.size() == 1 &&
+            linear.parts[0].multiplicity == 1 && linear.content.is_null() &&
+            expr_equal(expand(sub(linear.parts[0].factor, sub(mul({number(2), X()}), number(1)))),
+                       number(0)),
+        "SHC-125 controle: (2x-1) linear segue [(1, 2x-1)] content NULL (subtype-fechante estável)");
+}
+
+// --- [SHC-231] Teto de trabalho TOTAL entre estágios ------------------------------------------
+// Antes do fix o formato QA-adversarial congelava (>300 s; instrumentação localizou ~64 s numa
+// etapa deflacionada com ~3300 candidatas pesadas). A conta cobra de cada candidata seu grau atual
+// em TODOS os estágios de uma varredura; exceder o total declarado produz recusa nomeada, igual à
+// família SHC-195/196. Calibração: 512 unidades quebravam pins publicados; 8192 mantém as suítes
+// verdes e limita o formato-gelo do QA. Único grupo do arquivo que chama group(...) direto.
+std::vector<Expression> shc231_linear_product(int factors) {
+  // Gerador determinístico substituto do QA adversarial (xorshift semeado como qa_trial9).
+  std::uint64_t state = 314159265ull;
+  auto next = [&state]() {
+    std::uint64_t v = state; v ^= v << 13; v ^= v >> 7; v ^= v << 17; return state = v;
+  };
+  Expression acc = number(1);
+  for (int i = 0; i < factors; ++i) {
+    const long long a = 2 + static_cast<long long>(next() % 8ull);
+    const long long b = 2 + static_cast<long long>(next() % 8ull);
+    acc = make_mul({acc, make_add({make_mul({number(a), X()}), number(-b)})});
+  }
+  return {acc};
+}
+
+void shc231_cross_stage_work_ceiling_contract() {
+  group("shc231_cross_stage_ceiling");
+  // n=14 calibrado por medição: alcança a recusa em ~6 s, enquanto n=12 completa legitimamente.
+  const FrontierReport heavy = factor_report(shc231_linear_product(14)[0]);
+  check(heavy.failure == FailureKind::ResourceLimit && heavy.reason != nullptr &&
+            std::string(heavy.reason) == "total_scan_work_over_budget",
+        "[CONTRACT] SHC-231: a coefficient-heavy multi-stage product is stopped by the cross-stage "
+        "account with the NAMED reason instead of running unbounded across stages");
+  const Expression completed = factor(pow(X(), 2) - number(1));
+  // Ordem canônica medida (tmp/exec-shc231/probe_x2m1.*): mul(add(-1,x),add(1,x)).
+  const Expression expected_pair =
+      make_mul({make_add({number(-1), X()}), make_add({number(1), X()})});
+  check(!completed.is_null() && (expr_equal(completed, expected_pair) ||
+                                 expr_equal(completed, pow(X(), 2) - number(1))),
+        "[CHARACTERIZATION drift zero] x^2-1 still completes to its honest assembled form "
+        "(factored pair or faithful identity — no interruption class)");
+  const FrontierReport light = factor_report(make_add({make_pow(X(), number(3)), number(-1)}));
+  check(light.failure == FailureKind::None,
+        "[CHARACTERIZATION drift zero] x^3-1 still completes with no interruption class");
+}
+
+static int symmath_suite_algebra_expand_factor() {
+  std::cout << "SymMath " << symmath_version() << " — modulo algebra-expand-factor\n";
+  scenario("expand_csv_a01_a02", test_expand_csv_a01_a02);
+  scenario("expand_distributivo_e6", test_expand_distributivo_e6);
+  scenario("expand_potencias_interiras", []() {
+    test_expand_potencias_zero_e_um();
+    test_expand_potencias_negativas_e_orcamento();
+  });
+  scenario("expand_r27_produtos", test_expand_r27_produtos);
+  scenario("expand_sinais_e_mescla", test_expand_sinais_e_mescla);
+  scenario("expand_all_e_hipoteses", test_expand_all_e_hipoteses);
+  scenario("factor_diferenca_quadrados", test_factor_diferenca_quadrados);
+  scenario("factor_trinomio_racional", []() {
+    test_factor_trinomio_racional();
+    test_factor_fracao_multiplicidade();
+  });
+  scenario("factor_irredutiveis_degenerados", []() {
+    test_factor_irredutiveis_degenerados();
+    test_factor_degenerados_exactos();
+  });
+  scenario("factor_terms_a04", test_factor_terms_a04);
+  scenario("ciclo_completo_e_pureza", test_ciclo_completo_e_pureza);
+  scenario("alg_budget_parcial_golds", []() {
+    check_budget_golden_reconstruction();
+    check_budget_golden_multifactor8();
+    check_budget_golden_multiplicity_heavy();
+  });
+  scenario("factor_report_interruption_shc195", test_factor_report_interruption_shc195);
+  scenario("resultant_road008", test_polynomial_resultant_road008);
+  scenario("resultant_recusas_road008", test_polynomial_resultant_recusas_road008);
+  scenario("discriminant_road009", test_polynomial_discriminant_road009);
+  scenario("square_free_road010", test_square_free_decomposition_road010);
+  scenario("square_free_content_recusas_road010", test_square_free_content_e_recusas_road010);
+  scenario("square_free_lider_shc125", test_square_free_lider_nao_unitario_shc125);
+  shc231_cross_stage_work_ceiling_contract();   // [SHC-231] teto de trabalho total entre estágios
+  return report("algebra-expand-factor valida");
+}
+
+SYM_MATH_REGISTER("algebra_expand_factor", "algebra", symmath_suite_algebra_expand_factor)

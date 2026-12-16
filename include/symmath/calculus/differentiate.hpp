@@ -1,4 +1,5 @@
-// Derivacao — ESQUELETO (superficie de D e de Derivative no Wolfram).
+// Derivacao — REAL (superficie de D e de Derivative no Wolfram): regras formais
+// (produto/cadeia/potencias/trig/exp/log), ausencia honesta fora delas.
 //
 // duas visoes distintas, ambas necessarias:
 //   * derivada como EXPRESSAO      differentiate(f, x)            → D[f, x]
@@ -42,7 +43,12 @@ SYMMATH_API inline DiffVar diff_var(const Expression& variable, const Expression
 
 // --- derivada como expressão -----------------------------------------------
 
+/// Derivada como EXPRESSÃO: D[f, x] — regras formais do núcleo.
+/// Ausência honesta: formas fora das regras cobertas (função do usuário sem definição,
+/// |x| sem hipótese...) devolvem a PRÓPRIA ENTRADA; para motivo nomeado use derive_vector().
+/// Ex.: `differentiate(pow(x,2), x)` vale 2·x como árvore.
 SYMMATH_API Expression differentiate(const Expression& expression, const Expression& variable);
+/// Variante sob hipóteses.
 SYMMATH_API Expression differentiate(const Expression& expression, const Expression& variable,
                          const Assumptions& assumptions);
 
@@ -89,9 +95,15 @@ SYMMATH_API DerivativeVectorResult derive_vector(const Expression& vector_expres
 // --- derivada como operador --------------------------------------------------
 
 // Derivative[n1, n2, ...][f]; ordens zero em tudo devolvem f (identidade por construcao).
+/// Constrói o nó operador Derivative[ordens][f] SEM aplicar regra nenhuma:
+/// é representação, não avaliação. Ordens zero em tudo devolvem f por construção.
+/// Ex.: `derivative_of(abstract_function(fid), {2})` é o assento de f''(x).
 SYMMATH_API Expression derivative_of(const Expression& function_term, const std::vector<long long>& orders);
 
+/// True quando o nó é o operador de derivação (Derivative). Predicado puro.
 SYMMATH_API bool is_derivative_operator(const Expression& expression);
+/// Lê as ordens cruas do operador. Leitura LEGADA silenciosa: elementos não-Rational
+/// são pegados pelo numerador sem verificar — para recusa NOMEADA use try_derivative_orders().
 SYMMATH_API std::vector<long long> derivative_orders(const Expression& expression);
 
 // [BUG-05b/DEC-24(3)] Leitura de ordens com canal de falha NOMEADO (adição pura: a API antiga
@@ -103,7 +115,13 @@ SYMMATH_API std::vector<long long> derivative_orders(const Expression& expressio
 // Derivative malformado (lista de ordens ilegível). Sem palpite: nada é truncado nem ignorado.
 SYMMATH_API bool try_derivative_orders(const Expression& expression,
                                        std::vector<long long>& orders, FailureKind& failure);
+/// Soma das ordens do operador (ordem total da diferenciação).
+/// Pré-condição: nó Derivative legível — fora disso segue a política de trap da casa (core/trap.hpp).
+/// Ex.: `total_order(derivative_of(fterm, {2, 1})) == 3`.
 SYMMATH_API long long total_order(const Expression& operator_expression);
+/// Converte o operador em função-valor aplicável (análogo de OperatorForm):
+/// resultado é um ExprFunction pronto para compor/map_terms.
+/// Ex.: `operator_form(dop)(expr)` aplica d/dx como lambda C++ sobre expr.
 SYMMATH_API ExprFunction operator_form(const Expression& operator_expression);   // analogo de OperatorForm
 
 // --- parciais mistas como operador [BUG-05c/COR-06] ------------------------------------------

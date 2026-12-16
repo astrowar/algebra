@@ -399,8 +399,9 @@ Mais de uma dezena de cenários `gr_*` portam a tabela Jeffrey (`docs/reference/
   é infra INT-05/N2 diferida — SR-29/2.211 pins de contrato ATUAL MEDIDO; controle positivo: x^{−3/2} puro
   fecha sem substituição.
 - **[ABSTRACT-S2B] integrais simétricos**: ∫₋₂²f(x)dx=0 EXATO sob hipótese `odd(f)` (integrabilidade
-  delegada à condition publicada); FIX-S1: argumento deslocado f(x+5) AUSENTE (contrexample: f=id daria
-  10≠0); vizinho homogêneo f(3x) prova a dobra de substituição; 8 ausências honestas nomeadas (even→2∫₀ᵃ
+  delegada à condition publicada); FIX-S1: argumento deslocado ∫₋₁¹f(x+5)dx AUSENTE (contrexample MEDIDO
+  sobre o MESMO intervalo [−1,1]: f=id daria 10≠0 — sobre [−2,2] seria 20; os dois intervalos não se
+  confundem); vizinho homogêneo f(3x) prova a dobra de substituição; 8 ausências honestas nomeadas (even→2∫₀ᵃ
   gap formal, composição, f(x²) etc.).
 
 ### Definidas: FTC, gates de polo e valor principal
@@ -530,7 +531,9 @@ tolerâncias da missão §7 explícitas.
   (paramétrico e concreto) com dupla verificação numérica; (a^x−1)/x com positive(a) ainda Unknown (N1).
 - **L17–L18** (casus N1 + L18p corrigido): a^x@∞ sem hipótese ausente CORRETAMENTE; x^a@0+ sem hypothesis
   ausente (violación corrigida); concretos a=2/0/−1 PROVADOS e imune-regressão.
-- **L19–L20**: e^{−1/x²}/x^100 ausente mas ≢0 (função plana ≠ nula); limite conjunto multivariado
+- **L19–L20**: e^{−1/x²}/x^100 fica AUSENTE (o limite REAL é 0 — o kernel Wolfram 12.3 devolve 0; a
+  recusa é por dificuldade, não por valor); o par seguinte NÃO é sobre esse limite: afirmar
+  e^{−1/x²}≡0 SERIA insound (função plana ≠ função nula); limite conjunto multivariado
   NotSupported honesto (por y=x dá ½ — resolver 0 seria insound).
 
 ### Example 3.1.4 + adversariais CPL/GLD

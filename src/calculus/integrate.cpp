@@ -1711,8 +1711,13 @@ AlgebraicBaseAudit audit_polynomial_base_roots(const Expression& node, const Exp
     // children are consumed HERE and must not be revisited by the generic recursion below.
     bool revisit_child = false;
     (void)revisit_child;
-    for (std::size_t i = 0; i < node.args().size(); ++i) {
-      const Expression& factor = node.args()[i];
+    // [ASAN-UAF-FIX] args() devolve std::vector POR VALOR (include/symmath/core/expression.hpp):
+    // ligar uma referência a node.args()[i] deixava o laço ler heap já liberado no fim da instrução
+    // anterior (use-after-free medido por ASan em Expression::type(), detectado via demo_integral_quadrature
+    // e symmath_api_tour). Materializar UMA vez elimina o dangling reference e as realocações repetidas.
+    const std::vector<Expression> args = node.args();
+    for (std::size_t i = 0; i < args.size(); ++i) {
+      const Expression& factor = args[i];
       const bool negative_pow =
           factor.type() == NodeType::Pow && factor.args().size() == 2 &&
           factor.args()[1].try_rational() && factor.args()[1].try_rational()->is_negative();
@@ -1722,8 +1727,8 @@ AlgebraicBaseAudit audit_polynomial_base_roots(const Expression& node, const Exp
       if (negative_pow && dense) {
         Expression numerator;
         std::vector<Expression> rest;
-        for (std::size_t j = 0; j < node.args().size(); ++j)
-          if (j != i) rest.push_back(node.args()[j]);
+        for (std::size_t j = 0; j < args.size(); ++j)
+          if (j != i) rest.push_back(args[j]);
         numerator = rest.empty() ? Expression(number(1))
                                  : (rest.size() == 1 ? rest.front() : make_mul(rest));
         absorb_audit(audit, verdict_from_base(*dense, numerator, var, lo, hi));

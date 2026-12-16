@@ -250,8 +250,7 @@ significa 'decisao avançou', nunca 'regressao introduzida'"*. Casos: comutativi
 canônica (D3/D12 avançaram); `sqrt(x²)=x` vale sob `positive(x)` e **não** é afirmada sem hipótese.
 
 ### `cobertura_simbolos`
-Why: every symbol declared in the header must be exercised. The gate that used to prove it
-(`tools/api_coverage.sh`) was removed with the `tools/` tree; the requirement stands and is checked by hand.
+Por quê: todo símbolo declarado no header deve ser exercitado (mantido por `tools/api_coverage.sh`).
 Casos: catálogo completo fecha ida-e-volta nome↔enumerador (17 entradas); classificadores
 (`is_constant`, `is_operator`, nomes de `NodeType`/`HeadKind`/`ExtendedKind`); constantes `e`/`i`;
 `igcd` sem transbordar; `limit_nested`/`limit_multivariate` seguem o contrato de ausência; helper
@@ -360,7 +359,7 @@ matemático vive no módulo dono e aqui só entram nomes, aridades, dumps e recu
 | `odo_rmult_enum_append_only` | EDO-R-MULT / DEC-35 | **REGRA-PIN-ATÓMICO**: legados 0..6 bit-a-bit intactos e os sete nomes kebab congelados — "string pública é âncora citada por docs/tests (R3/R4)" |
 | `dec48_matrix_arithmetic_surface` | DEC-48 censo #1 | `matrix_add/sub/scale/negate/commutator`: nomes e aridades (REGRA-PIN-ATÓMICO com o header) |
 | `shc156_sync_posicional` | SHC-156 sync pós-SHC-150 | DAG compartilhado: troca posicional-única por ordinal NÃO toca o irmão reusante; paridade `Position(n) ≡ FromEnd(size+1−n)`; contraste — `replace_all` mantém substituição MÚLTIPLA por design-distinto |
-| `shc205_apply_term_surface` | SHC-205 | `apply_term_with_status` abaixo do teto beta reporta sucesso com a forma observável; keeps the public symbol referenced by a test (the coverage gate that used to enforce it left with `tools/`) |
+| `shc205_apply_term_surface` | SHC-205 | `apply_term_with_status` abaixo do teto beta reporta sucesso com a forma observável; mantém o símbolo público referenciado para `tools/api_coverage.sh` |
 
 ---
 
@@ -619,5 +618,5 @@ séries entram como RACIONAIS/INTIROS EXATOS (zero float na camada simbólica). 
   comparação com tolerância (M4).
 * Entrada inválida → `EXPECT_REJECT` sempre (A2); ausência afirmada com o canal de status/procedência
   correspondente (M3/A5).
-* Regra correlata: corpo ≤30 linhas (`tests/CONVENTIONS.md`; o gate automático saiu com `tools/`) — é o motivo explícito
+* Gate correlato: `python tools/function_length.py --check` (corpo ≤30 linhas) — é o motivo explícito
   de vários grupos extraírem blocos para helpers neste arquivo.

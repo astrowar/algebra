@@ -1,12 +1,12 @@
 # Domínio regressions — Guia de Testes
 
-This guide documents the **`regressions`** family: the three fronts of the mission `symmath_net_regression`
-— the permanent regression of the audited findings (the raw evidence file `docs/audit/failures.jsonl` was
-removed with `docs/audit/**`; every finding it carried stays documented IN THIS GUIDE, which is now the
-record),
-propriedades matemáticas como LEIS verificadas em múltiplas famílias (guards permanentes contra
-regressões pontuais) e a rede de funções abstratas (o que a API hoje expõe vira teste com valor; o que
-ainda não existe vira caso esperado-AUSÊNCIA ligado ao ID da decisão). O princípio unificador, declarado
+Este guia documenta a família **`regressions`**: as três frentes da "rede de testes" da missão
+`symmath_net_regression` — regressão permanente dos achados auditados (o arquivo bruto
+evidenciário `docs/audit/failures.jsonl` foi removido junto com `docs/audit/**`; cada achado que ele
+carregava permanece documentado NESTE guia, que passa a ser o registro), propriedades matemáticas como
+LEIS verificadas em múltiplas famílias (guards permanentes contra regressões pontuais) e a rede de
+funções abstratas (o que a API hoje expõe vira teste com valor; o que ainda não existe vira caso
+esperado-AUSÊNCIA ligado ao ID da decisão). O princípio unificador, declarado
 nos cabeçalhos: **nenhum esperado foi ajustado para passar** — onde o HEAD é honestamente Ausente (S5),
 o teste pinna a AUSÊNCIA (comportamento legítimo), nunca um valor aspiracional. A metodologia segue
 `tests/CONVENTIONS.md` (M3: recusa/ausência é AFIRMAÇÃO; A5: status/procedência antes de valor).

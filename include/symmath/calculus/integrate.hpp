@@ -1,4 +1,5 @@
-// Integracao — ESQUELETO (superficie da pagina de referencia de Integrate).
+// Integracao REAL (superficie da pagina de referencia de Integrate), validada por
+// derivação no oráculo interno; sem fallback numerico silencioso.
 //
 // Fonte: https://reference.wolfram.com/language/ref/Integrate.html (conteudo real).
 // O que a pagina documenta e vira contrato aqui:
@@ -82,12 +83,22 @@ struct IntegrationResult {
   SYMMATH_API bool unverified() const { return status == IntegrationStatus::ConditionalUnchecked; }
 };
 
+/// Primitiva (antiderivada) em relação a `variable`, com status tipado do que foi provado.
+/// AUSÊNCIA estruturada, nunca exceção de fluxo: quando não resolvido, `value` é nulo e
+/// `status`/`failure` nomeiam por que (Unresolved/Unevaluated + NotSupported etc.).
+/// Ex.: `integrate(sin(x), x).value` vale `-cos(x)` como árvore, com has_free_constant conforme policy.
 SYMMATH_API IntegrationResult integrate(const Expression& expression, const Expression& variable,
                             const IntegrateOptions& options = {});
 
+/// Integral definida sobre um intervalo simples; convergência segue ConditionPolicy
+/// (`options.conditions`). Ausência: mesma disciplina de integrate() — o canal carrega motivo.
+/// Ex.: `integrate_definite(exp, {{x, 0, 1}}).status == IntegrationStatus::Closed` quando provado.
 SYMMATH_API IntegrationResult integrate_definite(const Expression& expression, const IteratedRange& range,
                                      const IntegrateOptions& options = {});
 
+/// Integrais iteradas/aninhadas: a PRIMEIRA entrada é a mais externa (feita por último).
+/// Limites internos podem depender das externas ({x,0,1},{y,0,x}).
+/// Ausência estruturada idêntica às irmãs — nada de palpite sobre ordem de integração.
 SYMMATH_API IntegrationResult integrate_iterated(const Expression& expression,
                                      const std::vector<IteratedRange>& ranges,
                                      const IntegrateOptions& options = {});

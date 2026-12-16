@@ -87,7 +87,7 @@ irrACIONAL é recusada com nome).
 | `find_root_bracketed(tan x, [0,3])` | ponto vazio + `NotSupported` | controle SONORO: tan não é amostrável em ℚ |
 
 ### `c33_contidos_de_quadratura`
-Esperado por outro meio: ∫₀³¹ sin x = 1 − cos(31) ≈ 0.085257642195467 confere dentro de janela de
+Esperado por outro meio: ∫₀³¹ sin x = 1 − cos(31) ≈ 0.0852576421954687 confere dentro de janela de
 12 casas; ∫₀¹ x² ≈ 1/3 dá paridade com o `integrate` simbólico (cross-suite documentada). Ambos
 publicam `Converged` com `BoundKind::Estimated` — quadratura nunca alega prova.
 
@@ -140,7 +140,10 @@ Negativo-drift: entradas legítimas continuam PROVANDO.
 - ∫₋₁₀¹⁰ e^(−1e6·x²): Converged/Estimated e o valor bate com √π·10⁻³ ≤ 1e-12 (mpmath dps=60).
 
 ### `c34_multipolos_honestos`
-I_H 1/(x²−1/16) em [−1,1] → `Diverged` correto matematicamente (dois polos interiores);
+I_H 1/(x²−1/16) em [−1,1] → `Diverged` correto matematicamente (dois polos interiores; o WL
+diverge também — `Integrate::idiv`). Atenção semântica: o **valor principal de Cauchy existe e NÃO
+é nulo** (`PrincipalValue -> True` dá `−Log[625/81] ≈ −2.0433`), logo o rótulo `Diverged` aqui não
+deve ser lido como "simétrico ⇒ cancela";
 I_I (x−1/3)⁻² em [0,1] → `EvaluationLimit` + `SlowConvergence` (sem `Covered-0` falso).
 
 ### `c34_parametrica_livre_honesta`
@@ -287,7 +290,7 @@ interno.
 ### Fase .1 — integração direta (`edo006_1_*`)
 | Grupo | Entrada → esperado | Por quê |
 |---|---|---|
-| `edo006_1_dete` | y'''=x ⇒ família com 3 constantes frescas, `residual_verified`, `status == Generic`, dump contém `C#` | gatilho por construção y = x³/3 + x/2 + 4; status conservador (SOLV-002) |
+| `edo006_1_dete` | y'''=x ⇒ família com 3 constantes frescas, `residual_verified`, `status == Generic`, dump contém `C#` | gatilho por construção (escolhe-se y e deriva-se a EDO). PARTICULAR COERENTE COM RHS=x: `x⁴/24` (verificado: `D[x⁴/24 + x/2 + 4, {x,3}] = x`; WL `DSolve[y'''[x]==x]` ⇒ y = x⁴/24 + C₁ + C₂x + C₃x²). O gerador antes citado aqui, `x³/3 + x/2 + 4`, satisfaz y'''=**2**, não x — conflito interno resolvido alinhando o particular ao RHS declarado; se o TU pinar rhs=2, quem cede é o rótulo da EDO. Status conservador (SOLV-002) |
 | `edo006_1_dominio_e_elementar` | y'=1/x ⇒ log(x)+C com condição `nonzero(x)` viajando; y'=6 ⇒ exatamente `6x + C#1` (espota C=−7 fecha) | pegadinha de domínio: a condição precisa viajar com o resultado |
 | `edo006_1_fronteiras` | ordem 0 e rhs ausente ⇒ `InvalidArgument`; `Unspecified` detecta y'=2x; `Separable` já resolve na fase .2 (elogio regressivo); nome de classe estável `"direct-integrate"` | fronteira honesta + diagnostic names estáveis |
 | `edo006_1_sem_primitiva` | y''=e^{x²} ⇒ família nula + failure tipado | ausência honesta: sem palpite plausível |
@@ -305,7 +308,7 @@ interno.
 |---|---|---|
 | `edo006_3_linear_factor_integrante` | y'+2y=2x+1 (construída de y=C·e^{−2x}+x): resíduo provado, 1 constante; com C#1=0 coincide com y=x em x=2,5 | espotação numérica independente, esperado DERIVADO À MÃO |
 | `edo006_3_pegadinha_y_over_x` | y'=y/x ⇒ família C·x (não e^C·x): C=1,x=3 ⇒ 3 e C=0 ⇒ 0 | pegadinha: a constante multiplica FORA do exponencial e C=0 é permitido |
-| `edo006_3_fronteiras` | q ausente ⇒ `InvalidArgument`; ∫e^{x²}e^{x} fora do elemento ⇒ ausência tipada | fronteiras nomedadas |
+| `edo006_3_fronteiras` | q ausente ⇒ `InvalidArgument`; ∫e^{x²}e^{x} fora do elemento ⇒ ausência tipada | fronteiras nomeadas |
 
 ### Fase .4 — coeficientes constantes homogêneos (`edo006_4_*`)
 | Grupo | Entrada → esperado | Por quê |
@@ -318,7 +321,7 @@ interno.
 ### Fase .5 — problema de valor inicial (`edo006_5_*`)
 | Grupo | Entrada → esperado | Por quê |
 |---|---|---|
-| `edo006_5_ivp_unica` | y'=y, y(0)=1 ⇒ solução ÚNICA exata; cross-check contra o integrador NUMÉRICO concorda em x=1/2 e 1/4 (`tol_numeric`); raiz dupla y=(2+x)e^{2x} ⇒ y(1)=3e² contra e² escrito à mão | dois motores, mesma resposta (pedido do dono) |
+| `edo006_5_ivp_unica` | y'=y, y(0)=1 ⇒ solução ÚNICA exata; cross-check contra o integrador NUMÉRICO concorda em x=1/2 e 1/4 (`tol_numeric`); raiz dupla y=(2+x)e^{2x} ⇒ y(1)=3e² conferido contra o MESMO 3·e² escrito à mão ((2+1)e² = 3e²; um alvo "e²" solto não fecha) | dois motores, mesma resposta (pedido do dono) |
 | `edo006_5_ivp_inconsistente` | y(0)=1 ∧ y(0)=2 ⇒ `inconsistent` PROVADO, solution nula e `failure == None` | inconsistência é fato matemático, não recusa estruturada (canais distintos) |
 | `edo006_5_ivp_fronteiras` | y''=0 com UMA condição ⇒ busca parcial honrada preservando a geral; condição em log(2) ⇒ recusa tipada; IVP sem condições ⇒ `InvalidArgument` | sub-determinado ≠ inconsistente |
 
@@ -448,9 +451,9 @@ grupos `group(...)` reais.
 | `golden_quadratic_contract` | x²+1 sob Complex ⇒ par ±i como nós `Complex`; sob Real ⇒ `proven_empty` | contrato de domínio por tipo de nó |
 | `radical_canonical_form` (ALG-03) | x²−2 ⇒ ±√2 canônicos; 4x²−8 ⇒ mesmo ±√2 (a forma antiga ½·√8 NÃO ressurge); x²−9 ⇒ ±3 inteiros puros; x²−3 permanece √3 simples; valor preservado em 1e-10 | normalização radical dobra fator quadrado perfeito para o coeficiente, sem numeral espúrio |
 | `golden_parametric_bhaskara` (SLD-02) | ax²+bx+c ⇒ `Complete` com as duas formas fechadas em igualdade ESTRUTURAL ((−b−√D)/(2a) primeiro); instâncias (1,1,−1) ≡ (−1±√5)/2 e (2,−3,1) = {1/2,1} | prova de valor por instantiation |
-| `cardano_three_real` / `one_real` / `cube_root` | x³−3x+1 ⇒ 3 raízes trigonométricas (ramo fecha `Complete` sob Real); x³+x+1 ⇒ única raiz real ≈ −0.6823278038280156 (e sob Complex+Radicals o par pendente derruba Complete para `Unknown`, gap D28); x³−2 ⇒ ∛2 EXATO como `pow(2,1/3)` | Cardano com escolha de ramo explícita; radical nunca fabricado |
+| `cardano_three_real` / `one_real` / `cube_root` | x³−3x+1 ⇒ 3 raízes trigonométricas (ramo fecha `Complete` sob Real); x³+x+1 ⇒ única raiz real ≈ −0.6823278038280193 (e sob Complex+Radicals o par pendente derruba Complete para `Unknown`, gap D28); x³−2 ⇒ ∛2 EXATO como `pow(2,1/3)` | Cardano com escolha de ramo explícita; radical nunca fabricado |
 | `quartic_nested_radicals`, `quartic_biquadratic_golden`, `quartic_ferrari_resolvent` | x⁴−4x²+2 ⇒ 4 raízes ±√(2±√2) com pó de expoente fracionário; x⁴−4 ⇒ ±√2 (y=−2 filtrado sob Real); x⁴+x²−4 ⇒ só as 2 raízes reais; x⁴−2x²+8x−3 (resolvente z₀=4) ⇒ 2 reais + 2 complexos (1±i√2), filtradas sob Real | quarticas por resolvente/fatoração em y |
-| `rootof_quintic_default_policy`, `rootof_absence_and_refusals` | x⁵−x−1 ⇒ 5 nós `RootOf` compartilhando o MESMO polinômio, índices 0..4 sem repetição, dump `rootof(...)`; x⁵−1 absorve a raiz racional; grau ≥5 sob `Radicals` ⇒ ausência honesta (Abel-Ruffini); Real+RootOf exige classificação de Sturm ⇒ gap declarado | canal RootOf coerente end-to-end |
+| `rootof_quintic_default_policy`, `rootof_absence_and_refusals` | x⁵−x−1 ⇒ 5 nós `RootOf` compartilhando o MESMO polinômio, índices 0..4 sem repetição (base 0 — convenção INTERNA; o WL `Root[f&,k]` é base 1), dump `rootof(...)`; x⁵−1 absorve a raiz racional; grau ≥5 sob `Radicals` ⇒ ausência honesta (Abel-Ruffini); Real+RootOf exige classificação de Sturm ⇒ gap declarado | canal RootOf coerente end-to-end |
 | `cross_validation_trig_vs_scan`, `cross_validation_quartic_and_bracket` | cada raiz trigonométrica casa com `nroots` em 1e-10; bisseção rigorosa de x²−2 fica dentro da cota + 1e-10 | dois caminhos independentes concordando |
 
 ### DEC-04 — diagnóstico branch-limited
@@ -557,11 +560,19 @@ INDEPENDENTE por `instantiate()` em atribuições racionais concretas.
 ### SLD-03 — RootOf coerente end-to-end
 | Grupo | Entrada → esperado | Por quê |
 |---|---|---|
-| `sld03_normalizacao_monica` | 2x⁵−2x−2 e x⁵−x−1 enumeram 5 famílias structuralmente IDÊNTICOS (membros e índices iguais) | normalização MÔNICA canônica = dedup de representações |
+| `sld03_normalizacao_monica` | 2x⁵−2x−2 e x⁵−x−1 enumeram 5 famílias estruturalmente IDÊNTICOS (membros e índices iguais) | normalização MÔNICA canônica = dedup de representações |
 | `sld03_parts_residuos` | parts expõem polinômio+índice (grau 5, índices 0..4 distintos); comparação com nó fora da forma RootOf ⇒ `Undecided` | superfície de parts + ausência honesta fora da forma |
 | `sld03_certificados_irredutibilidade` | resíduos à mão p(1)=−1, p(−1)=−1, p(2)=29, p(−2)=−31 conferem com Horner; x³−x−1, x⁴−4x²+2 e Φ₅ certificados IRREDUTÍVEIS (argumento de grau / fatoração quadrática exhausta em ℤ) | decisão, nunca heurística |
 | `sld03_redutivel_deflaciona` | (x−1)(x−2)(x−3) publica {1,2,3}, nunca RootOf; quíntico com raiz racional 2 deflaciona e a família formal cobre as 5 | REDUTÍVEL nunca recebe rótulo de irreducibilidade |
 | `sld03_casus_coerentes` | x³−x−1 e x⁴−4x²+2 fecham com 3 e 4 RootOf; payload do RootOf do quártico é MÔNICO (líder == 1 exato) | casus irredutíveis usam o caminho RootOf |
+
+**Nota de índice (divergência de convenção, não erro).** SymMath numera as famílias `RootOf` a partir
+de **0** (`0 .. grau−1`). No WL não existe `RootOf`: o objeto análogo é `Root[f&, k]`, cuja numeração
+é **base 1** (`k = 1..grau`; `Root[…, 0]` falha com `Root::rnum`) e cujo `k`-ésimo membro segue a
+ordenação canônica do kernel (reais em ordem crescente primeiro, depois os pares complexos com `-Im`
+antés de `+Im` — ver ref `RootOf.md`). O contrato pinado neste guia é apenas a **distintidade** dos
+índices e a normalização MÔNICA; nenhuma ordem/numerulação WL está alegada aqui, e testes que
+compararem com saída WL devem converter a base.
 
 ### SHC-146 / 146-ff — teorema das raízes racionais completo (p\|a₀ ∧ q\|aₙ)
 | Grupo | Entrada → esperado | Por quê |
@@ -576,7 +587,7 @@ INDEPENDENTE por `instantiate()` em atribuições racionais concretas.
 | `f1_catalogo_poly` | 2x−6 ⇒ {3} `Complete` sem condições; x²−5 ⇒ ±√5 canônico; x⁵−x−1 sob `Radicals` ⇒ `NotSupported` e sob `RootObjects` ⇒ count == grau | catálogo prep §3 (linhas puras) + regressão pós-SOLV-D1 |
 | `f1_vizinhos_quadrado_defaso` | x²−2ax+(a²−1) ⇒ a±1; b=0 ⇒ raiz dupla a única; b símbolo ⇒ {−1,3} em (a,s)=(1,−4) | a camada lê TERMOS polinomiais: forma FATOREADA não-expandida segue `NotSupported` |
 | `f1_racional_simples` | x+1/x=2 ⇒ `Complete` sem failure com {1} COLAPSADO (numerador x²−2x+1 de raiz dupla) e domínio `nonzero(x)` publicado; verificação no host 1e-10 | Golden DOURADO: comportamento real pinado À MÃO, não o idealizado de duas entradas |
-| `f1_racional_polo` | 1/(x−1) = x/(x²−1): raiz 1 do numerador é PROVA­MENTE polo ⇒ vazio legítimo + domínios `nonzero(x−1)`, `nonzero(x²−1)` | anti-SOLV-003: nada silenciado |
+| `f1_racional_polo` | 1/(x−1) = x/(x²−1): raiz 1 do numerador é PROVAMENTE polo ⇒ vazio legítimo + domínios `nonzero(x−1)`, `nonzero(x²−1)` | anti-SOLV-003: nada silenciado |
 | `f1_racional_identidade_dominios` | (a·x)/(a·x)=1 ⇒ identidade racional jamais prova vazio; degenerado a·x=0 sai como CONDITION | canal SOLV-D1 |
 | `f1_racional_denominador_zero` | 1/0 = x ⇒ recusa EXPLÍCITA `InvalidArgument` | domínio indefinido por construção |
 | `f1_linear_parametrica` (×2) | a·x+b=0 ⇒ raiz única −b/a sob `Nonzero(a)`; gatilho cilindro p=(3/2)m·xd ⇒ Replacement único + exatamente uma condição `Nonzero(m)`; (m,p)=(2,3) ⇒ x=1 em 1e-10 | gap #7 fechado (isolamento v=p/m) |
@@ -628,7 +639,7 @@ grau permanece 2). Expectativas independentes: SymPy 1.14 solve() + mpmath dps60
 | `sld07_vizinhos_sinal_escala_grau` | (x−5)²−9 ⇒ {2,8}; (3(x−2))²−9 ⇒ {1,3} (escala interna divide o radical) |
 | `sld07_vizinhos_grau_um_repetido` | 3(x−a)+b ⇒ x = a−b/3 (`parametric_linear_root` widenado); binômio repetido 2(x−a)²+2b ⇒ mesmas raízes |
 | `sld07_coeficientes_simbolicos` | (a·x−a)²+b ⇒ {(a±√(−b))/a}; com Real+real(a) publica par formal `Unknown` (sem claim de discriminante não há `Complete` além do provado) |
-| `sld07_degenerado_raiz_dupla` | sem hipótese o discriminante NÃO é provávelmente zero ⇒ par formal; colapso de raiz dupla exige prova N1/casus |
+| `sld07_degenerado_raiz_dupla` | sem hipótese o discriminante NÃO é provavelmente zero ⇒ par formal; colapso de raiz dupla exige prova N1/casus |
 | `sld07_negativos_recusas_nomeadas` | fator literal zero, cúbico fatoreado (teto de grau 2), expoente negativo ⇒ AUSÊNCIA nomeada; ausência ≠ vazio provado nos três |
 | `sld07_negativos_colisao_misto` | folha mencionando a incógnita fora de var/var^k ⇒ recusa (a distribuição NÃO vira pattern-matching); sistema misto ⇒ `NotSupported` intacto |
 | `sld07_composicao_trig_ausencia` | tan(poly)=c com argumento NÃO-linear fica FORA das dobras F2; pinado para que futuras dobras alterem estes testes conscientemente (design B2, decisão de dono) |
@@ -692,7 +703,7 @@ numeric-evidence dps ≥ 60.
 | `sld05_vizinhos_zero_espelho` | coeficiente zero explícito + linha de sinal oposto ⇒ x=1/3, y=−2/3; espelhar por −1 preserva os valores (forma estrutural pode diferir: rota Cramer/RREF renderiza num/den sem cancelar fatores comuns — limitação documentada) | contrato de forma é por array de entrada idêntico, não sob reescrita equivalente |
 | `sld05_rhs_simbolo_det_literal` | det literal ≠ 0 ⇒ conditions VAZIAS (não há degenerado possível); parâmetros em ambos os lados (diagonal a·b) ⇒ `Nonzero(a·b)` publicado | hipótese só quando há símbolo livre no líder/det |
 | `sld05_negativos_recusa` | det ≡ 0 simbólico, produto x·y (fora do slice), sistema RETANGULAR simbólico, x²+y=1 (grau>1) ⇒ recusa nomeada legada | slice linear é o escopo |
-| `sld05_controle_discriminante` | a solução LIMPA zerza o resíduo na equação original (a=9); CONTROLE: a solução do sistema PERTURBADO (RHS 3→4) NÃO zerza | cobertura só conta se demonstrada falhando sob perturbação |
+| `sld05_controle_discriminante` | a solução LIMPA zera o resíduo na equação original (a=9); CONTROLE: a solução do sistema PERTURBADO (RHS 3→4) NÃO zera | cobertura só conta se demonstrada falhando sob perturbação |
 | `sld05_regressao_grade_racional` | grade racional byte-idêntica: {x+y=3, x−y=1} ⇒ x=2,y=1 EXATOS; sistema racional inconsistente mantém `proven_empty` LEGÍTIMO; família racional segue `NotSupported` | DEC-27 condição 3: dispatch não vaza para o caminho racional pré-intacto |
 
 ### DEC-47 GAP-AA-α e HARM-UN — fold harmônico de zeros

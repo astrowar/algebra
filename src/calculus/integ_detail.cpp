@@ -752,7 +752,11 @@ void collect_base_poles(const Expression& base, const Expression& var, Assumptio
                         std::size_t& found) {
   if (const auto dense = solver_detail::univariate_coeffs(base, var, Assumptions{})) {
     for (const Rational& root : all_rational_roots(*dense)) {
-      const Expression shifted = make_add({var, canon_rat_expr(canon_rat_neg(root))});
+      // [SHC-100] MESMA forma canônica dos irmãos: fold_exact colapsa add(var,-0)→var para que
+      // o polo x=0 publique nonzero(x) — UM polo, UMA forma no canal de condições.
+      const Expression shifted =
+          calc_detail::fold_exact(make_add({var, canon_rat_expr(canon_rat_neg(root))}));
+      if (conditions.has_nonzero(shifted)) continue;   // [SHC-100] espelha o dedup do irmão (:822)
       conditions = conditions.with(nonzero(shifted));
       ++found;
     }
@@ -763,6 +767,7 @@ void collect_base_poles(const Expression& base, const Expression& var, Assumptio
   for (const Expression* root : {&quad->root_plus, &quad->root_minus}) {
     if (found >= kMaxPoleConditions) return;
     const Expression shifted = calc_detail::fold_exact(make_add({var, -(*root)}));
+    if (conditions.has_nonzero(shifted)) continue;   // [SHC-100] mesma deduplicação estrutural
     conditions = conditions.with(nonzero(shifted));
     ++found;
   }

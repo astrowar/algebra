@@ -1,3 +1,28 @@
+Language and Communication Guidelines
+
+The official language of this repository is English. All repository-related communication, source code, documentation, comments, commit messages, issue descriptions, technical specifications, and agent-generated content must be written in English.
+
+This repository contains the source code of a formal mathematics software system. Consequently, the same level of precision, rigor, and consistency expected in mathematical definitions and formal specifications must also be reflected in all written communication.
+
+The agent MUST strictly follow these guidelines:
+
+English as the official language: Always communicate in English within the repository. Do not introduce Portuguese or other languages into source files, documentation, comments, commit messages, or technical discussions, unless explicitly required by a specific task.
+Clarity and precision: Express every idea clearly, directly, and unambiguously. Avoid vague statements, ambiguous constructions, and wording that allows multiple interpretations.
+Professional and formal language: Use professional technical English. Avoid slang, colloquialisms, conversational expressions, and unnecessarily informal language.
+Abbreviations: Avoid unnecessary abbreviations. Prefer complete words and descriptive expressions. Use established technical abbreviations only when they are widely recognized and appropriate to the context.
+Terminological consistency: Use mathematical, computational, and domain-specific terminology consistently throughout the repository. Do not use different terms interchangeably for the same concept without a clear justification.
+Unambiguous communication: Never rely on implicit assumptions or unstated intentions. Clearly describe what is being asserted, implemented, modified, or proposed.
+Objectivity and conciseness: Avoid redundancy, unnecessary commentary, imprecise explanations, and excessive verbosity. Be concise without sacrificing technical accuracy or completeness.
+Mathematical and computational rigor: Never simplify explanations in ways that compromise the correctness of mathematical concepts, formal definitions, logical arguments, specifications, or software behavior.
+Naming conventions: Use descriptive and semantically precise names for functions, variables, types, modules, classes, and other code elements. Avoid obscure abbreviations, vague identifiers, and unnecessarily shortened names.
+Explicit uncertainty: Clearly distinguish established facts from assumptions, hypotheses, interpretations, and unverified claims. Never present uncertainty as certainty.
+Consistency across the repository: Follow the existing English terminology, writing conventions, and technical vocabulary. When introducing new terminology, ensure that it is precise and consistent with the project's conceptual model.
+
+Fundamental principle: Every written contribution must be understandable to another developer or researcher without requiring them to infer intentions, interpret informal expressions, or guess the meaning of imprecise terminology.
+
+Language quality is not merely
+
+
 # House rules (apply to every agent)
 1. Absence over guess: refusing honestly (nullopt / unsupported / unknown / false) is a valid
    result. A fabricated value, or a status stronger than what was proven, is a defect even

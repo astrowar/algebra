@@ -34,20 +34,27 @@ struct SeriesData {
 SYMMATH_API SeriesData series(const Expression& expression, const Expression& variable, long long order,
                   const Expression& expansion_point = Expression());
 
-// Conveniência: expansão em torno de zero.
+/// Conveniência: `series(e, x, order, number(0))` — expansão de Maclaurin em torno de zero.
+/// Mesma ausência/falha da irmã genérica (ordem negativa é entrada inválida, reject()).
 SYMMATH_API SeriesData taylor(const Expression& expression, const Expression& variable, long long order);
 
-// Normal: descarta o residual e devolve a expressão polinomial correspondente.
+// Normal: descarta o residual O(...) e devolve a expressão polinomial correspondente;
+// sem residual na árvore, devolve o corpo conhecido tal qual (identidade legítima).
 SYMMATH_API Expression normal_series(const SeriesData& data);
 
-// ComposeSeries: usa uma série como função aplicada a outra.
+// ComposeSeries: usa uma série como função aplicada a outra; a ordem resultante é
+// min(outer, inner) e o residual vive na escala COMPOSTA O(g^ordem).
+// Ausência honesta: se a externa não tem residual determinável, devolve a própria externa
+// (variável indeterminável — nunca um palpite de composição).
 SYMMATH_API Expression compose_series(const Expression& outer_series, const Expression& inner_series);
 
-// Trunca uma expressão numa ordem dada, acrescentando o residual tipado.
+// Trunca numa ordem dada, acrescentando o residual tipado O(x^n).
+// Pré-condição: `order >= 0` — negativa é entrada inválida (reject(), core/trap.hpp).
 SYMMATH_API Expression truncate_to_order(const Expression& expression, const Expression& variable,
                             long long order);
 
-// Termo residual O(termo)^ordem, já como no Fn do núcleo (FnKind::BigO).
+// Termo residual O(termo)^ordem como nó Fn (FnKind::BigO) — truncamento visível na árvore.
+// Pré-condição: `order >= 0`; negativa é entrada inválida (reject()).
 SYMMATH_API Expression big_o(const Expression& term, long long order);
 
 SYMMATH_API bool has_residual_term(const Expression& expression);   // presença de O(...) na árvore

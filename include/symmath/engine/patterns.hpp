@@ -1,5 +1,5 @@
-// Padroes e regras de transformacao — ESQUELETO (API puramente funcional, sem
-// strings na semantica).
+// Padroes e regras de transformacao REAIS (API puramente funcional, sem
+// strings na semantica) desde a Fase 2: casamento com bindings e traversal por níveis.
 //
 // traduz o tutorial Patterns and Transformation Rules para valores tipados:
 //
@@ -12,9 +12,9 @@
 // (MatchResult) -> Expression. Assim x_ -> x^2 escreve-se como lambda que le a
 // ligacao de "x", sem jamais interpretar strings.
 //
-// Estado atual: padroes sao construtiveis e comparaveis estruturalmente, mas o
-// algoritmo de casamento ainda nao existe — match()/match_q() nunca casam e
-// replace_all()/replace_part() devolvem a entrada.
+// Estado atual (Fase 2+): match()/match_with_bindings/match_q casam de verdade;
+// replace_all()/replace_part()/replace_at_levels()/apply_at_levels() executam traversal
+// real com níveis compartilhados (engine/traversal.hpp).
 #pragma once
 #include "symmath/core/api.hpp"
 
@@ -62,14 +62,22 @@ struct Pattern {
   Expression fallback;                      // OptionalPart
 };
 
-// Fabricas de padroes (funcoes puras).
+/// Fábricas de padrões (funções puras; valores imutáveis, deterministas — C1):
+/// cada uma descreve uma espécie de casamento que o motor de match() reconhece.
 SYMMATH_API Pattern any();                                        // _
+/// Casa apenas nós do NodeType indicado (`_Add`, `_Rational`, ...).
 SYMMATH_API Pattern of_type(NodeType target);                     // _Add, _Rational, ...
+/// Captura a subárvore sob o nome dado (bindings em ordem de captura via MatchResult).
 SYMMATH_API Pattern variable(Identifier name);                    // x_
+/// Padrão filtrado por predicado IDENTIFICADO (`x_ /; teste(x)`); identidade dá comparação estrutural.
 SYMMATH_API Pattern conditional(Pattern inner, const NamedPredicate& predicate);  // x_ /; teste(x)
+/// Alternativa `p1 | p2`: primeira alternativa que casa vence.
 SYMMATH_API Pattern alternative(std::initializer_list<Pattern> branches);   // p1 | p2
+/// Parte opcional `p__:fallback`: ausência usa `fallback` como valor do binding.
 SYMMATH_API Pattern optional(Pattern inner, Expression fallback);          // p__:fallback
+/// Sequência zero-ou-mais `___` dentro de listas de argumentos.
 SYMMATH_API Pattern sequence_any();                              // ___
+/// Predicado solto sobre o nó inteiro (`?Positive`), com identidade explícita (D9).
 SYMMATH_API Pattern satisfying(const NamedPredicate& predicate);            // ?Positive
 // Nao existe variante anonima (D9): predicado sem identidade expressa-se como
 // NamedPredicate{{}, test} e nunca iguala outro padrao.
@@ -115,10 +123,17 @@ class MatchResult {
   std::vector<std::pair<Identifier, Expression>> bindings_;
 };
 
+/// Borda diagnóstica: dump estável das ligações (não é semântica).
 SYMMATH_API std::string format(const MatchResult& result);  // borda: formatacao
 
+/// Casamento puro: true quando o padrão case na raiz da expressão.
+/// Ausência: não-case é false normal — nada lança nem entra em fluxo de exceção.
+/// Ex.: `match(symbol("x"), variable(id_x))` case com binding vazio.
 SYMMATH_API bool match(const Expression& expression, const Pattern& pattern);        // casou?
+/// Variante que devolve as LIGAÇÕES Identifier -> Expression em ordem de captura
+/// (`matched()==false` => MatchResult::unmatched(), bindings vazias).
 SYMMATH_API MatchResult match_with_bindings(const Expression& expression, const Pattern& pattern);
+/// Igual a match(), reservado para padrões com predicado (`?teste`) — legibilidade.
 SYMMATH_API bool match_q(const Expression& expression, const Pattern& pattern);      // predicado
 
 // ---------------------------------------------------------------------------
@@ -132,7 +147,11 @@ struct RewriteRule {
   bool delayed = false;                                // ":>" avaliacao tardia
 };
 
-// Reescreve em profundidade (analoge de /.), traversal real com niveis (internal/walk).
+/// Reescreve EM PROFUNDIDADE (análogo de `/.`): traversal real com níveis (internal/walk),
+/// cada regra avaliada com as ligações do casamento.
+/// Ausência: ocorrências não casadas permanecem intactas (identidade legítima nas folhas).
+/// Ex.: `replace_all(pow(x,2), {rule_immediate(1, pow(variable(xid), number(2)), number(0))})`
+/// substitui os quadrados por 0 onde o padrão casar.
 SYMMATH_API Expression replace_all(const Expression& expression,
                        const std::initializer_list<RewriteRule>& rules);
 

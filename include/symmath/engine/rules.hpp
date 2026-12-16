@@ -1,5 +1,5 @@
-// Motor de transformacao por regras — ESQUELETO (API puramente funcional, sem
-// strings na semantica).
+// Motor de transformacao por regras REAL desde a Fase 2 (API puramente funcional,
+// sem strings na semantica): iterativo, com limites de recursos e auditoria de regras.
 //
 // PUREZA: uma Rule e uma funcao pura (expressao, contexto) -> nova expressao; ela
 // devolve a propria entrada quando nao se aplica, sem parametros de saida. RuleSet
@@ -65,6 +65,10 @@ class RuleSet {
   std::vector<Rule> rules_;
 };
 
+/// Presets sonoros do motor por domínio (cada um devolve um RuleSet imutável pronto).
+/// Os presets kMulZero/kReciprocalCancel/kPowZero consultam o canal de hipóteses:
+/// sem ele, bases simbólicas NÃO comprovadamente não-nulas são recusadas (ausência
+/// preferível a palpite); literais ≠0 dispensam declaração.
 SYMMATH_API RuleSet algebraic_rules();
 SYMMATH_API RuleSet polynomial_rules();
 SYMMATH_API RuleSet rational_rules();
@@ -72,8 +76,11 @@ SYMMATH_API RuleSet trigonometric_rules();
 SYMMATH_API RuleSet complex_rules();
 SYMMATH_API RuleSet special_function_rules();
 
+/// União imutável: conjunto novo, operandos intactos (pureza C1).
 SYMMATH_API RuleSet union_of(const RuleSet& left, const RuleSet& right);
+/// Forma operadores de `union_of` (`a | b`).
 SYMMATH_API RuleSet operator|(const RuleSet& left, const RuleSet& right);
+/// Concatena vários conjuntos em ordem determinística (mesma pureza).
 SYMMATH_API RuleSet transformation_rules(std::initializer_list<RuleSet> sets);
 
 struct TransformOptions {
@@ -82,6 +89,8 @@ struct TransformOptions {
   bool cycle_detection = true;
 };
 
+/// Por que o motor PAROU (diagnóstico do fluxo, nunca semântica):
+/// FixedPoint é sucesso; os demais descrevem tetos/ciclo/motor inexistente.
 enum class StopReason {
   FixedPoint,
   MaxIterations,
@@ -108,7 +117,12 @@ struct TransformResult {
   SYMMATH_API bool failed() const { return is_failure(failure); }
 };
 
+/// Transformação dirigida por regras com limites padrão (`TransformOptions{}`).
+/// CANAL HONESTO: leia `failed()` antes de interpretar `stop_reason` — quando falha,
+/// apenas failure+stop_reason significam; `.expression` ecoa a forma observada (D14).
+/// Ex.: estabilizar sob ciclo detectado chega como StopReason::CycleDetected + FailureKind estruturado.
 SYMMATH_API TransformResult transform(const Expression& expression, const RuleSet& rules);
+/// Variante com opções explícitas (iterações/nós/detecção de ciclo).
 SYMMATH_API TransformResult transform(const Expression& expression, const RuleSet& rules,
                           const TransformOptions& options);
 // [DEC-13] Overload ADITIVO: liga as hipóteses do chamador ao TransformContext::assumptions

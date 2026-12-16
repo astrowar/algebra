@@ -21,11 +21,19 @@ struct EquivalenceQuery {
   std::size_t max_nodes = 4096;        // orcamento local de trabalho
 };
 
-// Stub: devolve true somente para igualdade estrutural (somente o que se prova sem
-// algebra). O motor real vai usar forma canonica + verificacao por diferenca.
+/// EQUIVALÊNCIA MATEMÁTICA (não igualdade estrutural): provável-true quando a diferença
+/// canoniciza a zero (motor polinomial real sobre internal/poly_canon) ou quando uma identidade
+/// transcendental do catálogo cobre as duas formas; false quando NÃO SE PROVA — ausência de
+/// prova nunca vira palpite. Determinismo: mesmo par => mesma resposta (contrato C1).
+/// Ex.: `equivalent((x + 1) * (x - 1), x^2 - 1)` é true; `equivalent(x, y)` é false.
 SYMMATH_API bool equivalent(const Expression& left, const Expression& right);
+/// Variante sob hipóteses: habilitam regras seguras condicionadas dentro do normalizador
+/// (ex.: `(b^m)^q -> b^(m*q)` só com positive(b)); sem elas a mesma pergunta pode ser false.
 SYMMATH_API bool equivalent(const Expression& left, const Expression& right,
                 const Assumptions& assumptions);
+/// Variante com orçamento explícito (`max_nodes`): fora do orçamento devolve false
+/// ("não provei", não "são diferentes" — o canal booleano não carrega motivo;
+/// para equivalência COM domínio publicado use rational_equivalent, algebra/rational.hpp).
 SYMMATH_API bool equivalent(const Expression& left, const Expression& right,
                 const EquivalenceQuery& query);
 
@@ -35,6 +43,11 @@ enum class OrderResult { Less, Equal, Greater, NotComparable };
 
 SYMMATH_API const char* order_result_name(OrderResult result);   // diagnostico
 
+/// Ordenação MATEMÁTICA entre dois valores. Honestidade por tipo: só o que se prova
+/// ordena — complexos e expressões genéricas sem prova de positividade saem como
+/// `NotComparable` (ausência tipada, nunca um palpite de ordenação).
+/// Ex.: `compare_values(number(1), number(2)) == OrderResult::Less`;
+///      complexos comparados devolvem `OrderResult::NotComparable`.
 SYMMATH_API OrderResult compare_values(const Expression& left, const Expression& right);
 
 // Ordem ESTRUTURAL TOTAL sobre árvores — não é ordem matemática.

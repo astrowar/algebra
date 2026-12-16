@@ -102,8 +102,9 @@ Distributiva com coeficientes e termos semelhantes: `2(x+3)=2x+6`; telescópio d
 
 ### `cap_6_polinominos_i_p` / `_ii_p` — itens #36–45
 Produtos notáveis básicos: diferença de quadrados (#36), binomios ao quadrado (#37–38), trinômio
-expandido (#39–40), cubos de binômio (#41–42), telescópio `(x²+x+1)(x−1)=x³−1` (#43), soma de cubos
-Brahmagupta (#44), trinômio-trinômio ao quadrado (#45).
+expandido (#39–40), cubos de binômio (#41–42), telescópio `(x²+x+1)(x−1)=x³−1` (#43), fatoramento
+da soma de cubos `(a+b)(a²−ab+b²)=a³+b³` (#44 — NÃO é Brahmagupta–Fibonacci, que é a pegadinha #2
+das 20), trinômio-trinômio ao quadrado (#45).
 
 ### `cap_6_expoentes_i_p` — itens #46–51
 Combinação de coeficientes (#46–47) e leis de expoentes: `x²·x³=x⁵`, `(x²)³=x⁶`, `(xy)³=x³y³`,

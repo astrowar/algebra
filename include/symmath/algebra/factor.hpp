@@ -1,5 +1,8 @@
-// Fatoracao — ESQUELETO. Cobre a superficie de Factor, FactorTerms, FactorList,
-// FactorComplete e FactorTermsList do tutorial Algebraic Manipulation.
+// Fatoracao REAL sobre Q (content + trinômio + diferença de quadrados). Cobre a superfície
+// de Factor, FactorTerms, FactorList, FactorComplete e FactorTermsList da referência.
+// Contratos gerais: puramente funcional (C1); fora do domínio polinomial as funções escalares
+// devolvem a PRÓPRIA ENTRADA como identidade honesta (ausência nomeada vive nos canais *_report);
+// quem precisa distinguir "irredutível" de "recusado" usa factor_report() (DES12-F).
 #pragma once
 #include "symmath/core/api.hpp"
 
@@ -12,10 +15,16 @@
 
 namespace symmath {
 
+/// Fatora o polinômio sobre Q (ou sob hipóteses que ampliam o domínio).
+/// Ausência honesta: não-polinomial ou irredutível devolvem a entrada intacta —
+/// para NOMEAR por que nada mudou use `factor_report()`.
+/// Ex.: `factor(x^2 - 1)` produz a forma `(x - 1)·(x + 1)`.
 SYMMATH_API Expression factor(const Expression& expression);
+/// Variante sob hipóteses.
 SYMMATH_API Expression factor(const Expression& expression, const Assumptions& assumptions);
 
-// Extrai fatores que nao dependem da variavel indicada.
+/// Extrai os fatores que NÃO dependem da variável indicada (`factor_terms((x+y)*z, x)` -> z como fator livre).
+/// Ausência honesta: fora do domínio polinomial devolve a entrada intacta.
 SYMMATH_API Expression factor_terms(const Expression& expression, const Expression& variable);
 
 // Um fator com sua multiplicidade: (x - 2)^1, (x + 3)^2, ...
@@ -24,11 +33,18 @@ struct FactorEntry {
   long long exponent = 1;
 };
 
-// Lista de fatores contentores e primitivos, como FactorList.
+/// Lista de fatores contentores/primitivos com multiplicidade (análogo de FactorList).
+/// Ausência tipada por contêiner: entrada zero ou não-polinomial devolve vetor VAZIO
+/// (contêiner vazio é a ausência declarada das funções que retornam lista).
+/// Ex.: `factor_list(x^2 - 1)` tem duas entradas com exponent 1.
 SYMMATH_API std::vector<FactorEntry> factor_list(const Expression& expression);
 
-// Fatoracao completa sobre a extensao algébrica permitida pelas hipoteses.
+/// Fatoração completa na EXTENSÃO ALGÉBRICA permitida pelas hipóteses declaradas
+/// (sem hipóteses o alcance é o mesmo domínio de Q de factor()).
+/// Ausência honesta: mesma disciplina de factor() (identidade quando não fatora);
+/// para raízes explícitas acima do alcance daqui, o caminho é solver/solve.hpp.
 SYMMATH_API Expression factor_complete(const Expression& expression);
+/// Variante sob hipóteses.
 SYMMATH_API Expression factor_complete(const Expression& expression, const Assumptions& assumptions);
 
 // Conteudo (fator numerico/nao dependente) mais a parte primitiva restante.
@@ -38,6 +54,10 @@ struct FactorTermsResult {
   Expression primitive_part;
 };
 
+/// Conteúdo (fator racional de Gauss, sempre positivo no conteúdo) + parte primitiva restante;
+/// recomposição fecha exata (`content · primitive_part == entrada` como equivalência).
+/// Ausência tipada por campos: fora do domínio, `content`/`primitive_part` ficam nulos.
+/// Ex.: `factor_terms_list(6*x + 9).content` carrega 3.
 SYMMATH_API FactorTermsResult factor_terms_list(const Expression& expression);
 
 // [SHC-195] Report sibling of factor() following the DES12-F additive pattern: names scan

@@ -12,15 +12,30 @@
 
 namespace symmath {
 
+/// Coloca a soma de frações sobre denominador comum único (análogo de Together),
+/// em aritmética racional exata sobre internal/poly_canon.
+/// Ausência nomeada: para o motivo da recusa use `together_report()`; esta face
+/// devolve identidade honesta fora do domínio.
+/// Ex.: `together(1/x + 1/y)` produz `(y + x)/(x·y)` como forma canônica.
 SYMMATH_API Expression together(const Expression& expression);
 
+/// Decomposicao em frações parciais (análogo de Apart), cover-up rationais exatos.
+/// Ausência honesta fora da família coberta; motivo nomeado via `apart_report()`.
+/// Ex.: `apart((3*x + 5) / ((x - 1) * (x + 2)))` separa termos em 1/(x-1) e 1/(x+2).
 SYMMATH_API Expression apart(const Expression& expression);
+/// Variante declaring the split variable explicitly.
 SYMMATH_API Expression apart(const Expression& expression, const Expression& variable);
 
-// Cancela fatores comuns; a restricao de dominio original deve ser preservada.
+/// Cancela fatores comuns entre numerador e denominador.
+/// ATENÇÃO: a forma cancelada pode valer em mais pontos que a original — quem precisa
+/// preservar o domínio usa `cancel_with_domain()` (GuardedExpression). O motivo estruturado
+/// de recusas vive no canal `cancel_report()` (DES12-F).
+/// Ex.: `cancel((x^2 - 1)/(x - 1))` vale `x + 1` sob a restrição x != 1 (canal guardado).
 SYMMATH_API Expression cancel(const Expression& expression);
 
-// Restricoes de dominio registradas durante a manipulacao racional (ex.: x != 1).
+/// Restrição de domínio registrada durante a manipulação racional (ex.: Nonzero(x - 1)).
+/// Carrega UMA condição por estrutura: o consumidor não pode descartar o witness
+/// sem descartar a struct.
 struct DomainRestriction {
   Expression condition;
 };
@@ -34,7 +49,10 @@ struct GuardedExpression {
   Assumptions conditions;
 };
 
-// Variante de cancel que devolve a forma e suas restricoes de dominio.
+/// Cancel com o DOMÍNIO VIAGRANDO JUNTO: `conditions` carrega as restrições Nonzero
+/// dos denominadores; cancelar nunca perde o witness original.
+/// Ausência tipada: expressão nula na entrada => GuardedExpression default (tudo nulo).
+/// Ex.: `cancel_with_domain((x^2-1)/(x-1))` -> x + 1 sob Nonzero(x - 1).
 SYMMATH_API GuardedExpression cancel_with_domain(const Expression& expression);
 
 // [DES12-F] Canal adjunto de recusa ESTRUTURADA (ver FrontierReport em core/failure.hpp).
@@ -71,6 +89,9 @@ SYMMATH_API std::optional<GuardedExpression>
 rational_equivalent(const Expression& lhs, const Expression& rhs,
                     const Assumptions& premises = Assumptions());
 
+/// Restrições de domínio explícitas de uma expressão (denominadores sintáticos ≠ 0).
+/// Sem restrições detectáveis devolve vetor VAZIO (ausência tipada por contêiner).
+/// Ex.: `domain_restrictions(rational(1, symbol("x")))` reporta Nonzero(x).
 SYMMATH_API std::vector<DomainRestriction> domain_restrictions(const Expression& original);
 
 }  // namespace symmath
