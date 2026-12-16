@@ -314,6 +314,12 @@ bool expr_to_text(const Expression& e, sm_result* res, bool* too_big) {
   std::size_t need = format_into(e, nullptr, 0);
   *too_big = (need + 1u > SYM_UI_MAX_TEXT);
   if (*too_big) {
+    // [TEXTCAP / SEAM-F1] Producer-side named refusal: the overflow path previously emitted
+    // RESOURCE_LIMIT with an EMPTY qualifier (measured face factor(x^100-1): status -4, empty name).
+    // The fixed-width reason joins the DIR-8 named-refusal family so the renderer's qualifier channel
+    // carries it end-to-end; fits inside SYM_UI_MAX_QUAL without truncation. Non-overflow faces keep
+    // their qualifiers untouched (drift-zero by construction — assignment happens only here).
+    copy_capped("text_capacity_exceeded", res->qualifier, sizeof(res->qualifier), NULL_BOOL());
     return false;
   }
   std::string buf(need + 1u, '\0');
