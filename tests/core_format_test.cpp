@@ -136,20 +136,27 @@ void shc186_guard_d18_e_drift_zero() {
         "[SHC-186 drift-zero] to_string-normal-4-casas-segue-intocado");
   check(format(approximate(Numeric{-2.5})) == "~-2.500000",
         "[SHC-186 drift-zero] negativo-normal-segue-byte-idêntico-pré/pós-guarda (face-~-intacta)");
+}
+
+// HARDEN-s186 findings F-1 and F-2, kept in their own function so that every body of this file stays
+// within the thirty-line hard cap; the asserted semantics are exactly those introduced by the pin
+// commit (same checks, same expected strings, same execution order as before the split).
+void shc186_canal_honesto_e_janela_2_pow_64() {
+  group("shc186_canal_honesto_janela_arredondamento");
   // The '?'-visible reservation channel is already covered by the range-gate pin above; what is
   // pinned here is the magnitude route just below the exact-arithmetic ceiling, where a silent-zero
-  // collapse would be a soundness defect. HARDEN-s186 finding F-1: the previous disjunction
-  // (`find("?") || size() > 4`) cannot fail for any output longer than four characters — including a
-  // hypothetical "~0.000000" — so it was unfalsifiable. The expectation below is the exact measured
-  // string (probe tmp/exec-batch-small1/out_probe_s186_batch.txt), hence any digit change, any
-  // truncation and any silent zero fail this check.
+  // collapse would be a soundness defect. Finding F-1: the previous disjunction (`find("?") ||
+  // size() > 4`) cannot fail for any output longer than four characters — including a hypothetical
+  // "~0.000000" — so it was unfalsifiable. The expectation below is the exact measured string (probe
+  // tmp/exec-batch-small1/out_probe_s186_batch.txt), hence any digit change, any truncation and any
+  // silent zero fail this check.
   const Expression enorme = approximate(Numeric{1e30});   // beyond the u64 scale ceiling at d=6
   check(format(enorme) == "~1000000000000000019884624838656.000000",
         "[SHC-186 honest channel] extreme magnitude publishes its true digits (exact expected string)");
-  // Pin added per HARDEN-s186 finding F-2 (qa-s186 verdict): x = 18446744073709.55078125 is the
-  // double whose scaled product |x| * 10^6 + 0.5 equals exactly 2^64, i.e. the rounding window that
-  // sits precisely on the guard boundary. Measured under boundary sabotage variant A (the guard
-  // comparison `>= kU64UpperExclusive` weakened to `>`): this input alone regresses to "0.000000"
+  // Pin added per finding F-2 (qa-s186 verdict): x = 18446744073709.55078125 is the double whose
+  // scaled product |x| * 10^6 + 0.5 equals exactly 2^64, i.e. the rounding window that sits precisely
+  // on the guard boundary. Measured under boundary sabotage variant A (the guard comparison
+  // `>= kU64UpperExclusive` weakened to `>`): this input alone regresses to "0.000000"
   // (tmp/orch-integration/qa-s186/out_saba.txt) while the repository suite stayed green, which is the
   // gap this pin closes. Both faces of the same measurement are pinned (to_string and dump parity).
   check(Numeric{18446744073709.55}.to_string(6) == "18446744073709.550781",
@@ -226,6 +233,7 @@ static int symmath_suite_core_format() {
   scenario("join_e_hipoteses", test_join_e_hipoteses);
   shc186_guard_d6_magnitudes_colapsadas();   // [SHC-186] guarda-de-escala d=6 + bordas-measured
   shc186_guard_d18_e_drift_zero();             // [SHC-186] d=18 fronteira + drift-zero(ablação-B2-intacta)
+  shc186_canal_honesto_e_janela_2_pow_64();    // [HARDEN-s186 F-1/F-2] expectativa-exata + janela-2^64
   scenario("nomes_de_diagnostico", test_nomes_de_diagnostico);
   scenario("ponteiros_estaveis", test_ponteiros_estaveis);
   scenario("cpl07_denominador_preservado", cpl07_case_denominador_preservado);
