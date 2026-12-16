@@ -357,15 +357,7 @@ void check_factor_report_abort_class(const Expression& input, const char* expect
         label + ": [CONTRACT] pure factor() keeps the pre-fix faithful reconstruction");
 }
 
-void test_factor_report_interruption_shc195() {
-  // W-A09 (audit cycle 38): leading coefficient 1.024e19 beyond long long; the exact
-  // factorization (3200000000x-3)(3200000000x+3) exists but the scan wall aborts first.
-  const Expression w_a09 =
-      add({mul({number(Integer::from_decimal("10240000000000000000")), pow(X(), 2)}), N(-9)});
-  check_factor_report_abort_class(w_a09, "coefficient_outside_long_long", "SHC-195 W-A09");
-  // W-A11: (x-4000000000)^2 expanded; constant term 1.6e19 beyond the long long wall.
-  const Expression w_a11 = expand(pow(sub(X(), N(4000000000)), number(2)));
-  check_factor_report_abort_class(w_a11, "coefficient_outside_long_long", "SHC-195 W-A11");
+void check_w_a13_completion_shc195() {
   // W-A13 post [SHC-196]: with the lazily interleaved enumeration the true root (x = 1) is
   // discovered while divisor candidates are still being generated, before the candidate-count
   // cap would have aborted; the scan now COMPLETES with the exact factorization
@@ -373,11 +365,14 @@ void test_factor_report_interruption_shc195() {
   // either a completed scan that reconstructs the input exactly, or a named refusal.
   const Expression w_a13 =
       add({pow(X(), 2), mul({N(963761198399), X()}), N(-963761198400)});
-  const FrontierReport w_a13_report = factor_report(w_a13);
-  check(!w_a13_report.failed() && w_a13_report.reason == nullptr,
+  const FrontierReport report = factor_report(w_a13);
+  check(!report.failed() && report.reason == nullptr,
         "SHC-195 W-A13 [CONTRACT] lazy enumeration completes the scan (root behind former cap)");
-  check(expr_equal(expand(sub(w_a13_report.expression, w_a13)), number(0)),
+  check(expr_equal(expand(sub(report.expression, w_a13)), number(0)),
         "SHC-195 W-A13 [CONTRACT] completed result reconstructs the input exactly");
+}
+
+void check_cap_and_ceiling_classes_shc195_196() {
   // Cap class preserved by a crafted deterministic input whose scan cannot complete: both
   // enumerations stay far below every ceiling, yet the candidate product crosses kMaxRootCandidates.
   // 1440 = 2^5*3^2*5 (tau 36), 720720 = 2^4*3^2*5*7*11*13 (tau 240); discriminant
@@ -390,6 +385,9 @@ void test_factor_report_interruption_shc195() {
       mul({number(1000000000000000000LL), pow(X(), 2)}) - number(9);
   check_factor_report_abort_class(spin_case, "divisor_enumeration_over_budget",
                                   "SHC-196 enumeration-ceiling");
+}
+
+void check_channel_agreement_pins() {
   // Degree-ceiling class: monomial above kMaxFactorDegree (512) refuses via the to_dense wall.
   // (pow keeps a single Power node; nested multiplication would hit the defensive AST depth limit.)
   check_factor_report_abort_class(pow(X(), number(600)) - number(1), "degree_ceiling_exceeded",
@@ -404,6 +402,20 @@ void test_factor_report_interruption_shc195() {
   const FrontierReport irreducible = factor_report(pow(X(), 2) + number(1));
   check(!irreducible.failed() && irreducible.reason == nullptr,
         "SHC-195 [CONTRACT] full scan of x^2+1: honest identity carries failure=None");
+}
+
+void test_factor_report_interruption_shc195() {
+  // W-A09 (audit cycle 38): leading coefficient 1.024e19 beyond long long; the exact
+  // factorization (3200000000x-3)(3200000000x+3) exists but the scan wall aborts first.
+  const Expression w_a09 =
+      add({mul({number(Integer::from_decimal("10240000000000000000")), pow(X(), 2)}), N(-9)});
+  check_factor_report_abort_class(w_a09, "coefficient_outside_long_long", "SHC-195 W-A09");
+  // W-A11: (x-4000000000)^2 expanded; constant term 1.6e19 beyond the long long wall.
+  const Expression w_a11 = expand(pow(sub(X(), N(4000000000)), number(2)));
+  check_factor_report_abort_class(w_a11, "coefficient_outside_long_long", "SHC-195 W-A11");
+  check_w_a13_completion_shc195();
+  check_cap_and_ceiling_classes_shc195_196();
+  check_channel_agreement_pins();
 }
 
 // [ROAD-008..010] Resultante, discriminante e decomposição square-free sobre Q[x].

@@ -26,8 +26,12 @@ namespace symmath {
 namespace ef {
 namespace {
 
-constexpr long long kMaxFactorDegree = 512;     // grau máximo honesto para varrer raízes
-constexpr long long kMaxRootCandidates = 4096;  // teto de candidatos por estágio de try-division
+// [owner request] Narrowed from `long long` to `long`: both use sites are width-insensitive
+// (one casts explicitly to std::size_t; the other compares against a long long, which promotes
+// `long` identically under LP64 and ILP32 usual arithmetic conversions), so behavior is
+// unchanged while the embedded target (ESP32, xtensa ILP32) stores two small ceilings in 32 bits.
+constexpr long kMaxFactorDegree = 512;     // grau máximo honesto para varrer raízes
+constexpr long kMaxRootCandidates = 4096;  // teto de candidatos por estágio de try-division
 constexpr int kMaxRecDepth = 8;                 // profundidade máxima da recursão de diferenças
 // [SHC-196] Declared ceiling on divisor-generation trial divisions per rational-root scan
 // stage (own work account, measured in trial divisions). Rationale: charging the shared
