@@ -270,7 +270,8 @@ add_executable(symmath_contract_tests
   tests/core_format_test.cpp
   tests/core_integrity_test.cpp
   tests/core_stack_budget_test.cpp
-  tests/core_foundation_c30_test.cpp)   # [cases-c30] camada-core tsv ciclo-30 (aditivo)
+  tests/core_foundation_c30_test.cpp   # [cases-c30] camada-core tsv ciclo-30 (aditivo)
+  tests/output_serialization_c36_test.cpp)   # [cases-c36] output/serialization layer tsv cycle-36 (additive)
 target_link_libraries(symmath_contract_tests PRIVATE symmath)
 foreach(contract_group IN ITEMS api_shape usage_scenarios physics_scenarios core)
   add_test(NAME contract_${contract_group} COMMAND symmath_contract_tests ${contract_group})
