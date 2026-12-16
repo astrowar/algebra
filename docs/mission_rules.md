@@ -244,3 +244,17 @@ Consequências obrigatórias:
    suspeita real de lote;
 4. a cadeia clean-do-integrador governa contabilidade (§11.1); números de portão paralelo ficam rotulados como tal e
    reconciliados lado a lado, não sobrescritos.
+
+---
+
+## Addendum-do-dono (2026-12-16) — sete diretivas de revisão (texto integral em `docs/decisoes_dono_2026-12-16.md`)
+
+1. **Additive-only reinterpretado:** vale para assinaturas/símbolos/layout; correção de resultado inválido (unsound) NÃO conta como quebra desde que documentada + teste atualizado + justificativa.
+2. **Rotulagem de pins:** todo teste que fixa comportamento é `contract` (promessa ao usuário) ou `characterization` (retrato do estado atual; pode ser derrubado por correção de sonoridade com justificativa).
+3. **Ausência>palpite chega à fronteira das APIs:** toda API pública nova distingue "não consegui" de "resultado correto idêntico à entrada" (status/canal); APIs antigas grandfathered com contrato escrito em docs/reference.
+4. **Métrica do solver = cobertura com status provado;** NotSupported-com-motivo é resposta válida, não-alvo-a-zerar.
+5. **Orçamento de pilha por API:** APIs públicas recursivas documentam pilha mínima/nível/profil; limite-de-profundidade deriva do orçamento-de-pilha-do-perfil; excedente devolve status estruturado (nunca crash); caminho-de-abort usa pilha mínima.
+6. **Protocolo de medida de tamanho:** toda medida declara artefato/target/toolchain/flags; portão por perfil incluindo linha LTO-ON; goldens D01/D04 byte-a-byte por perfil; registro global de budget-por-módulo dentro do ~1 MiB se inexistente.
+7. **Métricas de heap:** pico de bytes vivos + maior bloco livre além de allocs/op.
+
+Estas diretivas vigoram para todos os briefs futuros de executores/QA/auditores (aditivas às regras existentes; registros anteriores permanecem como fato histórico).
