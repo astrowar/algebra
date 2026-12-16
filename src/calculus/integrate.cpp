@@ -21,6 +21,7 @@
 //     publicam o MESMO status declarativo: o nome do enum É a condition informativa (nunca
 //     upgrade silencioso); o flag continua disponível como INTENÇÃO registrada do chamador.
 #include "symmath/calculus/integrate.hpp"
+#include <functional>
 
 #include "calc_detail.hpp"
 #include "integ_detail.hpp"
@@ -166,6 +167,30 @@ bool has_zero_value_after_folding(const Expression& value) {
   return folded && folded->is_zero();
 }
 
+// [SHC-233] Literal duplicate-invalid-log guard for the constant row: log(-1) - log(-1) folds to 0 and
+// the row published Closed 0*C-style values (measured: integrate publishes add(0,C), definite publishes
+// 0) while series refuses the same class since the B-03 pre-folding gate. Conservative scope registered:
+// only CONSTANT arguments that fold to a negative rational count here (symbolic arguments need an
+// expansion point, which this face does not have); the family keeps refusing where it already refuses.
+bool carries_duplicate_literal_invalid_log(const Expression& e, int budget_remaining) {
+  if (e.is_null() || budget_remaining <= 0) return false;
+  if (e.type() == NodeType::Fn && e.fn_kind() == FnKind::Log && e.args().size() == 1) {
+    const auto arg = calc_detail::fold_exact(e.args()[0]).try_rational();
+    if (arg && arg->is_negative()) return true;
+  }
+  int occurrences = 0;
+  std::function<void(const Expression&)> count_logs = [&](const Expression& node) {
+    if (node.is_null()) return;
+    if (node.type() == NodeType::Fn && node.fn_kind() == FnKind::Log && node.args().size() == 1) {
+      const auto arg = calc_detail::fold_exact(node.args()[0]).try_rational();
+      if (arg && arg->is_negative()) ++occurrences;
+    }
+    for (const Expression& child : node.args()) count_logs(child);
+  };
+  count_logs(e);
+  return occurrences >= 2;
+}
+
 bool carries_pow_zero_zero(const Expression& e) {
   if (e.is_null()) return false;
   if (e.type() == NodeType::Pow && e.args().size() == 2) {
@@ -184,8 +209,9 @@ std::optional<Expression> row_constant(const Expression& e, const Expression& x)
   // Completamento da claim-de-cobertura-da-mesma-família (NÃO extensão-de-escopo; política-completa
   //-de-polos permanece SHC-135 gatilho-incondito, NÃO aberto aqui).
   if (carries_div_zero_atom(e) || carries_div_zero_atom(calc_detail::fold_exact(e)) ||
-      carries_pow_zero_zero(e) || carries_pow_zero_zero(calc_detail::fold_exact(e)))
-    return std::nullopt;   // [SHC-138 + CLUSTER-harm] typed refusal, checked before and after folding
+      carries_pow_zero_zero(e) || carries_pow_zero_zero(calc_detail::fold_exact(e)) ||
+      carries_duplicate_literal_invalid_log(e, 64))
+    return std::nullopt;   // [SHC-138 + CLUSTER-harm + SHC-233] typed refusal on every sibling face
   return calc_detail::fold_exact(make_mul({e, x}));
 }
 

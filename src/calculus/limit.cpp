@@ -4,6 +4,8 @@
 // detectada sintaticamente vira Bounded ("tem cotas"); qualquer forma fora desses dominios
 // devolve Unknown SEM valor — "não sei" nunca vira numero fabricado nem "não existe".
 #include "symmath/calculus/limit.hpp"
+#include "calculus/calc_detail.hpp"
+#include <functional>
 
 #include "calculus/limit_detail.hpp"
 #include "internal/trace.hpp"
@@ -113,9 +115,37 @@ const char* limit_status_name(LimitStatus status) {
   return "?";
 }
 
+namespace {
+// [SHC-233] Local named guard mirroring the integrate/series family: counts two logarithm nodes whose
+// constant argument folds to a negative rational (outside the real domain). Same conservative scope as
+// documented at the integration site; existing refusal channel reused (InvalidArgument structured result).
+bool limit_detail_carries_duplicate_literal_invalid_log(const Expression& expression) {
+  if (expression.is_null()) return false;
+  int occurrences = 0;
+  std::function<void(const Expression&)> count_logs = [&](const Expression& node) {
+    if (node.is_null()) return;
+    if (node.type() == NodeType::Fn && node.fn_kind() == FnKind::Log && node.args().size() == 1) {
+      const auto arg = calc_detail::fold_exact(node.args()[0]).try_rational();
+      if (arg && arg->is_negative()) ++occurrences;
+    }
+    for (const Expression& child : node.args()) count_logs(child);
+  };
+  count_logs(expression);
+  return occurrences >= 2;
+}
+}  // namespace
+
 LimitResult limit(const Expression& expression, const LimitPoint& point,
                   const Assumptions&, const LimitOptions& options) {
   if (expression.is_null() || point.variable.type() != NodeType::Symbol) {
+    LimitResult result;
+    result.failure = FailureKind::InvalidArgument;
+    return result;
+  }
+  // [SHC-233] Symmetric literal duplicate-invalid-log guard at the entry: the constant pair
+  // log(-1) - log(-1) evaluated to Exists 0 (measured) while series refuses the class since B-03.
+  // Conservative scope: CONSTANT arguments folding to a negative rational only (see integrate.cpp note).
+  if (limit_detail_carries_duplicate_literal_invalid_log(expression)) {
     LimitResult result;
     result.failure = FailureKind::InvalidArgument;
     return result;

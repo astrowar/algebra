@@ -1983,6 +1983,35 @@ void register_scenario_groups() {
 }
 
 // Cenários das unidades de integração simbólica (mantém register_scenario_groups ≤ 30 linhas).
+// --- [SHC-233] Site-4 class aligned across sibling faces: integral, definite integral and limit ------
+// Measured red state before this fix (probe tmp/probe_s233.*): the constant indeterminate pair
+// log(-1) - log(-1) published Closed add(0,C) through integrate, Closed 0 through the definite face and
+// Exists 0 through limit(), while series refused the class since the B-03 pre-folding gate. Local named
+// guards now reuse the same conservative counting rule on the remaining faces (constant arguments folding
+// to a negative rational only — symbolic arguments need an expansion point and stay on existing channels,
+// registered limitation in code comments).
+void shc233_sibling_faces_align_refusal() {
+  group("shc233_sibling_alignment");
+  const Expression pair = log(number(-1)) - log(number(-1));
+  const IntegrationResult indef = integrate(pair, X());
+  check(!indef.resolved() || indef.value.is_null(),
+        "SHC-233: integrate(log(-1) - log(-1)) refuses instead of publishing the folded zero row");
+  const IntegrationResult def = integrate_definite(pair, IteratedRange{X(), number(0), number(1)});
+  check(!def.resolved() || def.value.is_null(),
+        "SHC-233: the definite face of the same class refuses instead of publishing Closed 0");
+  const LimitResult lim = limit(pair, limit_point(X(), number(0)));
+  check(lim.status != LimitStatus::Exists,
+        "SHC-233: limit() no longer publishes Exists 0 for the constant indeterminate pair");
+  // Drift-zero negatives keep every currently-correct behavior byte-identical.
+  const IntegrationResult three = integrate(number(3), X());
+  check(three.status == IntegrationStatus::Closed && format(three.value) == "add(mul(3,x),C)",
+        "SHC-233 drift zero: the constant-row integration still closes as measured before");
+  const LimitResult linear = limit(make_add({X(), number(1)}), limit_point(X(), number(0)));
+  check(linear.status == LimitStatus::Exists && !linear.value.is_null(),
+        "SHC-233 drift zero: ordinary limits still publish their values");
+}
+
+
 // --- [CLUSTER-harm small3 / N-2 and N-3] Folded-exponent escape and entry-point pair placement -------
 // Measured red states before these fixes (probe tmp/probe_bs3.*): integrate((x - x)^(0 + 0)) published
 // Closed x+C because the raw exponent is not yet a rational literal; the constant-literal series
@@ -2163,6 +2192,7 @@ void register_unit_scenarios() {
   cluster_harm_pow_zero_zero_integrate();   // [CLUSTER-harm] B-03 pow(0,0) guard landed
   cluster_harm_small3_folded_exponent_refusal();   // [CLUSTER-harm small3/N-2] folded-exponent sibling
   cluster_harm_small3_entry_point_pair_gate();       // [CLUSTER-harm small3/N-3] entry-point pair gate
+  shc233_sibling_faces_align_refusal();   // [SHC-233] sibling-face refusal alignment
   cluster_harm_log_pair_gate_pre_fold();     // [CLUSTER-harm] B-03 pre-folding log-pair gate landed
   scenario("prep_mesa3_shc178i", prep_mesa3_shc178_i_classificacao_divergida_falsa); scenario("prep_mesa3_shc178ii", prep_mesa3_shc178_ii_payload_zeroed_com_status_convergido); scenario("prep_mesa3_o5_stale", prep_mesa3_o5_cota_verificada_na_borda_stale);   // [PREP-mesa3] pins 178-i/ii + O5-stale-verifier
   scenario("unidade6_ausencias", test_unidade6_ausencias);
