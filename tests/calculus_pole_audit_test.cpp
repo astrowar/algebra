@@ -213,6 +213,127 @@ void test_shc248_controle_completitude() {
         "SHC-248 completude: ∫₀² x/(x²+2) dx fecha Closed — sem raiz real na base, sem recusa indevida");
 }
 
+// ================================================================================================
+// [DEC-FUT-01 etapa 3] CANAL PV OPT-IN (options.opts.principal_value = true) — abertura do valor
+// principal de Cauchy para politicos internos PROVADOS. Precedente WL medido (docs/consulta_wolfram_decisoes.md
+// apendice DEC-FUT-01): sem flag Integrate::idiv; com PrincipalValue->True forma EXATA.
+//手 não é premissa da casa — medição live (tmp/verify_pv_measure.out) DESMENTIU isso — 1/(x−1)+2/(x+1) em [-2,2] CONVERGE para Log[3]
+// (residuos 1 e 2, desiguais). O que quebra a PV é ORDEM >= 2 ou polo na BORDA (cancelamento
+// local simetrico só mata o termo log). Os pins abaixo fixam o comportamento MEDIDO, nao o desejado.
+// ================================================================================================
+
+IntegrationResult definite_pv(const Expression& f, const Expression& lo, const Expression& hi) {
+  IntegrateOptions opts;
+  opts.principal_value = true;   // opt-in da rota larga pv_definite_route (default false intacto)
+  return integrate_definite(f, IteratedRange{X(), lo, hi}, Assumptions{}, opts);
+}
+
+// (a) Familia FECHAVEL: polos +-1 racionais INTERNOS simples em [-3,3]. Parciais Q:
+// 1/(x²−1) = (1/2)/(x−1) − (1/2)/(x+1); PV telescopeia em (1/2)·log(|hi−1|/|lo−1|) −
+// (1/2)·log(|hi+1|/|lo+1|) = (1/2)log(1/2) − (1/2)log(2) ≡ −log 2 — EXATAMENTE o que o WL
+// devolveu medido: Integrate[1/(x^2-1),{x,-3,3},PrincipalValue->True] = -Log[2] (saída A2).
+// RED medido pre-codigo: Divergent (flag ignorada — tmp/probe_pv_pre.txt P01).
+void test_decfut01_pv_polos_racionais_internos_fecha() {
+  const IntegrationResult r = definite_pv(N(1) / (X()*X() - N(1)), N(-3), N(3));
+  check(status_is(r, IntegrationStatus::PrincipalValueOnly) && r.resolved(),
+        "DEC-FUT-01(3): ∫₋₃³ 1/(x²−1) com PV opt-in => PrincipalValueOnly com valor EXATO "
+        "(polos ±1 internos simples; parciais Q + cancelamento simetrico dos termos log)");
+  check_dump(r.value, "add(mul(1/2,log(1/2)),mul(-1/2,log(2)))",
+             "forma exata publicada: (1/2)·log(1/2) − (1/2)·log(2) ≡ −log 2 = WL medido (A2)");
+}
+
+// (c-corrigido) Residuos DESIGUAIS casam perfeitamente: PV de [1/(x−1) + 2/(x+1)] em [-2,2].
+// Derivação à mão: 1·log(|2−1|/|−2−1|) + 2·log(|2+1|/|−2+1|) = log(1/3) + 2·log(3) ≡ log 3 —
+// WL medido convergiu para Log[3] (saída C2), refutando a premissa de "pares de residuos opostos".
+// O cancelamento é LOCAL por polo (±log(e) em volta de cada raiz), não global entre polos.
+void test_decfut01_pv_residuos_desiguais_fecha() {
+  const Expression two_poles = add({N(1) / (X() - N(1)), mul({N(2), N(1) / (X() + N(1))})});
+  const IntegrationResult r = definite_pv(two_poles, N(-2), N(2));
+  check(status_is(r, IntegrationStatus::PrincipalValueOnly) && r.resolved(),
+        "DEC-FUT-01(3): residuos 1 e 2 (desiguais) em polos internos simples => PV converge e fecha");
+  check_dump(r.value, "add(log(1/3),mul(2,log(3)))",
+             "forma exata: log(1/3) + 2·log(3) ≡ log 3 = WL medido (C2) — premissa 'residuos casam' FALSA");
+}
+
+// Integral imprópria + telescopia mista: x²/(x²−1) em [0,2] = parte inteira 1 (∫₀² 1 dx = 2) + própria
+// (1/2)/(x−1) − (1/2)/(x+1); polo 1 INTERIOR contribui log(1)=0 (razão |=1 legítima), polo −1
+// EXTERIOR contribui FTC direta −(1/2)·log(3/1). Valor 2 − (1/2)·log 3 (derivação à mão; dump
+// medido tmp/probe_pv_values.out P07). Exercita split_improper DENTRO da rota PV.
+void test_decfut01_pv_improper_parte_inteira_fecha() {
+  const IntegrationResult r = definite_pv(pow(X(), 2) / (X()*X() - N(1)), N(0), N(2));
+  check(status_is(r, IntegrationStatus::PrincipalValueOnly) && r.resolved(),
+        "DEC-FUT-01(3): integrando impróprio x²/(x²−1) em [0,2] com PV opt-in => PrincipalValueOnly");
+  check_dump(r.value, "add(2,mul(-1/2,log(3)))",
+             "parte inteira 2 + parcela exterior −(1/2)·log(3); polo interno com razão 1 contribui 0");
+}
+
+// Ordem >= 2 com raiz EXTERIOR fecha por FTC da potência (sem singularidade no intervalo):
+// [1/(x−1) + 1/(x−3)²] em [0,2]: polo 1 interno simples contribute log(1)=0; polo 3 externo de
+// ordem 2 contributes [−1/(x−3)]₀² = 1 − 1/3 = 2/3 EXATO (racional puro; derivação à mão).
+void test_decfut01_pv_ordem_dois_exterior_fecha() {
+  const Expression mixed = add({N(1) / (X() - N(1)), N(1) / pow(X() - N(3), 2)});
+  const IntegrationResult r = definite_pv(mixed, N(0), N(2));
+  check(status_is(r, IntegrationStatus::PrincipalValueOnly) && r.resolved(),
+        "DEC-FUT-01(3): parcela exterior de ordem 2 (FTC direta) + polo interno simples => PV fecha");
+  check(value_equals_rational(r, 2, 3),
+        "valor 2/3 EXATO (racional estrutural, sem epsilon) — aritmética Rational pura da rota");
+}
+
+// (b) GOLDEN WL: 1/(x²−x−1) em [-3,3] — polos (1±√5)/2 INTERNOS simples, mas a forma exata exige
+// radiciais ((29−12√5)/11·Log[...] medido no kernel, saída B2). Cauda quadrática irredutível sobre
+// Q fica FORA do alcance v1 => RECUSA TIPADA nomeada ('pv_exact_form_unsupported' nos docs; canal
+// tipado calculus, regra 4 da matriz normativa — zero literais). JAMAIS Divergent aqui: o WL prova
+// que a PV CONVERGE; publicar divergência sob pedido explícito seria mentira. RED medido pre-código:
+// Divergent (tmp/probe_pv_pre.txt P02) — o flip é o próprio objetivo do card.
+void test_decfut01_pv_golden_recusa_nomeada() {
+  const Expression golden = add({X()*X(), mul({N(-1), X()}), N(-1)});
+  const IntegrationResult r = definite_pv(N(1) / golden, N(-3), N(3));
+  check(!status_is(r, IntegrationStatus::Divergent) && !status_is(r, IntegrationStatus::Closed),
+        "DEC-FUT-01(3): caso golden sob PV opt-in NAO pode ser Divergent nem Closed — WL medido "
+        "converge (Log[(29−12√5)/11]/√5); a casa ainda nao representa essa forma exata");
+  check(r.status == IntegrationStatus::Unevaluated && r.failure == FailureKind::NotSupported
+            && !r.resolved(),
+        "recusa tipada honesta (Unevaluated + NotSupported; familia 'pv_exact_form_unsupported' "
+        "documentada) — ausencia afirmada, jamais aproximacao numerica publicada como Closed");
+}
+
+// (c真) Polo INTERIOR de ordem >= 2: diverge MESMO com PV (o cancelamento simetrico mata só o
+// termo log; potências explodem como e^(1−j)). WL medido: idiv (saída C3). Nunca numero.
+void test_decfut01_pv_polo_duplo_interno_diverge() {
+  const IntegrationResult r = definite_pv(pow(X(), -2), N(-1), N(1));
+  check(status_is(r, IntegrationStatus::Divergent) && !r.resolved(),
+        "DEC-FUT-01(3): ∫₋₁¹ x⁻² com PV opt-in => Divergent PROVADO mesmo-PV (ordem 2 explode) "
+        "— WL medido idiv (C3); nunca publicação numérica");
+}
+
+// Polo na BORDA: fora da simetria local (a exclusão ε só existe em torno de polos INTERNOS).
+// ∫₁² 1/(x−1) diverge logaritmicamente do lado direito sem par simétrico — WL: idiv.
+void test_decfut01_pv_polo_na_borda_diverge() {
+  const IntegrationResult r = definite_pv(N(1) / (X() - N(1)), N(1), N(2));
+  check(status_is(r, IntegrationStatus::Divergent) && !r.resolved(),
+        "DEC-FUT-01(3): polo NA borda [1,2] => Divergent mesmo com PV opt-in (simetria local "
+        "nao existe em extremos do intervalo)");
+}
+
+// (d) NAO-regressao FORTE: default SEM o flag continua EXATAMENTE como antes do card — gemeos
+// SHC-248 seguem Divergent, golden segue Divergent e a fatia antiga c/(ax+b) segue publicando
+// PrincipalValueOnly pela política C (byte-idêntico; pin CLM-ID04 do corpus cobre o valor 0).
+void test_decfut01_pv_default_inalterado() {
+  const IntegrationResult gemeos = definite(X() / (X()*X() - N(2)), N(-2), N(2));
+  check(status_is(gemeos, IntegrationStatus::Divergent),
+        "DEC-FUT-01(3): sem o flag, gemeo sqrt2 continua Divergent — caminho antigo byte-a-byte");
+  const Expression golden = add({X()*X(), mul({N(-1), X()}), N(-1)});
+  const IntegrationResult golden_default = definite(N(1) / golden, N(-3), N(3));
+  check(status_is(golden_default, IntegrationStatus::Divergent),
+        "DEC-FUT-01(3): sem o flag, golden segue Divergent (idem WL sem PrincipalValue) — "
+        "nenhum upgrade silencioso do canal PV");
+  const IntegrationResult fatia = definite(N(1) / X(), N(-1), N(1));
+  check(status_is(fatia, IntegrationStatus::PrincipalValueOnly)
+            && value_equals_rational(fatia, 0, 1),
+        "DEC-FUT-01(3): política C intacta — slice 1/x em [-1,1] publica PrincipalValueOnly 0 "
+        "com ou sem a existencia da rota nova");
+}
+
 }  // namespace
 
 static int symmath_suite_calculus_pole_audit() {
@@ -229,6 +350,14 @@ static int symmath_suite_calculus_pole_audit() {
   scenario("shc248_multiplicidade_par_recusa", test_shc248_multiplicidade_par_recusa);
   scenario("shc248_misto_jamais_closed", test_shc248_misto_jamais_closed);
   scenario("shc248_controle_completitude", test_shc248_controle_completitude);
+  scenario("decfut01_pv_polos_racionais_internos_fecha", test_decfut01_pv_polos_racionais_internos_fecha);
+  scenario("decfut01_pv_residuos_desiguais_fecha", test_decfut01_pv_residuos_desiguais_fecha);
+  scenario("decfut01_pv_improper_parte_inteira_fecha", test_decfut01_pv_improper_parte_inteira_fecha);
+  scenario("decfut01_pv_ordem_dois_exterior_fecha", test_decfut01_pv_ordem_dois_exterior_fecha);
+  scenario("decfut01_pv_golden_recusa_nomeada", test_decfut01_pv_golden_recusa_nomeada);
+  scenario("decfut01_pv_polo_duplo_interno_diverge", test_decfut01_pv_polo_duplo_interno_diverge);
+  scenario("decfut01_pv_polo_na_borda_diverge", test_decfut01_pv_polo_na_borda_diverge);
+  scenario("decfut01_pv_default_inalterado", test_decfut01_pv_default_inalterado);
   return report("auditoria de polos em integral definida valida");
 }
 

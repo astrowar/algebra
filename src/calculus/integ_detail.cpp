@@ -1285,6 +1285,285 @@ std::optional<Expression> principal_value_form(const Expression& integrand,
   return value;
 }
 
+// --- [DEC-FUT-01 etapa 3] Rota PV opt-in: canal largo do valor principal de Cauchy -------------
+// CONTRATO E PROVA (bloco normativo — ver também o header): rodada APENAS sob pedido explícito
+// (options.opts.principal_value == true) e somente após o gate de polos provar polo interno.
+// Estratégia: linearidade da PV sobre a soma achatada + decomposição COMPLETA de cada parcela
+// racional sobre Q pelas primitivas JÁ LAN DADAS (split_improper divide com prova interna por
+// expand; plan_proper_rational faz cover-up G&R 2.102 sobre raízes racionais exatas). Nada aqui
+// re-escreve álgebra polinomial: o dono continua sendo quem já existe na unidade.
+// Veredicto por parcela A·(x−r)^(-j), r = raiz RACIONAL exata do cover-up:
+//   j==1                 => contribui A·log(|hi−r| / |lo−r|); para r interno os termos ±log(e)
+//                          dos dois lados do polo se cancelam na exclusion local simétrica (a
+//                          demonstração telescópica viva no comentário de principal_value_form);
+//                          para r externo é FTC direta — MESMA fórmula (bases de mesmo sinal).
+//   j>=2 em BORDA/interno => Divergent PROVADO mesmo com PV: exclusão simétrica mata só o termo
+//                          log; potências de ordem >= 2 comportam como e^(1−j) -> infinito.
+//   cauda quadrática       => GAP v1 registrado ( Unsupported ): polos irracionais de um fator
+//                          irredutível ficam sem localização/valor alcançável hoje (card follow-up).
+// MEDICÃO WL que calibrou o critério (tmp/verify_pv_measure.out): residuos DESIGUAIS casam
+// perfeitamente (1/(x−1)+2/(x+1) em [-2,2] => Log[3]); o que QUEBRA a PV é ordem/borda, não
+// o pareamento de resíduos — pin decfut01_pv_unequal_residues_closes fixa isso.
+namespace {
+
+Rational pv_abs(const Rational& value) {   // |v| exato (mesma convenção de abs_ratio acima)
+  return value.is_negative() ? canon_rat_neg(value) : value;
+}
+
+// Potência inteira EXATA de racional: expoente >= 0 por produto iterado (base zero permitida);
+// expoente < 0 exige base não-nula (recusa honesta; boundary/já filtrado a montante).
+std::optional<Rational> pv_rat_pow(const Rational& base, long long exponent) {
+  if (exponent == 0) return Rational{1};
+  const bool negative_exponent = exponent < 0;
+  const unsigned long long magnitude =
+      negative_exponent ? static_cast<unsigned long long>(-(exponent + 1)) + 1ull
+                        : static_cast<unsigned long long>(exponent);
+  if (negative_exponent && base.is_zero()) return std::nullopt;   // 0^(-k): ausente, jamais palpite
+  Rational accumulator{1};
+  for (unsigned long long step = 0; step < magnitude; ++step)
+    accumulator = canon_rat_mul(accumulator, base);
+  if (!negative_exponent) return accumulator;
+  return canon_rat_div(Rational{1}, accumulator);
+}
+
+// ∫_lo^hi Σ a_k x^k dx em aritmética Rational pura: polinômio nunca tem polo (continuidade é
+// estrutural), então a contribuição é sempre FTC monomial a monomial — sem oráculo necessário
+// (cada passo é a regra da potência validada à mão no comentário do card).
+std::optional<Expression> pv_polynomial_definite(const DensePoly& ascending,
+                                                 const Rational& lower, const Rational& upper) {
+  Expression total;
+  bool any = false;
+  for (std::size_t k = 0; k < ascending.size(); ++k) {
+    const Rational& coefficient = ascending[k];
+    if (coefficient.is_zero()) continue;
+    const auto high_power = pv_rat_pow(upper, static_cast<long long>(k) + 1);
+    const auto low_power = pv_rat_pow(lower, static_cast<long long>(k) + 1);
+    if (!high_power || !low_power) return std::nullopt;
+    const auto span = canon_rat_add(*high_power, canon_rat_neg(*low_power));
+    const auto scaled = canon_rat_div(canon_rat_mul(coefficient, span),
+                                      Rational{static_cast<long long>(k) + 1});
+    if (!scaled) return std::nullopt;
+    total = any ? calc_detail::fold_exact(make_add({total, canon_rat_expr(*scaled)}))
+                : canon_rat_expr(*scaled);
+    any = true;
+  }
+  return any ? std::optional<Expression>{total} : std::optional<Expression>{number(0)};
+}
+
+// Leitura estrutural de UMA parcela aditiva do integrando: escalares racionais dobrados no
+// numerador, polos (base, multiplicidade > 0) dos nós Pow de expoente inteiro negativo e fatores
+// restantes do numerador. Formas fora (expoente fracionário/não-inteiro, Extended, ...) devolvem
+// nullopt = Unsupported honesto (o chamador tradcue em recusa nomeada).
+struct PvTermParts {
+  Rational scalar{1};
+  std::vector<std::pair<Expression, long long>> poles;   // (base do Pow, multiplicidade)
+  std::vector<Expression> numerators;                    // fatores do numerador (valida o planner)
+};
+
+std::optional<PvTermParts> parse_pv_term(const Expression& term) {
+  std::vector<Expression> factors;
+  if (term.type() == NodeType::Mul) canon_flatten(term, NodeType::Mul, factors);
+  else factors.push_back(term);
+  PvTermParts parts;
+  for (const Expression& factor : factors) {
+    if (const auto literal = factor.try_rational()) {
+      parts.scalar = canon_rat_mul(parts.scalar, *literal);
+      continue;
+    }
+    if (factor.type() == NodeType::Pow && factor.args().size() == 2) {
+      const auto exponent = factor.args()[1].try_rational();
+      if (!exponent || !exponent->is_integer() || !exponent->numerator().fits_long_long())
+        return std::nullopt;                            // expoente nao-inteiro: fora da rota v1
+      const long long power = exponent->numerator().to_long_long();
+      if (power == 0) continue;                         // identidade multiplicativa: neutra
+      if (power < 0) {
+        parts.poles.emplace_back(factor.args()[0], -power);
+        continue;
+      }
+      parts.numerators.push_back(make_pow(factor.args()[0], number(power)));
+      continue;
+    }
+    parts.numerators.push_back(factor);   // Symbol/parametro/Fn: o planner valida (ou recusa)
+  }
+  return parts;
+}
+
+// Lê o termo elementar emitido pelo cover-up (linear_term: A·(x − r)^(-j), base MONICA) de volta
+// em (A, r, j). Qualquer desvio de forma (base não-mônica, expoente estranho) => nullopt
+// defensivo: a rota nunca adivinha estrutura alheia.
+struct PvElementaryTerm {
+  Rational coefficient;
+  Rational root;
+  long long power;
+};
+
+std::optional<PvElementaryTerm> read_elementary_term(const Expression& term,
+                                                     const Expression& var) {
+  std::vector<Expression> factors;
+  if (term.type() == NodeType::Mul) canon_flatten(term, NodeType::Mul, factors);
+  else factors.push_back(term);
+  PvElementaryTerm result{Rational{1}, Rational{}, 0};
+  bool power_seen = false;
+  for (const Expression& factor : factors) {
+    if (const auto literal = factor.try_rational()) {
+      result.coefficient = canon_rat_mul(result.coefficient, *literal);
+      continue;
+    }
+    if (factor.type() != NodeType::Pow || factor.args().size() != 2) return std::nullopt;
+    const auto exponent = factor.args()[1].try_rational();
+    if (!exponent || !exponent->is_negative() || !exponent->is_integer()
+        || !exponent->numerator().fits_long_long())
+      return std::nullopt;                             // expoente estranho: forma fora do contrato
+    const long long power = -exponent->numerator().to_long_long();
+    if (power < 1) return std::nullopt;
+    // Base linear MONICA em var: Symbol puro => r = 0; Add{var, c} => r = -c (linear_term monta
+    // exatamente make_add({var, -r}), possivelmente colapsado quando r = 0). [ASAN-UAF-FIX]
+    // COPIA obrigatoria: Expression::args() devolve std::vector POR VALOR (referência ligada
+    // ao temporário seria use-after-free — mesma disciplina do gate de polos acima).
+    const Expression base = factor.args()[0];
+    Rational shift{0};
+    bool linear_seen = false;
+    if (expr_equal(base, var)) {
+      linear_seen = true;                             // shift 0: polo na origem
+    } else if (base.type() == NodeType::Add && base.args().size() == 2) {
+      for (const Expression& summand : base.args()) {
+        if (expr_equal(summand, var)) { linear_seen = true; continue; }
+        const auto constant = summand.try_rational();
+        if (!constant) return std::nullopt;           // parcela não-linear: defensiva
+        shift = canon_rat_add(shift, *constant);
+      }
+    }
+    if (!linear_seen) return std::nullopt;
+    if (power_seen) return std::nullopt;              // dois nós de potência: contrato violado
+    result.root = canon_rat_neg(shift);               // base = x - r  =>  r = -shift
+    result.power = power;
+    power_seen = true;
+  }
+  if (!power_seen || result.coefficient.is_zero()) return std::nullopt;
+  return result;
+}
+
+// Contribuição de UMA parcela aditiva ao PV sobre [lower, upper]. Veredicto sai por referência:
+// Divergent aborta a rota inteira (uma parcela genuinamente divergente contamina a soma);
+// Unsupported também (ausência honesta). Closed acumula fragmentos exatos em `fragments`.
+PvVerdict pv_term_contribution(const PvTermParts& parts, const Expression& var,
+                               const Rational& lower, const Rational& upper,
+                               std::vector<Expression>& fragments) {
+  // Monta a Expressão do numerador e entrega ao dono existente da álgebra (split/planner).
+  std::vector<Expression> product;
+  if (!parts.scalar.is_zero()) product.push_back(canon_rat_expr(parts.scalar));
+  for (const Expression& factor : parts.numerators) product.push_back(factor);
+  if (product.empty()) return PvVerdict::Closed;   // parcela identicamente nula: contribui 0
+  const Expression numerator = product.size() == 1
+                                   ? calc_detail::fold_exact(product.front())
+                                   : calc_detail::fold_exact(make_mul(product));
+  if (parts.poles.empty()) {
+    // Parcela POLINOMIAL (ou constante): sem polo estrutural; FTC monomial direta.
+    const auto dense = solver_detail::univariate_coeffs(numerator, var, Assumptions{});
+    if (!dense) return PvVerdict::Unsupported;
+    const auto value = pv_polynomial_definite(*dense, lower, upper);
+    if (!value) return PvVerdict::Unsupported;
+    fragments.push_back(*value);
+    return PvVerdict::Closed;
+  }
+  // Denominador: produto das bases elevadas às multiplicidades coletadas.
+  std::vector<Expression> denominator_factors;
+  for (const auto& entry : parts.poles)
+    denominator_factors.push_back(
+        entry.second == 1 ? entry.first : make_pow(entry.first, number(entry.second)));
+  const Expression denominator = denominator_factors.size() == 1
+                                    ? calc_detail::fold_exact(denominator_factors.front())
+                                    : calc_detail::fold_exact(make_mul(denominator_factors));
+  // Parte própria: cover-up G&R 2.102 (raízes racionais EXATA + aritmética Rational pura).
+  // Parte inteira (grau(num) >= grau(den)): divisão euclidiana PROVADA pelo dono split_improper;
+  // o quociente entra pela FTC monomial e o RESTO segue para o planejamento (sem dobrar contagem).
+  Expression proper_part = numerator;
+  if (const auto split = split_improper(numerator, denominator, var)) {
+    const auto quotient = solver_detail::univariate_coeffs(split->quotient, var, Assumptions{});
+    if (!quotient) return PvVerdict::Unsupported;
+    const auto whole_value = pv_polynomial_definite(*quotient, lower, upper);
+    if (!whole_value) return PvVerdict::Unsupported;
+    fragments.push_back(*whole_value);
+    const auto remainder = split->remainder.try_rational();
+    if (remainder && remainder->is_zero()) return PvVerdict::Closed;   // divisão exata: fim da parcela
+    proper_part = split->remainder;
+  }
+  const auto plan = plan_proper_rational(proper_part, denominator, var);
+  if (!plan) return PvVerdict::Unsupported;
+  if (plan->quadratic) return PvVerdict::Unsupported;  // GAP v1 registrado: cauda quadrática
+  for (const Expression& term : plan->terms) {
+    const auto element = read_elementary_term(term, var);
+    if (!element) return PvVerdict::Unsupported;       // forma inesperada: ausência honesta
+    const bool on_edge = element->root == lower || element->root == upper;
+    if (on_edge) return PvVerdict::Divergent;          // borda fora da simetria local do PV
+    const bool interior = lower < element->root && element->root < upper;
+    if (interior && element->power != 1) return PvVerdict::Divergent;   // ordem >= 2 explode
+    if (element->power == 1) {
+      // Valor telescópico A·log(|hi−r| / |lo−r|): cancelamento ±log(e) no polo interno,
+      // FTC direta no externo — mesma fórmula nos dois casos (bases de sinais iguais lá fora).
+      const auto high_span = pv_abs(canon_rat_add(upper, canon_rat_neg(element->root)));
+      const auto low_span = pv_abs(canon_rat_add(lower, canon_rat_neg(element->root)));
+      if (high_span.is_zero() || low_span.is_zero()) return PvVerdict::Divergent;   // defesa
+      const auto ratio = canon_rat_div(high_span, low_span);
+      if (!ratio) return PvVerdict::Unsupported;
+      if (*ratio == Rational{1}) continue;             // log 1 = 0: fragmento nulo legítimo
+      const Expression logarithm = make_fn(FnKind::Log, {canon_rat_expr(*ratio)});
+      fragments.push_back(element->coefficient.is_one()
+                              ? logarithm
+                              : scale_by(canon_rat_expr(element->coefficient), logarithm));
+      continue;
+    }
+    // j >= 2 com raiz EXTERIOR: FTC da potência (expoente 1−j negativo inteiro) em Rational.
+    const auto high_power = pv_rat_pow(canon_rat_add(upper, canon_rat_neg(element->root)),
+                                       1 - element->power);
+    const auto low_power = pv_rat_pow(canon_rat_add(lower, canon_rat_neg(element->root)),
+                                      1 - element->power);
+    if (!high_power || !low_power) return PvVerdict::Unsupported;
+    const auto span = canon_rat_add(*high_power, canon_rat_neg(*low_power));
+    const auto scaled = canon_rat_div(canon_rat_mul(element->coefficient, span),
+                                      Rational{static_cast<long long>(1 - element->power)});
+    if (!scaled) return PvVerdict::Unsupported;
+    fragments.push_back(canon_rat_expr(*scaled));
+  }
+  return PvVerdict::Closed;
+}
+
+}  // namespace
+
+PvRouteOutcome pv_definite_route(const Expression& integrand, const Expression& var,
+                                 const Rational& lower, const Rational& upper) {
+  PvRouteOutcome outcome;
+  std::vector<Expression> terms;
+  if (integrand.type() == NodeType::Add) canon_flatten(integrand, NodeType::Add, terms);
+  else terms.push_back(integrand);
+  std::vector<Expression> fragments;
+  for (const Expression& term : terms) {
+    const auto parts = parse_pv_term(term);
+    if (!parts) {
+      TRACE_STEP("integrate/pv_route", integrand, Expression(),
+                 "DEC-FUT-01 etapa3: parcela fora da familia racional Q - recusa nomeada");
+      return outcome;                                  // Unsupported
+    }
+    const PvVerdict verdict = pv_term_contribution(*parts, var, lower, upper, fragments);
+    if (verdict != PvVerdict::Closed) {
+      TRACE_STEP("integrate/pv_route", integrand, Expression(),
+                 verdict == PvVerdict::Divergent
+                     ? "DEC-FUT-01 etapa3: parcela com polo de ordem>=2 ou na borda - diverge mesmo com PV"
+                     : "DEC-FUT-01 etapa3: decomposicao Q indisponivel (cauda/quadratica) - ausencia honesta");
+      outcome.verdict = verdict;
+      return outcome;
+    }
+  }
+  const Expression value = fragments.empty()
+                               ? number(0)             // PV nulo por simetria (soma vazia): legitimO
+                               : fragments.size() == 1 ? fragments.front()
+                                                       : calc_detail::fold_exact(make_add(fragments));
+  outcome.verdict = PvVerdict::Closed;
+  outcome.value = value;
+  TRACE_STEP("integrate/pv_route", integrand, value,
+             "DEC-FUT-01 etapa3: PV exato via parciais Q + cancelamento local simetrico dos polos");
+  return outcome;
+}
 // --- implementações da camada paramétrica (contrato no header) ---------------------------------
 
 std::optional<ExprPoly> expr_poly_read(const Expression& e, const Expression& var) {

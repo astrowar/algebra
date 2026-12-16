@@ -170,3 +170,20 @@ NEGA a raiz (paridade com `Cases[Sin[z]^2, Sin[_]]` não pegar a raiz), mas o tr
 ALCANÇA o nó filho `sin(x)` — resultado `{sin(x)}`. Pins em `tests/core_failure_channels_test.cpp`
 (três cenários: recusa/classe-L, pré-ordem+paridade engine↔seletor, pegadinha power-head) + paridade
 runtime↔norma em `core_failure_matrix_test.cpp`.
+
+---
+
+# FACE PV OPT-IN — DEC-FUT-01 etapa 3 (missão 2026-12-18, `build-pv`)
+
+Nenhuma face SÍMBOLO nova nasceu: o canal largo do valor principal de Cauchy foi aterrado sobre o
+campo EXISTENTE `IntegrateOptions::principal_value` (default `false`, paridade com a opção WL
+`PrincipalValue -> True`). Mudança de SEMÂNTICA documentada aqui porque consumidores antigos viam o
+campo como "intenção registrada sem efeito observável":
+
+| antes | depois |
+|---|---|
+| `principal_value = false` (default): fatia recíproca-linear `c/(ax+b)` publica `PrincipalValueOnly` pela política C; demais polos provados ⇒ Divergent | IDÊNTICO byte-a-byte (pins shc248_* + CLM-ID04 verdes sem tocar) |
+| `principal_value = true`: mesmo comportamento (campo era decorativo) | gate de polos PROVADOS internos roteia para `calc_integ::pv_definite_route`: todos os polos racionais internos simples ⇒ `PrincipalValueOnly` + valor EXATO (parciais Q); ordem ≥ 2 interno ou polo na borda ⇒ `Divergent` provado mesmo-PV; caudas irredutíveis/polos irracionais ⇒ recusa tipada `NotSupported` ('pv_exact_form_unsupported' nos docs; matriz normativa: zero literais, regra 4 do bloco) |
+
+Registro completo da prova, pins e gaps follow-up (DEC-FUT-01b): `docs/bugfix_shc248.md` §8.
+DEC-35: nenhum valor de enum renumerado/removido (`PvVerdict` novo, append-only).

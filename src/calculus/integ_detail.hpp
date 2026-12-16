@@ -139,6 +139,31 @@ std::optional<Expression> principal_value_form(const Expression& integrand, cons
                                                const Rational& lower, const Rational& upper,
                                                const PoleAudit& audit);
 
+// --- [DEC-FUT-01 etapa 3] Rota PV opt-in (canal largo do valor principal de Cauchy) ------------
+// ACIONADA somente quando options.opts.principal_value == true (pedido explícito do chamador;
+// default false mantém byte-a-byte o caminho antigo — política B/C documentada em integrate.cpp).
+// PROVA DE CONVERGÊNCIA (mesma demonstração telescópica da fatia recíproca-linear acima):
+// decompondo o integrando racional sobre Q (split_improper + plan_proper_rational/cover-up),
+// cada parcela elementar A·(x−r)^(-j) contribute ao PV com exclusion LOCAL simétrica em r:
+//   * j = 1 e r interno       => os termos ±log(e) de cada lado CANCELAM; contribui
+//                                A·log(|hi−r| / |lo−r|) (forma exata, aritmética Rational pura);
+//   * j = 1 e r externo        => FTC direta; MESMA fórmula de valor (bases de mesmo sinal);
+//   * j >= 2 interno ou r em BORDA => divergência GENUÍNA mesmo com PV (o cancelamento local só
+//                                mata o termo log; potências de ordem >= 2 explodem como e^(1-j));
+//   * cauda quadrática irredutível sobre Q => GAP registrado (v1): sem localização/valor de polos
+//                                irracionais nem primitiva L8 ampla => Unsupported nomeado.
+// VEREDITO: Closed publica o valor EXATO (status PrincipalValueOnly no consumidor); Divergent
+// afirma divergência mesmo-PV (prova construtiva por parcela); Unsupported é ausência honesta
+// (recusa tipada NotSupported — família calculus é CANAL TIPADO, regra 4 da matriz normativa:
+// zero literais novos, o nome 'pv_exact_form_unsupported' vive em docs/pins/tracing).
+enum class PvVerdict { Closed, Divergent, Unsupported };
+struct PvRouteOutcome {
+  PvVerdict verdict = PvVerdict::Unsupported;
+  Expression value;   // preenchido somente quando verdict == Closed
+};
+PvRouteOutcome pv_definite_route(const Expression& integrand, const Expression& var,
+                                 const Rational& lower, const Rational& upper);
+
 // --- camada paramétrica: polinômio em `var` com coeficientes Expressão arbitrárias --------------
 // Acionada quando o caminho canônico de átomo único recusa (outros átomos = parâmetros livres).
 // Coeficientes são Expressões LIVRES de var; vetor vazio == identicamente zero. Nada de segunda

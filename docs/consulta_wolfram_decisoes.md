@@ -178,3 +178,13 @@ outro card (normatizar-on-touch). Os dois casos especiais ficam pinados como
 conhecidos-registrados, sem acao.
 
 *Apendice gerado em 2026-12-16; todas as saidas citadas foram executadas no kernel local.*
+
+### DEC-FUT-01 etapa 3 — STATUS (atualização append-only, missão build-pv)
+
+Passo (3) da sequência LANDED em `build-pv` (detalhe completo em `docs/bugfix_shc248.md` §8):
+canal PV opt-in via campo existente `IntegrateOptions::principal_value` (default false intacto).
+Medição adicional que CORRIGE a simetria suposta no apêndice: a PV NÃO exige "pares de polos com
+resíduos opostos" — o cancelamento é LOCAL por polo simples; medido: `1/(x−1)+2/(x+1)` em [-2,2]
+com PrincipalValue->True = Log[3] (resíduos desiguais convergem). O que permanece divergente com
+flag é polo de ordem ≥ 2 ou na borda (idiv medido). Caso golden fecha só no WL (forma com Sqrt);
+a casa recusa nomeadamente 'pv_exact_form_unsupported' — gap registrado como follow-up DEC-FUT-01b.

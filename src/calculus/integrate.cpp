@@ -20,6 +20,12 @@
 //     exato — politica B (pedido explicito via options.opts.principal_value) e C (pedido geral)
 //     publicam o MESMO status declarativo: o nome do enum É a condition informativa (nunca
 //     upgrade silencioso); o flag continua disponível como INTENÇÃO registrada do chamador.
+// [DEC-FUT-01 etapa 3] O CAMPO principal_value ganhoi DONO: com true, o gate de polos provados
+//     internos roteia para calc_integ::pv_definite_route (canal largo: parciais Q sobre todos os
+//     polos racionais internos simples, valor EXATO; ordem>=2/borda => Divergent provado mesmo-PV;
+//     irredutíveis sobre Q => recusa tipada NotSupported). Default false: caminho antigo
+//     byte-a-byte intacto (política C preservada — pins shc248_* seguem verdes sem tocá-los).
+//     Precedente WL medido: PrincipalValue->True na consulta DEC-FUT-01 (docs/consulta_wolfram_decisoes.md).
 #include "symmath/calculus/integrate.hpp"
 #include <functional>
 
@@ -1848,9 +1854,17 @@ AlgebraicBaseAudit audit_polynomial_base_roots(const Expression& node, const Exp
 // AUSENCIA: nullopt = nenhum polo provado; nunca transforma indecisão em "sem polo".
 // EXEMPLO: x⁴−7x²+10 em [11/10,23/10] => publicação Divergent mesmo sem primitiva disponível —
 // divergência é prova sobre o INTEGRANDO, não consequência de a integral fechar.
+// [DEC-FUT-01 etapa 3] CANAL PV OPT-IN: quando options.opts.principal_value == true (pedido
+// explícito do chamador; default false mantém o caminho antigo BYTE-A-BYTE), um polo PROVADO
+// interno deixa de cair direto em Divergent/recíproca-linear e passa pela rota larga
+// calc_integ::pv_definite_route — que prova convergência em valor principal por parcela
+// elementar (parciais Q + cancelamento local simétrico dos termos log) e publica o valor EXATO
+// ou Divergent PROVADO mesmo-PV ou recusa tipada NotSupported (família 'pv_exact_form_unsupported'
+// documentada — canal tipado da calculus, regra 4 da matriz normativa: zero literais novos).
 std::optional<IntegrationResult> pole_gate_publication(const Expression& expression,
                                                       const Expression& var, const Rational& lower,
-                                                      const Rational& upper, bool& inconclusive) {
+                                                      const Rational& upper, bool& inconclusive,
+                                                      bool principal_value_opt_in) {
   inconclusive = false;
   // Gate DEC-55/SHC-078: malha de polos transcendentes (tan, 1/sin, 1/cos, cot) antes do gate
   // racional — sem ela a FTC publicava Closed atravessando π/2 (S1 ciclo-12 T01..T10/R01/R04/R06).
@@ -1862,6 +1876,27 @@ std::optional<IntegrationResult> pole_gate_publication(const Expression& express
   // a Closed publication (Diretiva-8: publish only what was proven).
   const AlgebraicBaseAudit widened = audit_polynomial_base_roots(expression, var, lower, upper, 64);
   if (calc_integ::has_interior_pole(expression, var, lower, upper) || widened.proven_pole) {
+    if (principal_value_opt_in) {
+      // [DEC-FUT-01 etapa 3] rota larga opt-in: substitui a fatia recíproca-linear por completo
+      // (subsume o caso antigo — o slice c/(ax+b) é um plano de uma única parcela j=1 na rota nova).
+      const calc_integ::PvRouteOutcome pv =
+          calc_integ::pv_definite_route(expression, var, lower, upper);
+      if (pv.verdict == calc_integ::PvVerdict::Closed) {
+        IntegrationResult principal;
+        principal.status = IntegrationStatus::PrincipalValueOnly;
+        principal.value = pv.value;   // failure None: PV é resultado publicado, prova simbólica
+        return principal;
+      }
+      if (pv.verdict == calc_integ::PvVerdict::Divergent) {
+        IntegrationResult divergent;
+        divergent.status = IntegrationStatus::Divergent;   // divergência É o resultado, declarado
+        return divergent;
+      }
+      TRACE_STEP("integration/decfut01_pv_refusal", expression, Expression(),
+                 "DEC-FUT-01 etapa3: forma exata fora do alcance do motor (polos irracionais/cauda "
+                 "quadratica) - recusa nomeada NotSupported ('pv_exact_form_unsupported' nos docs)");
+      return missing(FailureKind::NotSupported);   // AUSÊNCIA honesta: jamais Divergent/Closed aqui
+    }
     const auto audit = calc_integ::audit_poles(expression, var, lower, upper);
     if (const auto pv_value =
             calc_integ::principal_value_form(expression, var, lower, upper, audit)) {
@@ -1915,7 +1950,7 @@ IntegrationResult integrate_definite(const Expression& expression, const Iterate
   if (!lower || !upper) return missing(FailureKind::NotSupported);   // limites simbólicos: engine
   bool algebraic_inconclusive = false;
   if (const auto published = pole_gate_publication(expression, range.variable, *lower, *upper,
-                                                  algebraic_inconclusive))
+                                                  algebraic_inconclusive, run.opts.principal_value))
     return *published;
   const auto primitive = verified_primitive(expression, range.variable);
   if (!primitive) return missing(FailureKind::NotSupported);

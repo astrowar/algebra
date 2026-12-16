@@ -56,6 +56,11 @@ struct IntegrateOptions {
   ConditionPolicy conditions = ConditionPolicy::Automatic;
   ConstantPolicy constants = ConstantPolicy::NamedConstant;
   AntiderivativeDomain domain = AntiderivativeDomain::Complex;
+  // [DEC-FUT-01 etapa 3] Opt-in do canal PV LARGO: com true, integrais definidas com polo real
+  // interno PROVADO tentam valor principal de Cauchy por parciais Q (todos os polos racionais
+  // internos simples => valor EXATO PrincipalValueOnly; ordem>=2/borda => Divergent mesmo-PV;
+  // caudas irredutíveis sobre Q => recusa tipada). Default false: comportamento antigo intacto
+  // (a fatia recíproca-linear c/(ax+b) segue publica na política C — ver docs/bugfix_shc248.md §8).
   bool principal_value = false;
   ResourceLimits limits;
 };  // [A3-unificação] Assumptions NÃO moram em options: o canal canônico é o parâmetro

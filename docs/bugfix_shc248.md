@@ -314,3 +314,106 @@ Passo (3): canal **PV opt-in** publicando valor exato quando convergente em valo
 Hoje a fatia PV elegível é apenas a recíproca-linear `c/(ax+b)` com polo simples interno; polos
 algébricos de grau geral caem em Divergent sem tentativa de PV. Abrir isso exige decisão própria de
 API (`IntegrateOptions`) e foi deliberadamente deixado de fora para manter o diff cirúrgico.
+
+---
+
+## 8. CANAL PV OPT-IN LANDED (card DEC-FUT-01 — sequência passo 3)
+
+**Build dedicado:** `C:/dev/algebra/build-pv` (baseline ctest 13/13 ANTES de qualquer edição;
+saídas em arquivo por etapa). Sem commit. **Escolha de API documentada:** a missão permitia face
+nova (`integrate_definite_pv`) OU campo opcional em options — escolhida a segunda via porque o
+campo `IntegrateOptions::principal_value` JÁ EXISTIA (default `false`, semântica antiga "intenção
+registrada") e agora ganha DONO: com `true` roteia para a rota larga; com `false` o caminho
+antigo permanece BYTE-A-BYTE (medido: probe K01–K05 idênticos pré/pós em `tmp/probe_pv_pre.txt`
+vs `tmp/probe_pv_post.txt`). Paridade com WL: opção `PrincipalValue -> True`.
+
+### 8.1 Estratégia de prova de convergência (dono: `calc_integ::pv_definite_route`)
+
+Disparo: gate de polos PROVOU polo interno e o chamador pediu PV explicitamente
+(`pole_gate_publication`, integrate.cpp). Nada de nova álgebra polinomial — a rota compõe os donos
+já landed: linearidade sobre a soma achatada → `split_improper` (divisão PROVADA por expand) →
+`plan_proper_rational`/cover-up G&R 2.102 (raízes RACIONAIS exatas + aritmética Rational pura) →
+classificação POR PARCELA elementar A·(x−r)^(-j):
+
+| parcela | veredicto | justificativa |
+|---|---|---|
+| j = 1, r interno | contribui `A·log(|hi−r|/|lo−r|)` | exclusão LOCAL simétrica cancela os ±log(e) do polo (demonstração telescópica viva no comentário de `principal_value_form`) |
+| j = 1, r externo | MESMA fórmula | FTC direta (bases de mesmo sinal lá fora) |
+| j ≥ 2 interno, ou r na BORDA | **Divergent PROVADO mesmo-PV** | o cancelamento simétrico mata só o termo log; potências de ordem ≥ 2 explodem como e^(1−j); borda não tem par simétrico |
+| cauda quadrática irredutível sobre Q | **Unsupported** (recusa tipada) | GAP v1 registrado abaixo |
+| forma fora da família racional-Q | **Unsupported** | ausência honesta |
+
+Publicação: Closed ⇒ `IntegrationStatus::PrincipalValueOnly` + valor EXATO (failure None);
+Divergent ⇒ status Divergent (é resultado declarado); Unsupported ⇒ `missing(NotSupported)`.
+**NUNCA** aproximação numérica publicada como Closed em lugar de forma exata.
+
+### 8.2 Correção de premissa MEDIDA contra o card
+
+O card sugería "PV só converge quando os polos casam em pares com resíduos opostos". A medição
+live DESMENTIU: `Integrate[1/(x-1)+2/(x+1),{x,-2,2},PrincipalValue->True]` = **Log[3]** (resíduos
+1 e 2, desiguais — CONVERGE; saída C2 em `tmp/verify_pv_measure.out`). O cancelamento é local por
+polo, não global entre polos. O pin `decfut01_pv_residuos_desiguais_fecha` fixa o comportamento
+MEDIDO (dump `add(log(1/3),mul(2,log(3)))` ≡ Log[3], diferença com o WL simplifica para 0).
+O que de fato quebra a PV é ORDEM ≥ 2 ou polo na borda — pins dedicados, ambos idiv medidos no
+kernel (C3 e V6 em `tmp/verify_pv_pins.out`).
+
+### 8.3 Pins RED→GREEN (`tests/calculus_pole_audit_test.cpp`, 23 → 38 verificações)
+
+RED capturado antes de qualquer código (`tmp/probe_pv.cpp` → `tmp/probe_pv_pre.txt`): com o campo
+armado em `true` HOJE ele era ignorado — P01/P02/P03 tudo Divergent (flag morta). Pós-fix:
+
+| cenário | caso | veredicto medido |
+|---|---|---|
+| `decfut01_pv_polos_racionais_internos_fecha` | 1/(x²−1) em [−3,3] (±1 internos simples) | PrincipalValueOnly `add(mul(1/2,log(1/2)),mul(-1/2,log(2)))` ≡ −Log[2] = WL A2 (diferença 0) |
+| `decfut01_pv_residuos_desiguais_fecha` | [1/(x−1)+2/(x+1)] em [−2,2] | PrincipalValueOnly ≡ Log[3] = WL C2 |
+| `decfut01_pv_improper_parte_inteira_fecha` | x²/(x²−1) em [0,2] | `add(2,mul(-1/2,log(3)))` ≡ 2−Log[3]/2 = WL V3; exercita split_improper + polo interno com razão 1 |
+| `decfut01_pv_ordem_dois_exterior_fecha` | [1/(x−1)+1/(x−3)²] em [0,2] | 2/3 EXATO racional = WL V4; exercita FTC de potência exterior j≥2 |
+| `decfut01_pv_golden_recusa_nomeada` | 1/(x²−x−1) em [−3,3] (polos golden) | Unevaluated+NotSupported ('pv_exact_form_unsupported'); JAMAIS Divergent nem Closed — flip desde RED (era Divergent) |
+| `decfut01_pv_polo_duplo_interno_diverge` | 1/x² em [−1,1] | Divergent mesmo-PV (WL idiv C3) |
+| `decfut01_pv_polo_na_borda_diverge` | 1/(x−1) em [1,2] | Divergent (WL idiv V6) |
+| `decfut01_pv_default_inalterado` | flag OFF: gemeos/golden/fatia | Divergent/Divergent/PrincipalValueOnly 0 — byte-idêntico pré-card |
+
+Nota sobre o caso (a) sugerido pelo card: `1/(x²−2)` em [−1,1] NÃO fecha nem com PV — os polos
+±√2 estão FORAES do intervalo (gate correto: OutsideOrNone provado por completação mônica), mas a
+primitiva de 1/(x²−2) exige √2 (fora do motor) ⇒ segue recusa NotSupported por FALTA DE PRIMITIVA
+(canal K05 medido, inalterado). É lacuna de primitiva, não de PV — documentada, não pinada como PV.
+
+### 8.4 Limits da forma exata suportada hoje vs gap registrado (honestidade > alcance)
+
+FECHA HOJE (familia completa, aritmética ℚ pura): integrais racionais cujo denominador FATORA em
+lineares sobre Q, com TODOS os polos reais internos simples — inclui somas, parte inteira
+(imprópria), coeficientes racionais arbitrários e potências exteriores j≥2. GAP registrado
+(follow-up card candidato **DEC-FUT-01b**): (1) caudas quadráticas irredutíveis sobre Q com polo
+real interno potencial (ex.: 1/((x−1)(x²+1)) sob PV — precisa localização de raízes irracionais +
+primitiva L8 ampla); (2) polos algébricos internos IRRACIONAIS com forma exata de radiciais (caso
+golden WL `Log[(29−12√5)/11]/√5` — exigiria aritmética de surdos + oráculo que canonicize
+(√5)²→5); (3) expoentes negativos NÃO-inteiros internos (permanecem no veredicto antigo). Todos
+saem por recusa tipada nomeada — jamais publicação indevida.
+
+### 8.5 Matriz normativa — ZERO literais novos (regra 4)
+
+A recusa do canal PV sai pelo canal TIPADO da família calculus (`IntegrationStatus::Unevaluated` +
+`FailureKind::NotSupported` via `missing()`); as linhas `{Calculus, *, nullptr}` de `kFailureMatrix`
+cobrem exatamente esse caminho e permanecem fiéis ("famílias com canal tipado NÃO usam literal" —
+regra 4; adicionar linha seria aspiracional, vedado pela regra 6). O token descritivo
+`pv_exact_form_unsupported` vive em doc-comments/tracing/nomes de pin — não é literal de runtime.
+Paridade runtime↔norma verificada por `tests/core_failure_matrix_test.cpp` (verde no ctest final).
+
+### 8.6 Verificação independente (WolframScript 12.3) e deltas
+
+`cards_pv_verify.wls` (cópias em `tmp/verify_pv_pins.out`): V1 −Log[2]; V1eq/V2eq/V3eq = **0**
+(as três formas publicadas pela casa são EXATAMENTE iguais às do kernel); V4 2/3; V5/V6 idiv;
+V7 golden com Sqrt (recusa nomeada correta — forma fora do alcançe do motor).
+
+| etapa | comando | resultado | arquivo |
+|---|---|---|---|
+| baseline (ANTES) | `ctest --timeout 90` em build-pv | **13/13 Passed** | `tmp/ctest_pv_baseline.log` |
+| pós-fix final | `ctest --timeout 90` em build-pv | **13/13 Passed** (suíte calculus: 38 verificações, 0 falhas) | `tmp/ctest_pv_final.log` |
+
+Tamanho (MinGW Release `-O2`, seção `.text` por objeto via `size`):
+- `integ_detail.cpp.obj`: 109320 → 123664 B (**+14344 B**) — dona da rota (`pv_definite_route` +
+  helpers + docs-no-objeto de TRACE); probes/evidência preservados em `tmp/` (não linkados).
+- `integrate.cpp.obj`: 108640 → 109920 B (**+1280 B**) — fiação do branch opt-in no gate.
+- Total produção: **+15624 B .text**; LOC adicionado em `src/`: ~340 linhas (incluindo ~90 de
+  doc-comentário PT); `include/` +5; testes +129. Zero regressões; DEC-35 respeitada (nenhum enum
+  renumerado; `PvVerdict` é novo e append-only).
