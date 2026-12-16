@@ -60,6 +60,7 @@ smu_test(test_lineedit)
 smu_test(test_session)
 smu_test(test_fuzz)
 smu_test(test_portability)
+smu_test(test_regressions_c31)   # [cases-c31] regressões-da-camada-de-entrada (aditivo)
 
 # Programa demonstrativo do nucleo com motor de teste (sem biblioteca): util para
 # medidas manuais de RAM/pilha/tamanho sem tocar no adaptador.

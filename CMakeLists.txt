@@ -268,7 +268,8 @@ add_executable(symmath_contract_tests
   tests/core_context_test.cpp
   tests/core_format_test.cpp
   tests/core_integrity_test.cpp
-  tests/core_stack_budget_test.cpp)
+  tests/core_stack_budget_test.cpp
+  tests/core_foundation_c30_test.cpp)   # [cases-c30] camada-core tsv ciclo-30 (aditivo)
 target_link_libraries(symmath_contract_tests PRIVATE symmath)
 foreach(contract_group IN ITEMS api_shape usage_scenarios physics_scenarios core)
   add_test(NAME contract_${contract_group} COMMAND symmath_contract_tests ${contract_group})
@@ -304,7 +305,10 @@ add_executable(symmath_math_tests
   tests/calculus_coverage_series_limits_test.cpp
   tests/solver_ode_exact_test.cpp
   tests/solver_quartic_factor_test.cpp
-  tests/special_functions_test.cpp)
+  tests/special_functions_test.cpp
+  tests/algebra_part_substitute_c27_test.cpp
+  tests/oracle_sound_c28_test.cpp
+  tests/solver_funnel_c29_test.cpp)   # [cases-c27..c29] tsvs ciclos 27-29 (aditivo)
 target_link_libraries(symmath_math_tests PRIVATE symmath)
 foreach(math_family IN ITEMS algebra engine calculus solver adversarial linalg cross_domain)
   add_test(NAME math_${math_family} COMMAND symmath_math_tests ${math_family})
