@@ -4,6 +4,11 @@
  * Modos:
  *   smu_adapter                REPL interativo (linhas do stdin)
  *   smu_adapter --script F     executa as linhas de F (uma por linha) e sai
+ *   smu_adapter -c "codigo"    executa codigo da linha de comando e sai (python-
+ *                              style: multiplas instrucoes separadas por ';' ou
+ *                              quebras; resultados no stdout, erros no stderr;
+ *                              exit 0 em sucesso, 1 em falha de avaliacao).
+ *                              -c e --script sao MUTUAMENTE EXCLUSIVOS (exit 2).
  *   smu_adapter --selftest     script fixo com verificacoes; exit!=0 em falha
  *
  * Portabilidade: em plataforma nova troque apenas fgets/printf daqui; o nucleo
@@ -47,6 +52,27 @@ typedef struct {
 
 static int g_probes_n;
 
+/* Captura de saida de UM fragmento -c para rotear depois: sucesso -> stdout,
+ * falha -> stderr (o formato de erro existente nao muda). Overflow estoura
+ * NOMEADAMENTE em vez de truncar (contrato da casa). */
+static char g_cap[16384];
+static size_t g_cap_n;
+static bool g_cap_ovf;
+
+static void cap_puts(void* user, const char* s) {
+  size_t l = strlen(s);
+  (void)user;
+  if (g_cap_ovf) {
+    return;
+  }
+  if (g_cap_n + l + 1u > sizeof(g_cap)) {
+    g_cap_ovf = true;
+    return;
+  }
+  memcpy(g_cap + g_cap_n, s, l + 1u);
+  g_cap_n += l;
+}
+
 static void probe_puts(void* user, const char* s) {
   probe* ps = (probe*)user;
   int k;
@@ -62,12 +88,82 @@ int main(int argc, char** argv) {
   sm_engine eng;
   sm_session s;
   sm_io io;
+  int arg_i;
+  int want_script = 0;
+  int want_c = 0;
+  const char* script_file = NULL;
+  const char* c_code = NULL;
+  for (arg_i = 1; arg_i < argc; arg_i++) {
+    if (strcmp(argv[arg_i], "--script") == 0 && arg_i + 1 < argc) {
+      want_script = 1;
+      script_file = argv[++arg_i];
+    } else if (strcmp(argv[arg_i], "-c") == 0 && arg_i + 1 < argc) {
+      want_c = 1;
+      c_code = argv[++arg_i];
+    }
+  }
+  /* Precedencia DECIDIDA e registrada: -c e --script sao mutuamente exclusivos
+   * (erro nomeado, exit 2) — silenciar uma das duas esconderia intencao. */
+  if (want_script && want_c) {
+    fprintf(stderr,
+            "erro[sintaxe] coluna 1: '-c' e '--script' sao mutuamente "
+            "exclusivos (escolha um)\n");
+    return 2;
+  }
+  if (want_c) {
+    static char frags[64][512];
+    int nf;
+    int failed = 0;
+    int i;
+    io.user = NULL;
+    io.puts = cap_puts;
+    symmath_engine_init(&eng);
+    sm_session_init(&s, &eng, io);
+    nf = sm_split_instructions(c_code, frags, 64);
+    if (nf < 0) {
+      fprintf(stderr,
+              "erro[tamanho] coluna 1: codigo -c excede o limite de "
+              "instrucoes/tamanho por fragmento\n");
+      return 2;
+    }
+    for (i = 0; i < nf; i++) {
+      sm_status st;
+      bool frag_failed;
+      g_cap_n = 0;
+      g_cap_ovf = false;
+      g_cap[0] = '\0';
+      st = sm_session_run_line(&s, frags[i]);
+      /* Regra de exit registrada: ABSENT eh ausencia HONESTA exibida com
+       * sucesso (exit 0); recusa/invalida/limite/aborto contam como falha.
+       * Roteamento POR FRAGMENTO: saida desta instrucao que falhou vai ao
+       * stderr; fragmentos anteriores tiveram stdout seu. */
+      frag_failed = (st != SYM_OP_OK && st != SYM_OP_ABSENT);
+      if (frag_failed) {
+        failed = 1;
+      }
+      if (g_cap_ovf) {
+        fprintf(stderr,
+                "erro[tamanho] coluna 1: saida do fragmento -c excedeu o "
+                "buffer de captura\n");
+        return 2;
+      }
+      fputs(g_cap, frag_failed ? stderr : stdout);
+      if (s.quit_requested) {
+        break;
+      }
+    }
+    fflush(stdout);
+    fflush(stderr);
+    return failed ? 1 : 0;
+  }
   static probe probes[] = {
     {"[exato]", false},      /* eval rotulado exato */
     {"ausente", false},      /* ausencia nomeada (lim 1/x em 0: does-not-exist) */
     {"recusado: operacao nao suportada", false}, /* recusa honesta do motor */
     {"<decidido>", false},   /* equivalencia rotulada */
-    {"erro[sintaxe] coluna 3", false}
+    {"erro[sintaxe] coluna 3", false},
+    {"add(mul(2,x),1)", false}, /* '_' reutiliza a ultima avaliacao (CLI 2+3) */
+    {"a = 2x", false}           /* ':vars' lista bindings da sessao */
   };
   static const char* selftest[] = {
     "2x",                       /* -> [exato] eco canonico */
@@ -77,12 +173,15 @@ int main(int argc, char** argv) {
     "x == x",                   /* equivalencia decidida: verdadeiro */
     "solve(x^2+1==0,x)",        /* raizes complexas com rotulo de status */
     "1+",                       /* erro de sintaxe com coluna 3 */
+    "a = 2x",                   /* binding de sessao persiste ate o fim */
+    "_ + 1",                    /* '_' = ultimo resultado avaliavel */
+    ":vars",                    /* listagem de bindings no formato ':cmd' */
     "quit"
   };
   int i;
   int failed = 0;
-  if (argc >= 3 && strcmp(argv[1], "--script") == 0) {
-    FILE* f = fopen(argv[2], "r");
+  if (want_script) {
+    FILE* f = fopen(script_file, "r");
     const char* lines[64];
     int n = 0;
     if (f == NULL) {

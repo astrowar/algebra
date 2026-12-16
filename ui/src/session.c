@@ -416,26 +416,34 @@ static const sm_binding* find_var(const sm_session* s, const char* nm, unsigned 
 }
 
 /* Resultado da expansao de bindings numa linha. */
-typedef enum { EXP_OK = 0, EXP_UNSET_LAST, EXP_OVERFLOW } exp_rc;
+typedef enum { EXP_OK = 0, EXP_UNSET_LAST, EXP_OVERFLOW, EXP_CYCLE } exp_rc;
 
-/* Expande referencias a bindings em src para s->subs. Cada referencia vira
- * "(fonte)" — parentizado, seguro quanto a precedencia. Identificadores sao
- * tokeniza-maximais ("xy" nao expande "x"; o 'e' de "1e3" nao eh token porque
- * vem apos digito). '_' sem sucesso anterior => EXP_UNSET_LAST. */
-static exp_rc expand_bindings(sm_session* s, const char* src, unsigned* err_col) {
-  size_t cap = sizeof(s->subs);
-  size_t n = 0;
+/* Contexto de expansao: marca bindings em resolucao para detectar CICLO
+ * (p -> q -> p) por recusa NOMEADA em vez de aninhamento infinito ou lixo. */
+typedef struct {
+  sm_session* s;
+  bool busy[SYM_UI_MAX_VARS];
+  unsigned depth;
+} exp_ctx;
+
+/* Miolo recursivo: expande src em out (buffer do chamador, contador n).
+ * Referencias a bindings viram "(<fonte expandida>)"; '_' usa o slot ultimo.
+ * Profundidade limitada a SYM_UI_MAX_VARS (cada nivel consome um binding). */
+static exp_rc expand_walk(sm_session* s, exp_ctx* cx, const char* src,
+                          char* out, size_t cap, size_t* n, unsigned* err_col) {
   unsigned len = (unsigned)sm_strlen(src);
   unsigned i = 0;
-  *err_col = 0;
+  if (cx->depth >= SYM_UI_MAX_VARS) {
+    *err_col = 0;
+    return EXP_CYCLE;
+  }
   while (i < len) {
     char c = src[i];
     bool tok_start = ident_start(c) && (i == 0u || !ident_cont((unsigned char)src[i - 1u]));
     if (tok_start) {
       unsigned j = i;
       const char* rep = NULL;
-      char repbuf[SYM_UI_MAX_TEXT + 3u]; /* '(' + fonte + ')' + NUL */
-      sm_buf rb;
+      int rep_ix = -1;
       while (j < len && ident_cont((unsigned char)src[j])) {
         j++;
       }
@@ -447,50 +455,104 @@ static exp_rc expand_bindings(sm_session* s, const char* src, unsigned* err_col)
         rep = s->last;
       } else {
         const sm_binding* bv = find_var(s, src + i, j - i);
-        rep = (bv != NULL) ? bv->expr : NULL;
+        if (bv != NULL) {
+          int k;
+          for (k = 0; k < (int)s->n_vars; k++) {
+            if (&s->vars[k] == bv) {
+              rep_ix = k;
+              break;
+            }
+          }
+        }
       }
-      if (rep != NULL) {
-        size_t rl = sm_strlen(rep);
-        if (n + rl + 2u + 1u > cap) {
+      if (rep_ix >= 0) {
+        /* referencia a binding: resolve RECURSIVAMENTE (escopo pleno) */
+        exp_rc rc;
+        if (cx->busy[rep_ix]) {
+          *err_col = i;
+          return EXP_CYCLE;
+        }
+        cx->busy[rep_ix] = true;
+        cx->depth++;
+        if (*n + 1u + 1u >= cap) {
           *err_col = i;
           return EXP_OVERFLOW;
         }
-        sm_buf_init(&rb, repbuf, sizeof(repbuf));
-        sm_buf_ch(&rb, '(');
-        sm_buf_puts(&rb, rep);
-        sm_buf_ch(&rb, ')');
-        repbuf[rb.len] = '\0';
+        out[(*n)++] = '(';
+        rc = expand_walk(s, cx, s->vars[rep_ix].expr, out, cap, n, err_col);
+        cx->depth--;
+        cx->busy[rep_ix] = false;
+        if (rc != EXP_OK) {
+          return rc;
+        }
+        if (*n + 2u >= cap) {
+          *err_col = i;
+          return EXP_OVERFLOW;
+        }
+        out[(*n)++] = ')';
+        i = j;
+        continue;
+      }
+      if (rep != NULL) {
+        size_t rl = sm_strlen(rep);
+        if (*n + rl + 2u + 1u > cap) {
+          *err_col = i;
+          return EXP_OVERFLOW;
+        }
+        out[(*n)++] = '(';
         {
           size_t k;
-          for (k = 0; k < rb.len; k++) {
-            s->subs[n++] = repbuf[k];
+          for (k = 0; k < rl; k++) {
+            out[(*n)++] = rep[k];
           }
         }
+        out[(*n)++] = ')';
         i = j;
         continue;
       }
       {
         size_t k;
         for (k = i; k < j; k++) {
-          if (n + 1u >= cap) {
+          if (*n + 1u >= cap) {
             *err_col = i;
             return EXP_OVERFLOW;
           }
-          s->subs[n++] = src[k];
+          out[(*n)++] = src[k];
         }
       }
       i = j;
       continue;
     }
-    if (n + 1u >= cap) {
+    if (*n + 1u >= cap) {
       *err_col = i;
       return EXP_OVERFLOW;
     }
-    s->subs[n++] = c;
+    out[(*n)++] = c;
     i++;
   }
-  s->subs[n] = '\0';
   return EXP_OK;
+}
+
+/* Expande referencias a bindings em src para s->subs (contrato estavel para
+ * chamadores). Tokenizacao maximal: "xy" nao expande "x"; o 'e' de "1e3" nao
+ * eh token porque vem apos digito. */
+static exp_rc expand_bindings(sm_session* s, const char* src, unsigned* err_col) {
+  exp_ctx cx;
+  exp_rc rc;
+  size_t n = 0;
+  {
+    unsigned k;
+    for (k = 0; k < SYM_UI_MAX_VARS; k++) {
+      cx.busy[k] = false;
+    }
+  }
+  cx.s = s;
+  cx.depth = 0;
+  rc = expand_walk(s, &cx, src, s->subs, sizeof(s->subs), &n, err_col);
+  if (rc == EXP_OK) {
+    s->subs[n] = '\0';
+  }
+  return rc;
 }
 
 /* Ha alguma referencia visivel a bindings? Evita copiar linhas quando a sessao
@@ -618,6 +680,9 @@ static bool try_assign(sm_session* s, const char* p, unsigned len, sm_status* ou
       if (rc == EXP_UNSET_LAST) {
         emit_err(s, SYM_ERR_UNKNOWN_NAME, ecol,
                  "'_' has no value yet (nothing evaluated in this session)");
+      } else if (rc == EXP_CYCLE) {
+        emit_err(s, SYM_ERR_SYNTAX, ecol,
+                 "circular variable binding (no value can be resolved)");
       } else {
         emit_err(s, SYM_ERR_SIZE, ecol,
                  "expression too long after variable expansion");
@@ -1077,6 +1142,75 @@ void sm_session_eof(sm_session* s) {
   s->acc[0] = '\0';
 }
 
+/* Encerra um fragmento do divisor -c: NUL + aparagem das bordas (espaco/tab
+ * nao tem papel gramatical; quem consome nao carrega espacos fantasma). */
+static void finish_fragment(char* f) {
+  unsigned e = (unsigned)sm_strlen(f);
+  unsigned s = 0;
+  while (e > 0u && (f[e - 1u] == ' ' || f[e - 1u] == '\t')) {
+    e--;
+  }
+  while (s < e && (f[s] == ' ' || f[s] == '\t')) {
+    s++;
+  }
+  f[e] = '\0';
+  if (s > 0u) {
+    unsigned i;
+    for (i = 0; i + s < e; i++) {
+      f[i] = f[i + s];
+    }
+    f[e - s] = '\0'; /* novo fim apos o deslocamento */
+  }
+}
+
+int sm_split_instructions(const char* src, char out[][SYM_UI_MAX_LINE], int max) {
+  int k = 0;
+  unsigned n = 0;
+  int depth = 0;
+  unsigned i = 0;
+  if (src == NULL || out == NULL || max <= 0) {
+    return -1;
+  }
+  while (src[i] != '\0') {
+    char c = src[i];
+    bool sep = false;
+    if (c == '(' || c == '[') {
+      depth++;
+    } else if (c == ')' || c == ']') {
+      if (depth > 0) {
+        depth--;
+      }
+    } else if (depth == 0 && (c == ';' || c == '\n' || c == '\r')) {
+      sep = true; /* fronteira de instrucao no nivel zero */
+    } else if ((c == '\n' || c == '\r') && depth > 0) {
+      c = ' '; /* quebra INTERNA de delimitador: vira espaco */
+    }
+    if (sep) {
+      out[k][n] = '\0';
+      finish_fragment(out[k]);
+      k++;
+      n = 0;
+      i++;
+      if (src[i] == '\0') {
+        return k; /* separador final nao cria fragmento vazio extra */
+      }
+      if (k >= max) {
+        return -1;
+      }
+      continue;
+    }
+    if (n + 1u >= SYM_UI_MAX_LINE) {
+      return -2; /* fragmento maior que a linha maxima: limite nomeado */
+    }
+    out[k][n++] = c;
+    i++;
+  }
+  out[k][n] = '\0';
+  finish_fragment(out[k]);
+  k++;
+  return k;
+}
+
 sm_status sm_session_run_line(sm_session* s, const char* line) {
   const char* p;
   unsigned len;
@@ -1110,6 +1244,11 @@ sm_status sm_session_run_line(sm_session* s, const char* line) {
     if (rc == EXP_UNSET_LAST) {
       emit_err(s, SYM_ERR_UNKNOWN_NAME, ecol,
                "'_' has no value yet (nothing evaluated in this session)");
+      return SYM_OP_ABORTED;
+    }
+    if (rc == EXP_CYCLE) {
+      emit_err(s, SYM_ERR_SYNTAX, ecol,
+               "circular variable binding (no value can be resolved)");
       return SYM_OP_ABORTED;
     }
     if (rc != EXP_OK) {

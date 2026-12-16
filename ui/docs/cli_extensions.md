@@ -143,3 +143,37 @@ Tests: `tests/test_session.c::test_colon_command_forms`.
   The session command `banner` (and `:banner`) reprints it on demand.
 
 Tests: `tests/test_session.c::test_banner`.
+
+## Additional scope: `smu_adapter -c "code"` (Python-style one-shot)
+
+- `smu_adapter -c "<source>"` executes source given on the command line and
+  exits; no banner (non-interactive). Source may contain MULTIPLE instructions
+  separated by `;` or newlines, exactly like `python -c`.
+- The splitter lives in the CORE (`sm_split_instructions`, declared in
+  `sym/session.h`): it separates on `;`/newline at bracket depth ZERO, keeps
+  separators inside `(`/`[` literal (so multi-line parenthesized expressions
+  survive as one instruction with inner newlines normalized to spaces), trims
+  fragment edges, and reports capacity problems as named errors (-1 too many
+  fragments, -2 fragment longer than a line) — never truncation. Pure text
+  transform: zero stdio, zero allocation, fully unit-tested.
+- Session features apply uniformly per fragment: variables and `_` persist
+  ACROSS fragments of the same `-c` run (one shared session state), `:cmd`
+  forms work as whole-line instructions, bindings resolve recursively through
+  chains (`b = a+1` after `a = x^2` expands fully). A circular chain
+  (`p = q+1` after `q = p`) is a NAMED refusal: `circular variable binding`.
+- Stream routing and exit codes (host-level, documented contract):
+  - results of successful fragments go to stdout;
+  - the output of a FAILING fragment goes to stderr keeping the existing
+    `erro[categoria] coluna N: ...` format (per-fragment capture buffer);
+  - exit 0 on success, where a mathematically ABSENT result counts as an
+    honest displayed outcome; exit 1 when any fragment fails evaluation
+    (parse error, engine refusal NOT_SUPPORTED, INVALID_ARG, RESOURCE_LIMIT,
+    aborted); exit 2 on usage/capacity problems.
+- Precedence with `--script` DECIDED and registered: the two flags are
+  MUTUALLY EXCLUSIVE; passing both prints a named syntax error and exits 2
+  (silently picking one would hide intent).
+- Selftest extended: assignment, `_` reuse and `:vars` listing are now pinned
+  probes of `--selftest` against the real library.
+
+Tests: `tests/test_session.c::test_c_style_source` (splitter semantics, limits,
+simulated host loop with cross-fragment bindings and failure counting).

@@ -287,6 +287,20 @@ static void test_session_variables(void) {
   sm_session_run_line(&s, "ab = 4");
   sm_session_run_line(&s, "abc + ab"); /* 'abc' livre; apenas 'ab' expande */
   HT_CHECK(has(&g_cap, "[exato] abc + (4)"));
+
+  /* encadeamento pleno: b referencia a, a referencia x — resolucao recursiva */
+  s = make_session(&eng);
+  sm_session_run_line(&s, "a = x^2");
+  sm_session_run_line(&s, "b = a+1");
+  sm_session_run_line(&s, "eval(b)");
+  HT_CHECK(has(&g_cap, "[exato] ((x^2)+1)"));
+
+  /* ciclo p<-q<-p: recusa NOMEADA, nunca aninhamento infinito */
+  s = make_session(&eng);
+  sm_session_run_line(&s, "q = p");   /* 'p' ainda livre: valido como simbolo */
+  sm_session_run_line(&s, "p = q+1"); /* agora p->q+1 e q->p formam ciclo */
+  sm_session_run_line(&s, "p*2");
+  HT_CHECK(has(&g_cap, "circular variable binding"));
 }
 
 static void test_hist_command(void) {
@@ -346,6 +360,56 @@ static void test_banner(void) {
   HT_CHECK(has(&g_cap, "catalogo confirmado"));
 }
 
+static void test_c_style_source(void) {
+  static char frags[8][SYM_UI_MAX_LINE];
+  sm_engine eng;
+  sm_session s;
+  int n;
+  test_engine_init(&eng);
+
+  /* divisor: ';' e quebras no nivel zero separam; dentro de delimitadores,
+   * a quebra vira espaco (fragmento continua completo). */
+  n = sm_split_instructions("a = 1 ; b\nsin(x,\n2)", frags, 8);
+  HT_CHECK(n == 3);
+  HT_CHECK_STR(frags[0], "a = 1");     /* bordas aparadas pelo divisor */
+  HT_CHECK_STR(frags[1], "b");
+  HT_CHECK_STR(frags[2], "sin(x, 2)"); /* quebra interna -> espaco */
+  /* separador final nao cria fragmento vazio extra */
+  n = sm_split_instructions("quit;", frags, 8);
+  HT_CHECK(n == 1 && strcmp(frags[0], "quit") == 0);
+  /* limites nomeados, nunca truncamento */
+  HT_CHECK(sm_split_instructions("a;b;c;d", frags, 2) == -1);
+  {
+    static char big[2 * SYM_UI_MAX_LINE];
+    size_t i;
+    for (i = 0; i + 1 < sizeof(big); i++) {
+      big[i] = 'x';
+    }
+    big[sizeof(big) - 1] = '\0';
+    HT_CHECK(sm_split_instructions(big, frags, 8) == -2);
+  }
+
+  /* simulacao do loop do host -c: multiplas instrucoes compartilham a mesma
+   * sessao (bindings persistem entre fragmentos; erro conta como falha). */
+  s = make_session(&eng);
+  n = sm_split_instructions("2x ; a = x^2 ; _ + 1 ; 1+", frags, 8);
+  HT_CHECK(n == 4);
+  {
+    int failed_total = 0;
+    int i;
+    for (i = 0; i < n; i++) {
+      sm_status st = sm_session_run_line(&s, frags[i]);
+      if (st != SYM_OP_OK && st != SYM_OP_ABSENT) {
+        failed_total++;
+      }
+    }
+    HT_CHECK(failed_total == 1);            /* apenas o fragmento mal-formado */
+    HT_CHECK(s.n_vars == 1u);               /* binding atravessou fragmentos */
+    HT_CHECK(has(&g_cap, "[exato] (2x) + 1")); /* '_' visivel no frag. seguinte */
+    HT_CHECK(has(&g_cap, "erro[sintaxe]"));  /* formato de erro existente mantido */
+  }
+}
+
 int main(void) {
   HT_RUN(test_eval_and_labels);
   HT_RUN(test_solve_conditions_visible);
@@ -357,6 +421,7 @@ int main(void) {
   HT_RUN(test_hist_command);
   HT_RUN(test_colon_command_forms);
   HT_RUN(test_banner);
+  HT_RUN(test_c_style_source);
   HT_RUN(test_session_commands);
   HT_RUN(test_repl);
   return HT_SUMMARY();

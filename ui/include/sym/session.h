@@ -76,6 +76,15 @@ int sm_scan_delims(const char* line, char* ch, unsigned* col);
  * em qual linha/coluna abriu) e descarta a acumulacao pendente. */
 void sm_session_eof(sm_session* s);
 
+/* Divide codigo-fonte em fragmentos de instrucao estilo python -c:
+ * separadores ';' e '\n' no NIVEL ZERO (dentro de '(' '[' o separador eh
+ * LITERAL e a quebra interna vira espaco — o tokenizer so conhece espaco/tab).
+ * Fragmentos sao aparados nas bordas (espaco/tab sem papel gramatical).
+ * Cada fragmento sai NUL-terminated em out[i] (<= SYM_UI_MAX_LINE-1 bytes).
+ * Retorna a quantidade de fragmentos; -1 se max foi excedido; -2 se algum
+ * fragmento excede o tamanho por linha (limite nomeado, nunca truncamento). */
+int sm_split_instructions(const char* src, char out[][SYM_UI_MAX_LINE], int max);
+
 /* Monta a linha de cabecalho do REPL (missao CLI-complete 6): versao, revision
  * de compilacao (SMU_REV, opcional - ausente nao inventa), contagem do catalogo
  * FECHADO lida dos accessors do parser e a dica ':help'. Escreve NUL-
