@@ -12,9 +12,12 @@
 //   * NÃO: semântica. Nada aqui decide o que uma expressão SIGNIFICA (C2: texto não é semântica);
 //     quem chama é sempre uma borda já decidida (formatador, impressor de visor, diagnóstico).
 //
-// Em alvo embarcado este módulo é o único lugar que pode tocar facility textual do libc, e hoje
-// esse contato é exatamente UMA chamada: std::snprintf em double_fixed. Trocar por formatação
-// própria é decisão isolada, não varredura pelo projeto.
+// Em alvo embarcado este módulo é o único lugar que pode tocar facility textual do libc, e hoje ele NÃO
+// tem nenhum contato: a reserva com snprintf de conversão de float foi removida por decisão registrada em
+// docs/size_ledger.md §13 (PROFILE POLICY). A publicação de dígitos decimais é responsabilidade do
+// FRONTEND; aqui vivem apenas dígitos produzidos por aritmética inteira e os rótulos de AUSÊNCIA. Se um
+// consumidor precisar de formatação decimal ampla, ele próprio formata — nunca se reabre um printf-float
+// neste TU.
 #pragma once
 
 #include <cstddef>

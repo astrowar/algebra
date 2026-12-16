@@ -134,8 +134,8 @@ void dump(const Expression& expression, Buffer& out) {
       // Marca explicitamente que é aproximado: "~" evita confusão com exato.
       const std::string digits = Numeric{expression.numeric_payload()}.to_string(kDisplayDecimals);
       if (digits.empty()) {
-        // Sem facility de conversão de float no build (SYMMATH_NO_LIBC_FLOAT) e magnitude fora do
-        // intervalo exato: melhor rotular a ausência do que imprimir "~" mudo, que pareceria zero.
+        // Magnitude outside the reach of truthful integer arithmetic (PROFILE POLICY, docs/size_ledger.md
+        // §13): label the absence instead of printing a bare "~", which would look like zero.
         out.view("<numeric-fora-de-range>");
         break;
       }

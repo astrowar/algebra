@@ -438,9 +438,11 @@ endif()
 #   -fno-enforce-eh-specs           nada a verificar quando não há lançamentos.
 # Semântica inalterada; muda apenas o que o linker conserva.
 if(SYMMATH_EMBEDDED_PROFILE AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-  # SYMMATH_NO_LIBC_FLOAT tira o snprintf de conversão de float: sem ele, __gdtoa e a família
-  # __pformat_emit_* (~10 KB no binário medido) deixam de ser puxadas para o firmware. Fora do intervalo
-  # coberto por aritmética inteira o formatador passa a devolver "não sei" em vez de imprimir dígito.
+  # [PROFILE POLICY / docs/size_ledger.md §13] Decimal-digit publication is a FRONTEND responsibility:
+  # the library no longer contains ANY libc float-formatting path (the snprintf "%.*f" fallback was
+  # removed), so the same honest behaviour now holds in every profile and this definition has no
+  # conditional code left to gate. It is kept, inert, because the embedded recipe and every historical
+  # measurement recorded in the ledger name it; removing it changes no byte and no behaviour.
   target_compile_options(symmath PUBLIC
     -fno-threadsafe-statics -fno-ident -fno-asynchronous-unwind-tables -fno-unwind-tables
     -DSYMMATH_NO_LIBC_FLOAT
