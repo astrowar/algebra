@@ -145,11 +145,32 @@ static void test_repl(void) {
   HT_CHECK(s.edit.hist_n >= 1);
 }
 
+static void test_unknown_name_suggestions(void) {
+  sm_engine eng;
+  sm_session s;
+  test_engine_init(&eng);
+  s = make_session(&eng);
+  sm_session_run_line(&s, "sine(x)"); /* dist(sine,sin)=1 */
+  HT_CHECK(has(&g_cap, "nome-desconhecido"));
+  HT_CHECK(has(&g_cap, "did you mean 'sin'?"));
+  s = make_session(&eng);
+  sm_session_run_line(&s, "cox(x)");   /* dist(cox,cos)=1, candidato unico */
+  HT_CHECK(has(&g_cap, "did you mean 'cos'?"));
+  s = make_session(&eng);
+  sm_session_run_line(&s, "foo(x)");   /* nada proximo no catalogo: sem palpite */
+  HT_CHECK(has(&g_cap, "nome-desconhecido"));
+  HT_CHECK(!has(&g_cap, "did you mean"));
+  s = make_session(&eng);
+  sm_session_run_line(&s, "add(x,y)"); /* dump-prefixo: mensagem do parser intacta */
+  HT_CHECK(has(&g_cap, "use explicit '*' for products"));
+}
+
 int main(void) {
   HT_RUN(test_eval_and_labels);
   HT_RUN(test_solve_conditions_visible);
   HT_RUN(test_equivalence_shortcut);
   HT_RUN(test_errors_with_column);
+  HT_RUN(test_unknown_name_suggestions);
   HT_RUN(test_session_commands);
   HT_RUN(test_repl);
   return HT_SUMMARY();

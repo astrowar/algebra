@@ -59,6 +59,14 @@ sm_u16 sm_parse(sm_parse_ctx* ctx, const char* text);
  * pela verificacao de ida-e-volta do renderizador). */
 bool sm_ast_equal(const sm_parse_ctx* a, sm_u16 ia, const sm_parse_ctx* b, sm_u16 ib);
 
+/* Accessors do catalogo FECHADO de nomes: fonte unica da verdade para banner,
+ * ajuda e sugestoes de erro. Indice valido em [0, count); fora disso devolve
+ * NULL (ausencia nomeada, nunca palpite). Aditivo ao contrato publico. */
+unsigned sm_catalog_fn_count(void);
+const char* sm_catalog_fn_name(unsigned i);
+unsigned sm_catalog_const_count(void);
+const char* sm_catalog_const_name(unsigned i);
+
 #ifdef __cplusplus
 }
 #endif

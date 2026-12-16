@@ -61,8 +61,80 @@ static const cmd_entry* find_command(const char* name, unsigned len) {
   return NULL;
 }
 
+/* Distancia de edicao curta (Levenshtein) para nomes pequenos; casais longos
+ * demais sao rejeitados antes de calcular (sem VLA: linha fixa de DP). */
+static unsigned edit_distance(const char* a, unsigned la, const char* b, unsigned lb) {
+  unsigned row[SYM_UI_MAX_NAME + 1u];
+  unsigned i, j;
+  if (la > SYM_UI_MAX_NAME || lb > SYM_UI_MAX_NAME) {
+    return 99u; /* fora do orcamento de sugestao: sem palpite */
+  }
+  for (j = 0; j <= lb; j++) {
+    row[j] = j;
+  }
+  for (i = 1; i <= la; i++) {
+    unsigned prev_diag = row[0];
+    row[0] = i;
+    for (j = 1; j <= lb; j++) {
+      unsigned prev_up = row[j];
+      unsigned del = prev_up + 1u;
+      unsigned ins = row[j - 1u] + 1u;
+      unsigned sub = prev_diag + ((a[i - 1u] == b[j - 1u]) ? 0u : 1u);
+      row[j] = sub < del ? (sub < ins ? sub : ins) : (del < ins ? del : ins);
+      prev_diag = prev_up;
+    }
+  }
+  return row[lb];
+}
+
+/* Melhor candidato proximo no catalogo FECHADO (funcoes + constantes) e nos
+ * comandos da sessao. Limite honesto: distancia <= 2 para nomes com >= 4
+ * chars; distancia <= 1 para nomes de 3 chars (evita palpitoes tipo foo->log).
+ * Empate pela ordem da tabela (determinismo). Sem candidato: NULL. */
+static const char* suggest_name(const char* nm, unsigned len) {
+  static const char* const session_cmds[] = {
+    "help", "version", "format", "width", "height", "clear", "quit", "exit"
+  };
+  const char* best = NULL;
+  unsigned limit = (len >= 4u) ? 2u : 1u;
+  unsigned bestd = limit + 1u;
+  int k;
+  size_t cl;
+  unsigned d;
+  if (len < 3u) {
+    return NULL;
+  }
+  for (k = 0; k < (int)(sizeof(session_cmds) / sizeof(session_cmds[0])); k++) {
+    cl = sm_strlen(session_cmds[k]);
+    d = edit_distance(nm, len, session_cmds[k], (unsigned)cl);
+    if (d < bestd) {
+      bestd = d;
+      best = session_cmds[k];
+    }
+  }
+  for (k = 0; k < (int)sm_catalog_fn_count(); k++) {
+    cl = sm_strlen(sm_catalog_fn_name((unsigned)k));
+    d = edit_distance(nm, len, sm_catalog_fn_name((unsigned)k), (unsigned)cl);
+    if (d < bestd) {
+      bestd = d;
+      best = sm_catalog_fn_name((unsigned)k);
+    }
+  }
+  for (k = 0; k < (int)sm_catalog_const_count(); k++) {
+    cl = sm_strlen(sm_catalog_const_name((unsigned)k));
+    d = edit_distance(nm, len, sm_catalog_const_name((unsigned)k), (unsigned)cl);
+    if (d < bestd) {
+      bestd = d;
+      best = sm_catalog_const_name((unsigned)k);
+    }
+  }
+  return bestd <= limit ? best : NULL;
+}
+
 static void emit_err(sm_session* s, sm_err_cat cat, unsigned col0, const char* msg) {
-  char line[SYM_UI_MAX_ERRMSG + 48];
+  /* Buffer folgado: mensagens podem chegar com sufixo de sugestao de nome
+   * montado pela camada de apresentacao (o parser permanece intocado). */
+  char line[2u * SYM_UI_MAX_ERRMSG + 48u];
   sm_buf b;
   const char* catname = "erro";
   switch (cat) {
@@ -88,6 +160,40 @@ static void emit_err(sm_session* s, sm_err_cat cat, unsigned col0, const char* m
 static void emit_parser_err(sm_session* s) {
   /* ctx->err.col ja e 1-based; emit_err espera offset 0-based */
   unsigned col = s->pctx.err.col > 0 ? s->pctx.err.col - 1u : 0u;
+  if (s->pctx.err.cat == SYM_ERR_UNKNOWN_NAME) {
+    /* Sugerencia BASICA por distancia de edicao curta contra o catalogo FECHADO
+     * (funcoes + constantes) e os comandos da sessao. Sem candidato proximo:
+     * nenhuma sugestao (recusa honesta vale mais que palpite). O texto do
+     * parser nao e alterado (goldens pinados); o sufixo vive aqui.
+     * err.col aponta para o OFFSET (0-based) do nome na linha analisada. */
+    const char* q = s->pctx.src + col;
+    unsigned end = 0;
+    const char* sug;
+    while (q[end] != '\0' &&
+           ((q[end] >= 'a' && q[end] <= 'z') ||
+            (q[end] >= 'A' && q[end] <= 'Z') ||
+            (q[end] >= '0' && q[end] <= '9') || q[end] == '_')) {
+      end++;
+    }
+    if (end > 0) {
+      sug = suggest_name(q, end);
+    } else {
+      sug = NULL;
+    }
+    if (sug != NULL) {
+      char ext[SYM_UI_MAX_ERRMSG + 40u];
+      sm_buf b;
+      sm_buf_init(&b, ext, sizeof(ext));
+      sm_buf_puts(&b, s->pctx.err.msg);
+      sm_buf_puts(&b, "; did you mean '");
+      sm_buf_puts(&b, sug);
+      sm_buf_ch(&b, '\'');
+      sm_buf_ch(&b, '?');
+      ext[b.len < sizeof(ext) ? b.len : sizeof(ext) - 1u] = '\0';
+      emit_err(s, s->pctx.err.cat, col, ext);
+      return;
+    }
+  }
   emit_err(s, s->pctx.err.cat, col, s->pctx.err.msg);
 }
 

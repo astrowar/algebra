@@ -48,6 +48,17 @@ static const char* const catalog_consts[] = { "pi", "e", "i" };
 #define NFNS ((int)(sizeof(catalog_fns) / sizeof(catalog_fns[0])))
 #define NCONSTS ((int)(sizeof(catalog_consts) / sizeof(catalog_consts[0])))
 
+/* Accessors publicos do catalogo (banner/ajuda/sugestoes na camada de sessao).
+ * A tabela continua FECHADA: nenhum accessor adiciona ou remove nomes. */
+unsigned sm_catalog_fn_count(void) { return (unsigned)NFNS; }
+const char* sm_catalog_fn_name(unsigned i) {
+  return i < (unsigned)NFNS ? catalog_fns[i] : NULL;
+}
+unsigned sm_catalog_const_count(void) { return (unsigned)NCONSTS; }
+const char* sm_catalog_const_name(unsigned i) {
+  return i < (unsigned)NCONSTS ? catalog_consts[i] : NULL;
+}
+
 static bool name_is_catalog_fn(const char* name, unsigned len) {
   int k;
   for (k = 0; k < NFNS; k++) {
