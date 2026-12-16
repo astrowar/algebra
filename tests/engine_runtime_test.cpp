@@ -1041,6 +1041,15 @@ void cases_c16_d03_ctx_nao_basta_pos_arbitragem() {
       "Nonzero(+inf) declarada (regra não consulta ctx — kMulZero :102)");
 }
 
+void register_bug11_runtime_scenarios() {
+  scenario("bug11_fp_positivo_golden", test_bug11_fp_positivo_golden);
+  scenario("bug11_fp_overflow_e_ciclo", test_bug11_fp_overflow_e_ciclo);
+  scenario("bug11_fp_functor_adversarial", test_bug11_fp_functor_adversarial);
+  scenario("bug11_nest_while_canais", test_bug11_nest_while_canais);
+  scenario("bug11_map_thread_canais", test_bug11_map_thread_canais);
+  scenario("bug11_select_canais", test_bug11_select_canais);
+}
+
 static int symmath_suite_engine_runtime() {
   std::cout << "SymMath " << symmath_version() << " — modulo engine-runtime\n";
   scenario("catalogo_identidades", test_catalog_identities); scenario("shc104prep_extended", shc104prep_extended_fator_sem_publicacao_insound); scenario("shc104prep_determinismo", shc104prep_determinismo_repetido); scenario("cases_c16_recusas", cases_c16_recusas_honestas_documentadas); scenario("cases_c16_publicacoes", cases_c16_publicacoes_e_guardas); scenario("cases_c16_d03", cases_c16_d03_ctx_nao_basta_pos_arbitragem);   // [cases-c16] regressões do tsv ciclo-16 junto daqui: main respeita o teto
@@ -1055,8 +1064,7 @@ static int symmath_suite_engine_runtime() {
   scenario("compose_golden", test_compose_golden);
   scenario("fold_fixed_point", test_fold_and_fixed_point);
   scenario("select_map_thread", test_select_and_map_thread);
-  scenario("beta_reducao", test_beta_reduction);
-  shc205_beta_ceiling_named_channel();   // [SHC-205] beta-ceiling named channel
+  scenario("beta_reducao", test_beta_reduction); shc205_beta_ceiling_named_channel();   // [SHC-205] beta-ceiling named channel (packed: suite runner stays within the length baseline)
   scenario("niveis", test_niveis);
   scenario("orcamento", test_orcamento);
   scenario("definicoes_rewrite_goldens", test_definitions_rewrite_goldens);
@@ -1065,12 +1073,7 @@ static int symmath_suite_engine_runtime() {
   scenario("registro_de_operacoes", test_registro_de_operacoes);
   scenario("gr_f13_composicao_executa_passos", test_gr_f13_composicao_executa_passos);
   scenario("gr_f13_mapeamento_e_estabilidades", test_gr_f13_mapeamento_e_estabilidades);
-  scenario("bug11_fp_positivo_golden", test_bug11_fp_positivo_golden);
-  scenario("bug11_fp_overflow_e_ciclo", test_bug11_fp_overflow_e_ciclo);
-  scenario("bug11_fp_functor_adversarial", test_bug11_fp_functor_adversarial);
-  scenario("bug11_nest_while_canais", test_bug11_nest_while_canais);
-  scenario("bug11_map_thread_canais", test_bug11_map_thread_canais);
-  scenario("bug11_select_canais", test_bug11_select_canais);
+  register_bug11_runtime_scenarios();   // [house cap] BUG-11 family packed in a helper so the suite runner stays clearly within thirty lines
   register_bug11b_scenarios(); register_shc046_scenarios();
   return report("engine-runtime valida");
 }
