@@ -80,6 +80,21 @@ struct IteratedRange {
   Expression upper;
 };
 
+/// CAUSA estruturada de recusa em integral DEFINIDA (append-only: nunca renumerar valores).
+/// Cada valor tem UM literal canonico em definite_refusal_name(); consumidor presentation publica
+/// esse literal, nunca inventa texto proprio.
+enum class DefiniteRefusal {
+  None = 0,               /// sem recusa definida (ou causa ainda nao classificada por esta face)
+  SymbolicBounds,         /// limites que nao dobram em racional: F(b)-F(a) nao e decidivel aqui
+  NoVerifiedPrimitive,    /// integrando sem primitiva verificada pelo oraculo de derivacao
+  PolePlacementInconclusive, /// polo interior nao decidivel exatamente ou budget do walk estourado
+  ClosedFormNotCertified, /// ha candidatas, mas o valor nao foi certificado bem-definido em R
+  /* [FORMAL] NAO eh recusa: a substituição formal F(b)-F(a) FOI obtida e publicada como EXPRESSAO,
+   * com status ConditionalUnchecked. A causa fica tipada para presentation rotular e nomear a
+   * pendencia (dominio real nao provado quando sobram parametros livres). Append-only no fim. */
+  FormalSubstitutionUnverified
+};
+
 struct IntegrationResult {
   Expression value;                       // forma encontrada; vazia se nao resolvida
   IntegrationStatus status = IntegrationStatus::Unresolved;
@@ -87,8 +102,16 @@ struct IntegrationResult {
   bool has_free_constant = false;         // +C conforme ConstantPolicy
   IdentifierGenerator next_generator;     // gerador avancado: pureza preservada
   FailureKind failure = FailureKind::None;   // limite/nao-suportado reportado explicitamente
+  /* [DEFNAMED] CAUSA nomeada da recusa DEFINIDA — canal TIPADO, como manda a norma da familia
+   * Calculus na matriz normativa de motivos (kFailureMatrix: row Calculus/NotSupported declara
+   * 'canal tipado, sem literal'; aqui o literal vive apenas em definite_refusal_name(), um unico
+   * ponto). Sem este campo a recusa chegava ao usuario como 'operacao nao suportada' SEM dizer
+   * por que — medido na tela do dono com intg(log(x^2-a^2),x,0,2), cujo diagnostico real
+   * (forma fechada nao certificavel em R por causa de parametro simbolico) era identico ao de
+   * 'faixa cruza singularidade'. Append-only: membro novo no fim dos dados do agregado. */
+  DefiniteRefusal refusal = DefiniteRefusal::None;
 
-  SYMMATH_API bool resolved() const { return !value.is_null(); }
+SYMMATH_API bool resolved() const { return !value.is_null(); }
   SYMMATH_API bool needs_conditions() const { return !conditions.empty(); }
   SYMMATH_API bool unverified() const { return status == IntegrationStatus::ConditionalUnchecked; }
 
@@ -103,6 +126,12 @@ struct IntegrationResult {
   SYMMATH_API IntegrationResult& operator=(const IntegrationResult&);
   SYMMATH_API IntegrationResult& operator=(IntegrationResult&&) noexcept;
 };
+
+/* [DEFNAMED] Nome canonico (ASCII snake_case) da causa de recusa definida. Funcao pura e TOTAL: todo
+ * valor do enum tem literal, inclusive None ("none") — ausencia de nome nunca vira string nula na
+ * cara do consumidor. Fora de faixa devolve "unclassified_definite_refusal": diagnostico honesto em
+ * vez de pointer nulo que presentation trataria como silencio. */
+SYMMATH_API const char* definite_refusal_name(DefiniteRefusal cause);
 
 /// Primitiva (antiderivada) em relação a `variable`, com status tipado do que foi provado.
 /// AUSÊNCIA estruturada, nunca exceção de fluxo: quando não resolvido, `value` é nulo e

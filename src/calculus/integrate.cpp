@@ -71,14 +71,29 @@ using calc_detail::scale_by;
 
 constexpr int kMaxDepth = 16;
 
-IntegrationResult missing(FailureKind kind) {
+/* [FORMAL] Verdadeiro quando a árvore contém ao menos um símbolo livre. Vive no namespace anônimo ao
+ * lado de missing(): é detalhe de implementação da face definida, não superfície pública. Percorre como
+ * free_of()/is_closed_form() já fazem (args()), sem estado e sem alocação própria. */
+bool contains_free_symbol(const Expression& expr) {
+  if (expr.is_null()) return false;
+  if (expr.type() == NodeType::Symbol) return true;
+  for (const auto& arg : expr.args())
+    if (contains_free_symbol(arg)) return true;
+  return false;
+}
+
+IntegrationResult missing(FailureKind kind, DefiniteRefusal cause = DefiniteRefusal::None) {
   IntegrationResult result;
   // "motor não resolveu" é o status documentado do header para ausência calculada; o motivo
   // estruturado (FailureKind) carrega o porquê. Nunca fica Unresolved silencioso.
+  // [DEFNAMED] A causa tipada acompanha o kind: kind diz a CLASSE, refusal diz QUAL sitio recusou.
   result.status = IntegrationStatus::Unevaluated;
   result.failure = kind;
+  result.refusal = cause;
   return result;
 }
+
+
 
 // Inverso exato de racional; recusa alto quando o denominador é zero (improvável aqui: slopes
 // afins já chegam não-nulos, mas ausência honesta custa nada).
@@ -1419,6 +1434,25 @@ std::optional<Expression> verified_primitive(const Expression& e, const Expressi
 
 }  // namespace
 
+/* [DEFNAMED] Literal unico por causa: quem formata presentation consome desta funcao, entao nao
+ * existe segundo vocabulario para o mesmo fato (norma da matriz normativa: familia Calculus usa
+ * canal TIPADO, e o literal mora aqui). */
+const char* definite_refusal_name(DefiniteRefusal cause) {
+  switch (cause) {
+    case DefiniteRefusal::None: return "none";
+    case DefiniteRefusal::SymbolicBounds: return "symbolic_bounds_not_rational";
+    case DefiniteRefusal::NoVerifiedPrimitive: return "no_verified_primitive";
+    case DefiniteRefusal::PolePlacementInconclusive: return "pole_placement_inconclusive";
+    /* [DEFNAMED/TAMANHO] O canal de qualifier da interface tem SYM_UI_MAX_QUAL bytes; o literal
+ * mais longo medido antes era "closed_form_not_certified_over_reals" (36) e chegava TRUNCADO
+ * como "<closed_form_not_certified_over_>" na tela do dono. Nome curto e fiel: o dominio real
+ * nao certificado ja esta descrito no enum e nos docs. */
+    case DefiniteRefusal::ClosedFormNotCertified: return "closed_form_not_certified";
+    case DefiniteRefusal::FormalSubstitutionUnverified: return "formal_substitution";
+  }
+  return "unclassified_definite_refusal"; /* fora de faixa: nome honesto, nunca string nula */
+}
+
 const char* constant_policy_name(ConstantPolicy policy) {
   switch (policy) {
     case ConstantPolicy::NamedConstant: return "named-constant";   // GeneratedParameters -> C
@@ -1993,22 +2027,29 @@ IntegrationResult integrate_definite(const Expression& expression, const Iterate
   // Q) recusava por "sem primitiva" MASCANDO a divergência já provável pelos polos irracionais.
   // Divergência é afirmação sobre o integrando, não subproduto da primitiva — quem tem prova de polo
   // interno a publica; a recusa por falta de primitiva continua existindo para os casos SEM polo.
-  const auto lower = range.lower.try_rational();
-  const auto upper = range.upper.try_rational();
-  if (!lower || !upper) return missing(FailureKind::NotSupported);   // limites simbólicos: engine
+  /* [DEFNAMED/GATE] Borda com sinal negativo vem CANONICAMENTE como neg(literal) e try_rational() nao
+   * dobra essa forma: medido, intg(1/x,x,-1,1) caía em 'symbolic_bounds_not_rational' apesar de as
+   * bordas serem racionais — nome errado eh pior que ausencia de nome. Fold antes do gate devolve a
+   * forma racional ao analisador e a recusa passa a vir do sitio correto (polo interno, abaixo). */
+  const Expression lower_bound = fold_exact(range.lower);
+  const Expression upper_bound = fold_exact(range.upper);
+  const auto lower = lower_bound.try_rational();
+  const auto upper = upper_bound.try_rational();
+  if (!lower || !upper)
+    return missing(FailureKind::NotSupported, DefiniteRefusal::SymbolicBounds); // bordas que nao dobram em racional
   bool algebraic_inconclusive = false;
   if (const auto published = pole_gate_publication(expression, range.variable, *lower, *upper,
                                                   algebraic_inconclusive, run.opts.principal_value))
     return *published;
   const auto primitive = verified_primitive(expression, range.variable);
-  if (!primitive) return missing(FailureKind::NotSupported);
+  if (!primitive) return missing(FailureKind::NotSupported, DefiniteRefusal::NoVerifiedPrimitive);
   if (const auto improper = improper_upper_limit(expression, *primitive, range)) return *improper;
   if (algebraic_inconclusive) {                        // [SHC-248] fail-closed named refusal
     TRACE_STEP("integration/cal001_widening", expression, Expression(),
                "SHC-248/DEC-FUT-01/OAD-103: polo algébrico interior nao decidivel exatamente ou "
                "orcamento do walk de polos estourado - recusa nomeada NotSupported em vez de "
                "publicacao Closed");
-    return missing(FailureKind::NotSupported);
+    return missing(FailureKind::NotSupported, DefiniteRefusal::PolePlacementInconclusive);
   }
   const Expression at_lower = calc_detail::eval_at(*primitive, range.variable, range.lower);
   const Expression at_upper = calc_detail::eval_at(*primitive, range.variable, range.upper);
@@ -2035,7 +2076,35 @@ IntegrationResult integrate_definite(const Expression& expression, const Iterate
                "DEF-EVAL: F(b)-F(a) publicado como forma exata quando as bordas nao dobram em Racional");
     return result;
   }
-  return missing(FailureKind::NotSupported);
+  /* [DEFNAMED] A candidata existe, mas is_closed_form() nao certificou dominio real: simbolo livre ou
+   * log/potencia fora de R. Caso medido na tela do dono: intg(log(x^2-a^2),x,0,2) — 'a' simbolico
+   * impede provar o dominio. Publicar qualquer valor aqui seria inventar; o nome diz o por quê. */
+  /* [FORMAL] Decisao do dono: a substituicao F(b)-F(a) E uma expressao legítima — escreve-la nao exige
+   * hipotese, assim como escrever 1/a. O que nao se pode érotulá-la de valor EXATO da definida quando o
+   * dominio em R depende de parametro livre. Entao ela e PUBLICADA como expressao, com status
+   * ConditionalUnchecked e a pendencia tipada (FormalSubstitutionUnverified): quem le recebe a forma e
+   * sabe que a validade não foi provada — nem "[exato]", nem ausencia muda.
+   * Contraexemplo que impede o rotulo forte, medido: intg(1/x,x,0,1) diverge e intg(log(x^2-9),x,0,2)
+   * tem integrando complexo em toda a faixa; substituicao formal nesses casos publicaria numero falso. */
+  /* [FORMAL/ESCOPO] A publicacao condicional vale quando sobra PARAMETRO LIVRE: ai a expressao e uma
+   * resposta algebraica legitima ('escrever 1/a nao exige hipotese') e o que falta é so provar dominio.
+   * Quando tudo ja e numerico e ainda assim is_closed_form falhou (medido: log(x^2-9) em [0,2], cujo
+   * integrando e complexo em toda a faixa), nao ha parametro para conditionar — o valor definido real
+   * la simplesmente nao existe, e a recusa nomeada continua sendo a resposta correta. */
+  if (!contains_free_symbol(closed_value)) {
+    TRACE_STEP("integration/def_eval_refused", expression, Expression(),
+               "DEFNAMED: F(b)-F(a) numerico nao certificavel em R (integrando fora do dominio real)");
+    return missing(FailureKind::NotSupported, DefiniteRefusal::ClosedFormNotCertified);
+  }
+  {
+    IntegrationResult result;
+    result.status = IntegrationStatus::ConditionalUnchecked;
+    result.value = closed_value;
+    result.refusal = DefiniteRefusal::FormalSubstitutionUnverified;
+    TRACE_STEP("integration/def_eval_formal", expression, closed_value,
+               "FORMAL: F(b)-F(a) publicado como expressao condicional; dominio real nao provado");
+    return result;
+  }
 }
 
 namespace {

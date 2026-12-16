@@ -53,6 +53,11 @@ typedef struct {
   char acc[SYM_UI_CONT_MAX_LEN + 1u];
   sm_u16 acc_len;            /* bytes usados em acc */
   bool in_cont;              /* true enquanto delimitadores estao abertos */
+  /* [ECHO-CHANNEL] true quando o TERMINAL ja desenha o que e digitado (console com echo ligado):
+   * a sessao suprime o proprio eco de insercao para nao duplicar a linha no ENTER. Redraws seguem
+   * saindo. Quem decide eh o hospede (Windows: ENABLE_ECHO_INPUT); sem essa afirmacao fica falso =
+   * comportamento historico integral, entao testes/scripts/pipes nao mudam um byte. */
+  bool echo_external;
   char acc_open_ch;          /* primeiro abrir ainda sem fechador no EOF */
   unsigned acc_open_col;     /* coluna (0-based) desse abrir na linha de entrada */
   unsigned acc_line_no;      /* ordinal (1-based) da linha onde o abrir ocorreu */

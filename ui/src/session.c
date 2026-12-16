@@ -1425,6 +1425,7 @@ void sm_session_init(sm_session* s, const sm_engine* engine, sm_io io) {
   s->pctx.err.open_char = '\0';
   s->pctx.err.msg[0] = '\0';
   sm_edit_init(&s->edit);
+  s->echo_external = false; /* conservador: sem hospede afirmando o contrario, o nucleo ecoa */
   sm_render_opts_init(&s->ropts);
   s->prompt[0] = '\0';
   s->show_conditions = true;
@@ -1559,6 +1560,7 @@ void sm_session_repl(sm_session* s, const unsigned char* input, size_t input_len
   re.n = 0;
   echo.user = &re;
   echo.putc = repl_putc;
+  echo.mute_insertion = s->echo_external; /* ver [ECHO-CHANNEL] em lineedit.h/session.h */
   sm_edit_reset(&s->edit);
   for (i = 0; i < input_len; i++) {
     if (input[i] == (unsigned char)SYM_KEY_CTRL_C && s->in_cont) {

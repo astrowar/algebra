@@ -394,17 +394,40 @@ sm_status op_diff(const char* const* argv, int argc, sm_result* out) {
 sm_status integrate_one(const IntegrationResult& r, sm_result* out, bool* too_big) {
   sm_status fs = map_failure(r.failure);
   if (fs != SYM_OP_OK) {
+    /* [DEFNAMED] A recusa passa a carregar o PORQUÊ: antes este ramo devolvia sem qualifier e a
+     * tela mostrava apenas 'operacao nao suportada', igual para limites simbolicos, falta de
+     * primitiva verificada ou dominio real nao certificavel. O literal vem do canal tipado da
+     * biblioteca (definite_refusal_name); quando a causa ainda nao é classificada (None) nada é
+     * publicado — ausencia de nome nao vira texto inventado. */
+    if (r.refusal != DefiniteRefusal::None) {
+      copy_capped(std::string(definite_refusal_name(r.refusal)), out->qualifier,
+                  sizeof(out->qualifier), NULL_BOOL());
+    }
     return fs;
   }
   out->n_entries = 1;
   copy_capped(std::string(integration_status_name(r.status)), out->qualifier,
               sizeof(out->qualifier), NULL_BOOL());
+  /* [FORMAL] Substituição formal F(b)-F(a) publicada como EXPRESSAO: o rotulo mais específico ganha
+   * o canal de qualifier e a pendencia vai nomeada para as condicoes. Motivo: 'conditional-unchecked'
+   * sozinho nao diz O que ficou por provar; quem le precisa ver 'formal_substitution' + o dominio real
+   * nao provado, em vez de um rotulo generico sobre uma expressao com parametro livre. */
+  if (r.refusal == DefiniteRefusal::FormalSubstitutionUnverified) {
+    copy_capped(std::string(definite_refusal_name(r.refusal)), out->qualifier,
+                sizeof(out->qualifier), NULL_BOOL());
+  }
   if (!r.resolved()) {
     return SYM_OP_ABSENT;
   }
   out->exact = (r.status == IntegrationStatus::Closed);
-  if (!r.conditions.empty()) {
+  if (!r.conditions.empty() || r.refusal == DefiniteRefusal::FormalSubstitutionUnverified) {
     std::string conds = format(r.conditions);
+    if (r.refusal == DefiniteRefusal::FormalSubstitutionUnverified) {
+      if (!conds.empty()) {
+        conds += "\n";
+      }
+      conds += "dominio_real_nao_provedo (substituicao formal; o integrando pode nao ser real na faixa)";
+    }
     copy_capped(conds, out->conditions, sizeof(out->conditions), NULL_BOOL());
   }
   if (!expr_to_text(r.value, out, too_big)) {

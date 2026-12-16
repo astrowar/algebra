@@ -502,6 +502,70 @@ static void test_ctrl_c_cancels_continuation(void) {
     HT_CHECK(!s.quit_requested);          /* sessao continua viva */
   }
 }
+/* [ECHO-CHANNEL] Pin do canal de eco: com o terminal ja desenhando a digitacao, a sessao suprime o
+ * proprio eco de INSERCAO (era ele que repetia a linha no ENTER) e mantem tudo que nao é repeticao.
+ * O padrao continua echo_external = false, entao os pins historicos nao mudam um byte.
+ *
+ * Contagem, nao presenca: o motor de teste devolve em EVAL exatamente o texto recebido, logo a
+ * expressao aparece na saida MESMO sem eco — presence so provaria que algo foi impresso. Medido:
+ * sem mute '2+2' aparece duas vezes (eco + resultado do motor); com mute, uma unica vez. */
+static unsigned cap_count(const char* needle) {
+  unsigned hits = 0;
+  int i;
+  size_t nl = sm_strlen(needle);
+  for (i = 0; i < g_cap.n; i++) {
+    const char* line = g_cap.lines[i];
+    size_t li = 0;
+    while (li < sizeof(g_cap.lines[0])) {
+      const char* found = strstr(line + li, needle);
+      if (found == NULL) {
+        break;
+      }
+      hits++;
+      li += (size_t)(found - line) + nl;
+    }
+  }
+  return hits;
+}
+
+static void test_echo_channel_suppresses_insertion_only(void) {
+  sm_engine eng;
+  sm_session s;
+  /* A engine PRECISA ser inicializada antes de virar handle da sessao: passar &eng cru faria
+   * sm_session_init guardar ponteiro para lixo e o primeiro invoke viraria acesso invalido
+   * (medido: SIGSEGV dentro de make_session, gdb apontando endereco negativo). */
+  test_engine_init(&eng);
+
+  /* caso 1: padrao (hospede silencioso) -> eco integral preservado: linha impressa DUAS vezes */
+  {
+    static const unsigned char in[] = "1+1\r";
+    s = make_session(&eng);
+    sm_session_repl(&s, in, sizeof(in) - 1u);
+    HT_CHECK(cap_count("1+1") >= 2u);
+    HT_CHECK(has(&g_cap, "[exato]"));
+  }
+  /* caso 2: terminal com echo ligado -> insercao nao se repete; resultado continua saindo */
+  {
+    static const unsigned char in[] = "2+2\r";
+    s = make_session(&eng);
+    s.echo_external = true;
+    sm_session_repl(&s, in, sizeof(in) - 1u);
+    HT_CHECK(cap_count("2+2") == 1u); /* apenas o resultado do motor, sem o eco duplicado */
+    HT_CHECK(has(&g_cap, "[exato]"));
+  }
+  /* caso 3: com echo externo LIGADO, redesenho de historico continua emitindo (nao é repeticao). */
+  {
+    unsigned char seq[64];
+    size_t n = 0;
+    s = make_session(&eng);
+    s.echo_external = true;
+    seq[n++] = '7'; seq[n++] = '\r';                  /* entra no historico */
+    seq[n++] = 0x1B; seq[n++] = '['; seq[n++] = 'A';  /* ESC [ A : nav_up -> redraw */
+    sm_session_repl(&s, seq, n);
+    HT_CHECK(has(&g_cap, "7")); /* o redraw do historico sobrevive ao canal mudo */
+  }
+}
+
 int main(void) {
   HT_RUN(test_eval_and_labels);
   HT_RUN(test_solve_conditions_visible);
@@ -517,5 +581,6 @@ int main(void) {
   HT_RUN(test_session_commands);
   HT_RUN(test_repl);
   HT_RUN(test_ctrl_c_cancels_continuation);
+  HT_RUN(test_echo_channel_suppresses_insertion_only);
   return HT_SUMMARY();
 }

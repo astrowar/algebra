@@ -251,5 +251,61 @@ int main() {
       HT_CHECK(cn + 1u <= sizeof(cond));
       HT_CHECK(strcmp(cond, "nonzero(x^2 - a^2)") == 0);               /* condicao legivel e exata */
     }
+  }  /* --- [DEFNAMED][CONTRACT] A recusa definida chega ao usuario com o PORQUE nomeado ----------------
+   * Medição que motivou: na tela do dono intg(log(x^2-a^2),x,0,2) devolvia apenas "operacao nao
+   * suportada pelo motor", identico ao de bordas simbolicas ou de primitiva ausente. O canal tipado da
+   * biblioteca (DefiniteRefusal -> definite_refusal_name) passa a publicar a causa; este pin fixa o
+   * LITERAL em duas faces: o resultado do motor e o texto presentation. Truncamento no canal de
+   * qualifier (SYM_UI_MAX_QUAL = 32 bytes) tambem fica impedido aqui. -------------------------------- */
+  {
+    /* Recusa numerica fora do dominio real: nome presente e nenhuma expressao publicada. */
+    sm_result nonreal{};
+    HT_CHECK(invoke_list(SYM_OP_INTEGRATE, {"log(x^2-9)", "x", "0", "2"}, &nonreal) ==
+             SYM_OP_NOT_SUPPORTED);
+    HT_CHECK_STR(nonreal.qualifier, "closed_form_not_certified");
+    {
+      char rendered[2 * SYM_UI_MAX_TEXT + 128];
+      const size_t n = sm_render_result(rendered, sizeof(rendered), SYM_OP_NOT_SUPPORTED, &nonreal);
+      HT_CHECK(n + 1u <= sizeof(rendered));          /* contrato de buffer honrado */
+      HT_CHECK(strstr(rendered, "<closed_form_not_certified>") != nullptr);
+      HT_CHECK(strstr(rendered, "recusado: operacao nao suportada pelo motor") != nullptr);
+    }
+
+    /* [FORMAL] Parametro livre: a substituicao F(b)-F(a) vira EXPRESSAO condicional — nao '[exato]',
+     * nem ausencia — com a pendencia nomeada nas condicoes. */
+    sm_result formal{};
+    HT_CHECK(invoke_list(SYM_OP_INTEGRATE, {"log(x^2-a^2)", "x", "0", "2"}, &formal) == SYM_OP_OK);
+    HT_CHECK_STR(formal.qualifier, "formal_substitution");
+    HT_CHECK(!formal.exact);                         /* jamais rotulado de exato */
+    HT_CHECK(std::strlen(formal.text) > 0u);         /* a expressao existe e foi publicada */
+    HT_CHECK(strstr(formal.conditions, "dominio_real_nao_provedo") != nullptr);
+    {
+      char rendered[4 * SYM_UI_MAX_TEXT + 256];
+      const size_t n = sm_render_result(rendered, sizeof(rendered), SYM_OP_OK, &formal);
+      HT_CHECK(n + 1u <= sizeof(rendered));
+      HT_CHECK(strstr(rendered, "[exato]") == nullptr);            /* sem rotulo de certeza */
+      HT_CHECK(strstr(rendered, "<formal_substitution>") != nullptr);
+      HT_CHECK(strstr(rendered, "condicoes:") != nullptr);
+      HT_CHECK(strstr(rendered, "dominio_real_nao_provedo") != nullptr);
+    }
+  }
+  {
+    /* Classe-distinta de recusa tem literal diferente: ausencia de nome era o defeito, entao trocar um
+     * motivo por outro sem noticing precisa falhar aqui. */
+    sm_result symbolic{};
+    HT_CHECK(invoke_list(SYM_OP_INTEGRATE, {"log(x)", "x", "a", "b"}, &symbolic) ==
+             SYM_OP_NOT_SUPPORTED);
+    HT_CHECK_STR(symbolic.qualifier, "symbolic_bounds_not_rational");
+
+    sm_result no_primitive{};
+    HT_CHECK(invoke_list(SYM_OP_INTEGRATE, {"exp(x^2)", "x", "0", "1"}, &no_primitive) ==
+             SYM_OP_NOT_SUPPORTED);
+    HT_CHECK_STR(no_primitive.qualifier, "no_verified_primitive");
+  }
+  {
+    /* Borda negativa dobra em racional apos o fold do gate: antes caía em recusa com nome errado. */
+    sm_result neg_bounds{};
+    HT_CHECK(invoke_list(SYM_OP_INTEGRATE, {"x", "x", "-1", "1"}, &neg_bounds) == SYM_OP_OK);
+    HT_CHECK_STR(neg_bounds.text, "0");
   }  return HT_SUMMARY();
 }

@@ -43,6 +43,13 @@ typedef struct {
 typedef struct {
   void* user;
   void (*putc)(void* user, int c);
+  /* [ECHO-CHANNEL] mute_insertion suprime APENAS o eco puro da inserção de caractere.
+   *
+   * Por que existe: num console com echo do driver ligado, cada tecla ja e desenhada pelo sistema;
+   * o eco do nucleo repetia a linha no ENTER e tudo aparecia duas vezes. Suprimir só a INSERÇÃO
+   * (e nao os redesenhos de histórico/backspace/Ctrl+C) mantém um unico autor visível sem perder
+   *nenhum dos redraws que sao informacao, nao repetição. Falso = comportamento historico integral. */
+  bool mute_insertion;
 } sm_echo;
 
 void sm_edit_init(sm_edit* e);

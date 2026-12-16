@@ -26,6 +26,9 @@
  * As guardas de plataforma ficam AQUI (hospede), nunca no nucleo C99 puro. */
 #if defined(_WIN32)
 #include <io.h>
+/* [ECHO-CHANNEL] O hospede informa se o TERMINAL ja desenha a digitacao. So isto: nao alteramos o
+ * modo do console (a tentativa anterior fez isso e calou o teclado — ver [ECHO-FULL] acima). Aqui
+ * apenas lemos ENABLE_ECHO_INPUT e repassamos ao nucleo, que suprime o proprio eco de insercao. */
 #define SM_HOST_ISATTY(fh) _isatty(fh)
 #define SM_HOST_FILENO(fp) _fileno(fp)
 #else
@@ -34,53 +37,44 @@
 #define SM_HOST_FILENO(fp) fileno(fp)
 #endif
 
+/* true quando o console Windows tem echo LIGADO (situacao normal em cmd/PowerShell/WezTerm). Nisso
+ * o nucleo deixa de ecoar a inserção e um unico autor desenha a linha: o driver. Fora do Windows
+ * fica falso por conservadorismo — la o tty cuida do eco em modo canonical e medir isso exigiria
+ * termios; o efeito eh apenas o comportamento historico (linha repetida no ENTER), nunca mudez. */
+#if defined(_WIN32)
+#include <windows.h>
+#endif
+static bool host_terminal_echoes(void) {
+#if defined(_WIN32)
+  HANDLE hin = GetStdHandle(STD_INPUT_HANDLE);
+  DWORD mode = 0;
+  if (hin == NULL || hin == INVALID_HANDLE_VALUE) {
+    return false;
+  }
+  if (!GetConsoleMode(hin, &mode)) {
+    return false; /* handle nao-console (pipe/script): o nucleo ecoa como sempre */
+  }
+  return (mode & ENABLE_ECHO_INPUT) != 0u;
+#else
+  return false;
+#endif
+}
+
 #ifndef SMU_REV
 #define SMU_REV ""
 #endif
 
-/* [ECHO-DEDUP] O editor de linha do nucleo Ecoa cada caractere por conta propria (e redesenha em
- * backspace/historico/Ctrl+C). Num console Windows o driver ALSO ecoa o que e digitado, entao cada
- * linha aparecia duas vezes: o terminal mostra durante a digitação e o nucleo repete no ENTER
- * (medido na tela do dono: "> intg(...)" seguido da mesma linha antes do resultado). Desligar
- * ENABLE_ECHO_INPUT no hospede deixa UM unico autor do eco — o editor — sem tocar no nucleo.
+/* [ECHO-FULL] ECO DO TERMINAL PERMANECE LIGADO — decisao registrada apos medição na tela do dono.
  *
- * ESCOPO DELIBERADO: apenas ECHO. ENABLE_PROCESSED_INPUT fica como esta, preservando o Ctrl+C do
- * sistema para derrubar um REPL travado; o Ctrl+C que aborta a continuacao multilinha continua
- * disponivel quando o byte 0x03 chega (pipes, scripts, consoles sem processamento).
- * Portabilidade: fora do Windows as duas funcoes sao inertes — la o terminal ja trabalha em modo
- * canonical com eco controlado pelo tty, e mexer nisso exigiria termios (fora do escopo deste fix). */
-#if defined(_WIN32)
-#include <windows.h>
-static HANDLE g_console_in = INVALID_HANDLE_VALUE;
-static DWORD g_saved_mode = 0;
-static bool g_echo_was_on = false;
-
-static void host_disable_console_echo(void) {
-  DWORD mode;
-  g_console_in = GetStdHandle(STD_INPUT_HANDLE);
-  if (g_console_in == NULL || g_console_in == INVALID_HANDLE_VALUE) {
-    return; /* sem console: nada a desligar (pipes, --script, CI) */
-  }
-  if (!GetConsoleMode(g_console_in, &mode)) {
-    return; /* handle nao-console: ausencia nomeada por comportamento, nunca suposicao */
-  }
-  g_saved_mode = mode;
-  g_echo_was_on = (mode & ENABLE_ECHO_INPUT) != 0u;
-  if (g_echo_was_on) {
-    SetConsoleMode(g_console_in, mode & ~ENABLE_ECHO_INPUT);
-  }
-}
-
-static void host_restore_console_echo(void) {
-  if (g_console_in != INVALID_HANDLE_VALUE && g_echo_was_on) {
-    SetConsoleMode(g_console_in, g_saved_mode); /* devolve o estado que encontramos */
-    g_echo_was_on = false;
-  }
-}
-#else
-static void host_disable_console_echo(void) {}
-static void host_restore_console_echo(void) {}
-#endif
+ * A tentativa anterior desligava ENABLE_ECHO_INPUT no console assumindo que o nucleo ecoaria cada
+ * caractere por conta propria. Assuncao ERRADA: sm_edit_feed chama io->putc por caractere inserido
+ * (lineedit.c), mas repl_putc ACUMULA esse eco num chunk e so o despeja no ENTER (session.c). Com o
+ * driver calado digitar nao produzia NENHUM caractere visivel — o sintoma reportado ("quando digito
+ * nao aparece nada"). Visibilidade volta primeiro; a duplicacao fica registrada como custo conhecido.
+ *
+ * Consertar a duplicacao exige CONINPE/termios em modo RAW com renderizacao propia (cursor,
+ * backspace, historico) ou um canal separado para o eco de insercao. Ambas mudam semantica de
+ * entrada, entao nao se faz de passagem — decisao donos, nao ajuste cosmético. */
 
 extern void symmath_engine_init(sm_engine* eng);
 
@@ -362,13 +356,12 @@ int main(int argc, char** argv) {
     io.puts = g_probe_stdin ? probe_echo_puts : host_puts;
     symmath_engine_init(&eng);
     sm_session_init(&s, &eng, io);
+    s.echo_external = host_terminal_echoes(); /* [ECHO-CHANNEL] um unico autor visivel da digitacao */
     /* [CLI-complete 6] cabecalho com versao/rev + contagem do catalogo + dica
      * (somente aqui: --script e --selftest permanecem sem banner). */
     sm_banner(banner, sizeof(banner));
     fputs(banner, stdout);
     fputc('\n', stdout);
-    /* [ECHO-DEDUP] Um unico autor do eco a partir daqui: o editor do nucleo. */
-    host_disable_console_echo();
     for (;;) {
       fputs("\n> ", stdout); /* prompt visivel antes do read bloqueante */
       fflush(stdout);
@@ -452,7 +445,6 @@ int main(int argc, char** argv) {
     }
     /* EOF com delimitadores abertos = erro honesto nomeado, nunca silencio. */
     sm_session_eof(&s);
-    host_restore_console_echo(); /* devolve o console ao estado encontrado, sempre */
     fputc('\n', stdout);
   }
   return 0;

@@ -75,7 +75,12 @@ static bool insert_char(sm_edit* e, const sm_echo* io, char c) {
     e->pos++;
     e->buf[e->len] = '\0';
   }
-  io->putc(io->user, c);
+  /* [ECHO-CHANNEL] O caractere entra no buffer SEMPRE; aqui so se decide se ele tambem vai a tela.
+   * Com o driver do terminal ecoando, mandar de novo desenha a linha duas vezes (medido na tela do
+   * dono). Redraws de historico/backspace/Ctrl+C nao passam por este ponto: sao informacao. */
+  if (!io->mute_insertion) {
+    io->putc(io->user, c);
+  }
   return true;
 }
 

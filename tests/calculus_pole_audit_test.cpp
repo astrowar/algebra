@@ -19,6 +19,7 @@
 #include "harness.hpp"
 
 #include <symmath/calculus/integrate.hpp>
+#include <cstring>
 
 using namespace symmath;
 using namespace symmath::testing;
@@ -471,6 +472,72 @@ void test_oad104_pv_reciprocal_cos_family_capacity_refusal() {
 
 }  // namespace
 
+// --- [DEFNAMED] CAUSA nomeada da recusa DEFINIDA -------------------------------------------------
+// Medição que motivou o canal: na tela do dono, intg(log(x^2-a^2),x,0,2) devolvia apenas "operacao nao
+// suportada", identico ao de outros sitios de recusa. Cada causa abaixo tem literal proprio e o pin
+// verifica o LITERAL, não só a classe: ausência de nome era o defeito, e trocar um motivo por outro sem
+// notar seria exatamente a deriva que este arquivo existe para impedir.
+// Derivações à mao:
+//   * exp(x^2) em [0,1]: sem primitiva elementar verificada pelo oraculo -> no_verified_primitive.
+//   * bordas 'a','b' em log(x): F(b)-F(a) nao e decidivel aqui -> symbolic_bounds_not_rational.
+//   * log(x^2-a^2) com 'a' simbolico em [0,2]: dominio real depende do sinal de a; nenhuma forma pode
+//     ser certificada -> closed_form_not_certified.
+void test_defnamed_causas_distintas() {
+  const Expression a = symmath::symbol("a");
+  const Expression b = symmath::symbol("b");
+
+  const IntegrationResult r_no_primitive = definite(exp(pow(X(), 2)), N(0), N(1));
+  check(r_no_primitive.failure == FailureKind::NotSupported &&
+            r_no_primitive.refusal == DefiniteRefusal::NoVerifiedPrimitive &&
+            std::string(definite_refusal_name(r_no_primitive.refusal)) == "no_verified_primitive",
+        "exp(x^2) em [0,1]: recusa NOMEADA no_verified_primitive (kind diz a classe, refusal o sitio)");
+
+  const IntegrationResult r_symbolic = definite(log(X()), a, b);
+  check(r_symbolic.refusal == DefiniteRefusal::SymbolicBounds &&
+            std::string(definite_refusal_name(r_symbolic.refusal)) == "symbolic_bounds_not_rational",
+        "bordas simbolicas: recusa NOMEADA symbolic_bounds_not_rational");
+
+  /* [FORMAL] Parametro livre presente => a substituicao F(b)-F(a) e PUBLICADA como expressao
+   * condicional (decisao do dono: escrever a forma nao exige hipotese; o que se recusa érotulá-la de
+   * valor exato). O pin agora fixa status ConditionalUnchecked + causa tipada + valor presente. */
+  const IntegrationResult r_formal =
+      definite(log(add({pow(X(), 2), mul({N(-1), pow(a, 2)})})), N(0), N(2));
+  check(r_formal.status == IntegrationStatus::ConditionalUnchecked && r_formal.resolved() &&
+            r_formal.refusal == DefiniteRefusal::FormalSubstitutionUnverified &&
+            std::string(definite_refusal_name(r_formal.refusal)) == "formal_substitution",
+        "log(x^2-a^2) em [0,2] com 'a' simbolico: expressao formal publicada como condicional "
+        "(nao '[exato]', nem ausencia)");
+  check(r_formal.failure == FailureKind::None,
+        "publicacao formal nao e recusa: FailureKind permanece None");
+
+  /* Tudo numerico e ainda assim fora do dominio real => nao ha parametro para conditionar; a recusa
+   * nomeada continua sendo a resposta correta (integrando complexo em toda a faixa). */
+  const IntegrationResult r_nonreal = definite(log(add({pow(X(), 2), N(-9)})), N(0), N(2));
+  check(r_nonreal.refusal == DefiniteRefusal::ClosedFormNotCertified &&
+            std::string(definite_refusal_name(r_nonreal.refusal)) == "closed_form_not_certified",
+        "log(x^2-9) em [0,2] (numerico, integrando complexo): recusa NOMEADA "
+        "closed_form_not_certified");
+
+  /* Nome total: todo valor do enum tem literal, inclusive None — presentation nunca recebe nulo. */
+  check(std::string(definite_refusal_name(DefiniteRefusal::None)) == "none",
+        "definite_refusal_name(None) == \"none\": ausencia de causa tem literal, nao string nula");
+
+  /* O literal precisa CABER no canal de apresentacao (SYM_UI_MAX_QUAL = 32 bytes da interface). Um
+   * nome mais longo que o canal volta truncado na tela — medido antes desta regra:
+   * "<closed_form_not_certified_over_>". Este pin impede a reintroducao. */
+  check(std::strlen(definite_refusal_name(DefiniteRefusal::ClosedFormNotCertified)) <= 32u,
+        "nome da causa cabe no canal de qualifier (<= 32 bytes): sem truncamento na tela");
+}
+
+// Borda negativa chega CANONICAMENTE como neg(literal); antes do fold no gate, try_rational() nao
+// dobrava essa forma e a recusa saía com nome errado (symbolic_bounds) apesar de bordas racionais.
+// Derivacao: integral de x dx de -1 a 1 = [x^2/2] = 1/2 - 1/2 = 0 EXATO.
+void test_defnamed_borda_negativa_dobra() {
+  const IntegrationResult r = definite(X(), N(-1), N(1));
+  check(status_is(r, IntegrationStatus::Closed),
+        "integral de x dx em [-1,1] e Closed: borda negativa dobra em racional apos fold do gate");
+  check(value_equals_rational(r, 0, 1), "integral de x dx em [-1,1] = 0 EXATO (racional estrutural)");
+}
 static int symmath_suite_calculus_pole_audit() {
   std::cout << "SymMath " << symmath_version() << " — auditoria de polos em integral definida\n";
   scenario("polo_interno_diverge", test_polo_interno_diverge);
@@ -506,6 +573,8 @@ static int symmath_suite_calculus_pole_audit() {
            test_oad104_pv_even_order_pole_stays_true_divergence);
   scenario("oad104_pv_reciprocal_cos_family_capacity_refusal",
            test_oad104_pv_reciprocal_cos_family_capacity_refusal);
+    scenario("defnamed_causas_distintas", test_defnamed_causas_distintas);
+    scenario("defnamed_borda_negativa_dobra", test_defnamed_borda_negativa_dobra);
   return report("auditoria de polos em integral definida valida");
 }
 
