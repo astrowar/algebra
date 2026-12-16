@@ -1431,19 +1431,39 @@ Expression build_statement(const SolutionSet& solved, const std::vector<Expressi
 
 }  // namespace
 
+// [ROM-06] Validacao compartilhada das equacoes + dominio entre solve() e solve_one():
+// mesma ordem (equacoes primeiro, dominio inteiro depois) e mesmos motivos de recusa.
+std::optional<FailureKind> validate_solve_equations(const std::vector<Expression>& equations,
+                                                    SolveDomain domain) {
+  for (const Expression& equation : equations)
+    if (!is_equation(equation)) return FailureKind::InvalidArgument;
+  if (domain == SolveDomain::Integer)
+    return FailureKind::NotSupported;   // isolamento de INTEIRAS fora do escopo
+  return std::nullopt;
+}
+
 SolutionSet solve(const std::vector<Expression>& equations, const std::vector<Expression>& unknowns,
                   const Assumptions& assumptions, const SolveOptions& options) {
   if (!valid_unknowns(unknowns)) return failed_set(FailureKind::InvalidArgument);
-  for (const Expression& equation : equations)
-    if (!is_equation(equation)) return failed_set(FailureKind::InvalidArgument);
-  if (options.domain == SolveDomain::Integer)
-    return failed_set(FailureKind::NotSupported);   // isolamento de INTEIRAS fora do escopo
+  if (const auto invalid = validate_solve_equations(equations, options.domain))
+    return failed_set(*invalid);
   // SOLV-FOLLOWUP pinado pelo mesmo contrato da identidade: zero equações = zero restrições,
   // logo TODO valor satisfaz — nunca Complete+vazio (proven_empty=false). Sem conditions a
   // publicar (nenhuma equação); o canal pleno de família infinita continua sendo papel do GM.
   if (equations.empty()) return identity_system_set(equations);
   if (unknowns.size() == 1) return solve_single_unknown(equations, unknowns[0], assumptions, options);
   return solve_linear_system(equations, unknowns);
+}
+
+// [ROM-06] Caminho escalar: mesmo contrato de validacao de solve() para um unico desconhecido.
+SolutionSet solve_one(const std::vector<Expression>& equations, const Expression& unknown,
+                      const Assumptions& assumptions, const SolveOptions& options) {
+  if (unknown.is_null() || unknown.type() != NodeType::Symbol)
+    return failed_set(FailureKind::InvalidArgument);
+  if (const auto invalid = validate_solve_equations(equations, options.domain))
+    return failed_set(*invalid);
+  if (equations.empty()) return identity_system_set(equations);
+  return solve_single_unknown(equations, unknown, assumptions, options);
 }
 
 // [DEC-15] Mapeamento da procedência (contrato no header público): única fonte entre as duas

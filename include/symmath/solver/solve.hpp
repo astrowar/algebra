@@ -94,6 +94,15 @@ SYMMATH_API SolutionSet solve(const std::vector<Expression>& equations,
                   const std::vector<Expression>& unknowns,
                   const Assumptions& assumptions = {}, const SolveOptions& options = {});
 
+// [ROM-06] Entrada escalar: exatamente um desconhecido explicito. ADDITIVA — `solve` continua
+// disponivel para chamadas com vetor de incognitas. Mesma validacao (desconhecido, equacoes,
+// dominio inteiro, identidade de sistema vazio) na mesma ordem e com os mesmos motivos de recusa;
+// roteia direto para o caminho escalar sem depender do motor de multiplas incognitas.
+SYMMATH_API SolutionSet solve_one(const std::vector<Expression>& equations,
+                                  const Expression& unknown,
+                                  const Assumptions& assumptions = {},
+                                  const SolveOptions& options = {});
+
 // [DEC-15] Canal de procedência das projeções (BUG-17): distingue VALORES PUBLICADOS,
 // PROVA de ausência, RECUSA estruturada e busca PARCIAL (vazio sem prova nem falha — o caso
 // que a API antiga tornava indistinguível). ADDITIVO: nada existente muda; `Values` registra
