@@ -260,3 +260,25 @@ Consequências obrigatórias:
 Estas diretivas vigoram para todos os briefs futuros de executores/QA/auditores (aditivas às regras existentes; registros anteriores permanecem como fato histórico).
 
 - **LANGUAGE (owner, 2026-12-16):** the official language of the repository is ENGLISH. New artifacts in English; this document keeps its Portuguese body until actively revised (answers may arrive in Portuguese); items labeled "mesa D#" here are DISTINCT from "owner D1-D7" in docs/decisoes_dono_2026-12-16.md — always qualify the series. Dispositions registered by Directive-8 apply to several items below (see docs/BLOCKING.md section A1 note).
+
+---
+
+## Language and Communication Guidelines (owner directive, binding, recorded 2026-12-16)
+
+The official language of this repository is English. All repository-related communication, source code, documentation, comments, commit messages, issue descriptions, technical specifications, and agent-generated content must be written in English. This repository contains the source code of a formal mathematics software system; the same level of precision, rigor, and consistency expected in mathematical definitions and formal specifications must be reflected in all written communication. Binding requirements for every agent and contributor:
+
+1. **English as the official language:** always communicate in English within the repository. Do not introduce Portuguese or other languages into source files, documentation, comments, commit messages, or technical discussions unless explicitly required by a specific task.
+2. **Clarity and precision:** express every idea clearly, directly, and unambiguously; avoid vague statements, ambiguous constructions, and wording that allows multiple interpretations.
+3. **Professional and formal language:** use professional technical English; avoid slang, colloquialisms, conversational expressions, and unnecessarily informal language.
+4. **Abbreviations:** avoid unnecessary abbreviations; prefer complete words and descriptive expressions; use established technical abbreviations only when widely recognized and appropriate.
+5. **Terminological consistency:** use mathematical, computational, and domain-specific terminology consistently; do not use different terms interchangeably for the same concept without clear justification.
+6. **Unambiguous communication:** never rely on implicit assumptions or unstated intentions; clearly describe what is asserted, implemented, modified, or proposed.
+7. **Objectivity and conciseness:** avoid redundancy, unnecessary commentary, imprecise explanations, and excessive verbosity; be concise without sacrificing technical accuracy or completeness.
+8. **Mathematical and computational rigor:** never simplify explanations in ways that compromise the correctness of mathematical concepts, formal definitions, logical arguments, specifications, or software behavior.
+9. **Naming conventions:** use descriptive and semantically precise names for functions, variables, types, modules, classes, and other code elements; avoid obscure abbreviations, vague identifiers, and unnecessarily shortened names.
+10. **Explicit uncertainty:** clearly distinguish established facts from assumptions, hypotheses, interpretations, and unverified claims; never present uncertainty as certainty.
+11. **Consistency across the repository:** follow the existing English terminology, writing conventions, and technical vocabulary; when introducing new terminology, ensure it is precise and consistent with the project's conceptual model.
+
+**Fundamental principle:** every written contribution must be understandable to another developer or researcher without requiring them to infer intentions, interpret informal expressions, or guess the meaning of imprecise terminology.
+
+Operational consequences already in force: hyphen-glued shorthand tokens are prohibited in prose (write full words); legacy Portuguese documents are HISTORICAL and are revised into English only when actively touched; published history (commits, reports, goldens) is never rewritten — compliance applies to all NEW content.

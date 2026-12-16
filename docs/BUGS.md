@@ -7,10 +7,7 @@ Corrections landed today are registered in section 3.
 
 ## Section 0 — owner triage (DIR-8, 2026-12-16): disposition per item
 
-Owner's words after reading this register: *"tem muitos bugs .. talvez muitos deles sejam coisas
-causadas por uma tentativa de dar um passo maior que a perna, vamos ver quais são limitacoes reais
-e deixar como Nao usportado"* ("there are many bugs … maybe many were caused by trying to leap
-further than our legs allow; let's see which are real limitations and leave those as Not Supported").
+Binding disposition rule (owner directive, recorded in full in `docs/decisoes_dono_2026-12-16.md`): after reviewing this register, the owner directed that many defects likely result from attempting capabilities beyond the current sound foundation; real limitations are therefore classified as "Not Supported" (honest named refusal), while true defects receive minimal honesty fixes.
 
 Binding rule — every open defect is triaged into three classes:
 - **Real limitation → Unsupported:** the case exceeds current sound capability; behavior MUST become a named refusal (NotSupported / resource-limit / domain error with reason). Never expand capacity to mask unsoundness; publish only what was proven.

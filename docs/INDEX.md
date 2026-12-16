@@ -2,14 +2,11 @@
 
 Single entry point for humans and AI agents. Read this file before touching any other register.
 
-## Language policy (owner 2026-12-16): the OFFICIAL LANGUAGE OF THE REPOSITORY IS ENGLISH
-
-All repo-facing artifacts (docs, briefs, fragments, PACKAGE messages, QA verdicts, reports, comments,
-test names where natural) are written in **English**. Portuguese remains acceptable ONLY inside
-verbatim quotes of owner/user utterances (always with an English translation alongside). Historical
-documents (`docs/TODO_old.md`, past audit reports in tmp/briefs/reports/, older decision records) stay
-as-is and are marked HISTORICAL; they get translated only when actively touched. Active registers
-(TODO / BUGS / BLOCKING / INDEX / mesa_decisoes) are already in English.
+## Language policy — OFFICIAL LANGUAGE OF THE REPOSITORY IS ENGLISH
+The binding specification is the owner's **Language and Communication Guidelines**, recorded verbatim at the end of `docs/mission_rules.md`. Summary of binding requirements:
+- All repository communication and artifacts (source, documentation, comments, commit messages, agent output, technical discussion) are written in **English**. Other languages appear only when a specific task explicitly requires them (for example, verbatim archival records already published).
+- Professional, formal, precise English: no slang, no vague constructions, no unnecessary abbreviations, terminologically consistent, explicit about uncertainty (facts vs hypotheses vs unverified claims), descriptive naming for all code elements.
+- Historical documents (`docs/TODO_old.md`, past audit reports under tmp/, older decision records) remain as published history and are marked HISTORICAL; they are revised into English only when actively touched, and never rewritten in place beyond correction. Active registers (INDEX / TODO / BUGS / BLOCKING / mesa_decisoes) comply now.
 
 ## File map
 
