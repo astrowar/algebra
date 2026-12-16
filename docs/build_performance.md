@@ -84,7 +84,7 @@ Variantes TESTADAS e DESCARTADAS por evidência:
 - **configs por diretório pai (`.ccache-dir-conf`)**: descartado — este binário do ccache (4.14.2
   WinLibs POSIX) não carregou o arquivo dos pais (`show-config` mostrou padrões, 0 hits cross-dir).
 
-## Alavanca 4 — particionar os alvos monolíticos (NÃO FEITA: BLOQUEADO-POR-COABITAÇÃO)
+## Alavanca 4 — particionar os alvos monolíticos (**FEITA — INFRA-TEST-SPEED, 2026-12-16**)
 
 `algebra_expand_factor` permanece o maior resíduo (~36–37 s mesmo com DEV_OPT; o runner inteiro da
 suíte fica em ~37 s porque é este alvo que dita o tempo). Dividir
@@ -94,6 +94,17 @@ do alvo e derrubar o teto para ~o maior pedaço. Execução adiada por decisão 
 alguém executar: mover SEM reescrever semântica, nenhum assert/tolerância/golden enfraquecido,
 registrar no manifest/`check` os alvos novos, rodar `function_length.py --check` (divisão não pode
 criar violação fora da baseline).
+
+**Desfecho (INFRA-TEST-SPEED)**: os dois binários monolíticos (`symmath_contract_tests`,
+`symmath_math_tests`) foram substituídos por ONZE executáveis por família/grupo, um por
+família `SYM_MATH_REGISTER`, registrados sob os MESMES nomes ctest históricos (`math_<família>`,
+`contract_<grupo>` — seletores `ctest -R <family>` inalterados; CTest Obligation atendida).
+Medições e prova de contagem (6870 checks preservados, gate completo 31/31 verde nos dois
+perfis): tmp/orch-integration/frag-infra-speed.md. O teto individual das suítes pesadas
+(`math_solver`, `math_calculus`, `math_algebra`) permanece ditado pela computação das asserções —
+o ganho medido está no laço interno: editar UM TU de teste recompila/relinca SOMENTE o executável
+da módulo (ex.: engine ponta-a-ponta: edit→build→`ctest -R math_engine` = 3,3 s); builds completos inalterados
+(37 s frios). Alvos `--target symmath_math_tests` / `symmath_contract_tests` deixaram de existir.
 
 ## Procedimento recomendado para agentes nestes build-dirs (esta máquina, 20 CPUs)
 
