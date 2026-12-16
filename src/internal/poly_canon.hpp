@@ -172,3 +172,5 @@ canon_rat_form_difference(const CanonRatForm& left, const CanonRatForm& right,
 // embedded profile is recorded in docs/size_ledger.md section 12.
 extern template class std::vector<std::pair<std::string, int>>;
 extern template class std::vector<std::pair<symmath::MonoKey, symmath::Rational>>;
+extern template class symmath::flat_ordered_map<symmath::MonoKey, symmath::Rational>;
+extern template class symmath::flat_ordered_map<std::string, symmath::Expression>;

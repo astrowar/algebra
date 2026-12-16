@@ -914,3 +914,5 @@ bool canon_rat_functions_equal(const Expression& left, const Expression& right,
 // of a copy per translation unit.
 template class std::vector<std::pair<std::string, int>>;
 template class std::vector<std::pair<symmath::MonoKey, symmath::Rational>>;
+template class symmath::flat_ordered_map<symmath::MonoKey, symmath::Rational>;
+template class symmath::flat_ordered_map<std::string, symmath::Expression>;
