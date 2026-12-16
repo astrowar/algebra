@@ -90,3 +90,55 @@ Outros follow-ups colaterais observados durante a missão (não bloqueantes):
 - Pós-cada-refação: rebuild + `ctest --timeout 90` verde (logs `ctest_r1.log` … `ctest_rfix.log`).
 - Grep final case-sensitive por todos os nomes velhos em `include/src/tests/examples/ui` + docs
   vivos: zero hits (exceto as menções históricas listadas na política acima).
+---
+
+# FOLLOW-UPS CLASSE B APLICADOS (missão 2026-12-17 — `build-reviewb`)
+
+Os dois follow-ups registrados acima (+ o colateral 3) foram EXECUTADOS nesta missão, com autorização
+do dono. Build dedicado `build-reviewb` (baseline 13/13 antes de qualquer edição; rebuild +
+`ctest --timeout 90` verde após CADA entrega: logs `ctest_b1.log`, `ctest_b2.log`, `ctest_b4.log`).
+Nenhum commit foi feito. DEC-35 respeitada: nenhum enum existente foi renumerado/removido — a matriz
+nova declara seu próprio enum append-only. **Nenhum alias redundante criado.**
+
+| # | Entrega | Onde | O que mudou |
+|---|---------|------|------------|
+| B1 | **Matriz normativa centralizada** | NOVO `include/symmath/core/failure_matrix.hpp` (+ `src/core/failure_matrix.cpp`, só diagnostico) | Tabula `inline constexpr` de {família, FailureKind, motivo literal, faces que publicam} montada por varredura exaustiva dos canais de recusa em `src/**`. Regras 1–6 no bloco de topo: token ASCII snake_case, família = pasta pública, family×kind com sentido fixo, famílias TIPADAS (solver/calculus) registradas como linhas `reason == nullptr` ("não inventar literal aqui"), somente-leitura/custo zero, fidelidade ao código. Utilitários: `failure_family_name`, `failure_matrix_lookup`, `failure_matrix_as_text()` e o iterador header-only `for_each_failure_matrix_entry`. Item 5 do bloco normativo de `core/failure.hpp` aponta para lá. |
+| B2 | `try_numeric_payload()` | `core/expression.hpp` + `src/core/expression.cpp` | Quarto acessório defensivo da série. **Decisão semântica**: presente iff `type() == NodeType::Numeric`; nullopt para Expression nula, Extended e Rational (sem conversão); quando presente, o valor é o MESMO bit de `numeric_payload()` (fonte única). Face legada intocado. |
+| B4 | Irmãs `*_report` | `algebra/expand.hpp`, `algebra/polynomial.hpp`, `algebra/trigonometric.hpp` | `expand_report`/`expand_all_report` (+2 sobrecargas), `polynomial_gcd_report`, `trig_factor_report`. Corpo reaproveita infra interna existente (`gcd_internal`, `trig_factor_labeled`, `expand`/`expand_all`): as faces puras continuam com comportamento idêntico byte-a-byte (medido contra a lib baseline). Motivos novos normatizados na matriz ([B4] rows). |
+
+## Motivos normatizados x pendentes ("normatizar")
+
+- **Normatizados agora**: 24 motivos algebra (factor/collect/rational/simplify) + 6 novos de gcd +
+  `outside_trig_family` + 20 engine + 3 linalg + 13 numeric/ode_advanced = ver tabela; mais 8 linhas
+  de NORMA sem literal para solver/calculus (canal tipado).
+- **Ficou FORA da norma (registrado, não corrigido)**:
+  1. `reject(...)`/`reject_overflow(...)` levam CONTEXTO EM PROSA LIVRE (ex.: "matmul: colunas do lado
+     esquerdo precisam igualar linhas do lado direito"). É o canal de entrada inválida (trap), não o
+     canal `reason`; canonizar esses textos em tokens exigiria tocar ~centenas de sítios e mudaria
+     strings observáveis — decisão do dono, não desta missão.
+  2. `composition.cpp:229` publica um motivo EM FRASE ("beta reduction reached the internal round
+     ceiling (kBetaRounds)") em vez de token snake_case — candidato natural à próxima passesagem de
+     normatização (troca de literal muda saída observável, logo exige OK).
+  3. `fixed_point_structural_cycle` é publicado com `FailureKind::None` + `converged=false`: linha
+     registrada COMO O CÓDIGO FAZ hoje (a categorial could ser `ResourceLimit`/dedicated kind), sem
+     mudança silenciosa de contrato.
+
+## Deltas de tamanho medidos (`libsymmath.a`, soma de `.text` por objeto)
+
+| Entrega | Delta `.text` | Onde |
+|---|---|---|
+| baseline | 1 217 344 B | — |
+| B1 | **+1 120 B** | `failure_matrix.cpp.obj` (só utilitário de diagnóstico; a TABELA é `constexpr` no header e não emite nada enquanto ninguém a referencia — provado: `nm embedded_min.exe | grep failure_matrix` = 0 hits) |
+| B2 | **+128 B** | `expression.cpp.obj` (`try_numeric_payload`, accessor único) |
+| B4 | **+1 216 B** | `expand.cpp.obj` +448, `polynomial.cpp.obj` +592, `trigonometric.cpp.obj` +176 |
+| total | **+2 464 B** | arquivo bruto 37 867 096 → 37 930 238 B (debug info incluída) |
+
+## Verificação
+
+- Baseline pré-missão: `build-reviewb` build rc=0 + ctest 13/13 (`ctest_base.log`).
+- Pins characterizing RED-first: `red_b1.log` (header ausente ⇒ compila falha), `red_b1b.log`
+  (literal removido da matriz ⇒ pin de paridade FALHA), `red_b2.log` (`try_numeric_payload` inexistente),
+  `red_b4.log` (link falha nas quatro novas faces). Todos verdes depois.
+- Paridade das faces existentes medida contra a lib baseline (`parity_base.txt` ≡ `parity_new.txt`):
+  `polynomial_gcd`, `trig_factor`, `expand`, `expand_all` byte-idênticos nos casos exercitados.
+- Estado final: `ctest_final.log` — **13/13 Passed**, suite contract_core com 12 suítes (2 novas).

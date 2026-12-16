@@ -127,6 +127,7 @@ add_library(symmath
   src/solver/solve.cpp
   src/solver/numeric.cpp
   src/core/failure.cpp
+  src/core/failure_matrix.cpp   # [B1] diagnostico da matriz normativa de motivos (nao linkado sem uso)
   src/core/index.cpp
   src/internal/text.cpp
   src/internal/node_build.cpp
@@ -299,6 +300,8 @@ add_executable(symmath_contract_core
   tests/core_domain_contracts_test.cpp     # [ports-domain-contracts] D01/D04/N1 domain holes ported from the retired external verifier
   tests/core_stack_budget_test.cpp
   tests/core_foundation_c30_test.cpp          # [cases-c30] camada-core tsv ciclo-30
+  tests/core_failure_matrix_test.cpp          # [B1] pins da matriz normativa de motivos (canais de recusa; tema sem dono entre alvos math_* ativos)
+  tests/core_failure_channels_test.cpp        # [B4] pins das irmãs *_report (expand/polynomial_gcd/trig_factor) sobre o canal único
   tests/output_serialization_c36_test.cpp)    # [cases-c36] output/serialization layer tsv ciclo-36
 target_link_libraries(symmath_contract_core PRIVATE symmath)
 add_test(NAME contract_core COMMAND symmath_contract_core core)

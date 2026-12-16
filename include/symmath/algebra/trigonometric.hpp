@@ -3,11 +3,20 @@
 // (tan == sin/cos, reduções angulares, valores especiais); function_expand segue fiel
 // à identidade por decisão declarada. Ausência honesta: fora da família coberta as
 // funções devolvem a entrada intacta — nunca identidade "quase certa".
+//
+// [B4] CANAL DE RECUSA ESTRUTURADA: apenas `trig_factor_report` nasce nesta familia, por criterio
+// registrado (evita superficie sem informacao): suas ausencias internas JA existem como sitios
+// nomeaveis (`trig_factor_form` devolve nullopt em cada um), enquanto trig_expand/trig_reduce/
+// trig_to_exp/exp_to_trig/function_expand/power_expand so devolvem IDENTIDADE classe-L legitima —
+// para eles uma irma report seria sempre `failure == None`, ou seja, ruido. Onde ha recusa real,
+// ha report; onde so ha identidade, a face pura ja diz tudo (norma A1 de core/failure.hpp +
+// tabula normativa core/failure_matrix.hpp).
 #pragma once
 #include "symmath/core/api.hpp"
 
 #include "symmath/core/assumptions.hpp"
 #include "symmath/core/expression.hpp"
+#include "symmath/core/failure.hpp"
 
 namespace symmath {
 
@@ -18,6 +27,15 @@ SYMMATH_API Expression trig_expand(const Expression& expression);
 /// Fatoração de combinações trigonométricas (família análoga a Factor para formas trig).
 /// Ausência honesta: fora da família, identidade.
 SYMMATH_API Expression trig_factor(const Expression& expression);
+/// [B4] Canal adjunto de recusa ESTRUTURADA (DES12-F / norma A1). Sitios nomeados — todos ja
+/// existem internamente como `std::nullopt` do pipeline; nada novo é calculado:
+///   InvalidArgument "outside_trig_family"       — nenhuma superfície trigonométrica na árvore;
+///   InvalidArgument "outside_polynomial_domain" — canonicalização falhou ou o polinômio sobre
+///                                                 átomos trigonométricos resulta em zero;
+///   ResourceLimit   "scan_interrupted_by_budget"— varredura de fatoração cortou pelo orçamento.
+/// Sem recusa: `failed() == false` e `.expression` é EXATAMENTE o retorno de `trig_factor` —
+/// inclusive quando não há peças a montar (conteúdo unitário => identidade legítima classe-L, None).
+SYMMATH_API FrontierReport trig_factor_report(const Expression& expression);
 /// Redução de potências/argumentos duplos na direção inversa de trig_expand
 /// (análogo de TrigReduce).
 SYMMATH_API Expression trig_reduce(const Expression& expression);

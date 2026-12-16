@@ -112,6 +112,7 @@ class Expression {
   SYMMATH_API NodeType type() const;
   SYMMATH_API Rational rational_value() const;
   // Valor aproximado de um nó Numeric; 0.0 para qualquer outro tipo (uso defensivo).
+  // Para DISTINGUIR "nao eh Numeric" de "payload zero legitimo" use try_numeric_payload() ([B2]).
   SYMMATH_API double numeric_payload() const { return node_ ? node_->numeric_payload : 0.0;}              // Rational() quando o no nao e Rational
   SYMMATH_API Identifier symbol_identity() const;         // Identifier() vazio caso contrário
   SYMMATH_API FnKind fn_kind() const;                     // FnKind::None caso contrário
@@ -122,6 +123,16 @@ class Expression {
   SYMMATH_API std::optional<Rational> try_rational() const;
   SYMMATH_API std::optional<Identifier> try_symbol_identity() const;
   SYMMATH_API std::optional<FnKind> try_fn_kind() const;
+
+  // [B2] Quarto acessório defensivo da serie (design_review §Classe B): fecha o par de
+  // `numeric_payload()`, que devolve 0.0 para QUALQUER tipo nao-Numeric (zero-magico defensivo).
+  // DECISAO SEMANTICA REGISTRADA: presente se e somente se `type() == NodeType::Numeric` (a ilha
+  // opt-in de D29). Nao approxima, nao converte Rational em double e NAO publica zero como valor:
+  // ausencia e ausencia. Expression nula e nos Extended (+-infinito/Indeterminate, cujo Node tambem
+  // carrega o campo `numeric_payload`) caiem em nullopt.
+  // PARIDADE: quando `has_value()`, o conteudo é EXATAMENTE o bit de `numeric_payload()` (mesma fonte
+  // de verdade, sem segunda aritmetica); a face legada nao muda um bit — adicao pura.
+  SYMMATH_API std::optional<double> try_numeric_payload() const;
 
   SYMMATH_API std::vector<Expression> args() const;       // operandos diretos
 

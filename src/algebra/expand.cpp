@@ -88,4 +88,27 @@ Expression expand_all(const Expression& expression) {
   return expand_all(expression, Assumptions{});
 }
 
+// --- [B4] Canal adjunto de recusa ESTRUTURADA ---------------------------------------------
+// Corpo reaproveita a MESMA implementacao da face pura (sem segunda verdade): a unica recusa real
+// da familia é a entrada nula; tudo o mais e sucesso legitimo classe-L documentado no header.
+FrontierReport expand_report(const Expression& expression, const Assumptions& assumptions) {
+  if (expression.is_null())
+    return FrontierReport{Expression(), FailureKind::InvalidArgument, "null_expression"};
+  return FrontierReport{expand(expression, assumptions), FailureKind::None, nullptr};
+}
+
+FrontierReport expand_report(const Expression& expression) {
+  return expand_report(expression, Assumptions{});
+}
+
+FrontierReport expand_all_report(const Expression& expression, const Assumptions& assumptions) {
+  if (expression.is_null())
+    return FrontierReport{Expression(), FailureKind::InvalidArgument, "null_expression"};
+  return FrontierReport{expand_all(expression, assumptions), FailureKind::None, nullptr};
+}
+
+FrontierReport expand_all_report(const Expression& expression) {
+  return expand_all_report(expression, Assumptions{});
+}
+
 }  // namespace symmath

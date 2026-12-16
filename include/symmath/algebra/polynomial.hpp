@@ -1,6 +1,13 @@
-// Polinomios — ESQUELETO. Superficie de Collect, Coefficient, CoefficientList,
-// CoefficientRules, MonomialList, Exponent, Degree, PolynomialQuotient,
-// PolynomialRemainder e PolynomialGCD.
+// Polinômios — superfície de Collect, Coefficient, CoefficientList, CoefficientRules,
+// MonomialList/TermsList, Exponent/Degree, PolynomialQuotient/Remainder/GCD e os fundamentos
+// Q[x] (resultante/discriminante/square-free). ESTADO REAL: tudo implementado sobre a camada
+// canônica compartilhada (`internal/poly_canon`); não é esqueleto.
+// CANAIS DE AUSÊNCIA DA FAMÍLIA (norma [B1], tabula completa em core/failure_matrix.hpp):
+//   * consultas (coefficient/exponent): AUSENÇA TIPADA por Expression nulo ("não achei" ≠ "achei zero");
+//   * listas (coefficient_list/monomial_list/terms_list/coefficient_rules): vetor vazio;
+//   * degree(): struct TRIESTADO DegreeResult (inteiros não carregam os três significados);
+//   * polynomial_gcd(): ausência muda na face pura; o canal NOMEADO vive em `polynomial_gcd_report`
+//     (DES12-F / norma A1 de core/failure.hpp), aditivo puro — nada acima mudou de assinatura.
 #pragma once
 #include "symmath/core/api.hpp"
 
@@ -90,6 +97,21 @@ SYMMATH_API Expression polynomial_remainder(const Expression& numerator, const E
 /// MDC polinomial sobre Q[v]; gcd(a, 0) == a (normalizado); fora do domínio, identidade honesta.
 /// Ex.: `polynomial_gcd(x^2 - 1, x - 1, x)` vale x - 1.
 SYMMATH_API Expression polynomial_gcd(const Expression& a, const Expression& b);
+
+// [B4] Canal adjunto de recusa ESTRUTURADA (DES12-F / norma A1): `polynomial_gcd` devolve AUSÊNCIA
+// (Expression nulo) em seis frentes hoje indistinguíveis entre si. O report nomeia cada uma COM O
+// MESMO valor matemático da API pura (fonte única: `gcd_internal`, padrão CollectResult):
+//   InvalidArgument "outside_polynomial_domain"  — algum lado não canonicaliza em Q[átomos];
+//   InvalidArgument "gcd_no_shared_atom"         — nenhum átomo comum determinístico entre os lados;
+//   ResourceLimit   "gcd_euclid_over_budget"     — Euclides/divisão canônica cortou pelo orçamento;
+//   ResourceLimit   "gcd_parametric_split_failed"— separação por potências em Q(átomos)[v] estourou;
+//   NotSupported    "gcd_unit_not_published"     — gcd é constante/coprimo: a casa NÃO publica unidade;
+//   InvalidArgument "gcd_render_failed"          — reconstrução da forma canônica falhou.
+// REGRA DE PRECEDÊNCIA do FrontierReport vale: sob recusa `.expression` ecoa `a` (entrada recebida)
+// e NUNCA é resultado matemático; em sucesso (`failed() == false`) é EXATAMENTE o retorno de
+// `polynomial_gcd(a, b)`. Nota honesta: nesta família TODA ausência publicada pela face pura vira
+// recusa nomeada aqui — não existe "ausência silenciosa" restante no canal report.
+SYMMATH_API FrontierReport polynomial_gcd_report(const Expression& a, const Expression& b);
 
 // [ROAD-008] Resultante de DOIS polinômios sobre Q[v] (coeficientes racionais EXatos), via
 // matriz de Sylvester + Bareiss racional (internal/rat_detail — sem segunda verdade aritmética).

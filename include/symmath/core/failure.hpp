@@ -23,6 +23,11 @@
 //      campo dentro de options (IntegrateOptions::assumptions removido na unificacao A3).
 //   4. Sufixos de tipo-resultado: `Result` para todo resultado estruturado novo;
 //      `Outcome` permanece reservado as rotas iterativas legadas (CompositionOutcome etc.).
+//   5. MATRIZ NORMATIVA DE MOTIVOS ([B1]): os literais canonicos de `reason` por familia
+//      (numeric/algebra/solver/calculus/linalg/engine) tabulam em core/failure_matrix.hpp —
+//      SOMENTE-LEITURA, append-only, fiel ao codigo. Motivo literal novo passa por la antes de
+//      nascer em src/**; familias com canal TIPADO (solver/calculus) ficam registradas la como
+//      linhas `reason == nullptr`, que é justamente a norma "nao inventar literal aqui".
 #pragma once
 #include "symmath/core/api.hpp"
 

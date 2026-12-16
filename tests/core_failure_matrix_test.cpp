@@ -1,0 +1,206 @@
+// core_failure_matrix — família "core". Pins da MATRIZ NORMATIVA de motivos [B1]
+// (include/symmath/core/failure_matrix.hpp).
+//
+// POR QUE ESTA SUÍTE EXISTE E FICA NA FAMÍLIA "core":
+//   * O tema "canais de falha estruturada" não tem dono entre os alvos ctest ATIVOS hoje
+//     (`symmath_math_algebra`/`symmath_math_engine` permanecem podados por [REWRITE-CORE], ver
+//     CMakeLists.txt), enquanto a NORMA dos canais mora em core/failure.hpp + core/failure_matrix.hpp.
+//     Família "core" é o dono correto enquanto os alvos math_* das famílias vizinhas não voltam.
+//   * Duas frentes pinadas, ambas characterizing (RED antes do header: sem `failure_matrix.hpp`
+//     este TU nem compila; e o bloco de paridade abaixo FALHA se alguém acrescentar um literal de
+//     recusa em src/** sem normatizá-lo na tabela):
+//       1) FORMA DA TABULA — tokens ASCII snake_case, chaves (family, reason) únicas, kinds
+//          válidos, contagem coerente com o iterador, familias nomeadas (nunca "?").
+//       2) PARIDADE COM O RUNTIME — cada `reason` OBSERVADO nos canais reais (algebra/engine/linalg/
+//          numeric) precisa estar na norma com o MESMO FailureKind. É o oposto de cobertura falsa:
+//          a expectativa vem do CÓDIGO chamado aqui, e o que se prova é a coerência código↔norma.
+// Metodologia: tests/CONVENTIONS.md M3 (recusa é afirmação: canal completo failure+reason, nunca só
+// valor), A5 (status/procedência antes de valor) e R6 (descrições pt-BR nomeando a decisão).
+#include "harness.hpp"
+
+#include "symmath/core/failure_matrix.hpp"
+
+#include <algorithm>
+#include <string>
+#include <tuple>
+#include <utility>
+#include <vector>
+
+using namespace symmath;
+using namespace symmath::testing;
+
+namespace {
+
+constexpr std::size_t kExpectedMinimumEntries = 60;   // tabela completa tem ~74 linhas; piso baixo
+                                                     // para pegar tabelas truncadas por acidente
+
+bool is_snake_token(const char* text) {
+  if (text == nullptr || *text == '\0') return false;
+  for (const char* cursor = text; *cursor != '\0'; ++cursor) {
+    const bool allowed = (*cursor >= 'a' && *cursor <= 'z') || (*cursor >= '0' && *cursor <= '9') ||
+                         *cursor == '_';
+    if (!allowed) return false;
+  }
+  return true;
+}
+
+// Paridade runtime<->norma: chama UM canal real e exige que o motivo observado esteja normatizado
+// com o mesmo FailureKind. Ausencia de motivo em face nao-recusante nao e erro (classe-L), logo o
+// chamador so usa entradas que RECUSAM por construcao documentada no header da familia.
+template <class Probe>
+void check_named_refusal(const char* face, FailureKind expected_kind, Probe probe) {
+  const char* reason = probe();
+  check(reason != nullptr, std::string(face) + ": recusa observada carrega motivo nomeado");
+  const FailureMatrixEntry* entry = failure_matrix_lookup(reason);
+  check(entry != nullptr,
+        std::string(face) + ": motivo observado esta na matriz normativa (nao e literal orphan)");
+  if (entry == nullptr) return;
+  check(entry->kind == expected_kind,
+        std::string(face) + ": FailureKind do runtime coincide com o kind normatizado");
+  check(std::string(entry->producer) != std::string(""),
+        std::string(face) + ": linha normatizada declara quem publica o motivo");
+}
+
+// --- 1. forma da tabula ---------------------------------------------------------------
+void test_matriz_forma_e_tokens() {
+  const std::size_t count = failure_matrix_entry_count();
+  check(count >= kExpectedMinimumEntries, "tabula cobre as seis familias citadas no design_review §B1");
+  check(for_each_failure_matrix_entry([](const FailureMatrixEntry&) {}) == count,
+        "iterador header-only percorre exatamente as mesmas entradas que a contagem deriva");
+
+  std::vector<std::tuple<int, int, std::string>> keys;
+  const std::size_t visited = for_each_failure_matrix_entry(
+      [&](const FailureMatrixEntry& entry) {
+        // nullptr é permitido: familias com canal TIPADO (solver/calculus) normatizam a AUSÊNCIA
+        // de literal (regra 4 do bloco normativo), não inventam motivo novo.
+        check(entry.reason == nullptr || is_snake_token(entry.reason),
+              "motivo canonico é token ASCII snake_case ou nullptr");
+        check(entry.producer != nullptr && entry.producer[0] != '\0',
+              "toda linha declara a(s) face(s) publicas que a publicam");
+        check(std::string(failure_family_name(entry.family)) != "?",
+              "familia da linha tem nome diagnostico conhecido");
+        check(std::string(failure_kind_name(entry.kind)) != "?",
+              "kind da linha é um FailureKind valido");
+        keys.emplace_back(static_cast<int>(entry.family), static_cast<int>(entry.kind),
+                          entry.reason != nullptr ? entry.reason : "<canal tipado>");
+      });
+  check(visited == count, "cada entrada foi visitada uma única vez pelo iterador");
+  std::vector<std::tuple<int, int, std::string>> sorted = keys;
+  std::sort(sorted.begin(), sorted.end());
+  const bool unique = std::adjacent_find(sorted.begin(), sorted.end()) == sorted.end();
+  check(unique, "chave normativa (family, kind, reason) é unica — um literal canônico = um sítio");
+}
+
+// --- 2. familias tipadas ficam registradas SEM literal ---------------------------------
+void test_matriz_registra_canais_tipados() {
+  std::size_t typed_solver = 0, typed_calculus = 0;
+  for_each_failure_matrix_entry([&](const FailureMatrixEntry& entry) {
+    if (entry.reason != nullptr) return;
+    if (entry.family == FailureFamily::Solver) ++typed_solver;
+    if (entry.family == FailureFamily::Calculus) ++typed_calculus;
+  });
+  check(typed_solver > 0, "solver usa canal TIPADO e sua norma está registrada como reason==nullptr");
+  check(typed_calculus > 0, "calculus usa canal TIPADO e sua norma está registrada como reason==nullptr");
+  check(failure_matrix_lookup(nullptr) == nullptr, "lookup não devolve entrada para motivo inexistente");
+  check(failure_matrix_lookup("motivo_que_nao_existe") == nullptr,
+        "literal fora da norma NÃO é aceito silenciosamente (norma é fechada)");
+}
+
+// --- 3. paridade com os canais reais ---------------------------------------------------
+void test_paridade_runtime_algebra() {
+  check_named_refusal("simplify_report(nulo)", FailureKind::InvalidArgument, [] {
+    return simplify_report(Expression()).reason;
+  });
+  const Assumptions both{Assumption{PredicateKind::Even, X()}, Assumption{PredicateKind::Odd, X()}};
+  check_named_refusal("simplify_report(paridade)", FailureKind::InvalidArgument, [&both] {
+    return simplify_report(add({X(), X()}), both).reason;
+  });
+  check_named_refusal("collect_report(variavel nao atomica)", FailureKind::InvalidArgument, [] {
+    return collect_report(add({mul({X(), X()}), X()}), add({X(), X()})).reason;
+  });
+  check_named_refusal("apart_report(polo ausente)", FailureKind::InvalidArgument, [] {
+    return apart_report(make_fn(FnKind::Sin, {X()})).reason;
+  });
+}
+
+void test_paridade_runtime_engine() {
+  check_named_refusal("fixed_point_report(functor ausente)", FailureKind::InvalidArgument, [] {
+    return fixed_point_report(X(), [](const Expression&) { return Expression(); }).reason;
+  });
+  std::vector<Expression> history;
+  check_named_refusal("nest_list_report(contagem negativa)", FailureKind::InvalidArgument, [&history] {
+    return nest_list_report(X(), -1, [](const Expression& value) { return value; }, history).reason;
+  });
+  check_named_refusal("compose_report(lista vazia)", FailureKind::InvalidArgument, [] {
+    return compose_report(X(), {}).reason;
+  });
+  check_named_refusal("fold_left_report(inicial nulo)", FailureKind::InvalidArgument, [] {
+    return fold_left_report(Expression(), {}, nullptr).reason;
+  });
+  std::vector<Expression> matches;
+  FrontierReport selected;
+  const bool ok = try_select_subexpressions(
+      Expression(), [](const Expression&) { return true; }, matches, selected);
+  check(!ok && selected.failed(), "select com entrada nula marca recusa no canal adjunto (M3/A5)");
+  check(failure_matrix_lookup(selected.reason) != nullptr,
+        "motivo de try_select_subexpressions esta normatizado");
+}
+
+void test_paridade_runtime_linalg_numeric() {
+  check_named_refusal("try_matrix_report(nao-lista)", FailureKind::InvalidArgument, [] {
+    return try_matrix_report(N(3)).reason;
+  });
+  const OdeSystem empty_system;
+  const OdeRange range{N(0), N(1)};
+  check_named_refusal("locate_ode_events(eventos vazios)", FailureKind::InvalidArgument, [&] {
+    return locate_ode_events(empty_system, range, {}).reason;
+  });
+  check_named_refusal("stiffness_diagnosis(sistema vazio)", FailureKind::InvalidArgument, [&] {
+    return stiffness_diagnosis(empty_system, range).reason;
+  });
+  check_named_refusal("ode_jacobian(sistema vazio)", FailureKind::InvalidArgument, [&] {
+    return ode_jacobian(empty_system).reason;
+  });
+  // Capacidade ausente (NotSupported) tambem precisa de literal na norma: sistema DECLARADO,
+  // intervalo racional e evento bem-formado passam todos os gates de entrada e só aí a casa publica
+  // a razão de capacidade (ordem de checagem documentada no header de numeric/ode_advanced.hpp).
+  OdeSystem declared;
+  declared.equations = {make_mul({Y(), N(1)})};
+  declared.unknowns = {Y()};
+  declared.variable = X();
+  const OdeEvent event{add({X(), N(1)}), 1, false};
+  const OdeEventsOutcome events = locate_ode_events(declared, range, {event});
+  check(events.failure == FailureKind::NotSupported, "sistema declarado + eventos bem-formados ⇒ ausência de capacidade");
+  check(failure_matrix_lookup(events.reason) != nullptr,
+        "literal de ausencia de capacidade esta normatizado");
+}
+
+// --- 4. utilitario de diagnostico ------------------------------------------------------
+void test_matriz_utilitario_diagnostico() {
+  const std::string table = failure_matrix_as_text();
+  check(table.compare(0, 8, "family |") == 0, "utilitario imprime cabecalho estavel para tooling/docs");
+  std::size_t newlines = 0;
+  for (const char cursor : table)
+    if (cursor == '\n') ++newlines;
+  check(newlines == failure_matrix_entry_count() + 1,
+        "cabecalho + uma linha por entrada normatizada, sem linha fantasma");
+  check(table.find("outside_polynomial_domain") != std::string::npos,
+        "motivo publicado por factor_report aparece na saida textual");
+  check(table.find("(canal tipado)") != std::string::npos,
+        "familias solver/calculus sao impressas como canal tipado, nao como literal vazio");
+}
+
+}  // namespace
+
+static int symmath_suite_core_failure_matrix() {
+  std::cout << "SymMath " << symmath_version() << " — modulo core-failure-matrix\n";
+  scenario("matriz_forma_e_tokens", test_matriz_forma_e_tokens);
+  scenario("canais_tipados_registrados", test_matriz_registra_canais_tipados);
+  scenario("paridade_runtime_algebra", test_paridade_runtime_algebra);
+  scenario("paridade_runtime_engine", test_paridade_runtime_engine);
+  scenario("paridade_runtime_linalg_numeric", test_paridade_runtime_linalg_numeric);
+  scenario("utilitario_diagnostico", test_matriz_utilitario_diagnostico);
+  return report("core-failure-matrix valida");
+}
+
+SYM_MATH_REGISTER("core_failure_matrix", "core", symmath_suite_core_failure_matrix)

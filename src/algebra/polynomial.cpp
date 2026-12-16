@@ -546,17 +546,41 @@ Expression polynomial_remainder(const Expression& numerator, const Expression& d
 
 namespace {
 
+// [B4/DES12-F] Resultado rotulado do pipeline de MDC (FONTE ÚNICA): os DOIS canais públicos leem
+// deste mesmo corpo — a API antiga preserva seu contrato EXATO (ausência = Expression nulo) e o canal
+// adjunto nomeia cada frente. Mesma disciplina de CollectResult logo acima neste TU.
+struct GcdResult {
+  Expression gcd;                                // MESMO valor da face pura (nulo quando não publicado)
+  FailureKind failure = FailureKind::None;
+  const char* reason = nullptr;
+};
+
 // Caminho histórico (um átomo compartilhado): intacto para entradas puramente racionais/univariadas.
-std::optional<Expression> shared_atom_gcd(const PolyContext& lhs, const PolyContext& rhs) {
+// [B4] versão ROTULADA: mesma aritmética e mesma ordem de checagens de antes; cada ausência passa a
+// carregar o motivo canônico (matriz core/failure_matrix.hpp). A API pura continua ignorando-o.
+std::optional<Expression> shared_atom_gcd(const PolyContext& lhs, const PolyContext& rhs,
+                                         GcdResult& out) {
   const auto shared = shared_atom_key(lhs.poly, rhs.poly);
-  if (!shared) return std::nullopt;             // sem átomo comum único: gcd indeterminado
+  if (!shared) {                                   // sem átomo comum único: gcd indeterminado
+    out.failure = FailureKind::InvalidArgument;
+    out.reason = "gcd_no_shared_atom";
+    return std::nullopt;
+  }
   CanonBudget budget{kWorkBudget};
   const auto gcd = poly_gcd(lhs.poly, rhs.poly, budget);
-  if (!gcd) return std::nullopt;
+  if (!gcd) {                                     // canon_poly_div só falha por orçamento/guarda
+    out.failure = FailureKind::ResourceLimit;
+    out.reason = "gcd_euclid_over_budget";
+    return std::nullopt;
+  }
   AtomMap atoms = lhs.atoms;
   for (const auto& [key, expr] : rhs.atoms) atoms.emplace(key, expr);
   const auto rendered = render_poly(*gcd, atoms);
-  if (!rendered) return std::nullopt;
+  if (!rendered) {
+    out.failure = FailureKind::InvalidArgument;
+    out.reason = "gcd_render_failed";
+    return std::nullopt;
+  }
   return rendered;
 }
 
@@ -589,32 +613,78 @@ std::optional<std::string> param_main_key(const CanonPoly& lhs, const CanonPoly&
 }
 
 // gcd sobre Q(átomos-livres)[v]: Euclides com coeficientes em Fração canônica; mônico em v.
-std::optional<Expression> parametric_gcd(const PolyContext& lhs, const PolyContext& rhs) {
+std::optional<Expression> parametric_gcd(const PolyContext& lhs, const PolyContext& rhs,
+                                        GcdResult& out) {
   const auto key = param_main_key(lhs.poly, rhs.poly);
-  if (!key) return std::nullopt;
+  if (!key) {                                    // mesmo sítio semântico do caminho univariado
+    out.failure = FailureKind::InvalidArgument;
+    out.reason = "gcd_no_shared_atom";
+    return std::nullopt;
+  }
   CanonBudget budget{kWorkBudget};
   const auto left = pv_split(lhs.poly, *key, budget);
   const auto right = pv_split(rhs.poly, *key, budget);
-  if (!left || !right) return std::nullopt;
+  if (!left || !right) {
+    out.failure = FailureKind::ResourceLimit;
+    out.reason = "gcd_parametric_split_failed";
+    return std::nullopt;
+  }
   const auto gcd = pv_gcd(*left, *right, budget);
-  if (!gcd || pv_degree(*gcd) < 1) return std::nullopt;       // constante: ausência honesta
+  // Constante/coprimos: matematicamente o gcd é una — a casa DECIDIU não publicar unidade (decisão
+  // registrada no header). Ausência legítima de publicação, portanto NOT SUPPORTED e não invalidade.
+  if (!gcd || pv_degree(*gcd) < 1) {
+    out.failure = FailureKind::NotSupported;
+    out.reason = "gcd_unit_not_published";
+    return std::nullopt;
+  }
   AtomMap atoms = lhs.atoms;
   for (const auto& [atom_key, expr] : rhs.atoms) atoms.emplace(atom_key, expr);
   const auto rendered = pv_render(*gcd, *key, atoms, budget);
-  if (!rendered) return std::nullopt;
+  if (!rendered) {
+    out.failure = FailureKind::ResourceLimit;
+    out.reason = "gcd_parametric_render_failed";
+    return std::nullopt;
+  }
   return rendered;
 }
 
 }  // namespace
 
-Expression polynomial_gcd(const Expression& a, const Expression& b) {
+// Corpo único do MDC: canonicalização dos dois lados + escolha de domínio (paramétrico x univariado).
+namespace {
+
+GcdResult gcd_internal(const Expression& a, const Expression& b) {
+  GcdResult result;
   const auto lhs = canonicalize(a);
   const auto rhs = canonicalize(b);
-  if (!lhs || !rhs) return Expression();
-  const auto decided = parametric_domain(lhs->poly, rhs->poly)
-                            ? parametric_gcd(*lhs, *rhs)
-                            : shared_atom_gcd(*lhs, *rhs);
-  return decided.value_or(Expression());
+  if (!lhs || !rhs) {
+    result.failure = FailureKind::InvalidArgument;
+    result.reason = "outside_polynomial_domain";
+    return result;
+  }
+  // Os helpers devolvem a forma por optional e escrevem o MOTIVO em `out`: o valor publicado é
+  // exatamente o `value_or(Expression())` da face pura anterior — ausência segue sendo Expression nulo.
+  const std::optional<Expression> decided =
+      parametric_domain(lhs->poly, rhs->poly) ? parametric_gcd(*lhs, *rhs, result)
+                                              : shared_atom_gcd(*lhs, *rhs, result);
+  result.gcd = decided.value_or(Expression());
+  return result;
+}
+
+}  // namespace
+
+Expression polynomial_gcd(const Expression& a, const Expression& b) { return gcd_internal(a, b).gcd; }
+
+// [B4] Canal adjunto: MESMO corpo (`gcd_internal`) que alimenta a face pura — nenhuma segunda verdade.
+FrontierReport polynomial_gcd_report(const Expression& a, const Expression& b) {
+  const GcdResult result = gcd_internal(a, b);
+  if (result.reason != nullptr)
+    // Fail-closed: todo sítio que nomeia motivo também categoriza (InvalidArgument/ResourceLimit/
+    // NotSupported). O default aqui é defensivo contra um futuro sítio que esqueça o FailureKind.
+    return FrontierReport{a, result.failure == FailureKind::None ? FailureKind::InvalidArgument
+                                                                : result.failure,
+                          result.reason};
+  return FrontierReport{result.gcd, FailureKind::None, nullptr};
 }
 
 // --- [ROAD-008..010] Fundamentos algébricos sobre Q[x] ------------------------------------------

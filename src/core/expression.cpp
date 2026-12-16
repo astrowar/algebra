@@ -197,6 +197,13 @@ std::optional<FnKind> Expression::try_fn_kind() const {
   return node_->fn;
 }
 
+// [B2] Mesma disciplina dos tres irmaos defensivos: presenca == "o no é desse tipo".
+// A fonte do valor é o MESMO campo que numeric_payload() lê — nenhuma segunda verdade aritmética.
+std::optional<double> Expression::try_numeric_payload() const {
+  if (node_ == nullptr || node_->type != NodeType::Numeric) return std::nullopt;
+  return node_->numeric_payload;
+}
+
 std::vector<Expression> Expression::args() const {
   std::vector<Expression> out;
   if (node_ == nullptr) return out;

@@ -134,6 +134,53 @@ void test_gr_f1_contrato_try_fn_kind() {
         "fn nativa reporta seu kind de catálogo");
 }
 
+// --- [B2] acessório defensivo `try_numeric_payload()` (design_review §Classe B / §G) ----------
+// DECISÃO SEMÂNTICA REGISTRADA: o opcional está PRESENTE se e somente se o nó é NodeType::Numeric
+// (a ilha opt-in de D29). Todo outro tipo — inclusive Expression NULA e Extended (+-infinito,
+// Indeterminate, cujo Node também carrega o campo `numeric_payload`) — devolve nullopt. Ou seja:
+// a face NÃO approxima, NÃO converte Rational em double e NÃO publica zero como valor.
+// PARIDADE com a face existente: quando `has_value()`, o valor é EXATAMENTE o bit que
+// `numeric_payload()` devolve hoje (mesma fonte de verdade, sem segunda aritmética); quando
+// ausente, `numeric_payload()` continua devolvendo 0.0 (contrato legado intocado, pinado aqui).
+// M1: os valores esperados vêm do host (literais/double da stdlib), nunca da saída sob teste.
+void test_b2_contrato_try_numeric_payload() {
+  const Expression half = approximate(Numeric{0.5});
+  // Comparação EXATA de bit, não cálculo numérico: o contrato [B2] é IDENTIDADE bit-a-bit com
+  // `numeric_payload()` (mesmo campo da struct), então qualquer epsilon aqui seria tolerância falsa
+  // (exceção declarada de tests/CONVENTIONS.md M2 — caminho estrutural/exato, não decimal).
+  check(half.try_numeric_payload().has_value() && *half.try_numeric_payload() == 0.5,
+        "[B2] nó Numeric reporta seu payload exato (host: 0.5)");
+  check(*half.try_numeric_payload() == half.numeric_payload(),
+        "[B2] paridade: has_value() => valor idêntico ao da face legada numeric_payload()");
+
+  const Expression zero = approximate(Numeric{0.0});
+  check(zero.try_numeric_payload().has_value() && *zero.try_numeric_payload() == 0.0,
+        "[B2] payload ZERO legitimo (Numeric{0}) é PRESENTE — distingue-se de ausência");
+
+  check(!X().try_numeric_payload().has_value(), "[B2] Symbol não tem payload numérico (recusa nomeada)");
+  check(!N(3).try_numeric_payload().has_value(),
+        "[B2] Rational NÃO vira double por esta face (sem conversão implícita)");
+  check(!add({X(), N(1)}).try_numeric_payload().has_value(), "[B2] nó composto não tem payload");
+  check(Expression().try_numeric_payload().has_value() == false,
+        "[B2] expressão nula devolve ausência honesta (não 0.0 mágico)");
+
+  // Extended carrega o MESMO campo struct mas não é Numeric: ausência é a resposta correta.
+  check(!indeterminate().try_numeric_payload().has_value() && !positive_infinity().try_numeric_payload().has_value(),
+        "[B2] Extended (+-infinito/Indeterminate) não publica payload numérico");
+
+  // Paridade com a face legada nos casos de AUSÊNCIA: o zero-mágico permanece documentado e estável.
+  check(X().numeric_payload() == 0.0 && Expression().numeric_payload() == 0.0,
+        "[B2] face legada mantém 0.0 fora de Numeric (comportamento existente inalterado)");
+
+  // Paridade de FORMA com os irmãos defensivos: um só estilo para os quatro acessores.
+  check(!sin(X()).try_numeric_payload().has_value() && sin(X()).try_fn_kind().has_value(),
+        "[B2] Fn usa try_fn_kind; try_numeric_payload permanece ausente (nenhum cruzamento)");
+  check(N(3).try_rational().has_value() && !N(3).try_numeric_payload().has_value(),
+        "[B2] Rational usa try_rational; as duas faces não se sobrescrevem");
+  check(is_approximate(half) && half.try_numeric_payload().has_value(),
+        "[B2] is_approximate() concorda exatamente com a presença do payload (mesmo gate)");
+}
+
 // --- CORE-DEPTH-ABORT: teto defensivo de profundidade ------------------------------------------
 // O teto é LIDO DO CANAL ÚNICO internal::stack_budget_max_depth() (D4; calibração
 // docs/size_ledger.md §8) — não existe espelho manual de número. Nó a profundidade >= teto não
@@ -203,6 +250,7 @@ static int symmath_suite_core_expression() {
   scenario("gr_f1_estendidos_e_payloads", test_gr_f1_estendidos_e_payloads);
   scenario("gr_f1_fn_identity", test_gr_f1_fn_identity);
   scenario("gr_f1_contrato_try_fn_kind", test_gr_f1_contrato_try_fn_kind);
+  scenario("b2_contrato_try_numeric_payload", test_b2_contrato_try_numeric_payload);
   scenario("core_depth_abort_dentro_do_limite", test_depth_abort_dentro_do_limite);
   scenario("core_depth_abort_acima_do_limite", test_depth_abort_acima_do_limite);
   scenario("core_depth_abort_largura_e_shallow", test_depth_abort_largura_e_shallow);

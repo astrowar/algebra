@@ -480,27 +480,59 @@ void collect_trig_factors(std::vector<Expression>& parts, const ef::FactorResult
   push_factored_pieces(parts, factored.pieces, atoms);
 }
 
-std::optional<Expression> trig_factor_form(const Expression& expression) {
-  if (!has_trig_surface(expression)) return std::nullopt;             // não-trig: domínio de factor()
+// [B4/DES12-F] VERSÃO ROTULADA do pipeline: MESMA aritmética e MESMA ordem de checagens, agora com
+// o motivo canônico em cada sítio. `value` carrega SEMPRE o que a face pública devolve hoje
+// (identidade fiel quando não há forma montável), logo a API pura continua intacta por construção.
+struct TrigFactorResult {
+  Expression value;
+  FailureKind failure = FailureKind::None;
+  const char* reason = nullptr;
+};
+
+TrigFactorResult trig_factor_labeled(const Expression& expression) {
+  TrigFactorResult out;
+  out.value = expression;                                          // identidade fiel por padrão (D3)
+  if (!has_trig_surface(expression)) {                             // não-trig: domínio de factor()
+    out.failure = FailureKind::InvalidArgument;
+    out.reason = "outside_trig_family";
+    return out;
+  }
   const auto normalized = ef::normalize(expression, Assumptions{});
-  if (!normalized || canon_is_zero(normalized->poly)) return std::nullopt;   // ausências honestas
+  if (!normalized || canon_is_zero(normalized->poly)) {            // ausências honestas
+    out.failure = FailureKind::InvalidArgument;
+    out.reason = "outside_polynomial_domain";
+    return out;
+  }
   const MonoKey common = monomial_content(normalized->poly);
   CanonBudget budget{ef::kDefaultBudget};
   const CanonPoly quotient =
       common.empty() ? normalized->poly : strip_monomial(normalized->poly, common);
   const auto factored = ef::factorize(quotient, budget);
-  if (!factored) return std::nullopt;
+  // Varredura interrompida POR ORÇAMENTO nunca se publica como fatoração completa (ALG-BUDGET-PARTIAL).
+  if (!factored) {
+    out.failure = FailureKind::ResourceLimit;
+    out.reason = "scan_interrupted_by_budget";
+    return out;
+  }
   std::vector<Expression> parts;
   collect_trig_factors(parts, *factored, common, normalized->atoms);
-  if (parts.empty()) return std::nullopt;
-  return parts.size() == 1 ? parts.front() : std::optional<Expression>(make_mul(parts));
+  if (parts.empty()) return out;   // nada a montar => identidade legítima classe-L (NÃO é recusa)
+  out.value = parts.size() == 1 ? parts.front() : make_mul(parts);
+  return out;
 }
 
 }  // namespace
 
 Expression trig_factor(const Expression& expression) {
-  const auto factored = trig_factor_form(expression);
-  return factored ? *factored : expression;   // fora do domínio/superfície => fiel à entrada (D3)
+  return trig_factor_labeled(expression).value;   // fora do domínio/superfície => fiel (D3)
+}
+
+// [B4] Canal adjunto: mesmo corpo da face pura (fonte única), só que publicando o motivo.
+FrontierReport trig_factor_report(const Expression& expression) {
+  const TrigFactorResult result = trig_factor_labeled(expression);
+  if (result.reason != nullptr)
+    return FrontierReport{expression, result.failure, result.reason};
+  return FrontierReport{result.value, FailureKind::None, nullptr};
 }
 
 Expression trig_reduce(const Expression& expression) {
