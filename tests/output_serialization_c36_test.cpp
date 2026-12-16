@@ -59,22 +59,21 @@ void test_c36_rational_integer_exact_emission() {
 // pré-fix (~0.000000 para 1.9e13..1e18) está morta na fonte. TRIPWIRE: qualquer retorno a
 // '~0.000000' é regressão de silent-lies-about-value (BUGS.md seção 3).
 //
-// PROFILE POLICY (docs/size_ledger.md, section "PROFILE POLICY: decimal digit publication"):
-// decimal-digit publication belongs to the frontend; the library keeps only the diagnostic minimum.
-// With SYMMATH_NO_LIBC_FLOAT the snprintf-float fallback is compiled out, so every magnitude beyond
-// the integer-arithmetic reach takes the honest absence channel already implemented in the library:
-// format(approximate(Numeric{...})) publishes the named label "<numeric-fora-de-range>". That
-// expectation was MEASURED by an independent probe linked against the embedded-profile library (M1).
-// The inviolable criterion holds in BOTH profiles: no channel may publish a false zero, so the
-// original SHC-186 collapse ('~0.000000') stays dead here too — asserted explicitly below.
+// PROFILE POLICY (docs/size_ledger.md §13) — UNIFIED IN EVERY PROFILE: decimal-digit publication belongs
+// to the frontend, and the library removed its libc float-formatting fallback entirely. Every magnitude
+// beyond the reach of truthful integer arithmetic therefore answers through the honest absence channel
+// already implemented in the library: format(approximate(Numeric{...})) publishes the named label
+// "<numeric-fora-de-range>" (measured by an independent probe, M1). The pins that used to demand true
+// digits above that reach are RE-PINNED to this behaviour (owner decision, breaking change accepted);
+// pins inside the reach keep their byte-exact digits. Inviolable criterion: no channel may publish a
+// false zero, so the original SHC-186 collapse ('~0.000000') stays dead — asserted explicitly below.
 namespace {
 constexpr const char* const kNumericRangeAbsenceLabel = "<numeric-fora-de-range>";
 }  // namespace
 
 void test_c36_numeric_magnitudes_pos_guard() {
   struct Case { double value; const char* published; const char* label; };
-  // Inside the integer-arithmetic reach in EVERY profile: byte-identical emission (measured for both
-  // profiles), so these pins carry no profile split.
+  // Inside the integer-arithmetic reach: byte-exact true digits, identical in every profile (measured).
   const std::vector<Case> inside_reach{
       {3.141592653589793, "~3.141593", "N02"},            {1e12, "~1000000000000.000000", "N04"},
       {1.8e13, "~18000000000000.000000", "N05"}};
@@ -82,9 +81,8 @@ void test_c36_numeric_magnitudes_pos_guard() {
     check(format(approximate(Numeric{c.value})) == c.published,
           std::string(c.label) + ": Numeric emite dígitos decimais verdadeiros sob o marcador '~'"
           " (TRIPWIRE: '~0.000000' de volta = colapso SHC-186 ressuscitado)");
-#if defined(SYMMATH_NO_LIBC_FLOAT)
-  // Beyond the reach without libc float conversion: the dump face labels the absence instead of
-  // publishing digits it cannot produce truthfully.
+  // Beyond the reach: the library refuses to invent digits and publishes the named absence label
+  // (RE-PINNED from the former per-profile split; owner decision recorded in docs/size_ledger.md §13).
   const std::vector<Case> beyond_reach{
       {1.9e13, kNumericRangeAbsenceLabel, "N06"}, {1e17, kNumericRangeAbsenceLabel, "N08"},
       {1e18, kNumericRangeAbsenceLabel, "N09"},   {9.99e17, kNumericRangeAbsenceLabel, "N10"},
@@ -93,21 +91,11 @@ void test_c36_numeric_magnitudes_pos_guard() {
     const std::string published = format(approximate(Numeric{c.value}));
     check(published == kNumericRangeAbsenceLabel,
           std::string(c.label) + ": magnitude fora do alcance da aritmética inteira publica o rótulo"
-          " de AUSÊNCIA nomeada (política de perfil: dígitos pertencem ao frontend)");
+          " de AUSÊNCIA nomeada (política de perfil unificada: dígitos pertencem ao frontend)");
     check(published != "~0.000000",
-          std::string(c.label) + ": EXPLICIT tripwire — nenhum valor falso tipo '~0.000000' é"
-          " publicado neste perfil (colapso SHC-186 permanece morto)");
+          std::string(c.label) + ": EXPLICIT tripwire — nenhum valor falso tipo '~0.000000' é publicado"
+          " (colapso SHC-186 permanece morto)");
   }
-#else
-  const std::vector<Case> beyond_reach{
-      {1.9e13, "~19000000000000.000000", "N06"},        {1e17, "~100000000000000000.000000", "N08"},
-      {1e18, "~1000000000000000000.000000", "N09"},     {9.99e17, "~999000000000000000.000000", "N10"},
-      {-1e15, "~-1000000000000000.000000", "N11"},      {1e19, "~10000000000000000000.000000", "N12"}};
-  for (const Case& c : beyond_reach)
-    check(format(approximate(Numeric{c.value})) == c.published,
-          std::string(c.label) + ": Numeric emite dígitos decimais verdadeiros sob o marcador '~'"
-          " (TRIPWIRE: '~0.000000' de volta = colapso SHC-186 ressuscitado)");
-#endif
 }
 
 // Grupo c36_labels_absences_null (N13–N17/O18, misto).
@@ -138,29 +126,18 @@ void test_c36_u64_ceiling_e2e() {
   // ruído de representação registrado, fora de qualquer banda de colapso.
   check(Numeric{18446744072999.999488}.to_string(6) == "18446744072999.999488",
         "BND1: caminho exato perto do teto mantém dígitos verdadeiros (ulp registrado)");
-#if defined(SYMMATH_NO_LIBC_FLOAT)
-  // Beyond the exact ceiling the library has no truthful digits to publish: both faces report the
-  // honest absence (empty string on Numeric::to_string, named label on the dump face) — measured.
+  // Above the exact ceiling the library has no truthful digits to publish in ANY profile: both faces
+  // report the honest absence (empty string on Numeric::to_string, named label on the dump face).
   check(Numeric{18446744074000.0}.to_string(6).empty(),
-        "BND2/embedded: acima do teto exato sem facility de float o canal devolve string vazia "
-        "(ausência honesta), nunca dígitos fabricados");
-  const Expression folded_embedded = n_evaluate(make_fn(FnKind::Exp, {number(35)}));
-  check(folded_embedded.type() == NodeType::Numeric &&
-            format(folded_embedded) == kNumericRangeAbsenceLabel,
-        "E2E1/embedded: n_evaluate(exp(35)) está além do alcance — o dump publica o rótulo de "
-        "AUSÊNCIA nomeada; nenhuma magnitude falsa é publicada neste perfil");
-  check(format(folded_embedded) != "~0.000000",
-        "E2E1/embedded: EXPLICIT tripwire — colapso silencioso-a-zero (SHC-186) permanece morto");
-#else
-  // TRIPWIRE: pré-fix este valor colapsava silenciosamente para '0.000000' (defecto SHC-186).
-  check(Numeric{18446744074000.0}.to_string(6) == "18446744074000.000000",
-        "BND2: acima do teto u64 a reserva documentada imprime dígitos verdadeiros (colapso morto)");
+        "BND2: acima do teto exato o canal devolve string vazia (ausência honesta), nunca dígitos "
+        "fabricados — política de perfil unificada (docs/size_ledger.md §13)");
   const Expression folded = n_evaluate(make_fn(FnKind::Exp, {number(35)}));
-  check(folded.type() == NodeType::Numeric && format(folded) == "~1586013452313430.750000",
-        "E2E1: n_evaluate(exp(35)) publica a magnitude verdadeira end-to-end pela API "
-        "pública; prefixo 1586013452313430 byte-exato (mpmath .17g = …430.8; double expande a "
-        "…430.75 nas 6 casas) — M1");
-#endif
+  check(folded.type() == NodeType::Numeric &&
+            format(folded) == kNumericRangeAbsenceLabel,
+        "E2E1: n_evaluate(exp(35)) está além do alcance — o dump publica o rótulo de AUSÊNCIA nomeada; "
+        "nenhuma magnitude falsa é publicada neste caminho");
+  check(format(folded) != "~0.000000",
+        "E2E1: EXPLICIT tripwire — colapso silencioso-a-zero (SHC-186) permanece morto");
 }
 
 // Grupo c36_internal_channel_parity (PAR1–PAR4, CONTRACT).
