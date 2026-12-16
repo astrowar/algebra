@@ -146,5 +146,20 @@ int main() {
     HT_CHECK_STR(buf, "ausente: o motor nao produziu resultado matematico\n");   /* drift-zero */
   }
 
+  /* --- [UIF-O1][CONTRACT] Dedicated pin requested by the qa-uifix fold-in (same gate cycle): the
+   * INVALID_ARG renderer branch specifically carries a populated qualifier end-to-end. The finding
+   * was measured against PRE-FIX BASE (generic text on that status class); this batch's SHC-227
+   * coverage landed first (commit 02142fc extends append_named_reason to every typed branch), so the
+   * RED face exists only historically on BASE — asserted here as an explicit standalone check so the
+   * disposition is machine-findable rather than implicit inside the sweep loop. ------------------ */
+  {
+    sm_result out{};
+    std::memset(&out, 0, sizeof(out));
+    std::snprintf(out.qualifier, sizeof(out.qualifier), "UIF_O1_NAMED_REASON");
+    char buf[512];
+    sm_render_result(buf, sizeof(buf), SYM_OP_INVALID_ARG, &out);
+    HT_CHECK(strstr(buf, "<UIF_O1_NAMED_REASON>") != nullptr);
+  }
+
   return HT_SUMMARY();
 }
