@@ -249,6 +249,26 @@ enum class TransPoleVerdict {
 // Veredicto da rede-de-polos transcendental do integrando sobre o intervalo RACIONAL FECHADO.
 TransPoleVerdict transcendental_pole_verdict(const Expression& integrand, const Expression& var,
                                              const Rational& lower, const Rational& upper);
+
+// --- [OAD-104] PARITY of the catalog pole ORDER — capacity channel separated from divergence channel
+// CONTRACT: when the caller explicitly requests the Cauchy principal value, the relevant question is no
+// longer "is there a pole?" but "can symmetric exclusion cancel the logarithmic term?". The local
+// expansion of tan at pi/2 contains only ODD powers of 1/(x−pi/2) (tan(pi/2+t) = −cot t), so the PV
+// exists; for an EVEN order (tan^2, sec^2, the product tan·sec) the even −2-order term survives and
+// the PV genuinely DIVERGES — there `Divergent` remains a TRUE claim and must not be downgraded to a
+// capability refusal.
+// AGGREGATION: orders are summed per lattice family (zeros of cos {pi/2+k*pi} versus zeros of sin/tan
+// {k*pi}); the parity of the TOTAL decides (a product of catalog faces multiplies orders). A fractional
+// order or an undecidable enclosure yields Undecided (fail-closed: the consumer refuses, never asserts).
+enum class TransPoleParity {
+  Clear,          // no lattice point of the mesh intersects the interval (same proof as TransPoleVerdict::Clear)
+  OddOrderPole,   // PROVEN pole with ODD total order: the principal value exists mathematically (coverage is a separate matter)
+  EvenOrderPole,  // PROVEN pole with EVEN total order: the principal value itself diverges => genuine divergence proven
+  Undecided,      // intersection/order not decidable => the consumer refuses (fail-closed)
+};
+// Same mesh and exact coverage as transcendental_pole_verdict, refined by the parity of the order.
+TransPoleParity transcendental_pole_parity(const Expression& integrand, const Expression& var,
+                                           const Rational& lower, const Rational& upper);
 // Presença estrutural de nó-de-risco da catalogação (para rotas de borda SIMBÓLICA, onde a
 // auditoria de intervalo não existe: qualquer presença ⇒ continuidade não provável ⇒ recusa).
 bool has_catalog_pole_risk(const Expression& integrand);

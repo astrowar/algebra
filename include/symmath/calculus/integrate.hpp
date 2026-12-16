@@ -61,6 +61,10 @@ struct IntegrateOptions {
   // internos simples => valor EXATO PrincipalValueOnly; ordem>=2/borda => Divergent mesmo-PV;
   // caudas irredutíveis sobre Q => recusa tipada). Default false: comportamento antigo intacto
   // (a fatia recíproca-linear c/(ax+b) segue publica na política C — ver docs/bugfix_shc248.md §8).
+  // [OAD-104] Capacity boundary of that opt-in: catalog TRANSCENDENTAL lattice poles (tan, sec, csc, cot
+  // and their products/powers) have no exact-form coverage here, so under this flag they return the named
+  // refusal `Unevaluated` + `NotSupported` instead of `Divergent`; an EVEN pole order diverges even under
+  // the principal value and keeps publishing `Divergent`. Without the flag nothing changes.
   bool principal_value = false;
   ResourceLimits limits;
 };  // [A3-unificação] Assumptions NÃO moram em options: o canal canônico é o parâmetro

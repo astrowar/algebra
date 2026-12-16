@@ -1778,33 +1778,77 @@ PoleSide pi_scaled_side(const Rational& m, const Rational& x) {
 struct RiskNode {
   bool odd_lattice;    // true: malha ímpar {π/2+kπ}; false: malha completa {kπ}
   Expression arg;      // argumento da fn-de-risco (espera-se afim racional em var)
-  bool integer_order;  // expoente negativo INTEIRO ⇒ divergência provada; fracionário ⇒ pode convergir
+  long long pole_order;  // [OAD-104] PROVEN integer pole order (> 0); 0 = fractional/unproven order
 };
 
 // Nó-de-risco da catalogação: Tan nu (polo próprio) e recíprocos Pow(sin|cos|tan, expoente
 // negativo) — os zeros dessas funções são exatamente as singularidades dos recíprocos. Hiperbólicas
 // ficam FORA por dado de catálogo: cosh ≥ 1 > 0 e sinh só anula em imaginários (sem zero real).
-void collect_risk_node(const Expression& node, std::vector<RiskNode>& out) {
-  if (node.is_null()) return;
+// [OAD-104] ORDER bookkeeping: the exponent of a trig face now decides the PROVEN pole order instead of
+// only its integrality — tan alone is order 1 on the odd lattice pi/2+k*pi, tan^2 is order 2, and a
+// fractional exponent carries no decidable parity (order 0). Positive exponents are handled here because
+// they are how tan reaches order >= 2 (sin/cos raised to a positive power are entire: no singularity), and
+// the base child is CONSUMED so that a bare Tan node cannot register a duplicate order-1 witness.
+// [OAD-104] ORDER bookkeeping: the exponent of a trig face now decides the PROVEN pole order instead of
+// only its integrality — tan alone is order 1 on the odd lattice pi/2+k*pi, tan^2 is order 2, and a
+// fractional exponent carries no decidable parity (order 0). Positive exponents are handled here because
+// they are how tan reaches order >= 2 (cos/sin raised to a positive power create no singularity), and the
+// base child is CONSUMED so that a bare Tan node cannot register a duplicate order-1 witness.
+// RETURN VALUE: how many risk nodes the subtree contributed. An ADD node whose children carry risk faces
+// composes orders additively (a cancellation may lower the effective order, so no parity is provable):
+// that sets `additive_mix`, and the parity consumer then stays fail-closed.
+struct RiskMesh {
+  std::vector<RiskNode> risks;
+  bool additive_mix = false;   // >= 2 additive branches carry risk faces: order composition not provable
+};
+
+std::size_t collect_risk_mesh(const Expression& node, RiskMesh& mesh) {
+  if (node.is_null()) return 0;
+  std::size_t found_here = 0;
   if (node.type() == NodeType::Fn && node.args().size() == 1 &&
       internal::fn_in_family(node.fn_kind(), internal::kCircularTrig)) {
-    if (node.fn_kind() == FnKind::Tan)
-      out.push_back(RiskNode{true, node.args()[0], true});   // polos simples de tan: π/2+kπ
+    if (node.fn_kind() == FnKind::Tan) {   // polos simples de tan: π/2+kπ
+      mesh.risks.push_back(RiskNode{true, node.args()[0], 1});
+      ++found_here;
+    }
   }
   if (node.type() == NodeType::Pow && node.args().size() == 2) {
-    if (const auto power = node.args()[1].try_rational())
-      if (power->is_negative()) {
-        const Expression base = node.args()[0];   // cópia: args() devolve vetor temporário
-        if (base.type() == NodeType::Fn && base.args().size() == 1 &&
-            internal::fn_in_family(base.fn_kind(), internal::kCircularTrig)) {
-          if (base.fn_kind() == FnKind::Cos)
-            out.push_back(RiskNode{true, base.args()[0], power->is_integer()});   // zeros π/2+kπ
-          else if (base.fn_kind() == FnKind::Sin || base.fn_kind() == FnKind::Tan)
-            out.push_back(RiskNode{false, base.args()[0], power->is_integer()});  // zeros kπ
+    const Expression base = node.args()[0];   // cópia: args() devolve vetor temporário
+    if (base.type() == NodeType::Fn && base.args().size() == 1 &&
+        internal::fn_in_family(base.fn_kind(), internal::kCircularTrig)) {
+      const FnKind kind = base.fn_kind();
+      const bool catalog_face = kind == FnKind::Cos || kind == FnKind::Sin || kind == FnKind::Tan;
+      const std::optional<Rational> power = catalog_face ? node.args()[1].try_rational()
+                                                        : std::nullopt;
+      if (power && !power->is_zero()) {
+        const Integer magnitude = power->numerator().abs();
+        const bool integer_exponent = power->is_integer();
+        // Proven order: |exponent| when it is an integer that fits in long long; else 0 (parity unknown).
+        const long long order =
+            (integer_exponent && magnitude.fits_long_long()) ? magnitude.to_long_long() : 0LL;
+        // A positive power of sin/cos is entire (no pole); tan with a positive power keeps its poles.
+        const bool creates_singularity = power->is_negative() || kind == FnKind::Tan;
+        if (creates_singularity) {
+          // Lattice of the singular set. Reciprocal faces are singular at the ZEROS of the base
+          // (cos -> {pi/2+k*pi}; sin/tan -> {k*pi}), whereas a positive power of tan keeps the POLES of
+          // tan itself ({pi/2+k*pi}) with the exponent multiplying their order. Hence: odd lattice for
+          // cos (any exponent) and for tan under a positive exponent; even lattice for a reciprocal sin/tan.
+          const bool lattice_is_odd = kind == FnKind::Cos || !power->is_negative();
+          mesh.risks.push_back(RiskNode{lattice_is_odd, base.args()[0], order});
+          ++found_here;
+          return found_here;   // consumed node: the child Fn(Tan) must not add a duplicate order-1 witness
         }
       }
+    }
   }
-  for (const Expression& child : node.args()) collect_risk_node(child, out);
+  std::size_t branches_with_risk = 0;
+  for (const Expression& child : node.args()) {
+    const std::size_t child_found = collect_risk_mesh(child, mesh);
+    found_here += child_found;
+    if (child_found > 0) ++branches_with_risk;
+  }
+  if (node.type() == NodeType::Add && branches_with_risk >= 2) mesh.additive_mix = true;
+  return found_here;
 }
 
 enum class LatticeHit { Hit, Miss, Unsure };
@@ -1850,17 +1894,19 @@ LatticeHit scan_lattice(bool odd_lattice, const Rational& lo_img, const Rational
 // Argumento CONSTANTE a=0: a singularidade exigiria b ∈ ℚ coincidir com ponto da malha — os
 // pontos π·n/2 com n≠0 são irracionais, logo NUNCA igualam b [exact: π irracional]. Exceção:
 // malha completa contém 0; b=0 faz o fator recíproco indefinido em todo o intervalo ⇒ recusa.
-TransPoleVerdict constant_argument_verdict(const RiskNode& r, const Rational& b) {
-  if (!r.odd_lattice && b.is_zero()) return TransPoleVerdict::Uncertain;
-  return TransPoleVerdict::Clear;
+LatticeHit constant_argument_verdict(const RiskNode& r, const Rational& b) {
+  if (!r.odd_lattice && b.is_zero()) return LatticeHit::Unsure;   // malha completa contém 0 = b
+  return LatticeHit::Miss;                                        // 0 nunca é ponto da malha ímpar
 }
 
-// Classificação de UM nó-de-risco: imagem do argumento afim a·x+b sobre [lo,hi] (Rationais
-// exatos) contra a malha. Fora da dobra afim-racional ⇒ Uncertain (não decidível aqui ⇒ recusa).
-TransPoleVerdict classify_risk_node(const RiskNode& r, const Expression& var,
-                                    const Rational& lo, const Rational& hi) {
+// POSITION-only classification of ONE risk node: where the image of the affine-rational argument a·x+b
+// over [lo,hi] (exact Rationals) sits relative to the lattice. Reading the ORDER is deliberately NOT part
+// of this step — each consumer decides what Hit means for its own question (primitive divergence versus
+// order parity for a requested principal value, [OAD-104]). Outside the affine-rational fold => Unsure.
+LatticeHit risk_node_lattice_hit(const RiskNode& r, const Expression& var,
+                                 const Rational& lo, const Rational& hi) {
   const auto dense = solver_detail::univariate_coeffs(r.arg, var, Assumptions{});
-  if (!dense || dense->size() > 2) return TransPoleVerdict::Uncertain;
+  if (!dense || dense->size() > 2) return LatticeHit::Unsure;
   const Rational b = dense->empty() ? Rational{} : (*dense)[0];
   const Rational a = dense->size() < 2 ? Rational{} : (*dense)[1];
   if (a.is_zero()) return constant_argument_verdict(r, b);
@@ -1869,25 +1915,52 @@ TransPoleVerdict classify_risk_node(const RiskNode& r, const Expression& var,
   const Rational lo_img = pa < pb ? pa : pb;
   const Rational hi_img = pa < pb ? pb : pa;   // min/max da imagem (a pode ser negativo)
   const Rational width = canon_rat_add(hi_img, canon_rat_neg(lo_img));
-  if (!(width < kPiHi))   // largura ≥ π PROVADA ⇒ fecha conteúdo de malha de espaçamento π
-    return r.integer_order ? TransPoleVerdict::Pole : TransPoleVerdict::Uncertain;
-  switch (scan_lattice(r.odd_lattice, lo_img, hi_img)) {
+  if (!(width < kPiHi))   // largura >= pi PROVADA => fecha conteudo de malha de espacamento pi
+    return LatticeHit::Hit;
+  return scan_lattice(r.odd_lattice, lo_img, hi_img);
+}
+
+// Classificacao de UM no-de-risco: imagem do argumento afim a*x+b sobre [lo,hi] (Racionais exatos)
+// contra a malha. Fora da dobra afim-racional => Uncertain (nao decidivel aqui => recusa).
+TransPoleVerdict classify_risk_node(const RiskNode& r, const Expression& var,
+                                    const Rational& lo, const Rational& hi) {
+  switch (risk_node_lattice_hit(r, var, lo, hi)) {
     case LatticeHit::Hit:
-      return r.integer_order ? TransPoleVerdict::Pole : TransPoleVerdict::Uncertain;
+      return r.pole_order > 0 ? TransPoleVerdict::Pole : TransPoleVerdict::Uncertain;
     case LatticeHit::Unsure: return TransPoleVerdict::Uncertain;
     case LatticeHit::Miss:  return TransPoleVerdict::Clear;
   }
   return TransPoleVerdict::Uncertain;
 }
 
+// --- [OAD-104] POSITION + PROVEN ORDER of a single risk node ---------------------------------------
+enum class NodeOrderVerdict { NoPole, Undecided, ProvenOrder };
+struct NodeOrder {
+  NodeOrderVerdict verdict;
+  long long order = 0;   // proven integer pole order; meaningful only with ProvenOrder
+};
+
+NodeOrder risk_node_order(const RiskNode& r, const Expression& var, const Rational& lo,
+                          const Rational& hi) {
+  switch (risk_node_lattice_hit(r, var, lo, hi)) {
+    case LatticeHit::Hit:
+      return NodeOrder{r.pole_order > 0 ? NodeOrderVerdict::ProvenOrder : NodeOrderVerdict::Undecided,
+                       r.pole_order};
+    case LatticeHit::Miss:   return NodeOrder{NodeOrderVerdict::NoPole, 0};
+    case LatticeHit::Unsure: return NodeOrder{NodeOrderVerdict::Undecided, 0};
+  }
+  return NodeOrder{NodeOrderVerdict::Undecided, 0};
+}
+
 }  // namespace
 
 TransPoleVerdict transcendental_pole_verdict(const Expression& integrand, const Expression& var,
                                              const Rational& lower, const Rational& upper) {
-  std::vector<RiskNode> risks;
-  collect_risk_node(integrand, risks);
+  RiskMesh mesh;
+  const std::size_t collected = collect_risk_mesh(integrand, mesh);
+  (void)collected;
   bool saw_uncertain = false;
-  for (const RiskNode& risk : risks) {
+  for (const RiskNode& risk : mesh.risks) {
     const TransPoleVerdict verdict = classify_risk_node(risk, var, lower, upper);
     if (verdict == TransPoleVerdict::Pole) return TransPoleVerdict::Pole;
     if (verdict == TransPoleVerdict::Uncertain) saw_uncertain = true;
@@ -1896,9 +1969,36 @@ TransPoleVerdict transcendental_pole_verdict(const Expression& integrand, const 
 }
 
 bool has_catalog_pole_risk(const Expression& integrand) {
-  std::vector<RiskNode> risks;
-  collect_risk_node(integrand, risks);
-  return !risks.empty();
+  RiskMesh mesh;
+  collect_risk_mesh(integrand, mesh);
+  return !mesh.risks.empty();
+}
+
+// [OAD-104] Same mesh and same exact enclosure as transcendental_pole_verdict; what differs is the reading:
+// proven orders are composed MULTIPLICATIVELY (a product of catalog faces multiplies orders) and the PARITY
+// of the total decides the question a requested principal value raises — odd total: symmetric exclusion
+// cancels the logarithmic term and the PV exists mathematically; even total: the −2-order term survives and
+// the PV genuinely diverges. Parity accumulates by XOR, so no partial sum can overflow. Any undecided node,
+// fractional exponent or additive composition yields Undecided (fail-closed): the consumer refuses instead
+// of asserting a convergence or a divergence it did not prove.
+TransPoleParity transcendental_pole_parity(const Expression& integrand, const Expression& var,
+                                           const Rational& lower, const Rational& upper) {
+  RiskMesh mesh;
+  const std::size_t collected = collect_risk_mesh(integrand, mesh);
+  (void)collected;
+  if (mesh.additive_mix) return TransPoleParity::Undecided;   // soma de faces: ordem efetiva nao provavel
+  bool saw_undecided = false;
+  bool any_pole = false;
+  bool odd_total_parity = false;   // XOR das paridades individuais: impar <=> paridade total impar
+  for (const RiskNode& risk : mesh.risks) {
+    const NodeOrder node = risk_node_order(risk, var, lower, upper);
+    if (node.verdict == NodeOrderVerdict::Undecided) { saw_undecided = true; continue; }
+    if (node.verdict == NodeOrderVerdict::NoPole) continue;
+    any_pole = true;
+    if (node.order % 2 != 0) odd_total_parity = !odd_total_parity;
+  }
+  if (!any_pole || saw_undecided) return TransPoleParity::Undecided;
+  return odd_total_parity ? TransPoleParity::OddOrderPole : TransPoleParity::EvenOrderPole;
 }
 
 // --- [DEC-FUT-01] Deflacao de raizes racionais para o gate de polos da FTC (ver contrato no header)

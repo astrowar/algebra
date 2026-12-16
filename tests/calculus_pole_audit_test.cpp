@@ -411,6 +411,64 @@ void test_oad103_frontier_profundidade_characterization() {
   }
 }
 
+// ------------------------------------------------------------------------------------------------
+// [OAD-104 / owner ruling option C] CAPACITY channel separated from MATHEMATICAL DIVERGENCE channel.
+//
+// The transcendental pole gate runs BEFORE any read of `principal_value`, so an explicitly requested
+// principal value used to receive `Divergent` for catalog poles where the Cauchy principal value
+// EXISTS (a simple pole at pi/2 whose odd Laurent term cancels under symmetric exclusion).
+// Measured independently in WolframScript kernel 12.3:
+//   Integrate[Tan[x], {x, 0, 8/5}, PrincipalValue -> True]  = Log[-Sec[8/5]]  (converges)
+//   Integrate[Tan[x]^2, {x, 0, 8/5}]                        = IntegralNonElemental/idiv (true divergence)
+// A named capability refusal (Unevaluated + NotSupported) is the honest outcome: the engine has no
+// exact-form coverage for transcendental lattice poles (the wide PV route covers the rational-Q
+// family only). Publishing `Divergent` there would assert non-convergence that is false.
+void test_oad104_pv_transcendental_simple_pole_named_refusal() {
+  const IntegrationResult r = definite_pv(tan(X()), N(0), rational(8, 5));   // 8/5 > pi/2: interior pole
+  check(!status_is(r, IntegrationStatus::Divergent),
+        "[OAD-104] tan on [0,8/5] with principal_value=true may NOT publish Divergent: WL measures a "
+        "convergent principal value (Log[-Sec[8/5]]) — divergence would be a false claim");
+  check(!status_is(r, IntegrationStatus::Closed) && !r.resolved(),
+        "[OAD-104] the engine still has no exact form for this family: no value is published here");
+  check(r.status == IntegrationStatus::Unevaluated && r.failure == FailureKind::NotSupported,
+        "[OAD-104] typed refusal (Unevaluated + NotSupported): 'principal value requested but "
+        "exact-form coverage requires the rational-Q family' (pv_transcendental_unsupported trace)");
+}
+
+// Mirror pin, same integrand WITHOUT the flag: the default path keeps its proven `Divergent`
+// publication byte-for-byte (improper integral at an interior integer-order pole diverges; the
+// principal-value question was never raised). Nothing about the default channel changes.
+void test_oad104_default_without_pv_stays_proven_divergent() {
+  const IntegrationResult r = definite(tan(X()), N(0), rational(8, 5));
+  check(status_is(r, IntegrationStatus::Divergent),
+        "[OAD-104] default (no principal_value): tan on [0,8/5] stays PROVEN Divergent — the "
+        "improper integral genuinely diverges at pi/2 (claim untouched by this card)");
+}
+
+// The distinction the ruling demands: an EVEN-order catalog pole diverges even under symmetric
+// exclusion (the log term does not cancel; tan^2 ~ (x-pi/2)^-2). There the `Divergent` claim is
+// TRUE and must survive the opt-in flag — a capacity refusal would hide a proved fact.
+void test_oad104_pv_even_order_pole_stays_true_divergence() {
+  const IntegrationResult r = definite_pv(pow(tan(X()), N(2)), N(0), rational(8, 5));
+  check(status_is(r, IntegrationStatus::Divergent),
+        "[OAD-104] tan^2 with principal_value=true stays Divergent: the order-2 pole at pi/2 makes "
+        "the principal value itself diverge (WL: idiv) — true claim preserved, not a refusal");
+}
+
+// Reciprocal-family witness (cos^-1 = sec): the zero set of cos is the same odd lattice pi/2+k*pi,
+// so the same rule applies — named capability refusal under the flag, proven divergence without it.
+void test_oad104_pv_reciprocal_cos_family_capacity_refusal() {
+  const Expression secant = N(1) / cos(X());
+  const IntegrationResult refused = definite_pv(secant, N(0), rational(8, 5));
+  check(refused.status == IntegrationStatus::Unevaluated
+            && refused.failure == FailureKind::NotSupported && !refused.resolved(),
+        "[OAD-104] 1/cos(x) on [0,8/5] with principal_value=true: simple pole on the pi/2+k*pi lattice "
+        "=> typed capability refusal (same cause as tan, different catalog face)");
+  const IntegrationResult divergent = definite(secant, N(0), rational(8, 5));
+  check(status_is(divergent, IntegrationStatus::Divergent),
+        "[OAD-104] 1/cos(x) without the flag keeps the proven Divergent publication (default intact)");
+}
+
 }  // namespace
 
 static int symmath_suite_calculus_pole_audit() {
@@ -440,6 +498,14 @@ static int symmath_suite_calculus_pole_audit() {
   scenario("oad103_wide_face_sibling_accumulation", test_oad103_wide_face_sibling_accumulation);
   scenario("oad103_frontier_profundidade_characterization",
            test_oad103_frontier_profundidade_characterization);
+  scenario("oad104_pv_transcendental_simple_pole_named_refusal",
+           test_oad104_pv_transcendental_simple_pole_named_refusal);
+  scenario("oad104_default_without_pv_stays_proven_divergent",
+           test_oad104_default_without_pv_stays_proven_divergent);
+  scenario("oad104_pv_even_order_pole_stays_true_divergence",
+           test_oad104_pv_even_order_pole_stays_true_divergence);
+  scenario("oad104_pv_reciprocal_cos_family_capacity_refusal",
+           test_oad104_pv_reciprocal_cos_family_capacity_refusal);
   return report("auditoria de polos em integral definida valida");
 }
 

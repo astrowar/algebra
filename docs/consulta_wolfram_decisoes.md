@@ -188,3 +188,24 @@ resíduos opostos" — o cancelamento é LOCAL por polo simples; medido: `1/(x�
 com PrincipalValue->True = Log[3] (resíduos desiguais convergem). O que permanece divergente com
 flag é polo de ordem ≥ 2 ou na borda (idiv medido). Caso golden fecha só no WL (forma com Sqrt);
 a casa recusa nomeadamente 'pv_exact_form_unsupported' — gap registrado como follow-up DEC-FUT-01b.
+
+## DEC-FUT-05 — exact principal values over TRANSCENDENTAL pole lattices (future card, OPEN)
+
+**Status:** registered by the OAD-104 session (owner ruling, option C). `integrate_definite` with
+`IntegrateOptions::principal_value = true` currently issues a NAMED refusal (`Unevaluated` +
+`NotSupported`, trace cause `pv_transcendental_unsupported`) whenever the integrand belongs to the catalog
+TRANSCENDENTAL family (tan, sec, csc, cot and products/powers of them) and the lattice {pi/2+k*pi} or {k*pi}
+intersects the interval. Nothing is claimed about convergence: the capability is absent and the refusal
+says exactly that.
+
+**What remains out of scope here (option A):** proving PV existence through a Laurent-order argument at each
+lattice pole — mirroring the proof already used by the rational route — and publishing `PrincipalValueOnly`
+with the exact logarithmic/secant form. Measured kernel witnesses (targets, not assumptions):
+`Integrate[Tan[x],{x,0,8/5},PrincipalValue->True] = Log[-Sec[8/5]]`;
+`Integrate[Sec[x],{x,0,8/5},PrincipalValue->True] = Log[1 + 2/(-1 + Tan[4/5])]`.
+EVEN orders diverge even under the flag (`tan^2`, `Integrate::idiv` measured) and that verdict is already
+published correctly as `Divergent` — it is not part of this future card.
+
+**Trigger to schedule:** a real consumer requesting `PrincipalValue` on definite integrals whose integrands
+are trigonometric. Without a trigger the gap stays visible through the typed channel and is never laundered
+into a divergence claim. Full details: `docs/audit_ode_cycle.md`, section "OAD-104 — RESOLVED-per-owner-ruling-C".

@@ -384,3 +384,93 @@ or removed anywhere; `PvVerdict`, `FailureKind`, `IntegrationStatus` untouched (
   `include/symmath/core/failure_matrix.hpp` (producer text sync only). Tests: three suites extended.
 - DEC-35 append-only respected throughout; no public declaration altered or removed; no reference
   data touched; no commit made.
+
+---
+
+# FIX PHASE — OAD-104 dispatch (owner ruling option C, session 3)
+
+## OAD-104 — RESOLVED-per-owner-ruling-C: CAPACITY channel separated from the MATHEMATICAL DIVERGENCE channel
+
+- **Ruling applied (option C)**: when `IntegrateOptions::principal_value == true` meets a catalog
+  TRANSCENDENTAL lattice pole, the face no longer short-circuits to `Divergent`. The engine states what it
+  actually knows: a NAMED capability refusal (`Unevaluated` + `NotSupported`) whose trace cites the cause
+  `principal value requested but exact-form coverage requires the rational-Q family
+  (pv_transcendental_unsupported)`. A capacity gap is never disguised as a mathematical claim.
+- **RED verdict confirmed** (`tmp/oad104/probe_pre_fix.out`, probe built against the pre-fix library of
+  HEAD `ee5f9d4`): `tan` on `[0, 8/5]` returned `status=divergent failure=none` BOTH with and without the
+  flag, and `tan^2` likewise — the opt-in intent was invisible to the DEC-55 guard. Test-side RED:
+  `tests/calculus_pole_audit_test.cpp` scenarios `oad104_pv_transcendental_simple_pole_named_refusal` and
+  `oad104_pv_reciprocal_cos_family_capacity_refusal` failed pre-fix (3 failing checks of 54; captured in
+  `tmp/oad104/ctest_red_pins_against_pre_fix_lib.out`, produced by linking the NEW test file against a
+  library built from pristine HEAD in `tmp/oad104/build-pre`), while their mirror pins passed (they pin
+  behaviour that must NOT change).
+- **Fix** (`src/calculus/integ_detail.{hpp,cpp}`, `src/calculus/integrate.cpp`): new internal query
+  `calc_integ::transcendental_pole_parity` reuses the SAME mesh and the SAME exact enclosure as
+  `transcendental_pole_verdict` and refines it by the parity of the PROVEN pole order. Orders are now
+  recorded per risk node (`RiskNode::pole_order`) and composed MULTIPLICATIVELY; parity accumulates by XOR
+  so no partial sum can overflow. Additive composition (two or more additive branches carrying risk faces)
+  and fractional exponents yield `Undecided` — fail-closed, because cancellation may lower the effective
+  order. `transcendental_pole_gate` consumes the opt-in intent:
+    * odd total order ⇒ PV exists mathematically but has no exact form here ⇒ named refusal;
+    * even total order (`tan^2`, `sec^2`, `tan·sec`) ⇒ the `−2`-order term survives symmetric exclusion,
+      the PV itself diverges ⇒ `Divergent` stays a TRUE claim and is kept unchanged.
+- **Zero-literal justification (matrix rule 4)**: no runtime reason literal exists or was added — the cause
+  lives in the typed channel (`IntegrationStatus::Unevaluated` + `FailureKind::NotSupported`) plus the
+  diagnostic trace. Synchronization was done by extending the producer description of the existing
+  `{Calculus, NotSupported}` line in `kFailureMatrix` (now citing `[SHC-248][DEC-FUT-01][OAD-103][OAD-104]`);
+  the parity pin `matriz_calculus_recusa_nomeada_sincronizada` still passes unchanged (it asserts the
+  citation, the absence of literals, and the word "budget" in that producer text).
+- **Independent verification** (WolframScript local kernel, `tmp/oad104/wls/q1..q7.wls` →
+  `witness_oad104_summary.out`; each query run in its own process so warnings attribute correctly):
+  | query | WolframScript result | SymMath after fix |
+  |---|---|---|
+  | `Integrate[Tan[x],{x,0,8/5},PrincipalValue->True]` | `Log[-Sec[8/5]]` (converges) | `Unevaluated` + `NotSupported` (named refusal — no false divergence) |
+  | `Integrate[Tan[x],{x,0,8/5}]` | `Integrate::idiv` warning, unevaluated | `Divergent` (proven, unchanged) |
+  | `Integrate[Tan[x]^2,{x,0,8/5},PrincipalValue->True]` | `Integrate::idiv` warning, unevaluated | `Divergent` (TRUE divergence preserved under the flag) |
+  | `Integrate[Tan[x]^2,{x,0,8/5}]` | `Integrate::idiv` warning, unevaluated | `Divergent` (unchanged) |
+  | `Integrate[Sec[x],{x,0,8/5},PrincipalValue->True]` | `Log[1 + 2/(-1 + Tan[4/5])]` (converges) | `Unevaluated` + `NotSupported` (capability gap, not a divergence claim) |
+  | `Integrate[Sec[x],{x,0,8/5}]` | `Integrate::idiv` warning, unevaluated | `Divergent` (unchanged) |
+  | `Integrate[1/(x^2-1),{x,-3,3},PrincipalValue->True]` (rational control) | `-Log[2]` | `PrincipalValueOnly` = −log 2 exact (existing pins green) |
+- **Trace evidence** (diagnostic build `-DSYMMATH_TRACE=ON`, `tmp/oad104/probe_trace.out`):
+  `trace[integration/oad104_pv_capacity_refusal]: [OAD-104] principal value requested but exact-form
+  coverage requires the rational-Q family (pv_transcendental_unsupported) ...`. In shipped builds the macro
+  compiles to zero bytes, as documented in `src/internal/trace.hpp`.
+- **Adversarial sweep after the fix** (`tmp/oad104/probe_adversarial.out`, `probe_sin2.cpp` →
+  `probe_sin2.exe`): no shape publishes `Closed` through a catalog pole. Recorded outcomes —
+  `1/sin(x)` on `[3,7]`: PV ⇒ named refusal, default ⇒ `Divergent`; `pow(sin(x),-2)` on `[3,7]`: PV ⇒
+  `Divergent` (order 2 at π, WL measures `Integrate::idiv` for `Csc[x]^2` in the same interval — witnesses
+  H/I in `witness_oad104_final.out`); `tan + sec` on `[0,8/5]` (additive composition of two faces): PV ⇒
+  named refusal because the effective order is not provable, default ⇒ `Divergent`; `sqrt(tan)`: fractional
+  order ⇒ named refusal; `tan` on `[0,1/2]` (no lattice point inside): still `Closed`. Pre-existing limit
+  recorded, NOT introduced here: `1/sin(x)^2` parses as `mul(1,pow(pow(sin(x),2),-1))` and the risk walk does
+  not see through that nesting (both with and without the flag it returns the same typed absence).
+- **What did NOT change**: the default path (no flag) keeps its proven `Divergent` publication for every
+  integer-order catalog pole; the rational-Q PV route (`pv_definite_route`, OAD-101 pins) is untouched;
+  boundary/even-order rational poles keep their published behaviour. All OAD-101/102/103 pins stay green.
+- **New pins** (`tests/calculus_pole_audit_test.cpp`):
+  `oad104_pv_transcendental_simple_pole_named_refusal`, `oad104_default_without_pv_stays_proven_divergent`,
+  `oad104_pv_even_order_pole_stays_true_divergence`,
+  `oad104_pv_reciprocal_cos_family_capacity_refusal`. Rational-PV non-regression is covered by the
+  existing `decfut01_pv_*` and `oad101_pv_*` scenarios in the same suite.
+- **Delta .text** (MinGW-w64 GCC, identical flags for both sides; pristine HEAD objects compiled with
+  `tmp/oad104/text_delta.out` command line): `integ_detail.cpp.obj` .text 113536 → 114048 B (**+512 B**);
+  `integrate.cpp.obj` .text 101312 → 101312 B (**+0 B**, quantized by the 64-byte section alignment — the
+  added branch fits into existing alignment slack; whole object still grew 172250 → 172534 B through
+  relocation/xdata sections). Labelled as MEASURED, not exact-by-design.
+- Build+test after card: `tmp/oad104/build_baseline.log` (baseline 13/13 green BEFORE the change),
+  `tmp/oad104/ctest_post_fix.log` — **13/13 passed, 0 failed**. Dedicated build tree: `build-oad104`.
+- Modified files: `src/calculus/integ_detail.hpp`, `src/calculus/integ_detail.cpp`,
+  `src/calculus/integrate.cpp`, `include/symmath/core/failure_matrix.hpp` (producer text sync only),
+  `tests/calculus_pole_audit_test.cpp`, this document, `docs/consulta_wolfram_decisoes.md` (new
+  DEC-FUT-05 entry). No public declaration altered or removed (the new query is an internal detail-header
+  declaration); no reference data touched; DEC-35 respected; no commit made.
+
+### DEC-FUT-05 — full WL parity for principal values over transcendental lattice poles (OPEN, owner-triggered)
+
+Registered here so the remaining gap is honest rather than implied. Option A of the ruling — proving PV
+existence symbolically for catalog lattice poles (Laurent-order argument at pi/2+k*pi / k*pi, mirroring the
+rational-route proof) and publishing `PrincipalValueOnly` with the exact log/secant form — is NOT
+implemented by this card; the engine refuses by name instead. Trigger to schedule: a real consumer asking
+for `PrincipalValue` on trig-integrand definite integrals (measured WL targets already recorded above:
+`Log[-Sec[8/5]]`, `Log[1 + 2/(-1 + Tan[4/5])]`). Until then the capability gap stays visible through
+`Unevaluated` + `NotSupported`, never laundered into a divergence claim.

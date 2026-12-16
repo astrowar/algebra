@@ -26,6 +26,17 @@
 //     irredutíveis sobre Q => recusa tipada NotSupported). Default false: caminho antigo
 //     byte-a-byte intacto (política C preservada — pins shc248_* seguem verdes sem tocá-los).
 //     Precedente WL medido: PrincipalValue->True na consulta DEC-FUT-01 (docs/consulta_wolfram_decisoes.md).
+// [OAD-104 owner ruling option C] The CAPACITY channel is now separate from the MATHEMATICAL DIVERGENCE
+//     channel. When options.opts.principal_value == true meets a catalog TRANSCENDENTAL lattice pole, the
+//     transcendental guard no longer short-circuits to `Divergent`: it reads the PARITY of the proven pole
+//     order (calc_integ::transcendental_pole_parity). Odd total order => the Cauchy principal value exists
+//     mathematically but this engine has no exact form for the family (coverage is rational-Q only), so the
+//     typed named refusal Unevaluated + NotSupported is published with the trace cause
+//     'pv_transcendental_unsupported'. Even total order (tan^2, sec^2, tan·sec) => the PV itself diverges,
+//     `Divergent` remains a TRUE claim and is kept. Without the flag every path above is unchanged: the
+//     improper integral at an integer-order pole still publishes its PROVEN Divergent (idiv stays idiv).
+//     Independent verification (WolframScript kernel 12.3): Integrate[Tan[x],{x,0,8/5},PrincipalValue->True]
+//     = Log[-Sec[8/5]] while Integrate[Tan[x]^2,{x,0,8/5}] stays non-evaluable (idiv) — see docs/audit_ode_cycle.md.
 #include "symmath/calculus/integrate.hpp"
 #include <functional>
 
@@ -1494,15 +1505,34 @@ namespace {
 std::optional<IntegrationResult> transcendental_pole_gate(const Expression& expression,
                                                           const Expression& var,
                                                           const Rational& lower,
-                                                          const Rational& upper) {
+                                                          const Rational& upper,
+                                                          bool principal_value_opt_in) {
   using calc_integ::TransPoleVerdict;
   const TransPoleVerdict verdict =
       calc_integ::transcendental_pole_verdict(expression, var, lower, upper);
   if (verdict == TransPoleVerdict::Clear) return std::nullopt;   // continuidade provada: segue
   IntegrationResult outcome;
-  if (verdict == TransPoleVerdict::Pole)
+  if (verdict == TransPoleVerdict::Pole && !principal_value_opt_in)
     outcome.status = IntegrationStatus::Divergent;   // polo de ordem inteira: divergência É o resultado
-  else
+  else if (verdict == TransPoleVerdict::Pole) {
+    // [OAD-104 / owner ruling option C] CAPACITY channel separated from the MATHEMATICAL DIVERGENCE
+    // channel. With an explicitly requested principal value the question is no longer "is there a pole?"
+    // but "can symmetric exclusion cancel the logarithmic term?". An ODD total order admits the PV, and
+    // publishing `Divergent` would then assert something false: the honest answer is a NAMED capability
+    // refusal, because exact-form coverage of the wide PV route is the rational-Q family only. An EVEN
+    // total order keeps the true divergence claim (the -2-order term survives symmetric exclusion).
+    const calc_integ::TransPoleParity parity =
+        calc_integ::transcendental_pole_parity(expression, var, lower, upper);
+    if (parity == calc_integ::TransPoleParity::EvenOrderPole)
+      outcome.status = IntegrationStatus::Divergent;   // divergência VERDADEIRA mesmo sob PV: manter
+    else {
+      TRACE_STEP("integration/oad104_pv_capacity_refusal", expression, Expression(),
+                 "[OAD-104] principal value requested but exact-form coverage requires the rational-Q "
+                 "family (pv_transcendental_unsupported): catalog lattice poles have no exact PV form in "
+                 "this engine - named capability refusal, never a divergence claim about the integrand");
+      outcome = missing(FailureKind::NotSupported);
+    }
+  } else
     outcome = missing(FailureKind::NotSupported);    // recusa nomeada: continuidade não provável
   TRACE_STEP("integration/dec55_trans_guard", expression, outcome.value,
              "DEC-55: guard transcendentais da FTC (rede pi/2+pi*k via catalogacao)");
@@ -1887,7 +1917,11 @@ std::optional<IntegrationResult> pole_gate_publication(const Expression& express
   inconclusive = false;
   // Gate DEC-55/SHC-078: malha de polos transcendentes (tan, 1/sin, 1/cos, cot) antes do gate
   // racional — sem ela a FTC publicava Closed atravessando π/2 (S1 ciclo-12 T01..T10/R01/R04/R06).
-  if (const auto guarded = transcendental_pole_gate(expression, var, lower, upper)) return *guarded;
+  // [OAD-104] The gate now receives the opt-in intent: under an explicit PV request a catalog pole
+  // with ODD total order yields the named capacity refusal below instead of a Divergent publication.
+  if (const auto guarded =
+          transcendental_pole_gate(expression, var, lower, upper, principal_value_opt_in))
+    return *guarded;
   // Gate CAL-001: FTC só publica Closed sem singularidade genuína no intervalo fechado.
   // [SHC-248] Widening: the rational-only scan gains the exact polynomial placement audit above; a
   // PROVEN interior/or-edge root joins the existing Divergent/PV routing, and an INCONCLUSIVE one
