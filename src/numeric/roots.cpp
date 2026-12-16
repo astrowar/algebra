@@ -122,7 +122,12 @@ BracketWitness bisect(const Expression& func, const Expression& var, Rational lo
     if (!fmid) { trace_bisection(traced, lo, hi, mid, std::nullopt, "nao-amostravel: para com cota atual"); witness.budget_hit = true; break; }     // não amostrável: para com a cota atual
     if (fmid->is_zero()) {
       trace_bisection(traced, lo, hi, mid, *fmid, "zero exato em mid: cotas zero Rigorous");
-      return BracketWitness{*fmid, Rational(0), witness.evaluations, false};
+      // F1-fixforward ([SHC-176+177-ff], qa-s1fix): a testemunha publica a POSIÇÃO da raiz — `mid` —
+      // nunca o VALOR-da-função (*fmid==0): defecto-medido-publicava-0-como-LOCAL-em-todo-bracket-que-
+      //achasse-zero-exato-no-midpoint(H1:x²−1/[−2,0]→witness-0±0-Rigorous-em-vez-de−1; H6:nroots-
+      //contaminação-{0,1}-em-vez-de-{1/8,1}-com-complete-falso). Uma-palavra:`*fmid`→`mid`; o-resíduo-
+      //gate-de-find_root_bracketed-CERTIFICAVA-o-defeito(capa×4-pontas-passava)| resíduo=f(0)=1≤cap=12. */
+      return BracketWitness{mid, Rational(0), witness.evaluations, false};
     }
     if (flo.is_negative() == fmid->is_negative()) {
       trace_bisection(traced, lo, hi, mid, *fmid, "mantem [mid,hi]: mesmo sinal em lo e mid");

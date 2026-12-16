@@ -2279,9 +2279,69 @@ void shc176_guard_massa_subflow() {
         "[SHC-176 drift-zero] ∫₀¹x²dx SEGUE Converged com cota-apertada (evidência-positive-presente)");
 }
 
+// --- [SHC-176+177-fixforward] F1 (qa-s1fix): testemunha-da-bisseção-publica-a-POSIÇÃO-da-raiz --------
+// RED-próprio-reproduzido-linha-a-linha-com-as-libs-ISOLADAS-do-QA (tmp/qa-s1fix/build-post/, READ-ONLY
+// reusado; probe tmp/probe_f1.* idêntico-ao-out_h_post.txt deles) antes-de-editar: 'zero-exato-em-mid'
+// usava o VALOR-da-função (*fmid==0) como LOCAL da testemunha — corrigido-uma-palavra (*fmid→mid).
+// Pins com substituição-na-equação-ORIGINAL (prova-independente-da-rota-que-produziu-o-witness).
+void f1_fixforward_posicao_da_raiz_bracket() {
+  group("f1_ff_posicao_bracket");
+  const Expression quad = pow(X(), 2) - number(1);
+  const FindRootResult h1 = find_root_bracketed(quad, X(), Rational{-2}, Rational{0}, NumericOptions{});
+  const Expression h1_w = rational(h1.point[0].re.value.numerator(), h1.point[0].re.value.denominator());
+  check(h1.point.size() == 1 && expr_equal(symmath::full_simplify(substitute(quad, X(), h1_w)), number(0)) &&
+            !h1.point[0].re.value.is_zero(),
+        "[F1] H1 x²−1 em [−2,0]: midpoint-raiz-publica-LOCAL=−1±0 (RESÍDUO-zero-por-substituição) — "
+        "nunca-0-como-local (defeito-medido-qa-s1fix)");
+  const Expression duo = make_mul({make_add({X(), make_mul({number(-1), rational(1, 4)})}),
+                                   make_add({X(), make_mul({number(-1), rational(3, 4)})})});
+  const FindRootResult h2 = find_root_bracketed(duo, X(), Rational{0}, Rational{1, 2}, NumericOptions{});
+  check(h2.point.size() == 1 && expr_equal(symmath::full_simplify(substitute(
+            duo, X(), rational(h2.point[0].re.value.numerator(), h2.point[0].re.value.denominator()))),
+            number(0)) &&
+            h2.point[0].re.error.is_zero(),
+        "[F1] H2 (x−¼)(x−¾) em [0,½]: midpoint-raiz-¼-publicada-com-cota-zero-exata-verificável");
+  // Variante-BORDA: raiz-exata-em-ENDPOINT do bracket segue-saindo-exata-pela-face-legítima-intocada.
+  const FindRootResult borda = find_root_bracketed(pow(X(), 2) - number(1), X(), Rational{-1},
+                                                   Rational{1}, NumericOptions{});
+  const Expression borda_w = rational(borda.point[0].re.value.numerator(),
+                                      borda.point[0].re.value.denominator());
+  check(borda.point.size() == 1 && expr_equal(symmath::full_simplify(substitute(pow(X(), 2) - number(1), X(), borda_w)),
+                                              number(0)),
+        "[F1 drift-zero] borda: x²−1 em [−1,1] — testemunhas-seguem-sendo-raízes-verificáveis-"
+        "por-substituição (face-endpoint-zero-intocada)");
+}
+
+void f1_fixforward_posicao_da_raiz_varredura() {
+  group("f1_ff_posicao_varredura");
+  const Expression duo = make_mul({make_add({X(), make_mul({number(-1), rational(1, 8)})}),
+                                   make_add({X(), number(-1)})});
+  const RootsResult varredura = nroots(duo, X());
+  bool ambas_verificadas = varredura.roots.size() == 2;
+  for (const auto& root : varredura.roots)
+    ambas_verificadas = ambas_verificadas &&
+        expr_equal(symmath::full_simplify(substitute(
+            duo, X(), rational(root.re.value.numerator(), root.re.value.denominator()))), number(0));
+  check(ambas_verificadas,
+        "[F1] H6/H7 nroots((x−⅛)(x−1)): as-duas-raízes-publicadas-SÃO-raízes-verificáveis-por-"
+        "substituição {1/8,1} — complete-falso-enquanto-defeito-medido-{0,1}-morto-na-origem");
+  // Wrapper DEC-07 sobre o caso-H1: conversor-propaga-a-testemunha-CORRETA (posição −1, não função-valor).
+  const numeric::BoundedValue convertido =
+      numeric::bracketed_root(cond_equal(pow(X(), 2) - number(1), number(0)), X(), number(-1));
+  const Approximation forma = numeric::approximation_of(convertido);
+  const Expression conv_w = rational(forma.value.numerator(), forma.value.denominator());
+  check(expr_equal(symmath::full_simplify(substitute(pow(X(), 2) - number(1), X(), conv_w)),
+                   number(0)) &&
+            !expr_equal(conv_w, number(0)),
+        "[F1] H5 propagação-DEC-07: approximation_of-carrega-a-POSIÇÃO-certificada-verificável-por-"
+        "substituição-e-distinta-de-zero (defeito-medido-publicava-função-valor-0-até-o-conversor)");
+}
+
 void register_honestidade_s1() {
   shc177_recusa_polo_interior();   // [SHC-176+177] S1-soundness numeric junto da família de raízes
   shc176_guard_massa_subflow();     // [SHC-176+177] guard-de-massa junto da família de integrais
+  f1_fixforward_posicao_da_raiz_bracket();   // [SHC-176+177-fixforward] F1 qa-s1fix: posição-da-raiz
+  f1_fixforward_posicao_da_raiz_varredura(); // [SHC-176+177-fixforward] F1: varredura+wrapper DEC-07
 }
 
 void register_ratpower_scenarios() {
