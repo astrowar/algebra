@@ -289,6 +289,21 @@ static void test_session_variables(void) {
   HT_CHECK(has(&g_cap, "[exato] abc + (4)"));
 }
 
+static void test_hist_command(void) {
+  sm_engine eng;
+  sm_session s;
+  static const unsigned char input[] = "a+1\r\nb+2\r\nhist\r\nquit\r\n";
+  test_engine_init(&eng);
+  s = make_session(&eng);
+  sm_session_repl(&s, input, sizeof(input) - 1u);
+  HT_CHECK(has(&g_cap, "1) a+1")); /* numeracao atual do ring */
+  HT_CHECK(has(&g_cap, "2) b+2"));
+  /* hist vazio fala que esta vazio */
+  s = make_session(&eng);
+  sm_session_run_line(&s, "hist");
+  HT_CHECK(has(&g_cap, "historico vazio"));
+}
+
 int main(void) {
   HT_RUN(test_eval_and_labels);
   HT_RUN(test_solve_conditions_visible);
@@ -297,6 +312,7 @@ int main(void) {
   HT_RUN(test_unknown_name_suggestions);
   HT_RUN(test_multiline_continuation);
   HT_RUN(test_session_variables);
+  HT_RUN(test_hist_command);
   HT_RUN(test_session_commands);
   HT_RUN(test_repl);
   return HT_SUMMARY();

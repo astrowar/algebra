@@ -352,7 +352,8 @@ static bool validate_expr(sm_session* s, const char* text) {
 /* Nomes de comandos de sessao aceitos sem parenteses (tabela unica usada por
  * colisao-de-nome, sugestoes e listagem). */
 static const char* const session_cmds[] = {
-  "help", "version", "format", "width", "height", "clear", "quit", "exit", "vars"
+  "help", "version", "format", "width", "height", "clear", "quit", "exit",
+  "vars", "hist"
 };
 #define N_SESSION_CMDS ((int)(sizeof(session_cmds) / sizeof(session_cmds[0])))
 
@@ -794,7 +795,7 @@ static bool run_session_cmd(sm_session* s, const char* line) {
                "comandos: eval diff intg lim series simplify expand factor "
                "together apart cancel texp treduce numv eq solve\n"
                "sessao: help version format linear|2d width N height N clear "
-               "quit exit vars\n"
+               "quit exit vars hist\n"
                "atalhos: expressao = eval(...); lhs == rhs = eq(lhs,rhs); "
                "nome = expr vincula; '_' = ultimo resultado\n"
                "nao suportado: atribuicao := , funcao abstrata, matrizes\n");
@@ -807,6 +808,35 @@ static bool run_session_cmd(sm_session* s, const char* line) {
       return true;
     }
     s->io.puts(s->io.user, "sm-ui 0.1 (C99 core; engine via interface)\n");
+    return true;
+  }
+  if (cmd_prefix(line, "hist", &hit)) {
+    tcol = (unsigned)(hit.tail - line);
+    if (*hit.tail != '\0') {
+      emit_err(s, SYM_ERR_SYNTAX, tcol, "unexpected trailing text");
+      return true;
+    }
+    /* CLI-complete 4: historico numerado. A numeracao e a posicao ATUAL no
+     * ring do editor (1 = mais antiga armazenada); o ring desloca ao estourar
+     * SYM_UI_HISTORY_LINES, entao os numeros sao fotografia deste instante. */
+    if (s->edit.hist_n == 0u) {
+      s->io.puts(s->io.user, "historico vazio\n");
+      return true;
+    }
+    {
+      unsigned i;
+      for (i = 0; i < s->edit.hist_n; i++) {
+        char lno[SYM_UI_MAX_LINE + 8u];
+        sm_buf b;
+        sm_buf_init(&b, lno, sizeof(lno));
+        sm_buf_int(&b, (long)(i + 1u));
+        sm_buf_puts(&b, ") ");
+        sm_buf_puts(&b, s->edit.hist[i]);
+        sm_buf_ch(&b, '\n');
+        lno[b.len < sizeof(lno) ? b.len : sizeof(lno) - 1u] = '\0';
+        s->io.puts(s->io.user, lno);
+      }
+    }
     return true;
   }
   if (cmd_prefix(line, "vars", &hit)) {

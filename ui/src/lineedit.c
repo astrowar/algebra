@@ -192,6 +192,22 @@ bool sm_edit_feed(sm_edit* e, const sm_echo* io, unsigned char b, char* out,
     delete_before(e, io);
     return false;
   }
+  if (b == SYM_KEY_CTRL_C) {
+    /* Ctrl+C: limpa a linha atual mantendo o historico; a sessao continua.
+     * Redesenho com o comprimento antigo apaga o que estava na tela. */
+    {
+      unsigned old_len = e->len;
+      e->len = 0;
+      e->pos = 0;
+      e->buf[0] = '\0';
+      e->nav_active = false;
+      e->saved_len = 0;
+      e->hist_ix = e->hist_n;
+      e->esc_stage = 0;
+      redraw(e, io, old_len);
+    }
+    return false;
+  }
   if (b >= 32u && b < 127u) {
     insert_char(e, io, (char)b);
     return false;

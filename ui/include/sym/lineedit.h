@@ -21,6 +21,7 @@ enum {
   SYM_KEY_NEWLINE = '\n',
   SYM_KEY_BS = 8,
   SYM_KEY_TAB = 9,
+  SYM_KEY_CTRL_C = 3,     /* limpa a linha atual SEM encerrar a sessao */
   SYM_KEY_ESC = 27,
   SYM_KEY_DEL = 127       /* backspace visual (apaga para tras) */
 };

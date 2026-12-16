@@ -91,3 +91,19 @@ Tests: `tests/test_session.c::test_unknown_name_suggestions`.
   (e.g. `diff(a,x)` after `a = x^2`).
 
 Tests: `tests/test_session.c::test_session_variables`.
+
+## 4. Rich history (line editor)
+
+- Arrow-key navigation (ESC [ A/B/C/D) already existed in the byte-stream
+  editor; what was missing and is now added:
+  - **Ctrl+C** (`SYM_KEY_CTRL_C = 3`, new additive enum in `sym/lineedit.h`)
+    clears the current line WITHOUT quitting the session: buffer, cursor and
+    navigation state reset, history preserved, screen repainted with the old
+    length so the stale text disappears on dumb terminals too.
+  - **`hist`** session command lists the ring numerically
+    (`1) ...`, oldest stored first). Numbering is a snapshot of the CURRENT
+    ring position because the fixed-size ring shifts when full
+    (`SYM_UI_HISTORY_LINES`, default 8); an empty ring says so honestly.
+
+Tests: `tests/test_lineedit.c::test_ctrl_c_clears_line`,
+`tests/test_session.c::test_hist_command`.

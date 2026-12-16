@@ -109,9 +109,27 @@ static void test_limit_size(void) {
   sm_edit_reset(&e);
 }
 
+static void test_ctrl_c_clears_line(void) {
+  sm_edit e;
+  cap_io ci;
+  memset(&ci, 0, sizeof(ci));
+  sm_edit_init(&e);
+  feed_str(&e, &ci, "abc");
+  feed_str(&e, &ci, "primeira\r"); /* entra no historico */
+  feed_str(&e, &ci, "xyz");
+  feed_str(&e, &ci, "\x03");       /* Ctrl+C limpa SEM sair */
+  HT_CHECK(e.len == 0 && e.pos == 0 && e.buf[0] == '\0');
+  HT_CHECK(e.hist_n == 1);          /* historico preservado */
+  HT_CHECK(!e.nav_active);
+  /* a linha continua digitavel depois do Ctrl+C */
+  feed_str(&e, &ci, "de novo");
+  HT_CHECK_STR(e.buf, "de novo");
+}
+
 int main(void) {
   HT_RUN(test_insert_bs);
   HT_RUN(test_history);
+  HT_RUN(test_ctrl_c_clears_line);
   HT_RUN(test_limit_size);
   return HT_SUMMARY();
 }
