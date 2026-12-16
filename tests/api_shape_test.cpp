@@ -2303,6 +2303,11 @@ void test_frontier_reports_des12f() {
   check(apart_two.failed() && std::string(apart_two.reason) == "no_unique_symbol" &&
             !apart_two.expression.is_null(),
         "[DES12-F] apart_report nomeia o sitio 'sem simbolo unico' e ecoa a entrada");
+  // [SHC-195] factor_report sibling: success mirrors the pure factor() output exactly.
+  const Expression quad = pow(X(), 2) - number(4);
+  const FrontierReport factored = factor_report(quad);
+  check(!factored.failed() && factored.expression == factor(quad),
+        "[SHC-195] factor_report success mirrors the pure API");
 }
 
 // [DES12-F] Superfície do canal adjunto para collect/simplify (sub-lote L2): sucesso espelha
