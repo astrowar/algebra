@@ -156,6 +156,41 @@ static void test_roundtrip_idempotent(void) {
   }
 }
 
+/* SHC-175: diagnostico-HONESTO-de-capacidade — 17o arg/17o item excede o limite de 16 e deve
+ * reportar SYM_ERR_SIZE com mensagem-da-causa-real; o caminho-genérico antigo devolvia -1 sem
+ * fail() publicando SYM_ERR_SYNTAX 'trailing input after expression' (recusa-honesta, diagnóstico-
+ * QUE-MENTE — medido pelo auditor c31 + reproduzido pré-fix por este executor). Pins-irmãos
+ * intactos: 16 OK; mesma recusa p/ 18; drift-zero no resto = suíte existente + probe isolado. */
+static void check_capacity_counts(const char* open_tok, const char* close_tok,
+                                  const char* cause_token) {
+  static char line[512];
+  for (int count = 16; count <= 18; count++) {
+    sm_parse_ctx ctx;
+    size_t n = (size_t)snprintf(line, sizeof(line), "%s", open_tok);
+    size_t j;
+    for (j = 0; j < (size_t)count; j++) {
+      if (j) line[n++] = ',';
+      line[n++] = 'x';
+    }
+    line[n++] = close_tok[0];
+    line[n] = '\0';
+    memset(&ctx, 0, sizeof(ctx));
+    sm_u16 root = sm_parse(&ctx, line);
+    if (count < 17) {
+      HT_CHECK(root != (sm_u16)-1);
+      continue;
+    }
+    HT_CHECK(root == (sm_u16)-1);
+    HT_CHECK((int)ctx.err.cat == (int)SYM_ERR_SIZE);
+    HT_CHECK(strstr(ctx.err.msg, cause_token) != NULL);
+  }
+}
+
+static void test_capacity_diagnosis(void) {
+  check_capacity_counts("sin(", ")", "arguments");   /* laço-de-args do TK_NAME */
+  check_capacity_counts("[", "]", "items");          /* laço-análogo da lista TK_LB */
+}
+
 int main(void) {
   HT_RUN(test_precedence);
   HT_RUN(test_implicit_mul);
@@ -164,6 +199,7 @@ int main(void) {
   HT_RUN(test_delims);
   HT_RUN(test_eq_and_lists);
   HT_RUN(test_limits);
+  HT_RUN(test_capacity_diagnosis);
   HT_RUN(test_roundtrip_idempotent);
   return HT_SUMMARY();
 }

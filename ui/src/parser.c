@@ -395,7 +395,15 @@ static sm_u16 parse_primary(P* p, unsigned d) {
         }
         for (;;) {
           sm_u16 a = parse_cmp(p, d + 1u);
-          if (p->failed || na >= 16u) {
+          if (p->failed) {
+            return (sm_u16)-1; /* diagnostico já registrado por fail() interno */
+          }
+          if (na >= 16u) {
+            /* SHC-175: overflow-de-capacidade NÃO é sintaxe — diagnosticava-se via caminho
+             * genérico com mensagem-FALSA ('trailing input after expression'); causa-real
+             * reportada aqui (SYM_ERR_SIZE existe para limite-de-tamanho, types.h). */
+            fail(p, off, SYM_ERR_SIZE,
+                 "too many arguments (limit exceeded)");
             return (sm_u16)-1;
           }
           args[na++] = a;
@@ -453,7 +461,14 @@ static sm_u16 parse_primary(P* p, unsigned d) {
       }
       for (;;) {
         sm_u16 a = parse_cmp(p, d + 1u);
-        if (p->failed || ni >= 16u) {
+        if (p->failed) {
+          return (sm_u16)-1; /* diagnostico já registrado por fail() interno */
+        }
+        if (ni >= 16u) {
+          /* SHC-175: mesma classe-do-sítio-de-args acima (varredura do TU confirmou que só
+           * estes DOIS laços conflacionam capacidade-com-propagação-silenciosa). */
+          fail(p, off, SYM_ERR_SIZE,
+               "too many list items (limit exceeded)");
           return (sm_u16)-1;
         }
         items[ni++] = a;
