@@ -366,6 +366,69 @@ void test_autovalores_racionais_e_gap() {
         "SLD-01 GOLDEN (pin atualizado): identity(3) -> lambda=1 mult 3 com base completa do espaco proprio");
 }
 
+// --- [SHC-210] pure-power characteristic polynomials (t-r)^n, n >= 4 --------------------------
+// The tried-set deflation stalled on cubic residuals whose remaining roots are copies of one
+// already-probed value; the multiplicity-completing retry (src/linalg/eigen.cpp deflate_rationals)
+// closes the wall via read-only reuse of the solver-side probe. Expected values re-measured pre-pin
+// against the pristine library and independently verified by the auditor's WALL-arith check
+// (sympy roots {2:4}, {3:5}; evidence tmp/briefs/reports/shc_cycle_042_linalg_internals_map.md §3).
+// Publication invariants preserved: total multiplicity == degree; per-root kernel proofs guard.
+void test_shc210_pure_power_walls_close() {
+  group("shc210_pure_power_walls");
+  const EigenResult id4 = eigensystem(Matrix::identity(4));
+  check(id4.pairs.size() == 1 && id4.failure == FailureKind::None &&
+            expr_equal(id4.pairs[0].value, number(1)) &&
+            id4.pairs[0].algebraic_multiplicity == 4 && id4.pairs[0].eigenspace_basis.size() == 4,
+        "[SHC-210][CONTRACT] identity(4): charpoly (t-1)^4 publishes lambda=1 mult 4 with the full "
+        "eigenspace R^4 (total multiplicity == degree)");
+  const EigenResult id5 = eigensystem(Matrix::identity(5));
+  check(id5.pairs.size() == 1 && expr_equal(id5.pairs[0].value, number(1)) &&
+            id5.pairs[0].algebraic_multiplicity == 5 && id5.pairs[0].eigenspace_basis.size() == 5,
+        "[SHC-210][CONTRACT] identity(5): (t-1)^5 publishes mult 5 with basis 5");
+  const EigenResult d24 = eigensystem(
+      Matrix::diagonal({number(2), number(2), number(2), number(2)}));
+  check(d24.pairs.size() == 1 && expr_equal(d24.pairs[0].value, number(2)) &&
+            d24.pairs[0].algebraic_multiplicity == 4 && d24.pairs[0].eigenspace_basis.size() == 4,
+        "[SHC-210][CONTRACT] diag(2,2,2,2): (t-2)^4 publishes lambda=2 mult 4 (auditor sympy {2:4})");
+  const EigenResult jordan4 = eigensystem(Matrix::from_rows({
+      {number(2), number(1), number(0), number(0)},
+      {number(0), number(2), number(1), number(0)},
+      {number(0), number(0), number(2), number(1)},
+      {number(0), number(0), number(0), number(2)}}));
+  check(jordan4.pairs.size() == 1 && expr_equal(jordan4.pairs[0].value, number(2)) &&
+            jordan4.pairs[0].algebraic_multiplicity == 4 &&
+            jordan4.pairs[0].eigenspace_basis.size() == 1,
+        "[SHC-210][CONTRACT] Jordan block J4(2): algebraic mult 4 with the REAL geometric space of "
+        "dimension 1 (no zero-padded basis fabrication — header contract honored)");
+}
+
+// Controls that MUST stay byte-identical across the fix (measured identical pre/post: the wall was
+// specific to n>=4 pure powers; these paths took other branches and were untouched).
+void test_shc210_controls_stay_identical() {
+  group("shc210_controls_identical");
+  const EigenResult c1 = eigensystem(Matrix::diagonal({number(1), number(1), number(2)}));
+  const EigenResult c2 = eigensystem(Matrix::diagonal({number(2), number(2), number(2)}));
+  const EigenResult c3 = eigensystem(
+      Matrix::diagonal({number(1), number(1), number(1), number(2)}));
+  const EigenResult c4 = eigensystem(
+      Matrix::diagonal({number(2), number(2), number(2), number(3)}));
+  check(c1.pairs.size() == 2 && c1.pairs[0].algebraic_multiplicity == 2 &&
+            c1.pairs[1].algebraic_multiplicity == 1 && c2.pairs.size() == 1 &&
+            c2.pairs[0].algebraic_multiplicity == 3 && c3.pairs.size() == 2 &&
+            c3.pairs[0].algebraic_multiplicity == 3 && c3.pairs[1].algebraic_multiplicity == 1 &&
+            c4.pairs.size() == 2 && c4.pairs[0].algebraic_multiplicity == 3 &&
+            c4.pairs[1].algebraic_multiplicity == 1,
+        "[SHC-210][CHARACTERIZATION] success controls diag(1,1,2)/diag(2,2,2)/diag(1,1,1,2)/"
+        "diag(2,2,2,3) keep their published spectra unchanged by the fix");
+  const EigenResult nilpotent = eigensystem(Matrix::from_rows({
+      {number(0), number(1), number(0)},
+      {number(0), number(0), number(1)},
+      {number(0), number(0), number(0)}}));
+  check(nilpotent.pairs.size() == 1 && nilpotent.pairs[0].algebraic_multiplicity == 3 &&
+            nilpotent.pairs[0].eigenspace_basis.size() == 1,
+        "[SHC-210][CHARACTERIZATION] nilpotent t^3 control stays published (mult 3, dim-1 space)");
+}
+
 void test_lp_optimal_infeasible_unbounded() {
   LinearProgram program;
   program.cost = Vector{number(1), number(1)};
@@ -2094,6 +2157,8 @@ static int symmath_suite_linalg() {
   scenario("shc097_vizinhos_verdes_e_invariante", test_shc097_vizinhos_verdes_e_invariante);
   scenario("autovalores_irracionais", test_autovalores_irracionais);
   scenario("autovalores_racionais_e_gap", test_autovalores_racionais_e_gap);
+  scenario("shc210_pure_power_walls", test_shc210_pure_power_walls_close);   // [SHC-210]
+  scenario("shc210_controls_identical", test_shc210_controls_stay_identical);  // [SHC-210]
   register_solver_gr_scenarios();
   scenario("matmul_fold_simbolicos_road002", test_matmul_fold_simbolicos_road002);
   scenario("matmul_fold_zero_diagonal_road002", test_matmul_fold_zero_diagonal_road002);

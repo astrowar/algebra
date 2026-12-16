@@ -497,7 +497,28 @@ DeflateOutcome deflate_rationals(DensePoly& poly, std::set<Rational>& tried,
   while (poly.size() >= 4) {
     const solver_detail::RationalProbe probe =
         solver_detail::probe_rational_root(poly, tried, kSld01ProbeLimit);
-    if (!probe.root) return probe.capped ? DeflateOutcome::Capped : DeflateOutcome::Complete;
+    if (!probe.root) {
+      // [SHC-210] Multiplicity-completing retry for pure-power characteristic polynomials
+      // ((t-r)^n, n >= 4): the tried-set discipline cannot RE-discover an already-probed root,
+      // so the deflation stalls on a cubic residual whose remaining roots are copies of one
+      // already-found value. When the restricted probe exhausts WITHOUT hitting the budget cap
+      // and something was already found, retry ONCE per iteration with an EMPTY tried set —
+      // read-only reuse of the solver-side ownership (cycle-40 dedup registration; the file is
+      // NOT modified here). Each accepted retry requires an exact synthetic division, so the
+      // loop shrinks the polynomial every accepted step and terminates within the initial degree;
+      // a failed division still fails closed (Broken). Publication invariants are untouched:
+      // total multiplicity == degree and the per-root kernel proofs downstream guard everything.
+      if (tried.empty() || found.empty())
+        return probe.capped ? DeflateOutcome::Capped : DeflateOutcome::Complete;
+      const solver_detail::RationalProbe repeat =
+          solver_detail::probe_rational_root(poly, {}, kSld01ProbeLimit);
+      if (!repeat.root) return probe.capped ? DeflateOutcome::Capped : DeflateOutcome::Complete;
+      const auto repeated = solver_detail::deflate_by_root(poly, *repeat.root);
+      if (!repeated) return DeflateOutcome::Broken;
+      found.push_back(*repeat.root);   // NO second insert into tried: this IS the repeat
+      poly = std::move(*repeated);
+      continue;
+    }
     const auto deflated = solver_detail::deflate_by_root(poly, *probe.root);
     if (!deflated) return DeflateOutcome::Broken;
     tried.insert(*probe.root);
