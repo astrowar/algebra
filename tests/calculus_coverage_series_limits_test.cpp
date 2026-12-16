@@ -27,6 +27,8 @@
 #include "harness.hpp"
 
 #include "calculus/calc_detail.hpp"   // fold_exact: camada compartilhada usada pela lib ([SER-NOTABLE])
+#include "internal/notable_angles.hpp"  // [SHC-132] coerência-inversa↔forward via linha do lattice
+#include "internal/poly_canon.hpp"      // [SHC-132] canon_rat_expr: chave-canônica da linha-inversa
 
 #include <cmath>
 #include <optional>
@@ -261,17 +263,54 @@ void cov_notable_inversas_padrao() {
         "[SER-NOTABLE] arctan: √3→π/3, √3/3→π/6 (SymPy exatos)");
 }
 
+// --- [SHC-132] Marcas-forward SEXTOS-RACIONAIS (lattice fechado; esperados SymPy/tabela-exatos
+// conferidos numericamente a 1e-12 pelo verificador independente do lote — tmp/probe_sixths.*) ----
+// Coerência-inversa↔forward: o par (½ ↔ π/6) agora fecha nos DOIS sentidos da MESMA dona —
+// sen(π/6)=½ adiante e arcsin(½)=π/6 atrás (roundtrip por substituição-exata; sem-parser-na-lib
+// conforme DEC-50). Quintos/sextos-radicals seguem fora (negativos nomeados no pin-controle).
+void cov_notable_sextons_racionais_forward() {
+  group("cov_notable_sextons");
+  check(calc_detail::fold_exact(sin(mul({rational(1, 6), pi()}))) == rational(1, 2) &&
+            calc_detail::fold_exact(sin(mul({rational(5, 6), pi()}))) == rational(1, 2) &&
+            calc_detail::fold_exact(sin(mul({rational(7, 6), pi()}))) == rational(-1, 2) &&
+            calc_detail::fold_exact(sin(mul({rational(11, 6), pi()}))) == rational(-1, 2),
+        "[SHC-132] sen dos sextos-racionais: π/6=½, 5π/6=½, 7π/6=−½, 11π/6=−½ (SymPy exatos)");
+  check(calc_detail::fold_exact(cos(mul({rational(1, 3), pi()}))) == rational(1, 2) &&
+            calc_detail::fold_exact(cos(mul({rational(2, 3), pi()}))) == rational(-1, 2) &&
+            calc_detail::fold_exact(cos(mul({rational(4, 3), pi()}))) == rational(-1, 2) &&
+            calc_detail::fold_exact(cos(mul({rational(5, 3), pi()}))) == rational(1, 2),
+        "[SHC-132] cos dos sextos-racionais: π/3=½, 2π/3=−½, 4π/3=−½, 5π/3=½ (SymPy exatos)");
+  // Coerência-inversa↔forward na MESMA linha do lattice: ambas as metades da dona convergem.
+  const auto arco = internal::inverse_mag_row(FnKind::ArcSin, canon_rat_expr(Rational(1, 2)));
+  check(arco && arco->first == 1 && arco->second == 6,
+        "[SHC-132 coerência] arcsin(½)=π/6 (linha-inversa existente) e sen(π/6)=½ (forward novo) "
+        "fecham o MESMO par — roundtrip por tabela, sem parser (DEC-50)");
+}
+
 void cov_notable_controles_negativos() {
   group("cov_notable_controles_negativos");
   const Expression polo = make_fn(FnKind::Tan, {half_pi_atom()});
-  const Expression sexto = sin(mul({rational(1, 6), pi()}));
   const Expression unitario = cos(number(1));
   const Expression simbolico = make_fn(FnKind::ArcSin, {X()});
-  check(calc_detail::fold_exact(polo) == polo && calc_detail::fold_exact(sexto) == sexto &&
+  // [SHC-132 REPIN-R2] sen(π/6) SAI desta lista de ausências: o lattice sextos-RACIONAIS agora
+  // publica ½ (card SHC-132, aditivo-arbitrado-dispatch); os SEXTOS-RADICAIS ficam na lista de
+  // RECUSA-nomeada abaixo — a fronteira DEC-65(Q2) permanece INTACTA (nada approxima √3/2).
+  check(calc_detail::fold_exact(polo) == polo &&
             calc_detail::fold_exact(unitario) == unitario &&
             calc_detail::fold_exact(simbolico) == simbolico,
-        "[SER-NOTABLE controle] TAN POLO π/2, sen(π/6) (sextos fora dos marcas) e cos(1) "
-        "(sem forma fechada elementar) seguem AUSENTES — recusa honrada, jamais palpite");
+        "[SER-NOTABLE controle pós-SHC-132] TAN POLO π/2 e cos(1) (sem forma fechada elementar) "
+        "seguem AUSENTES — recusa honrada, jamais palpite");
+  const Expression sexto_radical_cos = cos(mul({rational(1, 6), pi()}));   // cos(π/6)=√3/2 rad
+  const Expression sexto_radical_sin = sin(mul({rational(1, 3), pi()}));   // sin(π/3)=√3/2 rad
+  const Expression tan_sexto = tan(mul({rational(1, 6), pi()}));           // tan(π/6)=√3/3 rad
+  check(calc_detail::fold_exact(sexto_radical_cos) == sexto_radical_cos &&
+            calc_detail::fold_exact(sexto_radical_sin) == sexto_radical_sin &&
+            calc_detail::fold_exact(tan_sexto) == tan_sexto,
+        "[SHC-132 NEGATIVO nomeado] sextos-RADICAIS seguem recusados-by-name (política-de-"
+        "constantes DEC-65(Q2)/DEC-63-intocada — jamais aproximados nem publicados-parcialmente)");
+  const Expression fora_lattice = sin(mul({rational(1, 5), pi()}));        // π/5: quintos≠lattice
+  check(calc_detail::fold_exact(fora_lattice) == fora_lattice,
+        "[SHC-132 NEGATIVO] ângulos-fora-do-lattice (quintos π/5...) seguem honestamente ausentes");
   capability_gap("SER-RAD", true,
                  "acessador nomeado do raio de convergência em SeriesData (campo novo ⇒ regen "
                  "HY-07 + revisão; card registrado no TODO SER)",
@@ -1572,6 +1611,7 @@ void cen_blocos_series_limites_base() {
   cov_notable_angulos_pio();
   cov_notable_inversas_padrao();
   cov_notable_controles_negativos();
+  cov_notable_sextons_racionais_forward();   // [SHC-132] marcas sextos-racionais + coerência
   cov_serie_laurent_resolvido();
   cov_limite_formas_indeterminadas();
   cov_limite_ausencias_honras_dec25_osc();

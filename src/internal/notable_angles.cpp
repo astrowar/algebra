@@ -29,6 +29,28 @@ std::optional<Expression> mark_hit(const Rational& residue, const Rational* mark
   return std::nullopt;
 }
 
+// --- [SHC-132] Fechamento-paramétrico-de-lattice: SEXTOS RACIONAIS ---------------------------
+// Marcas SOMENTE onde sen/cos em u·π (u=k/6 mod 2) é RACIONAL — os pares racionais do lattice
+// que a metade-INVERSA já codificava (arcsin(½)=π/6, arccos(½)=π/3) fecha o ciclo forward.
+// ⚠ SEXTOS-RADICAIS (cos π/6=√3/2, sin π/3=√3/2, tan ±π/6=±√3/3...) PERMANEM em AUSÊNCIA
+// nomeada: publicá-los tocaria a pré-negativa DEC-65(Q2)/DEC-63(opção-a)-NÃO-arbitrada — o
+// guard-existente (miss⇒nullopt) É o canal nomeado desta recusa; nada aqui os approxima.
+// tan não ganha marcas sextas: TODO sextos-nonzero tem tan irracional (lattice fechado por prova).
+struct SixthMark { Rational residue; long long num; long long den; };
+
+const SixthMark kSixthSin[] = {{Rational(1, 6), 1, 2}, {Rational(5, 6), 1, 2},
+                               {Rational(7, 6), -1, 2}, {Rational(11, 6), -1, 2}};
+const SixthMark kSixthCos[] = {{Rational(1, 3), 1, 2}, {Rational(2, 3), -1, 2},
+                               {Rational(4, 3), -1, 2}, {Rational(5, 3), 1, 2}};
+
+std::optional<Expression> sixth_mark_hit(const Rational& residue, const SixthMark* marks,
+                                         int count) {
+  for (int slot = 0; slot < count; ++slot)
+    if (residue == marks[slot].residue)
+      return canon_rat_expr(Rational(marks[slot].num, marks[slot].den));
+  return std::nullopt;
+}
+
 // --- Linhas das inversas no ramo principal --------------------------------------------------
 struct MagRow {
   FnKind kind;               // ArcSin | ArcCos | ArcTan
@@ -77,10 +99,14 @@ const RawRow kRawRows[] = {
 }  // namespace
 
 std::optional<Expression> pi_special_at(FnKind kind, const Rational& residue) {
-  if (kind == FnKind::Sin)
-    return mark_hit(residue, kQuarterMarks, kSinValues, 4);
-  if (kind == FnKind::Cos)
-    return mark_hit(residue, kQuarterMarks, kCosValues, 4);
+  if (kind == FnKind::Sin) {
+    if (const auto quarto = mark_hit(residue, kQuarterMarks, kSinValues, 4)) return quarto;
+    return sixth_mark_hit(residue, kSixthSin, 4);   // [SHC-132] lattice sextos-racional
+  }
+  if (kind == FnKind::Cos) {
+    if (const auto quarto = mark_hit(residue, kQuarterMarks, kCosValues, 4)) return quarto;
+    return sixth_mark_hit(residue, kSixthCos, 4);   // [SHC-132] lattice sextos-racional
+  }
   if (kind == FnKind::Tan)
     return mark_hit(residue, kTanMarks, kTanValues, 3);
   return std::nullopt;   // kinds sem linha TRG-03: fail-closed idêntico ao default antigo
