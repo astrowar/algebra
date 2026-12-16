@@ -334,10 +334,11 @@ Expression rewrite_pass(const Expression& root, const std::vector<RewriteRule>& 
 // (nós/iterações) são hoje CANAL-HONESTO (SHC-152, auditoria c26): antes devolviam a última forma
 // SILENCIOSAMENTE — ausência-disfarçada-de-conclusão medida (regra doubling: 1023 nós sem sinal)
 // enquanto o canal-geral rewrite() reporta o MESMO limite como FailureKind::ResourceLimit.
-// Harmonização-local: recusa-nomeada via reject ([[noreturn]]; mesma família-de-mensagens dos
-// irmãos fixed_point_* "node_ceiling_exceeded"/"iteration_ceiling_exceeded"). SOMENTE o ponto-de-
-// parada muda: mecânica-de-reescrita e semântica-das-ocorrências intactas; substituições
-// crescentes param com recusa tipada, jamais com totalidade-falsa-por-silêncio.
+// Classe-canônica-do-teto-em-face-pura (fix-forward SHC-152 F1, qa-s152): reject_OVERFLOW —
+// "magnitude fora do intervalo, tipo distinto porque o chamador pode tratar à parte" (trap.hpp),
+// precedentemente usado no teto-de-ordem-de-series (src/calculus/series.cpp); reject() simples
+// documenta "entrada inválida", e aqui a entrada é VÁLIDA — o que estoura é o ORÇAMENTO.
+// SOMENTE o ponto-de-parada muda: mecânica-de-reescrita e semântica-das-ocorrências intactas.
 Expression rewrite_to_stable(const Expression& root, const std::vector<RewriteRule>& rules,
                              const LevelSpec& levels) {
   const ResourceLimits limits = default_limits();
@@ -345,17 +346,20 @@ Expression rewrite_to_stable(const Expression& root, const std::vector<RewriteRu
   for (long long pass = 0; pass < limits.iterations; ++pass) {
     Expression next = rewrite_pass(current, rules, levels);
     if (next == current) return next;
-    // Teto verificado ANTES de adotar: nunca publicar forma acima do limite — nem truncada em
-    // silêncio (SHC-152). Árvore-de-ENTRADA já acima do teto não é tocada aqui: só a forma
-    // CRESCENTE-next é que dispara a recusa.
+    // Teto ABSOLUTO verificado ANTES de adotar (correção-documental do fix-forward F2, medido pelo
+    // qa-s152): dispara-se QUALQUER forma-intermediária que difira da atual E exceda max_nodes —
+    // não apenas formas CRESCENTES. Regra modificadora convergente sobre entrada-grande (>teto)
+    // DISPARA node_ceiling_exceeded mesmo nunca-crescendo (pré-fix devolvia a ENTRADA intacta sem
+    // sinal). Refinar para exigir crescimento seria mudança-de-policy-semântica = decisão-do-dono,
+    // deliberadamente NÃO tomada aqui (registrado em tmp/orch-integration/frag-s152ff.md).
     if (limits.exceeds(count_nodes(next)))
-      reject("replace_all/replace_at_levels: node_ceiling_exceeded — teto de nos de"
-             " ResourceLimits excedido sem convergencia (o canal-geral rewrite() reporta o"
-             " mesmo limite como ResourceLimit)");
+      reject_overflow("replace_all/replace_at_levels: node_ceiling_exceeded — teto de nos de"
+                      " ResourceLimits excedido por forma intermediaria (o canal-geral rewrite()"
+                      " reporta o mesmo limite como ResourceLimit)");
     current = std::move(next);
   }
-  reject("replace_all/replace_at_levels: iteration_ceiling_exceeded — iteracoes de"
-         " ResourceLimits esgotadas sem convergencia");
+  reject_overflow("replace_all/replace_at_levels: iteration_ceiling_exceeded — iteracoes de"
+                  " ResourceLimits esgotadas sem convergencia");
 }
 
 Identifier head_identifier(const Expression& term) {

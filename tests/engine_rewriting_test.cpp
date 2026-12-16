@@ -454,27 +454,63 @@ void test_shc150_substituicao_unica() {
 // §Técnica-3): ponto fixo parava no teto SEM SINAL (medido reproduzido por este executor antes
 // do fix: regra doubling nó→nó·nó ⇒ replace_all devolvia 1023 nós silenciosamente,
 // tmp/exec-shc-152/repro.exe), enquanto o canal-geral rewrite() reporta o mesmo limite como
-// FailureKind::ResourceLimit. Harmonização-local: recusa-nomeada via reject ([[noreturn]],
-// carrier-canônico das faces puras — mesma família-de-mensagens dos irmãos fixed_point_*
-// "node_ceiling_exceeded"/"iteration_ceiling_exceeded"). Semântica-das-todas-ocorrências e
-// mecânica-intactas: muda SOMENTE o ponto-de-parada.
+// FailureKind::ResourceLimit. Harmonização-local com CLASSE-CANÔNICA-de-teto-em-face-pura
+// (fix-forward F1, qa-s152): reject_OVERFLOW — trap.hpp "magnitude fora do intervalo, tipo distinto"
+// + precedente series.cpp (teto-de-ordem); reject()-simples documenta "entrada inválida" e aqui a
+// entrada é VÁLIDA — o que estoura é o ORÇAMENTO. SOMENTE o ponto-de-parada muda.
+namespace {
+
+// Asseveração EXPLÍCITA-de-classe (fix-forward F1): sob exceções exige overflow_error ESPECÍFICO
+// com o token-canônico na mensagem (drift-de-classe fica visível — o EXPECT_REJECT genérico captura
+// domain+overflow juntos e NÃO distinguiria). Sob NO_EXCEPTIONS o teto é trap [[noreturn]] não-
+// observável dentro-do-processo ⇒ registra a limitação sem fingir cobertura (convenção EXPECT_REJECT).
+void shc152_pin_ceiling(const std::function<Expression()>& call, const char* token,
+                        const std::string& description) {
+#ifdef SYMMATH_NO_EXCEPTIONS
+  (void)call;
+  (void)token;
+  check(true, description + " [classe-nao-verificavel-sem-excecoes]");
+#else
+  ++checks();
+  try {
+    call();
+    ++failures();
+    std::cout << "  FALHOU (" << current_group() << "): " << description
+              << " — NAO lancou (regressao do canal-honesto?)\n";
+  } catch (const std::overflow_error& error) {
+    const std::string message = error.what();
+    if (message.find(token) == std::string::npos) {
+      ++failures();
+      std::cout << "  FALHOU (" << current_group() << "): " << description
+                << " — token ausente: " << message << "\n";
+    }
+  } catch (const std::exception& error) {
+    ++failures();
+    std::cout << "  FALHOU (" << current_group() << "): " << description
+              << " — DRIFT-de-classe: " << error.what() << "\n";
+  }
+#endif
+}
+
+}  // namespace
+
 void shc152_canal_honesto_truncamento() {
   group("shc152_canal_honesto_truncamento");
   // REGRA-central medida-auditor (doubling). Contagem FORA-do-engine escrita à mão: árvore-inicial
   // 1 nó; k passadas ⇒ 2^k−1 nós; teto max_nodes=1024 ⇒ a forma seguinte (2^11−1=2047) excede
-  // ⇒ recusa-nomeada (pré-fix: 1023 silencioso como se fosse conclusão — S3/S2 por fronteira).
+  // ⇒ recusa-nomeada de classe-canônica overflow_error (pré-fix: 1023 silencioso — S3/S2 por
+  // fronteira; intermediate-v1 usava reject/domain_error, corrigido no fix-forward F1).
   const RewriteRule doubling = rule_delayed(7u, variable(Identifier{"a"}),
       [](const MatchResult& m) { return m.bound(Identifier{"a"}) * m.bound(Identifier{"a"}); });
-  EXPECT_REJECT(replace_all(X(), {doubling}),
-                "SHC-152 CENTRAL: regra doubling acima do teto => recusa-nomeada"
-                " (RED pre-fix: devolvia 1023 nos SILENCIOSOS)");
+  shc152_pin_ceiling([&] { return replace_all(X(), {doubling}); }, "node_ceiling_exceeded",
+                     "SHC-152 CENTRAL: doubling acima do teto => overflow_error(canônico) com token");
   // Wrapper/composição: a MESMA política vale na face de níveis (irmã-directa do caminho).
-  EXPECT_REJECT(replace_at_levels(add({X(), Y()}), {doubling}, LevelSpec{-1, true}),
-                "SHC-152 face-níveis: replace_at_levels também recusa-nomeada no teto");
+  shc152_pin_ceiling(
+      [&] { return replace_at_levels(add({X(), Y()}), {doubling}, LevelSpec{-1, true}); },
+      "node_ceiling_exceeded", "SHC-152 face-níveis: mesma classe-canônica no teto");
   // NEGATIVO nomeado (drift-zero): árvore-ESTÁTICA-já-acima-do-teto com regras que NÃO casam
-  // devolve INTACTA byte-idêntica — o canal-honesto só fala quando TRUNCARIA, nunca sobre
-  // entrada-grande-per-se. Contagem À MÃO fora do engine: t₀=1 nó; t_{n+1}=2·tₙ+1 (Add com dois
-  // filhos-espelho) ⇒ após 10 doublings t₁₀=2¹¹−1=2047 posições > 1024.
+  // devolve INTACTA byte-idêntica — só formas-intermediárias-discentes disparam. Contagem À MÃO:
+  // t₀=1; t_{n+1}=2·tₙ+1 (Add com dois filhos-espelho) ⇒ t₁₀=2¹¹−1=2047 posições > 1024.
   Expression big = X();
   for (int level = 0; level < 10; ++level) big = add({big, big});
   check(count_nodes(big) == 2047,
@@ -485,6 +521,30 @@ void shc152_canal_honesto_truncamento() {
         " (canal-honesto não confunde entrada-grande com truncamento)");
 }
 
+// FIX-FORWARD F2 (qa-s152 medido): o guard-de-teto é ABSOLUTO sobre a forma-intermediária, não
+// relativo-a-crescimento — regra MODIFICADORA-convergente-que-NUNCA-cresce sobre entrada-acima-do-
+// teto DISPARA node_ceiling_exceeded (pré-fix devolvia a ENTRADA intacta sem sinal; nenhum
+// consumidor regride — direção-pós-mais-honesta-confirmada-pelo-pin-sweep-do-QA). Refinar para
+// exigir crescimento seria mudança-de-policy-semântica = decisão-do-dono, deliberadamente NÃO
+// tomada aqui (tmp/orch-integration/frag-s152ff.md). Este pin registra o comportamento-REAL.
+void shc152_big_tree_modifying_convergent_rule() {
+  group("shc152_big_tree_regra_modificadora");
+  Expression big = X();   // t₁₀=2047 posições, contada à mão (mesma família do NEGATIVO acima)
+  for (int level = 0; level < 10; ++level) big = add({big, big});
+  check(count_nodes(big) == 2047, "premissa F2: entrada-de-2047-nos construída fora do engine");
+  // Regra-modificadora-convergente-em-folha: símbolos viram 7 (NUNCA cresce; passada-2 estabiliza).
+  const Identifier sym{"sym"};
+  const RewriteRule mod_leaves = rule_delayed(2u,
+      satisfying(NamedPredicate{sym, [](const Expression& candidate) {
+        return candidate.type() == NodeType::Symbol;
+      }}),
+      [](const MatchResult&) { return number(7); });
+  shc152_pin_ceiling([&] { return replace_all(big, {mod_leaves}); }, "node_ceiling_exceeded",
+                     "SHC-152 F2 (comportamento-REAL-registrado): entrada-grande + regra"
+                     " modificadora convergente nunca-crescente DISPARA guarda ABSOLUTA"
+                     " (guard não é relativo-a-crescimento; refinar = policy-do-dono)");
+}
+
 static int symmath_suite_engine_rewriting() {
   std::cout << "SymMath " << symmath_version() << " — modulo engine-rewriting\n";
   scenario("replace_all_cobrencia", test_replace_all_cobrencia);
@@ -493,6 +553,7 @@ static int symmath_suite_engine_rewriting() {
   scenario("bug07_replace_part_index_tipado", test_bug07_replace_part_index_tipado);
   scenario("shc150_substituicao_unica", test_shc150_substituicao_unica);
   scenario("shc152_canal_honesto_truncamento", shc152_canal_honesto_truncamento);
+  scenario("shc152_big_tree_regra_modificadora", shc152_big_tree_modifying_convergent_rule);
   scenario("niveis_dourados", test_niveis_dourados);
   scenario("ancestral_block_contrato", test_ancestral_block_contrato);
   scenario("regras_imediatas_e_diferidas", test_regras_imediatas_e_diferidas);
