@@ -619,6 +619,33 @@ static void test_assume_command(void) {
     HT_CHECK(has(&g_cap, "erro[sintaxe]"));
     HT_CHECK(s.n_assume == 0u);
   }
+  /* caso 4b: ESPACOS sao OPCIONAIS em volta do operador — 'a>0', 'a >0', 'a> 0' e 'a !=0' sao a
+   * mesma declaracao. A versao anterior exigia espaco antes do operador e recusava 'a> 0' (medido na
+   * tela do dono), rigidez que nao protegia nada. */
+  {
+    static const char* forms[] = {"assume a>0", "assume b >0", "assume c> 0", "assume d!=0"};
+    unsigned f;
+    s = make_session(&eng);
+    for (f = 0; f < sizeof(forms) / sizeof(forms[0]); f++) {
+      sm_session_run_line(&s, forms[f]);
+      HT_CHECK(s.n_assume == f + 1u);
+    }
+    HT_CHECK(!has(&g_cap, "erro[sintaxe]"));
+  }
+  /* caso 4c: o que continua rigoroso — nome invalido e texto sobrando depois da hipotese */
+  {
+    s = make_session(&eng);
+    sm_session_run_line(&s, "assume 1abc > 0");
+    HT_CHECK(has(&g_cap, "left side must be a name"));
+    HT_CHECK(s.n_assume == 0u);
+    s = make_session(&eng);
+    sm_session_run_line(&s, "assume e > 0 1");
+    HT_CHECK(has(&g_cap, "unexpected trailing text"));
+    s = make_session(&eng);
+    sm_session_run_line(&s, "assume d >= 0");
+    HT_CHECK(has(&g_cap, "erro[sintaxe]")); /* '>=' nao é vocabulário desta fatia */
+    HT_CHECK(s.n_assume == 0u);
+  }
   /* caso 5: capacidade estourada produce erro [tamanho], nunca substituicao silenciosa */
   {
     char line[64];

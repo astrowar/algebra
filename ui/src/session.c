@@ -491,63 +491,137 @@ static bool build_assume_spec(const sm_session* s, char* out, size_t cap) {
   return true;
 }
 
-/* Processa 'assume ...'. Retorna true quando o comando foi reconhecido (sucesso ou erro nomeado). */
+/* Processa 'assume ...'. Retorna true quando o comando foi reconhecido (sucesso ou erro nomeado).
+ *
+ * [ASSUME-TOKEN] O operador eh LOCALIZADO por busca, nao exigido separado por espaco: 'a>0', 'a > 0',
+ * 'a> 0' e 'a !=0' sao a mesma declaracao. A versao anterior lia o nome ate o primeiro espaco e por isso
+ * recusava 'a> 0' com erro de sintaxe — rigidez que nao protege nada e so irrita (medido na tela do
+ * dono). O que continua rigoroso é o RESTO: nome tem de ser simbolo valido, lado direito numero ou
+ * simbolo, sem aritmetica nem texto sobrando. */
+static bool assume_name_ok(const char* t, unsigned len) {
+  unsigned i;
+  if (len == 0) {
+    return false;
+  }
+  if (!((t[0] >= 'a' && t[0] <= 'z') || (t[0] >= 'A' && t[0] <= 'Z') || t[0] == '_')) {
+    return false;
+  }
+  for (i = 1; i < len; i++) {
+    char c = t[i];
+    if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_')) {
+      return false;
+    }
+  }
+  return true;
+}
+
 static bool run_assume(sm_session* s, const char* rest, unsigned col) {
-  char sym[SYM_UI_ASSUME_TERM_LEN];
-  char op[3];
-  char rhs[SYM_UI_ASSUME_TERM_LEN];
   const char* p = skip_ws(rest);
-  unsigned slen = 0;
-  unsigned olen = 0;
-  unsigned rlen = 0;
+  size_t total = 0;
   size_t i;
+  char sym[SYM_UI_ASSUME_TERM_LEN];
+  unsigned slen = 0;
+  char op[3];
+  unsigned olen = 0;
+  char rhs[SYM_UI_ASSUME_TERM_LEN];
+  unsigned rlen = 0;
   if (*p == '\0') {
     emit_assumptions(s);
     return true;
   }
-  if (sm_streq(p, "clear")) {
+  while (p[total] != '\0') {
+    total++;
+  }
+  if (total == 5 && p[0] == 'c' && p[1] == 'l' && p[2] == 'e' && p[3] == 'a' && p[4] == 'r') {
     s->n_assume = 0;
     s->io.puts(s->io.user, "hipoteses limpas\n");
     emit_assumptions(s);
     return true;
   }
-  /* nome */
-  while (*p != '\0' && *p != ' ' && *p != '	' && slen + 1u < sizeof(sym)) {
-    sym[slen++] = *p++;
+  /* localiza o operador em qualquer posicao (com ou sem espaco ao redor) */
+  {
+    size_t k = 0;
+    size_t found = (size_t)-1;
+    for (; k < total; k++) {
+      if (p[k] == '>' || p[k] == '<') {
+        found = k;
+        break;
+      }
+      if (p[k] == '!' && k + 1 < total && p[k + 1] == '=') {
+        found = k;
+        break;
+      }
+    }
+    if (found == (size_t)-1) {
+      emit_err(s, SYM_ERR_SYNTAX, col,
+               "assume expects 'nome > 0', 'nome < termo' ou 'nome != 0' (use 'assume clear')");
+      return true;
+    }
+    /* lado esquerdo: tudo antes do operador, sem espacos nas pontas */
+    {
+      size_t a = 0;
+      size_t b = found;
+      while (a < b && (p[a] == ' ' || p[a] == '	')) {
+        a++;
+      }
+      while (b > a && (p[b - 1] == ' ' || p[b - 1] == '	')) {
+        b--;
+      }
+      if (b - a + 1 > sizeof(sym)) {
+        emit_err(s, SYM_ERR_SIZE, col, "assumption name too long");
+        return true;
+      }
+      for (i = a; i < b; i++) {
+        sym[slen++] = p[i];
+      }
+    }
+    if (!assume_name_ok(sym, slen)) {
+      emit_err(s, SYM_ERR_SYNTAX, col,
+               "left side must be a name (letter or '_' first, then letters/digits/'_')");
+      return true;
+    }
+    if (p[found] == '!' && found + 1 < total && p[found + 1] == '=') {
+      op[0] = '!';
+      op[1] = '=';
+      olen = 2;
+      i = found + 2;
+    } else {
+      op[0] = p[found];
+      olen = 1;
+      i = found + 1;
+    }
+    /* lado direito: um unico token, sem espacos internos */
+    while (i < total && (p[i] == ' ' || p[i] == '	')) {
+      i++;
+    }
+    {
+      size_t j = i;
+      while (j < total && p[j] != ' ' && p[j] != '	') {
+        j++;
+      }
+      if (j - i + 1 > sizeof(rhs)) {
+        emit_err(s, SYM_ERR_SIZE, col, "assumption right-hand side too long");
+        return true;
+      }
+      for (; i < j; i++) {
+        rhs[rlen++] = p[i];
+      }
+    }
+    while (i < total && (p[i] == ' ' || p[i] == '	')) {
+      i++;
+    }
+    if (i != total) {
+      emit_err(s, SYM_ERR_SYNTAX, col, "unexpected trailing text after the assumption");
+      return true;
+    }
   }
-  p = skip_ws(p);
-  /* operador */
-  if (*p == '!' && p[1] == '=') {
-    op[0] = '!';
-    op[1] = '=';
-    olen = 2;
-    p += 2;
-  } else if (*p == '>' || *p == '<') {
-    op[0] = *p;
-    olen = 1;
-    p += 1;
-  } else {
-    emit_err(s, SYM_ERR_SYNTAX, col,
-             "assume expects 'nome > 0', 'nome < termo' ou 'nome != 0' (use 'assume clear')");
-    return true;
-  }
-  p = skip_ws(p);
-  /* lado direito: numero ou simbolo (nada de aritmetica nesta fatia) */
-  while ((*p != '\0' && *p != ' ' && *p != '	') && rlen + 1u < sizeof(rhs)) {
-    rhs[rlen++] = *p++;
-  }
-  p = skip_ws(p);
-  if (*p != '\0') {
-    emit_err(s, SYM_ERR_SYNTAX, col, "unexpected trailing text after the assumption");
-    return true;
-  }
-  if (slen == 0 || rlen == 0) {
-    emit_err(s, SYM_ERR_SYNTAX, col, "empty side of the assumption");
+  if (rlen == 0) {
+    emit_err(s, SYM_ERR_SYNTAX, col, "empty right-hand side of the assumption");
     return true;
   }
   {
     bool numeric = true;
-    size_t k;
+    unsigned k;
     for (k = 0; k < rlen; k++) {
       bool ok = (rhs[k] >= '0' && rhs[k] <= '9') || rhs[k] == '.' ||
                 (k == 0 && (rhs[k] == '-' || rhs[k] == '+'));
@@ -556,7 +630,8 @@ static bool run_assume(sm_session* s, const char* rest, unsigned col) {
         break;
       }
     }
-    if (!numeric && !ident_start(rhs[0])) {
+    if (!numeric && !((rhs[0] >= 'a' && rhs[0] <= 'z') || (rhs[0] >= 'A' && rhs[0] <= 'Z') ||
+                      rhs[0] == '_')) {
       emit_err(s, SYM_ERR_SYNTAX, col,
                "right-hand side must be a number or a name (arithmetic is not part of this slice)");
       return true;
