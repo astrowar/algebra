@@ -2206,3 +2206,18 @@ IntegrationResult integrate_iterated(const Expression& expression,
 }
 
 }  // namespace symmath
+// [ROM-PAS-6] Out-of-line definitions of the public result/argument special members declared in
+// calculus/integrate.hpp. Explicitly defaulted (not user-provided): layout, aggregate-init and
+// observable behavior are unchanged; only the instantiation site moves into this unit so that a
+// consumer copying or destroying an IntegrationResult/IteratedRange does not pull the member
+// destructions of Expression, Assumptions and IdentifierGenerator into its own object file.
+namespace symmath {
+
+IntegrationResult::IntegrationResult() = default;
+IntegrationResult::~IntegrationResult() = default;
+IntegrationResult::IntegrationResult(const IntegrationResult&) = default;
+IntegrationResult::IntegrationResult(IntegrationResult&&) noexcept = default;
+IntegrationResult& IntegrationResult::operator=(const IntegrationResult&) = default;
+IntegrationResult& IntegrationResult::operator=(IntegrationResult&&) noexcept = default;
+
+}  // namespace symmath

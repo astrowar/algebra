@@ -59,6 +59,16 @@ struct LimitResult {
 
   SYMMATH_API bool resolved() const { return !value.is_null(); }
   SYMMATH_API bool needs_conditions() const { return !conditions.empty(); }
+
+  // [ROM-PAS-6] Membros especiais fora de linha (corpo em limit.cpp): explicitamente defaulted,
+  // portanto o tipo continua aggregate. Um consumidor que copia/destroi um resultado deixa de
+  // instanciar as destruccoes aninhadas no proprio objeto.
+  SYMMATH_API LimitResult();
+  SYMMATH_API ~LimitResult();
+  SYMMATH_API LimitResult(const LimitResult&);
+  SYMMATH_API LimitResult(LimitResult&&) noexcept;
+  SYMMATH_API LimitResult& operator=(const LimitResult&);
+  SYMMATH_API LimitResult& operator=(LimitResult&&) noexcept;
 };
 
 struct LimitOptions {

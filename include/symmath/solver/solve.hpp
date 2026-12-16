@@ -68,6 +68,14 @@ struct ReductionResult {
   FailureKind failure = FailureKind::None;
 
   SYMMATH_API bool resolved() const { return !statement.is_null(); }
+
+  // [ROM-PAS-6] Membros especiais fora de linha (corpo em solve.cpp).
+  SYMMATH_API ReductionResult();
+  SYMMATH_API ~ReductionResult();
+  SYMMATH_API ReductionResult(const ReductionResult&);
+  SYMMATH_API ReductionResult(ReductionResult&&) noexcept;
+  SYMMATH_API ReductionResult& operator=(const ReductionResult&);
+  SYMMATH_API ReductionResult& operator=(ReductionResult&&) noexcept;
 };
 
 struct SolutionSet {
@@ -87,6 +95,14 @@ struct SolutionSet {
   SYMMATH_API bool proven_empty() const {
     return status == SolveStatus::Complete && failure == FailureKind::None && solutions.empty();
   }
+
+  // [ROM-PAS-6] Membros especiais fora de linha (corpo em solve.cpp); ver calculus/integrate.hpp.
+  SYMMATH_API SolutionSet();
+  SYMMATH_API ~SolutionSet();
+  SYMMATH_API SolutionSet(const SolutionSet&);
+  SYMMATH_API SolutionSet(SolutionSet&&) noexcept;
+  SYMMATH_API SolutionSet& operator=(const SolutionSet&);
+  SYMMATH_API SolutionSet& operator=(SolutionSet&&) noexcept;
 };
 
 // Núcleo: resolve um sistema de equações (cond_equal/cond_* em nivel Expression).

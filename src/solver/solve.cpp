@@ -1539,4 +1539,22 @@ std::optional<std::vector<Replacement>> find_instance_report(
   return solved.solutions.front();
 }
 
+
+// [ROM-PAS-6] Out-of-line definitions of the public result special members declared in
+// include/symmath/calculus/limit.hpp and include/symmath/solver/solve.hpp.
+
+SolutionSet::SolutionSet() = default;
+SolutionSet::~SolutionSet() = default;
+SolutionSet::SolutionSet(const SolutionSet&) = default;
+SolutionSet::SolutionSet(SolutionSet&&) noexcept = default;
+SolutionSet& SolutionSet::operator=(const SolutionSet&) = default;
+SolutionSet& SolutionSet::operator=(SolutionSet&&) noexcept = default;
+
+ReductionResult::ReductionResult() = default;
+ReductionResult::~ReductionResult() = default;
+ReductionResult::ReductionResult(const ReductionResult&) = default;
+ReductionResult::ReductionResult(ReductionResult&&) noexcept = default;
+ReductionResult& ReductionResult::operator=(const ReductionResult&) = default;
+ReductionResult& ReductionResult::operator=(ReductionResult&&) noexcept = default;
+
 }  // namespace symmath

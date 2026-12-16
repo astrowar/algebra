@@ -91,6 +91,17 @@ struct IntegrationResult {
   SYMMATH_API bool resolved() const { return !value.is_null(); }
   SYMMATH_API bool needs_conditions() const { return !conditions.empty(); }
   SYMMATH_API bool unverified() const { return status == IntegrationStatus::ConditionalUnchecked; }
+
+  // [ROM-PAS-6] Membros especiais fora de linha (corpo em integrate.cpp). Explicitly defaulted,
+  // therefore NOT user-provided: the struct remains an aggregate and every brace initialization
+  // keeps compiling unchanged. Motivation: a consumer that copies or destroys one result no longer
+  // instantiates the destruction of Expression/Assumptions/IdentifierGenerator in its own unit.
+  SYMMATH_API IntegrationResult();
+  SYMMATH_API ~IntegrationResult();
+  SYMMATH_API IntegrationResult(const IntegrationResult&);
+  SYMMATH_API IntegrationResult(IntegrationResult&&) noexcept;
+  SYMMATH_API IntegrationResult& operator=(const IntegrationResult&);
+  SYMMATH_API IntegrationResult& operator=(IntegrationResult&&) noexcept;
 };
 
 /// Primitiva (antiderivada) em relação a `variable`, com status tipado do que foi provado.

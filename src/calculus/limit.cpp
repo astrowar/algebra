@@ -206,4 +206,15 @@ LimitVectorResult limit_vector(const Expression& vector_expression, const LimitP
   return result;
 }
 
+
+// [ROM-PAS-6] Out-of-line definitions of the public result special members declared in
+// include/symmath/calculus/limit.hpp and include/symmath/solver/solve.hpp.
+
+LimitResult::LimitResult() = default;
+LimitResult::~LimitResult() = default;
+LimitResult::LimitResult(const LimitResult&) = default;
+LimitResult::LimitResult(LimitResult&&) noexcept = default;
+LimitResult& LimitResult::operator=(const LimitResult&) = default;
+LimitResult& LimitResult::operator=(LimitResult&&) noexcept = default;
+
 }  // namespace symmath
