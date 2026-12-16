@@ -577,7 +577,34 @@ FindRootResult find_root_bracketed(const Expression& function, const Expression&
   const BracketWitness witness =
       bisect(function, variable, lower, upper, *flo, decimal_unit(effective_digits(options)), budget,
              options.record_trace);
+  // SHC-177: Bolzano exige CONTINUIDADE — a premissa nunca-verificada do caminho ('pressuposta e
+  // documentada', cabeçalho deste TU) falha em POLOS internos: o flip-de-sinal de 1/(x-c) rotulava
+  // testemunha como Rigorous/Converged sem que f(w)=0 (medido c33: f(witness)=3·2^51≈6.8e15 numa
+  // equação SEM raiz). Verificação mínima-correta da CASA (precedente 'zero exato verificável por
+  // substituição direta' na bisseção acima): substitui a testemunha na equação ORIGINAL e só rotula
+  // prova quando o resíduo é zero-exato OU pequeno NA ESCALA DAS PRÓPRIAS PONTAS DO BRACKET (polos
+  // divergem para lá; raízes contínuas ficam aquém). Falhando: testemunha preservada mas SEM prova —
+  // Bound Unknown + GoalNotReached (nunca status>provado; faces polinomiais contínuas legítimas não
+  // são tocadas POR CONSTRUÇÃO: resíduo-en-especial-menor-que-as-pontas). Limitação honesta registrada:
+  // brackets já-já-apertados-em-torno-de-pollo são indistinguíveis-de-inclinação-extrema-por-valores
+  // (fechar exigiria aritmética-de-intervalos/Kahan — maquinaria-nova-fora-deste-lote); FailureKind
+  // dedicado-a-polo não existe no enum público (adição-é-request-compartilhado) — InvalidArgument é o
+  // membro-existing-mais-próximo; nota-ao-dono-registrada-no-package.
   FindRootResult result;
+  const auto residual = eval_exact(function, variable, witness.value);
+  Rational ponta_cap = rat_abs(*flo);
+  if (rat_abs(*fup) > ponta_cap) ponta_cap = rat_abs(*fup);
+  ponta_cap = canon_rat_mul(ponta_cap, Rational{4});   // margem-de-política documentada (×4)
+  const bool residue_verificado =
+      residual && (residual->is_zero() || rat_abs(*residual) <= ponta_cap);
+  if (!residue_verificado) {
+    result.point.push_back(real_witness(witness.value, witness.error, BoundKind::Unknown));
+    result.iterations = witness.evaluations;
+    result.evaluations = witness.evaluations;
+    result.status = NumericStatus::GoalNotReached;
+    result.failure = FailureKind::InvalidArgument;
+    return result;
+  }
   result.point.push_back(real_witness(witness.value, witness.error, BoundKind::Rigorous));
   result.iterations = witness.evaluations;
   result.evaluations = witness.evaluations;

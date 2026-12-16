@@ -121,6 +121,11 @@ struct QuadKernel {
   double err_sum = 0.0;
   long long evaluations = 0;
   Halt halt = Halt::Ok;
+  // SHC-176: evidência-de-subflow — painéis aceitos por gap=0 cujas TRES amostras são exatamente
+  // zero contribuem span cego (massa-não-amostrada invisível à crítica local); saw_nonzero marca
+  // se TODA a trajetória só viu zeros (vacuidade-de-evidência que invalida 'Converged+cota-apertada').
+  double zero_span = 0.0;
+  bool saw_nonzero = false;
 };
 
 std::optional<double> finite_sample(QuadKernel& kernel, const Rational& x) {
@@ -174,6 +179,7 @@ void refine(QuadKernel& kernel, const Rational& a, const Rational& b, double fa,
   const auto fq = finite_sample(kernel, midpoint(a, mid));
   const auto fr = finite_sample(kernel, midpoint(mid, b));
   if (!fq || !fr) { mark_failure(kernel, a, b); return; }
+  if (fa != 0.0 || fm != 0.0 || fb != 0.0 || *fq != 0.0 || *fr != 0.0) kernel.saw_nonzero = true;
   const double s2 = width / 12.0 * (fa + 4.0 * *fq + 2.0 * fm + 4.0 * *fr + fb);
   const double gap = std::fabs(s2 - s1);
   const double local_tol = kernel.tol_total * width / kernel.total_width;
@@ -187,6 +193,9 @@ void refine(QuadKernel& kernel, const Rational& a, const Rational& b, double fa,
     trace_panel(kernel, a, b, mid, true, depth, gap);
     kernel.acc += s2;
     kernel.err_sum += gap / 15.0;
+    // Painel TODO-ZERO aceito: S1=S2=0 torna a crítica vacilmente-verdadeira; registra o span cego
+    // para o guard-de-massa pós-convergência em integrate_kernel (SHC-176).
+    if (fa == 0.0 && fm == 0.0 && fb == 0.0) kernel.zero_span += width;
     return;
   }
   if (kernel.evaluations >= kernel.budget) { kernel.halt = Halt::Budget; return; }
@@ -384,8 +393,13 @@ NIntegrationResult edge_scan_result(Sampler sample, const Rational& lo, const Ra
   return result;
 }
 
+// SHC-176: `expr_face` distingue o caminho-expressional (o integrando É uma Expression: zeros
+// amostrados SEM nó-funcional estrutural são suspeito-de-subflow — exp(-2500)==0.0 medido) do
+// caixa-preta (a chamada externa pode SER legitimamente-identicamente-zero; o pin-existing da casa
+// 'caixa-preta integraliza a constante zero' preserva Converged e o risco-residual-vacuidade fica
+// DECLARADO-nota-ao-dono em vez de quebrar contrato-publicado existente).
 NIntegrationResult integrate_kernel(Sampler sample, const Rational& lo, const Rational& hi,
-                                    const NumericOptions& options) {
+                                    const NumericOptions& options, bool expr_face = false) {
   QuadKernel kernel = init_kernel(sample, lo, hi, options);
   const auto fa = finite_sample(kernel, lo);
   const auto fb = finite_sample(kernel, hi);
@@ -403,8 +417,22 @@ NIntegrationResult integrate_kernel(Sampler sample, const Rational& lo, const Ra
   NIntegrationResult result;
   classify(result, kernel, options);
   if (result.status == NumericStatus::Converged) {
-    result.value = assemble_value(kernel.acc, kernel.err_sum, effective_digits(options));
-    result.failure = FailureKind::None;
+    // SHC-176 GUARD-DE-MASSA: convergência por vacuidade — toda a trajetária amostrou EXATAMENTE
+    // zero e há span-aceito-cego (medido c33: ∫₋₁₀¹⁰e^(−10000(x−½)²)dx publicava 0±1-unit com
+    // verdade √(π/10000)≈0.0177 FORA-da-cota; defecto-motivador-citado-em-value.hpp:5-12). Sem UMA
+    // amostra-nonzero não há evidência-positive-de-forma: 'Converged'+cota-apertada seria status>
+    // provado. Downgrade-honesto-com-tipos-existing: ausência (valor não-assemblado; trustworthy()
+    // ==false) + GoalNotReached + aviso ConvergenceNotVerified — nunca número errado publicado.
+    // Limitação-registrada: pico-parcialmente-amostrado (≥1 nonzero na trajetória) segue no caminho
+    // atual; breakpoints-do-usuário seguiriam como fecho mas são feature-nova-fora-deste-lote.
+    if (expr_face && !kernel.saw_nonzero && kernel.zero_span > 0.0) {
+      result.status = NumericStatus::GoalNotReached;
+      result.warnings.push_back(NumericWarning::ConvergenceNotVerified);
+      result.failure = FailureKind::ResourceLimit;
+    } else {
+      result.value = assemble_value(kernel.acc, kernel.err_sum, effective_digits(options));
+      result.failure = FailureKind::None;
+    }
   }
   result.evaluations = kernel.evaluations;
   return result;
@@ -436,9 +464,20 @@ NIntegrationResult nintegrate(const Expression& integrand, const std::vector<Ite
   if (ranges.size() != 1 || !options.breakpoints.empty()) return NIntegrationResult{};
   const auto bounds = constant_bounds(ranges.front());
   if (!bounds) return NIntegrationResult{};
+  // Caminho-exato aditivo (precedente-casa 'zero exato verificável por substituição direta'): o
+  // integrando LITERALMENTE-zero converge a 0 sem amostragem — preserva a face legítima ∫0 contra
+  // o guard-de-massa SHC-176, que degrada apenas quadraturas SEM evidência-positive-de-forma.
+  const auto exact_zero = integrand.try_rational();
+  if (exact_zero && exact_zero->is_zero()) {
+    NIntegrationResult result;
+    result.status = NumericStatus::Converged;
+    result.value = assemble_value(0.0, 0.0, effective_digits(options));
+    result.failure = FailureKind::None;
+    return result;
+  }
   const ExprProbe probe{&integrand, &ranges.front().variable};
   return integrate_kernel(Sampler{&expr_probe, &probe}, bounds->first,
-                          bounds->second, options);
+                          bounds->second, options, /*expr_face=*/true);
 }
 
 namespace {

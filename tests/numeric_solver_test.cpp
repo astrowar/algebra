@@ -2231,6 +2231,59 @@ void test_ratpower_guard_word_size() {
         "borda medida: 4097 bits cruzou o teto e recusa");
 }
 
+
+// --- [SHC-176+177] S1-soundness numeric: verificação-de-testemunha-na-origem + guard-de-massa ----------
+// RED-próprio-reproduzido-pré-fix-em-extração-pristina-DO-HEAD (tmp/exec-honestidade/pre + probe
+// tmp/probe_honestidade.*): S177 f=1/(x−1/3) em [0,1] publicava Converged/Rigorous witness≈1/3 com
+// f(witness)=3·2^51 exato-Fraction-verificado (equação SEM raiz); S176 gaussiano ∫₋₁₀¹⁰e^(−10000(x−½)²)
+// publicava 0±unit Converged evals=5 com verdade √(π/10000)≈0.0177245 FORA-da-cota (mpmath dps=60,
+// selftestado-contra-resposta-trocada antes-de-opinar — convenção c33 regra-4). Pós-fix: ausência-tipada
+// nos dois; NEGATIVO-drift-zero nos vizinhos-legítimos abaixo (pins-existentes intocados).
+void shc177_recusa_polo_interior() {
+  group("shc177_polo_interior");
+  const Expression f = number(1) / make_add({X(), make_mul({number(-1), rational(1, 3)})});
+  const FindRootResult r = find_root_bracketed(f, X(), Rational{0}, Rational{1}, NumericOptions{});
+  check(r.status == NumericStatus::GoalNotReached && r.failure == FailureKind::InvalidArgument,
+        "[SHC-177] 1/(x−1/3) em [0,1]: flip-de-sinal-DE-POLO-interior NÃO rotula mais prova — "
+        "GoalNotReached+InvalidArgument (status>provado morto na ORIGEM roots.cpp)");
+  check(!r.point.empty() && !r.point[0].re.trustworthy(),
+        "[SHC-177] testemunha preservada mas SEM prova (Bound!=Rigorous): DEC-07 propaga-a-ausência "
+        "ao conversor approximation_of sem contaminar downstream");
+  // Vizinho-legítimo-intocado: raiz-irracional-contínua segue Rigorous (resíduo≪pontas-do-bracket).
+  const FindRootResult legit = find_root_bracketed(pow(X(), 2) - number(2), X(), Rational{1},
+                                                   Rational{2}, NumericOptions{});
+  check(legit.status == NumericStatus::Converged && legit.point.size() == 1 &&
+            legit.point[0].re.bound == BoundKind::Rigorous,
+        "[SHC-177 drift-zero] x²−2 em [1,2] SEGUE Converged/Rigorous — faces-polinomiais-"
+        "contínuas-legítimas-não-regredem-por-construção-do-guard");
+}
+
+void shc176_guard_massa_subflow() {
+  group("shc176_guard_massa");
+  const Expression g = exp(make_mul({number(-10000),
+      make_pow(make_add({X(), make_mul({number(-1), rational(1, 2)})}), number(2))}));
+  const NIntegrationResult pico = nintegrate(g, {IteratedRange{X(), number(-10), number(10)}});
+  check(pico.status != NumericStatus::Converged && !pico.value.trustworthy(),
+        "[SHC-176] gaussiano-sub-flowing: convergência-POR-VACUIDADE (toda-trajetória-amostrou-0-exato "
+        "+ span-cego) vira AUSÊNCIA-tipada — nunca 0±1e-15-com-verdade-0.0177-fora-da-cota");
+  // NEGATIVO-drift-zero: face-literal-zero-rápido-exato-preservado-aditivamente...
+  const NIntegrationResult nul = nintegrate(number(0), {IteratedRange{X(), number(0), number(1)}});
+  check(nul.status == NumericStatus::Converged && nul.value.trustworthy() &&
+            nul.value.value.is_zero(),
+        "[SHC-176 drift-zero aditivo] integrando-LITERALMENTE-zero segue Converged-0 via caminho-"
+        "exato-verificável (precedente-casa substituição-direta) — o guard não degrada faces-legítimas");
+  // ...e quadraturas-normalizadas-seguem-Converged-inalteradas (amostras-nonzero-presentes).
+  const NIntegrationResult quadra = nintegrate(pow(X(), 2), {IteratedRange{X(), number(0), number(1)}});
+  check(quadra.status == NumericStatus::Converged && quadra.value.trustworthy() &&
+            quadra.value.error < Rational{1, 1000},
+        "[SHC-176 drift-zero] ∫₀¹x²dx SEGUE Converged com cota-apertada (evidência-positive-presente)");
+}
+
+void register_honestidade_s1() {
+  shc177_recusa_polo_interior();   // [SHC-176+177] S1-soundness numeric junto da família de raízes
+  shc176_guard_massa_subflow();     // [SHC-176+177] guard-de-massa junto da família de integrais
+}
+
 void register_ratpower_scenarios() {
   scenario("ratpower_invariantes_central", test_ratpower_invariantes_central);
   scenario("ratpower_vizinhos_e_ausencias", test_ratpower_vizinhos_e_ausencias);
@@ -2266,7 +2319,7 @@ static int symmath_suite_numeric_solver() {
   scenario("num05_conversor_preserva_boundkind", test_num05_conversor_preserva_boundkind);
   scenario("num05_adversariais_do_conversor", test_num05_adversariais_do_conversor);  // DEC-07=B
   scenario("num05_canal_triplo_de_falha", test_num05_canal_triplo_de_falha); scenario("num05_leitura_defensiva_anti_zero_magico", test_num05_leitura_defensiva_anti_zero_magico); register_num02_scenarios();   // NUM-02 no fim da linha: main respeita o teto
-  register_num03_scenarios(); register_ratpower_scenarios();   // [SHC-046] guard-de-word-size + invariantes python-golden junto daqui
+  register_num03_scenarios(); register_ratpower_scenarios(); register_honestidade_s1();   // [SHC-046]+[SHC-176+177] junto daqui (teto-de-linhas do suite-preservado)
   return report("numeric-solver valida");
 }
 
