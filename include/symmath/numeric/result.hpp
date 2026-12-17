@@ -25,6 +25,9 @@ namespace symmath {
 
 struct FindRootResult;
 struct RootsResult;
+struct NIntegrationResult;
+struct OptimizationResult;
+struct NSumResult;
 
 // Método QUE produziu o resultado (vocabulário fechado dos engines presentes em src/numeric/).
 // Unspecified = ponte que transporta um witness sem declarar método — honestidade acima de rótulo.
@@ -72,5 +75,25 @@ struct NumericalResult {
 //     completude de conjunto continua sendo responsabilidade de RootsResult.
 SYMMATH_API std::vector<NumericalResult> results_from_find_root(const FindRootResult& witness);
 SYMMATH_API std::vector<NumericalResult> results_from_roots(const RootsResult& witness);
+
+/* ROLLOUT (§11 para TODAS as faces numéricas do módulo): integração adaptativa/black-box,
+ * otimização e somas/aceleração convergem para o MESMO contrato via o valor escalar já rastreado
+ * (Approximation). Cada ponte espelha status/failure/warnings do witness-fonte SEM reinterpretar:
+ * convergence_verified de n_sum vira aviso DADO (ConvergenceNotVerified quando ausente) — nunca
+ * silêncio. Trajetórias (OdeSolution/Interpolant) NÃO viram NumericalResult: são dados de curva,
+ * não resultados escalares — quem quer o valor pontual usa interpolate() e a ponte genérica abaixo.
+ */
+SYMMATH_API NumericalResult result_from_n_integration(const NIntegrationResult& witness);
+SYMMATH_API NumericalResult result_from_optimization(const OptimizationResult& witness);
+SYMMATH_API NumericalResult result_from_n_sum(const NSumResult& witness);
+// Componentes complexo (contorno): uma entrada por parcela re/im, na ordem do witness; o status
+// é EXPLÍCITO — witnesses de ComplexApproximation não carregam status próprio e inventar
+// "Converged" aqui seria exatamente a mentira silenciosa que a casa recusa.
+SYMMATH_API std::vector<NumericalResult> results_from_complex(
+    const ComplexApproximation& witness, NumericStatus status,
+    FailureKind failure = FailureKind::None);
+// Ponte genérica para faces que devolvem Approximation direto (n_value, interpolate, tails…).
+SYMMATH_API NumericalResult result_from_approximation(
+    const Approximation& value, NumericStatus status, FailureKind failure = FailureKind::None);
 
 }  // namespace symmath

@@ -7,8 +7,11 @@
 #include "harness.hpp"
 
 #include <symmath/core/expression.hpp>
+#include <symmath/numeric/integrate.hpp>
+#include <symmath/numeric/optimize.hpp>
 #include <symmath/numeric/result.hpp>
 #include <symmath/numeric/roots.hpp>
+#include <symmath/numeric/sum.hpp>
 
 using namespace symmath;
 using namespace symmath::testing;
@@ -80,6 +83,49 @@ void scenario_ponte_roots_ausencia() {
         "[F2] roots sem testemunho devolvem lista VAZIA — ausência, nunca zero mágico");
 }
 
+// [F2/ROLLOUT] Todas as faces do módulo convergem para o MESMO contrato, espelhando status e
+// avisos SEM reinterpretar — nada de segunda verdade nem de silêncio.
+void scenario_rollout_faces() {
+  // Integração adaptativa: ∫₀^1 x² dx — ranges iterados são o formato da face.
+  const std::vector<IteratedRange> ranges{IteratedRange{X(), rational(0, 1), rational(1, 1)}};
+  const NIntegrationResult integral = n_integrate(pow(X(), number(2)), ranges);
+  const NumericalResult unificado = result_from_n_integration(integral);
+  check(unificado.method == NumericalMethod::AdaptiveQuadrature &&
+            unificado.iterations == integral.evaluations,
+        "[F2/rollout] integração transporta método + avaliações contabilizadas");
+  check((integral.value.trustworthy() ? unificado.value.has_value() : !unificado.value.has_value()),
+        "[F2/rollout] confiabilidade do witness vira presença tipada — nunca valor mudo");
+
+  // Otimização: mínimo local de x² partindo de 1. Medido: a face reporta status Converged mas
+  // BoundKind UNKNOWN (sem rastreio) — o contrato RESPONDE a isso: sem valor confiável não há
+  // afirmação de sucesso, MESMO com status Converged da fonte (princípio 4 em ação).
+  const OptimizationResult minimo = find_minimum(make_mul({X(), X()}),
+                                                 std::vector<StartPoint>{StartPoint{X(), number(1)}});
+  const NumericalResult otimo = result_from_optimization(minimo);
+  check(otimo.method == NumericalMethod::PatternSearch,
+        "[F2/rollout] otimização declara PatternSearch (o método REAL da face)");
+  if (minimo.status == NumericStatus::Converged && !minimo.value.trustworthy())
+    check(!otimo.converged() && !otimo.value.has_value(),
+          "[F2/rollout] status Converged SEM rastreio NÃO publica valor nem afirma convergência");
+
+  // Soma: convergence_verified=false vira aviso DADO automático na ponte.
+  NSumResult soma_nao_verificada;
+  soma_nao_verificada.value = Approximation{Rational(5, 3), Rational(), BoundKind::Estimated};
+  soma_nao_verificada.convergence_verified = false;
+  soma_nao_verificada.status = NumericStatus::Converged;
+  const NumericalResult somado = result_from_n_sum(soma_nao_verificada);
+  bool aviso_presente = false;
+  for (const NumericWarning& aviso : somado.warnings)
+    aviso_presente |= (aviso == NumericWarning::ConvergenceNotVerified);
+  check(aviso_presente,
+        "[F2/rollout] n_sum sem prova de convergência viaja com ConvergenceNotVerified como DADO");
+
+  // Ponte genérica: default Approximation NÃO é confiável → ausência tipada no contrato.
+  const NumericalResult mudo = result_from_approximation(Approximation{}, NumericStatus::Diverged);
+  check(!mudo.value.has_value() && mudo.status == NumericStatus::Diverged,
+        "[F2/rollout] approximate não-confiável entra como ausência; status espelha a fonte");
+}
+
 }  // namespace
 
 static int symmath_suite_numeric_result() {
@@ -87,6 +133,7 @@ static int symmath_suite_numeric_result() {
   scenario("contrato_e_ausencia", scenario_contrato_e_ausencia);
   scenario("ponte_find_root", scenario_ponte_find_root);
   scenario("ponte_roots_ausencia", scenario_ponte_roots_ausencia);
+  scenario("rollout_faces", scenario_rollout_faces);
   return report("numeric-result valida o contrato unificado");
 }
 

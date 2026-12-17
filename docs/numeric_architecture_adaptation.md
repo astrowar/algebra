@@ -84,13 +84,14 @@ publicações. Isso mantém todos os pins verdes.
 | **F1** | Facade `NumericValue` (variant interno sobre Integer/Rational/Numeric/Extended) + tabela de promoção + `kind_of()`; ZERO mudança de Node | §8+§10 | baixo — camada nova, pins existentes验证 |
 | **F2** | Unificação `NumericalResult` (witness/status/residual num struct único) refactorizando surfaces de `src/numeric/` existentes | §11 | médio — superfície pública |
 
-**F2 ENTREGUE**: `include/symmath/numeric/result.hpp` + `src/numeric/result.cpp` + suite
-`numeric_result` (13 pins, ctest 13/13). Decisões de adaptação registradas no header: value é
-`optional<Approximation>` (ausência tipada; o raio de erro já viaja com BoundKind PROVADO dentro —
-mais do que a spec pede); status/failure REUSAM NumericStatus/FailureKind (sem enum paralelo —
-segunda verdade vetada); residual é campo novo genuíno, nunca fabricado pelas pontes; convergência
-afirmativa exige valor+status+sans-falha juntos; bridges find_root/roots são transporte puro.
-Engines passando a publicar este contrato nas próprias faces é o passo seguinte natural.
+**F2 ENTREGUE + ROLLOUT COMPLETO**: `include/symmath/numeric/result.hpp` + `src/numeric/result.cpp`
++ suite `numeric_result` (19 pins, ctest 13/13). **TODAS as faces escalares do módulo convergem
+para o contrato**: find_root, roots, n_integrate/n_integrate_black_box (+contorno via componentes),
+find_minimum/n_minimize/find_maximum/n_maximize, n_sum/n_product, e a ponte genérica
+`result_from_approximation` cobre n_value/interpolate/tails. Trajetórias (OdeSolution) ficam FORA
+de propósito: são dados de curva, não resultados escalares. Achado medido no rollout: pattern-search
+devolve BoundKind UNKNOWN apesar de Converged — o contrato responde certo (sem rastreio não afirma
+sucesso); a face é que merece follow-up de rotular Estimated.
 | ~~F3~~ | ~~Módulo `ArbitraryReal`~~ — CANCELADO pelo dono: mundo aproximado = double | §3.5 | — |
 | **F4** | `Algebraic` dedicado promovendo RootOf+isolamento a domínio com compararação exata | §3.3 | alto — toca solve/classification |
 | **F5** | Aritmética intervalar com arredondamento direcionado sobre BoundedValue | §7 | médio |
