@@ -68,3 +68,21 @@ como deve ser refatoração.
 1. **Promover `exact_sqrt` a API pública** (ou rota de engine) para eliminar a 3ª cópia no adaptador UI — decisão de superfície de API do dono.
 2. `numv(pi)`/`numv(e)` ainda recusam: constantes não dobram em Numeric dentro de `n_evaluate` (capacidade, tabela pendente).
 3. ODE numéricas (`src/numeric/`) sem comando na UI — capacidade própria, fora desta fatia.
+
+## 5. Varredura completa src/+include (quatro auditores paralelos)
+
+Registro BRUTO completo em **`docs/audit_rational_sweep.md`**: ~280 sítios classificados um a um como
+[OBBRIGATÓRIO] / [GENÉRICO-PODIA] / [HÍBRIDO], com ◆ marcando sítios antes não catalogados (cadeia
+eigen, LP/simplex, witnesses Cardano/Ferrari, blocos Mat-03/04, bisseção/multiplicidade, tetos int64
+auxiliares). Leituras principais:
+
+- ~80% dos sítios são portões de prova legítimos — conversão em massa NÃO é o caminho.
+- **6 padrões remanescentes** onde genericidade fecharia cobertura com precedente interno pronto:
+  `integ_detail.cpp:1716` (symmetric-argument), `series.cpp:371` (Laurent vs Taylor),
+  `series.cpp:571` (integral termo-a-termo), `integrate.cpp:932` (u-sub expoente não-Q),
+  `limit.cpp:63` (alvo Constant → Unknown mudo), `differentiate.cpp:116/182` (ordens silenciosas).
+- **9 grupos de reuso faltante** (Tabela 2 do doc da varredura), incluindo duas segundas verdades
+  aritméticas VIVAS dentro de src/: `ode_special.cpp:109` (cópia do quadrado-perfeito que sobreviveu
+  à consolidação §2 — pode incluir internal/) e `ode_special.cpp:128-145` (montagem manual de Rational).
+- Os canais de apresentação `~` já maduros vivem em `src/numeric/` (Witness/BoundedValue/
+  BoundKind::Estimated, DEC-07=B) — modelo a copiar para os refusos ◆ em vez de semântica nova.
