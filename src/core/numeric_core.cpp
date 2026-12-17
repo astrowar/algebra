@@ -20,6 +20,21 @@ const char* numeric_kind_name(NumericKind kind) {
   return "?";
 }
 
+/* [TRANSCENDENTES] Nomes canônicos + derivação única do rótulo de origem (append-only:
+ * ordinais pinados em tests/transcendent_test.cpp td01). */
+const char* numeric_origin_name(NumericOrigin origin) {
+  switch (origin) {
+    case NumericOrigin::Exact: return "exact";
+    case NumericOrigin::MachineApproximation: return "machine-approximation";
+    case NumericOrigin::ArbitraryApproximation: return "arbitrary-approximation";
+  }
+  return "?";
+}
+
+NumericOrigin numeric_origin_of(const NumericValue& value) {
+  return value.is_machine() ? NumericOrigin::MachineApproximation : NumericOrigin::Exact;
+}
+
 /* [C++23] Armazenamento por std::variant<Rational,double>: os construtores IMPLÍCITOS cobrem as
  * três entradas naturales (long long → mundo exato; Rational → mundo exato; double → mundo
  * aproximado). O kind() DERIVA do variant + normalização — nunca de campo paralelo. */

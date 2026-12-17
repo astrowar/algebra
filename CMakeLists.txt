@@ -161,6 +161,7 @@ add_library(symmath
   src/numeric/ode.cpp
   src/numeric/optimize.cpp
   src/numeric/num_detail.cpp
+  src/numeric/transcendent.cpp            # [TRANSCENDENTES] passo 3 do roadmap: digitação pi/e rotulada (NumericOrigin) com precisão consultada de machine_precision
 )
 
 target_include_directories(symmath PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include ${CMAKE_CURRENT_SOURCE_DIR}/src)
@@ -320,6 +321,7 @@ add_executable(symmath_contract_core
   tests/core_failure_channels_test.cpp        # [B4] pins das irmãs *_report (expand/polynomial_gcd/trig_factor) sobre o canal único
   tests/engine_map_apply_test.cpp             # [MAP/APPLY] Map por elementos de List + Apply troca de cabeca (pins RED-first da missao list/map/apply)
   tests/memory_budget_test.cpp                # [MEM-BUDGET] R4 passo 2 do roadmap: orçamento 256 KB ligado + recusa estruturada nomeada (pins RED-first da sonda tmp/mem_budget_probe)
+  tests/transcendent_test.cpp                 # [TRANSCENDENTES] passo 3 do roadmap: numv(pi)/numv(e) digitados com NumericOrigin + precisão consultada (pins RED-first; gate de docs/machine_precision.md §4)
   tests/output_serialization_c36_test.cpp     # [cases-c36] output/serialization layer tsv ciclo-36
   tests/numeric_injection_test.cpp            # [NUMERIC-INJECTION] arbitragem do dono: recursos sob payloads Numeric (raízes/transcendentes)
   tests/interval_arithmetic_test.cpp)         # [F5] aritmética intervalar exata: sonoridade, relations, recusas nomeadas

@@ -836,6 +836,45 @@ pinned here: refusal named at k=9 under the 256 KB default.
 
 ---
 
+## 12. `tests/transcendent_test.cpp` — digitized transcendentals (roadmap step 3)
+
+Mission doc: `docs/transcendentes_digitados.md` (owner approval "Digitação de transcendentes:
+Aprovar com restrições" in `docs/arbitragem_rodada_consolidacao.md`). Pins per requirement:
+
+- `td01_numeric_origin_append_only` / `td02_origin_da_facade_rotula_todo_aproximado` —
+  requirement (1): `NumericOrigin{Exact, MachineApproximation, ArbitraryApproximation}` is
+  append-only (ordinals pinned by `static_assert`), public canonical names are stable strings, and
+  the facade derivation `numeric_origin_of` labels EVERY approximation from its stored domain
+  (`is_machine()`); `ArbitraryApproximation` stays a reserved appendix member.
+- `td03_pi_digitizado_binario64` / `td04_e_digitizado_binario64` — requirement (2): bare pi/e close
+  into a labeled `MachineApproximation`; the published doubles equal the binary64 rounding of the
+  canonical decimal literals (derived through ANOTHER channel per CONVENTIONS M1, never copied
+  from the implementation); method strings declare the auditable trajectory (Machin+Leibniz /
+  factorial series over exact integer arithmetic).
+- `td05_precisao_solicitada_vs_efetiva` — requirement (4): `effective_digits = min(requested,
+  machine_working_digits())`, provenance fields come from the LIVE config, `digits<=0` refuses with
+  the named reason `digits_invalid_request` (n_value mold).
+- `td06_binary32_simulada_move_a_precisao` — precision is CONSULTED, never hardcoded: declaring
+  binary32 moves `effective_digits` to 6, `mantissa_bits` to 24, `decimal_digits` to 7 on the same
+  call, and the real deviation still fits inside the published bound.
+- `td07_semantica_de_erro_witness` — requirement (2) witness pattern (recognize_rational/R5):
+  `achieved_error == truncation + representation` and CONTAINS the real deviation; the binary64
+  bound stays tight (< 1e-14 against a ~4.4e-16 ulp).
+- `td08_promocao_aprox_para_exato_proibida` — requirement (3), non-negotiable: re-entering the
+  digit through the facade keeps `to_rational() == nullopt`, kind stays `MachineReal`, the AST
+  round-trip comes back labeled `~`, and `n_value(pi)` remains Unknown (no second truth).
+- `td09_composicao_fica_adiada_com_nome` — requirement (6): composed forms refuse with the named
+  `composed_transcendent_deferred` ([ADIADO] documented with the reopen trigger in the mission
+  doc §4).
+
+RED evidence recorded before implementation: the suite FAILED AT COMPILATION
+(`fatal error: symmath/numeric/transcendent.hpp: No such file or directory`) — the API did not
+exist (same mold as the machine_precision pin (a)). REPL-side RED: corpus 110's hand-written
+expect diverged line 1 against the historical `<transcendent_not_digitized>` refusal. Green state
+pinned here: 40 checks, 0 failures.
+
+---
+
 ## Verification record (rewrite commit)
 
 - Configure + build green: CMake 4.x + Ninja + MinGW (UCRT), fresh build dir `tmp/build-rw-core`.

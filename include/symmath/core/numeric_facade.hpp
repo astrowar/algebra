@@ -107,4 +107,23 @@ struct RationalRecognition {
 SYMMATH_API RationalRecognition recognize_rational(double value, double tolerance,
                                                    long long max_denominator);
 
+// ===== ORIGEM do número ([TRANSCENDENTES], passo 3 do roadmap docs/arbitragem_rodada_consolidacao.md) =====
+// Rótulo canônico público: toda saída aproximada precisa dizer DE ONDE VEIO. APPEND-ONLY — os
+// ordinais abaixo são contrato para pins externos; membros novos só entram no FIM.
+//   Exact                 — mundo exato (Integer/Rational da facade; trajetória Rigorous erro zero);
+//   MachineApproximation  — double da config corrente de máquina (numv(pi)/numv(e), ilha Numeric);
+//   ArbitraryApproximation— RESERVADO (apêndice): digitização em precisão arbitrária acima da
+//                           máquina ainda não é emitida por nenhuma rota; entra quando existir.
+enum class NumericOrigin {
+  Exact = 0,
+  MachineApproximation = 1,
+  ArbitraryApproximation = 2
+};
+
+SYMMATH_API const char* numeric_origin_name(NumericOrigin origin);   // nomes canônicos ASCII
+// Derivação OBRIGATÓRIA (sem segunda verdade): o rótulo DECIDE do domínio armazenado —
+// exact ⇔ !is_machine(). REGRA INEGOCIÁVEL do dono permanece: aproximação jamais se promove a
+// exato silenciosamente (to_rational() segue nullopt sob MachineReal).
+SYMMATH_API NumericOrigin numeric_origin_of(const NumericValue& value);
+
 }  // namespace symmath

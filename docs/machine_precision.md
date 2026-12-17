@@ -135,9 +135,12 @@ já em 6 dígitos, e recognizers/herdados `1e-12` viram recusas nomeadas em vez 
 * **Amostragem segue double do host** — a config declara a máquina-alvo; até a lib portar de fato,
   o cálculo roda nas doubles do host e os tetos/limites usam a config como política de publicação.
   No binário embarcado real (float nativo), `machine_precision_measure_*` passa a medir o host.
-* **Conexão ADIADO numv(pi)/numv(e)** (tmp/repl_expand_progress.md item 4): a digitação futura de
-  transcendentesconsultará ESTA config para decidir quantos dígitos publicar — nunca constantes
-  soltas. O gate `<transcendent_not_digitized>` permanece até haver digitização na lib.
+* **Conexão numv(pi)/numv(e)** (tmp/repl_expand_progress.md item 4): FECHADA pela missão
+  [TRANSCENDENTES] (passo 3 do roadmap): a digitação consulta ESTA config — política de dígitos
+  (`decimal_digits`), guarda da referência e teto de publicação (`working_digits`) — nunca constantes
+  soltas (src/numeric/transcendent.cpp). O gate `<transcendent_not_digitized>` permanece SOMENTE
+  para formas COMPOSTAS com pi/e ([ADIADO], docs/transcendentes_digitados.md §4); pi/e brutos
+  publicam `[aproximado] <machine-approximation>` rotulados.
 
 ## 5. Verificação
 

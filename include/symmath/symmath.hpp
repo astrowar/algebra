@@ -53,6 +53,7 @@
 #include "symmath/linalg/linear_programming.hpp"
 
 #include "symmath/numeric/value.hpp"
+#include "symmath/numeric/transcendent.hpp"   /* [TRANSCENDENTES] passo 3: digitização pi/e rotulada */
 #include "symmath/numeric/roots.hpp"
 #include "symmath/numeric/integrate.hpp"
 #include "symmath/numeric/sum.hpp"

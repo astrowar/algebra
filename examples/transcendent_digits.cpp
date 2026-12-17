@@ -1,10 +1,13 @@
 // transcendent_digits — DIGITIZAÇÃO HONESTA de pi e e SEM aproximar com double.
 //
-// [CONTEXTO] A recusa <transcendent_not_digitized> do REPL existe porque a lib NÃO guarda os
-// dígitos de pi/e (n_value(pi,n) -> BoundKind::Unknown; contrato numeric/value.hpp exige ausência
-// fora da aritmética exata em Q). Este exemplo contorna isso de forma legítima: CALCULA os dígitos
-// com aritmética EXATA de inteiros (Integer/gcd da API pública) via séries truncadas cuja causa de
-// parada é o PRÓPRIO termo omitido — erro ACOTADO por teorema, nunca palpite:
+// [CONTEXO] Este exemplo é um exercicio AUTO-CONTIDO de aritmetica exata e permanece valido apos
+// a missão [TRANSCENDENTES] (passo 3 do roadmap): a lib passou a guardar a digitização de pi/e
+// BRUTOS em include/symmath/numeric/transcendent.hpp (aproximacao double rotulada Machine-
+// Approximation, cotas rigorosas — ver docs/transcendentes_digitados.md). A recusahistorica
+// <transcendent_not_digitized> sobrevive apenas nas formas COMPOSTAS ([ADIADO] documentado).
+// Aqui os digitos sao calculados com aritmética EXATA de inteiros (Integer/gcd da API pública)
+// via séries truncadas cuja causa de parada é o PRÓPRIO termo omitido — erro ACOTADO por teorema,
+// nunca palpite:
 //
 //   pi = 16*arctan(1/5) - 4*arctan(1/239)          (Machin, 1706)
 //        arctan(1/x) = soma_k (-1)^k / ((2k+1)*x^(2k+1))

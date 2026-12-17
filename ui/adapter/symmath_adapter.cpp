@@ -43,6 +43,7 @@
 #include "symmath/core/failure.hpp"
 #include "symmath/engine/composition.hpp"  /* [MAP/APPLY] map_list/try_map_list + recusas nomeadas */
 #include "symmath/numeric/roots.hpp"       /* [MISSÃO repl-expand item 2] n_roots/find_root_bracketed */
+#include "symmath/numeric/transcendent.hpp" /* [TRANSCENDENTES] passo 3: numv(pi)/numv(e) digitados c/ origem rotulada */
 #include "symmath/numeric/sum.hpp"         /* [MISSÃO repl-expand item 2] n_sum/n_product               */
 #include "symmath/inequalities/transformations.hpp" /* [DESIG] auto-redução afim no REPL ('2*k+1>0'→'k>-1/2') */
 #include "symmath/numeric/integrate.hpp"   /* [MISSÃO repl-expand item 2] n_integrate                   */
@@ -2102,7 +2103,11 @@ sm_status run_frontier_report(Fn fn, const char* text_arg, sm_result* out) {
  * AUSÊNCIA fora da aritmética exata em Q; fabricar dígitos nesta borda seria aproximação
  * silenciosa proibida. O nome diz POR QUE não há número, sem afirmar mais do que a lib garante;
  * expressões exatas racionais (numv(1/3), corpus 33) seguem com qualificador vazio — a causa
- * ali é outra (o motor devolve o próprio valor) e não se inventa nome para ela aqui. */
+ * ali é outra (o motor devolve o próprio valor) e não se inventa nome para ela aqui.
+ * [TRANSCENDENTES/atualização] op_numeric agora ANTECEDE esta recusa com a digitização DA LIB
+ * (transcendental_digits): π/e BRUTOS publicam aproximação rotulada; o nome histórico sobrevive
+ * SOMENTE nas formas compostas ([ADIADO] docs/transcendentes_digitados.md §4) e na rota
+ * expressão aninhada ('1+numv(pi)', pin em test_universal_expr). */
 bool carries_symbolic_constant(const Expression& e) {
   if (e.is_null()) return false;
   if (expr_equal(e, pi()) || expr_equal(e, euler())) return true;
@@ -2144,6 +2149,31 @@ sm_status op_numeric(const char* const* argv, int argc, sm_result* out) {
     if (!is_approximate(val)) {
       /* o motor devolveu a propria entrada: nao houve avaliacao numerica.
        * Rotular como aproximado afirmaria mais do que o motor disse. */
+      /* [TRANSCENDENTES] R2 do dono (roadmap passo 3): π/e BRUTOS ganham DIGITIZAÇÃO na lib
+       * (transcendental_digits), publicada como aproximação ROTULADA — origin no qualifier (visível)
+       * e solicitada-vs-efetiva/arredondamento/cota de erro nas condicoes (§4). A promoção
+       * silenciosa para [exato] continua PROIBIDA: exact=false por construção. Compostas
+       * (pi*pi, 2*pi…) seguem com a recusa nomeada histórica ([ADIADO] documentado). */
+      const TranscendentDigits dig =
+          transcendental_digits(val, static_cast<long long>(machine_precision().decimal_digits));
+      if (dig.available) {
+        Expression pub = approximate(Numeric{dig.value});
+        char line_prec[96];
+        std::snprintf(line_prec, sizeof(line_prec), "precisao:solicitada=%lld;efetiva=%lld",
+                      dig.requested_digits, dig.effective_digits);
+        char line_err[96];
+        std::snprintf(line_err, sizeof(line_err), "erro_acotado:max=%.1e", dig.achieved_error);
+        const std::string conds = std::string("metodo:") + dig.method + "\n" + line_prec +
+                                  "\narredondamento:" + dig.rounding + "\n" + line_err;
+        out->n_entries = 1;
+        out->approximate = true;   /* ilha Numeric sempre APROXIMADO na apresentacao */
+        out->exact = false;        /* REGRA INEGOCIÁVEL (R3): aprox. jamais publica [exato] */
+        copy_capped(numeric_origin_name(dig.origin), out->qualifier, sizeof(out->qualifier),
+                    NULL_BOOL());
+        copy_capped(conds, out->conditions, sizeof(out->conditions), NULL_BOOL());
+        if (!expr_to_text(pub, out, &too_big)) return SYM_OP_RESOURCE_LIMIT;
+        return SYM_OP_OK;
+      }
       if (carries_symbolic_constant(val)) {
         /* [NUMV/NOME] π/e simbólicos: a causa tipada viaja no canal qualifier (27+NUL cabe nos 32). */
         copy_capped("transcendent_not_digitized", out->qualifier, sizeof(out->qualifier), NULL_BOOL());

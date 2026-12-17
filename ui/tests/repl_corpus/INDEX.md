@@ -241,20 +241,20 @@ capturado atual até a correção ser decidida).
   que o motor disse"). no-gt. Nota: find_root/n_sum existem na biblioteca mas NÃO estão na
   superfície de dispatch do REPL (grep em symmath_adapter.cpp) — cobertos aqui pela ilha
   numv; expectativa falsa evitada por registro. PASS (recusa esperada).
-- **69_numv_pi_e_recusa** — numv(pi)/numv(e) → RECUSA nomeada
-  `<transcendent_not_digitized>` ([NUMV/NOME], ordem do dono após colar a recusa muda).
-  [CHARACTERIZATION] com SEMÂNTICA NOMEADA HONESTA — o item da missão segue [ADIADO]
-  quanto à DIGITIZAÇÃO (dígitos), mas a face agora diz POR QUE não há número:
-  MEDIDO (tmp/probe_pi.cpp) a lib REPRESENTA π/e como constantes simbólicas reais (pi(),
-  euler(); eval(pi) ecoa 'pi'), porém n_value(pi,16)/n_value(e,16) devolvem BoundKind::
-  Unknown não-confiável — por contrato declarado em numeric/value.hpp, fora da aritmética
-  EXATA em Q a casa devolve AUSÊNCIA HONESTA em vez de fabricar dígitos. Publicar ~3.141592
-  aqui seria APROXIMAÇÃO SILENCIOSA proibida pela missão. O desbloqueio exige face de
-  digitização de transcendentes na lib (n_value com trajetória auditável para π/e); até lá
-  a recusa nomeada é a semântica honesta e este caso pina que ela NÃO regride para um número
-  nem perde o nome. Fronteiras medidas: numv(1/3) mantém qualificador VAZIO (causa outra —
-  corpus 33 intacto); numv(2*pi) herda o nome (constante dentro da árvore);
-  numv(exp(1)) continua publicando ~2.718282 (rota própria de n_evaluate). no-gt.
+- **69_numv_pi_e_recusa** — numv(pi)/numv(e): golden ATUALIZADO na missão [TRANSCENDENTES]
+  (passo 3 do roadmap, decisão do dono "Digitação de transcendentes: Aprovar com restrições", ver
+  docs/transcendentes_digitados.md). O expect HISTÓRICO era a recusa `<transcendent_not_digitized>`
+  ([NUMV/NOME]) — semântica honesta da época: MEDIDO (tmp/probe_pi.cpp) n_value(pi,16)/n_value(e,16)
+  devolviam BoundKind::Unknown e fabricar dígitos NA BORDA seria aproximação silenciosa proibida.
+  O desbloqueio chegou pela rota que o próprio caso exigia: DIGITIZAÇÃO NA LIB
+  (symmath/numeric/transcendent.hpp — Machin+Leibniz / série fatorial em aritmética exata de
+  inteiros, cotas rigorosas), publicada rotulada `[aproximado] <machine-approximation>` com
+  precisão solicitada-vs-efetiva, arredondamento e cota de erro nas condições. A promoção para
+  [exato] continua PROIBIDA (exact=false por construção; pins td08 da lib). Fronteiras intactas:
+  numv(1/3) segue recusado com qualificador vazio (corpus 33); numv(exp(1)) segue ~2.718282
+  (rota própria de n_evaluate); COMPOSTAS seguem com a recusa histórica (caso 111).
+  GT medido pelo oráculo local: N[Pi,7]/N[E,7] (arquivo .gt.txt do caso irmão 110) confere os 7
+  dígitos publicados dígito a dígito (mesma convenção do caso 31). PASS.
 - **106_numv_i_gaussiano** — [P1-a/Lote-2] numv(i)/numv(3+4*i)/numv((1+i)^2) passam a PUBLICAR
   `[exato]` via trajetória GAUSSIANA em Q(i) (face irmã n_value_complex, re/im Rigorous erro
   zero; condição `metodo:trajetoria_exata_qi`). GT medido: N[I,6]=1.`6.*I, N[3+4I,6]=
@@ -559,6 +559,21 @@ somente após verificação de resíduo pelo oráculo da casa.
   completa ('regra:normalize_linear; divide pelo lider positivo preserva o sentido; condicao
   discharged'); `verbose off` repõe o padrão. Semântica idêntica nos dois modos (só verbosidade).
   no-gt (contrato de apresentação, convenção do caso 03 — justificado). PASS.
+- **110_numv_pi_e_digitado** — [TRANSCENDENTES] passo 3 do roadmap (aprovação com restrições:
+  docs/transcendentes_digitados.md): numv(pi)/numv(e) PUBLICAM aproximação double ROTULADA
+  `[aproximado] <machine-approximation> ~3.141593` / `~2.718282`, com condições declaringo método
+  auditável (Machin+Leibniz / série fatorial em aritmética EXATA de inteiros na lib), precisão
+  SOLICITADA vs EFETIVA (§4 do dono: solicitada=16 dígitos distinguisháveis da config; efetiva=15
+  working digits), arredondamento DECLARADO (ieee754-round-nearest, construído por divisão inteira
+  exata — determinístico) e cota achieved_error que CONTÉM o erro real (= truncamento rigoroso +
+  representação medido em Q exato). Dígitos conferem dígito a dígito com o oráculo local
+  (.gt.txt: 3.1415926535897932385\`7. / 2.7182818284590452353\`7. — convenção N[E,7] do caso 31).
+  REGRA INEGOCIÁVEL pinada na lib (td08): jamais [exato]; n_value(pi) segue Unknown. PASS.
+- **111_numv_pi_composta_adiada** — [TRANSCENDENTES/R6-ADIADO] PIN DE NÃO-REGRESSÃO: formas
+  COMPOSTAS com π (pi*pi, 2*pi) seguem recusadas `<transcendent_not_digitized>` — compor pela
+  facade exigiria reabrir numeric_from_expression (recusa pineada [F1/rollout]) ou criar uma
+  segunda verdade de avaliação; [ADIADO] documentado com gatilho de reabertura em
+  docs/transcendentes_digitados.md §4. no-gt (recusa sem correspondente WL — convenção INDEX).
 
 ## Resumo da análise IA (caso → veredicto)
 

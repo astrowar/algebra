@@ -23,6 +23,7 @@ o usuário precisa CONHECER.
 | Intervalo numérico | **`RationalInterval`** (`core/interval.hpp` `[F5]`) — fechado em Q: composta finita de extremos, sem arredondamento; recusas nomeadas | witnesses `[lo,hi]` de roots.cpp = pares ordenados exatos, consumidores futuros |
 | Número algébrico (radicais puros) | **`AlgebraicNumber`** (`solver/algebraic.hpp` `[F4]`) — igualdade estrutural via mínimo único + testemunho determinístico | RootOf/pow simbólicos seguem como formas da AST |
 | Resultado de algoritmo numérico | **`NumericalResult`** (`numeric/result.hpp` `[RESULT]`) | `Approximation` = `[PAYLOAD]` de valor±raio dentro dele; `FindRootResult`/`RootsResult`/`NIntegrationResult`/`OptimizationResult`/`NSumResult`/`OdeSolution` = `[LEGACY-FROZEN]`, cada um com ponte registrada em result.hpp |
+| Digitação de transcendentes (π/e brutos) | **`TranscendentDigits`** (`numeric/transcendent.hpp` `[TRANSCENDENTES]`) — aproximação double rotulada via `NumericOrigin` (`core/numeric_facade.hpp`, append-only), precisão consultada de `machine_precision.hpp`, cotas rigorosas; compostas = recusa nomeada ([ADIADO], docs/transcendentes_digitados.md) | constante simbólica `pi()`/`euler()` permanecem o dono do lado EXATO; promoção aprox→exato inexistente |
 
 ## Fluxo único (todas as setas já existem e estão pinadas)
 

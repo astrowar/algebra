@@ -1,0 +1,12 @@
+numv(pi)[aproximado] <machine-approximation> ~3.141593
+condicoes:
+metodo:machin_leibniz
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=1.2e-16
+numv(e)[aproximado] <machine-approximation> ~2.718282
+condicoes:
+metodo:series_fatorial
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=1.4e-16
