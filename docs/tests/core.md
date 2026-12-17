@@ -20,6 +20,7 @@ conventions were unique to it, and both are merged below).
 | `core_integrity` | core | `tests/core_integrity_test.cpp` | `contract_core` |
 | `core_numbers` | core | `tests/core_numbers_test.cpp` | `contract_core` |
 | `core_stack_budget` | core | `tests/core_stack_budget_test.cpp` | `contract_core` |
+| `memory_budget` | core | `tests/memory_budget_test.cpp` | `contract_core` |
 | `core_symbols` | core | `tests/core_symbols_test.cpp` | `contract_core` |
 | `output_serialization_c36` | core | `tests/output_serialization_c36_test.cpp` | `contract_core` |
 
@@ -794,6 +795,44 @@ pair is DISTINCT as functions; at x=1 one side is undefined and the other is 2. 
 engine (**REFUSED**, the correct answer — any unconditional proof would erase the hole), the same under
 `Nonzero(x−1)` on the strict BOOL door (measured ceiling), and host agreement at x=-4/9 (both sides 5/9),
 which shows the distinction rests on DEFINEDNESS alone.
+
+---
+
+## 11. `tests/memory_budget_test.cpp` — the 256 KB memory budget (R4, roadmap step 2)
+
+Suite name: `memory_budget`. Purpose: pin the owner-approved memory budget from
+`docs/arbitragem_rodada_consolidacao.md` (item "Memory budget 256 KB — Aprovar") with its seven
+tied requirements:
+
+- `mb01_default_ligado_256kb` — requirement (5): the default is ON at exactly 256 KB;
+  `LimitExceeded::MemoryBudget` / `StopReason::MemoryBudget` keep distinct canonical names
+  (`"memory-budget"` vs `"node-budget"`, append-only enums); `TransformOptions`/`RewriteOptions`
+  inherit the global default per operation (requirement 3).
+- `mb02_nest_list_ultrapassa_recusa_nomeada` — requirements (2)(6): a doubling tree over
+  `nest_list_report` crosses the budget and returns a NAMED refusal
+  (`FailureKind::ResourceLimit` + reason `"nest_list_memory_budget_exceeded"`) at the first step
+  whose charged estimate exceeds the ceiling (k=9, derived in the file header) — never a partial
+  form published as success; the honest channel keeps the last observable form for diagnosis.
+- `mb03_desligar_explicitamente_zero_ilimitado` — requirement (5): setting
+  `memory_budget_bytes = 0` explicitly turns the ceiling OFF (documented unlimited) and the same
+  workload completes 15/15 steps — historical desktop behaviour by caller decision.
+- `mb04_config_global_reconfigura_canais` — requirement (3): the lock-free global setter
+  `set_default_limits()` (single-thread contract 902a475) reconfigures `fixed_point`/`fold_left`/
+  `nest_while`; each route refuses with its OWN named reason token and counts only valid steps.
+- `mb05_representativos_nao_recusam` — requirement (6): measured representative peaks (≤16 KB,
+  `docs/memoria_embarcada_es32.md`) stay far below the budget even with the ×2 safety factor —
+  `expand((x+1)^3)`, `simplify((x²−1)/(x−1))`, an 8-step doubling nest and a 10-element fold all
+  complete without refusal.
+- `mb06_transform_por_operacao_vs_teto_de_nos` — requirements (3)(6): with per-operation options
+  the SAME load that historically stopped at the node ceiling (i=10, `NodeLimit`) now stops
+  earlier at i=8 with `StopReason::MemoryBudget` — direct proof that the byte budget catches what
+  `max_nodes` cannot (wide payloads), and `memory_budget_bytes = 0` per operation restores the
+  historical node-ceiling refusal.
+
+RED evidence recorded before implementation (probe `tmp/mem_budget_probe.cpp` at commit 6814bef):
+`default memory_budget_bytes=0`; the 15-step doubling nest COMPLETED with estimated footprint
+6,881,176 B and no refusal — the budget was off and no pre-allocation charge existed. Green state
+pinned here: refusal named at k=9 under the 256 KB default.
 
 ---
 

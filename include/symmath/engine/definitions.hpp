@@ -21,6 +21,7 @@
 #include "symmath/core/expression.hpp"
 #include "symmath/core/failure.hpp"
 #include "symmath/core/identifier.hpp"
+#include "symmath/engine/limits.hpp"     // [MEM-BUDGET] kDefaultMemoryBudgetBytes do campo por-operação
 #include "symmath/engine/patterns.hpp"
 #include "symmath/engine/rules.hpp"       // RuleId
 #include "symmath/engine/traversal.hpp"   // LevelSpec
@@ -109,6 +110,9 @@ struct RewriteOptions {
   long long max_iterations = 32;
   std::size_t max_nodes = 1024;
   bool stop_on_first_match = false;  // primeira regra que casa vence
+  // [MEM-BUDGET/R4(3)] Orçamento POR OPERAÇÃO (bytes), cobrado como estimate_footprint ×
+  // kFootprintSafetyFactor antes de cada passada; 0 = ilimitado (desligamento explícito).
+  std::size_t memory_budget_bytes = kDefaultMemoryBudgetBytes;
 };
 
 /// Outcome da reescrita: forma final + trilha AUDITÁVEL de regras aplicadas (RuleId,

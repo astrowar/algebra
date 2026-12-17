@@ -2,6 +2,7 @@
 #include "symmath/engine/definitions.hpp"
 
 #include "internal/walk.hpp"
+#include "symmath/core/complexity.hpp"  // [MEM-BUDGET] estimate_footprint da cobrança por operação
 #include "symmath/core/failure.hpp"
 
 #include <algorithm>
@@ -87,6 +88,12 @@ RewriteOutcome commit(RewriteOutcome out, const RewriteState& state, bool stabil
 
 RewriteOutcome run_rewrites(const Expression& expression, const RewriteTable& table,
                             const RewriteOptions& options, const LevelSpec& levels) {
+  // [MEM-BUDGET/R4(1)(3)] Cobrança PRÉ-alocação POR OPERAÇÃO: mesma receita do motor de
+  // transformacao — footprint × fator de segurança; teto de nós mantém precedência.
+  auto over_memory = [&options](const Expression& form) {
+    return options.memory_budget_bytes != 0 &&
+           estimate_footprint(form) * kFootprintSafetyFactor > options.memory_budget_bytes;
+  };
   RewriteOutcome out;
   out.expression = expression;
   if (options.max_iterations <= 0) {
@@ -98,8 +105,12 @@ RewriteOutcome run_rewrites(const Expression& expression, const RewriteTable& ta
   Expression current = expression;
   for (long long iteration = 1;; ++iteration) {
     out.iterations = iteration;
+    if (over_memory(current))  // ANTES de alocar dentro da passada
+      return commit(out, state, false, FailureKind::ResourceLimit);
     out.expression = current = run_pass(current, table, options, levels, state);
     if (options.max_nodes != 0 && count_nodes(current) > options.max_nodes)
+      return commit(out, state, false, FailureKind::ResourceLimit);
+    if (over_memory(current))  // cobrança na adoção da passada
       return commit(out, state, false, FailureKind::ResourceLimit);
     if (current == state.seen.back()) return commit(out, state, true, FailureKind::None);
     if (form_seen(state.seen, current))

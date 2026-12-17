@@ -15,6 +15,7 @@
 //     Assumptions ([DEC-13]); as sobrecargas antigas seguem com colecao vazia (comportamento
 //     anterior por construcao) — os presets sonoros consultam esse canal.
 #include "internal/ast_args.hpp"
+#include "symmath/core/complexity.hpp"  // [MEM-BUDGET] estimate_footprint da cobrança por operação
 #include "symmath/core/failure.hpp"
 #include "symmath/core/trap.hpp"
 
@@ -412,8 +413,18 @@ const char* stop_reason_name(StopReason reason) {
     case StopReason::CycleDetected: return "cycle-detected";
     case StopReason::TimeBudget: return "time-budget";
     case StopReason::NoRules: return "no-rules";
+    case StopReason::MemoryBudget: return "memory-budget";
   }
   return "?";
+}
+
+// [MEM-BUDGET/R4(1)(3)] Cobrança pré-alocação POR OPERAÇÃO: footprint × fator de segurança contra
+// options.memory_budget_bytes (0 = ilimitado). O teto de nós mantém precedência (compatibilidade:
+// NodeLimit continua sendo quem recusa primeiro quando ambos estouram) — o orçamento de memória
+// pega O QUE max_nodes não pega (payloads largos: limbs/identificadores/buffers temporários).
+bool over_memory_budget(const TransformOptions& options, const Expression& form) {
+  return options.memory_budget_bytes != 0 &&
+         estimate_footprint(form) * kFootprintSafetyFactor > options.memory_budget_bytes;
 }
 
 TransformResult transform(const Expression& expression, const RuleSet& rules) {
@@ -444,10 +455,18 @@ TransformResult transform(const Expression& expression, const RuleSet& rules,
   Expression current = expression;
   for (long long iteration = 1;; ++iteration) {
     out.iterations = iteration;
+    if (over_memory_budget(options, current)) {  // ANTES de alocar dentro da passada
+      finish(out, StopReason::MemoryBudget, FailureKind::ResourceLimit);
+      break;
+    }
     current = run_pass(current, rules, iteration, state, assumptions);
     out.nodes = count_nodes(current);
     if (over_node_budget(options, out.nodes)) {
       finish(out, StopReason::NodeLimit, FailureKind::ResourceLimit);
+      break;
+    }
+    if (over_memory_budget(options, current)) {  // cobrança na adoção da passada
+      finish(out, StopReason::MemoryBudget, FailureKind::ResourceLimit);
       break;
     }
     if (current == state.seen.back()) {

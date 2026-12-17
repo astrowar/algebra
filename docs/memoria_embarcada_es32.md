@@ -58,9 +58,37 @@ pin de regressão em `tests/core_numbers_test.cpp` (`sso_dispatch_por_propriedad
 3. `estimate_footprint` **subestima o heap real em ~1,6×** no caso pesado — quem cobrar orçamento
    por ela precisa de fator de segurança.
 
-## Recomendações (AGUARDANDO ARBITRAGEM DO DONO)
+## Recomendações — ADOTADAS no passo 2 do roadmap (frente MEM-BUDGET)
 
-1. Ligar `memory_budget_bytes` default (~384 KB) no perfil embarcado.
-2. Checagem também por `footprint × 2` na composição que usa `default_limits()`.
-3. Recalibrar `estimate_footprint` ou pinar a sonda de peak como gate de CI
-   (limites sugeridos: 32 KB representativos / 350 KB adversarial).
+1. **LIGADO**: `memory_budget_bytes` default passou de 0 para **256 KB** (`kDefaultMemoryBudgetBytes`
+   em `include/symmath/engine/limits.hpp`), valor aprovado pelo dono na arbitragem
+   (`docs/arbitragem_rodada_consolidacao.md`). Desligar explicitamente continua possível:
+   `set_default_limits()` com `memory_budget_bytes = 0` = ilimitado documentado (comportamento
+   histórico desktop). Pins: suíte `memory_budget` em `tests/memory_budget_test.cpp`.
+2. **Checagem pré-alocação implementada**: os núcleos de composição que usam `default_limits()`
+   (`fixed_point`/`nest_while`/`nest_list`/`fold_left` e `rewrite_to_stable`) e os motores por opção
+   (`transform`/`rewrite`, campo novo `memory_budget_bytes`) cobram
+   `estimate_footprint × kFootprintSafetyFactor (=2)` ANTES de cada alocação e antes de adotar cada
+   forma. Recusa estruturada nomeada (`FailureKind::ResourceLimit` + reason ASCII por operação;
+   `StopReason::MemoryBudget` append-only) — nunca expressão parcial como sucesso. O teto de nós
+   mantém precedência onde ambos estouram: o orçamento pega O QUE `max_nodes` não pega.
+3. **Recalibração de `estimate_footprint`/sonda de pico como gate de CI**: permanece PROPOSTA em
+   aberto (não autorizada nesta rodada); a sonda de peak continua fora da lib, com o fator de
+   segurança 2 documentado cobrindo a subestimação medida de ~1,6× (R4(4)).
+
+### Nota ESP32 — memória EFETIVAMENTE disponível (requisito R4(7))
+
+O orçamento de 256 KB é escolhido contra a RAM **efetivamente** disponível, não contra o total:
+
+- O alvo medido tem ~600 KB de RAM **livre**; dos 256 KB do orçamento de AST/subexprensões devem
+  sair também: frames de pilha já reservados pelo teto de profundidade único
+  (`internal::stack_budget_reserved_bytes()`, D4 — ver `docs/size_ledger.md §8`), buffers de I/O da
+  borda (REPL/UI) e fragmentação do heap do FreeRTOS. A folga resultante mantém o patamar de
+  segurança das medições desta página (picos representativos ≤16 KB ⇒ folga ≥16× sob o budget).
+- Em alvo embarcado real, quem integra deve REVALIDAR o número: configurar
+  `set_default_limits({...; memory_budget_bytes = <bytes livres medidos> - reservas})` após o boot,
+  porque "livre" no linker ≠ livre em execução (tasks, DMA, Bluetooth coexistem). O default de
+  256 KB é conservador por construção para esse cenário.
+- O contador de `operator new` novo/delete da sonda (`tmp/mem_bench` e afins) NÃO entra na lib — a
+  contabilização em runtime é exclusivamente estimativa (`estimate_footprint × 2`), cobrindo
+  temporários e permanentes na mesma cobrança (R4(4)).

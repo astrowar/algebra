@@ -27,6 +27,7 @@
 // inválida → reject(). Nada lança exceção próprio: toda falta vira reject()/ausência (C1/D8/D17).
 #include "internal/walk.hpp"
 
+#include "symmath/core/complexity.hpp"  // [MEM-BUDGET] estimate_footprint da cobrança pré-alocação
 #include "symmath/core/format.hpp"
 #include "symmath/core/trap.hpp"
 #include "symmath/engine/limits.hpp"
@@ -344,6 +345,12 @@ Expression rewrite_to_stable(const Expression& root, const std::vector<RewriteRu
   const ResourceLimits limits = default_limits();
   Expression current = root;
   for (long long pass = 0; pass < limits.iterations; ++pass) {
+    // [MEM-BUDGET/R4(1)] Cobranca PREFEITURA da passada (footprint × fator de seguranca): o mesmo
+    // vocabulário dos tetos de nos/iteracoes desta rota — recusa nomeada, nunca forma parcial.
+    if (limits.exceeds_memory_estimate(estimate_footprint(current)))
+      reject_overflow("replace_all/replace_at_levels: memory_budget_exceeded — estimativa de"
+                      " footprint x fator de seguranca excedeu o orcamento de memoria de"
+                      " ResourceLimits antes da alocacao da pasada");
     Expression next = rewrite_pass(current, rules, levels);
     if (next == current) return next;
     // Teto ABSOLUTO verificado ANTES de adotar (correção-documental do fix-forward F2, medido pelo

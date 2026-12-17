@@ -1,7 +1,15 @@
 // ESQUELETO: limites de recursos com diagnostica enumerada.
+//
+// [MEM-BUDGET/R4] default_limits() agora Le um estado global mutavel sem lock (contrato
+// single-thread 902a475); set_default_limits troca o conjunto inteiro por copia. O default
+// ligado e kDefaultMemoryBudgetBytes (256 KB); 0 em qualquer teto = ilimitado documentado.
 #include "symmath/engine/limits.hpp"
 
 namespace symmath {
+
+namespace {
+ResourceLimits g_default_limits{};  // valor unico do contrato single-thread (sem mutex)
+}  // namespace
 
 const char* limit_exceeded_name(LimitExceeded reason) {
   switch (reason) {
@@ -14,7 +22,9 @@ const char* limit_exceeded_name(LimitExceeded reason) {
   return "?";
 }
 
-ResourceLimits default_limits() { return ResourceLimits{}; }
+ResourceLimits default_limits() { return g_default_limits; }
+
+void set_default_limits(const ResourceLimits& limits) { g_default_limits = limits; }
 
 // ATENDIDO na fase runtime — transform (rules.cpp) reporta StopReason +
 // FailureKind::ResourceLimit quando um teto interrompe a busca; rewrite (definitions.cpp)

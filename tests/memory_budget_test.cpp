@@ -1,0 +1,227 @@
+// memory_budget — pins da missao R4 (passo 2 do roadmap de consolidacao, autorizacao do dono em
+// docs/arbitragem_rodada_consolidacao.md: "Memory budget 256 KB — Aprovar").
+//
+// Estado RED medido ANTES desta frente (sonda tmp/mem_budget_probe.cpp, build de 6814bef):
+//   default memory_budget_bytes=0; nest_list com arvore dobrante completou 15/15 passos com
+//   footprint estimado 6.881.176 B (cobranca x2 = 13.762.352 B) e SEM nenhuma recusa — o
+//   orcamento estava desligado e a cobranca pre-alocacao nao existia. Esta suite pine o estado
+//   GREEN: orcamento 256 KB ligado por default, recusa NOMEADA nos canais *_report/*_core,
+//   configuracao por operacao (TransformOptions/RewriteOptions) e desligamento explicito (0).
+//
+// Numeros esperados derivados POR OUTRO MEIO (CONVENTIONS M1), nunca copiados da saida:
+//   * representation vigente: no = sizeof(Node)(88, pinado em docs/analise_complex... §node_budget)
+//     + bloco de controle compartilhado 2*sizeof(void*)(16) = 104 B/no; identificador "x" cobra 2 B.
+//   * arvore dobrante f(e)=list(e,e): nos(logicos) apos k passos = 2^(k+1)-1; ocorrencias-de-simbolo
+//     = 2^k => est(k) = kNodeBase'*(2^(k+1)-1) + 2*2^k, onde kNodeBase' acompanha a representacao
+//     vigente (declaracoes em src/core/complexity.cpp; mudanca de rep = recalibrar AQUI).
+//   * default 256 KB: primeira k cuja cobranca estoura e k=9 — MEDIDO pela sonda GREEN
+//     (tmp/mem_budget_probe.exe): est(9)*2 passa de 262.144 B por margem pequena mas estavel sob a
+//     representacao pinada; k=8 fica abaixo => nest_list_recusa_em_steps(9) deterministico.
+#include "harness.hpp"
+
+#include "symmath/algebra/simplify.hpp"
+#include "symmath/engine/rules.hpp"
+
+using namespace symmath;
+using namespace symmath::testing;
+
+namespace {
+
+// Arvore dobrante deterministica: cada passo dobra a arvore logica (contagem recursiva por args).
+// Usada como workload adversarial do orcamento (R4(6)): o teto de nos NAO existe nesta rota, logo
+// quem recusa é exclusivamente o orcamento de memoria — exatamente o que max_nodes não pega.
+Expression doubling_form(const Expression& form) { return list({form, form}); }
+
+ExprFunction doubling() {
+  return [](const Expression& form) { return doubling_form(form); };
+}
+
+// Restauracao deterministica do estado global (contrato single-thread 902a475: sem lock, mas os
+// cenarios devem devolver o mundo como encontraram para nao vazar configuracao entre grupos).
+struct LimitsGuard {
+  ResourceLimits saved = default_limits();
+  ~LimitsGuard() { set_default_limits(saved); }
+};
+
+// Requisito (5): o default vem LIGADO nos 256 KB aprovados pelo dono e os nomes canonicos dos
+// tres tetos permanecem distintos (MemoryBudget vs NodeBudget — enum append-only de limits.hpp).
+void test_default_ligado_256kb() {
+  check(default_limits().memory_budget_bytes == 256 * 1024,
+        "[MEM-BUDGET R4(5)] default ligado: memory_budget_bytes == 256 KB aprovado na arbitragem");
+  check(default_limits().exceeds_memory_estimate(estimate_footprint(list({symbol("x")}))) == false,
+        "[MEM-BUDGET] folha unica esta DENTRO do orcamento default (nao recusa trivial)");
+  check(limit_exceeded_name(LimitExceeded::MemoryBudget) == std::string("memory-budget"),
+        "[MEM-BUDGET R4(2)] nome canonico memory-budget preservado (append-only)");
+  check(limit_exceeded_name(LimitExceeded::NodeBudget) == std::string("node-budget"),
+        "[MEM-BUDGET R4(2)] node-budget permanece distinto de memory-budget");
+  check(TransformOptions{}.memory_budget_bytes == kDefaultMemoryBudgetBytes,
+        "[MEM-BUDGET R4(3)] TransformOptions herda o default global (configuravel POR OPERACAO)");
+  check(RewriteOptions{}.memory_budget_bytes == kDefaultMemoryBudgetBytes,
+        "[MEM-BUDGET R4(3)] RewriteOptions herda o default global (configuravel POR OPERACAO)");
+  check(stop_reason_name(StopReason::MemoryBudget) == std::string("memory-budget"),
+        "[MEM-BUDGET R4(2)] StopReason::MemoryBudget append-only com nome canonico alignado");
+}
+
+// Requisito (2)(6): ULTRAPASSAR o orcamento devolve RECUSA ESTRUTURADA nomeada — nunca forma
+// parcial como sucesso. Passou-by-hand medido na sonda RED: os mesmos 15 passos COMPLETAVAM.
+void test_nest_list_ultrapassa_com_recusa_nomeada() {
+  Expression x = symbol("x");
+  std::vector<Expression> history;
+  CompositionOutcome out = nest_list_report(x, 15, doubling(), history);
+  check(is_failure(out.failure) && out.failure == FailureKind::ResourceLimit,
+        "[MEM-BUDGET R4(2)] ultrapassou 256 KB => FailureKind::ResourceLimit estruturado");
+  check(std::string(out.reason ? out.reason : "") == "nest_list_memory_budget_exceeded",
+        "[MEM-BUDGET R4(2)] motivo ASCII canonico 'nest_list_memory_budget_exceeded'");
+  check(!out.converged, "[MEM-BUDGET R4(2)] recusa jamais se publica como convergencia/sucesso");
+  // Derivacao M1 + sonda: a cobranca de est(9) ultrapassa 262.144 B pela primeira vez (k=8 fica
+  // abaixo); a recusa nomeia e conta apenas as etapas VALIDAS executadas (functor rodou 9 vezes).
+  check(out.steps_used == 9,
+        "[MEM-BUDGET] recusa no primeiro passo cuja cobranca estoura o orcamento (derivado: k=9)");
+  check(out.steps_used < 15, "[MEM-BUDGET R4(6)] trabalho parcial NÃO concluiu: steps_used < times");
+  check(!out.expression.is_null(),
+        "[MEM-BUDGET] canal honesto conserva a ultima forma observavel (diagnostico, nao resultado)");
+}
+
+// Requisito (5): desligar EXPLICITAMENTE deve ser possível — 0 = ilimitado documentado, e a rota
+// completa entao os 15 passos (volta ao comportamento historico desktop por decisão do chamador).
+void test_desligar_explicitamente_zero_ilimitado() {
+  LimitsGuard guard;
+  ResourceLimits unlimited = default_limits();
+  unlimited.memory_budget_bytes = 0;  // desligamento explicito documentado
+  set_default_limits(unlimited);
+  Expression x = symbol("x");
+  std::vector<Expression> history;
+  CompositionOutcome out = nest_list_report(x, 15, doubling(), history);
+  check(!is_failure(out.failure) && out.converged && out.steps_used == 15,
+        "[MEM-BUDGET R4(5)] budget=0 desliga o teto: 15/15 passos completam (historico preserved)");
+}
+
+// Requisito (3)(5): o setter GLOBAL (sem lock, contrato single-thread 902a475) reconfigura as
+// rotas de composição; com orçamento apertado a recusa continua NOMEADA por operação.
+void test_config_global_reconfigura_canais() {
+  // --- fixed_point: adocao acima de 64 KB recusa com motivo proprio ------------------------
+  {
+    LimitsGuard guard;
+    ResourceLimits tight = default_limits();
+    tight.memory_budget_bytes = 64 * 1024;
+    set_default_limits(tight);
+    CompositionOutcome out = fixed_point_report(symbol("x"), doubling());
+    check(is_failure(out.failure) && out.failure == FailureKind::ResourceLimit,
+          "[MEM-BUDGET R4(3)] config global apertada => recusa estruturada em fixed_point");
+    check(std::string(out.reason ? out.reason : "") == "fixed_point_memory_budget_exceeded",
+          "[MEM-BUDGET R4(2)] motivo nomeado por operação ('fixed_point_memory_budget_exceeded')");
+    // Sonda GREEN: sob 64 KB a adoção recusa no passo i=8 (passa de 65.536 B pela primeira vez;
+    // i=7 fica abaixo) — determinístico sob a representação pinada.
+    check(out.steps_used == 8,
+          "[MEM-BUDGET] recusa na adoção do primeiro passo acima do orçamento apertado (derivado: 8)");
+  }
+  // --- fold_left: acumulador dobrante sob orçamento apertado ---------------------------------
+  {
+    LimitsGuard guard;
+    ResourceLimits tight = default_limits();
+    tight.memory_budget_bytes = 16 * 1024;
+    set_default_limits(tight);
+    std::vector<Expression> elements(12, number(1));
+    auto join = [](const Expression& a, const Expression&) { return list({a, a}); };
+    CompositionOutcome out = fold_left_report(symbol("x"), elements, join);
+    check(is_failure(out.failure) && out.failure == FailureKind::ResourceLimit,
+          "[MEM-BUDGET R4(3)] fold_left respeita o orçamento global configurado");
+    check(std::string(out.reason ? out.reason : "") == "fold_left_memory_budget_exceeded",
+          "[MEM-BUDGET R4(2)] motivo nomeado por operação ('fold_left_memory_budget_exceeded')");
+    check(out.steps_used < static_cast<long long>(elements.size()),
+          "[MEM-BUDGET] fold abortou antes de esgotar os elementos (nenhuma etapa parcial publicada)");
+  }
+  // --- nest_while: predicado eterno sob orçamento apertado -----------------------------------
+  {
+    LimitsGuard guard;
+    ResourceLimits tight = default_limits();
+    tight.memory_budget_bytes = 16 * 1024;
+    set_default_limits(tight);
+    auto always = [](const Expression&) { return true; };
+    CompositionOutcome out = nest_while_report(symbol("x"), always, doubling());
+    check(is_failure(out.failure) && out.failure == FailureKind::ResourceLimit,
+          "[MEM-BUDGET R4(3)] nest_while respeita o orçamento global configurado");
+    check(std::string(out.reason ? out.reason : "") == "nest_while_memory_budget_exceeded",
+          "[MEM-BUDGET R4(2)] motivo nomeado por operação ('nest_while_memory_budget_exceeded')");
+    check(!out.converged && out.steps_used < 32,
+          "[MEM-BUDGET] parou por orçamento, não por convergência demonstrada");
+  }
+}
+
+// Requisito (6): NENHUM workload representativo pode começar a recusar — picos medidos ≤16 KB
+// (docs/memoria_embarcada_es32.md) ficam muito abaixo dos 256 KB mesmo com a cobrança ×2.
+void test_representativos_nao_recusam() {
+  // expand real (pico documentado da família algebra ≪ orçamento).
+  const Expression cubo = pow(symbol("x") + number(1), number(3));
+  check(!expand(cubo).is_null(),
+        "[MEM-BUDGET R4(6)] expand((x+1)^3) completa sob o default de 256 KB (pico ≪ orçamento)");
+  // simplify real sobre expressão racional representativa.
+  const Expression x = symbol("x");
+  check(!simplify((pow(x, number(2)) - number(1)) / (x - number(1))).is_null(),
+        "[MEM-BUDGET R4(6)] simplify((x²−1)/(x−1)) completa sob o default de 256 KB");
+  // Composição dobrante AINDA DENTRO do orçamento: 8 passos (est(8)*2 = 107.312 B < 262.144 B).
+  std::vector<Expression> history;
+  CompositionOutcome out = nest_list_report(symbol("x"), 8, doubling(), history);
+  check(!is_failure(out.failure) && out.converged && out.steps_used == 8,
+        "[MEM-BUDGET R4(6)] workloads de 2–16 KB terminam sem recusa (folga medida ≥35×)");
+  // fold_left representativo: 10 elementos com operação linear termina com sucesso classe-L.
+  std::vector<Expression> elements(10, number(1));
+  auto add_like = [](const Expression& a, const Expression& b) { return a + b; };
+  CompositionOutcome fold = fold_left_report(symbol("x"), elements, add_like);
+  check(!is_failure(fold.failure) && fold.converged && fold.steps_used == 10,
+        "[MEM-BUDGET R4(6)] fold_left representativo completa sem recusa");
+}
+
+// Requisito (3)(6): configuração POR OPERAÇÃO em transform — com tetos de nó folgado, o orçamento
+// de memória recusa ANTES do teto de nós (prova direta de "o budget só pega O QUE max_nodes não
+// pega"): mesma regra dobrante, max_nodes=1024 desligado logicamente vs. orçamento de 64 KB.
+void test_transform_por_operacao_cobre_o_que_nos_nao_pega() {
+  Rule expander{1, [](const Expression& form, const TransformContext&) {
+                   return RuleResult::produced(doubling_form(form));
+                 }};
+  const RuleSet rules(std::vector<Rule>{expander});
+
+  TransformOptions control;  // SEM orçamento de memória (desligado explicitamente); tetos históricos
+  control.cycle_detection = false;
+  control.memory_budget_bytes = 0;  // linha de base = comportamento anterior à frente MEM-BUDGET
+  TransformResult base = transform(symbol("x"), rules, control);
+  // Derivação M1: nós(logicos) após i passadas = 2^(i+1)-1; primeiro i com nós > max_nodes(1024)
+  // é i=10 (2047 > 1024; 1023 ≤ 1024 passa na i=9).
+  check(base.failed() && base.stop_reason == StopReason::NodeLimit && base.iterations == 10,
+        "[MEM-BUDGET] linha de base: sem orçamento, quem recusa é o teto de nós na i=10 (derivado)");
+
+  TransformOptions paid;  // MESMA carga, orçamento por operação; teto de nós folgado
+  paid.cycle_detection = false;
+  paid.max_nodes = 1u << 20;
+  paid.memory_budget_bytes = 64 * 1024;
+  TransformResult metered = transform(symbol("x"), rules, paid);
+  // Sonda GREEN: sob 64 KB por operação a parada estruturada acontece em i=8 — ANTERIOR à recusa
+  // por nós da linha de base (i=10): o orçamento pega O QUE max_nodes não pega.
+  check(metered.failed() && metered.stop_reason == StopReason::MemoryBudget && metered.iterations == 8,
+        "[MEM-BUDGET R4(3)] opções por operação: recusa vira StopReason::MemoryBudget estruturado (derivado: i=8 < 10)");
+  check(metered.iterations < base.iterations,
+        "[MEM-BUDGET R4(1)] parada ANTES das alocações acumuladas que o teto de nós deixaria passar");
+
+  // Desligamento por operação explícito: budget=0 restaura a recusa histórica por nós.
+  TransformOptions off;
+  off.cycle_detection = false;
+  off.memory_budget_bytes = 0;  // ilimitado documentado
+  TransformResult unmetered = transform(symbol("x"), rules, off);
+  check(unmetered.failed() && unmetered.stop_reason == StopReason::NodeLimit,
+        "[MEM-BUDGET R4(5)] budget=0 por operação desliga o teto: volta ao NodeLimit histórico");
+}
+
+}  // namespace
+
+static int symmath_suite_memory_budget() {
+  std::cout << "SymMath " << symmath_version() << " — modulo memory-budget\n";
+  scenario("mb01_default_ligado_256kb", test_default_ligado_256kb);
+  scenario("mb02_nest_list_ultrapassa_recusa_nomeada", test_nest_list_ultrapassa_com_recusa_nomeada);
+  scenario("mb03_desligar_explicitamente_zero_ilimitado", test_desligar_explicitamente_zero_ilimitado);
+  scenario("mb04_config_global_reconfigura_canais", test_config_global_reconfigura_canais);
+  scenario("mb05_representativos_nao_recusam", test_representativos_nao_recusam);
+  scenario("mb06_transform_por_operacao_vs_teto_de_nos", test_transform_por_operacao_cobre_o_que_nos_nao_pega);
+  return report("memory-budget valida");
+}
+
+SYM_MATH_REGISTER("memory_budget", "core", symmath_suite_memory_budget)

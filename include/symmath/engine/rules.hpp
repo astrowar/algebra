@@ -15,6 +15,7 @@
 #include "symmath/core/assumptions.hpp"
 #include "symmath/core/expression.hpp"
 #include "symmath/core/failure.hpp"
+#include "symmath/engine/limits.hpp"  // [MEM-BUDGET] kDefaultMemoryBudgetBytes do campo por-operação
 
 namespace symmath {
 
@@ -87,6 +88,10 @@ struct TransformOptions {
   long long max_iterations = 32;
   std::size_t max_nodes = 1024;
   bool cycle_detection = true;
+  // [MEM-BUDGET/R4(3)(5)] Configuração POR OPERAÇÃO: orçamento de memória desta transformação em
+  // bytes, cobrado como estimate_footprint × kFootprintSafetyFactor ANTES de cada alocada.
+  // 0 = ilimitado (desligamento explícito documentado); o default acompanha o valor global ligado.
+  std::size_t memory_budget_bytes = kDefaultMemoryBudgetBytes;
 };
 
 /// Por que o motor PAROU (diagnóstico do fluxo, nunca semântica):
@@ -98,7 +103,9 @@ enum class StopReason {
   RecursionLimit,
   CycleDetected,
   TimeBudget,
-  NoRules
+  NoRules,
+  MemoryBudget   // [MEM-BUDGET] append-only: ordinais históricos preservados; nome canônico
+                 // alignado com limit_exceeded_name(LimitExceeded::MemoryBudget) = "memory-budget"
 };
 
 SYMMATH_API const char* stop_reason_name(StopReason reason);  // diagnostico
