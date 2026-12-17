@@ -9,6 +9,7 @@
 #include "harness.h"
 #include <string.h>
 #include "sym/render.h"
+#include "sym/util.h"
 #include <stdio.h>
 
 static void golden(const char* src, const char* want) {
@@ -105,6 +106,17 @@ static void test_fallback_is_verbatim(void) {
   golden("", "");
   golden("sub(y,x)", "sub(y,x)"); /* nome fora do repertorio de operadores: verbatim */
   golden("f(x,y,z)(w)", "f(x,y,z)(w)");
+}
+
+/* [BUG-2/ALIAS] dst==src (buffer sobreposto) cai no verbatim honesto em vez de UB: o emissor
+ * le spans de src DURANTE a escrita — medição da missão mostrava separador corrompido e ordem
+ * oscilante quando o chamador antigo de session.c passava (line,line). */
+static void test_alias_dst_equals_src_is_verbatim(void) {
+  char line[128];
+  sm_cpy(line, sizeof(line), "==(log(y),add(mul(1/2,pow(x,2)),C1))");
+  size_t n = sm_render_pretty(line, line, sizeof(line));
+  HT_CHECK_STR(line, "==(log(y),add(mul(1/2,pow(x,2)),C1))"); /* canônica intacta, byte a byte */
+  HT_CHECK(n == sm_strlen(line));
 }
 
 /* Contrato de buffer identico ao da casa: medida sem NUL; nada escrito se nao couber. */
@@ -245,6 +257,7 @@ int main(void) {
   HT_RUN(test_fractional_negative_coefficients);
   HT_RUN(test_roundtrip_parentheses);
   HT_RUN(test_fallback_is_verbatim);
+  HT_RUN(test_alias_dst_equals_src_is_verbatim);
   HT_RUN(test_buffer_contract);
   HT_RUN(test_no_numeric_literal_disappears);
   return HT_SUMMARY();

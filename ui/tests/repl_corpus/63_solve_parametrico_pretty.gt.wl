@@ -1,0 +1,1 @@
+Print[Solve[x^2 - a == 0, x]];

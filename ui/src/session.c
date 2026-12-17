@@ -267,7 +267,15 @@ static void pretty_block(const char* src, char* dst, size_t cap) {
         line[j] = p[j];
       }
       line[cpl] = '\0';
-      pretty_line(line, line, sizeof(line));
+      /* [BUG-2/ALIAS] SRC E DST PRECISAM SER BUFFERS DISTINTOS: sm_render_pretty le spans de src
+       * DURANTE o segundo passe de escrita em dst — com dst==src, bytes já reescritos encurtados
+       * eram relidos como spans (medição da missão: '==(log(y),add(...))' saía 'log(y)lo1/2 ...'
+       * com separador CORROMPIDO e ordem de termos oscilante entre execuções — UB de stack).
+       * Latente desde antes: o fallback verbatim copiava bytes IDÊNTICOS e mascarava o defeito.
+       * A cópia fiel da canônica vive em raw[]; a reescrita legível happens só em line[]. */
+      char raw[SYM_UI_MAX_LINE + 64u];
+      sm_cpy(raw, sizeof(raw), line);
+      pretty_line(raw, line, sizeof(line));
       for (j = 0; line[j] != '\0'; j++) {
         if (w + 2u >= cap) {
           break; /* nao cabe: para e devolve o que ja foi escrito fielmente */

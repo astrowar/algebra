@@ -1,1 +1,1 @@
-dsolve(exact,2*x+y,2*y+x)[exato] <generic> ==(add(mul(x,y),pow(x,2),pow(y,2)),C1)
+dsolve(exact,2*x+y,2*y+x)[exato] <generic> x * y + x^2 + y^2==C1

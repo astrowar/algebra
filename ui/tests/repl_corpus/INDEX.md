@@ -108,6 +108,14 @@ capturado atual até a correção ser decidida).
 - **17_solve_raiz_dupla** — x²=0 ⇒ x=0 (multiplicidade 2, mas o conjunto-solução é {0}).
   GT enumera duas tuplas idênticas (multiplicidade); semântica de conjunto da casa é a
   correta para solve. PASS+nota (observação menor no bug report).
+- **63_solve_parametrico_pretty** — x²−a=0 com símbolo livre: corpo completo ±√(4a)/2,
+  publicado em forma pretty `x=(0 ∓ (4 * a)^(1/2)) * 1/2` (expect ALTERADO pós-fix do
+  **BUG-2**: as linhas de solução `x=expr` usavam '=' simples — átomo não-reconhecido pelo
+  reader → dump canônico cru). GT Wolfram `{{x -> -Sqrt[a]}, {x -> Sqrt[a]}}`: MESMA família
+  ((4a)^(1/2)/2 = √a nos dois ramos — identidade de potências, não aproximação). O termo
+  `0 +`/`0 −` interno é ruído da construção do motor na borda; a poda de parcelas nulas é
+  cosmeticamente segura (precedente deq_drop_zero_terms), mas aqui NÃO foi aplicada —
+  presentation nunca recalcula, e a forma publicada round-trips (regra fdf8d19). PASS.
 
 ### Limites e séries
 
@@ -173,21 +181,36 @@ somente após verificação de resíduo pelo oráculo da casa.
 - **38_dsolve_direct_classe** — classe direct: y″=x ⇒ integrar duas vezes ⇒ y=x³/6+C₁+C₂x.
   GT idêntico. PASS.
 - **39_dsolve_linear_classe** — y′+(2/x)y=x²: fator integrante x², (x²y)′=x⁴ ⇒
-  y=x³/5+C₁/x²; publicado como x⁻²(C₁+x⁵/5) — algebraicamente igual ao GT. Formato however
-  é dump canônico ilegível sob pretty default (**BUG-2**, baixo; registrado). PASS-matemática.
-- **40_dsolve_separavel** — y′=xy: separando, ln y = x²/2+C₁ (relação IMPLÍCITA publicada
-  como `==(log(y), x²/2+C1)`); a divisão por y perde y≡0, que entra nomeado como
-  `solucoes_singulares:0` — ausências nunca somem em silêncio. Equivale ao GT explícito
-  y=C·e^(x²/2) exponenciando a relação. Condições duplicadas `nonzero(y)` = ruído
+  y=x³/5+C₁/x²; publicado como x⁻²(C₁+x⁵/5) — algebraicamente igual ao GT.
+  EXPECT ALTERADO pós-fix do **BUG-2** (apresentação): o dump canônico
+  `mul(mul(pow(x,-2)),add(...))` virou a forma pretty `x^(-2) * (1/5 * x^5 + C1)`.
+  Causa medida (tmp/repl_bug_report.md BUG-2): (i) chamada UNÁRIA mul(a) que o motor
+  publica quando um nó Mul tem um único filho era recusada pelo reader por aridade
+  rígida → fallback verbatim da linha inteira; (ii) aliasing dst==src em pretty_block
+  de session.c corrompia spans durante a escrita (UB medido: ordem oscilante entre
+  execuções). Fix em ui/src/render_pretty.c (dobra unária add/mul = identidade
+  estrita; guard anti-alias) e ui/src/session.c (buffer separado). ROUND-TRIP:
+  `x^(-2) * (1/5 * x^5 + C1)` reparseia para a MESMA árvore (regra fdf8d19).
+  PASS-matemática, apresentação legível.
+- **40_dsolve_separavel** — y′=xy: separando, ln y = x²/2+C₁ (relação IMPLÍCITA publicada;
+  expect ALTERADO pós-**BUG-2**: a chamada canônica `==(log(y),add(...))` agora sai infix
+  `log(y)==1/2 * x^2 + C1` — o leitor de render_pretty não reconhecia o átomo '=' e
+  caía em verbatim com os filhos INTACTOS); a divisão por y perde y≡0, que entra nomeado
+  como `solucoes_singulares:0` — ausências nunca somem em silêncio. Equivale ao GT
+  explícito y=C·e^(x²/2) exponenciando a relação. Condições duplicadas `nonzero(y)` = ruído
   cosmético anotado no bug report. PASS.
 - **41_dsolve_exata_classe** — M dx+N dy=0 com M=2x+y, N=2y+x: ∂M/∂y=1=∂N/∂x (exata);
   potencial F=x²+xy+y² (∂F/∂x=M ✓, ∂F/∂y=N ✓) ⇒ família implícita x²+xy+y²=C₁.
-  GT confirma a identidade do potencial (True) e dá ramos explícitos equivalentes. PASS.
+  GT confirma a identidade do potencial (True) e dá ramos explícitos equivalentes.
+  Expect atualizado pós-**BUG-2**: saída infix `x * y + x^2 + y^2==C1`. PASS.
 - **42_dsolve_bernoulli_classe** — y′+(1/x)y=−x²y²: substituição v=y^(1−n)=1/y lineariza
   (v′−v/x=x², fator integrante 1/x) ⇒ v=x³/2+C₁x ⇒ y=1/(x³/2+C₁x)=(x³/2+C₁x)⁻¹.
   GT `2/(x(x²+2C[1]))` — mesma família (multiplicando num e den por 2). PASS.
 - **43_dsolve_homog_implicita** — y′=(x²+y²)/(xy)=F(y/x) homogênea: y=vx ⇒ xv′=1/v ⇒
-  v dv=dx/x ⇒ v²/2=ln x+C₁ ⇒ publicado `==(½(y/x)², ln x+C₁)`. Equivale ao GT
+  v dv=dx/x ⇒ v²/2=ln x+C₁ ⇒ publicado (expect atualizado pós-**BUG-2**):
+  `1/2 * (y * x^(-1))^2==log(x) + C1`; condições em cadeia pretty
+  `nonzero(v), nonzero(x), nonzero(1 * v^(-1)), nonzero(x)` (cadeia de vírgulas no topo
+  também era construção não-reconhecida → verbatim). Equivale ao GT
   y=±x√(C₁+2ln x) (reparametrizando a constante). Condições vazam o símbolo interno `v`
   — ruído anotado. PASS.
 - **44_dsolve_laplace_recusa** — classe laplace → recusa NOMEADA `<no_laplace_transform>`:
@@ -281,9 +304,11 @@ somente após verificação de resíduo pelo oráculo da casa.
 
 ## Resumo da análise IA (caso → veredicto)
 
-Todos os 61 casos: PASS (matematicamente correto e esperado), dos quais:
-- 3 com bug de APRESENTAÇÃO/DIAGNÓSTICO registrado em tmp/repl_bug_report.md sem alterar
-  veredicto matemático: 37 (BUG-1 ambiguidade pretty), 39/43+solve-paramétrico (BUG-2 dump
-  canógico), 45 (BUG-3 qualifier truncado);
+Todos os 63 casos: PASS (matematicamente correto e esperado), dos quais:
+- bugs de APRESENTAÇÃO/DIAGNÓSTICO registrados em tmp/repl_bug_report.md: 37 (BUG-1,
+  corrigido em fdf8d19), **BUG-2 CORRIGIDO NESTA MISSÃO** (39/40/41/43/63 agora saem em
+  forma pretty legível; causa medida: chamada unária mul/add recusada por aridade + '='/','
+  no topo não-reconhecidos + aliasing dst==src em session.c — ver entradas por caso),
+  45 (BUG-3 qualifier truncado — segue pendente);
 - 17 casos no-gt com justificativa registrada acima (recusas nomeadas 11/33/44/45/46/60/61,
   erros/bordas de sintaxe e sessão 48–56, contrato de apresentação 03).

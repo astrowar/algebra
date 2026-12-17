@@ -1,3 +1,3 @@
-dsolve(linear,2/x,x^2)[exato] <generic> mul(mul(pow(x,-2)),add(mul(1/5,pow(x,5)),C1))
+dsolve(linear,2/x,x^2)[exato] <generic> x^(-2) * (1/5 * x^5 + C1)
 condicoes:
 nonzero(x)

@@ -42,7 +42,10 @@
 
 /* Precedencia: mesmo eixo conceitual do renderizador linear (docs/grammar.md §Renderizacao).
  * Os valores *_KID sao a exigencia minima da posicao, nao uma precedencia propria. */
-enum { PP_ADD = 1, PP_MUL = 2, PP_NEG = 3, PP_POW = 4, PP_ATOM = 5 };
+enum { PP_REL = 0, PP_ADD = 1, PP_MUL = 2, PP_NEG = 3, PP_POW = 4, PP_ATOM = 5 };
+/* [BUG-2] PP_REL é o piso da precedência: relações/cadeias de vírgulas são o contexto mais
+ * externo; qualquer container ao redor delas as envolve em grupo (guarda barata, nunca exercitada
+ * na canônica — relação não aninha em aritmética). */
 enum { KID_ADD = PP_MUL, KID_MUL = PP_NEG }; /* filhos de soma exigem >ADD; de produto, >MUL */
 
 typedef enum {
@@ -56,6 +59,12 @@ typedef enum {
   PK_NEG,     /* unario */
   PK_LIST,    /* [a,b,c] */
   PK_GROUP    /* (...) explicito na origem: preservado entre parenteses */
+  /* [BUG-2] Relação 'lhs==rhs' (canônica '==(l,r)' nas famílias implícitas e linhas de solução
+   * 'x=expr' do solve) e cadeia de vírgulas no TOPO (linhas de condicoes 'nonzero(a), nonzero(b)').
+   * Eram construções que o leitor NÃO reconhecia e caíam em fallback verbatim — o dump cru que a
+   * auditoria tríplice registrou como BUG-2 (tmp/repl_bug_report.md). */,
+  PK_REL,     /* binária: lhs==rhs (impressa infix, sem grupos próprios) */
+  PK_SEQ      /* n-ária APENAS no topo: expressões separadas por ',' impressas com ', ' */
 } pk_kind;
 
 typedef struct {
@@ -389,10 +398,21 @@ static unsigned parse_term(pk_arena* a, const char** pp) {
       return PK_NONE;
     }
   }
-  after = scan_atom(base, p, &off, &len);
-  if (after == NULL) {
-    a->bad = true;
-    return PK_NONE;
+  after = NULL;
+  if (p[0] == '=' && p[1] == '=') {
+    /* [BUG-2] Nome de chamada '==': não é identificador para scan_atom (medido: '==(a,b)' caía
+     * em fallback verbatim com os filhos INTACTOS — o dump cru da família implícita). O span
+     * '==' alimenta o nó de chamada; rewrite_ops o promove a PK_REL. Sem '(' logo depois a
+     * forma degenerada segue como folha (impressa verbatim — nada se inventa). */
+    off = (unsigned short)(p - base);
+    len = 2u;
+    after = p + 2;
+  } else {
+    after = scan_atom(base, p, &off, &len);
+    if (after == NULL) {
+      a->bad = true;
+      return PK_NONE;
+    }
   }
   p = eat_ws(after);
   if (*p == '(') { /* chamada */
@@ -484,8 +504,26 @@ static void rewrite_ops(pk_arena* a, unsigned idx, unsigned depth) {
     if (name_is(a->src, off, len, "add")) {
       kind = PK_ADD;
       want_kids = 2; /* n-aria na pratica; <2 nao é soma */
+      /* [BUG-2/FOLD] Chamada UNÁRIA add(a)/mul(a): identidade estrita (produto/soma de um único
+       * termo é o próprio termo). MEDIDO: a canônica publica mul(pow(x,-2)) quando um nó Mul tem
+       * um único filho (deq_drop_zero_terms refaz nós com lista de tamanho 1), e a aridade rígida
+       * abaixo marcava bad — uma única subárvore inteira virava dump cru. Como os filhos são
+       * reescritos ANTES do pai (pós-ordem), copiar o nó filho já estrutural para este slot é
+       * identidade de apresentação: mesma árvore, menos ruído. */
+      if (nk == 1u) {
+        a->nodes[idx] = a->nodes[kid_at(a, idx, 0)];
+        return;
+      }
     } else if (name_is(a->src, off, len, "mul")) {
       kind = PK_MUL;
+      want_kids = 2;
+      if (nk == 1u) { /* mesma identidade unária de add: produto de um fator é o fator */
+        a->nodes[idx] = a->nodes[kid_at(a, idx, 0)];
+        return;
+      }
+    } else if (name_is(a->src, off, len, "==")) {
+      /* [BUG-2] '==(lhs,rhs)' é a RELAÇÃO canônica da casa (cond_equal); imprime-se infix. */
+      kind = PK_REL;
       want_kids = 2;
     } else if (name_is(a->src, off, len, "div")) {
       kind = PK_DIV;
@@ -503,7 +541,7 @@ static void rewrite_ops(pk_arena* a, unsigned idx, unsigned depth) {
       a->bad = true; /* aridade fora do repertorio: honestamente verbatim */
       return;
     }
-    if ((kind == PK_DIV || kind == PK_POW || kind == PK_NEG) && nk != want_kids) {
+    if ((kind == PK_DIV || kind == PK_POW || kind == PK_NEG || kind == PK_REL) && nk != want_kids) {
       a->bad = true;
       return;
     }
@@ -515,6 +553,8 @@ static void rewrite_ops(pk_arena* a, unsigned idx, unsigned depth) {
 
 static unsigned prec_of(pk_kind k) {
   switch (k) {
+    case PK_REL:
+    case PK_SEQ: return PP_REL;
     case PK_ADD: return PP_ADD;
     case PK_MUL:
     case PK_DIV: return PP_MUL;
@@ -836,6 +876,34 @@ static void emit_node(const pk_arena* a, unsigned idx, unsigned req, sm_buf* out
       emit_node(a, kid_at(a, idx, 0), PP_ADD, out, depth + 1u);
       break;
     }
+    case PK_REL: {
+      /* [BUG-2] Relação infix com o SEPARADOR DA ORIGEM no span do nó: '==' da canônica
+       * '==(l,r)' e '=' das linhas de solução do solve ('x=-3/2' continua 'x=-3/2'). Sem span
+       * gravado cai em '==' (defensivo). Ambos os lados em contexto completo de soma. */
+      emit_node(a, kid_at(a, idx, 0), PP_REL, out, depth + 1u);
+      if (nd->len >= 1u) {
+        /* span gravado no nó: '=' das linhas de solve ou '==' da chamada canônica ==(...);
+         * spans são relativos ao início da linha e sempre cabem (vieram do parser). */
+        unsigned short t;
+        for (t = 0; t < nd->len; t++) {
+          sm_buf_ch(out, a->src[(size_t)nd->off + t]);
+        }
+      } else {
+        sm_buf_puts(out, "=="); /* defensivo: relação sem span conhecido */
+      }
+      emit_node(a, kid_at(a, idx, 1), PP_REL, out, depth + 1u);
+      break;
+    }
+    case PK_SEQ: {
+      /* [BUG-2] Cadeia de vírgulas do topo: cada elemento é uma expressão completa. */
+      for (i = 0; i < nd->nkids; i++) {
+        if (i > 0u) {
+          sm_buf_puts(out, ", ");
+        }
+        emit_node(a, kid_at(a, idx, i), PP_REL, out, depth + 1u);
+      }
+      break;
+    }
     default: { /* NUM | SYM: span bruto da origem */
       emit_span(a, idx, out);
       break;
@@ -858,9 +926,89 @@ size_t sm_render_pretty(const char* src, char* buf, size_t cap) {
   if (src == NULL) {
     return 0;
   }
+  /* [BUG-2/ALIAS] Contrato defensivo: buf NÃO pode sobrepor src. Medido na missão: com dst==src
+   * (padrão do chamador antigo em session.c) o segundo passe de escrita reescrevia bytes que o
+   * emissor ainda leria como spans — separador corrompido e ordem oscilante (UB). Fallback
+   * verbatim é a mesma saída honesta do caminho de cap insuficiente: canônica intacta. */
+  if (buf != NULL && cap > 0u && buf >= src && buf < src + sm_strlen(src)) {
+    size_t needed0 = 0;
+    while (src[needed0] != '\0') {
+      needed0++;
+    }
+    if (cap >= needed0 + 1u) {
+      unsigned i;
+      for (i = 0; i < needed0; i++) {
+        buf[i] = src[i];
+      }
+      buf[needed0] = '\0';
+    }
+    return needed0;
+  }
   arena_init(&a, src);
   p = src;
   root = parse_add(&a, &p);
+  if (root != PK_NONE && !a.bad) {
+    /* [BUG-2] Estruturas de TOPO que não são aritmética e antes faziam fallback verbatim:
+     *   '=' simples  — linhas de solução do solve ('x=expr'; a gramática de ENTRADA só lê '==',
+     *                  mas a saída do REPL é para LER: o rotulo de estado vem do motor);
+     *   ',' no nível zero — linhas de condicoes ('nonzero(a), nonzero(b)') e soluções de sistema.
+     * Ambas são identidades de APRESENTAÇÃO: nenhuma decisão matemática nova, mesma árvore. */
+    {
+      const char* q = eat_ws(p);
+      if (*q == '=' && q[1] != '=' && q[1] != '\0') {
+        const unsigned short op_off = (unsigned short)(q - src); /* span do separador ANTES de
+                                                                  * consumir o lado direito (medido:
+                                                                  * reusar q depois de eat_ws(r) gravava
+                                                                  * o offset do FIM — o emissor lia NUL). */
+        const char* r = q + 1;
+        unsigned rhs = parse_add(&a, &r);
+        q = eat_ws(r);
+        if (rhs == PK_NONE || a.bad || *q != '\0') {
+          a.bad = true; /* forma incompleta: verbatim honesto, nunca relação inventada */
+        } else {
+          unsigned rel = push_node(&a, PK_REL, op_off, 1u);
+          add_kid(&a, rel, root);
+          add_kid(&a, rel, rhs);
+          p = q;
+          root = rel;
+        }
+      }
+    }
+    if (!a.bad) {
+      /* cadeia de vírgulas: coleciona até acabar; um único elemento NÃO vira sequência. */
+      unsigned seqKids[64];
+      unsigned short n_seq = 0;
+      seqKids[n_seq++] = (unsigned short)root;
+      for (;;) {
+        const char* q = eat_ws(p);
+        if (*q != ',') {
+          break;
+        }
+        if (n_seq >= (sizeof(seqKids) / sizeof(seqKids[0]))) {
+          a.bad = true;
+          break;
+        }
+        {
+          const char* after_comma = q + 1; /* pula a vírgula antes do termo */
+          unsigned nxt = parse_add(&a, &after_comma);
+          if (nxt == PK_NONE || a.bad) {
+            a.bad = true;
+            break;
+          }
+          q = eat_ws(after_comma);
+          seqKids[n_seq++] = (unsigned short)nxt;
+          p = q;
+        }
+      }
+      if (!a.bad && n_seq > 1u) {
+        unsigned seq = push_node(&a, PK_SEQ, 0, 0);
+        for (unsigned short i = 0; i < n_seq; i++) {
+          add_kid(&a, seq, seqKids[i]);
+        }
+        root = seq;
+      }
+    }
+  }
   if (root != PK_NONE && !a.bad) {
     rewrite_ops(&a, root, 0);
   }
@@ -880,11 +1028,11 @@ size_t sm_render_pretty(const char* src, char* buf, size_t cap) {
     return needed;
   }
   sm_buf_init(&measure, NULL, (size_t)-1);
-  emit_node(&a, root, PP_ADD, &measure, 0);
+  emit_node(&a, root, PP_REL, &measure, 0);
   needed = measure.len;
   if (buf != NULL && cap >= needed + 1u) {
     sm_buf_init(&writer, buf, cap);
-    emit_node(&a, root, PP_ADD, &writer, 0);
+    emit_node(&a, root, PP_REL, &writer, 0);
     buf[needed] = '\0';
   }
   return needed;
