@@ -10,7 +10,13 @@ namespace symmath {
 // Bump 0.3.0 -> 0.4.0: alinhado à tag v0.4.0 (milestone da sessão 2026-12-16: unificação
 // de API classes A+B, faces ODE novas, integrais definidas com semântica WL de três canais,
 // slimming de tamanho -16.6% e REPL nível-Python em ui/). Ver docs/size_ledger.md §§8-13.
-const char* symmath_version() { return "0.4.0"; }
+// Bump 0.4.0 -> 0.4.2 (ordem do dono, dez/2026): marco "Numeric Core estável" — consolidação
+// pós-arbitragem de alocação (INLINE-LIMBS/R1/R3/R5: churn -97%, solve ×5.5), memória com budget
+// estruturado de 256KB (R4), Q(i) cidadão tático (Gaussian/n_value/find_root honesto/roots reticulado),
+// digitacao de transcendentes distributiva com NumericOrigin, FTC paramétrico, desigualdades completas
+// (spec do dono), Airy paramétrico + families EDO ampliadas (OdeSupportStatus, OAS-001) e corpus REPL
+// triple-validado (golden+GT Wolfram). Ver docs/arbitragem_rodada_consolidacao.md.
+const char* symmath_version() { return "0.4.2"; }
 
 // [META-LEGACY] Semantica honesta: NAO ha mais esqueleto fiel algum no catalogo apos os
 // lotes reais; o estado TRUE por operacao vive em declared_operations()/operation_is_stub().
