@@ -1057,8 +1057,10 @@ PartFate absorb_part(const SeriesSumOutcome& part, SplitAccumulator& acc) {
 
 // Publicação mista (≥1 parte simbólica): árvore-soma com a constante racional EXATA fundida pela
 // camada canônica + as condições das partes simbólicas mescladas (parte racional prova nada).
-SeriesSumOutcome split_published(Rational total, std::vector<Expression> parts,
-                                 Assumptions merged) {
+// [CONSTREF] total/merged por const& (só são lidos; merged é copiado uma única vez na atribuição).
+// parts PERMANECE por valor: o corpo o MUTA (insert no início) — sink deliberado.
+SeriesSumOutcome split_published(const Rational& total, std::vector<Expression> parts,
+                                 const Assumptions& merged) {
   parts.insert(parts.begin(), canon_rat_expr(total));
   SeriesSumOutcome outcome;
   outcome.value = calc_detail::fold_exact(make_add(parts));
