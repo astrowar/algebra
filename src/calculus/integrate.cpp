@@ -1360,6 +1360,30 @@ std::optional<Expression> row_param_quadratic(const Expression& e, const Express
   return proposal;
 }
 
+/* [BUG-INT/campanha grupo 2] Base-a exponencial (G&R 2.31x): a^(m·x+b) com a RACIONAL positivo ≠ 1
+ * e expoente AFIM em x → primitiva a^(m·x+b)/(m·ln a). MEDIDO antes de escrever (tmp/bugint/
+ * g_probe3): differentiate público já deriva pow(a,u) = pow(a,u)·ln(a)·u′ e o oráculo confirma a
+ * proposta estruturalmente nos seis casos da campanha (2^x, 3^x, 2^(3x), 5^(x/2), 10^x, 2^(−x)).
+ * Fail-closed: base não-racional (paramétrica par003 é outra linha/outra fatia), base ≤ 0 ou = 1
+ * (ln a = 0 — divisão indevida), expoente não-afim ou de inclinação nula. Sem gate de domínio:
+ * a prova d/dx(F)=f passa no oráculo no topo (verified_primitive) — nunca confiança própria. */
+std::optional<Expression> row_pow_base_a(const Expression& e, const Expression& x) {
+  if (e.type() != NodeType::Pow || ast_arg_count(e) != 2) return std::nullopt;
+  const auto base = ast_arg_at(e, 0).try_rational();
+  if (!base || base->is_zero() || base->is_negative() || *base == Rational{1})
+    return std::nullopt;                       // a > 0 racional e a ≠ 1: ln(a) real e não-nulo
+  const Expression exponent = ast_arg_at(e, 1);
+  const auto affine = calc_detail::affine_shape(exponent, x);
+  if (!affine || affine->slope.is_zero()) return std::nullopt;   // expoente afim com m ≠ 0
+  const Expression denominator = calc_detail::fold_exact(
+      make_mul({canon_rat_expr(affine->slope), make_fn(FnKind::Log, {ast_arg_at(e, 0)})}));
+  const Expression primitive = calc_detail::fold_exact(
+      make_mul({e, make_pow(denominator, rational(-1, 1))}));
+  TRACE_STEP("integrate/row_pow_base_a", e, primitive,
+             "BUG-INT grupo 2: a^(mx+b) → a^(mx+b)/(m·ln a) (G&R 2.31x); oráculo confirma no topo");
+  return primitive;
+}
+
 // Dispositivo central: ordem das linhas por especialização (recíprocas antes do escalamento e da
 // regra de potência generalistas; quociente racional ANTES do núcleo composto — cancellation
 // x/x cai na divisão, não numa proposta log arbitrária) e limite de profundidade.
@@ -1404,6 +1428,7 @@ std::optional<Expression> integrate_node(const Expression& e_in, const Expressio
       if (const auto sech = row_sech_squared(e)) return sech;             // [DEC-06=B] ∫cosh^{−2}=tanh
       if (const auto power = row_power(e, x)) return power;
       if (const auto param = row_pow_parametric(e, x)) return param;      // [SHC-098] afim-paramétrico
+      if (const auto base_a = row_pow_base_a(e, x)) return base_a;        // [BUG-INT grupo 2] a^(mx+b)
       if (const auto circle = row_sqrt_circle(e, x, options)) return circle;   // [SQ-CIRCLE] √(p−x²) mônico
       if (const auto expanded = row_expand_fallback(e, x, depth, trail, options)) return expanded;
       return row_identity_candidate(e, x, depth, trail, options);

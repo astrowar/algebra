@@ -26,8 +26,8 @@
 
 | Balde | Quantidade | Destino no teste final |
 |---|---|---|
-| PASS | 224 | pin de status Closed/resolvido (matriz abaixo = registro completo; 220 originais + 4 corrigidos no GRUPO 1 dos BUG-INT) |
-| BUG-INT-nn | 62 | pin de caracterização `[BUG-INT-nn]` da recusa atual (66 originais − 4 resolvidos no GRUPO 1) |
+| PASS | 230 | pin de status Closed/resolvido (matriz abaixo = registro completo; 220 originais + 10 corrigidos nos GRUPOS 1+2 dos BUG-INT) |
+| BUG-INT-nn | 56 | pin de caracterização `[BUG-INT-nn]` da recusa atual (66 originais − 10 resolvidos nos GRUPOS 1+2) |
 | TODO-INT-nn | 18 | comentário explicativo (fora do escopo legítimo hoje) |
 | **Total** | **304** | suíte `integration_campaign` verde (295 checks assertados) |
 
@@ -146,20 +146,20 @@ final); TODO-INT-nn = fora do escopo (comentado). GT = saída normalizada do Wol
 | exp004 | `exp(-3*x)` | PASS | `-1/3*1/E^(3*x)` | `add(mul(-1/3,exp(mul(-3,x))),C)` | verificado: d/dx(F)-f==0 (canonico/numerico independente) |
 | exp005 | `exp(2*x+1)` | PASS | `E^(1 + 2*x)/2` | `add(mul(1/2,exp(add(1,mul(2,x)))),C)` | verificado: d/dx(F)-f==0 (canonico/numerico independente) |
 | exp006 | `exp(x/2)` | PASS | `2*E^(x/2)` | `add(mul(2,exp(mul(1/2,x))),C)` | verificado: d/dx(F)-f==0 (canonico/numerico independente) |
-| exp007 | `pow(2,x)` | BUG-INT-06 | `2^x/Log[2]` | `null` | familia a^(cx): base-a classica fora da tabela hoje |
-| exp008 | `pow(3,x)` | BUG-INT-07 | `3^x/Log[3]` | `null` | familia a^(cx): base-a classica fora da tabela hoje |
-| exp009 | `pow(2,3*x)` | BUG-INT-08 | `8^x/Log[8]` | `null` | familia a^(cx): base-a classica fora da tabela hoje |
-| exp010 | `pow(5,x/2)` | BUG-INT-09 | `(2*5^(x/2))/Log[5]` | `null` | familia a^(cx): base-a classica fora da tabela hoje |
+| exp007 | `pow(2,x)` | **PASS** (corrigido: era BUG-INT-06, GRUPO 2) | `2^x/Log[2]` | `add(mul(pow(2,x),pow(log(2),-1)),C)` | CORRIGIDO: row_pow_base_a (G&R 2.31x a^(mx+b) → a^(mx+b)/(m·ln a)); resíduo provado pelo oráculo. Antes: `null` |
+| exp008 | `pow(3,x)` | **PASS** (corrigido: era BUG-INT-07, GRUPO 2) | `3^x/Log[3]` | `add(mul(pow(3,x),pow(log(3),-1)),C)` | CORRIGIDO: row_pow_base_a; resíduo provado. Antes: `null` |
+| exp009 | `pow(2,3*x)` | **PASS** (corrigido: era BUG-INT-08, GRUPO 2) | `8^x/Log[8]` | `add(mul(pow(2,mul(3,x)),pow(mul(3,log(2)),-1)),C)` | CORRIGIDO: row_pow_base_a (m=3; forma equivalente exata ao GT: 2^(3x)/(3ln2) ≡ 8^x/ln8); resíduo provado. Antes: `null` |
+| exp010 | `pow(5,x/2)` | **PASS** (corrigido: era BUG-INT-09, GRUPO 2) | `(2*5^(x/2))/Log[5]` | `add(mul(pow(5,mul(1/2,x)),pow(mul(1/2,log(5)),-1)),C)` | CORRIGIDO: row_pow_base_a (m=1/2); resíduo provado. Antes: `null` |
 | exp011 | `exp(x)*exp(2*x)` | PASS | `E^(3*x)/3` | `add(mul(1/3,exp(mul(3,x))),C)` | verificado: d/dx(F)-f==0 (canonico/numerico independente) |
 | exp012 | `2*exp(3*x)` | PASS | `(2*E^(3*x))/3` | `add(mul(2/3,exp(mul(3,x))),C)` | verificado: d/dx(F)-f==0 (canonico/numerico independente) |
 | exp013 | `exp(x)+exp(2*x)` | PASS | `E^x + E^(2*x)/2` | `add(add(exp(x),mul(1/2,exp(mul(2,x)))),C)` | verificado: d/dx(F)-f==0 (canonico/numerico independente) |
 | exp014 | `exp(x)-exp(-x)` | PASS | `E^(-x) + E^x` | `add(add(exp(x),exp(mul(-1,x))),C)` | verificado: d/dx(F)-f==0 (canonico/numerico independente) |
 | exp015 | `pow(exp(x),2)` | BUG-INT-10 | `E^(2*x)/2` | `null` | (e^x)^n sem fold para exp(n x) |
 | exp016 | `exp(-2*x)` | PASS | `-1/2*1/E^(2*x)` | `add(mul(-1/2,exp(mul(-2,x))),C)` | verificado: d/dx(F)-f==0 (canonico/numerico independente) |
-| exp017 | `pow(10,x)` | BUG-INT-11 | `10^x/Log[10]` | `null` | familia a^(cx): base-a classica fora da tabela hoje |
+| exp017 | `pow(10,x)` | **PASS** (corrigido: era BUG-INT-11, GRUPO 2) | `10^x/Log[10]` | `add(mul(pow(10,x),pow(log(10),-1)),C)` | CORRIGIDO: row_pow_base_a; resíduo provado. Antes: `null` |
 | exp018 | `(exp(x)+1)^2` | BUG-INT-12 | `2*E^x + E^(2*x)/2 + x` | `null` | expansao trivial de (e^x+1)^2 — polinomio em e^x |
 | exp019 | `pow(exp(x),3)` | BUG-INT-13 | `E^(3*x)/3` | `null` | (e^x)^n sem fold para exp(n x) |
-| exp020 | `pow(2,-x)` | BUG-INT-14 | `-(1/(2^x*Log[2]))` | `null` | familia a^(cx): base-a classica fora da tabela hoje |
+| exp020 | `pow(2,-x)` | **PASS** (corrigido: era BUG-INT-14, GRUPO 2) | `-(1/(2^x*Log[2]))` | `add(mul(pow(2,mul(-1,x)),pow(mul(-1,log(2)),-1)),C)` | CORRIGIDO: row_pow_base_a (m=−1; forma equivalente exata ao GT); resíduo provado. Antes: `null` |
 | exp021 | `exp(5*x)-exp(3*x)` | PASS | `-1/3*E^(3*x) + E^(5*x)/5` | `add(add(mul(1/5,exp(mul(5,x))),mul(-1/3,exp(mul(3,x)))),C)` | verificado: d/dx(F)-f==0 (canonico/numerico independente) |
 | exp022 | `e^(x)` | BUG-INT-15 | `E^x` | `null` | euler()^x nao canoniza para exp(x) |
 | trig001 | `sin(x)` | PASS | `-Cos[x]` | `add(mul(-1,cos(x)),C)` | verificado: d/dx(F)-f==0 (canonico/numerico independente) |

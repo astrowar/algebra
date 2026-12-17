@@ -257,37 +257,42 @@ void campanha_exp_passa() {
 
 void campanha_exp_bugs() {
   group("campanha_exp_bugs");
-  // [BUG-INT-06] exp007 — familia a^(cx): base-a classica fora da tabela hoje
+  // [BUG-INT-06] exp007 — FIXADO (campanha-int grupo 2): regra G&R 2.31x a^(mx+b) →
+  // a^(mx+b)/(m·ln a); prova de resíduo pelo oráculo vigente.
   // GT normalizado (WolframScript): 2^x/Log[2]
   {
     const IntegrationResult r = integrar("pow(2,x)");
-    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
-          r.failure == FailureKind::NotSupported,
-        "[BUG-INT-06] exp007: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+    check(r.resolved() && r.status == IntegrationStatus::Closed,
+          "[BUG-INT-06] exp007: pow(2,x) agora FECHA (base-a exponencial)");
+    check(residuo_provado("pow(2,x)"),
+          "[BUG-INT-06] exp007: prova de resíduo d/dx(2^x/ln2)-2^x≡0");
   }
-  // [BUG-INT-07] exp008 — familia a^(cx): base-a classica fora da tabela hoje
+  // [BUG-INT-07] exp008 — FIXADO (campanha-int grupo 2): 3^x/ln3
   // GT normalizado (WolframScript): 3^x/Log[3]
   {
     const IntegrationResult r = integrar("pow(3,x)");
-    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
-          r.failure == FailureKind::NotSupported,
-        "[BUG-INT-07] exp008: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+    check(r.resolved() && r.status == IntegrationStatus::Closed,
+          "[BUG-INT-07] exp008: pow(3,x) agora FECHA (base-a exponencial)");
+    check(residuo_provado("pow(3,x)"),
+          "[BUG-INT-07] exp008: prova de resíduo d/dx(3^x/ln3)-3^x≡0");
   }
-  // [BUG-INT-08] exp009 — familia a^(cx): base-a classica fora da tabela hoje
-  // GT normalizado (WolframScript): 8^x/Log[8]
+  // [BUG-INT-08] exp009 — FIXADO (campanha-int grupo 2): 2^(3x)/(3·ln2)
+  // GT normalizado (WolframScript): 8^x/Log[8] (forma equivalente exata)
   {
     const IntegrationResult r = integrar("pow(2,3*x)");
-    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
-          r.failure == FailureKind::NotSupported,
-        "[BUG-INT-08] exp009: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+    check(r.resolved() && r.status == IntegrationStatus::Closed,
+          "[BUG-INT-08] exp009: pow(2,3*x) agora FECHA (base-a com expoente afim)");
+    check(residuo_provado("pow(2,3*x)"),
+          "[BUG-INT-08] exp009: prova de resíduo d/dx(2^(3x)/(3ln2))-2^(3x)≡0");
   }
-  // [BUG-INT-09] exp010 — familia a^(cx): base-a classica fora da tabela hoje
+  // [BUG-INT-09] exp010 — FIXADO (campanha-int grupo 2): 5^(x/2)·2/ln5
   // GT normalizado (WolframScript): (2*5^(x/2))/Log[5]
   {
     const IntegrationResult r = integrar("pow(5,x/2)");
-    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
-          r.failure == FailureKind::NotSupported,
-        "[BUG-INT-09] exp010: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+    check(r.resolved() && r.status == IntegrationStatus::Closed,
+          "[BUG-INT-09] exp010: pow(5,x/2) agora FECHA (base-a com expoente fracionário)");
+    check(residuo_provado("pow(5,x/2)"),
+          "[BUG-INT-09] exp010: prova de resíduo d/dx(2·5^(x/2)/ln5)-5^(x/2)≡0");
   }
   // [BUG-INT-10] exp015 — (e^x)^n sem fold para exp(n x)
   // GT normalizado (WolframScript): E^(2*x)/2
@@ -297,13 +302,14 @@ void campanha_exp_bugs() {
           r.failure == FailureKind::NotSupported,
         "[BUG-INT-10] exp015: recusa ATUAL documentada (pin de caracterizacao da campanha)");
   }
-  // [BUG-INT-11] exp017 — familia a^(cx): base-a classica fora da tabela hoje
+  // [BUG-INT-11] exp017 — FIXADO (campanha-int grupo 2): 10^x/ln10
   // GT normalizado (WolframScript): 10^x/Log[10]
   {
     const IntegrationResult r = integrar("pow(10,x)");
-    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
-          r.failure == FailureKind::NotSupported,
-        "[BUG-INT-11] exp017: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+    check(r.resolved() && r.status == IntegrationStatus::Closed,
+          "[BUG-INT-11] exp017: pow(10,x) agora FECHA (base-a exponencial)");
+    check(residuo_provado("pow(10,x)"),
+          "[BUG-INT-11] exp017: prova de resíduo d/dx(10^x/ln10)-10^x≡0");
   }
   // [BUG-INT-12] exp018 — expansao trivial de (e^x+1)^2 — polinomio em e^x
   // GT normalizado (WolframScript): 2*E^x + E^(2*x)/2 + x
@@ -321,13 +327,14 @@ void campanha_exp_bugs() {
           r.failure == FailureKind::NotSupported,
         "[BUG-INT-13] exp019: recusa ATUAL documentada (pin de caracterizacao da campanha)");
   }
-  // [BUG-INT-14] exp020 — familia a^(cx): base-a classica fora da tabela hoje
+  // [BUG-INT-14] exp020 — FIXADO (campanha-int grupo 2): 2^(-x)/(-ln2) = -2^(-x)/ln2
   // GT normalizado (WolframScript): -(1/(2^x*Log[2]))
   {
     const IntegrationResult r = integrar("pow(2,-x)");
-    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
-          r.failure == FailureKind::NotSupported,
-        "[BUG-INT-14] exp020: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+    check(r.resolved() && r.status == IntegrationStatus::Closed,
+          "[BUG-INT-14] exp020: pow(2,-x) agora FECHA (base-a com expoente negativo)");
+    check(residuo_provado("pow(2,-x)"),
+          "[BUG-INT-14] exp020: prova de resíduo d/dx(-2^(-x)/ln2)-2^(-x)≡0");
   }
   // [BUG-INT-15] exp022 — euler()^x nao canoniza para exp(x)
   // GT normalizado (WolframScript): E^x
