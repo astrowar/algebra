@@ -130,6 +130,65 @@ capturados e invertidos pelos pins verdes da suíte `inequalities`.
 - Render: linear imprime os operadores; 2D herda via m_text (medição pela rota linear);
   pretty cai no fallback honesto para cabeçalhos que não reconhece (sem perda de informação).
 
-## Fase 2 — manipulação (a preencher)
+## Fase 2 — manipulação com desigualdades (spec §14 passos 5-8 + repertório)
+
+### isolate_variable / normalize_linear (§12 transformations) — âncora Reduce afim do WM
+
+Regra `normalize_linear(constraint, var)`: isola a variável numa desigualdade AFIM em ℚ.
+Prova algébrica registrada no código (área de prova da regra):
+`D = L − Rr = a·v + b`, com `a,b ∈ ℚ` extraídos por linearização canônica (`canon_rat_*`,
+kernel único); então `L R Rr ⇔ a·v+b R 0 ⇔ a·v R −b ⇔ v R'((−b)/a)` — aditividade §3 sem
+condição de sinal nos dois primeiros elos; divisão por `a≠0` no terceiro, com **inversão só
+quando `a<0` MEDIDO pela ordem canônica Rational** (nunca palpite de sinal). Condição publicada:
+`nonzero(a_canonical)`; regra nomeada `"normalize_linear"` via `RuleOutcome::rule` (prova
+estrutural registrada — sem prova nada publicado).
+
+Âncoras pinadas (todas com GT Wolfram MEDIDO no oráculo aquecido):
+- `2k+1 > 0` → **`k > -1/2`** EXATO (GT: `Reduce[2k+1>0,k,Reals] → k > -1/2`) + equivalência
+  witness-a-witness ao redor da fronteira {-3/2,-1/2,0};
+- `-2x < 6` → **`x > -3`** (GT: `Reduce[-2x<6,x,Reals] → x > -3`; spec §13 literal);
+- parâmetro simbólico atravassa como constante opaca (espelha `Reduce[...,v]`);
+- recusas nomeadas: `non_affine_in_variable` (sin(x)+x>0 — espelha Solve[Sin[k]>0,k]; x²>0),
+  `variable_not_present`, `coefficient_vanishes`. Coeficiente de SINAL DESCONHECIDO (k·a+1>0
+  sem hipótese sobre a): a linearização exige coeficiente RACIONAL — sem dobra em Q cai em
+  recusa/non-affine, jamais inversão silenciosa (requisito 4 do dono atendido por construção).
+
+### Potenciação/recíproco (§6) e monotonia (§7 catálogo mínimo sonoro)
+
+| Regra | Prova registrada | Condições publicadas | Recusas |
+|---|---|---|---|
+| `power_odd_exponent` | xⁿ ímpar estritamente crescente em ℝ (derivada n·xⁿ⁻¹ ≥0, zero só em 0 isolado) ⇒ bijetora: preserva ATÉ =/≠ | incondicional em ℝ | `exponent_not_odd` |
+| `power_even_exponent` | par NÃO é globalmente monótono (-5<2 mas 25>4); só sob 0≤a<b | NonNegative nos extremos (hipóteses); positive(...) quando estrito | `power_even_requires_nonnegative` (NotEqual incluso: a≠b⊬aⁿ≠bⁿ) |
+| `reciprocal_transform` | 1/x decrescente EM cada componente (0<a<b ⇒ 1/a>1/b) | positive(a)+positive(b) publicados | `reciprocal_sign_premise_missing` |
+| `exp_monotone` | eˣ estritamente crescente E injetora em ℝ (eˣ>0 já no SignAnalysis) | incondicional | — |
+
+Catálogo §7 completo: x³ cobre por power_odd; √x/[0,∞) e ln x/(0,∞) exigem condição não-estrita
+(`nonnegative`) — gap do vocabulário Assumptions registrado; [ADIADO] justificado (mesma linha
+do gap de combine_multiplicative na fase 1).
+
+### Valor absoluto (§8 AbsoluteValueExpansion)
+
+`absolute_value_expansion` — análise de casos estrutural registrada no código (É a prova):
+- `|x| < r ⇔ −r<x ∧ x<r` e `|x| <= r ⇔ ...`: equivalem para TODO r∈ℝ (r≤0 colapsa ambos os
+  lados — janela vazia); sistema AND;
+- `|x| > r ⇔ x<−r ∨ x>r` e `>=`: idem ∀r (união cobre ℝ); sistema OR;
+- `|x| = r` / `!=`: EXIGEM `NonNegative(r)` estabelecido — r<0 quebra a equivalência (medido:
+  |x|=−2 falso vs disjunção Verdadeira em x=2) ⇒ `sign_premise_missing`.
+GT medido: `Reduce[Abs[x]<3,x,Reals] → -3<x<3` — sistema AND espelha exatamente; pin
+witness-a-witness nas fronteiras {-4,-3,0,3,4} via verify_relation da fase 1.
+
+### GT de referência coletados (oráculo aquecido)
+
+- `Reduce[Sin[k]>0,k,Reals]` → `Element[C[1],Integers] && 2π·C[1] < k < π+2π·C[1]` — união
+  paramétrica periódica: fora do alcance deste módulo (transcendental); Fase 3 publica a
+  RECUSA espelhando `Solve` (medido: Solve::nsmet), nunca um palpite de intervalo.
+- Demais GTs: ver fase 1 (Reduce afim/notas) eINDEX.md do corpus.
+
+### RED-first da fase 2
+
+Pins escritos ANTES das implementações (normalize_linear/power_*/reciprocal/abs inexistiam —
+o TU não linkava até o header+implementação entrarem); probes tmp/desig_probe6.cpp mediram as
+três falhas reais do primeiro implementation pass (lado isolado (rhs−b)/a em vez de (−b)/a,
+falta de dobra canônica, raio mul(-1,3)) e foram corrigidas uma a uma — suíte final 120/120.
 
 ## Fase 3 — solve com desigualdades (a preencher)

@@ -57,6 +57,14 @@ struct InequalityConstraint {
 /// Validade estrutural: ambos os lados presentes. (Domínio matemático — sinal, ordem total —
 /// NÃO é checado aqui: isso é papel do SignAnalysis e das regras.)
 SYMMATH_API bool is_valid_constraint(const InequalityConstraint& constraint);
+/// Igualdade ESTRUTURAL dos três campos (comparação útil para pins dourados e consumers;
+/// equivalência MATEMÁTICA entre constraints vive em verify/regras, nunca aqui).
+inline bool operator==(const InequalityConstraint& a, const InequalityConstraint& b) {
+  return a.lhs == b.lhs && a.relation == b.relation && a.rhs == b.rhs;
+}
+inline bool operator!=(const InequalityConstraint& a, const InequalityConstraint& b) {
+  return !(a == b);
+}
 /// Fábrica validada: lados nulos => Expression() nulo no campo lhs marca invalidity? NÃO —
 /// a casa recusa entrada inválida por ausência tipada: esta função devolve um constraint com
 /// lhs nulo exatamente quando a entrada era inválida; quem consome checa is_valid_constraint.

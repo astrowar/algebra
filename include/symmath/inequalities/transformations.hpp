@@ -61,4 +61,58 @@ SYMMATH_API RuleOutcome combine_multiplicative(const InequalityConstraint& first
                                                const InequalityConstraint& second,
                                                const Assumptions& hypotheses = {});
 
+// --- Normalização/isolamento (§12 transformations/normalize + isolate_variable) ------------
+
+/// Isola a variável numa desigualdade AFIM em ℚ: a·v + b R c ⇝ v R' ((c−b)/a), com R' o
+/// sentido INVERTIDO quando a<0 (ordem canônica Rational decide o sinal de a — espelho do
+/// Reduce afim do Wolfram medido pelo dono: Reduce[2k+1>0,k,Reals] → k>-1/2).
+/// Condição publicada: nonzero(a) (o divisor do isolamento; demonstrado em ℚ pela ordem
+/// canônica antes da publicação). Fora do domínio afim (variável dentro de Fn, produto de
+/// dois elos na variável, expoente ≠ 1) => recusa nomeada "non_affine_in_variable" —
+/// manipulações transcendicais NÃO são feitas em silêncio (missão fase 2).
+SYMMATH_API RuleOutcome normalize_linear(const InequalityConstraint& constraint,
+                                         const Expression& var);
+
+// --- Potenciação/radiciação (§6) e recíproco -----------------------------------------------
+
+/// Expoente ÍMPAR: x↦xⁿ é estritamente crescente em ℝ (biJetiva) => preserva TODA relação,
+/// inclusive = e ≠ (injetoval). Incondicional em ℝ (spec §6: "expoente ímpar positivo:
+/// estritamente crescente ⇒ preserva (-3<2 ⇒ -27<8)").
+SYMMATH_API RuleOutcome power_odd_exponent(const InequalityConstraint& constraint,
+                                           long long exponent);
+
+/// Expoente PAR: NÃO globalmente monótono (-5<2 mas 25>4); só sob 0 ≤ a < b (spec §6).
+/// Exige NonNegative estabelecido nos dois extremos menores via SignAnalysis+hipóteses;
+/// sem isso => recusa "power_even_requires_nonnegative". NotEqual fica FORA (a≠b não implica
+/// aⁿ≠bⁿ: falta informação de módulo — ausência ≠ palpite).
+SYMMATH_API RuleOutcome power_even_exponent(const InequalityConstraint& constraint,
+                                            long long exponent,
+                                            const Assumptions& hypotheses = {});
+
+/// Recíproco (§6/§11 ReciprocalTransformation): 0<a<b ⇒ 1/a > 1/b — decrescente EM cada
+/// componente do domínio; exige Positive estabelecido nos DOIS lados (senão recusa
+/// "reciprocal_sign_premise_missing"). Igualdade atravessa sem inversão.
+SYMMATH_API RuleOutcome reciprocal_transform(const InequalityConstraint& constraint,
+                                             const Assumptions& hypotheses = {});
+
+// --- Monotonicidade (§7 catálogo mínimo sonoro) ----------------------------------------------
+
+/// eˣ é estritamente crescente (e injetora) em TODO ℝ: preserva toda relação, incondicional.
+/// Demais entradas do catálogo (x³ via power_odd; √x/[0,∞) e ln x/(0,∞) exigem condição de
+/// domínio não-strita — gap do vocabulário Assumptions registrado em docs/desigualdades.md).
+SYMMATH_API RuleOutcome exp_monotone(const InequalityConstraint& constraint);
+
+// --- Valor absoluto (§8 AbsoluteValueExpansion) -------------------------------------------------
+
+/// Expansões-chave com r qualquer REAL (análise de casos estrutural registrada no código):
+///   |x| <  r ⇔ −r < x ∧ x < r          |x| <= r ⇔ −r <= x ∧ x <= r
+///   |x| >  r ⇔ x < −r ∨ x > r          |x| >= r ⇔ x <= −r ∨ x >= r
+/// As quatro equivalem SEM condição sobre r (caso r<=0 colapsa os dois lados — medido).
+/// |x| = r e |x| != r EXIGEM r >= 0 estabelecido (r<0 quebra a equivalência: medido
+/// |x|=−2 falso vs x=−2∨x=2 verdadeiro) => sem NonNegative(radius) recusa
+/// "sign_premise_missing". Padrão fora de Fn(Abs,...) relacional binário => recusa
+/// "abs_pattern_expected".
+SYMMATH_API RuleOutcome absolute_value_expansion(const InequalityConstraint& constraint,
+                                                 const Assumptions& hypotheses = {});
+
 }  // namespace symmath

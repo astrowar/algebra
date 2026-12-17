@@ -366,6 +366,152 @@ void test_equivalencia_por_instanciacao_das_regras() {
 }
 
 
+
+void test_normalize_linear_ancora_reduce() {
+  // ÂNCORA WM 12.3 (medição do dono): Reduce[2k+1>0,k,Reals] -> 'k>-1/2'. O isolamento afim
+  // DECIDE via ordenação canônica Rational — espelho do Reduce, com prova publicada.
+  const Expression k = K();
+  const InequalityConstraint original =
+      make_constraint(make_add({make_mul({N(2), k}), N(1)}), Relation::Greater, N(0));
+  RuleOutcome r = normalize_linear(original, k);
+  check(r.ok() && r.rule && std::string(r.rule) == "normalize_linear", "isolamento afim aplica");
+  check(r.result.constraints.size() == 1 && r.result.constraints[0].lhs == k &&
+            r.result.constraints[0].relation == Relation::Greater &&
+            r.result.constraints[0].rhs == rational(-1, 2),
+        "ÂNCORA: 2k+1>0 isola k > -1/2 EXATO (dobra canônica em Q — mesmo valor do GT Wolfram)");
+  check(r.conditions.has_nonzero(N(2)), "condição nonzero(a) publicada (divisor do isolamento)");
+  // Equivalência witness-a-witness ao redor da fronteira -1/2 (verificação da fase 1 decide
+  // as duas formas com o MESMO veredicto — prova operacional da equivalência).
+  const Expression antes = constraint_to_expression(original);
+  const Expression depois = constraint_to_expression(r.result.constraints[0]);
+  for (const long long num : {-3LL, -1LL, 0LL}) {
+    const auto ligacao = bind(k, rational(num, 2));   // -3/2, -1/2, 0 em torno da fronteira
+    check(verify_relation(antes, ligacao).verdict == verify_relation(depois, ligacao).verdict,
+          "fronteira -1/2: forma isolada ≡ forma original em witnesses (-3/2, -1/2, 0)/2");
+  }
+}
+
+void test_normalize_linear_inversao_e_recusas() {
+  const Expression x = X();
+  // GT medido: Reduce[-2x<6,x,Reals] -> x>-3 (spec §13: inversão correta pelo sinal de -2).
+  RuleOutcome r = normalize_linear(
+      make_constraint(make_mul({N(-2), x}), Relation::Less, N(6)), x);
+  check(r.ok() && r.result.constraints[0].relation == Relation::Greater &&
+            r.result.constraints[0].rhs == N(-3),
+        "GT: -2x<6 isola x > -3 (inversão legitimada pelo sinal negativo MEDIDO em Q)");
+  // Parâmetro simbólico atravassa como constante opaca (espelha Reduce[...,v]).
+  RuleOutcome param = normalize_linear(
+      make_constraint(make_add({make_mul({N(2), x}), symbol("y")}), Relation::Greater, N(0)), x);
+  check(param.ok(), "coeficiente com parâmetro livre y atravessa como constante");
+  // Fora do mundo afim => recusa nomeada (nunca manipulação transcendental silenciosa).
+  RuleOutcome transcendingal = normalize_linear(
+      make_constraint(make_add({sin_of(x), x}), Relation::Greater, N(0)), x);
+  check(!transcendingal.ok() &&
+            std::string(transcendingal.reason) == "non_affine_in_variable",
+        "sin(x)+x>0 => recusa 'non_affine_in_variable' (espelha Solve[Sin[k]>0,k] do WM)");
+  RuleOutcome quadratico = normalize_linear(
+      make_constraint(make_mul({x, x}), Relation::Greater, N(0)), x);
+  check(!quadratico.ok() && std::string(quadratico.reason) == "non_affine_in_variable",
+        "x²>0 => recusa 'non_affine_in_variable' (produto de elos na variável)");
+  RuleOutcome ausente = normalize_linear(
+      make_constraint(make_add({x, N(1)}), Relation::Greater, N(0)), symbol("z"));
+  check(!ausente.ok() && std::string(ausente.reason) == "variable_not_present", "variável ausente");
+  check(reason_normatized("non_affine_in_variable", FailureKind::NotSupported) &&
+            reason_normatized("variable_not_present", FailureKind::InvalidArgument) &&
+            reason_normatized("coefficient_vanishes", FailureKind::InvalidArgument),
+        "motivos de normalização normatizados");
+}
+
+void test_potenciacao_e_reciproco() {
+  const Expression a = X(), b = Y();
+  // §6 exemplo literal da spec: -3 < 2 ⇒ -27 < 8 (expoente ímpar preserva, incondicional).
+  RuleOutcome primo = power_odd_exponent(
+      make_constraint(a, Relation::Less, b), 3);
+  check(primo.ok() && primo.conditions.empty() && primo.result.constraints[0].relation == Relation::Less &&
+            primo.result.constraints[0].lhs == pow(a, 3) &&
+            primo.result.constraints[0].rhs == pow(b, 3),
+        "§6: x³ preserva < em todo ℝ (estritamente crescente; incondicional)");
+  check(!power_odd_exponent(make_constraint(a, Relation::Less, b), 4).ok(), "expoente par rejeitado");
+  // Par sem condição de sinal => RECUSA (spec §6: -5<2 mas 25>4 — contraexemplo vivo).
+  RuleOutcome par_cego = power_even_exponent(make_constraint(a, Relation::Less, b), 2);
+  check(!par_cego.ok() && std::string(par_cego.reason) == "power_even_requires_nonnegative",
+        "§6: par SEM 0<=a<b => recusa 'power_even_requires_nonnegative'");
+  RuleOutcome par_guiado = power_even_exponent(
+      make_constraint(a, Relation::Less, b), 2, assumptions({positive(a), positive(b)}));
+  check(par_guiado.ok() && par_guiado.result.constraints[0].relation == Relation::Less,
+        "§6: par com Positive estabelecido preserva o sentido");
+  // Recíproco: 0<a<b ⇒ 1/a > 1/b (INVERSÃO por decrescência em cada componente).
+  RuleOutcome reciproco = reciprocal_transform(
+      make_constraint(a, Relation::Less, b), assumptions({positive(a), positive(b)}));
+  check(reciproco.ok() && reciproco.result.constraints[0].relation == Relation::Greater,
+        "§6: 0<a<b ⇒ 1/a>1/b (recíproco inverte com Positive estabelecido)");
+  check(reciproco.conditions.has_positive(a) && reciproco.conditions.has_positive(b),
+        "recíproco publica as condições positive(a)/positive(b) que o legitimaram");
+  RuleOutcome cego = reciprocal_transform(make_constraint(a, Relation::Less, b));
+  check(!cego.ok() && std::string(cego.reason) == "reciprocal_sign_premise_missing",
+        "sinal não estabelecido => recusa 'reciprocal_sign_premise_missing'");
+  check(reason_normatized("power_even_requires_nonnegative", FailureKind::NotSupported) &&
+            reason_normatized("reciprocal_sign_premise_missing", FailureKind::NotSupported) &&
+            reason_normatized("exponent_not_odd", FailureKind::InvalidArgument),
+        "motivos de potenciação/recíproco normatizados");
+}
+
+void test_exp_monotonico() {
+  const Expression a = X(), b = Y();
+  RuleOutcome r = exp_monotone(make_constraint(a, Relation::Less, b));
+  check(r.ok() && r.conditions.empty() &&
+            r.result.constraints[0].lhs == exp(a) && r.result.constraints[0].rhs == exp(b) &&
+            r.result.constraints[0].relation == Relation::Less,
+        "§7: eˣ estritamente crescente em ℝ preserva < (incondicional; derivada eˣ>0 no SignAnalysis)");
+}
+
+void test_valor_absoluto_expansoes() {
+  const Expression x = X();
+  // GT medido: Reduce[Abs[x]<3,x,Reals] -> Inequality[-3<x<3] — nosso sistema AND espelha.
+  RuleOutcome menos_que = absolute_value_expansion(
+      make_constraint(symmath::abs(x), Relation::Less, N(3)));
+  check(menos_que.ok() && menos_que.result.op == LogicalOperator::And &&
+            menos_que.result.constraints.size() == 2 &&
+            menos_que.result.constraints[0] ==
+                make_constraint(N(-3), Relation::Less, x) &&
+            menos_que.result.constraints[1] ==
+                make_constraint(x, Relation::Less, N(3)),
+        "§8/GT: |x|<3 ⇔ -3<x ∧ x<3 (sistema AND espelhando o Reduce medido)");
+  // Maior-ou-igual vira OR (disjunção natural da expansão).
+  RuleOutcome maior = absolute_value_expansion(
+      make_constraint(symmath::abs(x), Relation::GreaterEqual, N(2)));
+  check(maior.ok() && maior.result.op == LogicalOperator::Or &&
+            maior.result.constraints.size() == 2 &&
+            maior.result.constraints[0] == make_constraint(x, Relation::LessEqual, N(-2)) &&
+            maior.result.constraints[1] ==
+                make_constraint(x, Relation::GreaterEqual, N(2)),
+        "§8: |x|>=2 ⇔ x<=-2 ∨ x>=2");
+  // |x| = r exige r >= 0 ESTABELECIDO (r<0 quebra: medido |x|=-2 falso vs disjunção Verdadeira).
+  RuleOutcome igual_cego = absolute_value_expansion(
+      make_constraint(symmath::abs(x), Relation::Equal, N(-2)));
+  check(!igual_cego.ok() && std::string(igual_cego.reason) == "sign_premise_missing",
+        "§8: |x|=r com radius NEGATIVO sem hipótese => recusa 'sign_premise_missing'");
+  RuleOutcome fora_padrao = absolute_value_expansion(
+      make_constraint(x, Relation::Less, N(3)));
+  check(!fora_padrao.ok() && std::string(fora_padrao.reason) == "abs_pattern_expected",
+        "lado sem Fn(Abs,...) => recusa 'abs_pattern_expected' (porta fechada)");
+  // Equivalência witness-a-witness da expansão estrita em torno das fronteiras ±3.
+  const Expression antes =
+      constraint_to_expression(make_constraint(symmath::abs(x), Relation::Less, N(3)));
+  const Expression janela_esq = constraint_to_expression(menos_que.result.constraints[0]);
+  const Expression janela_dir = constraint_to_expression(menos_que.result.constraints[1]);
+  for (const long long candidato : {-4LL, -3LL, 0LL, 3LL, 4LL}) {
+    const auto ligacao = bind(x, N(candidato));
+    const bool esquerda = verify_relation(janela_esq, ligacao).verdict == RelationVerdict::True_;
+    const bool direita = verify_relation(janela_dir, ligacao).verdict == RelationVerdict::True_;
+    const bool abs = verify_relation(antes, ligacao).verdict == RelationVerdict::True_;
+    check(abs == (esquerda && direita),
+          "|x|<3 ⇔ (-3<x ∧ x<3) witness-a-witness nas fronteiras {-4,-3,0,3,4}");
+  }
+  check(reason_normatized("abs_pattern_expected", FailureKind::InvalidArgument),
+        "motivo de valor absoluto normatizado");
+}
+
 static int symmath_suite_inequalities() {
   group("inequalities");
   test_relation_tabelas_fechadas();
@@ -382,6 +528,11 @@ static int symmath_suite_inequalities() {
   test_aditiva_sem_condicao_de_sinal();
   test_multiplicativa_inverte_so_com_sinal();
   test_equivalencia_por_instanciacao_das_regras();
+  test_normalize_linear_ancora_reduce();
+  test_normalize_linear_inversao_e_recusas();
+  test_potenciacao_e_reciproco();
+  test_exp_monotonico();
+  test_valor_absoluto_expansoes();
   return failures();
 }
 

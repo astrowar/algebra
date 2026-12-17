@@ -8,6 +8,8 @@
 
 #include "symmath/core/expression.hpp"
 #include "symmath/inequalities/analysis.hpp"
+#include "internal/poly_canon.hpp"   // aritmética racional canônica (kernel único da casa)
+#include "symmath/algebra/simplify.hpp"  // dobra algébrica pós-transformação (canonicalização do lado isolado)
 
 namespace symmath {
 
@@ -185,6 +187,304 @@ RuleOutcome combine_multiplicative(const InequalityConstraint& first, const Ineq
   if (sign_implies(small_second, Sign::Positive)) items.push_back(positive(both_up ? second.lhs : second.rhs));
   if (!items.empty()) conditions = Assumptions(std::move(items));
   return accepted(result, "multiplicative_combine", std::move(conditions));
+}
+
+// --- Normalização/isolamento afim (§12 transformations/normalize + isolate_variable) --------
+
+namespace {
+
+// Forma linear a·v + b com a ∈ ℚ e b uma EXPRESSÃO-opaca (racional ou subárvore sem a
+// variável — parâmetros simbólicos atravessam como constante, espelhando Reduce[...,v]).
+struct LinearForm {
+  Rational coeff;
+  Expression rest;   // nulo = zero
+};
+
+bool occurs(const Expression& expression, const Expression& var) {
+  if (expression == var) return true;
+  for (const Expression& child : expression.args())
+    if (occurs(child, var)) return true;
+  return false;
+}
+
+std::optional<LinearForm> linearize(const Expression& expression, const Expression& var) {
+  if (expression.is_null() || var.is_null()) return std::nullopt;
+  if (expression == var) return LinearForm{Rational(1), Expression()};
+  if (const auto literal = expression.try_rational())
+    return LinearForm{Rational(0), expression};
+  switch (expression.type()) {
+    case NodeType::Add: {
+      Rational coeff(0);
+      std::vector<Expression> rests;
+      for (const Expression& term : expression.args()) {
+        const auto part = linearize(term, var);
+        if (!part) return std::nullopt;
+        coeff = canon_rat_add(coeff, part->coeff);
+        if (!part->rest.is_null()) rests.push_back(part->rest);
+      }
+      LinearForm form;
+      form.coeff = coeff;
+      form.rest = rests.empty() ? Expression() : make_add(rests);
+      return form;
+    }
+    case NodeType::Mul: {
+      // Afim em Q iff NO MÁXIMO UM filho é a variável nua E não há fator-opaco junto dela:
+      // produto de dois elos na variável é quadrático; opaco·v tem coeficiente simbólico —
+      // ambos fora da classe (recusa honesta, nunca expansão disfarçada).
+      Rational scale(1);
+      int var_count = 0;
+      std::vector<Expression> opaques;
+      for (const Expression& factor : expression.args()) {
+        if (factor == var) {
+          ++var_count;
+        } else if (const auto literal = factor.try_rational()) {
+          scale = canon_rat_mul(scale, *literal);
+        } else if (!occurs(factor, var)) {
+          opaques.push_back(factor);   // parâmetro simbólico: constante opaca
+        } else {
+          return std::nullopt;         // filho contendo a variável que não é ela mesma: não-affine
+        }
+      }
+      if (var_count > 1) return std::nullopt;
+      LinearForm form;
+      if (var_count == 1) {
+        if (!opaques.empty()) return std::nullopt;   // opaco·v: coeficiente fora de Q
+        form.coeff = scale;
+        form.rest = Expression();
+        return form;
+      }
+      form.coeff = Rational(0);
+      if (opaques.empty()) {
+        form.rest = Expression();
+      } else {
+        const Expression opaque_product =
+            opaques.size() == 1 ? opaques.front() : make_mul(opaques);
+        form.rest = scale.is_one() ? opaque_product
+                                   : make_mul({canon_rat_expr(scale), opaque_product});
+      }
+      return form;
+    }
+    case NodeType::Pow: {
+      const auto args = expression.args();
+      if (args.size() != 2) return std::nullopt;
+      if (args[0] == var) {
+        const auto exponent = args[1].try_rational();
+        if (exponent && exponent->is_integer() && exponent->numerator().fits_long_long() &&
+            exponent->numerator().to_long_long() == 1)
+          return LinearForm{Rational(1), Expression()};
+        return std::nullopt;   // x², x^(1/2)...: fora do mundo afim
+      }
+      if (!occurs(args[0], var)) return LinearForm{Rational(0), expression};
+      return std::nullopt;
+    }
+    default:
+      // Fn/etc.: sem ocorrência da variável => constante opaca; com ela => transcendingal/não-linear.
+      return occurs(expression, var) ? std::nullopt
+                                     : std::optional<LinearForm>{LinearForm{Rational(0), expression}};
+  }
+}
+
+}  // namespace
+
+RuleOutcome normalize_linear(const InequalityConstraint& constraint, const Expression& var) {
+  if (!is_valid_constraint(constraint))
+    return refused(FailureKind::InvalidArgument, "constraint_invalid", constraint);
+  if (var.is_null() || var.type() != NodeType::Symbol)
+    return refused(FailureKind::InvalidArgument, "variable_not_present", constraint);
+  // A variável PRECISA ocorrer na desigualdade: sem ocorrência a regra não se aplica
+  // (decisão de constante-vs-constante é papel da verificação por instanciação).
+  if (!occurs(constraint.lhs, var) && !occurs(constraint.rhs, var))
+    return refused(FailureKind::InvalidArgument, "variable_not_present", constraint);
+  const auto left = linearize(constraint.lhs, var);
+  const auto right = linearize(constraint.rhs, var);
+  if (!left || !right)
+    return refused(FailureKind::NotSupported, "non_affine_in_variable", constraint);
+  const Rational coefficient = canon_rat_add(left->coeff, canon_rat_neg(right->coeff));
+  if (coefficient.is_zero())
+    return refused(FailureKind::InvalidArgument, "coefficient_vanishes", constraint);
+  Relation relation = coefficient.is_negative() ? relation_reverse(constraint.relation)
+                                               : constraint.relation;
+  // PROVA DA FORMA ISOLADA (álgebra afim exata): D = L − Rr = a·v + b com a,b ∈ ℚ.
+  //   L R Rr  ⇔ a·v + b R 0  (aditividade §3, sem condição de sinal)
+  //          ⇔ a·v R −b      (mesma aditividade)
+  //          ⇔ v R' ((−b)/a) (divisão por a≠0; inversão se a<0 — sinal MEDIDO em Q pela
+  //            ordem canônica Rational antes de qualquer publicação, §4/§13).
+  Expression b = Expression();
+  if (!left->rest.is_null() && !right->rest.is_null()) {
+    b = make_add({left->rest, -right->rest});
+  } else if (!left->rest.is_null()) {
+    b = left->rest;
+  } else if (!right->rest.is_null()) {
+    b = -right->rest;
+  }
+  const Expression inverse = pow(canon_rat_expr(coefficient), -1LL);
+  Expression isolated_rhs =
+      make_mul({b.is_null() ? number(0) : -b, inverse});
+  // Dobra canônica em Q quando a forma fecha em racional (golden legível:
+  // 2k+1>0 isola k > -1/2 — MESMO valor que o GT Wolfram medido pelo dono).
+  if (const auto folded = simplify(isolated_rhs).try_rational())
+    isolated_rhs = canon_rat_expr(*folded);
+  Assumptions conditions = assumptions({nonzero(canon_rat_expr(coefficient))});
+  RuleOutcome outcome =
+      accepted(make_constraint(var, relation, isolated_rhs), "normalize_linear",
+               std::move(conditions));
+  return outcome;
+}
+
+// --- §6 potenciação/radiciação e recíproco; §7 monotonicidade; §8 valor absoluto ------------
+
+RuleOutcome power_odd_exponent(const InequalityConstraint& constraint, long long exponent) {
+  if (!is_valid_constraint(constraint))
+    return refused(FailureKind::InvalidArgument, "constraint_invalid", constraint);
+  // Expoente ímpar válido: |n| ímpar >= 1 (n=±1 é identidade; guardas de recursão locais).
+  if (exponent == 0 || exponent % 2 == 0 || (exponent < 0 && exponent > -1))
+    return refused(FailureKind::InvalidArgument, "exponent_not_odd", constraint);
+  // PROVA ESTRUTURAL (spec §6): x↦xⁿ com n ímpar é estritamente crescente EM TODO ℝ —
+  // derivada n·x^(n-1) com n-1 par ⇒ ≥0 e nula só em x=0 (ponto isolado: monotonia estrita
+  // sobrevive). Bijetiva ⇒ preserva = e ≠ também. Consequência: relação INTACTA,
+  // sem condições (domínio ℝ declarado; complexos fora — rota Complex não herda, spec §2).
+  const InequalityConstraint result = make_constraint(
+      pow(constraint.lhs, exponent), constraint.relation, pow(constraint.rhs, exponent));
+  return accepted(result, "power_odd_exponent");
+}
+
+RuleOutcome power_even_exponent(const InequalityConstraint& constraint, long long exponent,
+                                const Assumptions& hypotheses) {
+  if (!is_valid_constraint(constraint))
+    return refused(FailureKind::InvalidArgument, "constraint_invalid", constraint);
+  if (exponent <= 0 || exponent % 2 != 0)
+    return refused(FailureKind::InvalidArgument, "exponent_not_even_positive", constraint);
+  if (constraint.relation == Relation::NotEqual)
+    // a≠b NÃO implica aⁿ≠bⁿ (falta informação de módulo: (-2)²=2²): ausência ≠ palpite.
+    return refused(FailureKind::NotSupported, "power_even_requires_nonnegative", constraint);
+  // §6: par só sob 0 ≤ menor extremo — NonNegative estabelecido nos DOIS lados menores.
+  const Expression lower =
+      relation_is_strict(constraint.relation) || constraint.relation == Relation::Less ||
+              constraint.relation == Relation::LessEqual
+          ? constraint.lhs
+          : constraint.rhs;
+  const Sign lower_sign = sign_of(lower, hypotheses);
+  const Sign other_sign = sign_of(lower == constraint.lhs ? constraint.rhs : constraint.lhs, hypotheses);
+  if (!(sign_implies(lower_sign, Sign::NonNegative) &&
+        sign_implies(other_sign, Sign::NonNegative)))
+    return refused(FailureKind::NotSupported, "power_even_requires_nonnegative", constraint);
+  const InequalityConstraint result = make_constraint(
+      pow(constraint.lhs, exponent), constraint.relation, pow(constraint.rhs, exponent));
+  // Condição publicada quando o NonNegative veio de hipótese estrita (positive): gap do
+  // vocabulário nonnegative registrado em docs/desigualdades.md.
+  Assumptions conditions;
+  std::vector<Assumption> items;
+  if (sign_implies(lower_sign, Sign::Positive)) items.push_back(positive(lower));
+  if (sign_implies(other_sign, Sign::Positive))
+    items.push_back(positive(lower == constraint.lhs ? constraint.rhs : constraint.lhs));
+  if (!items.empty()) conditions = Assumptions(std::move(items));
+  return accepted(result, "power_even_exponent", std::move(conditions));
+}
+
+RuleOutcome reciprocal_transform(const InequalityConstraint& constraint,
+                                 const Assumptions& hypotheses) {
+  if (!is_valid_constraint(constraint))
+    return refused(FailureKind::InvalidArgument, "constraint_invalid", constraint);
+  const Sign left_sign = sign_of(constraint.lhs, hypotheses);
+  const Sign right_sign = sign_of(constraint.rhs, hypotheses);
+  if (constraint.relation == Relation::Equal) {
+    // a=b ⇒ 1/a=1/b (ambos não-nulos bastam; a hipótese Positive cobre o domínio).
+    if (!(sign_implies(left_sign, Sign::NonZero) && sign_implies(right_sign, Sign::NonZero)))
+      return refused(FailureKind::NotSupported, "reciprocal_sign_premise_missing", constraint);
+    const InequalityConstraint result = make_constraint(
+        pow(constraint.lhs, -1LL), Relation::Equal, pow(constraint.rhs, -1LL));
+    return accepted(result, "reciprocal_transform");
+  }
+  // §6: decrescente EM cada componente — exige Positive (não basta NonZero: cruzar o zero
+  // destrói a ordem) nos DOIS lados.
+  if (!(sign_implies(left_sign, Sign::Positive) && sign_implies(right_sign, Sign::Positive)))
+    return refused(FailureKind::NotSupported, "reciprocal_sign_premise_missing", constraint);
+  const InequalityConstraint result = make_constraint(
+      pow(constraint.lhs, -1LL), relation_reverse(constraint.relation),
+      pow(constraint.rhs, -1LL));
+  Assumptions conditions = assumptions({positive(constraint.lhs), positive(constraint.rhs)});
+  return accepted(result, "reciprocal_transform", std::move(conditions));
+}
+
+RuleOutcome exp_monotone(const InequalityConstraint& constraint) {
+  if (!is_valid_constraint(constraint))
+    return refused(FailureKind::InvalidArgument, "constraint_invalid", constraint);
+  // §7 catálogo: eˣ é estritamente crescente E injetora em ℝ (derivada eˣ > 0 sempre —
+  // eˣ>0 já está no SignAnalysis da casa). Preserva toda relação, incondicional.
+  const InequalityConstraint result = make_constraint(
+      exp(constraint.lhs), constraint.relation, exp(constraint.rhs));
+  return accepted(result, "exp_monotone");
+}
+
+RuleOutcome absolute_value_expansion(const InequalityConstraint& constraint,
+                                     const Assumptions& hypotheses) {
+  if (!is_valid_constraint(constraint))
+    return refused(FailureKind::InvalidArgument, "constraint_invalid", constraint);
+  // Padrão: Fn(Abs,{arg}) R q. Qualquer outro padrão => recusa nomeada (porta fechada).
+  const Expression& lhs = constraint.lhs;
+  if (lhs.is_null() || lhs.type() != NodeType::Fn || lhs.fn_kind() != FnKind::Abs ||
+      lhs.args().size() != 1)
+    return refused(FailureKind::InvalidArgument, "abs_pattern_expected", constraint);
+  const Expression arg = lhs.args()[0];
+  const Expression radius = constraint.rhs;
+  // Raio negativo canônico: literal dobra em-Q (-3 limpo, não mul(-1,3)); simbólico segue
+  // como negação estrutural (ausência de dobra nunca é fingida).
+  Expression neg_radius;
+  if (const auto literal = radius.try_rational())
+    neg_radius = canon_rat_expr(canon_rat_neg(*literal));
+  else
+    neg_radius = -radius;
+  switch (constraint.relation) {
+    case Relation::Less:
+    case Relation::LessEqual: {
+      // |x| < r ⇔ −r < x ∧ x < r — EQUIVALENTE para TODO r real: caso r<=0 colapsa os
+      // dois lados (|x|<r falso; a janela −r<x<r vazia quando r<=0). Análise de casos
+      // estrutural = prova registrada (spec §8, transformações-chave r>=0 generalizadas).
+      InequalitySystem system;
+      system.op = LogicalOperator::And;
+      system.constraints.push_back(make_constraint(neg_radius, constraint.relation, arg));
+      system.constraints.push_back(make_constraint(arg, constraint.relation, radius));
+      RuleOutcome outcome;
+      outcome.result = system;
+      outcome.rule = "absolute_value_expansion";
+      return outcome;
+    }
+    case Relation::Greater:
+    case Relation::GreaterEqual: {
+      // |x| > r ⇔ x < −r ∨ x > r — idem ∀r (r<=0: ambos verdadeiros — união cobre ℝ).
+      InequalitySystem system;
+      system.op = LogicalOperator::Or;
+      system.constraints.push_back(make_constraint(arg, relation_reverse(constraint.relation),
+                                                  neg_radius));
+      system.constraints.push_back(make_constraint(arg, constraint.relation, radius));
+      RuleOutcome outcome;
+      outcome.result = system;
+      outcome.rule = "absolute_value_expansion";
+      return outcome;
+    }
+    case Relation::Equal:
+    case Relation::NotEqual: {
+      // |x| = r só equivale a (x=r ∨ x=−r) com r >= 0 ESTABELECIDO: r<0 quebra (medido:
+      // |x|=−2 falso vs x=−2∨x=2 verdadeiro em x=2). Sem NonNegative(radius) => recusa.
+      if (!sign_implies(sign_of(radius, hypotheses), Sign::NonNegative))
+        return refused(FailureKind::NotSupported, "sign_premise_missing", constraint);
+      InequalitySystem system;
+      system.op = constraint.relation == Relation::Equal ? LogicalOperator::Or
+                                                         : LogicalOperator::And;
+      system.constraints.push_back(make_constraint(arg, Relation::Equal, radius));
+      system.constraints.push_back(make_constraint(arg, Relation::Equal, neg_radius));
+      if (constraint.relation == Relation::NotEqual) {
+        // |x| != r com r>=0: negação do Or => AND das negações (De Morgan).
+        system.constraints[0] = make_constraint(arg, Relation::NotEqual, radius);
+        system.constraints[1] = make_constraint(arg, Relation::NotEqual, neg_radius);
+      }
+      RuleOutcome outcome;
+      outcome.result = system;
+      outcome.rule = "absolute_value_expansion";
+      return outcome;
+    }
+  }
+  return refused(FailureKind::NotSupported, "abs_pattern_expected", constraint);
 }
 
 }  // namespace symmath

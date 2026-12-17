@@ -309,6 +309,24 @@ inline constexpr FailureMatrixEntry kFailureMatrix[] = {
     {FailureFamily::Inequalities, FailureKind::NotSupported, "sign_premise_missing",
      "combine_multiplicative"},
 
+    // --- inequalities fase 2: normalização afim, potenciação/recíproco, valor absoluto --------
+    {FailureFamily::Inequalities, FailureKind::InvalidArgument, "variable_not_present",
+     "normalize_linear"},
+    {FailureFamily::Inequalities, FailureKind::NotSupported, "non_affine_in_variable",
+     "normalize_linear"},
+    {FailureFamily::Inequalities, FailureKind::InvalidArgument, "coefficient_vanishes",
+     "normalize_linear"},
+    {FailureFamily::Inequalities, FailureKind::InvalidArgument, "exponent_not_odd",
+     "power_odd_exponent"},
+    {FailureFamily::Inequalities, FailureKind::InvalidArgument, "exponent_not_even_positive",
+     "power_even_exponent"},
+    {FailureFamily::Inequalities, FailureKind::NotSupported, "power_even_requires_nonnegative",
+     "power_even_exponent"},
+    {FailureFamily::Inequalities, FailureKind::NotSupported, "reciprocal_sign_premise_missing",
+     "reciprocal_transform"},
+    {FailureFamily::Inequalities, FailureKind::InvalidArgument, "abs_pattern_expected",
+     "absolute_value_expansion"},
+
     // --- numeric/roots: Lote 0 do plano §5.0 (docs/analise_complex_como_valor; lotes 0–2 autorizados) -
     // find_root com StartPoint NÃO-racional: a im NÃO pode ser descartada em silêncio (comportamento
     // medido antes desta linha); a recusa é nomeada até o Newton em Q(i) existir (Lote P2b).
