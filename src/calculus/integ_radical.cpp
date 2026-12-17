@@ -19,6 +19,9 @@
 // a raiz principal que os dois lados usam. Qualquer forma fora do domínio → false honesto.
 #include "integ_radical.hpp"
 
+#include "calc_detail.hpp"          // proportional_scale (única regra de proporção do módulo)
+#include "internal/ast_args.hpp"
+#include "internal/sqrt_detail.hpp"  // detail::exact_sqrt — prova de quadratura perfeita
 #include "internal/node_build.hpp"
 
 #include "symmath/algebra/expand.hpp"
@@ -237,12 +240,107 @@ bool prove_in_quotient(const Expression& left, const Expression& right, const Ex
   return canon_is_zero(poly);
 }
 
+// Coleta as bases de radicais DISTINCTAS (nós pow(B, p/q) com q ≥ 2) dos DOIS lados,
+// preservando a ordem de aparição e deduplicando por igualdade estrutural.
+void collect_radical_bases(const Expression& expr, std::vector<Expression>& bases) {
+  if (expr.is_null()) return;
+  const auto args = expr.args();
+  if (expr.type() == NodeType::Pow && args.size() == 2) {
+    const auto exponent = args[1].try_rational();
+    if (exponent && !exponent->is_integer()) {
+      for (const auto& seen : bases)
+        if (expr_equal(seen, args[0])) return;   // já registrada: sem duplicata
+      bases.push_back(args[0]);
+      return;
+    }
+  }
+  for (const auto& arg : args) collect_radical_bases(arg, bases);
+}
+
+// Substituição da base velha pela nova NOS NÓS-RAIZ: pow(old_b, n/2) vira d^n · pow(new_b, n/2),
+// onde d² = old/new EXATO como racional positivo. Somente denominador 2 nesta fatia (famílias
+// circulares escaladas do grupo 1): qualquer outro expoente deixa o nó intacto e a re-coleta
+// denuncia a forma fora do domínio (false honesto). Soundness: c > 0 ⇒ √(c·b) = d·√b na raiz
+// principal (mesmo contexto genérico de confirmação — poços excetuados).
+Expression subst_radical_base(const Expression& expr, const Expression& old_b,
+                             const Expression& new_b, const Rational& d) {
+  if (expr.is_null()) return expr;
+  std::vector<Expression> children;
+  bool changed = false;
+  for (const auto& arg : expr.args()) {
+    const Expression folded = subst_radical_base(arg, old_b, new_b, d);
+    children.push_back(folded);
+    changed = changed || folded != arg;
+  }
+  if (expr.type() == NodeType::Pow && children.size() == 2) {
+    const auto exponent = children[1].try_rational();
+    if (exponent && !exponent->is_integer() && exponent->denominator() == Integer(2) &&
+        expr_equal(children[0], old_b)) {
+      const Rational numerator = Rational(exponent->numerator());
+      if (exponent->numerator().fits_long_long()) {
+        // d^n dobra via fold_exact (potência inteira de base racional é exata na casa)
+        const Expression factor = calc_detail::fold_exact(
+            make_pow(canon_rat_expr(d), canon_rat_expr(numerator)));
+        return calc_detail::fold_exact(
+            make_mul({factor, make_pow(new_b, canon_rat_expr(*exponent))}));
+      }
+    }
+  }
+  return changed ? Expression(rebuild_node(expr, children, "integ_radical_absorb")) : expr;
+}
+
+// [BUG-INT/campanha grupo 1] ABSORÇÃO DE BASES ESCALADAS: quando os dois lados apresentam radicais
+// cujas bases são proporcionais por um racional POSITIVO quadrado-perfeito c = d², reescreve
+// pow(c·B_target, n/2) → d^n · pow(B_target, n/2) em ambos os lados ANTES da coleta — a família
+// colapsa para uma única base e a prova no quociente S^q=b existente cobre o par.
+// Motivo matemático: d/dx arcsin(x/a) produz base 1−x²/a² enquanto o integrando traz a²−x² — as
+// bases diferem apenas pelo fator racional 1/a² (√(1−x²/9) ≡ √(9−x²)/3). Sem esta perna o provador
+// devolvia false honesto para identidades VERDADEIRAS de formas circulares escaladas.
+// Fail-closed: fator não-proporcional, negativo ou não-quadrado-perfeito, expoente com denominador
+// ≠ 2 ou colapso incompleto → nullopt (o fluxo antigo segue e devolve false honesto).
+std::optional<std::pair<Expression, Expression>> absorb_scaled_bases(
+    const Expression& left, const Expression& right) {
+  std::vector<Expression> bases;
+  collect_radical_bases(left, bases);
+  collect_radical_bases(right, bases);
+  if (bases.size() < 2) return std::nullopt;                 // domínio antigo: nada a absorver
+  for (const Expression& target : bases) {
+    Expression rewritten_left = left;
+    Expression rewritten_right = right;
+    bool ok = true;
+    for (const Expression& other : bases) {
+      if (expr_equal(other, target)) continue;
+      const auto scale = calc_detail::proportional_scale(other, target);   // other ≡ c·target
+      if (!scale || scale->is_zero() || scale->is_negative()) { ok = false; break; }
+      const auto root = detail::exact_sqrt(*scale);           // c = d² EXATO (quadratura perfeita)
+      if (!root || root->is_zero()) { ok = false; break; }
+      rewritten_left = subst_radical_base(rewritten_left, other, target, *root);
+      rewritten_right = subst_radical_base(rewritten_right, other, target, *root);
+    }
+    if (!ok) continue;
+    std::vector<Expression> remaining;
+    collect_radical_bases(rewritten_left, remaining);
+    collect_radical_bases(rewritten_right, remaining);
+    if (remaining.size() <= 1)   // colapso completo: uma única família nos dois lados
+      return std::make_pair(rewritten_left, rewritten_right);
+  }
+  return std::nullopt;
+}
+
 }  // namespace
 
-bool radical_forms_equal(const Expression& left, const Expression& right,
+bool radical_forms_equal(const Expression& left_in, const Expression& right_in,
                          const Expression& var, CanonBudget& budget) {
   (void)var;   // prova identiana em todos os átomos: nenhuma hipótese sobre a variável é usada
-  if (left.is_null() || right.is_null() || budget.limit == 0) return false;
+  if (left_in.is_null() || right_in.is_null() || budget.limit == 0) return false;
+  // Pre-processamento (grupo 1 campanha): colapsa pares de bases proporcionais por fator
+  // quadrado-perfeito antes da coleta de família; quando não se aplica, os originais seguem.
+  Expression left = left_in;
+  Expression right = right_in;
+  if (const auto absorbed = absorb_scaled_bases(left_in, right_in)) {
+    left = absorbed->first;
+    right = absorbed->second;
+  }
   std::optional<Expression> left_base;
   std::optional<Expression> right_base;
   Hits left_hits;

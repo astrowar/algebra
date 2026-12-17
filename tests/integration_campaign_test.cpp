@@ -26,6 +26,10 @@
 #include <symmath/calculus/differentiate.hpp>
 #include <symmath/calculus/integrate.hpp>
 
+// Precedente da casa (tests/calculus_pole_audit_test.cpp consome "calculus/integ_radical.hpp"):
+// suítes podem usar a mecânica interna de verificação do módulo calculus.
+#include "calculus/calc_detail.hpp"
+
 using namespace symmath;
 using namespace symmath::testing;
 
@@ -58,6 +62,18 @@ bool residuo_zero_estrutural(const char* dsl) {
   const Expression residuo = simplify(differentiate(r.value, x) - f);
   const auto q = residuo.try_rational();
   return q.has_value() && q->is_zero();
+}
+
+// PROVA DE RESÍDUO para primitivas com radicais exatos na árvore (formas circulares escaladas,
+// arctan de discriminante irrational): reusa o oráculo vigente do módulo (calc_detail::confirms_
+// antiderivative — differentiate público + expand + equivalent + parciais + PROVADOR DE RADICAIS).
+// Sem prova nada publicado: o pin só fecha quando d/dx(F)-f ≡ 0 é demonstrado canonicamente.
+bool residuo_provado(const char* dsl) {
+  const Expression x = symbol("x");
+  const Expression f = net::parse_expression(dsl);
+  const IntegrationResult r = integrate(f, x);
+  if (!r.resolved()) return false;
+  return calc_detail::confirms_antiderivative(f, r.value, x);
 }
 
 void checa_passa(const Caso& c) {
@@ -171,29 +187,33 @@ void campanha_rat_passa() {
 
 void campanha_rat_bugs() {
   group("campanha_rat_bugs");
-  // [BUG-INT-01] rat017 — quadratico irredutivel -> arctan com constante irrational (linha de regra parcial)
+  // [BUG-INT-01] rat017 — FIXADO (campanha-int grupo 1): quadrático irredutível com discriminante
+  // T=4AC-B²>0 → 2/√T·atan((2Ax+B)/√T); √3 irracional confirmado pelo provador de radicais.
   // GT normalizado (WolframScript): (2*ArcTan[(1 + 2*x)/Sqrt[3]])/Sqrt[3]
   {
     const IntegrationResult r = integrar("1/(x^2+x+1)");
-    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
-          r.failure == FailureKind::NotSupported,
-        "[BUG-INT-01] rat017: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+    check(r.resolved() && r.status == IntegrationStatus::Closed,
+          "[BUG-INT-01] rat017: 1/(x^2+x+1) agora FECHA (arctan de discriminante geral)");
+    check(residuo_provado("1/(x^2+x+1)"),
+          "[BUG-INT-01] rat017: prova de resíduo d/dx(F)-f≡0 (provador de radicais, √3 exato)");
   }
-  // [BUG-INT-02] rat019 — quadratico irredutivel -> arctan com constante irrational (linha de regra parcial)
+  // [BUG-INT-02] rat019 — FIXADO (campanha-int grupo 1): T=23 → 2/√23·atan((4x-1)/√23)
   // GT normalizado (WolframScript): (2*ArcTan[(-1 + 4*x)/Sqrt[23]])/Sqrt[23]
   {
     const IntegrationResult r = integrar("1/(2*x^2-x+3)");
-    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
-          r.failure == FailureKind::NotSupported,
-        "[BUG-INT-02] rat019: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+    check(r.resolved() && r.status == IntegrationStatus::Closed,
+          "[BUG-INT-02] rat019: 1/(2*x^2-x+3) agora FECHA (arctan de discriminante geral)");
+    check(residuo_provado("1/(2*x^2-x+3)"),
+          "[BUG-INT-02] rat019: prova de resíduo d/dx(F)-f≡0 (√23 exato)");
   }
-  // [BUG-INT-03] rat020 — quadratico irredutivel -> arctan com constante irrational (linha de regra parcial)
-  // GT normalizado (WolframScript): ArcTan[Sqrt[3/7]*(1 + x)]/Sqrt[21]
+  // [BUG-INT-03] rat020 — FIXADO (campanha-int grupo 1): T=84 → 2/√84·atan((6x+6)/√84)
+  // GT normalizado (WolframScript): ArcTan[Sqrt[3/7]*(1 + x)]/Sqrt[21] (forma equivalente exata)
   {
     const IntegrationResult r = integrar("1/(3*x^2+6*x+10)");
-    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
-          r.failure == FailureKind::NotSupported,
-        "[BUG-INT-03] rat020: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+    check(r.resolved() && r.status == IntegrationStatus::Closed,
+          "[BUG-INT-03] rat020: 1/(3*x^2+6*x+10) agora FECHA (arctan de discriminante geral)");
+    check(residuo_provado("1/(3*x^2+6*x+10)"),
+          "[BUG-INT-03] rat020: prova de resíduo d/dx(F)-f≡0 (√84 exato)");
   }
   // [BUG-INT-04] rat036 — parciais de grau >= 3 (elementar); nota: 1/(x^4-1) FECHA — assimetria
   // GT normalizado (WolframScript): (-2*ArcTan[1 - Sqrt[2]*x] + 2*ArcTan[1 + Sqrt[2]*x] - Log[1 - Sqrt[2]*x + x^2] + Log[1 + Sqrt[2]*x + x^2])/(4*Sqrt[2])
@@ -529,13 +549,16 @@ void campanha_inv_passa() {
 
 void campanha_inv_bugs() {
   group("campanha_inv_bugs");
-  // [BUG-INT-32] inv005 — arcsen com escala interna (a!=1): 1/sqrt(9-x^2)
+  // [BUG-INT-32] inv005 — FIXADO (campanha-int grupo 1): 1/√(a²-x²) → arcsin(x/a); a linha
+  // asin-form já propunha arcsin(x/3) mas o oráculo não provava (bases √(1-x²/9) vs √(9-x²) são
+  // proporcionais por 1/9 — absorção de base na perna de radicais do provador destrava a prova).
   // GT normalizado (WolframScript): ArcSin[x/3]
   {
     const IntegrationResult r = integrar("1/sqrt(9-x^2)");
-    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
-          r.failure == FailureKind::NotSupported,
-        "[BUG-INT-32] inv005: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+    check(r.resolved() && r.status == IntegrationStatus::Closed,
+          "[BUG-INT-32] inv005: 1/sqrt(9-x^2) agora FECHA (arcsin(x/3))");
+    check(residuo_provado("1/sqrt(9-x^2)"),
+          "[BUG-INT-32] inv005: prova de resíduo d/dx(arcsin(x/3))-1/sqrt(9-x^2)≡0");
   }
   // [BUG-INT-33] inv009 — sqrt(a^2-x^2) direta — forma de circulo
   // GT normalizado (WolframScript): (x*Sqrt[1 - x^2] + ArcSin[x])/2
@@ -954,6 +977,32 @@ void campanha_par_bugs() {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Bloco TODO da campanha — funcoes NAO elementares / fora do escopo legitimo.
+// Conforme decisao do dono, ficam COMENTADOS (nao assertados): a recusa atual
+// (Unevaluated/NotSupported) é honesta e estas formas pertencem a um estágio
+// futuro com funções especiais próprias (Si/Ci/li/Erfi/Fresnel/elípticas/
+// hipergeométricas/PolyLog).
+// ---------------------------------------------------------------------------
+// [TODO-INT-01] inv024  Integrate(arctan(x)^2, x) — GT contem PolyLog[2,...]: nao elementar propria (dilogaritmo) — fora do catalogo
+// [TODO-INT-02] log017  Integrate(1/log(x), x) — GT = LogIntegral[x]: integral logaritmica, funcao especial propria
+// [TODO-INT-03] log018  Integrate(log(sin(x)), x) — GT contem PolyLog/Clausius: nao elementar propria
+// [TODO-INT-04] nel002  Integrate(exp(x^2), x) — GT = Erfi[x]: funcao especial imaginary-erf — fora do escopo
+// [TODO-INT-05] nel003  Integrate(sin(x)/x, x) — GT = SinIntegral[x]: integral senoidal, funcao especial propria
+// [TODO-INT-06] nel004  Integrate(cos(x)/x, x) — GT = CosIntegral[x]: integral cosenoidal, funcao especial propria
+// [TODO-INT-07] nel005  Integrate(1/log(x), x) — GT = LogIntegral[x] (alias de log017 sob outra forma)
+// [TODO-INT-08] nel006  Integrate(sqrt(sin(x)), x) — GT = EllipticE: integral eliptica — fora do escopo declarada (G&R 2.5xx)
+// [TODO-INT-09] nel007  Integrate(sqrt(1+x^4), x) — GT = EllipticF/hipergeometrica: eliptica propria
+// [TODO-INT-10] nel008  Integrate(sin(x^2), x) — GT = FresnelS: integral de Fresnel — fora do escopo
+// [TODO-INT-11] nel009  Integrate(1/sqrt(1-x^4), x) — GT = EllipticF (lemniscatica): eliptica propria
+// [TODO-INT-12] nel010  Integrate(x*tan(x), x) — GT contem PolyLog complexo: nao elementar propria
+// [TODO-INT-13] nel011  Integrate(tan(x)/x, x) — O proprio GT fica AVALIADA no Mathematica — nem o oráculo fecha
+// [TODO-INT-14] nel012  Integrate(sqrt(x^3+1), x) — GT = Hypergeometric2F1: hipergeometrica — fora do catalogo
+// [TODO-INT-15] nel013  Integrate(exp(sin(x)), x) — O proprio GT fica AVALIADA no Mathematica — nem o oráculo fecha
+// [TODO-INT-16] nel014  Integrate(1/sqrt(x^3-1), x) — GT = Hypergeometric2F1: hipergeometrica — fora do catalogo
+// [TODO-INT-17] nel015  Integrate(x/sqrt(1-x^3), x) — GT = Hypergeometric2F1: hipergeometrica — fora do catalogo
+// [TODO-INT-18] nel016  Integrate(pow(x,x), x) — x^x: fora do catalogo elementar da lib (sem fabrica/parser) e sem primitiva elementar
+
 // Âncoras de profundidade: re-verificação por derivação estrutural (d/dx(F)-f ≡ 0),
 // uma por família coberta — contrato independente do GT externo (M1).
 void campanha_ancoras_derivacao() {
@@ -994,6 +1043,7 @@ int symmath_suite_integration_campaign() {
   campanha_hyp_bugs();
   campanha_par_passa();
   campanha_par_bugs();
+  // Bloco NEL/TODO: ver suite_footer abaixo — nada assertado (decisao do dono).
   return 0;
 }
 

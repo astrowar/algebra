@@ -26,8 +26,8 @@
 
 | Balde | Quantidade | Destino no teste final |
 |---|---|---|
-| PASS | 220 | pin de status Closed/resolvido (matriz abaixo = registro completo) |
-| BUG-INT-nn | 66 | pin de caracterização `[BUG-INT-nn]` da recusa atual |
+| PASS | 224 | pin de status Closed/resolvido (matriz abaixo = registro completo; 220 originais + 4 corrigidos no GRUPO 1 dos BUG-INT) |
+| BUG-INT-nn | 62 | pin de caracterização `[BUG-INT-nn]` da recusa atual (66 originais − 4 resolvidos no GRUPO 1) |
 | TODO-INT-nn | 18 | comentário explicativo (fora do escopo legítimo hoje) |
 | **Total** | **304** | suíte `integration_campaign` verde (295 checks assertados) |
 
@@ -111,10 +111,10 @@ final); TODO-INT-nn = fora do escopo (comentado). GT = saída normalizada do Wol
 | rat014 | `1/(x^2-1)` | PASS | `Log[1 - x]/2 - Log[1 + x]/2` | `add(add(mul(1/2,log(add(-1,x))),mul(-1/2,log(add(1,x)))),C)` | verificado: d/dx(F)-f==0 (canonico/numerico independente) |
 | rat015 | `1/(4*x^2-9)` | PASS | `Log[3 - 2*x]/12 - Log[3 + 2*x]/12` | `add(add(mul(1/12,log(add(-3/2,x))),mul(-1/12,log(add(3/2,x)))),C)` | verificado: d/dx(F)-f==0 (canonico/numerico independente) |
 | rat016 | `1/(x^2-16)` | PASS | `Log[4 - x]/8 - Log[4 + x]/8` | `add(add(mul(1/8,log(add(-4,x))),mul(-1/8,log(add(4,x)))),C)` | verificado: d/dx(F)-f==0 (canonico/numerico independente) |
-| rat017 | `1/(x^2+x+1)` | BUG-INT-01 | `(2*ArcTan[(1 + 2*x)/Sqrt[3]])/Sqrt[3]` | `null` | quadratico irredutivel -> arctan com constante irrational (linha de regra parcial) |
+| rat017 | `1/(x^2+x+1)` | **PASS** (corrigido: era BUG-INT-01, GRUPO 1) | `(2*ArcTan[(1 + 2*x)/Sqrt[3]])/Sqrt[3]` | `add(mul(2,pow(3,-1/2),arctan(mul(add(1,mul(2,x)),pow(3,-1/2)))),C)` | CORRIGIDO: linha row_atan_general (discriminante B²−4AC<0 → 2/√T·atan((2Ax+B)/√T)); √3 via pow(3,-1/2) exato; resíduo d/dx(F)-f≡0 provado pelo provador de radicais. Antes: `null` (recusa honesta) |
 | rat018 | `1/(x^2+2*x+5)` | PASS | `ArcTan[(1 + x)/2]/2` | `add(mul(1/2,arctan(mul(1/2,add(1,x)))),C)` | verificado: d/dx(F)-f==0 (canonico/numerico independente) |
-| rat019 | `1/(2*x^2-x+3)` | BUG-INT-02 | `(2*ArcTan[(-1 + 4*x)/Sqrt[23]])/Sqrt[23]` | `null` | quadratico irredutivel -> arctan com constante irrational (linha de regra parcial) |
-| rat020 | `1/(3*x^2+6*x+10)` | BUG-INT-03 | `ArcTan[Sqrt[3/7]*(1 + x)]/Sqrt[21]` | `null` | quadratico irredutivel -> arctan com constante irrational (linha de regra parcial) |
+| rat019 | `1/(2*x^2-x+3)` | **PASS** (corrigido: era BUG-INT-02, GRUPO 1) | `(2*ArcTan[(-1 + 4*x)/Sqrt[23]])/Sqrt[23]` | `add(mul(2,pow(23,-1/2),arctan(mul(add(-1,mul(4,x)),pow(23,-1/2)))),C)` | CORRIGIDO: row_atan_general (T=23); resíduo provado pelo provador de radicais. Antes: `null` |
+| rat020 | `1/(3*x^2+6*x+10)` | **PASS** (corrigido: era BUG-INT-03, GRUPO 1) | `ArcTan[Sqrt[3/7]*(1 + x)]/Sqrt[21]` | `add(mul(2,pow(84,-1/2),arctan(mul(add(6,mul(6,x)),pow(84,-1/2)))),C)` | CORRIGIDO: row_atan_general (T=84; forma equivalente exata ao GT: 2/√84·atan((6x+6)/√84) ≡ atan(√(3/7)(1+x))/√21); resíduo provado. Antes: `null` |
 | rat021 | `(x+1)/(x^2-1)` | PASS | `Log[-1 + x]` | `add(log(add(-1,x)),C)` | cancelamento (x+1)/(x^2-1)=1/(x-1) — fold correto |
 | rat022 | `(2*x+3)/(x^2-4)` | PASS | `(7*Log[2 - x])/4 + Log[2 + x]/4` | `add(add(mul(7/4,log(add(-2,x))),mul(1/4,log(add(2,x)))),C)` | verificado: d/dx(F)-f==0 (canonico/numerico independente) |
 | rat023 | `x/(x^2+3*x+2)` | PASS | `-Log[1 + x] + 2*Log[2 + x]` | `add(add(mul(-1,log(add(1,x))),mul(2,log(add(2,x)))),C)` | verificado: d/dx(F)-f==0 (canonico/numerico independente) |
@@ -218,7 +218,7 @@ final); TODO-INT-nn = fora do escopo (comentado). GT = saída normalizada do Wol
 | inv002 | `arctan(x)` | PASS | `x*ArcTan[x] - Log[1 + x^2]/2` | `add(add(mul(arctan(x),x),mul(-1/2,log(add(1,pow(x,2))))),C)` | verificado: d/dx(F)-f==0 (canonico/numerico independente) |
 | inv003 | `arccos(x)` | PASS | `-Sqrt[1 - x^2] + x*ArcCos[x]` | `add(add(mul(arccos(x),x),mul(-1,pow(add(1,mul(-1,pow(x,2))),1/2))),C)` | verificado: d/dx(F)-f==0 (canonico/numerico independente) |
 | inv004 | `1/sqrt(1-x^2)` | PASS | `ArcSin[x]` | `add(arcsin(x),C)` | circulo unidade canonico — referencia da familia arccos/arcsen |
-| inv005 | `1/sqrt(9-x^2)` | BUG-INT-32 | `ArcSin[x/3]` | `null` | arcsen com escala interna (a!=1): 1/sqrt(9-x^2) |
+| inv005 | `1/sqrt(9-x^2)` | **PASS** (corrigido: era BUG-INT-32, GRUPO 1) | `ArcSin[x/3]` | `add(arcsin(mul(1/3,x)),C)` | CORRIGIDO: linha asin-form já propunha arcsin(x/3); a prova emperrava em bases proporcionais √(1−x²/9) vs √(9−x²) — absorção de base escalada (fator 1/9 quadrado-perfeito) adicionada na perna de radicais do provador; resíduo provado. Antes: `null` |
 | inv006 | `2/sqrt(1-x^2)` | PASS | `2*ArcSin[x]` | `add(mul(2,arcsin(x)),C)` | verificado: d/dx(F)-f==0 (canonico/numerico independente) |
 | inv007 | `x/sqrt(1-x^2)` | PASS | `-Sqrt[1 - x^2]` | `add(mul(-1,pow(add(1,mul(-1,pow(x,2))),1/2)),C)` | verificado: d/dx(F)-f==0 (canonico/numerico independente) |
 | inv008 | `x/sqrt(9-x^2)` | PASS | `-Sqrt[9 - x^2]` | `add(mul(-1,pow(add(9,mul(-1,pow(x,2))),1/2)),C)` | verificado: d/dx(F)-f==0 (canonico/numerico independente) |

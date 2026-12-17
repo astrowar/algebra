@@ -67,6 +67,7 @@ using calc_detail::affine_shape;
 using calc_detail::confirms_antiderivative;
 using calc_detail::fold_exact;
 using calc_detail::free_of;
+using calc_detail::proportional_scale;   // [BUG-INT grupo 1] movida para calc_detail (provador consome a mesma regra)
 using calc_detail::scale_by;
 
 constexpr int kMaxDepth = 16;
@@ -447,34 +448,8 @@ std::optional<ReciprocalShape> split_reciprocal(const Expression& e, const Assum
   return shape;
 }
 
-// numer ≟ c · den': mesma base de monômios com coeficientes estritamente proporcionais.
-// Única regra de proporção do módulo, lida pela camada canônica compartilhada (poly_canon).
-std::optional<Rational> proportional_scale(const Expression& numer, const Expression& den_prime) {
-  // Normalização como FORMA RACIONAL (canon_rational_form): expoentes negativos/fracionários
-  // entram como átomos — N = s·D' ⇔ numN·denD' = s·numD·denN monomial a monomial. Cobre
-  // jacobianos x^{-1} (d log x) que o canon_polynomial estrito rejeitava.
-  CanonBudget budget{512};
-  const auto lhs_form = canon_rational_form(expand(numer), Assumptions{}, budget);
-  const auto rhs_form = canon_rational_form(expand(den_prime), Assumptions{}, budget);
-  if (!lhs_form || !rhs_form) return std::nullopt;
-  const auto left = canon_poly_mul(lhs_form->num, rhs_form->den, budget);
-  const auto right = canon_poly_mul(rhs_form->num, lhs_form->den, budget);
-  if (!left || !right || left->empty()) return std::nullopt;
-  std::optional<Rational> ratio;
-  auto li = left->begin();
-  auto ri = right->begin();
-  while (li != left->end() && ri != right->end()) {
-    if (li->first != ri->first) return std::nullopt;   // suportes distintos: sem escala constante
-    const auto step = canon_rat_div(li->second, ri->second);
-    if (!step) return std::nullopt;
-    if (ratio && *ratio != *step) return std::nullopt;
-    ratio = step;
-    ++li;
-    ++ri;
-  }
-  if (li != left->end() || ri != right->end()) return std::nullopt;
-  return ratio;
-}
+// numer ≟ c · den': ÚNICA regra de proporção do módulo — agora vive em calc_detail
+// (compartilhada com o provador de radicais na absorção de bases escaladas; corpo idêntico).
 
 // Escala SIMBÓLICA (parâmetro livre de x): caminho paramétrico da proporcionalidade — caso
 // MONOMIAL único em ambos os lados lido pela camada canônica (registro de átomos). A escala sai
@@ -902,6 +877,52 @@ std::optional<Expression> row_log_difference(const Expression& e, const Expressi
   return primitive;
 }
 
+/* [BUG-INT/campanha grupo 1] Discriminante GERAL irredutível sobre Q (G&R 2.141): den ≡ A·x²+B·x+C
+ * com B²−4AC < 0 EXATO (sem raiz real ⇒ irredutível; coeficientes racionais lidos pela camada
+ * canônica univariate_coeffs). Primitiva padrão de tabela:
+ *     ∫N·dx/(Ax²+Bx+C) = N·(2/√T)·atan((2A·x+B)/√T),   T = 4AC−B² > 0.
+ * MEDIDO antes de escrever (tmp/bugint/g_probe3): o provador de radicais prova a identidade para
+ * T não-quadrado-perfeito (3, 23, 84 — família única √T nos dois lados); discriminante positivo de
+ * quadrado perfeito já fecha pelas pernas anteriores (completação de quadrado) e aqui FICA FORA
+ * (disc ≥ 0 é território de parciais/log — fail-closed). Numerador POLINOMIAL cai fora daqui
+ * (rota de parciais, outra linha da tabela); constante dobra como escala INT-07. Ordem no
+ * dispatcher row_atan: ÚLTIMA perna — todos os resultados pré-existentes seguem byte-idênticos.
+ * A confirmação é sempre do ORÁCULO no topo (verified_primitive) — nunca confiança própria. */
+std::optional<Expression> row_atan_general(const Expression& e, const Expression& x) {
+  const auto reciprocal = split_reciprocal(e);
+  if (!reciprocal) return std::nullopt;
+  std::optional<Rational> head;                              // numerador constante (escala INT-07)
+  for (const auto& factor : reciprocal->numerators) {
+    const auto literal = factor.try_rational();
+    if (!literal) return std::nullopt;                       // polinômio: rota de parciais
+    head = head ? std::optional<Rational>{canon_rat_mul(*head, *literal)} : *literal;
+  }
+  const auto dense = solver_detail::univariate_coeffs(reciprocal->denominator, x, Assumptions{});
+  if (!dense || dense->size() != 3u) return std::nullopt;    // grau ≠ 2: fora desta fatia
+  const Rational lead = (*dense)[2];
+  const Rational mid = (*dense)[1];
+  const Rational intercept = (*dense)[0];
+  if (lead.is_zero()) return std::nullopt;
+  // T = 4AC − B² > 0 EXATO (discriminante B²−4AC < 0 ⇒ irredutível sobre Q, sem raiz real).
+  const Rational disc =
+      canon_rat_add(canon_rat_mul(mid, mid),
+                    canon_rat_neg(canon_rat_mul(canon_rat_mul(Rational{4}, lead), intercept)));
+  if (!disc.is_negative()) return std::nullopt;              // disc ≥ 0: parciais/log (outra linha)
+  const Rational t_value = canon_rat_neg(disc);              // T > 0 racional exato
+  const Expression root_inv = make_pow(canon_rat_expr(t_value), rational(-1, 2));   // T^(−1/2)
+  const Expression linear = calc_detail::fold_exact(
+      make_add({make_mul({canon_rat_expr(canon_rat_mul(Rational{2}, lead)), x}),
+                canon_rat_expr(mid)}));
+  const Expression inner = calc_detail::fold_exact(make_mul({linear, root_inv}));
+  Expression primitive = calc_detail::fold_exact(
+      make_mul({number(2), root_inv, make_fn(FnKind::ArcTan, {inner})}));
+  if (head) primitive = calc_detail::scale_by(canon_rat_expr(*head), primitive);
+  TRACE_STEP("integrate/row_atan_general", e, primitive,
+             "BUG-INT grupo 1: den irredutível B²−4AC<0 → N·(2/√T)·atan((2Ax+B)/√T), T=4AC−B²; "
+             "√T irracional confirmado pelo provador de radicais, sem aproximação");
+  return primitive;
+}
+
 
 // Dispatcher da linha atan: a perna NUMÉRICA (discriminante positivo racional) mantém precedência
 // byte-idêntica; a perna simbólica só sai sob o gate declarado do chamador (DEC-29).
@@ -913,7 +934,10 @@ std::optional<Expression> row_atan(const Expression& e, const Expression& x,
    * duas anteriores para manter byte-idênticos todos os resultados que já saíam por elas. */
   if (const auto atan_row = row_atan_radical(e, x, options)) return atan_row;
   /* [QUAD-PARAM/2b] Irmã logarítmica: u²-q com q>0 declarado. Só depois de todas as pernas anteriores. */
-  return row_log_difference(e, x, options);
+  if (const auto log_row = row_log_difference(e, x, options)) return log_row;
+  /* [BUG-INT/campanha grupo 1] Discriminante geral irredutível: última perna do dispatcher —
+   * preservando byte-idênticos todos os saimentos existentes das pernas anteriores. */
+  return row_atan_general(e, x);
 }
 
 /* [SQ-CIRCLE] Quarto-de-círculo clássico: ∫√(1−x²) dx = (x·√(1−x²) + arcsin x)/2.

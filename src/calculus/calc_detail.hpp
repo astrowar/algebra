@@ -83,6 +83,14 @@ struct AffineShape {
 };
 std::optional<AffineShape> affine_shape(const Expression& expr, const Expression& var);
 
+// numer ≟ c · den': mesma base de monômios com coeficientes estritamente proporcionais.
+// ÚNICA regra de proporção do módulo, lida pela camada canônica compartilhada (poly_canon).
+// Vive aqui (e não no namespace anônimo de integrate.cpp) para que o PROVADOR DE RADICAIS
+// (integ_radical.cpp) consuma a MESMA verdade de proporção na absorção de bases escaladas —
+// sem segunda verdade (disciplina da casa). Comportamento idêntico ao anterior: budget interno
+// CanonBudget{512}, comparação monomial a monomial via canon_rat_div.
+std::optional<Rational> proportional_scale(const Expression& numer, const Expression& den_prime);
+
 // Valor FECHADO bem-definido em R: sem simbolo livre, sem log/potencia fora do dominio real
 // (log(q<=0), q^(-k) com q=0, 0^0, base negativa com expoente fracionario). Constantes como e,
 // pi ou e^1 NAO colapsam — permanecem estrutura EXATA; o predicado so responde "esta definido?".

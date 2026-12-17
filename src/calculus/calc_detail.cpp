@@ -635,5 +635,35 @@ long long count_literal_invalid_log_nodes(const Expression& root) {
   return occurrences;
 }
 
+// [BUG-INT grupo 1] Regra de proporção MOVIDA de integrate.cpp (namespace anônimo) para cá:
+// corpo idêntico, mesmo contrato — agora compartilhada com o provador de radicais (integ_radical)
+// na absorção de bases escaladas. Sem segunda verdade: mesma camada canônica (poly_canon).
+std::optional<Rational> proportional_scale(const Expression& numer, const Expression& den_prime) {
+  // Normalização como FORMA RACIONAL (canon_rational_form): expoentes negativos/fracionários
+  // entram como átomos — N = s·D' ⇔ numN·denD' = s·numD·denN monomial a monomial. Cobre
+  // jacobianos x^{-1} (d log x) que o canon_polynomial estrito rejeitava.
+  CanonBudget budget{512};
+  const auto lhs_form = canon_rational_form(expand(numer), Assumptions{}, budget);
+  const auto rhs_form = canon_rational_form(expand(den_prime), Assumptions{}, budget);
+  if (!lhs_form || !rhs_form) return std::nullopt;
+  const auto left = canon_poly_mul(lhs_form->num, rhs_form->den, budget);
+  const auto right = canon_poly_mul(rhs_form->num, lhs_form->den, budget);
+  if (!left || !right || left->empty()) return std::nullopt;
+  std::optional<Rational> ratio;
+  auto li = left->begin();
+  auto ri = right->begin();
+  while (li != left->end() && ri != right->end()) {
+    if (li->first != ri->first) return std::nullopt;   // suportes distintos: sem escala constante
+    const auto step = canon_rat_div(li->second, ri->second);
+    if (!step) return std::nullopt;
+    if (ratio && *ratio != *step) return std::nullopt;
+    ratio = step;
+    ++li;
+    ++ri;
+  }
+  if (li != left->end() || ri != right->end()) return std::nullopt;
+  return ratio;
+}
+
 }  // namespace calc_detail
 }  // namespace symmath
