@@ -27,6 +27,63 @@
 
 namespace symmath {
 
+/* [SSO-LIMBS] Arbitragem do dono (dez/2026, Option 2 da fila NODE-UNION): medido antes, Integer
+ * carregava std::vector<uint32> (24B de ponteiros) PARA CADA literal — toda constante pequena
+ * pagava alocação heap. Agora: até 2 LIMBS (≤64 bits não-sinalizados, exatamente o domínio de
+ * fits_long_long) vivem INLINE, zero heap; acima disso, buffer heap explícito com o MESMO
+ * comportamento observável. O bit de SINAL mora no word de metadados (bit alto) para que
+ * sizeof(Integer) caia de 32→24 e sizeof(Rational) de 64→48 — o ganho de bytes exigia embutir o
+ * sinal aqui em vez de membro separado (padding devolveria os 8B). Contratos idênticos aos do
+ * vector antes: ordem pequena-endiana, vazio==zero, at() LANÇA fora do bound (comportamento
+ * preservado), contagem limitada a 2^31−1 limbs (recusa nomeada; antes os guards eram int64). */
+class Limbs {
+ public:
+  Limbs() = default;
+  Limbs(std::size_t count, std::uint32_t fill);   // usado pelo caminho de shift (preenchimento)
+  Limbs(const Limbs& other);
+  Limbs(Limbs&& other) noexcept;
+  Limbs& operator=(const Limbs& other);
+  Limbs& operator=(Limbs&& other) noexcept;
+  ~Limbs();
+
+  bool empty() const { return size() == 0; }
+  std::size_t size() const { return meta_ & kSizeMask; }
+
+  std::uint32_t& at(std::size_t index);
+  const std::uint32_t& at(std::size_t index) const;
+  std::uint32_t& operator[](std::size_t index) { return at(index); }
+  const std::uint32_t& operator[](std::size_t index) const { return at(index); }
+
+  std::uint32_t back() const;
+  void pop_back();
+  void push_back(std::uint32_t limb);
+  void resize(std::size_t count, std::uint32_t fill = 0u);
+
+  // Sinal hospedado no bit alto do meta-word (ver comentário da classe).
+  bool is_negative() const { return (meta_ & kSignBit) != 0; }
+  void set_negative(bool negative) { meta_ = (meta_ & ~kSignBit) | (negative ? kSignBit : 0u); }
+  void clear_sign() { meta_ &= ~kSignBit; }
+
+  const std::uint32_t* begin() const { return data(); }
+  std::uint32_t* begin() { return data(); }
+  const std::uint32_t* end() const { return data() + size(); }
+  std::uint32_t* end() { return data() + size(); }
+
+ private:
+  static constexpr std::size_t kInlineCapacity = 2;          // ≤64 bits sem heap
+  static constexpr std::uint32_t kSizeMask = 0x7FFF'FFFFu;   // limbs ≤ 2^31−1
+  static constexpr std::uint32_t kSignBit = 0x8000'0000u;
+
+  std::uint32_t inline_words_[kInlineCapacity] = {0u, 0u};
+  std::uint32_t* heap_words_ = nullptr;                      // nullptr ⇒ armazenamento inline
+  std::uint32_t meta_ = 0;                                  // [limbs:31][sinal:1]
+
+  std::uint32_t* data() { return heap_words_ ? heap_words_ : inline_words_; }
+  const std::uint32_t* data() const { return heap_words_ ? heap_words_ : inline_words_; }
+  void discard_heap();
+  void grow_to(std::size_t count);
+};
+
 struct IntegerDivision;
 
 class Integer {
@@ -48,7 +105,8 @@ class Integer {
 
   // --- consultas -------------------------------------------------------------
   SYMMATH_API bool is_zero() const { return magnitude_.empty(); }
-  SYMMATH_API bool is_negative() const { return negative_; }
+  // [SSO-LIMBS] predicado keepsama nome/semântica; o sinal vive no meta-word dos Limbs.
+  SYMMATH_API bool is_negative() const { return magnitude_.is_negative(); }
   SYMMATH_API int sign() const;                          // -1, 0, +1
   SYMMATH_API std::size_t limbs() const { return magnitude_.size(); }        // palavras de 32 bits
   SYMMATH_API int bit_length() const;                    // quantidade de bits da magnitude
@@ -70,7 +128,7 @@ class Integer {
   SYMMATH_API Integer operator/(const Integer& divisor) const;
   SYMMATH_API Integer operator%(const Integer& divisor) const;
 
-  SYMMATH_API Integer abs() const { return negative_ ? -(*this) : *this; }
+  SYMMATH_API Integer abs() const { return magnitude_.is_negative() ? -(*this) : *this; }
   SYMMATH_API Integer pow(unsigned exponent) const;      // exponenciação por quadrados binários
   SYMMATH_API friend Integer gcd(Integer a, Integer b);  // MDC de valores absolutos; gcd(0,0) = 0
   // Impressão decimal sem depender de fluxo — usada pelo formatador e por diagnotico.
@@ -91,8 +149,7 @@ class Integer {
   void shift_left_bits(int count);           // idem
   friend std::size_t hash_integer(const Integer& value) noexcept;
 
-  std::vector<std::uint32_t> magnitude_;     // ordem pequena-endiana; vazio == zero
-  bool negative_ = false;                    // sempre false quando magnitude_ está vazia
+  Limbs magnitude_;    // [SSO-LIMBS] palavras little-endian + sinal no meta-word; vazio == zero
 };
 
 // Impressão decimal (borda textual). Única forma de converter em string.

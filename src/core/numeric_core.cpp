@@ -234,7 +234,9 @@ RationalRecognition recognize_rational(double value, double tolerance, long long
   long long best_numerator = 0, best_denominator = 1;
   double best_error = 0.0;
 
-  auto record_convergent = [&](long long numerator, long long denominator, double error) {
+  // [W4] o parâmetro `error` é interface da lambda (chamada com 0.0 na primeira convergente);
+  // a distância real é recalculada contra `value` — marcado usado para não perder o contrato.
+  auto record_convergent = [&](long long numerator, long long denominator, double /*error*/) {
     const double candidate = sign * static_cast<double>(numerator) / static_cast<double>(denominator);
     const double distance = std::fabs(value - candidate);
     if (distance <= tolerance && (!have_candidate || distance < best_error)) {
