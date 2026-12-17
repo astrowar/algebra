@@ -120,7 +120,9 @@ std::vector<Eigenpair> two_by_two_pairs(const RatGrid& matrix) {
 //     MONICO em s, resto zero <=> pertinencia ao ideal (sound porque s^2 = disc vale por
 //     definicao do no sqrt). Resto nao nulo ou teto de passos => ausencia, nunca palpite.
 
-using AtomKey = std::string;
+// [POLÍTICA-STRINGS docs/politica_strings.md] identidade de átomo é o AtomId internado
+// (o DONO internal/atom_intern.hpp); nenhum texto transitório neste subsistema.
+using AtomKey = AtomId;
 
 bool entry_is_parameter(const Expression& entry) {
   return entry.type() == NodeType::Symbol || entry.type() == NodeType::Rational;
@@ -141,18 +143,18 @@ bool canonically_same(const Expression& left, const Expression& right, CanonBudg
   return lhs.has_value() && rhs.has_value() && *lhs == *rhs;
 }
 
-int mono_exponent(const MonoKey& mono, const AtomKey& atom) {
+int mono_exponent(const MonoKey& mono, AtomKey atom) {
   for (const auto& pair : mono)
-    // [ALLOC-R1] borda string<->id via tabela inversa do interner.
-    if (atom_key_text(pair.first) == atom) return static_cast<int>(pair.second);
+    // [POLÍTICA-STRINGS] comparação por ID internado (igualdade unívoca na tabela do dono).
+    if (pair.first == atom) return static_cast<int>(pair.second);
   return 0;
 }
 
 MonoKey mono_without(const MonoKey& mono, const AtomKey& atom, int amount) {
-  // [ALLOC-R1] comparação pela borda string<->id (texto inverso); a chave reduzida preserva o id.
+  // [POLÍTICA-STRINGS] comparação por id; a chave reduzida preserva o id canônico.
   MonoKey reduced;
   for (const auto& pair : mono) {
-    if (atom_key_text(pair.first) != atom) reduced.push_back(pair);
+    if (pair.first != atom) reduced.push_back(pair);
     else if (static_cast<long long>(pair.second) > amount)
       reduced.emplace_back(pair.first,
                            static_cast<std::uint32_t>(pair.second - amount));
@@ -195,8 +197,8 @@ std::optional<AtomKey> atom_key_of(const Expression& atom, CanonBudget& budget) 
   if (!form || !denominator_is_constant(form->den) || form->num.size() != 1) return std::nullopt;
   const auto& entry = *form->num.begin();
   if (entry.first.size() != 1 || entry.second != Rational{1}) return std::nullopt;
-  // [ALLOC-R1] contrato deste helper continua string-chave: tabela inversa do interner.
-  return atom_key_text(entry.first.front().first);
+  // [POLÍTICA-STRINGS] o AtomId JÁ vive na chave canônica: devolvido direto, sem round-trip texto.
+  return entry.first.front().first;
 }
 
 bool is_half_power(const Expression& node) {
@@ -217,7 +219,7 @@ Expression first_radical(const Expression& node) {
 struct SquareProof {
   Expression radical;           // nulo quando lambda nao traz radical (canal de igualdade direta)
   CanonPoly disc;               // radicando canonizado (preenchido somente com radical)
-  AtomKey radical_key;          // chave-atom do no radical na forma canonica
+  AtomKey radical_key{};         // chave-átom (AtomId) do nó radical na forma canônica
   CanonBudget budget{4096};
 };
 
