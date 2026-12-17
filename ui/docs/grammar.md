@@ -246,6 +246,26 @@ Cinco defeitos medidos nesta fatia (todos com pin):
   veredicto continua recusa; só o nome aparece. A poda de parcelas nulas (`*0`) tem recuo seguro: se falhar
   em qualquer forma, a família original é publicada intacta — apresentação nunca derruba resultado provado.
 
+### Raiz característica irracional em EDO de segunda ordem
+
+Arbitragem do dono: **raiz irracional não é condição de falha** — a base deve ser construída simbolicamente
+e a prova continua sendo a de sempre (resíduo identicamente zero). Entrou então a construção direta de
+segunda ordem (`ay''+by'+cy=0`, Δ=b²−4ac em aritmética racional exata):
+
+```
+dsolve(D(y,x,2)-2*y==0,y)     → [exato] exp(-1 * 2^1/2 * x) * C1 + exp(2^1/2 * x) * C2   ✔ resolvido
+dsolve(D(y,x,2)+4*y==0,y)     → [exato] sin(2*x)*C2 + cos(2*x)*C1                        ✔ inalterado
+dsolve(D(y,x,2)+2*y==0,y)     → parcial ... <trig_residual_unproved>                     ✔ causa verdadeirа
+```
+O caso Δ>0 fecha porque as exponenciais com `pow(Δ,1/2)` canonicizam no resíduo. O par conjugado (Δ<0) exige
+cos/sin de argumento radical — a construção existe, mas o provador de resíduo não fecha `pow(√k)²=k` sobre
+funções trigonométricas; ligar o provador de radicais do módulo calculus ao resíduo foi tentado e NÃO fechou,
+logo a recusa permanece com nome preciso em vez de publicação não verificada. Segue registrado como follow-up.
+
+Duas correções estruturais vieram junto: `spec.qx` zero normalizado para AUSÊNCIA (a biblioteca escolhe
+homogênea/não-homogênea por `is_null()`, não por valor — antes `y''+2y=0` ia para variação de parâmetros),
+e o diagnóstico distingue hoje `trig_residual_unproved` de `real_root_residual_unproved`.
+
 ### Recusas e valores de `solve`
 
 Duas medições vieram da mesma tela do dono:

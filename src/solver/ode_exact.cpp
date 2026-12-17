@@ -10,6 +10,7 @@
 // vira ausencia ResourceLimit — jamais palpite. Status fica em Generic (SOLV-002: completude
 // so com prova de cobertura; o kernel "diferenca de duas soluções eh polinômio de grau < n" eh
 // matematico mas nao maquina-provado aqui).
+#include "calculus/integ_radical.hpp"   /* provador da família de radicais */
 #include "internal/ast_args.hpp"
 #include "symmath/solver/ode_exact.hpp"
 
@@ -432,7 +433,14 @@ bool residual_candidate_zero(const Expression& candidate) {
 // (D3/EQU-001), e roda DEPOIS das camadas locais baratas — publicação-correta-hoje não muda de
 // caminho; somente recusas-honestas ganham chance de prova.
 bool residual_oracle_zero(const Expression& simplified_residual) {
-  return equivalent(simplified_residual, number(0));
+  if (equivalent(simplified_residual, number(0))) return true;
+  /* [EDO-2A/RADICAL] Resíduo com RADICAL: o par conjugado de segunda ordem deixa cos/sin de argumento
+   * √k, e a canonização comum não fecha pow(√k)² = k. O provador da família de radicais do módulo
+   * calculus prova exatamente isso em Q(átomos)[S]/(S^q−b) — medido antes desta linha: y''+2y=0 recusava
+   * por.resource-limit quando a construção já existia. Reusar o provador evita uma segunda verdade sobre
+   * radiciação; ele devolve false honesto fora do domínio (bases distintas, q>6, orçamento). */
+  symmath::CanonBudget budget{4096};
+  return symmath::calc_integ::radical_forms_equal(simplified_residual, number(0), symbol("x"), budget);
 }
 
 bool residual_is_zero(const Expression& residual) {
@@ -691,6 +699,92 @@ void push_pair_chain(std::vector<Expression>& basis, const Expression& real_part
   }
 }
 
+
+// ===== [EDO-2A] Segunda ordem homogênea: construção DIRETA pela fórmula quadrática ==========
+// Motivo medido na tela do dono: y''+2y=0 e y''+(2/5)y=0 devolviam ResourceLimit, porque o caminho
+// genérico pede raízes RACIONAIS da característica (resolve_characteristic_roots chama solve() no
+// polinômio). Tratar √Δ irracional como FALHA é indevido: a base é
+//   Δ<0 :  C1·cos(βx) + C2·sin(βx)          com α=−b/(2a), β=√(−Δ)/(2a)
+//   Δ>0 :  C1·e^{r1 x} + C2·e^{r2 x}        com r=(−b±√Δ)/(2a) mantidos SIMBÓLICOS
+// A PROVA continua a única desta casa: Σ p_k·y^(k) sobre a família tem de canonicalizar em zero
+// (constant_coeffs_residual_proven). Sem prova, nada é publicado — a ausência nomeada permanece.
+Rational make_neg_rational(const Rational& value);   /* definida mais abaixo: −value em Racional */
+
+std::optional<Rational> local_rational_square_root(const Rational& value) {
+  if (!value.numerator().fits_long_long() || !value.denominator().fits_long_long()) return std::nullopt;
+  const long long num = value.numerator().to_long_long();
+  const long long den = value.denominator().to_long_long();
+  if (num < 0 || den <= 0) return std::nullopt;
+  auto square_of = [](long long v) -> std::optional<long long> {
+    if (v < 0) return std::nullopt;
+    long long root = static_cast<long long>(std::sqrt(static_cast<double>(v)));
+    while (root > 0 && root * root > v) --root;
+    while ((root + 1) * (root + 1) <= v) ++root;
+    return (root * root == v) ? std::optional<long long>(root) : std::nullopt;
+  };
+  const auto rn = square_of(num);
+  const auto rd = square_of(den);
+  if (!rn || !rd || *rd == 0) return std::nullopt;
+  return Rational(*rn, *rd);
+}
+
+bool second_order_direct_basis(const OdeSpec& spec, const Expression& variable,
+                               std::vector<Expression>* basis_out) {
+  if (spec.coeffs.size() != 3u) return false;      /* esta fatia é segunda ordem */
+  if (!spec.qx.is_null()) {
+    const auto q = spec.qx.try_rational();
+    if (!q || !q->is_zero()) return false;         /* homogênea apenas */
+  }
+  const auto a = spec.coeffs[2].try_rational();    /* coeficiente de y'' */
+  const auto b = spec.coeffs[1].try_rational();
+  const auto c = spec.coeffs[0].try_rational();
+  if (!a || !b || !c || a->is_zero()) return false;  /* coeficientes não racionais ou a=0 */
+
+  /* Δ = b² − 4ac em aritmética racional exata (sem ponto flutuante em lugar nenhum). */
+  const Rational four{4};
+  const Rational disc = rational_sum(rational_product(*b, *b),
+                                     rational_product(rational_product(four, *a),
+                                                      make_neg_rational(*c)));
+  /* Δ ≥ 0 com √Δ racional: o caminho genérico já publica raízes racionais — deixar lá. */
+  if (!disc.is_negative() && local_rational_square_root(disc)) return false;
+
+  const Rational inv_2a = Rational(a->denominator().to_long_long() * 2,
+                                   a->numerator().to_long_long());   /* 1/(2a) */
+  const Expression alpha = expression_of_rational(rational_product(make_neg_rational(*b), inv_2a));
+  const Expression angle_coefficient_inv = expression_of_rational(inv_2a);
+
+  if (disc.is_negative()) {
+    /* Δ < 0: par conjugado → cos/sin de β = √(−Δ)/(2a); exponencial só quando α ≠ 0. */
+    const Expression neg_disc = expression_of_rational(make_neg_rational(disc));
+    const Expression beta = mul({make_pow(neg_disc, rational(1, 2)), angle_coefficient_inv});
+    const Expression angle = scaled_variable(beta, variable);
+    Expression cos_term = make_fn(FnKind::Cos, {angle});
+    Expression sin_term = make_fn(FnKind::Sin, {angle});
+    const auto alpha_value = alpha.try_rational();
+    if (!(alpha_value && alpha_value->is_zero())) {
+      const Expression envelope = exp(scaled_variable(alpha, variable));
+      cos_term = mul({envelope, cos_term});
+      sin_term = mul({envelope, sin_term});
+    }
+    basis_out->push_back(cos_term);
+    basis_out->push_back(sin_term);
+    return true;
+  }
+
+  /* Δ > 0 irracional: duas exponenciais com raízes simbólicas (−b ± √Δ)/(2a). */
+  const Expression root = make_pow(expression_of_rational(disc), rational(1, 2));
+  const Expression minus_b_over_2a = expression_of_rational(rational_product(make_neg_rational(*b), inv_2a));
+  const Expression shift = mul({root, angle_coefficient_inv});           /* √Δ/(2a) */
+  basis_out->push_back(exp(make_add({minus_b_over_2a, scaled_variable(shift, variable)})));
+  basis_out->push_back(exp(make_add({minus_b_over_2a, make_mul({number(-1), scaled_variable(shift, variable)})})));
+  return true;
+}
+
+Rational make_neg_rational(const Rational& value) {
+  return Rational(static_cast<long long>(0) - value.numerator().to_long_long(),
+                  value.denominator().to_long_long());
+}
+
 // Classifica as raízes do solve em cadeias reais/complexas; pares sem parceiro ou estrutura
 // incompleta devolvem false (ausência tipada pelo chamador, jamais família parcial fingida).
 bool characteristic_basis(const Expression& polynomial, const SolutionSet& roots,
@@ -806,9 +900,24 @@ SymbolicOdeResult solve_constant_coefficients(const OdeSpec& spec, const Express
     result.failure = input_failure;
     return result;
   }
+  /* [EDO-2A] Tentativa DIRETA primeiro quando a forma é segunda ordem homogênea: raízes com √Δ
+   * irracional não são falha, são expressão simbólica. A prova continua sendo a de sempre — se o
+   * resíduo não canonicalizar em zero, caímos no caminho genérico e a recusa nomeada permanece. */
+  std::vector<Expression> direct_basis;
+  const bool direct_built = second_order_direct_basis(spec, variable, &direct_basis);
+  const bool direct = direct_built && direct_basis.size() == 2u;
+  if (direct) {
+    result.family = assemble_constant_family(spec, direct_basis, result.constants);
+    if (constant_coeffs_residual_proven(spec, result.family, variable)) {
+      result.residual_verified = true;
+      result.status = SolveStatus::Generic;   /* mesma completude conservadora da classe (.4) */
+      return result;
+    }
+    result.family = Expression();             /* sem prova: nada publicado */
+  }
   const HomogeneousBasis homogeneous = build_homogeneous_basis(spec, variable);
   if (!homogeneous.ok) {
-    result.failure = homogeneous.failure;
+    result.failure = direct ? FailureKind::ResourceLimit : homogeneous.failure;
     return result;
   }
   const std::vector<Expression>& basis = homogeneous.basis;

@@ -1026,6 +1026,17 @@ Expression free_side_of(const DeqClassification& found) {
   return expand(make_mul({number(-1), free_part}));
 }
 
+/* [DSOLVE/Q-NULO] A biblioteca distingue homogênea de não-homogênea por spec.qx.is_null(), NÃO por valor
+ * zero (medido: passar number(0) mandava y''+2y=0 para a rota de variação de parâmetros, que exige
+ * integrais específicos e devolvia recusa). Zero normalizado vira AUSÊNCIA declarada — mesma matemática,
+ * porta certa. */
+Expression deq_nonzero_or_null(const Expression& value) {
+  if (value.is_null()) return Expression();
+  const auto rat = expand(value).try_rational();
+  if (rat && rat->is_zero()) return Expression();
+  return value;
+}
+
 sm_status deq_equation_route(const char* const* argv, int argc, sm_result* out) {
   if (argc < 2 || argc > 3) return SYM_OP_INVALID_ARG;
   Expression lhs, rhs;
@@ -1072,7 +1083,7 @@ sm_status deq_equation_route(const char* const* argv, int argc, sm_result* out) 
     } else if (found.kind == OdeClass::ConstantCoefficients) {
       spec.order = found.order;
       spec.coeffs.assign(found.coeffs.begin(), found.coeffs.end());
-      spec.qx = ode_rhs;
+      spec.qx = deq_nonzero_or_null(ode_rhs);
     } else {
       spec.px = found.px;
       spec.qx = ode_rhs;
@@ -1091,8 +1102,16 @@ sm_status deq_equation_route(const char* const* argv, int argc, sm_result* out) 
                                                make_pow(found.coeffs[2], number(-1))}));
       const auto rat = ratio.try_rational();
       if (rat && !deq_rational_is_square(*rat)) {
-        copy_capped("irrational_characteristic_root", out->qualifier, sizeof(out->qualifier),
-                    NULL_BOOL());
+        /* Duas causas distintas, medidas depois da construção direta de segunda ordem:
+         *   razão positiva irracional → as exponenciais com pow(Δ,1/2) resolvem; se ainda recusar,
+         *     o motivo é a prova e o nome diz isso;
+         *   razão negativa (par conjugado) → cos/sin de argumento radical: a canonização do resíduo
+         *     não fecha hoje. O que falta é o PROVADOR, não a construção — e o literal precisa dizer.
+         */
+        const bool negative_ratio = rat->numerator().fits_long_long() &&
+                                    rat->numerator().to_long_long() < 0;
+        copy_capped(negative_ratio ? "trig_residual_unproved" : "real_root_residual_unproved",
+                    out->qualifier, sizeof(out->qualifier), NULL_BOOL());
       }
     }
     if (fs == SYM_OP_OK) {
