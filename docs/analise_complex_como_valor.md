@@ -13,6 +13,9 @@ g++ -std=c++23 -Iinclude tmp/cplx_route_probe.cpp build/libsymmath.a -o tmp/cplx
 ./tmp/cplx_route_probe.exe
 ```
 
+**ARBITRAGEM DO DONO (registrada em §5.0): ℂ/Q(i) É cidadão de primeira classe** — o plano foi
+reordenado em lotes sob essa decisão (fundação Gaussian → rotas → motor Q(i) → showcase).
+
 ---
 
 ## 0. Veredicto executivo
@@ -167,18 +170,49 @@ nada de mutar `Approximation`.
 
 ## 5. Recomendação priorizada
 
+### 5.0 Arbitragem do dono (registrada): ℂ é cidadão de primeira classe
+
+Decisão: **Complex/Q(i) deve ser cidadão de primeira classe** na biblioteca — não um aditivo ao
+redor das rotas racionais. Consequências diretas desta arbitragem sobre o plano abaixo:
+
+- O P5 (motor polinomial em Q(i)) deixa de ser "long-prazo opcional" e passa a ser a **espinha
+  dorsal estratégica**: `leaf_key` injetivo de poly_canon extendido a pares gaussianos, com
+  `equivalent/cancel/apart/together/simplify` decidindo ℂ sem expand manual.
+- A promoção `NumericValue → Gaussian` (§4) é **pré-requisito estrutural** (regra do api_map #1:
+  tipo novo só entra pela fachada) — executada ANTES das rotas que dependem dela, para que nenhuma
+  rota construa ponte paralela.
+- As rotas táticas (P1-a, P2-a, P1-b) continuam válidas como primeiros passos, mas cada uma deve
+  consumir o schema §4 em vez de inventar canal próprio — custo marginal próximo de zero se a
+  fundação vier junto no primeiro lote.
+- Rulings permanentes preservados: ordenação matemática em ℂ NÃO existe (`NotComparable` tipado);
+  prova exige resíduo zero-exato; ausência nomeada ≠ palpite; determinismo léxico via structural_order.
+
+### 5.1 Sequência sob a arbitragem
+
+1. **Lote 0 (imedato, barato)** — P2-a honestidade de `find_root` (R4): ~30–60 LOC trocando o
+   `.value_or(Rational())` silencioso por recusa nomeada quando `start` não dobra em Rational +
+   atualização do comentário do header. Corrige o ÚNICO caso medido de comportamento silenciosamente
+   enganoso — inaceitável para um cidadão de primeira classe.
+2. **Lote 1 (fundação)** — schema §4 completo: payload `Gaussian` com dona única da aritmética
+   (LitC migra para detail compartilhado — sem segunda verdade), `NumericKind::Gaussian`
+   append-only, literais de motivo novos primeiro em `failure_matrix.hpp`. Pins RED próprios.
+3. **Lote 2 (rota rápida)** — P1-a `n_value` gaussiana (~100–150 LOC consumindo a fundação) e
+   P1-b reticulado complexo em `n_roots` (~150–250 LOC).
+4. **Lote 3 (motor)** — P5: canonicalização Q(i) em poly_canon/equivalence; corpus adversarial
+   dedicado; desbloqueia cancel/apart/together/simplify com i automáticos.
+5. **Lote 4 (showcase)** — P3 `n_integrate_contour` por resíduos racionais (consumindo Lote 3) e
+   cubics-Radicals de solve com par conjugado.
+
+Recomendações anteriores mantidas como avaliação técnica isolada:
+
 1. **P1-a — `n_value` com trajetória gaussiana (R5)**: melhor razão benefício/custo (~100–150 LOC,
    risco baixo: ilha nova opt-in via face irmã, caminho atual intocado). Fecha N[i], N[3+4i].
-2. **P2-a — Honestidade de `find_root` (R4)**: ~30–60 LOC trocando o `.value_or(Rational())`
-   silencioso por recusa nomeada quando `start` não dobra em Rational + atualização do comentário
-   do header. Corrige o ÚNICO caso medido de comportamento silenciosamente enganoso.
-3. **P1-b — `n_roots` em reticulado complexo (R3 fase a)**: amostragem exata zero-em-Q(i) na caixa
-   de Cauchy; completude mantém o critério Σmultiplicidades==grau; pares não-gaussianos ganham
-   literal de motivo dedicado na failure_matrix (ausência nomeada, não palpite). ~150–250 LOC.
-4. **P3 — `n_integrate_contour` por resíduos racionais (R6b)** e cubics-Radicals de solve (R2):
-   showcase ℂ da casa; decisão de formato (Expressão 2πi·Σ vs ComplexApproximation) pendente do dono.
-5. **P5 — Motor polinomial em Q(i) (R8)**: maior alavanca de longo prazo, maior risco; executar só
-   como projeto isolado (pins RED próprios, revisão de poly_canon/leaf_key injetivo).
+2. **P2-a — Honestidade de `find_root` (R4)**: corrige o único comportamento silenciosamente
+   enganoso medido.
+3. **P1-b — `n_roots` em reticulado complexo (R3 fase a)**: completude mantém Σmultiplicidades==grau;
+   pares não-gaussianos ganham literal de motivo dedicado na failure_matrix.
+4. **P3 — `n_integrate_contour` por resíduos racionais (R6b)** e cubics-Radicals de solve (R2).
+5. **P5 — Motor polinomial em Q(i) (R8)**: espinha dorsal estratégica pós-arbitragem.
 
 **Explicitamente NÃO recomendados agora**: ordenar ℂ (matematicamente falso), generalizar
 `find_root_bracketed`/`RationalInterval` (rulings registrados do dono), certificar integrais
@@ -187,7 +221,7 @@ simbólicas em paths ℂ (custo XL, benefício baixo), AlgebraicNumber de base n
 
 ## 6. Plano de pins RED-first (caso aprovado)
 
-Ordem = ordem da seção 5. Cada pin nasce VERMELHO (assert na expectativa desejada, falha hoje —
+Ordem = lotes da seção 5.1 (a tabela abaixo mantém os rótulos técnicos P#). Cada pin nasce VERMELHO (assert na expectativa desejada, falha hoje —
 valores atuais confirmados pelos probes acima) e só fica verde com implementação; goldens existentes
 devem permanecer bit-a-bit (nenhuma rota tocada muda output de quem não pede).
 
