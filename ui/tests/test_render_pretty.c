@@ -250,7 +250,23 @@ static void test_roundtrip_parentheses(void) {
   golden("div(a,-2)", "a/-2");                          /* sinal no denominador ja se liga certo */
 }
 
+/* [DESIG-FASE1] Desigualdades legíveis na borda (requisito do dono): os QUATRO operadores
+ * infix com espaçamento próprio (estritas e não-estritas VISUALMENTE DISTINTAS — spec §1); o
+ * caso literal do dono fecha em forma reduzida legível; relação aninhada cai em verbatim
+ * honesto (não reparseia pela gramática de entrada — um operador por linha). */
+static void test_relational_goldens(void) {
+  golden(">(add(mul(2,k),1),0)", "2 * k + 1 > 0");     /* caso literal do dono */
+  golden(">=(k,mul(-1,1/2))", "k >= -1/2");            /* não-estrita distinta da estrita;_mul(-1,racional) dobra em literal na emissão */
+  golden("<(sin(k),0)", "sin(k) < 0");
+  golden("<=(x,pow(x,2))", "x <= x^2");
+  golden(">(div(a,b),0)", "a/b > 0");                   /* precedência: lado DIV sem ruído */
+  golden("<(add(a,b),mul(2,c))", "a + b < 2 * c");      /* lados AD/MUL em contexto completo */
+  golden("==(x,1)", "x==1");                            /* histórico SEM espaços (goldens intactos) */
+  golden(">(==(x,1),0)", ">(==(x,1),0)");               /* relação aninhada: verbatim honesto */
+}
+
 int main(void) {
+  HT_RUN(test_relational_goldens);
   HT_RUN(test_infix_goldens);
   HT_RUN(test_associative_flattening);
   HT_RUN(test_integral_readability);

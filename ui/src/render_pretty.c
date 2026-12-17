@@ -399,14 +399,22 @@ static unsigned parse_term(pk_arena* a, const char** pp) {
     }
   }
   after = NULL;
-  if (p[0] == '=' && p[1] == '=') {
-    /* [BUG-2] Nome de chamada '==': não é identificador para scan_atom (medido: '==(a,b)' caía
-     * em fallback verbatim com os filhos INTACTOS — o dump cru da família implícita). O span
-     * '==' alimenta o nó de chamada; rewrite_ops o promove a PK_REL. Sem '(' logo depois a
-     * forma degenerada segue como folha (impressa verbatim — nada se inventa). */
+  if ((p[0] == '=' && p[1] == '=') || p[0] == '>' || p[0] == '<') {
+    /* [BUG-2]/[DESIG-FASE1] Cabeçalhos relacionais não são identificadores para scan_atom
+     * (medido: '==(a,b)' caía em fallback verbatim). O span alimenta o nó de chamada;
+     * rewrite_ops promove a PK_REL. [DESIG-FASE1] os QUATRO operadores desigualdade da spec
+     * ('>' '>=' '<' '<=', canônicos '>(l,r)' etc.) entram pela MESMA porta — exigência do dono:
+     * comparação legível na borda, estritas e não-estritas DISTINTAS ('>' vs '>='). Sem '(' logo
+     * depois a forma degenerada segue como folha (impressa verbatim — nada se inventa). */
+    unsigned short rel_len = 1u;
+    if (p[0] == '=') {
+      rel_len = 2u;
+    } else if (p[1] == '=') {
+      rel_len = 2u;
+    }
     off = (unsigned short)(p - base);
-    len = 2u;
-    after = p + 2;
+    len = rel_len;
+    after = p + rel_len;
   } else {
     after = scan_atom(base, p, &off, &len);
     if (after == NULL) {
@@ -521,10 +529,24 @@ static void rewrite_ops(pk_arena* a, unsigned idx, unsigned depth) {
         a->nodes[idx] = a->nodes[kid_at(a, idx, 0)];
         return;
       }
-    } else if (name_is(a->src, off, len, "==")) {
-      /* [BUG-2] '==(lhs,rhs)' é a RELAÇÃO canônica da casa (cond_equal); imprime-se infix. */
+    } else if (name_is(a->src, off, len, "==") || name_is(a->src, off, len, ">") ||
+               name_is(a->src, off, len, ">=") || name_is(a->src, off, len, "<") ||
+               name_is(a->src, off, len, "<=")) {
+      /* [BUG-2]+[DESIG-FASE1] Relações canônicas da casa (cond_equal/cond_greater/...): imprime-se
+       * infix. Desigualdades strict/não-strict permanecem VISUALMENTE DISTINTAS na borda (spec §1).
+       * RELAÇÃO ANINHADA dentro de relação NÃO reparseia pela gramática UI (um operador por linha):
+       * marca bad → fallback verbatim honesto (nunca forma que reparseia errado). */
       kind = PK_REL;
       want_kids = 2;
+      if (nk == 2u) {
+        const unsigned short l = kid_at(a, idx, 0);
+        const unsigned short r = kid_at(a, idx, 1);
+        if (a->nodes[l].kind == PK_REL ||
+            a->nodes[r].kind == PK_REL) {
+          a->bad = true;
+          return;
+        }
+      }
     } else if (name_is(a->src, off, len, "div")) {
       kind = PK_DIV;
       want_kids = 2;
@@ -903,9 +925,17 @@ static void emit_node(const pk_arena* a, unsigned idx, unsigned req, sm_buf* out
     }
     case PK_REL: {
       /* [BUG-2] Relação infix com o SEPARADOR DA ORIGEM no span do nó: '==' da canônica
-       * '==(l,r)' e '=' das linhas de solução do solve ('x=-3/2' continua 'x=-3/2'). Sem span
-       * gravado cai em '==' (defensivo). Ambos os lados em contexto completo de soma. */
+       * '==(l,r)', '=' das linhas de solução do solve ('x=-3/2' continua 'x=-3/2') e —
+       * [DESIG-FASE1] '>' '>=' '<' '<=' das desigualdades. Os quatro operadores novos saem com
+       * ESPAÇOS ao redor (forma legível pedida pelo dono: '2 * k + 1 > 0'); '=='/'=' mantêm o
+       * histórico SEM espaços para não mover um único golden existente (disciplina byte-a-byte).
+       * Ambos os lados em contexto completo de relação. */
       emit_node(a, kid_at(a, idx, 0), PP_REL, out, depth + 1u);
+      const bool spaced_rel = nd->len >= 1u &&
+                              (a->src[(size_t)nd->off] == '>' || a->src[(size_t)nd->off] == '<');
+      if (spaced_rel) {
+        sm_buf_ch(out, ' ');
+      }
       if (nd->len >= 1u) {
         /* span gravado no nó: '=' das linhas de solve ou '==' da chamada canônica ==(...);
          * spans são relativos ao início da linha e sempre cabem (vieram do parser). */
@@ -915,6 +945,9 @@ static void emit_node(const pk_arena* a, unsigned idx, unsigned req, sm_buf* out
         }
       } else {
         sm_buf_puts(out, "=="); /* defensivo: relação sem span conhecido */
+      }
+      if (spaced_rel) {
+        sm_buf_ch(out, ' ');
       }
       emit_node(a, kid_at(a, idx, 1), PP_REL, out, depth + 1u);
       break;

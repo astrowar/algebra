@@ -130,6 +130,27 @@ capturados e invertidos pelos pins verdes da suíte `inequalities`.
 - Render: linear imprime os operadores; 2D herda via m_text (medição pela rota linear);
   pretty cai no fallback honesto para cabeçalhos que não reconhece (sem perda de informação).
 
+### [DESIG-REPL] Pretty legível + auto-redução afim no REPL (feedback do dono, RED-first)
+
+O dono reportou o dump cru `>(add(mul(2,k),1),0)` em vez da forma legível — mesma classe do
+BUG-2 (comparador novo fora do render_pretty). Correções pinadas:
+- **render_pretty** reconhece os QUATRO cabeçalhos relacionais ('>' '>=' '<' '<=') como PK_REL
+  infix com ESPAÇOS ao redor (`2 * k + 1 > 0`); '=='/'=' mantêm o histórico SEM espaços (goldens
+  byte-a-byte intactos). Estritas e não-estritas VISUALMENTE DISTINTAS na borda (spec §1).
+  Relação aninhada dentro de relação → verbatim honesto (não reparseia: gramática tem um operador
+  por linha). Round-trip property ampliado: format→pretty→parse devolve a MESMA árvore relacional
+  (comparação estrutural — equivalent() não canoniza nós relacionais); expoente NEG literal do
+  parser interpretado pelo SIGNIFICADO (licença DEC-ROUNDTRIP já registrada para números).
+- **op_eval auto-reduce**: desigualdade atômica com UMA variável livre publica a forma ISOLADA via
+  normalize_linear (dono único internal::linear_form). Casos medidos pós-implementação:
+  `2*k+1 > 0` → `k > -1/2` (+ condicoes: `normalize_linear; condicao: greater(2,0)`) — MESMO valor
+  do GT Wolfram; `-2*k+1 > 0` → `k < 1/2` (inversão com less(-2,0) publicada); `k*a+1 > 0` sem
+  hipótese PERMANECE (recusa nomeada multiplicador_sign_unknown — nunca inversão silenciosa);
+  `sin(k) > 0` e `x^2 + 1 >= 0` permanecem (fora do mundo afim, ausência honesta).
+- Corpus 102–105 REGRAVADOS (corpus_runner --record após análise IA de cada diff):
+  102 agora espelha o GT byte-a-byte no valor reduzido; justificativas atualizadas no INDEX.md.
+  Guardas c31/test_parser já pinavam a gramática infix desde a fase 1 (continvam verdes).
+
 ## Fase 2 — manipulação com desigualdades (spec §14 passos 5-8 + repertório)
 
 ### isolate_variable / normalize_linear (§12 transformations) — âncora Reduce afim do WM

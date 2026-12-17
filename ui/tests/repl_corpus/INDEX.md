@@ -520,24 +520,27 @@ somente após verificação de resíduo pelo oráculo da casa.
   de x não é parâmetro livre — permanece a recusa nomeada <coefficient_unsupported_form> (não
   confundir com o modo paramétrico; o detector exige constância PROVADA por derivação).
   no-gt (recusa não tem correspondente WL). PASS.
-- **102_desig_gt_afim** — [DESIG-FASE1] gramática infix '<'>'<=''<=' (spec do dono 50f56e7):
-  `2*k+1 > 0` avaliada como EXPRESSÃO devolve o nó relacional canônico da lib (EvGreater),
-  porta única de verdade AST. GT Wolfram medido: Reduce[2k+1>0,k,Reals] → `k > -1/2` — a forma
-  REDUZIDA (isolate de lado) chega na FASE 2 (manipulação com prova); aqui fica a representação
-  honesta, sem reduzir o que ainda não foi provado. PASS.
-- **103_desig_ge_fronteira** — [DESIG-FASE1] '>=' append-only (EvGreaterEq): fronteira −1/2
-  digitada como literal infix `-1/2` segue a conversão histórica de divisão (pow(2,-1)) —
-  dobra exata em Q, nada promocionado. GT medido: Reduce[k >= -1/2, k, Reals] → `k >= -1/2`
-  (tautologia para o próprio WM: a hipótese já é a forma reduzida). PASS.
-- **104_desig_sin_repr** — [DESIG-FASE1] transcendental periódica como EXPRESSÃO: `sin(k) > 0`
-  publica o nó; a verificação por instanciação (Sin[k]>0/.k→π/6 → True EXATO via tabela TRG-03/
-  sextos [SHC-132]) e a recusa espelhando Solve[Sin[k]>0,k] (medido: Solve::nsmet → REFUSED)
-  chegam com a FASE 3 (solve com filtro) e trazem seus próprios casos. GT medido no oráculo
-  aquecido: V:True + C:REFUSED documentados em .gt.txt. PASS (representação; resolução = fase 3).
-- **105_desig_ge_polynomial** — [DESIG-FASE1] tautologia quadrática `x^2 + 1 >= 0`: nós
-  publicados SEM reduction — normalizar requires o motor de regras da FASE 2 (sem prova nada
-  publicado; publicar "True" hoje seria palpite de presentador). GT medido: Reduce[...] →
-  True (o WM reduz; nós reduziremos quando a regra estiver provada). PASS.
+- **102_desig_gt_afim** — [DESIG-FASE1→REGRABADO DESIG-REPL] gramática infix '<'>'<=''<=' +
+  AUTO-REDUÇÃO afim do dono: `2*k+1 > 0` não para no dump — REDUZ para a forma isolada
+  **`k > -1/2`**, MESMO valor do GT Wolfram medido (Reduce[2k+1>0,k,Reals] → k>-1/2), com a
+  justificativa publicada no canal condicoes (`normalize_linear; condicao: greater(2,0)` — lei da
+  casa: equivalência + condições suficientes). Passa pelo dono único internal::linear_form.
+  PASS (alinhado ao oráculo byte-a-byte no valor reduzido).
+- **103_desig_ge_fronteira** — [DESIG-FASE1→REGRABADO DESIG-REPL] '>=' append-only (EvGreaterEq)
+  já está na forma isolada: normalização é IDENTIDADE (`k >= -1/2`) e a condição
+  `greater(1,0)` é publicada (líder 1 ≠ 0 medido em Q). GT medido: Reduce[k >= -1/2, k, Reals] →
+  `k >= -1/2` (tautologia para o próprio WM: a hipótese já é a forma reduzida). PASS.
+- **104_desig_sin_repr** — [DESIG-FASE1→REGRABADO DESIG-REPL] transcendental periódica:
+  `sin(k) > 0` PERMANECE na forma publicada SEM redução — a normalização afim recusa
+  nomeadamente (`non_affine_in_variable`, espelhando Solve[Sin[k]>0,k] do WM medido: Solve::nsmet
+  REFUSED) e a ausência nunca é fingida como resposta. A instanciação (Sin[k]>0/.k→π/6 → True
+  EXATO via tabela TRG-03/sextos [SHC-132]) e o solve-com-filtro chegam na FASE 3 com casos
+  próprios. GT medido no oráculo aquecido: V:True + C:REFUSED em .gt.txt. PASS (representação).
+- **105_desig_ge_polynomial** — [DESIG-FASE1→REGRABADO DESIG-REPL] polinomial não-affim:
+  `x^2 + 1 >= 0` permanece na forma publicada — a regra afim recusa (`non_affine_in_variable`;
+  expoente 2 fora do mundo linear). Publicar "True" aqui exigiria a rota de determinação de
+  constants/sistemas (fase 3) — sem prova publicada vira palpite de apresentador. GT medido:
+  Reduce[...] → True (o WM reduz; reduziremos quando a regra estiver provada). PASS.
 
 ## Resumo da análise IA (caso → veredicto)
 

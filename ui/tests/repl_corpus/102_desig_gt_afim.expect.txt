@@ -1,2 +1,3 @@
-2*k+1 > 0
-[exato] >(add(mul(2,k),1),0)
+2*k+1 > 0[exato] k > -1/2
+condicoes:
+normalize_linear; condicao: greater(2, 0)

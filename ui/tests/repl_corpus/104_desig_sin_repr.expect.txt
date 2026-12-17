@@ -1,2 +1,1 @@
-sin(k) > 0
-[exato] >(sin(k),0)
+sin(k) > 0[exato] sin(k) > 0

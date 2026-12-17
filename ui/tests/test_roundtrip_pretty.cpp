@@ -155,6 +155,16 @@ bool convert(const sm_parse_ctx& pc, sm_u16 idx, Expression* out) {
     case SYM_N_DIV:
     case SYM_N_POW: {
       if (!convert(pc, pc.kids[nd.kids_off], &a)) return false;
+      /* [DESIG-FASE1] Expoente NEG literal ('y^(-1)' da face pretty): o parser de entrada o
+       * binariza como NEG(1) → mul(-1,1); o SIGNIFICADO do token é o inteiro -1 (mesma licença
+       * DEC-ROUNDTRIP dos números: interpretar pelo significado, não pelo artefato de transporte).
+       * Sem isso o round-trip relacional compararia pow(y,mul(-1,1)) com pow(y,-1). */
+      const sm_node& expo_node = pc.nodes[pc.kids[nd.kids_off + 1]];
+      long long signed_exp = 0;
+      if (signed_literal(pc, expo_node, &signed_exp) && nd.kind == SYM_N_POW) {
+        *out = a ^ number(signed_exp);
+        return true;
+      }
       /* ADITIVOS n-arios vem binarizados esq-dir pelo parser; percorre a cadeia inteira. */
       if (!convert(pc, pc.kids[nd.kids_off + 1], &b)) return false;
       Expression acc = (nd.kind == SYM_N_ADD) ? (a + b)
@@ -171,8 +181,35 @@ bool convert(const sm_parse_ctx& pc, sm_u16 idx, Expression* out) {
       *out = acc;
       return true;
     }
+    case SYM_N_EQ:
+      if (!convert(pc, pc.kids[nd.kids_off], &a)) return false;
+      if (!convert(pc, pc.kids[nd.kids_off + 1], &b)) return false;
+      *out = cond_equal(a, b);
+      return true;
+    /* [DESIG-FASE1] Desigualdades reparseadas da face pretty voltam aos MESMOS nós relacionais
+     * da lib — o round-trip compara estrutura (equivalent() não canoniza nós relacionais). */
+    case SYM_N_LT:
+      if (!convert(pc, pc.kids[nd.kids_off], &a)) return false;
+      if (!convert(pc, pc.kids[nd.kids_off + 1], &b)) return false;
+      *out = cond_less(a, b);
+      return true;
+    case SYM_N_GT:
+      if (!convert(pc, pc.kids[nd.kids_off], &a)) return false;
+      if (!convert(pc, pc.kids[nd.kids_off + 1], &b)) return false;
+      *out = cond_greater(a, b);
+      return true;
+    case SYM_N_LE:
+      if (!convert(pc, pc.kids[nd.kids_off], &a)) return false;
+      if (!convert(pc, pc.kids[nd.kids_off + 1], &b)) return false;
+      *out = cond_leq(a, b);
+      return true;
+    case SYM_N_GE:
+      if (!convert(pc, pc.kids[nd.kids_off], &a)) return false;
+      if (!convert(pc, pc.kids[nd.kids_off + 1], &b)) return false;
+      *out = cond_geq(a, b);
+      return true;
     default:
-      return false;   /* LIST/EQ fora do catalogo deste teste */
+      return false;   /* LIST fora do catalogo deste teste */
   }
 }
 
@@ -202,6 +239,16 @@ void round_trip(const char* label, const Expression& original) {
   if (!convert(ctx, root, &reparsed)) {
     printf("FAIL roundtrip[%s]: pretty [%s] reparseia mas nao converte\n", label, pretty);
     ht_failures++;
+    return;
+  }
+  if (!original.is_null() && original.type() == NodeType::Fn && is_conditional(original)) {
+    /* Nós relacionais/logicos NÃO são canonicizáveis pelo motor polinomial: a equivalência aqui
+     * é ESTRUTURAL (reparse produziu a MESMA árvore) — pin mais forte que equivalent(). */
+    if (!expr_equal(original, reparsed)) {
+      printf("FAIL roundtrip[%s] relacional\n  canon:  %s\n  pretty: %s\n  reparse != original (estrutura divergiu)\n",
+             label, canon.c_str(), pretty);
+      ht_failures++;
+    }
     return;
   }
   if (!equivalent(original, reparsed)) {
@@ -241,12 +288,28 @@ void test_green_regressions(void) {
   round_trip("plain-rational", rational(3, 2));
 }
 
+/* [DESIG-FASE1] Round-trip das SEIS relações: format -> pretty infix -> parser de entrada
+ * devolve a MESMA árvore relacional (requisito do dono: resposta colável de volta no REPL).
+ * Inclui desigualdade DENTRO de subexpressão (mul/add/pow como lados) e os quatro operadores. */
+void test_relational_roundtrip(void) {
+  const Expression k = symbol("k"), x = symbol("x"), y = symbol("y");
+  round_trip("desig-owner-2k1-gt-0", cond_greater(number(2) * k + number(1), number(0)));
+  round_trip("desig-k-geq-meio-menos", cond_geq(k, rational(-1, 2)));
+  round_trip("desig-sin-k-gt-0", cond_greater(sin(k), number(0)));
+  round_trip("desig-x2-mais-1-geq-0", cond_geq(pow(x, number(2)) + number(1), number(0)));
+  round_trip("desig-div-lt", cond_less(x / y, number(0)));
+  round_trip("desig-abs-lt-3", cond_less(symmath::abs(x), number(3)));
+  round_trip("desig-leq-entre-simbolos", cond_leq(x, y));
+  round_trip("desig-eq-historica", cond_equal(pow(x, number(2)), number(2)));
+}
+
 }  // namespace
 
 int main() {
   HT_RUN(test_case37_dsolve);
   HT_RUN(test_rational_bases_and_exponents);
   HT_RUN(test_green_regressions);
+  HT_RUN(test_relational_roundtrip);
   printf("roundtrip: %d casos do catalogo\n", g_cases);
   return HT_SUMMARY();
 }

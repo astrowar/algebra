@@ -43,6 +43,7 @@
 #include "symmath/engine/composition.hpp"  /* [MAP/APPLY] map_list/try_map_list + recusas nomeadas */
 #include "symmath/numeric/roots.hpp"       /* [MISSÃO repl-expand item 2] n_roots/find_root_bracketed */
 #include "symmath/numeric/sum.hpp"         /* [MISSÃO repl-expand item 2] n_sum/n_product               */
+#include "symmath/inequalities/transformations.hpp" /* [DESIG] auto-redução afim no REPL ('2*k+1>0'→'k>-1/2') */
 #include "symmath/numeric/integrate.hpp"   /* [MISSÃO repl-expand item 2] n_integrate                   */
 #include "symmath/numeric/optimize.hpp"    /* [MISSÃO repl-expand item 2] find/n_minimize              */
 #include "symmath/solver/ode_exact.hpp"
@@ -790,6 +791,63 @@ sm_status map_failure(FailureKind f) {
 
 /* ---------- operacoes ---------- */
 
+namespace {
+
+// Coleta recursiva de símbolos livres (identidade estrutural; sem repetição). Local do adapter:
+// a lib não publica face de free-variables e NÃO vamos inventar uma só para esta borda.
+void collect_free_symbols(const Expression& expression, std::vector<Expression>& acc) {
+  if (expression.is_null()) return;
+  if (expression.type() == NodeType::Symbol) {
+    for (const Expression& seen : acc)
+      if (seen == expression) return;
+    acc.push_back(expression);
+    return;
+  }
+  for (const Expression& child : expression.args()) collect_free_symbols(child, acc);
+}
+
+/* [DESIG-FASE2/REPL — requisito literal do dono] Auto-redução de desigualdade atômica com UMA
+ * única variável livre: '2*k+1 > 0' REDUZ para 'k > -1/2' via normalize_linear da lib (regra
+ * isolate_variable afim em Q — espelho do Reduce[2k+1>0,k,Reals] medido pelo dono).
+ * DISCIPLINA: quando a regra RECUSA (não-affine, sinal desconhecido, coeficiente que colapsa),
+ * `e` permanece na forma ORIGINAL honesta — nada de inversão ou palpite silencioso; a justificativa
+ * (regra aplicada + condições publicadas pela transformação) sai no canal `condicoes` do resultado
+ * (lei da casa: cada transformação publica equivalência + condições suficientes). */
+bool reduce_atomic_inequality(Expression& expression, std::string* justification) {
+  InequalityConstraint constraint;
+  if (!constraint_from_expression(expression, &constraint)) return false;
+  std::vector<Expression> symbols;
+  collect_free_symbols(constraint.lhs, symbols);
+  collect_free_symbols(constraint.rhs, symbols);
+  if (symbols.size() != 1u) return false;   // zero ou duas+ variáveis: fora desta borda (fase 3 sistemas)
+  const RuleOutcome outcome = normalize_linear(constraint, symbols[0]);
+  if (!outcome.ok() || outcome.result.constraints.empty()) return false;
+  expression = constraint_to_expression(outcome.result.constraints[0]);
+  if (justification != nullptr && outcome.rule != nullptr) {
+    // Justificativa publicada (lei da casa): regra aplicada + condições suficientes com os
+    // operandos em forma canônica da lib (format é a única fonte de texto na borda).
+    *justification = std::string(outcome.rule);
+    for (const Assumption& item : outcome.conditions.items()) {
+      *justification += "; condicao: ";
+      if (item.kind == PredicateKind::Nonzero) {
+        *justification += "nonzero(";
+        *justification += format(item.subject);
+        *justification += ")";
+      } else {
+        *justification += predicate_kind_name(item.kind);
+        *justification += "(";
+        *justification += format(item.lhs);
+        *justification += ", ";
+        *justification += format(item.rhs);
+        *justification += ")";
+      }
+    }
+  }
+  return true;
+}
+
+}  // namespace
+
 sm_status op_eval(const char* const* argv, int argc, sm_result* out) {
   Expression e;
   sm_err_cat cat = SYM_ERR_NONE;
@@ -802,6 +860,16 @@ sm_status op_eval(const char* const* argv, int argc, sm_result* out) {
       copy_capped(g_conv_qualifier, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
     }
     return SYM_OP_INVALID_ARG;
+  }
+  /* [DESIG-FASE2/REPL] Auto-redução afim: desigualdade atômica com UMA variável livre publica a
+   * forma ISOLADA ('2*k+1 > 0' → 'k > -1/2', espelhando o Reduce medido pelo dono). Recusa da
+   * regra ⇒ forma original honesta preservada (nunca inversão/palpite silencioso). A justificativa
+   * (regra + condições publicadas) sai no canal condicoes — render_result já o imprime. */
+  {
+    std::string justification;
+    if (reduce_atomic_inequality(e, &justification) && !justification.empty()) {
+      copy_capped(justification, out->conditions, sizeof(out->conditions), NULL_BOOL());
+    }
   }
   out->n_entries = 1;
   /* [FASE-ALGEBRAICA] rótulo fiel: valor APROXIMADO (direto ou dentro de contêiner) que atravessa

@@ -234,6 +234,11 @@ RuleOutcome normalize_linear(const InequalityConstraint& constraint, const Expre
   } else {
     return refused(FailureKind::InvalidArgument, "coefficient_vanishes", constraint);
   }
+  // DOBRA CANÔNICA DO LÍDER antes da decisão de sinal: expressões como mul(-1,2) (forma com que
+  // o parser de entrada transporta '-2*k') precisam dobrar em RATIONAL para a ordem canônica
+  // decidir e para a forma isolada sair legível ('-2*k+1 > 0' ⇒ 'k < 1/2', requisito do dono).
+  if (const auto folded_coefficient = simplify(coefficient).try_rational())
+    coefficient = canon_rat_expr(*folded_coefficient);
   // DECISÃO DE SENTIDO (§4/§13 — PROIBIDO inverter sem sinal estabelecido):
   //   líder RACIONAL ≠ 0  ⇒ sinal MEDIDO pela ordem canônica Rational (preserva/inverte);
   //   líder SIMBÓLICO     ⇒ exige SignAnalysis+hipóteses (positive/negative estabelecidos);
