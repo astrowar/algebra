@@ -161,6 +161,21 @@ void pin_r5_ode_lin2_alocs() {
   pinned("alloc/R5/ode_lin2_alocs", 11'000ull, &ode_lin2_body);
 }
 
+// Frente B: scratch de fusão reusado no laço de canon_poly_mul (mono_mul_into). Corpo = workload
+// W_expand_n384 do tmp/alloc_bench.cpp. Calibração tmp/r5_calib.cpp (libs idênticas exceto o diff
+// da frente B; bytes determinísticos entre execuções):
+//   expand_pow384: antes (só A) 26 453 340 B / 928 327 alocs → depois 26 008 260 B / 872 692 alocs
+//   (churn −1.7%, alocs −6.0% — colisão no CanonPoly acumulador custa ZERO alocação de fusão).
+void expand384_body() {
+  const symmath::Expression x = symmath::symbol("x");
+  const symmath::Expression r = symmath::expand(symmath::pow(x + symmath::number(1), symmath::number(384)));
+  if (r.is_null()) std::abort();
+}
+
+void pin_r5_expand384_bytes() { churn_bytes_of("churn/R5/expand384_bytes", 26'300'000ull, &expand384_body); }
+
+void pin_r5_expand384_alocs() { pinned("alloc/R5/expand384_alocs", 910'000ull, &expand384_body); }
+
 }  // namespace
 
 // ================= ESTRESSES COMPORTAMENTAIS (verde antes E depois) =================
@@ -268,6 +283,8 @@ int main() {
   pin_factor_g5_churn();
   pin_r5_ode_lin2_bytes();
   pin_r5_ode_lin2_alocs();
+  pin_r5_expand384_bytes();
+  pin_r5_expand384_alocs();
   stress_dag_compartilhado();
   stress_aninhamento_profundo();
   stress_mul_inteiros_grandes();

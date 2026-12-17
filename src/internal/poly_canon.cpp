@@ -222,8 +222,19 @@ bool exponent_overflow(std::uint32_t current, std::uint32_t added) {
 }
 
 // Produto de dois monômios ordenados (fusão de duas sequências ordenadas por chave).
-std::optional<MonoKey> mono_mul(const MonoKey& left, const MonoKey& right) {
-  MonoKey merged;
+//
+// [ALLOC-R5 / FRENTE B] Reuso de scratch (padrão ÚNICO da casa — mesma disciplina do scratch de
+// R3 em core/integer.cpp e do buffer de derivação desta unidade): a fusão vive num MonoKey
+// thread_local REUSADO entre pares; só o par que INSERE um monômio novo materializa cópia própria
+// (o resultado precisa possuir as chaves — AST/polinyômio são imutáveis, scratch nunca entra neles).
+// Regras de uso: engine single-thread (sem lock — 902a475) e NÃO-reentrância (canon_poly_mul não
+// chama canon_poly_mul aninhado; os chamadores — int_pow/division_step/rat_add_forms — usam em série).
+// Semântica IDÊNTICA à fusão antiga: mesma ordem de comparação (atom_key_before reproduz o <
+// histórico das strings), mesmo ponto de falha por expoente estourado.
+thread_local MonoKey merge_scratch;
+
+bool mono_mul_into(const MonoKey& left, const MonoKey& right, MonoKey& out) {
+  out.clear();
   std::size_t i = 0;
   std::size_t j = 0;
   while (i < left.size() || j < right.size()) {
@@ -235,20 +246,20 @@ std::optional<MonoKey> mono_mul(const MonoKey& left, const MonoKey& right) {
     const bool right_only =
         i >= left.size() || (j < right.size() && atom_key_before(right[j].first, left[i].first));
     if (left_only) {
-      merged.emplace_back(left[i].first, left[i].second);
+      out.emplace_back(left[i].first, left[i].second);
       ++i;
     } else if (right_only) {
-      merged.emplace_back(right[j].first, right[j].second);
+      out.emplace_back(right[j].first, right[j].second);
       ++j;
     } else {
-      if (exponent_overflow(left[i].second, right[j].second)) return std::nullopt;
-      merged.emplace_back(left[i].first,
-                          static_cast<std::uint32_t>(left[i].second + right[j].second));
+      if (exponent_overflow(left[i].second, right[j].second)) return false;
+      out.emplace_back(left[i].first,
+                       static_cast<std::uint32_t>(left[i].second + right[j].second));
       ++i;
       ++j;
     }
   }
-  return merged;
+  return true;
 }
 
 CanonPoly prune_zero(CanonPoly poly) {
@@ -487,11 +498,12 @@ std::optional<CanonPoly> canon_poly_mul(const CanonPoly& left, const CanonPoly& 
   for (const auto& [mono_l, coeff_l] : left) {
     for (const auto& [mono_r, coeff_r] : right) {
       if (!canon_budget_spend(budget, 1)) return std::nullopt;
-      const auto merged = mono_mul(mono_l, mono_r);
-      if (!merged) return std::nullopt;
+      // [ALLOC-R5 / FRENTE B] fusão no scratch reusado: colisão (slot existente) custa ZERO
+      // alocação; acerto novo materializa UMA copia (era duas: fusão + cópia na inserção).
+      if (!mono_mul_into(mono_l, mono_r, merge_scratch)) return std::nullopt;
       const Rational coefficient = rat_mul(coeff_l, coeff_r);
-      auto slot = acc.find(*merged);
-      if (slot == acc.end()) acc.emplace(*merged, coefficient);
+      auto slot = acc.find(merge_scratch);
+      if (slot == acc.end()) acc.emplace(merge_scratch, coefficient);
       else slot->second = rat_add(slot->second, coefficient);
     }
   }
