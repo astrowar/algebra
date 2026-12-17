@@ -26,8 +26,8 @@
 
 | Balde | Quantidade | Destino no teste final |
 |---|---|---|
-| PASS | 245 | pin de status Closed/resolvido (matriz abaixo = registro completo; 220 originais + 25 corrigidos nos GRUPOS 1–6 dos BUG-INT) |
-| BUG-INT-nn | 41 | pin de caracterização `[BUG-INT-nn]` da recusa atual (66 originais − 25 resolvidos nos GRUPOS 1–6) |
+| PASS | 244 | pin de status Closed/resolvido (matriz abaixo = registro completo; 220 originais + 24 resolvidos nos GRUPOS 1–6 dos BUG-INT) |
+| BUG-INT-nn | 42 | pin de caracterização `[BUG-INT-nn]` da recusa atual (66 originais − 24 resolvidos; trig019 voltou a pin por ARQUITETURA-INT [ADIADO]) |
 | TODO-INT-nn | 18 | comentário explicativo (fora do escopo legítimo hoje) |
 | **Total** | **304** | suíte `integration_campaign` verde (295 checks assertados) |
 
@@ -180,7 +180,7 @@ final); TODO-INT-nn = fora do escopo (comentado). GT = saída normalizada do Wol
 | trig016 | `cos(x)/sin(x)` | PASS | `Log[Sin[x]]` | `add(log(sin(x)),C)` | verificado: d/dx(F)-f==0 (canonico/numerico independente) |
 | trig017 | `1/cos(x)^2` | PASS | `Tan[x]` | `add(tan(x),C)` | verificado: d/dx(F)-f==0 (canonico/numerico independente) |
 | trig018 | `1/sin(x)^2` | **PASS** (corrigido: era BUG-INT-18, GRUPO 3) | `-Cot[x]` | `add(mul(-1,cos(x),pow(sin(x),-1)),C)` | CORRIGIDO: row_csc_squared — cot em forma estrutural cos/sin (sem enum Cot); resíduo provado pelo oráculo. Antes: `null` |
-| trig019 | `(cos(x)/sin(x))^2` | **PASS** (corrigido: era BUG-INT-19, GRUPO 3) | `-x - Cot[x]` | `add(add(mul(-1,x),mul(-1,cos(x),pow(sin(x),-1))),C)` | CORRIGIDO: row_cot_squared — ∫cot² = −x−cot (forma estrutural); resíduo provado. Antes: `null` |
+| trig019 | `(cos(x)/sin(x))^2` | **BUG-INT-19** ([ADIADO] pela ARQUITETURA-INT §3 do dono) | `-x - Cot[x]` | `null` | A row específica temporária foi APOSENTADA (anti-casuísmo); caminho geral exige identidades PROPOSITIVAS (cot²=csc²−1 no proponente + linearidade) — plano em tmp/bugint_progress.md. Pin caracteriza a recusa honesta atual |
 | trig020 | `sin(x)^2` | PASS | `x/2 - Sin[2*x]/4` | `add(add(mul(-1/2,sin(x),cos(x)),mul(1/2,x)),C)` | verificado: d/dx(F)-f==0 (canonico/numerico independente) |
 | trig021 | `cos(x)^2` | PASS | `x/2 + Sin[2*x]/4` | `add(add(mul(1/2,sin(x),cos(x)),mul(1/2,x)),C)` | verificado: d/dx(F)-f==0 (canonico/numerico independente) |
 | trig022 | `sin(x)^3` | PASS | `(-3*Cos[x])/4 + Cos[3*x]/12` | `add(add(mul(-1/3,pow(sin(x),2),cos(x)),mul(-2/3,cos(x))),C)` | verificado: d/dx(F)-f==0 (canonico/numerico independente) |

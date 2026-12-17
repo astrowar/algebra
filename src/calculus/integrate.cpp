@@ -375,6 +375,14 @@ std::optional<Expression> row_power(const Expression& e, const Expression& x) {
 // [INT-01/SR-61 · G&R 2.527-3] Generalizada à base CIRCULAR Cos: ∫cos(t)^{−2} dt = tan(t)
 // (d/dx tan(u) = cos(u)^{−2}·u′, mesma garantia do oráculo). Aditiva: nenhuma outra base casou
 // antes desta linha (ausência pinada desde DEC-06).
+// [arquitetura-int/arbitragem-do-dono §3] COMPLETUDÃO DA FAMÍLIA até Sin/Sinh — conhecimento no
+// MECANISMO, não em regras por identidade: os recíprocos ao quadrado das QUATRO bases da família
+// PartnerFirst fecham numa ÚNICA linha de catálogo; as duas pernas novas saem em forma estrutural
+// (cos/sin, cosh/sinh — sem açúcares novos no catálogo). Sinais UNIFORMES −partner/fn (medido:
+// d/dx(−cos/sin) = 1/sin² e d/dx(−cosh/sinh) = 1/sinh²; o oráculo confirma toda proposta no topo
+// — sinal errado seria REJEITADO, nunca publicado). Justificativa de cobertura medida: a assimetria
+// sec²↔csc² era exatamente o BUG-INT-18 da campanha. Pernas Cos/Cosh mantêm saída byte-idêntica
+// (linhas existentes seguem como teste de regressão — arbitragem do dono).
 std::optional<Expression> row_sech_squared(const Expression& e) {
   if (e.type() != NodeType::Pow || ast_arg_count(e) != 2) return std::nullopt;
   const auto args = e.args();
@@ -382,81 +390,31 @@ std::optional<Expression> row_sech_squared(const Expression& e) {
   const auto kind = args[0].fn_kind();
   const bool circular = kind == FnKind::Cos;
   const bool hyperbolic = kind == FnKind::Cosh;
-  if ((!circular && !hyperbolic) || args[0].args().size() != 1) return std::nullopt;
   const auto power = args[1].try_rational();
   if (!power || *power != Rational{-2}) return std::nullopt;
+  if (args[0].args().size() != 1) return std::nullopt;
+  if (kind == FnKind::Sin || kind == FnKind::Sinh) {
+    const Expression angle = args[0].args()[0];
+    const Expression partner =
+        make_fn(kind == FnKind::Sin ? FnKind::Cos : FnKind::Cosh, {angle});
+    return calc_detail::fold_exact(make_mul({number(-1), partner / args[0]}));
+  }
+  if ((!circular && !hyperbolic)) return std::nullopt;
   return make_fn(circular ? FnKind::Tan : FnKind::Tanh, {args[0].args()[0]});
 }
 
-/* [BUG-INT/campanha grupo 3] Simetria sec²↔csc²: ∫sin(t)^{−2} dt = −cos(t)/sin(t) (cot em forma
- * ESTRUTURAL — sem enum Cot no catálogo; sugar decimal como fez DEC-06=B para sech²). MEDIDO antes
- * (tmp/bugint/g3_dbg): d/dx(−cos/sin) = (sin²+cos²)/sin² dobra na perna de base-de-potências do
- * oráculo — confirmação estrutural SEM identidade pitagórica manual. Argumento arbitrario t; afim
- * ax+b permanece ausência honesta (mesma disciplina da fila DEC-06 — sem fator de cadeia nesta fatia). */
-std::optional<Expression> row_csc_squared(const Expression& e) {
-  if (e.type() != NodeType::Pow || ast_arg_count(e) != 2) return std::nullopt;
-  const auto args = e.args();
-  if (args[0].type() != NodeType::Fn || args[0].fn_kind() != FnKind::Sin ||
-      args[0].args().size() != 1)
-    return std::nullopt;
-  const auto power = args[1].try_rational();
-  if (!power || *power != Rational{-2}) return std::nullopt;
-  const Expression t = args[0].args()[0];
-  return calc_detail::fold_exact(
-      make_mul({number(-1),
-                make_fn(FnKind::Cos, {t}) / make_fn(FnKind::Sin, {t})}));
-}
+/* [arquitetura-int/arbitragem-do-dono §3] row_csc_squared e row_cot_squared APOSENTADAS: o caso
+ * csc² passa pela completudão da família acima (mecanismo geral de uma linha para as quatro
+ * bases); cot² fica [ADIADO] documentado — o caminho geral (identidade cot²=csc²−1 no proponente
+ * + linearidade) exige um passo de IDENTIDADES PROPOSITIVAS que ainda não existe na arquitetura.
+ * Anti-casuísmo do dono: prefere-se ADIADO documentado com plano a regra casuística rápida
+ * (plano completo em tmp/bugint_progress.md). */
 
-/* [BUG-INT/campanha grupo 3] ∫cot² dx = −x − cot x: reconhece o QUADRADO da cot estrutural
- * Mul{cos(t), sin(t)^{−1}} com MESMO argumento t nos dois fatores (fail-closed: qualquer outra
- * forma cai fora). MEDIDO antes (tmp/bugint/g3_dbg): o oráculo confirma d/dx(−x − cos/sin) ≡
- * cos²/sin² pela perna de base-de-potências (cos²→1−sin²). G&R 2.412 clássica. */
-std::optional<Expression> row_cot_squared(const Expression& e, const Expression& x) {
-  if (e.type() != NodeType::Pow || ast_arg_count(e) != 2) return std::nullopt;
-  const auto power = ast_arg_at(e, 1).try_rational();
-  if (!power || *power != Rational{2}) return std::nullopt;
-  std::vector<Expression> factors;
-  canon_flatten(ast_arg_at(e, 0), NodeType::Mul, factors);
-  if (factors.size() != 2u) return std::nullopt;
-  const auto read_cot_factor = [](const Expression& factor, std::optional<Expression>& t_cos,
-                                  std::optional<Expression>& t_sin) -> bool {
-    if (factor.type() == NodeType::Fn && factor.fn_kind() == FnKind::Cos &&
-        factor.args().size() == 1) {
-      t_cos = factor.args()[0];
-      return true;
-    }
-    if (factor.type() == NodeType::Pow && factor.args().size() == 2 &&
-        factor.args()[0].type() == NodeType::Fn && factor.args()[0].fn_kind() == FnKind::Sin &&
-        factor.args()[0].args().size() == 1) {
-      const auto p = factor.args()[1].try_rational();
-      if (p && *p == Rational{-1}) { t_sin = factor.args()[0].args()[0]; return true; }
-    }
-    return false;
-  };
-  std::optional<Expression> t_cos;
-  std::optional<Expression> t_sin;
-  if (!read_cot_factor(factors[0], t_cos, t_sin) || !read_cot_factor(factors[1], t_cos, t_sin))
-    return std::nullopt;
-  if (!t_cos || !t_sin || !expr_equal(*t_cos, *t_sin)) return std::nullopt;   // mesmo argumento
-  return calc_detail::fold_exact(
-      make_add({make_mul({number(-1), x}), make_mul({number(-1), ast_arg_at(e, 0)})}));
-}
-
-/* [BUG-INT/campanha grupo 4] ∫coth dx = log(sinh x) (G&R 2.513 básica; MEDIDO antes —
- * tmp/bugint/g4_probe2: confirma=1 sem mexer em provas). Recíproco de Tanh como açúcar Pow;
- * d/dx log(sinh t) = cosh(t)·sinh(t)^{-1} = coth(t) dobra na derivação pública. Argumento
- * arbitrario t; afim ax+b segue a disciplina da fila DEC-06 (sem fator de cadeia nesta fatia).
- * Convenção log da casa: ramo principal (valendo onde sinh > 0), mesma de integrar 1/x. */
-std::optional<Expression> row_coth_log(const Expression& e) {
-  if (e.type() != NodeType::Pow || ast_arg_count(e) != 2) return std::nullopt;
-  const auto args = e.args();
-  if (args[0].type() != NodeType::Fn || args[0].fn_kind() != FnKind::Tanh ||
-      args[0].args().size() != 1)
-    return std::nullopt;
-  const auto power = args[1].try_rational();
-  if (!power || *power != Rational{-1}) return std::nullopt;
-  return make_fn(FnKind::Log, {make_fn(FnKind::Sinh, {args[0].args()[0]})});
-}
+/* [arquitetura-int/arbitragem-do-dono §3] row_coth_log APOSENTADA: ∫coth = log(sinh) passa a
+ * sair pelo MECANISMO GERAL — açúcar definicional pow(tanh(u),−1) ≡ cosh(u)·sinh(u)^{−1} na
+ * normalização de entrada + row_log_ratio vigente (f'/f = log). Composições escaladas herdam SEM
+ * regra nova (MEDIDO: ∫3coth(3x)=log(sinh(3x)) e ∫cosh(5x)/sinh(5x)=log(sinh(5x))/5 — casos-extra
+ * do dono pinados na suíte). Regra específica aposentada; regressões antigas seguem pinadas. */
 
 // Decomposição de um produto em numeradores + UM denominador reciprocado (Pow(q,-1)).
 struct ReciprocalShape {
@@ -1679,10 +1637,7 @@ std::optional<Expression> integrate_node(const Expression& e_in, const Expressio
       if (const auto sqrt_row = row_sqrt_quadratic(e, x, depth, trail, options)) return sqrt_row;
       if (const auto reduced = row_power_reduction(e, x, depth, trail, options)) return reduced;
       if (const auto alone = ibp_alone_row(e, x, depth, trail, options)) return alone;   // [7e] log^n etc.
-      if (const auto sech = row_sech_squared(e)) return sech;             // [DEC-06=B] ∫cosh^{−2}=tanh
-      if (const auto csc2 = row_csc_squared(e)) return csc2;              // [BUG-INT grupo 3] ∫sin^{−2}=−cot
-      if (const auto cot2 = row_cot_squared(e, x)) return cot2;           // [BUG-INT grupo 3] ∫cot²=−x−cot
-      if (const auto coth = row_coth_log(e)) return coth;                 // [BUG-INT grupo 4] ∫coth=log(sinh)
+      if (const auto sech = row_sech_squared(e)) return sech;             // [DEC-06=B] ∫cosh^{−2}=tanh (+ família completa até sin/sinh, arquitetura-int)
       if (const auto power = row_power(e, x)) return power;
       if (const auto param = row_pow_parametric(e, x)) return param;      // [SHC-098] afim-paramétrico
       if (const auto base_a = row_pow_base_a(e, x, options)) return base_a;  // [BUG-INT grupo 2/6] a^(mx+b)
@@ -1740,8 +1695,37 @@ std::optional<Expression> tower_self_rule(const Expression& node) {
   return make_pow(tower->first, canon_rat_expr(tower->second));
 }
 
+/* [arquitetura-int/arbitragem-do-dono §3] AÇÚCAR DEFINICIONAL de recíprocos — MECANISMO GERAL,
+ * não regra por identidade: pow(tanh(u),−1) ≡ cosh(u)·sinh(u)^{−1} (definição hiperbólica do
+ * coth). Post-order em TODA subárvore da entrada: qualquer composição escalada herda fechamento
+ * pelas linhas VIGENTES sem regra nova — MEDIDO: ∫coth dx = log(sinh x) via row_log_ratio
+ * (f'/f = log), ∫3coth(3x)dx = log(sinh(3x)) e ∫cosh(5x)/sinh(5x)dx = log(sinh(5x))/5.
+ * Fail-closed: só expoente −1 literal sobre Fn(Tanh) monocular; todo o resto segue intacto.
+ * Soundness: identidade definicional sob o log principal (convenção log da casa); o oráculo
+ * confirma contra o integrando ORIGINAL em verified_primitive — segurança integral. */
+std::optional<Expression> tanh_reciprocal_sugar(const Expression& node) {
+  if (node.type() != NodeType::Pow || ast_arg_count(node) != 2) return std::nullopt;
+  const auto args = node.args();
+  if (args[0].type() != NodeType::Fn || args[0].fn_kind() != FnKind::Tanh ||
+      args[0].args().size() != 1)
+    return std::nullopt;
+  const auto power = args[1].try_rational();
+  if (!power || *power != Rational{-1}) return std::nullopt;
+  const Expression angle = args[0].args()[0];
+  return calc_detail::fold_exact(
+      make_mul({make_fn(FnKind::Cosh, {angle}),
+                make_pow(make_fn(FnKind::Sinh, {angle}), number(-1))}));
+}
+
+/* Cadeia de regras estruturais da normalização de entrada: torre primeiro (precedência histórica
+ * byte-idêntica), depois açúcar definicional (formas antes recusadas). */
+std::optional<Expression> structural_desugar_rule(const Expression& node) {
+  if (const auto tower = tower_self_rule(node)) return tower;
+  return tanh_reciprocal_sugar(node);
+}
+
 Expression collapse_tower(const Expression& node) {
-  return calc_detail::normalize_container(node, tower_self_rule);
+  return calc_detail::normalize_container(node, structural_desugar_rule);
 }
 
 // Lei de expoentes em produto de potências DA MESMA base: os expoentes somam (vale em todo domínio

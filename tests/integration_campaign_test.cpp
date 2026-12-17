@@ -425,25 +425,28 @@ void campanha_trig_bugs() {
           r.failure == FailureKind::NotSupported,
         "[BUG-INT-17] trig015: recusa ATUAL documentada (pin de caracterizacao da campanha)");
   }
-  // [BUG-INT-18] trig018 — FIXADO (campanha-int grupo 3): ∫csc² = −cot x em forma estrutural
-  // cos/sin (sem enum Cot no catálogo; d/dx(−cos/sin) = 1/sin² sem identidade pitagórica —
-  // provado pelo oráculo vigente MEDIDO antes, tmp/bugint/g3_dbg).
+  // [BUG-INT-18] trig018 — FIXADO (campanha-int grupo 3; RE-FECHADO pela arquitetura-int §3 do
+  // dono): ∫csc² sai pela COMPLETUDÃO DA FAMÍLIA de recíprocos ao quadrado na row_sech_squared
+  // (mecanismo geral de catálogo cobrindo as quatro bases PartnerFirst) — a row específica
+  // anterior foi aposentada.
   // GT normalizado (WolframScript): -Cot[x]
   {
     const IntegrationResult r = integrar("1/sin(x)^2");
     check(r.resolved() && r.status == IntegrationStatus::Closed,
-          "[BUG-INT-18] trig018: 1/sin(x)^2 agora FECHA (-cos(x)/sin(x), cot estrutural)");
+          "[BUG-INT-18] trig018: 1/sin(x)^2 FECHA via família geral de recíprocos ao quadrado");
     check(residuo_provado("1/sin(x)^2"),
           "[BUG-INT-18] trig018: prova de resíduo d/dx(-cos/sin)-1/sin^2≡0");
   }
-  // [BUG-INT-19] trig019 — FIXADO (campanha-int grupo 3): ∫cot² = −x − cot x (forma estrutural)
+  // [BUG-INT-19] trig019 — [ADIADO] pela ARQUITETURA-INT (arbitragem do dono §3): a row_cot_squared
+  // específica foi APOSENTADA (anti-casuísmo). O caminho geral exige identidades PROPOSITIVAS
+  // (cot²=csc²−1 no proponente + linearidade) ainda não construídas — plano documentado em
+  // tmp/bugint_progress.md. Pin volta a caracterizar a recusa ATUAL honesta.
   // GT normalizado (WolframScript): -x - Cot[x]
   {
     const IntegrationResult r = integrar("(cos(x)/sin(x))^2");
-    check(r.resolved() && r.status == IntegrationStatus::Closed,
-          "[BUG-INT-19] trig019: (cos(x)/sin(x))^2 agora FECHA (-x - cos(x)/sin(x))");
-    check(residuo_provado("(cos(x)/sin(x))^2"),
-          "[BUG-INT-19] trig019: prova de resíduo d/dx(-x-cos/sin)-(cos/sin)^2≡0");
+    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
+          r.failure == FailureKind::NotSupported,
+        "[BUG-INT-19] trig019: recusa ATUAL documentada ([ADIADO] — plano de mecanismo geral registrado)");
   }
   // [BUG-INT-20] trig025 — FIXADO (campanha-int grupo 4): ∫cos^4 fecha pela recorrência U5;
   // a ASSIMETRIA contra sin^4 vivia na PROVA (piragráfica só reescrevia cos²→1−sin²) — tentativa
@@ -901,13 +904,15 @@ void campanha_hyp_passa() {
 
 void campanha_hyp_bugs() {
   group("campanha_hyp_bugs");
-  // [BUG-INT-55] hyp004 — FIXADO (campanha-int grupo 4): ∫coth = log(sinh x); linha row_coth_log
-  // (MEDIDO antes: confirma=1 sem tocar provas — tmp/bugint/g4_probe2).
+  // [BUG-INT-55] hyp004 — FIXADO (campanha-int grupo 4; RE-FECHADO pela arquitetura-int §3 do
+  // dono): ∫coth = log(sinh) por SUBSTITUIÇÃO/DEFINIÇÃO — açúcar definicional pow(tanh,-1) ≡
+  // cosh·sinh^{-1} + row_log_ratio vigente (f'/f = log). NENHUMA regra específica: as composições
+  // escaladas do dono abaixo provam generalidade do mecanismo.
   // GT normalizado (WolframScript): Log[Sinh[x]]
   {
     const IntegrationResult r = integrar("1/tanh(x)");
     check(r.resolved() && r.status == IntegrationStatus::Closed,
-          "[BUG-INT-55] hyp004: 1/tanh(x) agora FECHA (log(sinh))");
+          "[BUG-INT-55] hyp004: 1/tanh(x) FECHA via mecanismo geral (definição + f'/f)");
     check(residuo_provado("1/tanh(x)"),
           "[BUG-INT-55] hyp004: prova de resíduo d/dx(log sinh)-1/tanh≡0");
   }
@@ -1066,6 +1071,13 @@ void campanha_ancoras_derivacao() {
   check(residuo_zero_estrutural("x*exp(x)"), "ancora mix001: partes classico x*e^x fecha");
   check(residuo_zero_estrutural("x*sqrt(4+x^2)"), "ancora rad011: radical por substituicao fecha");
   check(residuo_zero_estrutural("sinh(x)"), "ancora hyp001: d/dx(cosh x) = sinh x");
+  /* [arquitetura-int/casos-extra-do-dono] As composições ESCALADAS provam que o mecanismo geral
+   * (açúcar definicional pow(tanh,-1) ≡ cosh·sinh^{-1} + row_log_ratio f'/f) NÃO é casuístico:
+   * fecham SEM nenhuma regra específica nova — cada uma com prova de resíduo d/dx(F)-f≡0. */
+  check(residuo_provado("3*tanh(3*x)^(-1)"),
+        "arq-coth-composicao: ∫3coth(3x)dx = log(sinh(3x)) — sem regra nova (mecanismo geral)");
+  check(residuo_provado("cosh(5*x)/sinh(5*x)"),
+        "arq-coth-composicao: ∫cosh(5x)/sinh(5x)dx = log(sinh(5x))/5 — sem regra nova");
   // nel001 (e^{-x^2} = sqrt(pi)/2*erf x) NAO entra aqui: o resíduo exige canonicizar
   // sqrt(pi)/sqrt(pi)=1, prova numérica na campanha (host stdlib), não estrutural.
 }
