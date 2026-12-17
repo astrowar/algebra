@@ -72,7 +72,8 @@ struct NormalizedRational {
   CanonPoly num;
   CanonPoly den;
   CanonAtoms atoms;      // registro único compartilhado (canon_render reconstrói Expressions)
-  std::string var_key;
+  // [POLÍTICA-STRINGS] var_key removido: campo morto (nunca lido) que materializava texto
+  // transitório — a identidade da variável vive no MonoKey/AtomId já canônico.
 };
 
 // Ambos lados polynomializáveis E univariados em `var`; registra átomos p/ canon_render.
@@ -83,7 +84,7 @@ std::optional<NormalizedRational> normalize_pair(const Expression& numerator,
   const auto key = canon_atom_key(var, budget);
   if (!key) return std::nullopt;
   NormalizedRational pair;
-  pair.var_key = *key;
+  const AtomId var_atom = atom_intern(*key);   // [POLÍTICA-STRINGS] borda única texto→ID
   const auto num_poly = canon_polynomial(numerator, Assumptions{}, budget, &pair.atoms);
   const auto den_poly = canon_polynomial(denominator, Assumptions{}, budget, &pair.atoms);
   if (!num_poly || !den_poly) return std::nullopt;
@@ -92,9 +93,9 @@ std::optional<NormalizedRational> normalize_pair(const Expression& numerator,
   if (pair.num.empty() && pair.den.empty()) return std::nullopt;
   for (const CanonPoly* side : {&pair.num, &pair.den})
     for (const auto& entry : *side)
-      // [ALLOC-R1] borda string<->id via tabela inversa do interner.
+      // [POLÍTICA-STRINGS] univariado verificado por ID internado (semântica idêntica).
       if (entry.first.size() > 1 ||
-          (entry.first.size() == 1 && atom_key_text(entry.first[0].first) != *key))
+          (entry.first.size() == 1 && entry.first[0].first != var_atom))
         return std::nullopt;   // outro átomo: paramétrico/multi-variado — ausência honesta
   return pair;
 }

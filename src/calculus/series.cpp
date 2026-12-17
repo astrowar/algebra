@@ -45,11 +45,12 @@ Expression shift_term(const Expression& x, const Expression& x0) {
 }
 
 // Grau de x dentro de um monômio canônico; −1 quando há átomo estrangeiro (não é só-polinômio-x).
-int degree_of_x(const MonoKey& mono, const std::string& x_key) {
+int degree_of_x(const MonoKey& mono, AtomId x_atom) {
   int degree = 0;
   for (const auto& atom : mono) {
-    // [ALLOC-R1] borda string<->id via tabela inversa do interner.
-    if (atom_key_text(atom.first) != x_key) return -1;
+    // [POLÍTICA-STRINGS docs/politica_strings.md] comparação por ID internado — mesma semântica
+    // léxica histórica; nenhum texto transitório.
+    if (atom.first != x_atom) return -1;
     degree = static_cast<int>(atom.second);
   }
   return degree;
@@ -63,9 +64,10 @@ std::optional<std::vector<Expression>> polynomial_terms(const Expression& f, con
   const auto poly = canon_polynomial(f, Assumptions{}, budget);
   const auto key = canon_atom_key(x, budget);
   if (!poly || !key) return std::nullopt;
+  const AtomId x_atom = atom_intern(*key);   // [POLÍTICA-STRINGS] borda única texto→ID
   std::vector<Expression> terms;
   for (const auto& entry : *poly) {
-    const int degree = degree_of_x(entry.first, *key);
+    const int degree = degree_of_x(entry.first, x_atom);
     if (degree < 0) return std::nullopt;                  // átomo estrangeiro: NÃO é poli em x
     if (entry.second.is_zero()) continue;
     if (degree >= order) continue;                        // absorvido pelo resíduo O(x)^order
@@ -632,9 +634,10 @@ Expression truncate_to_order(const Expression& expression, const Expression& var
   if (!poly) return expression;                          // fallback conservador documentado
   const auto key = canon_atom_key(variable, budget);
   if (!key) return expression;
+  const AtomId x_atom = atom_intern(*key);   // [POLÍTICA-STRINGS] borda única texto→ID
   CanonPoly kept;
   for (const auto& entry : *poly)
-    if (degree_of_x(entry.first, *key) < order) kept[entry.first] = entry.second;
+    if (degree_of_x(entry.first, x_atom) < order) kept[entry.first] = entry.second;
   const Expression body = canon_render(kept, atoms, CanonRenderOrder::DegreeDesc).value_or(number(0));
   return calc_detail::fold_exact(make_add({body, big_o(variable, order)}));
 }

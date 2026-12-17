@@ -148,10 +148,10 @@ MonoKey merge_mono(const MonoKey& rest, const MonoKey& extra) {
   return merged;
 }
 
-int s_degree(const MonoKey& key, const std::string& s_key) {
+int s_degree(const MonoKey& key, AtomId s_atom) {
   for (const auto& atom : key)
-    // [ALLOC-R1] borda string<->id via tabela inversa do interner.
-    if (atom_key_text(atom.first) == s_key)
+    // [POLÍTICA-STRINGS docs/politica_strings.md] comparação por ID internado — sem texto transitório.
+    if (atom.first == s_atom)
       return static_cast<int>(atom.second);
   return 0;
 }
@@ -160,18 +160,18 @@ int s_degree(const MonoKey& key, const std::string& s_key) {
 // Σβ∈rel c·(m·β)·S^{n−q} (o resíduo n−q em S É preservado — só n = q seria trivial).
 // A soma dos graus em S decresce estritamente (rel não contém S — garantido pela recusa
 // de colisão), logo o laço termina; o budget contém o custo.
-std::optional<CanonPoly> reduce_step(const CanonPoly& poly, const std::string& s_key, long long q,
+std::optional<CanonPoly> reduce_step(const CanonPoly& poly, AtomId s_atom, long long q,
                                      const CanonPoly& rel, CanonBudget& budget) {
   for (const auto& entry : poly) {
-    const int degree = s_degree(entry.first, s_key);
+    const int degree = s_degree(entry.first, s_atom);
     if (degree < q) continue;
     MonoKey rest;
     for (const auto& atom : entry.first)
-      // [ALLOC-R1] borda string<->id via tabela inversa do interner.
-      if (atom_key_text(atom.first) != s_key) rest.emplace_back(atom);
-    // [ALLOC-R1] chave internada; expoente em largo mantem a semantica anterior.
+      // [POLÍTICA-STRINGS] id transportado direto (mesma ordem léxica histórica).
+      if (atom.first != s_atom) rest.emplace_back(atom);
+    // expoente em largo mantem a semantica anterior.
     if (degree > q)
-      rest.emplace_back(atom_intern(s_key), static_cast<std::uint32_t>(degree - q));
+      rest.emplace_back(s_atom, static_cast<std::uint32_t>(degree - q));
     CanonPoly reduced;
     for (const auto& piece : rel) {
       if (!canon_budget_spend(budget, 1)) return std::nullopt;
@@ -189,14 +189,14 @@ std::optional<CanonPoly> reduce_step(const CanonPoly& poly, const std::string& s
 // Reduz `poly` módulo S^q = rel até todo monômio ter grau em S menor que q; false quando o
 // orçamento esgota (ausência honesta). Determinística: itera Monômios na ordem do mapa. Termina:
 // cada passo diminui estritamente a soma dos graus em S (rel não contém S) e o budget contém.
-bool reduce_mod_radical(CanonPoly& poly, const std::string& s_key, long long q,
+bool reduce_mod_radical(CanonPoly& poly, AtomId s_atom, long long q,
                         const CanonPoly& rel, CanonBudget& budget) {
   for (;;) {
     bool hot = false;
     for (const auto& entry : poly)
-      if (s_degree(entry.first, s_key) >= q) { hot = true; break; }
+      if (s_degree(entry.first, s_atom) >= q) { hot = true; break; }
     if (!hot) return true;
-    const auto next = reduce_step(poly, s_key, q, rel, budget);
+    const auto next = reduce_step(poly, s_atom, q, rel, budget);
     if (!next) return false;
     poly = *next;
   }
@@ -232,7 +232,8 @@ bool prove_in_quotient(const Expression& left, const Expression& right, const Ex
   const auto key = canon_atom_key(sym, budget);
   if (!key) return false;
   CanonPoly poly = *difference;
-  if (!reduce_mod_radical(poly, *key, q, *relation, budget)) return false;
+  // [POLÍTICA-STRINGS] conversão texto→ID única na borda deste caminho.
+  if (!reduce_mod_radical(poly, atom_intern(*key), q, *relation, budget)) return false;
   return canon_is_zero(poly);
 }
 

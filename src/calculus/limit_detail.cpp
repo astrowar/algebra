@@ -134,20 +134,21 @@ CanonPoly poly_one() { return poly_const(Rational(1)); }
 
 CanonPoly poly_zero() { return poly_const(Rational(0)); }
 
-bool single_variable(const CanonPoly& poly, const std::string& key) {
+bool single_variable(const CanonPoly& poly, AtomId var_atom) {
   for (const auto& [mono, coeff] : poly)
-    // [ALLOC-R1] borda string<->id via tabela inversa do interner.
-    if (mono.size() > 1 || (!mono.empty() && atom_key_text(mono[0].first) != key)) return false;
+    // [POLÍTICA-STRINGS docs/politica_strings.md] comparação por ID internado — mesma ordem/semântica
+    // léxica histórica (atom_key_less ≡ < das strings); sem materializar texto.
+    if (mono.size() > 1 || (!mono.empty() && mono[0].first != var_atom)) return false;
   return true;
 }
 
 std::optional<Parts> parts_of(const Expression& expression, const Expression& var,
-                              const std::string& key, CanonBudget& budget) {
+                              AtomId var_atom, CanonBudget& budget) {
   if (expression.type() == NodeType::Rational)
     return Parts{poly_const(expression.rational_value()), poly_one()};
   if (expression.type() == NodeType::Symbol && same_var(expression, var)) {
     CanonPoly poly;
-    poly[MonoKey{{atom_intern(key), 1u}}] = Rational(1);   // [ALLOC-R1] chave internada
+    poly[MonoKey{{var_atom, 1u}}] = Rational(1);   // [POLÍTICA-STRINGS] id transportado direto
     return Parts{poly, poly_one()};
   }
   (void)budget;
@@ -169,14 +170,14 @@ std::optional<Parts> pair_pow(const Parts& base, long long exponent, CanonBudget
 }
 
 std::optional<Parts> parse_expr(const Expression& expression, const Expression& var,
-                                const std::string& key, CanonBudget& budget);
+                                AtomId var_atom, CanonBudget& budget);
 
 // Soma de fracoes: n_a/d_a + n_b/d_b = (n_a d_b + n_b d_a)/(d_a d_b), tudo canonico.
 std::optional<Parts> parse_sum(const std::vector<Expression>& terms, const Expression& var,
-                               const std::string& key, CanonBudget& budget) {
+                               AtomId var_atom, CanonBudget& budget) {
   Parts total{poly_zero(), poly_one()};
   for (const Expression& term : terms) {
-    auto part = parse_expr(term, var, key, budget);
+    auto part = parse_expr(term, var, var_atom, budget);
     if (!part) return std::nullopt;
     auto left = canon_poly_mul(total.first, part->second, budget);
     auto right = canon_poly_mul(part->first, total.second, budget);
@@ -188,10 +189,10 @@ std::optional<Parts> parse_sum(const std::vector<Expression>& terms, const Expre
 }
 
 std::optional<Parts> parse_product(const std::vector<Expression>& factors, const Expression& var,
-                                   const std::string& key, CanonBudget& budget) {
+                                   AtomId var_atom, CanonBudget& budget) {
   Parts total{poly_one(), poly_one()};
   for (const Expression& factor : factors) {
-    auto part = parse_expr(factor, var, key, budget);
+    auto part = parse_expr(factor, var, var_atom, budget);
     if (!part) return std::nullopt;
     auto numer = canon_poly_mul(total.first, part->first, budget);
     auto denom = canon_poly_mul(total.second, part->second, budget);
@@ -202,29 +203,29 @@ std::optional<Parts> parse_product(const std::vector<Expression>& factors, const
 }
 
 std::optional<Parts> parse_power(const Expression& expression, const Expression& var,
-                                 const std::string& key, CanonBudget& budget) {
+                                 AtomId var_atom, CanonBudget& budget) {
   const auto operands = expression.args();
   const auto exponent = operands[1].try_rational();
   if (!exponent || !exponent->is_integer()) return std::nullopt;   // fracionaria: fora
   const Integer power = exponent->numerator();
   if (!power.fits_long_long()) return std::nullopt;
-  auto base = parse_expr(operands[0], var, key, budget);
+  auto base = parse_expr(operands[0], var, var_atom, budget);
   if (!base) return std::nullopt;
   return pair_pow(*base, power.to_long_long(), budget);
 }
 
 std::optional<Parts> parse_expr(const Expression& expression, const Expression& var,
-                                const std::string& key, CanonBudget& budget) {
+                                AtomId var_atom, CanonBudget& budget) {
   switch (expression.type()) {
     case NodeType::Add:
-      return parse_sum(expression.args(), var, key, budget);
+      return parse_sum(expression.args(), var, var_atom, budget);
     case NodeType::Mul:
-      return parse_product(expression.args(), var, key, budget);
+      return parse_product(expression.args(), var, var_atom, budget);
     case NodeType::Pow:
-      return ast_arg_count(expression) == 2 ? parse_power(expression, var, key, budget)
+      return ast_arg_count(expression) == 2 ? parse_power(expression, var, var_atom, budget)
                                            : std::nullopt;
     default:
-      return parts_of(expression, var, key, budget);
+      return parts_of(expression, var, var_atom, budget);
   }
 }
 
@@ -248,21 +249,22 @@ int up_degree(const CanonPoly& poly) {
   return degree;
 }
 
-Rational leading_coefficient(const CanonPoly& poly, const std::string& key, int degree) {
+Rational leading_coefficient(const CanonPoly& poly, AtomId var_atom, int degree) {
   for (const auto& [mono, coeff] : poly) {
     const bool empty_mono = mono.empty();
     if (coeff.is_zero()) continue;
     if (empty_mono && degree == 0) return coeff;
-    // [ALLOC-R1] borda string<->id; expoente u32 comparado em largo (mesma semantica).
-    if (mono.size() == 1 && atom_key_text(mono[0].first) == key &&
+    // [POLÍTICA-STRINGS] id internado comparado direto (mesma semântica da borda string histórica);
+    // expoente u32 comparado em largo.
+    if (mono.size() == 1 && mono[0].first == var_atom &&
         static_cast<long long>(mono[0].second) == degree) return coeff;
   }
   return Rational(0);
 }
 
-CanonPoly linear_factor(const std::string& key, const Rational& target) {
+CanonPoly linear_factor(AtomId var_atom, const Rational& target) {
   CanonPoly factor;
-  factor[MonoKey{{atom_intern(key), 1u}}] = Rational(1);   // [ALLOC-R1] chave internada
+  factor[MonoKey{{var_atom, 1u}}] = Rational(1);   // [POLÍTICA-STRINGS] id transportado direto
   const Rational constant = canon_rat_neg(target);
   if (!constant.is_zero()) factor[MonoKey{}] = constant;   // sem termo de coeficiente nulo
   return factor;
@@ -345,11 +347,11 @@ PointResult lateral_sign(int sign, int multiplicity, DirectionKind direction) {
 
 // Rota racional de um alvo finito: cancelamento de raizes comuns; depois polo puro.
 PointResult pole_route(const CanonPoly& numerator, const CanonPoly& denominator,
-                       const std::string& key, const Rational& target, DirectionKind direction,
+                       AtomId var_atom, const Rational& target, DirectionKind direction,
                        CanonBudget& budget) {
   PointResult result;
   bool cancelled = false;
-  const CanonPoly factor = linear_factor(key, target);
+  const CanonPoly factor = linear_factor(var_atom, target);
   CanonPoly num = numerator, den = denominator;
   if (!cancel_common_roots(num, den, factor, target, budget, &cancelled)) return result;
   const auto nv = up_eval(num, target);
@@ -867,9 +869,12 @@ std::optional<RatParts> split_rat(const Expression& expression, const Expression
                                   CanonBudget& budget) {
   const auto key = canon_atom_key(variable, budget);
   if (!key) return std::nullopt;
-  auto parts = parse_expr(expression, variable, *key, budget);
+  // [POLÍTICA-STRINGS] conversão texto→ID UMA única vez na borda deste subsistema; daqui em diante
+  // o AtomId é transportado (chaves canônicas já são AtomId no MonoKey desde R1).
+  const AtomId var_atom = atom_intern(*key);
+  auto parts = parse_expr(expression, variable, var_atom, budget);
   if (!parts) return std::nullopt;
-  if (!single_variable(parts->first, *key) || !single_variable(parts->second, *key))
+  if (!single_variable(parts->first, var_atom) || !single_variable(parts->second, var_atom))
     return std::nullopt;
   return RatParts{parts->first, parts->second};
 }
@@ -952,7 +957,7 @@ PointResult finite_limit(const Expression& expression, const Expression& variabl
   }
   const auto key = canon_atom_key(variable, budget);
   if (!key) return result;
-  return pole_route(parts->num, parts->den, *key, target, direction, budget);
+  return pole_route(parts->num, parts->den, atom_intern(*key), target, direction, budget);
 }
 
 // [DEF-INF] cauda exponencial fechada: f = c·e^{a·x+b} com u afim em x (a ≠ 0). Em ±∞ o expoente
@@ -1198,8 +1203,8 @@ PointResult infinite_limit(const Expression& expression, const Expression& varia
     result.value = number(0);
     return result;
   }
-  const Rational lc_num = leading_coefficient(parts->num, *key, deg_num);
-  const Rational lc_den = leading_coefficient(parts->den, *key, deg_den);
+  const Rational lc_num = leading_coefficient(parts->num, atom_intern(*key), deg_num);
+  const Rational lc_den = leading_coefficient(parts->den, atom_intern(*key), deg_den);
   const auto ratio = canon_rat_div(lc_num, lc_den);
   if (!ratio) return result;
   int sign = lc_num.sign() * lc_den.sign();
