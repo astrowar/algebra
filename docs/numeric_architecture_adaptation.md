@@ -41,11 +41,20 @@ Os "nós compostos utilizam args / imutabilidade preservada" da spec permanem in
 vida manual da união substitui o `std::optional<NumericValue>` mentioned como evolução futura — já
 está feito, medido e pinado (`[CONTRACT-NODE-BUDGET]` ≤ 96 B).
 
-### 2.2 `BigFloat` — representação não decidida (a própria spec admite)
-Opções reais para esta casa: (a) GMP via bridge (peso externo, quebra portabilidade embed);
-(b) fixed-point decimal próprio (limbs base 10^n + expoente, ecoando Integer); (c) MPFR-like binário
-próprio. Recomendação: **(b)** — same DNA do Integer existente, sem dependência, e a precisão fica
-EXPLÍCITA no tipo (não escondida no formato IEEE), alinhada ao princípio 7 da spec.
+### 2.2 `BigFloat` — RESOLVIDO pelo dono
+Decisão: **não há módulo BigFloat** — o mundo aproximado é `double` (`MachineReal` = ilha D29 atual).
+O plano F3 (ArbitraryReal) sai da fila; promoção cruzada exato↔aproximado AUTORIZEADA inclusive
+silenciosa dentro do mundo aproximado (Rational + MachineReal → MachineReal [sim]) — desde que o
+rótulo `[aproximado]` da publicação acompanhe o operando aproximado (disciplina [exato]/[~] intacta).
+
+### 2.2b `BigInt` → long long? — PENDENTE de arbitragem (conflito medido registrado)
+Evidência contra o downgrade global do `Integer`: 150+ sítios usam `fits_long_long` como GUARDA
+sobre precisão arbitrária; pins fixam 2⁸⁰ representável e `to_long_long` LANÇANDO (truncamento
+silencioso já eliminado por decisão); Bareiss/Gauss operam sem int64 de propósito; EDO-2A/DEN só
+foi pego porque a aritmética era exata. Leituras possíveis do ruling do dono:
+(a) no escopo do NumericValue/engine, ints "de máquina" são nativos (fast-path pequeno) — SEM
+regressão, executável já; (b) downgrade global do Integer p/ int64 — REGREDE medida, precisa
+explicitação. Aguardando confirmação.
 
 ### 2.3 Reorganização de módulos (§12)
 A árvore proposta renomeia everything. Custos: churn em 270+ sítios, history TSV do ledger, includes
@@ -67,7 +76,7 @@ publicações. Isso mantém todos os pins verdes.
 |---|---|---|---|
 | **F1** | Facade `NumericValue` (variant interno sobre Integer/Rational/Numeric/Extended) + tabela de promoção + `kind_of()`; ZERO mudança de Node | §8+§10 | baixo — camada nova, pins existentes验证 |
 | **F2** | Unificação `NumericalResult` (witness/status/residual num struct único) refactorizando surfaces de `src/numeric/` existentes | §11 | médio — superfície pública |
-| **F3** | Módulo `ArbitraryReal` (fixed-point decimal próprio, ver §2.2) + plugs na facade F1 | §3.5 | médio — módulo novo isolado |
+| ~~F3~~ | ~~Módulo `ArbitraryReal`~~ — CANCELADO pelo dono: mundo aproximado = double | §3.5 | — |
 | **F4** | `Algebraic` dedicado promovendo RootOf+isolamento a domínio com compararação exata | §3.3 | alto — toca solve/classification |
 | **F5** | Aritmética intervalar com arredondamento direcionado sobre BoundedValue | §7 | médio |
 | **F6** | `Node` passa a guardar `NumericValue` na união (substitui rational+double+extended escalares); pin ≤96 B permanece | §9 adaptado | médio — toca核心, exige suíte completa |
