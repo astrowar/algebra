@@ -41,7 +41,7 @@ Expression fold_product(const Expression& left_factor, const Expression& right_f
 }
 
 // Soma com fold: termos zero são descartados pelo chamador; racionais acumulam EXATOS.
-Expression accumulate_folded(Expression accumulator, const Expression& term) {
+Expression accumulate_folded(const Expression& accumulator, const Expression& term) {   // [CONSTREF] só lê o acumulado
   if (accumulator.is_null()) return term;
   const auto av = exact_rational(accumulator);
   const auto tv = exact_rational(term);

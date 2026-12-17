@@ -738,7 +738,7 @@ std::optional<CanonRatForm> rat_add_forms(const CanonRatForm& left, const CanonR
   return merged;
 }
 
-CanonRatForm rat_unit(Rational value) {
+CanonRatForm rat_unit(const Rational& value) {   // [CONSTREF] só lê; cópia do param eliminada (emplace copia uma vez)
   CanonRatForm form;
   if (!value.is_zero()) form.num.emplace(MonoKey{}, value);
   form.den = poly_one();
