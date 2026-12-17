@@ -600,6 +600,26 @@ Expression atan_piece(const Rational& root_t, const Rational& coeff,
                   make_fn(FnKind::ArcTan, {inner}));
 }
 
+/* [BUG-INT/campanha grupo 5] Perna IRREMAIN rational da mesma parcela: quando T = 4AC−B² > 0 não é
+ * quadrado perfeito EXATO, √T vive como radixal simbólico pow(T,-1/2) na própria proposta — mesma
+ * fórmula de atan_piece com t := √T (slope 2A·t⁻¹, amplitude 2·coeff·t⁻¹). Somente uma FAMÍLIA de
+ * radicais (base T) entra no oráculo; a confirmação d/dx(F)=f passa pelo provador de radicais
+ * vigente (MEDIDO antes: primitiva completa de 1/(x³+1) confirma=1 — tmp/bugint/g5_probe). Nunca
+ * aproximação: sem √ exato, T^(−1/2) é estrutura EXATA que o oráculo aceita ou rejeita. */
+Expression atan_piece_radical(const Expression& t_inv, const Rational& coeff,
+                              const QuadraticPiece& piece, const Expression& var) {
+  if (coeff.is_zero()) return number(0);
+  const auto intercept = canon_rat_div(piece.quad[1], canon_rat_mul(Rational{2}, piece.quad[2]));
+  if (!intercept) return number(0);   // guarda defensiva (A ≠ 0 por construção do plano)
+  Expression inner = calc_detail::fold_exact(
+      make_mul({calc_detail::fold_exact(
+                    make_mul({canon_rat_expr(canon_rat_mul(Rational{2}, piece.quad[2])), t_inv})),
+                calc_detail::fold_exact(make_add({var, canon_rat_expr(*intercept)}))}));
+  const Expression amplitude =
+      calc_detail::fold_exact(make_mul({canon_rat_expr(canon_rat_mul(coeff, Rational{2})), t_inv}));
+  return calc_detail::scale_by(amplitude, make_fn(FnKind::ArcTan, {inner}));
+}
+
 // --- canal F4: coleta de polos ------------------------------------------------------------
 
 // Todas as raízes racionais de um polinômio (extração repetida; canal informacional F4).
@@ -940,16 +960,24 @@ std::optional<Expression> piece_antiderivative(const QuadraticPiece& piece,
       canon_rat_mul(Rational{4}, canon_rat_mul(piece.quad[2], piece.quad[0])),
       canon_rat_neg(canon_rat_mul(piece.quad[1], piece.quad[1])));
   if (disc4.is_negative() || disc4.is_zero()) return std::nullopt;   // ramo log 2.103-4: gap
-  const auto root = solver_detail::exact_sqrt(disc4);
-  if (!root) return std::nullopt;                                    // sqrt irracional: ausência
   const auto log_coeff = canon_rat_div(piece.m_coeff, canon_rat_mul(Rational{2}, piece.quad[2]));
   if (!log_coeff) return std::nullopt;
   const Rational atan_coeff = canon_rat_add(
       piece.n_coeff, canon_rat_neg(canon_rat_mul(*log_coeff, piece.quad[1])));
   Expression total = scale_by(canon_rat_expr(*log_coeff),
                               make_fn(FnKind::Log, {quadratic_body(piece, var)}));
-  total = calc_detail::fold_exact(
-      make_add({total, atan_piece(*root, atan_coeff, piece, var)}));
+  /* [BUG-INT grupo 5] √T irracional NÃO é mais ausência cega: T = 4AC−B² > 0 não-quadrado-perfeito
+   * entra como radixal simbólico T^(-1/2) na MESMA fórmula (família única √T — o provador de
+   * radicais vigente confirma ou rejeita; MEDIDO antes em tmp/bugint/g5_probe). O caminho com
+   * raiz EXATA mantém precedência byte-idêntica (perna antiga intacta). */
+  if (const auto root = solver_detail::exact_sqrt(disc4)) {
+    total = calc_detail::fold_exact(
+        make_add({total, atan_piece(*root, atan_coeff, piece, var)}));
+  } else {
+    const Expression t_inv = make_pow(canon_rat_expr(disc4), rational(-1, 2));
+    total = calc_detail::fold_exact(
+        make_add({total, atan_piece_radical(t_inv, atan_coeff, piece, var)}));
+  }
   return calc_detail::fold_exact(total);
 }
 

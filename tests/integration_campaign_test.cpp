@@ -223,13 +223,16 @@ void campanha_rat_bugs() {
           r.failure == FailureKind::NotSupported,
         "[BUG-INT-04] rat036: recusa ATUAL documentada (pin de caracterizacao da campanha)");
   }
-  // [BUG-INT-05] rat037 — parciais de grau >= 3 (elementar); nota: 1/(x^4-1) FECHA — assimetria
+  // [BUG-INT-05] rat037 — FIXADO (campanha-int grupo 5): x³+1 = (x+1)(x²−x+1) tem raiz RACIONAL;
+  // a parcela quadrática (irredutível, T=3 não-quadrado-perfeito) agora fecha pela perna de radixal
+  // da parábola (MEDIDO antes: primitiva completa confirma=1 com o oráculo vigente — g5_probe).
   // GT normalizado (WolframScript): ArcTan[(-1 + 2*x)/Sqrt[3]]/Sqrt[3] + Log[1 + x]/3 - Log[1 - x + x^2]/6
   {
     const IntegrationResult r = integrar("1/(x^3+1)");
-    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
-          r.failure == FailureKind::NotSupported,
-        "[BUG-INT-05] rat037: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+    check(r.resolved() && r.status == IntegrationStatus::Closed,
+          "[BUG-INT-05] rat037: 1/(x^3+1) agora FECHA (parciais com raíz racional + atan de T irracional)");
+    check(residuo_provado("1/(x^3+1)"),
+          "[BUG-INT-05] rat037: prova de resíduo d/dx(F)-1/(x^3+1)≡0");
   }
 }
 

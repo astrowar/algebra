@@ -26,8 +26,8 @@
 
 | Balde | Quantidade | Destino no teste final |
 |---|---|---|
-| PASS | 235 | pin de status Closed/resolvido (matriz abaixo = registro completo; 220 originais + 15 corrigidos nos GRUPOS 1+2+3+4 dos BUG-INT) |
-| BUG-INT-nn | 51 | pin de caracterização `[BUG-INT-nn]` da recusa atual (66 originais − 15 resolvidos nos GRUPOS 1+2+3+4) |
+| PASS | 236 | pin de status Closed/resolvido (matriz abaixo = registro completo; 220 originais + 16 corrigidos nos GRUPOS 1+2+3+4+5 dos BUG-INT) |
+| BUG-INT-nn | 50 | pin de caracterização `[BUG-INT-nn]` da recusa atual (66 originais − 16 resolvidos nos GRUPOS 1+2+3+4+5) |
 | TODO-INT-nn | 18 | comentário explicativo (fora do escopo legítimo hoje) |
 | **Total** | **304** | suíte `integration_campaign` verde (295 checks assertados) |
 
@@ -131,7 +131,7 @@ final); TODO-INT-nn = fora do escopo (comentado). GT = saída normalizada do Wol
 | rat034 | `1/(x*(x^2+1))` | PASS | `Log[x] - Log[1 + x^2]/2` | `add(add(log(x),mul(-1/2,log(add(1,pow(x,2))))),C)` | verificado: d/dx(F)-f==0 (canonico/numerico independente) |
 | rat035 | `(x^3+1)/(x+1)` | PASS | `x - x^2/2 + x^3/3` | `add(add(mul(1/3,pow(x,3)),mul(-1/2,pow(x,2)),x),C)` | (x^3+1)/(x+1)=x^2-x+1 — cancelamento exato antes de integrar |
 | rat036 | `1/(1+x^4)` | BUG-INT-04 | `(-2*ArcTan[1 - Sqrt[2]*x] + 2*ArcTan[1 + Sqrt[2]*x] - Log[1 - Sqrt[2]*x + x^2] + Log[1 + Sqrt[2]*x + x^2])/(4*Sqrt[2])` | `null` | parciais de grau >= 3 (elementar); nota: 1/(x^4-1) FECHA — assimetria |
-| rat037 | `1/(x^3+1)` | BUG-INT-05 | `ArcTan[(-1 + 2*x)/Sqrt[3]]/Sqrt[3] + Log[1 + x]/3 - Log[1 - x + x^2]/6` | `null` | parciais de grau >= 3 (elementar); nota: 1/(x^4-1) FECHA — assimetria |
+| rat037 | `1/(x^3+1)` | **PASS** (corrigido: era BUG-INT-05, GRUPO 5) | `ArcTan[(-1 + 2*x)/Sqrt[3]]/Sqrt[3] + Log[1 + x]/3 - Log[1 - x + x^2]/6` | `add(add(mul(1/3,log(add(1,x))),mul(-1/6,log(add(1,mul(-1,x),pow(x,2)))),mul(pow(3,-1/2),arctan(mul(2,pow(3,-1/2),add(-1/2,x))))),C)` | CORRIGIDO: x³+1=(x+1)(x²−x+1) tem raiz racional (cover-up existente); perna NOVA atan_piece_radical na parcela quadrática irredutível (T=3 não-quadrado-perfeito → T^(−1/2) simbólico; oráculo confirma). Antes: `null` |
 | rat038 | `x^2/(x^3+1)` | PASS | `Log[1 + x^3]/3` | `add(mul(1/3,log(add(1,pow(x,3)))),C)` | verificado: d/dx(F)-f==0 (canonico/numerico independente) |
 | rat039 | `(2*x)/(x^2+1)^3` | PASS | `-1/2*1/(1 + x^2)^2` | `add(mul(-1/2,pow(add(1,pow(x,2)),-2)),C)` | verificado: d/dx(F)-f==0 (canonico/numerico independente) |
 | rat040 | `1/(2*x^2+8)` | PASS | `ArcTan[x/2]/4` | `add(mul(1/4,arctan(mul(1/2,x))),C)` | verificado: d/dx(F)-f==0 (canonico/numerico independente) |
