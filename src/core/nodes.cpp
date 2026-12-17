@@ -201,6 +201,15 @@ Expression cond_greater(const Expression& left, const Expression& right) {
   return make_relation(FnKind::EvGreater, {left, right});
 }
 
+// [DESIG-FASE1/spec §1] Relacionais NÃO-ESTRITOS: '>=' e '<=' como portadores em AST.
+Expression cond_geq(const Expression& left, const Expression& right) {
+  return make_relation(FnKind::EvGreaterEq, {left, right});
+}
+
+Expression cond_leq(const Expression& left, const Expression& right) {
+  return make_relation(FnKind::EvLessEq, {left, right});
+}
+
 Expression cond_and(std::initializer_list<Expression> operands) {
   return make_relation(FnKind::EvAnd, std::vector<Expression>(operands));
 }
@@ -220,6 +229,8 @@ bool is_conditional(const Expression& expression) {
     case FnKind::EvNotEqual:
     case FnKind::EvLess:
     case FnKind::EvGreater:
+    case FnKind::EvGreaterEq:
+    case FnKind::EvLessEq:
     case FnKind::EvAnd:
     case FnKind::EvOr:
     case FnKind::EvNot:

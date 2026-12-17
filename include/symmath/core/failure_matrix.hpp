@@ -63,7 +63,10 @@ namespace symmath {
 
 /// Família DONA do motivo: espelha as pastas públicas de `include/symmath/`.
 /// Ordem estável (append-only, ver bloco de topo): não renumerar.
-enum class FailureFamily { Numeric, Algebra, Solver, Calculus, Linalg, Engine };
+enum class FailureFamily { Numeric, Algebra, Solver, Calculus, Linalg, Engine,
+                           // [DESIG-FASE1] espelho da pasta pública include/symmath/inequalities/
+                           // (append-only no fim: renumerar migraria consumidores dos literais).
+                           Inequalities };
 
 /// Uma linha da matriz: quem emite, com qual FailureKind, com qual literal canônico.
 struct FailureMatrixEntry {
@@ -271,6 +274,40 @@ inline constexpr FailureMatrixEntry kFailureMatrix[] = {
      "[SHC-248][DEC-FUT-01][OAD-103][OAD-104]"},
     {FailureFamily::Calculus, FailureKind::ResourceLimit, nullptr,
      "series/truncate_to_order: corte por ordem orcada reportado por FailureKind"},
+
+    // --- inequalities: verificação por instanciação + regras (§13/spec do dono) ------------
+    {FailureFamily::Inequalities, FailureKind::InvalidArgument, "relation_expected",
+     "verify_relation, verify_constraint"},
+    {FailureFamily::Inequalities, FailureKind::InvalidArgument, "binding_incomplete",
+     "verify_relation, verify_constraint"},
+    {FailureFamily::Inequalities, FailureKind::NotSupported, "ordering_not_decidable",
+     "verify_relation, verify_constraint"},
+    {FailureFamily::Inequalities, FailureKind::NotSupported, "comparison_within_machine_tolerance",
+     "verify_relation, verify_constraint"},
+    {FailureFamily::Inequalities, FailureKind::InvalidArgument, "constraint_invalid",
+     "transitive_chain, add_both_sides, multiply_both_sides, divide_both_sides, "
+     "combine_additive, combine_multiplicative"},
+    {FailureFamily::Inequalities, FailureKind::InvalidArgument, "middle_term_mismatch",
+     "transitive_chain"},
+    {FailureFamily::Inequalities, FailureKind::NotSupported, "chain_direction_conflict",
+     "transitive_chain"},
+    {FailureFamily::Inequalities, FailureKind::InvalidArgument, "addend_absent", "add_both_sides"},
+    {FailureFamily::Inequalities, FailureKind::InvalidArgument, "multiplier_absent",
+     "multiply_both_sides"},
+    {FailureFamily::Inequalities, FailureKind::InvalidArgument, "zero_multiplier_collapse",
+     "multiply_both_sides"},
+    {FailureFamily::Inequalities, FailureKind::NotSupported, "multiplier_sign_unknown",
+     "multiply_both_sides"},
+    {FailureFamily::Inequalities, FailureKind::InvalidArgument, "divisor_absent",
+     "divide_both_sides"},
+    {FailureFamily::Inequalities, FailureKind::InvalidArgument, "zero_divisor",
+     "divide_both_sides"},
+    {FailureFamily::Inequalities, FailureKind::NotSupported, "divisor_sign_unknown",
+     "divide_both_sides"},
+    {FailureFamily::Inequalities, FailureKind::NotSupported, "orientation_mismatch",
+     "combine_additive, combine_multiplicative"},
+    {FailureFamily::Inequalities, FailureKind::NotSupported, "sign_premise_missing",
+     "combine_multiplicative"},
 };
 
 /// Nome da família para diagnostico (devolve "?" para valor fora de faixa — nunca string nula).

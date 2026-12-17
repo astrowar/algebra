@@ -1,0 +1,390 @@
+// inequalities_test — família "inequalities". Pins da missão desigualdades sob a spec do dono
+// (docs/spec_desigualdades.md, commit 50f56e7). RED-first documentado: antes deste módulo a API
+// nem existia (o TU não linkava) e os probes mediram o estado prévio — ver docs/desigualdades.md
+// §RED. Grupos:
+//   1) tipos/pontes AST (§1/§10): Relation, reverse/negate/strito, cond_geq/cond_leq, sistemas;
+//   2) SignAnalysis (§13): racionais exatos, hipóteses, combinações conservadoras, lattice;
+//   3) verificação por instanciação: âncoras medidas no Mathematica 12.3 pelo dono
+//      (Reduce[2k+1>0], Solve[x²-2==0&&x>0], Sin[k]>0/.k→π/6) + camada double rotulada;
+//   4) regras (§3/§4/§5): transitividade, aditiva, multiplicativa/divisão com inversão só
+//      com sinal estabelecido, recusas nomeadas + paridade runtime↔matriz normativa.
+#include "harness.hpp"
+
+#include "symmath/inequalities/analysis.hpp"
+#include "symmath/inequalities/inequality.hpp"
+#include "symmath/inequalities/transformations.hpp"
+#include "symmath/core/failure_matrix.hpp"
+
+#include <cmath>
+#include <string>
+
+using namespace symmath;
+using namespace symmath::testing;
+
+namespace {
+
+Expression X() { return symbol("x"); }
+Expression K() { return symbol("k"); }
+Expression Y() { return symbol("y"); }
+Expression N(long long v) { return number(v); }
+
+// Ângulo c·π na forma canônica da casa (Mul{pi, racional}).
+Expression pi_times(long long num, long long den) {
+  return make_mul({constant("pi"), rational(num, den)});
+}
+
+Expression sin_of(const Expression& arg) { return make_fn(FnKind::Sin, {arg}); }
+
+std::vector<Replacement> bind(const Expression& from, const Expression& to) {
+  return std::vector<Replacement>{Replacement{from, to}};
+}
+
+// Paridade runtime↔norma: todo motivo observado numa recusa precisa estar na matriz com o MESMO
+// FailureKind (mesma disciplina de core_failure_matrix_test).
+bool reason_normatized(const char* reason, FailureKind kind) {
+  const FailureMatrixEntry* entry = failure_matrix_lookup(reason);
+  return entry != nullptr && entry->reason != nullptr &&
+         std::string(entry->reason) == reason && entry->kind == kind;
+}
+
+// --- Grupo 1: tipos e pontes AST ----------------------------------------------------------
+
+void test_relation_tabelas_fechadas() {
+  check(relation_symbol(Relation::Equal) == "=" &&
+            relation_symbol(Relation::NotEqual) == "!=" &&
+            relation_symbol(Relation::Less) == "<" &&
+            relation_symbol(Relation::LessEqual) == "<=" &&
+            relation_symbol(Relation::Greater) == ">" &&
+            relation_symbol(Relation::GreaterEqual) == ">=",
+        "§1: símbolos ASCII canônicos das seis relações");
+  check(relation_is_strict(Relation::Less) && relation_is_strict(Relation::Greater) &&
+            !relation_is_strict(Relation::LessEqual) && !relation_is_strict(Relation::GreaterEqual) &&
+            !relation_is_strict(Relation::Equal) && !relation_is_strict(Relation::NotEqual),
+        "§2: estritos são exatamente < e >");
+  check(relation_reverse(Relation::Less) == Relation::Greater &&
+            relation_reverse(Relation::LessEqual) == Relation::GreaterEqual &&
+            relation_reverse(Relation::Greater) == Relation::Less &&
+            relation_reverse(Relation::GreaterEqual) == Relation::LessEqual &&
+            relation_reverse(Relation::Equal) == Relation::Equal &&
+            relation_reverse(Relation::NotEqual) == Relation::NotEqual,
+        "§4: inversão de sentido (<->>, <=<->>=; = e != simétricas)");
+  check(relation_negate(Relation::Less) == Relation::GreaterEqual &&
+            relation_negate(Relation::LessEqual) == Relation::Greater &&
+            relation_negate(Relation::Greater) == Relation::LessEqual &&
+            relation_negate(Relation::GreaterEqual) == Relation::Less &&
+            relation_negate(Relation::Equal) == Relation::NotEqual &&
+            relation_negate(Relation::NotEqual) == Relation::Equal,
+        "negação lógica completa (complemento em ℝ)");
+  // involução: reverse duas vezes devuelve a relação original (propriedade algébrica pinada).
+  for (int r = static_cast<int>(Relation::Equal); r <= static_cast<int>(Relation::GreaterEqual); ++r) {
+    const Relation rel = static_cast<Relation>(r);
+    check(relation_reverse(relation_reverse(rel)) == rel, "reverse é involução");
+  }
+}
+
+void test_portadores_ast_nao_estritos() {
+  // [DESIG-FASE1] '>=' e '<=' existem como nós append-only EvGreaterEq/EvLessEq: roundtrip
+  // nome↔kind pela MESMA borda derivada do switch que imprime (SHC-024 preservado).
+  check(fn_kind_of(">=") == FnKind::EvGreaterEq && fn_kind_of("<=") == FnKind::EvLessEq,
+        "borda pública lê '>='/'<=' para os kinds append-only");
+  const Expression geq = cond_geq(X(), N(0));
+  check(format(geq) == ">=(x,0)", "format emite o cabeçalho canônico '>=' (mesma verdade do switch)");
+  Relation parsed;
+  check(relation_from_expression(geq, &parsed) && parsed == Relation::GreaterEqual,
+        "relation_from_expression reconhece >= como Relation::GreaterEqual");
+  check(!relation_from_expression(cond_and({cond_less(X(), N(0)), cond_greater(X(), N(1))}), &parsed),
+        "lógicos EvAnd/EvOr ficam FORA do reconhecedor de constraint atômica");
+  check(relation_to_expression(Relation::GreaterEqual, X(), N(0)) == geq,
+        "relation_to_expression reproduz o nó cond_geq estruturalmente");
+}
+
+void test_sistemas_pontes() {
+  const Expression sys = cond_and({cond_less(X(), N(3)), cond_greater(X(), N(-3))});
+  InequalitySystem out;
+  check(system_from_expression(sys, &out) && out.op == LogicalOperator::And &&
+            out.constraints.size() == 2,
+        "§10: cond_and de dois elos vira sistema AND com 2 constraints");
+  check(out.constraints[0].lhs == X() && out.constraints[0].relation == Relation::Less &&
+            out.constraints[0].rhs == N(3),
+        "primeiro elo preserva lados/relation estruturalmente");
+  const Expression sys_or = cond_or({cond_less(X(), N(0)), cond_greater(X(), N(0))});
+  check(system_from_expression(sys_or, &out) && out.op == LogicalOperator::Or &&
+            out.constraints.size() == 2,
+        "cond_or vira sistema OR");
+  check(system_to_expression(out) == sys_or, "ponte volta ao AST idêntico (roundtrip sistêmico)");
+  check(!system_from_expression(cond_and({cond_less(X(), N(0)), sin_of(X())}), &out),
+        "filho NÃO-constraint (sin(x) solto) invalida o sistema inteiro (tudo-ou-nada)");
+  //_constraint único solto: sistema unitário legítimo.
+  check(system_from_expression(cond_less(X(), N(0)), &out) && out.constraints.size() == 1,
+        "constraint único vira sistema unitário");
+}
+
+// --- Grupo 2: SignAnalysis (§13) ------------------------------------------------------------
+
+void test_sign_exato_em_q() {
+  check(sign_of(N(5)) == Sign::Positive && sign_of(N(-3)) == Sign::Negative &&
+            sign_of(N(0)) == Sign::Zero,
+        "§13 tabela: racionais decidem EXATAMENTE (5=>Positive, -3=>Negative, 0=>Zero)");
+  check(sign_of(rational(-1, 2)) == Sign::Negative && sign_of(rational(1, 2)) == Sign::Positive,
+        "fracos racionais seguem o mesmo portão exato");
+  check(sign_of(X()) == Sign::Unknown, "símbolo livre => Unknown ('não determinado', nunca palpite)");
+  check(sign_of(pow(X(), 2LL)) == Sign::NonNegative, "§13: x² => NonNegative (par ≥ 0 em ℝ)");
+  check(sign_of(make_add({pow(X(), 2LL), N(1)})) == Sign::Positive,
+        "§13: x²+1 => Positive (NonNegative+Positive combinados de forma sonora)");
+  check(sign_of(sqrt(N(2))) == Sign::NonNegative, "raiz principal pow(x,1/2) => NonNegative");
+  check(sign_of(exp(X())) == Sign::Positive, "§7: e^x > 0 sempre (exp positiva em ℝ)");
+  check(sign_of(symmath::abs(X())) == Sign::NonNegative &&
+            sign_of(symmath::abs(N(-7))) == Sign::Positive,
+        "§8: |x| >= 0; |algo≠0| => Positive");
+  check(sign_of(complex_number(N(1), N(1))) == Sign::Unknown,
+        "§2 rota Complex fora destas regras: complexos devolvem Unknown, jamais ordem herdada");
+}
+
+void test_sign_hipoteses() {
+  const Expression x = X();
+  check(sign_of(x, assumptions({positive(x)})) == Sign::Positive, "hipótese positive(x) => Positive");
+  check(sign_of(x, assumptions({nonzero(x)})) == Sign::NonZero, "hipótese nonzero(x) => NonZero");
+  check(sign_of(x, assumptions({greater(x, N(0))})) == Sign::Positive,
+        "hipótese greater(x,0) establish Positive (canal de desigualdade de assumptions.hpp)");
+  check(sign_of(x, assumptions({less(x, N(0))})) == Sign::Negative, "less(x,0) => Negative");
+  check(sign_of(x, assumptions({equal(x, N(0))})) == Sign::Zero, "equal(x,0) => Zero");
+  // Combinação com hipóese: 2*x com x>0 => Positive; (-2)*x com x>0 => Negative (paridade).
+  check(sign_of(make_mul({N(2), x}), assumptions({positive(x)})) == Sign::Positive,
+        "produto 2·x com x>0 => Positive");
+  check(sign_of(make_mul({N(-2), x}), assumptions({positive(x)})) == Sign::Negative,
+        "produto -2·x com x>0 => Negative (o gancho da inversão correta de −2x<6)");
+  // Mistura de sentidos sem dominância permanece Unknown (conservadorismo §13).
+  check(sign_of(make_add({x, N(1)})) == Sign::Unknown, "x+1 sem hipótese => Unknown (mistura)");
+}
+
+void test_sign_lattice_implicacoes() {
+  check(sign_implies(Sign::Positive, Sign::NonNegative) && sign_implies(Sign::Positive, Sign::NonZero),
+        "Positive enfraquece para NonNegative/NonZero");
+  check(!sign_implies(Sign::NonNegative, Sign::Positive), "NonNegative NÃO implica Positive");
+  check(!sign_implies(Sign::NonNegative, Sign::NonPositive), "NonNegative não implica NonPositive");
+  check(sign_implies(Sign::Zero, Sign::NonNegative) && sign_implies(Sign::Zero, Sign::NonPositive),
+        "Zero vive em ambas as classes fracas");
+  check(!sign_implies(Sign::Zero, Sign::NonZero), "Zero NÃO é NonZero");
+  check(!sign_implies(Sign::Unknown, Sign::Positive), "Unknown não implica nada (nem ele próprio)");
+  check(sign_implies(Sign::Positive, Sign::Positive), "reflexividade do lattice");
+}
+
+// --- Grupo 3: verificação por instanciação (âncoras do dono) --------------------------------
+
+void test_verify_afim_exata_ancora_reduce() {
+  // ÂNCORA WM 12.3 (medição do dono): Reduce[2k+1>0,k,Reals] -> 'k>-1/2'.
+  // A instanciação em pontos ao redor da FRONTEIRA -1/2 decide EXATAMENTE em Q.
+  const Expression ineq = cond_greater(make_add({make_mul({N(2), K()}), N(1)}), N(0));
+  RelationWitness acima = verify_relation(ineq, bind(K(), rational(-1, 4)));   // 2(-1/4)+1 = 1/2 > 0
+  check(acima.verdict == RelationVerdict::True_ && acima.exact,
+        "2k+1>0 em k=-1/4 (além da fronteira -1/2) => True EXATO");
+  RelationWitness na_fronteira = verify_relation(ineq, bind(K(), rational(-1, 2)));   // 0 > 0 falso
+  check(na_fronteira.verdict == RelationVerdict::False_ && na_fronteira.exact,
+        "2k+1>0 EM k=-1/2 (a fronteira exata do Reduce) => False EXATO (estrita colapsa em 0)");
+  RelationWitness dentro = verify_relation(ineq, bind(K(), N(0)));   // 1 > 0
+  check(dentro.verdict == RelationVerdict::True_ && dentro.exact, "2k+1>0 em k=0 => True EXATO");
+  // Forma tipada chega ao MESMO veredicto (face Relation da spec).
+  InequalityConstraint constraint;
+  constraint_from_expression(ineq, &constraint);
+  check(verify_constraint(constraint, bind(K(), rational(-1, 2))).verdict == RelationVerdict::False_,
+        "verify_constraint (face tipada) reproduz verify_relation");
+}
+
+void test_verify_sextos_ancora_sin_pi_seis() {
+  // ÂNCORA WM 12.3 (medição do dono): Sin[k]>0 /. k->Pi/6 -> True. A tabela canônica
+  // [SHC-132] fecha sen(π/6)=1/2 EXATO — sem double no caminho.
+  const Expression ineq = cond_greater(sin_of(K()), N(0));
+  RelationWitness w = verify_relation(ineq, bind(K(), pi_times(1, 6)));
+  check(w.verdict == RelationVerdict::True_ && w.exact,
+        "sin(k)>0 em k=π/6 => True EXATO (âncora Resolve/Sin do dono; sen(π/6)=1/2 por tabela)");
+  // O caso pedido pelo dono: sin(π/6) > 1/2 é FALSO exato (igualdade na fronteira).
+  const Expression fronteira = cond_greater(sin_of(pi_times(1, 6)), rational(1, 2));
+  RelationWitness f = verify_relation(fronteira, {});
+  check(f.verdict == RelationVerdict::False_ && f.exact,
+        "sin(π/6)>1/2 => False EXATO (caso testável ordenado pelo dono)");
+  // Fronteira não-estrita: sin(π/6) >= 1/2 é VERDADEIRO exato.
+  const Expression nao_estrita = cond_geq(sin_of(pi_times(1, 6)), rational(1, 2));
+  RelationWitness g = verify_relation(nao_estrita, {});
+  check(g.verdict == RelationVerdict::True_ && g.exact,
+        "sin(π/6)>=1/2 => True EXATO (≥ inclui a igualdade)");
+}
+
+void test_verify_camada_double_rotulada() {
+  // sin(1) não está na tabela (fora dos múltiplos racionais de π): a decisão vem da camada
+  // DOUBLE — e o witness carrega o rótulo honesto exact=false com os valores usados.
+  const Expression w_expr = cond_greater(sin_of(K()), N(0));
+  RelationWitness w = verify_relation(w_expr, bind(K(), N(1)));
+  check(w.verdict == RelationVerdict::True_, "sin(1)>0 => True");
+  check(!w.exact, "decisão aproximadacarrega ROTULO honesto (exact=false — promoção proibida)");
+  check(std::fabs(w.lhs - std::sin(1.0)) < 1e-12 && w.rhs == 0.0,
+        "witness carrega os doubles usados na decisão (auditoria da base)");
+}
+
+void test_verify_reflexividade_e_recusas() {
+  // §2 reflexividade decidida por identidade estrutural após dobra (sem avaliação numérica).
+  check(verify_relation(cond_geq(X(), X()), {}).verdict == RelationVerdict::True_,
+        "§2: x>=x => True (reflexiva)");
+  check(verify_relation(cond_greater(X(), X()), {}).verdict == RelationVerdict::False_,
+        "§2: x>x => False (estrita irreflexiva)");
+  // Recusas NOMEADAS (ausência ≠ palpite), todas normatizadas na matriz (§regra B1).
+  RelationWitness nao_relacao = verify_relation(X(), {});
+  check(nao_relacao.verdict == RelationVerdict::Undecided &&
+            std::string(nao_relacao.reason) == "relation_expected",
+        "entrada não-relacional => Undecided 'relation_expected'");
+  RelationWitness indecidivel = verify_relation(cond_greater(K(), Y()), {});
+  check(indecidivel.verdict == RelationVerdict::Undecided &&
+            std::string(indecidivel.reason) == "ordering_not_decidable",
+        "lados simbólicos sem prova => Undecided 'ordering_not_decidable'");
+  const std::vector<Replacement> invalida{Replacement{K(), Expression()}};
+  RelationWitness ligacao = verify_relation(cond_greater(K(), N(0)), invalida);
+  check(ligacao.verdict == RelationVerdict::Undecided &&
+            std::string(ligacao.reason) == "binding_incomplete",
+        "ligação sem destino => Undecided 'binding_incomplete'");
+  // Paridade runtime↔norma: cada motivo observado existe na matriz com o kind esperado.
+  check(reason_normatized("relation_expected", FailureKind::InvalidArgument) &&
+            reason_normatized("binding_incomplete", FailureKind::InvalidArgument) &&
+            reason_normatized("ordering_not_decidable", FailureKind::NotSupported) &&
+            reason_normatized("comparison_within_machine_tolerance", FailureKind::NotSupported),
+        "motivos de verify normatizados na matriz (family inequalities)");
+}
+
+// --- Grupo 4: regras com condições publicadas (§3/§4/§5) ------------------------------------
+
+void test_transitividade() {
+  const Expression a = X(), b = Y(), c = symbol("z");
+  RuleOutcome estrita = transitive_chain(make_constraint(a, Relation::Less, b),
+                                         make_constraint(b, Relation::Less, c));
+  check(estrita.ok() && estrita.rule && std::string(estrita.rule) == "transitivity" &&
+            estrita.result.constraints.size() == 1 &&
+            estrita.result.constraints[0].relation == Relation::Less &&
+            estrita.result.constraints[0].lhs == a && estrita.result.constraints[0].rhs == c,
+        "§2: a<b e b<c => a<c (regra registrada, incondicional em ℝ)");
+  RuleOutcome mista = transitive_chain(make_constraint(a, Relation::Less, b),
+                                       make_constraint(b, Relation::LessEqual, c));
+  check(mista.ok() && mista.result.constraints[0].relation == Relation::Less,
+        "§2: < e <= mistos => < (estrito vence)");
+  RuleOutcome fraca = transitive_chain(make_constraint(a, Relation::LessEqual, b),
+                                       make_constraint(b, Relation::LessEqual, c));
+  check(fraca.ok() && fraca.result.constraints[0].relation == Relation::LessEqual,
+        "§2: <= e <= => <=");
+  RuleOutcome conflito = transitive_chain(make_constraint(a, Relation::Less, b),
+                                          make_constraint(b, Relation::Greater, c));
+  check(!conflito.ok() && std::string(conflito.reason) == "chain_direction_conflict",
+        "orientações opostas NÃO encadeiam: recusa nomeada, jamais palpite");
+  RuleOutcome meio = transitive_chain(make_constraint(a, Relation::Less, b),
+                                      make_constraint(c, Relation::Less, b));
+  check(!meio.ok() && std::string(meio.reason) == "middle_term_mismatch",
+        "elo médio divergente => recusa 'middle_term_mismatch'");
+  check(reason_normatized("chain_direction_conflict", FailureKind::NotSupported) &&
+            reason_normatized("middle_term_mismatch", FailureKind::InvalidArgument),
+        "motivos de transitividade normatizados");
+}
+
+void test_aditiva_sem_condicao_de_sinal() {
+  const Expression x = X();
+  RuleOutcome r = add_both_sides(make_constraint(x, Relation::Less, N(0)), N(5));
+  check(r.ok() && r.conditions.empty() && r.rule && std::string(r.rule) == "add_both_sides",
+        "§3: somar 5 aos dois lados é INCONDICIONAL (sem condição de sinal — prova aditiva)");
+  check(r.result.constraints[0].lhs == make_add({x, N(5)}) &&
+            r.result.constraints[0].relation == Relation::Less,
+        "lados reconstuídos como add(lado, valor) preservando a relação");
+  // Somar valor NEGATIVO também preserva (subtração é o mesmo regra): fronteira preservada.
+  RuleOutcome negativa = add_both_sides(make_constraint(x, Relation::Less, N(0)), N(-5));
+  check(negativa.ok() && negativa.conditions.empty(), "somar -5 também incondicional");
+  check(!add_both_sides(make_constraint(x, Relation::Less, N(0)), Expression()).ok(),
+        "valor aditivo ausente => recusa nomeada");
+}
+
+void test_multiplicativa_inverte_so_com_sinal() {
+  const Expression x = X();
+  const InequalityConstraint dois_x_menos_que_seis =
+      make_constraint(make_mul({N(2), x}), Relation::Less, N(6));
+  // MULTIPLICAR por positivo preserva e PUBLICA a condição positive(multiplicador).
+  RuleOutcome positiva = multiply_both_sides(dois_x_menos_que_seis, rational(1, 2),
+                                             assumptions({positive(symbol("m"))}));
+  check(positiva.ok() && positiva.result.constraints[0].relation == Relation::Less,
+        "multiplicar por positive preserva o sentido");
+  check(positiva.conditions.has_positive(rational(1, 2)),
+        "condição suficiente positive(1/2) PUBLICADA no outcome (§objetivo final da spec)");
+  // DIVIDIR por 2 (positivo) — âncora didática da spec: 2x<6 => x<3 (forma equivalente publicada).
+  RuleOutcome divisao = divide_both_sides(dois_x_menos_que_seis, N(2));
+  check(divisao.ok() && divisao.result.constraints[0].relation == Relation::Less &&
+            divisao.conditions.has_positive(N(2)),
+        "2x<6 dividido por 2 preserva < e publica positive(2)");
+  // SOMENTE por negativo INVERTE — e a inversão vem com a condição less(m,0) publicada.
+  const InequalityConstraint menos_dois_x_menos_que_seis =
+      make_constraint(make_mul({N(-2), x}), Relation::Less, N(6));
+  RuleOutputInverso:;
+  RuleOutcome inversao = divide_both_sides(menos_dois_x_menos_que_seis, N(-2));
+  check(inversao.ok() && inversao.result.constraints[0].relation == Relation::Greater,
+        "§4: −2x<6 dividido por −2 vira > (INVERSÃO legitimada pelo sinal estabelecido)") ;
+  check(inversao.conditions.items().size() == 1 &&
+            inversao.conditions.items()[0].kind == PredicateKind::Less,
+        "inversão publica a condição de sinal (less(-2,0)) que a legitimou");
+  check(sign_of(N(-2)) == Sign::Negative, "pré-condição medida: sign(-2)=Negative (portão da inversão)");
+  // Sem sinal estabelecido: RECUSA nomeada — nunca inversão silenciosa.
+  const Expression m = symbol("m");
+  RuleOutcome ignorante = multiply_both_sides(dois_x_menos_que_seis, m);
+  check(!ignorante.ok() && std::string(ignorante.reason) == "multiplier_sign_unknown",
+        "§4: multiplicador de sinal UNKNOWN => recusa 'multiplier_sign_unknown'");
+  RuleOutcome zero = multiply_both_sides(dois_x_menos_que_seis, N(0));
+  check(!zero.ok() && std::string(zero.reason) == "zero_multiplier_collapse",
+        "§4: multiplicador ZERO => recusa 'zero_multiplier_collapse' (estrita colapsa)");
+  RuleOutcome divisor_zero = divide_both_sides(dois_x_menos_que_seis, N(0));
+  check(!divisor_zero.ok() && std::string(divisor_zero.reason) == "zero_divisor",
+        "§4: divisor ZERO => recusa 'zero_divisor'");
+  // Hipótese ESTABELECIDA aceita multiplicador formal: positive(sqrt(4)) faz sign=Positive e a
+  // multiplicação preserva sentido (a hipótese É a condição de sinal — spec §4/§13).
+  const Expression raiz = sqrt(N(4));
+  RuleOutcome sob_hipotese = multiply_both_sides(dois_x_menos_que_seis, raiz,
+                                                 assumptions({positive(raiz)}));
+  check(sob_hipotese.ok() && sob_hipotese.result.constraints[0].relation == Relation::Less &&
+            sob_hipotese.conditions.has_positive(raiz),
+        "hipótese positive(no multiplicador formal) legitima a multiplicação sem inversão");
+  check(reason_normatized("multiplier_sign_unknown", FailureKind::NotSupported) &&
+            reason_normatized("zero_multiplier_collapse", FailureKind::InvalidArgument) &&
+            reason_normatized("zero_divisor", FailureKind::InvalidArgument) &&
+            reason_normatized("divisor_sign_unknown", FailureKind::NotSupported),
+        "motivos multiplicativos normatizados");
+}
+
+void test_equivalencia_por_instanciacao_das_regras() {
+  // Prova estrutural OPERACIONAL: a forma transformada é EQUIVALENTE à original em witnesses
+  // (a mesma instânciação da fase 1 decide os dois lados com o MESMO veredicto).
+  const Expression x = X();
+  const InequalityConstraint original =
+      make_constraint(make_mul({N(2), x}), Relation::Less, N(6));                 // 2x < 6
+  RuleOutcome divisao = divide_both_sides(original, N(2));                          // (2x)·2⁻¹ < 6·2⁻¹
+  check(divisao.ok(), "divideBothSides aplica sobre 2x<6");
+  const Expression antes = constraint_to_expression(original);
+  const Expression depois = constraint_to_expression(divisao.result.constraints[0]);
+  for (const long long candidato : {-7LL, 0LL, 2LL, 3LL, 5LL, -4LL}) {
+    const auto ligacao = bind(x, N(candidato));
+    check(verify_relation(antes, ligacao).verdict == verify_relation(depois, ligacao).verdict,
+          "equivalência witness-a-witness entre 2x<6 e sua forma dividida por 2");
+  }
+}
+
+
+static int symmath_suite_inequalities() {
+  group("inequalities");
+  test_relation_tabelas_fechadas();
+  test_portadores_ast_nao_estritos();
+  test_sistemas_pontes();
+  test_sign_exato_em_q();
+  test_sign_hipoteses();
+  test_sign_lattice_implicacoes();
+  test_verify_afim_exata_ancora_reduce();
+  test_verify_sextos_ancora_sin_pi_seis();
+  test_verify_camada_double_rotulada();
+  test_verify_reflexividade_e_recusas();
+  test_transitividade();
+  test_aditiva_sem_condicao_de_sinal();
+  test_multiplicativa_inverte_so_com_sinal();
+  test_equivalencia_por_instanciacao_das_regras();
+  return failures();
+}
+
+SYM_MATH_REGISTER("inequalities", "inequalities", symmath_suite_inequalities)
+
+}  // namespace

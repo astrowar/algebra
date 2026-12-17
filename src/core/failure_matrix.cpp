@@ -11,7 +11,7 @@ namespace symmath {
 namespace {
 
 constexpr const char* kFamilyNames[] = {"numeric", "algebra", "solver", "calculus", "linalg",
-                                        "engine"};
+                                        "engine", "inequalities"};   // [DESIG-FASE1] append-only
 
 // Uma linha por entrada, colunas fixas separadas por ' | '. A coluna do motivo escreve
 // "(canal tipado)" quando `reason == nullptr` (familias solver/calculus: norma 4 do header).

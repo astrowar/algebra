@@ -223,6 +223,10 @@ std::vector<std::pair<FnKind, Expression>> shc024_corpus() {
           {FnKind::EvNotEqual, cond_not_equal(x, N(1))},
           {FnKind::EvLess, cond_less(x, N(0))},
           {FnKind::EvGreater, cond_greater(x, N(0))},
+          // [DESIG-FASE1/spec §1] não-estritos append-only: o corpus é.portão anti-mascaragem
+          // por design — enum novo FORÇA atualizá-lo (comentário do bloco acima).
+          {FnKind::EvGreaterEq, cond_geq(x, N(0))},
+          {FnKind::EvLessEq, cond_leq(x, N(0))},
           {FnKind::EvAnd, cond_and({cond_equal(x, N(1)), cond_not(cond_less(x, N(0)))})},
           {FnKind::EvOr, cond_or({cond_equal(x, N(1)), cond_not(cond_less(x, N(0)))})},
           {FnKind::EvNot, cond_not(cond_less(x, N(0)))}};
@@ -243,7 +247,7 @@ void test_shc024_bijecao_nome_kind() {
   for (const auto name : emitted) {
     int hits = 0;
     FnKind found = FnKind::None;
-    for (int k = static_cast<int>(FnKind::None) + 1; k <= static_cast<int>(FnKind::BigO); ++k) {
+    for (int k = static_cast<int>(FnKind::None) + 1; k <= static_cast<int>(FnKind::EvLessEq); ++k) {   // [DESIG-FASE1] fim do catálogo cresceu (>=/<=)
       const std::string_view text = fn_kind_name(static_cast<FnKind>(k));
       if (!text.empty() && text == name) { ++hits; found = static_cast<FnKind>(k); }
     }

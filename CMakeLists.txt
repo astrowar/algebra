@@ -107,6 +107,9 @@ add_library(symmath
   src/algebra/trigonometric.cpp
   src/algebra/complex.cpp
   src/algebra/structural.cpp
+  src/inequalities/inequality.cpp      # [DESIG-FASE1] módulo dedicado de desigualdades (spec do dono)
+  src/inequalities/analysis.cpp        # SignAnalysis (§13) + verificação por instanciação
+  src/inequalities/transformations.cpp # regras §3/§4/§5/§11 com condições suficientes publicadas
   src/engine/composition.cpp
   src/engine/definitions.cpp
   src/engine/limits.cpp
@@ -350,6 +353,15 @@ add_executable(symmath_machine_precision
 target_link_libraries(symmath_machine_precision PRIVATE symmath)
 add_test(NAME machine_precision COMMAND symmath_machine_precision machine_precision)
 set_tests_properties(machine_precision PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
+
+# Família inequalities — pins da missão desigualdades (spec do dono docs/spec_desigualdades.md):
+# mesma receita das famílias (alvo próprio + runner genérico + selector via argv).
+add_executable(symmath_inequalities
+  tests/runner_contract_tests.cpp          # main genérico suite_main (filtro por argv)
+  tests/inequalities_test.cpp)
+target_link_libraries(symmath_inequalities PRIVATE symmath)
+add_test(NAME inequalities COMMAND symmath_inequalities inequalities)
+set_tests_properties(inequalities PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
 
 # CENÁRIOS MATEMÁTICOS: [INFRA-TEST-SPEED] os 16 binários module_* historically colapsaram em um
 # executável único; o split por família (SYM_MATH_REGISTER families) devolve UM executável POR

@@ -68,7 +68,13 @@ enum class FnKind {
   // sao Expressions, nao Assumptions. Nomes com prefixo Evitam colisao com as fabricas de
   // Assumption (equal/greater/less em core/assumptions.hpp).
   EvEqual, EvNotEqual, EvLess, EvGreater, EvAnd, EvOr, EvNot,
-  BigO
+  BigO,
+  // [DESIG-FASE1/spec §1] Relacionais NÃO-ESTRITOS: '>=' e '<='. APPEND-ONLY no fim do
+  // enumerador (valores 0..BigO estáveis bit-a-bit; format/switch existentes seguem válidos).
+  // Arbitragem do dono (docs/spec_desigualdades.md commit 50f56e7): as seis relações da spec
+  // precisam de portador em AST para round-trip de formatação/parser; Equal/NotEqual/Less/
+  // Greater já existiam acima — faltavam somente os dois não-estritos.
+  EvGreaterEq, EvLessEq
 };
 
 /// Borda de parsing: converte um nome externo no enumerador do catálogo.
@@ -316,6 +322,10 @@ SYMMATH_API Expression cond_equal(const Expression& left, const Expression& righ
 SYMMATH_API Expression cond_not_equal(const Expression& left, const Expression& right);
 SYMMATH_API Expression cond_less(const Expression& left, const Expression& right);
 SYMMATH_API Expression cond_greater(const Expression& left, const Expression& right);
+// [DESIG-FASE1/spec §1] Fábricas dos relacionais NÃO-ESTRITOS ('>=' e '<='), irmãs das de cima.
+// Ex.: `cond_geq(x, number(0))` é x >= 0 como valor inserível em solve/piecewise.
+SYMMATH_API Expression cond_geq(const Expression& left, const Expression& right);
+SYMMATH_API Expression cond_leq(const Expression& left, const Expression& right);
 SYMMATH_API Expression cond_and(std::initializer_list<Expression> operands);
 SYMMATH_API Expression cond_or(std::initializer_list<Expression> operands);
 SYMMATH_API Expression cond_not(const Expression& operand);
