@@ -1,0 +1,1 @@
+n_integrate(u^2,u,0,x)

@@ -1,0 +1,1 @@
+n_integrate(sin(x^2),x,0,1)

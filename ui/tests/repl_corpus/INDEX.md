@@ -215,6 +215,17 @@ capturado atual até a correção ser decidida).
   sin(k) não fecha sob as propriedades assumidas pelo método → failure NotSupported + aviso
   convergence-not-verified como DADOS. Ausência ≠ palpite: um número plausível sem prova não
   seria publicado por esta casa. no-gt (recusa sem correspondente WL). PASS.
+- **77_nintegrate_seno_quadrado** — n_integrate(sin(x²),x,0,1): QUADRATURA numérica (rota
+  distinta do intg: NÃO exige primitiva elementar; amostra a função e devolve valor±raio).
+  Publica `310268301723381/10^15` rotulado [aproximado] — método adaptativo é Estimated por
+  construção na política da ilha (numeric/value.hpp), jamais [exato]. O aviso
+  `goal-above-working-precision` viaja como CONDIÇÃO NOMEADA (aviso é dado da lib, nunca texto
+  silencioso). GT Wolfram `NIntegrate[Sin[x^2],{x,0,1}]`=0.310268301723383 confere dígito a
+  dígito com o racional publicado. PASS.
+- **78_nintegrate_borda_simbolica_recusa** — n_integrate(u²,u,0,x): borda simbólica cai em
+  recusa NOMEADA <not-supported>. ESPERADO: a face NUMÉRICA exige bordas numéricas (é outra
+  promessa que a FTC paramétrica do intg — docs/ftc_symbolic_bounds.md); mistura de ilhas seria
+  mentir sobre o rótulo de estado. no-gt (recusa sem correspondente WL). PASS.
 
 ### EDOs (dsolve)
 

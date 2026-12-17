@@ -43,6 +43,7 @@
 #include "symmath/engine/composition.hpp"  /* [MAP/APPLY] map_list/try_map_list + recusas nomeadas */
 #include "symmath/numeric/roots.hpp"       /* [MISSÃO repl-expand item 2] n_roots/find_root_bracketed */
 #include "symmath/numeric/sum.hpp"         /* [MISSÃO repl-expand item 2] n_sum/n_product               */
+#include "symmath/numeric/integrate.hpp"   /* [MISSÃO repl-expand item 2] n_integrate                   */
 #include "symmath/solver/ode_exact.hpp"
 #include "symmath/solver/ode_families.hpp"
 #include "symmath/solver/solve.hpp"
@@ -1689,6 +1690,56 @@ sm_status op_n_series(const char* const* argv, int argc, sm_result* out, bool is
   return SYM_OP_OK;
 }
 
+/* n_integrate(f,var,a,b): QUADRATURA numérica (NIntegrate da casa). DISTINTA do intg: este
+ * comando NÃO exige primitiva elementar — amostra a função e devolve valor±raio. Por contrato
+ * (numeric/value.hpp) resultados vindos de método adaptativo são Estimated: aqui o rótulo é
+ * SEMPRE [aproximado], jamais [exato]; avisos (singularidade interior etc.) viram condicoes
+ * nomeadas — dados da lib, nunca texto silencioso. */
+sm_status op_n_integrate(const char* const* argv, int argc, sm_result* out) {
+  if (argc != 4) return SYM_OP_INVALID_ARG;
+  Expression f, var, lo, hi;
+  sm_err_cat cat = SYM_ERR_NONE;
+  bool too_big = false;
+  if (!text_to_expr(argv[0], &f, &cat) || !text_to_expr(argv[1], &var, &cat) ||
+      !text_to_expr(argv[2], &lo, &cat) || !text_to_expr(argv[3], &hi, &cat)) {
+    return SYM_OP_INVALID_ARG;
+  }
+  NIntegrationResult r;
+  try {
+    r = n_integrate(f, {IteratedRange{var, lo, hi}});
+  } catch (...) {
+    return SYM_OP_INVALID_ARG;
+  }
+  const sm_status fs = map_failure(r.failure);
+  if (fs != SYM_OP_OK) {
+    deq_refuse_qualifier(failure_kind_name(r.failure), out);
+    return fs;
+  }
+  if (!r.value.trustworthy()) {
+    copy_capped(numeric_status_name(r.status), out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+    return SYM_OP_ABSENT;
+  }
+  out->n_entries = 1;
+  Expression val = approx_to_expr(r.value);
+  if (!expr_to_text(val, out, &too_big)) {
+    return SYM_OP_RESOURCE_LIMIT;
+  }
+  out->exact = r.value.exact();   /* quadratura adaptativa não é Rigorous por construção; a gate
+                                  * existe para o dia em que uma rota exata aparecer */
+  out->approximate = !out->exact;
+  copy_capped(numeric_status_name(r.status), out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+  std::string conds;
+  for (const NumericWarning w : r.warnings) {
+    if (!conds.empty()) conds += "\n";
+    conds += "aviso:";
+    conds += numeric_warning_name(w);
+  }
+  if (!conds.empty()) {
+    copy_capped(conds, out->conditions, sizeof(out->conditions), NULL_BOOL());
+  }
+  return SYM_OP_OK;
+}
+
 sm_status op_equivalent(const char* const* argv, int argc, sm_result* out) {
   Expression l, r;
   sm_err_cat cat = SYM_ERR_NONE;
@@ -2089,6 +2140,7 @@ sm_status dispatch(void* user, sm_op op, const char* const* argv, int argc,
     case SYM_OP_FIND_ROOT: return op_find_root(argv, argc, out);
     case SYM_OP_N_SUM: return op_n_series(argv, argc, out, false);
     case SYM_OP_N_PRODUCT: return op_n_series(argv, argc, out, true);
+    case SYM_OP_N_INTEGRATE: return op_n_integrate(argv, argc, out);
     case SYM_OP_TRIG_EXPAND: {
       try {
         Expression e;
