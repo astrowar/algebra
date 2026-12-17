@@ -84,7 +84,7 @@ bool special_invariants_hold(const Expression& expression) {
     case NodeType::Fn:
       // Funcao catalogada OU definida pelo usuario com identidade presente.
       return !args.empty() &&
-             (expression.fn_kind() != FnKind::None || !expression.node()->fn_identity.empty());
+             (expression.fn_kind() != FnKind::None || !expression.node()->fn_payload.identity.empty());
     case NodeType::Derivative:
       return args.size() == 2 && is_list(args[1]);        // funcao + lista de ordens
     case NodeType::RootOf:

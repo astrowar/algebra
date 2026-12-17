@@ -60,9 +60,9 @@ void push_operand(const std::shared_ptr<Node>& node, const Expression& operand,
 }
 
 std::shared_ptr<Node> new_node(NodeType type) {
-  auto node = std::make_shared<Node>();
-  node->type = type;
-  return node;
+  /* [NODE-UNION] O construtor tipado placement-new o membro ativo do pedido — fábricas
+   * continuam atribuindo campos SOBRE membro já-construído (mesma forma do layout antigo). */
+  return std::make_shared<Node>(type);
 }
 
 NodePtr rebuild_node(const Expression& source, const std::vector<Expression>& children,

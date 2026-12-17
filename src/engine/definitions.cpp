@@ -30,7 +30,7 @@ std::optional<Identifier> subject_of(const Expression& node) {
     case NodeType::Constant:
       return node.symbol_identity();
     case NodeType::Fn:
-      if (!node.node()->fn_identity.empty()) return node.node()->fn_identity;
+      if (!node.node()->fn_payload.identity.empty()) return node.node()->fn_payload.identity;
       return std::nullopt;
     default:
       return std::nullopt;

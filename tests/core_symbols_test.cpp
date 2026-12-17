@@ -100,7 +100,7 @@ void test_gr_f11_gates_simetricos_pos_renomeacao() {
   const Expression defined = custom_function(renamed_f, {X()});
   check(is_custom_function(defined) && custom_function_name(defined) == renamed_f,
         "gr-F11: custom_function(token gerado) também é aceito — gates simétricos");
-  check(defined.node()->fn_identity.origin() == Identifier::Origin::Generated,
+  check(defined.node()->fn_payload.identity.origin() == Identifier::Origin::Generated,
         "gr-F11: procedência do token sobrevive à construção");
   EXPECT_REJECT(Identifier{"h#9"}, "texto User com '#' continua recusado na fábrica do Identifier");
   EXPECT_REJECT(custom_function(Identifier{"h#9"}, {X()}), "e também na definição de função");

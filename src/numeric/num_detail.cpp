@@ -148,7 +148,8 @@ std::optional<Rational> eval_node(const Expression& expr, const Expression& var,
 std::optional<Rational> eval_fn_exact(const Expression& expr, const Expression& var,
                                       const Rational& point) {
   const auto args = expr.args();
-  if (args.size() != 1 || !expr.node()->fn_identity.empty()) return std::nullopt;
+  if (expr.type() != NodeType::Fn || args.size() != 1 ||
+      !expr.node()->fn_payload.identity.empty()) return std::nullopt;
   const auto inner = eval_node(args[0], var, point);
   if (!inner) return std::nullopt;
   return fn_notable_value(expr.fn_kind(), *inner);
@@ -210,7 +211,8 @@ std::optional<double> sample_node(const Expression& expr, const Expression& var,
 std::optional<double> sample_fn(const Expression& expr, const Expression& var,
                                 const Rational& point) {
   const auto args = expr.args();
-  if (args.size() != 1 || !expr.node()->fn_identity.empty()) return std::nullopt;
+  if (expr.type() != NodeType::Fn || args.size() != 1 ||
+      !expr.node()->fn_payload.identity.empty()) return std::nullopt;
   const auto inner = sample_node(args[0], var, point);
   if (!inner) return std::nullopt;
   return fn_double(expr.fn_kind(), *inner);

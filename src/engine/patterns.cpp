@@ -366,7 +366,7 @@ Identifier head_identifier(const Expression& term) {
   if (term.type() == NodeType::Symbol || term.type() == NodeType::Constant)
     return term.symbol_identity();
   if (is_custom_function(term)) return custom_function_name(term);
-  if (term.type() == NodeType::Fn) return term.node()->fn_identity;
+  if (term.type() == NodeType::Fn) return term.node()->fn_payload.identity;
   return Identifier();
 }
 

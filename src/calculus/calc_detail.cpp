@@ -228,7 +228,9 @@ std::optional<Expression> exponential_node_of(const Expression& factor) {
 
 std::string exp_identity_of(const Expression& node) {
   const Expression base = node.type() == NodeType::Pow ? ast_arg_at(node, 0) : node;
-  return std::string(base.node()->fn_identity.text());
+  /* [NODE-UNION] identity pertence apenas a nós Fn; fora dele não há membro ativo para ler. */
+  if (base.type() != NodeType::Fn) return std::string();
+  return std::string(base.node()->fn_payload.identity.text());
 }
 
 // Fusão e^a·e^b = e^{a+b} entre fatores do MESMO produto (incondicional sob log principal);

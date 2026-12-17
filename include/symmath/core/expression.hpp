@@ -83,22 +83,43 @@ SYMMATH_API std::vector<std::string_view> catalog_fn_names();
 struct Node;
 using NodePtr = std::shared_ptr<const Node>;
 
+/* [NODE-UNION] Arbitragem do dono: cada nó carregava espaço PARA CADA tipo possível
+ * (medido: sizeof(Node)=192B; um Símbolo usava ~68B, um Rational ~92B). O payload vira UNIÃO
+ * ANONIMA: um membro ativo por tipo, construído/destruído pelo próprio Node conforme `type`.
+ * Ciclos de vida manuais (ctor tipado + cópia/movimento por tipo variante); os nomes dos
+ * membros racionais/simbólicos/numéricos NÃO mudaram — apenas fn+fn_identity agrupam em
+ * `fn_payload.{kind,identity}` (sempre coabitam: catálogo E identidade custom). */
+struct FnPayload {
+  FnKind kind = FnKind::None;
+  Identifier identity;   // preenchido só quando a função é definida pelo usuário
+};
+
 struct Node {
   NodeType type = NodeType::Rational;
-  Rational rational;                   // quando type == Rational
-  Identifier symbol_id;             // quando type == Symbol / Constant
-  FnKind fn = FnKind::None;         // quando type == Fn
-  Identifier fn_identity;           // quando a funcao e definida pelo usuario (Fn com identidade)
-  ExtendedKind extended = ExtendedKind::Indeterminate;
-  double numeric_payload = 0.0;    // quando type == Numeric: valor aproximado (D29)   // quando type == Extended
-  std::vector<NodePtr> args;        // operandos; Pow usa exatamente 2
+  union {
+    Rational rational;             // quando type == Rational
+    Identifier symbol_id;          // quando type == Symbol / Constant
+    FnPayload fn_payload;          // quando type == Fn
+    double numeric_payload;         // quando type == Numeric: valor aproximado (D29)
+    ExtendedKind extended;          // quando type == Extended
+  };
+  std::vector<NodePtr> args;       // operandos; Pow usa exatamente 2
+
+  // Constrói SOMENTE o membro ativo do tipo pedido; tipos estruturais (Add/Mul/Pow/List/…)
+  // deixam a união em storage cru — o destrutor não toca em nada não-trivial.
+  explicit Node(NodeType node_type);
+  Node(const Node& other);
+  Node(Node&& other) noexcept;
+  ~Node();
+  Node& operator=(const Node&) = delete;   // nós são imutáveis após adoção (contrato atual)
+  Node& operator=(Node&&) = delete;
+
   // QV2 elo 1 (arbitragem VIA D ratificada — docs/TODO.md §DEC §APÊNDICE QV2 + fila SZ-P4):
   // DESTRUIÇÃO ITERATIVA da floresta de filhos, heap ±0 (worklist na PILHA, sem alocação
   // nova) colapsando a recursão proporcional à profundidade para O(1) por estrutura restante.
   // Critério-letra 'lista intrusiva reaproveitando os próprios nós' substituído por impossibilidade
   // demonstrada (E1 DAG uso-compartilhado / E2 imutabilidade const observada / E3 UAF antes do
   // irmão ler bytes) — objectivo QV2 preservado integralmente. Definição em expression.cpp.
-  SYMMATH_API ~Node();
 };
 
 class Expression {
@@ -123,7 +144,12 @@ class Expression {
   SYMMATH_API Rational rational_value() const;
   // Valor aproximado de um nó Numeric; 0.0 para qualquer outro tipo (uso defensivo).
   // Para DISTINGUIR "nao eh Numeric" de "payload zero legitimo" use try_numeric_payload() ([B2]).
-  SYMMATH_API double numeric_payload() const { return node_ ? node_->numeric_payload : 0.0;}              // Rational() quando o no nao e Rational
+  // [NODE-UNION] Com payload em união, ler o campo fora do tipo ativo é RELER bytes alheios —
+  // o portão por tipo volta a ser OBRIGATÓRIO aqui (contrato [B2]: 0.0 defensivo para qualquer
+  // tipo não-Numeric, agora literalmente garantido em vez desortudo por campos separados).
+  SYMMATH_API double numeric_payload() const {
+    return (node_ && node_->type == NodeType::Numeric) ? node_->numeric_payload : 0.0;
+  }
   SYMMATH_API Identifier symbol_identity() const;         // Identifier() vazio caso contrário
   SYMMATH_API FnKind fn_kind() const;                     // FnKind::None caso contrário
 

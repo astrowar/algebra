@@ -89,7 +89,7 @@ EvVal eval_pow(const Expression& expression, const Expression& var, const Ration
 
 EvVal eval_fn(const Expression& expression, const Expression& var, const Rational& target) {
   const auto args = expression.args();
-  if (args.size() != 1 || !expression.node()->fn_identity.empty()) return unsupported();
+  if (args.size() != 1 || !expression.node()->fn_payload.identity.empty()) return unsupported();
   const EvVal inner = eval_at(args[0], var, target);
   if (!status_is(inner, EvStatus::Value)) return inner;
   const auto exact = fn_exact_value(expression.fn_kind(), inner.value);
@@ -418,7 +418,7 @@ bool has_unbounded_factor(const Expression& expression, const Expression& var) {
 
 bool is_sin_atom(const Expression& expression) {
   return expression.type() == NodeType::Fn && expression.fn_kind() == FnKind::Sin &&
-         ast_arg_count(expression) == 1 && expression.node()->fn_identity.empty();
+         ast_arg_count(expression) == 1 && expression.node()->fn_payload.identity.empty();
 }
 
 struct FactorMono {
@@ -549,7 +549,7 @@ std::optional<Expression> squeeze_sin_linear(const Expression& expression, const
 // (hook anterior, golden CPL-08 intacto). Nenhum golden do CPL-08 regrediu (suíte verde).
 bool is_exp_atom(const Expression& expression) {
   return expression.type() == NodeType::Fn && expression.fn_kind() == FnKind::Exp &&
-         ast_arg_count(expression) == 1 && expression.node()->fn_identity.empty();
+         ast_arg_count(expression) == 1 && expression.node()->fn_payload.identity.empty();
 }
 
 struct ExpTerm {
@@ -1048,7 +1048,7 @@ std::optional<Expression> arctan_tail(const Expression& expression, const Expres
     const auto literal = factor.try_rational();
     if (literal) { scale = canon_rat_mul(scale, *literal); continue; }
     if (tail || factor.type() != NodeType::Fn || factor.fn_kind() != FnKind::ArcTan ||
-        ast_arg_count(factor) != 1 || !factor.node()->fn_identity.empty())
+        ast_arg_count(factor) != 1 || !factor.node()->fn_payload.identity.empty())
       return std::nullopt;   // segundo átomo ou forma estranha: fora da classe documentada
     tail = &factor;
   }

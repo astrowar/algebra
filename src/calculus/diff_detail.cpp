@@ -295,7 +295,7 @@ std::optional<Expression> catalog_derivative(const internal::FnSpec& spec, const
 // ([CAT-B]): a relação por família vive em src/internal/fn_catalog.cpp (dono único); kinds fora da
 // tabela (gamma/floor/sign/relacionais) mantêm a ausência honesta do default:nullopt antigo.
 std::optional<Expression> diff_fn(const Expression& expression, const Ctx& ctx) {
-  if (!expression.node()->fn_identity.empty()) return diff_abstract_fn(expression, ctx);
+  if (!expression.node()->fn_payload.identity.empty()) return diff_abstract_fn(expression, ctx);
   const auto args = expression.args();
   if (args.size() != 1) return std::nullopt;
   const Expression& u = args[0];

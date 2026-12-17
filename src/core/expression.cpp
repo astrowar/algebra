@@ -134,7 +134,68 @@ FnKind fn_kind_of(std::string_view name) {
 //      recursiva é ACOTADA pelo teto CORE-DEPTH — nunca pior que o status quo pré-VIA-D;
 //  (5) fluxo excepcional: nada neste corpo lança (moves de shared_ptr e pop_back não falham),
 //      de modo que o unwind RAII dos slots vacila-trivialmente sem vazamento/double-free.
+
+/* [NODE-UNION] Ciclo de vida do payload ativo por tipo. Tipos estruturais (Add/Mul/Pow/List/
+ * Derivative/Piecewise/RootOf/Lambda/Apply/Inactive/Complex) NÃO têm membro escalar: a união
+ * vive em storage cru e nada é construído/destruído além de args. Numeric/Extended são triviais
+ * mas inicializados por forma; Rational/Symbol/Constant/Fn têm membros não-triviais e seguem
+ * placement-new explícito — atribuições posteriores das fábricas (node->rational = …) acontecem
+ * sobre membro JÁ-construído, exatamente como no layout antigo. */
+namespace {
+void node_construct_payload(Node* node, NodeType type) {
+  switch (type) {
+    case NodeType::Rational: new (&node->rational) Rational(); break;
+    case NodeType::Symbol:
+    case NodeType::Constant: new (&node->symbol_id) Identifier(); break;
+    case NodeType::Fn: new (&node->fn_payload) FnPayload(); break;
+    case NodeType::Numeric: new (&node->numeric_payload) double(0.0); break;
+    case NodeType::Extended: new (&node->extended) ExtendedKind(ExtendedKind::Indeterminate); break;
+    default: break;   // storage cru: payload inexistente para este tipo
+  }
+}
+void node_destroy_payload(Node* node) {
+  switch (node->type) {
+    case NodeType::Rational: node->rational.~Rational(); break;
+    case NodeType::Symbol:
+    case NodeType::Constant: node->symbol_id.~Identifier(); break;
+    case NodeType::Fn: node->fn_payload.~FnPayload(); break;
+    default: break;   // triviais ou sem membro: nada a destruir
+  }
+}
+}  // namespace
+
+Node::Node(NodeType node_type) : type(node_type) {
+  node_construct_payload(this, type);
+}
+
+Node::Node(const Node& other) : type(other.type), args(other.args) {
+  node_construct_payload(this, type);
+  switch (type) {
+    case NodeType::Rational: new (&rational) Rational(other.rational); break;
+    case NodeType::Symbol:
+    case NodeType::Constant: new (&symbol_id) Identifier(other.symbol_id); break;
+    case NodeType::Fn: new (&fn_payload) FnPayload(other.fn_payload); break;
+    case NodeType::Numeric: new (&numeric_payload) double(other.numeric_payload); break;
+    case NodeType::Extended: new (&extended) ExtendedKind(other.extended); break;
+    default: break;
+  }
+}
+
+Node::Node(Node&& other) noexcept : type(other.type), args(std::move(other.args)) {
+  node_construct_payload(this, type);
+  switch (type) {
+    case NodeType::Rational: new (&rational) Rational(std::move(other.rational)); break;
+    case NodeType::Symbol:
+    case NodeType::Constant: new (&symbol_id) Identifier(std::move(other.symbol_id)); break;
+    case NodeType::Fn: new (&fn_payload) FnPayload(std::move(other.fn_payload)); break;
+    case NodeType::Numeric: new (&numeric_payload) double(other.numeric_payload); break;
+    case NodeType::Extended: new (&extended) ExtendedKind(other.extended); break;
+    default: break;
+  }
+}
+
 Node::~Node() {
+  node_destroy_payload(this);
   constexpr std::size_t kCapacity = 64;
   if (args.size() > kCapacity) return;   // cond. (4): status quo documentado
 
@@ -177,7 +238,7 @@ Identifier Expression::symbol_identity() const {
 
 FnKind Expression::fn_kind() const {
   if (node_ == nullptr || node_->type != NodeType::Fn) return FnKind::None;
-  return node_->fn;
+  return node_->fn_payload.kind;
 }
 
 std::optional<Rational> Expression::try_rational() const {
@@ -194,7 +255,7 @@ std::optional<Identifier> Expression::try_symbol_identity() const {
 
 std::optional<FnKind> Expression::try_fn_kind() const {
   if (node_ == nullptr || node_->type != NodeType::Fn) return std::nullopt;
-  return node_->fn;
+  return node_->fn_payload.kind;
 }
 
 // [B2] Mesma disciplina dos tres irmaos defensivos: presenca == "o no é desse tipo".
@@ -234,7 +295,7 @@ namespace {
 Expression build_nary(NodeType type, FnKind fn_kind, const Expression* operands,
                       std::size_t count, const char* context) {
   auto node = new_node(type);
-  if (fn_kind != FnKind::None) node->fn = fn_kind;
+  if (fn_kind != FnKind::None) node->fn_payload.kind = fn_kind;
   for (std::size_t index = 0; index < count; ++index) push_operand(node, operands[index], context);
   return Expression(adopt(std::move(node)));
 }
@@ -438,7 +499,7 @@ Expression csch(const Expression& x) { return pow(sinh(x), number(-1)); }
 // --- Utilitarios ------------------------------------------------------------
 
 // Igualdade estrutural COMPLETA: além de tipo e operandos, le os payloads discriminantes que
-// structural_order já usa (extended_kind, numeric_payload bit-exato, fn_identity) — F1:
+// structural_order já usa (extended_kind, numeric_payload bit-exato, fn_payload.identity) — F1:
 // +inf nunca pode ser igual a Indeterminate, approx(0.5) != approx(0.25), f != g.
 bool expr_equal(const Expression& a, const Expression& b) {
   if (a.is_null() || b.is_null()) return a.is_null() && b.is_null();
@@ -452,7 +513,7 @@ bool expr_equal(const Expression& a, const Expression& b) {
       return numeric_payload_bits(a.numeric_payload()) == numeric_payload_bits(b.numeric_payload());
     case NodeType::Fn: {
       if (a.fn_kind() != b.fn_kind()) return false;
-      if (a.node()->fn_identity != b.node()->fn_identity) return false;   // funções custom
+      if (a.node()->fn_payload.identity != b.node()->fn_payload.identity) return false;   // funções custom
       break;
     }
     default: break;

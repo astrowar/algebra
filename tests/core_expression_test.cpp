@@ -239,6 +239,19 @@ void test_depth_abort_largura_e_shallow() {
 
 }  // namespace
 
+// [NODE-UNION] Arbitragem do dono (dez/2026): Node carrega espaço PARA CADA tipo possível —
+// medido antes: sizeof(Node)=192B por nó, de que ~68B são dados num Símbolo e ~92B um Rational.
+// O pin abaixo fixa o ORÇAMENTO da representação compacta (union-payload com ciclo de vida
+// manual); RED enquanto o layout antigo viver (medido: 192 > 96).
+static void test_node_budget_union() {
+  check(sizeof(Node) <= 96,
+        "[CONTRACT-NODE-BUDGET] sizeof(Node) ≤ 96 B (union-payload; medido antes: 192)");
+  // Payloads ativos continuam legíveis pelos accessors públicos (contrato D29 intacto).
+  const Expression half = rational(1, 2);
+  check(half.type() == NodeType::Rational && half.rational_value().denominator().to_long_long() == 2,
+        "[CONTRACT-NODE-BUDGET] payload Rational ativo legível após a compactação");
+}
+
 static int symmath_suite_core_expression() {
   std::cout << "SymMath " << symmath_version() << " — modulo core-expression\n";
   scenario("builders_e_operadores", test_builders_operadores);
@@ -254,6 +267,7 @@ static int symmath_suite_core_expression() {
   scenario("core_depth_abort_dentro_do_limite", test_depth_abort_dentro_do_limite);
   scenario("core_depth_abort_acima_do_limite", test_depth_abort_acima_do_limite);
   scenario("core_depth_abort_largura_e_shallow", test_depth_abort_largura_e_shallow);
+  scenario("node_budget_union", test_node_budget_union);
   return report("core-expression valida");
 }
 

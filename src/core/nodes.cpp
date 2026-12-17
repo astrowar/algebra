@@ -131,14 +131,14 @@ void reject_reserved_name(std::string_view text) {
 Expression custom_function(Identifier name, const std::vector<Expression>& arguments) {
   reject_reserved_name(name.text());
   auto node = new_node(NodeType::Fn);
-  node->fn_identity = name;   // preserva a procedência do token (User ou Generated)
+  node->fn_payload.identity = name;   // preserva a procedência do token (User ou Generated)
   for (const Expression& argument : arguments) push_operand(node, argument, "custom_function");
   return Expression(adopt(std::move(node)));
 }
 
 bool is_custom_function(const Expression& expression) {
   return !expression.is_null() && expression.type() == NodeType::Fn &&
-         !expression.node()->fn_identity.empty();
+         !expression.node()->fn_payload.identity.empty();
 }
 
 // Fábrica aditiva da Fase 1 "funções abstratas": o assento é o MESMO nó Fn + fn_identity,
@@ -148,7 +148,7 @@ Expression abstract_function(const Identifier& name) { return custom_function(na
 
 Identifier custom_function_name(const Expression& expression) {
   if (!is_custom_function(expression)) return Identifier();
-  return expression.node()->fn_identity;
+  return expression.node()->fn_payload.identity;
 }
 
 Expression inactive(const Expression& expression) {

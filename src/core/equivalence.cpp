@@ -151,7 +151,7 @@ int compare_payload(const Expression& left, const Expression& right) {
     case NodeType::Fn: {
       const int by_kind = static_cast<int>(left.fn_kind()) - static_cast<int>(right.fn_kind());
       if (by_kind != 0) return by_kind < 0 ? -1 : 1;
-      return compare_identifier(left.node()->fn_identity, right.node()->fn_identity);
+      return compare_identifier(left.node()->fn_payload.identity, right.node()->fn_payload.identity);
     }
     case NodeType::Extended: {
       const int by_kind = static_cast<int>(extended_kind_of(left)) -

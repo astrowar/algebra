@@ -103,7 +103,7 @@ std::string node_key(const Expression& expr, CanonBudget& budget, int depth,
   if (expr.type() == NodeType::Fn) {
     // Fn carrega DOIS discriminantes além do tipo: catálogo (enum) e identidade de usuário.
     head += "#" + std::to_string(static_cast<int>(expr.fn_kind())) + "#" +
-            std::string(expr.node()->fn_identity.text());
+            std::string(expr.node()->fn_payload.identity.text());
   }
   std::string key = head + "(";
   for (const Expression& arg : expr.args()) {
