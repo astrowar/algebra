@@ -1700,14 +1700,48 @@ SymbolicOdeResult solve_clairaut(const OdeSpec& spec, const Expression& variable
 SymbolicOdeResult solve_riccati(const OdeSpec& spec, const Expression& variable) {
   SymbolicOdeResult result;
   if (spec.coeffs.size() != 3u) { result.failure = FailureKind::InvalidArgument; return result; }
+  const Expression& q0 = spec.coeffs[0];
+  const Expression& q1 = spec.coeffs[1];
+  const Expression& q2 = spec.coeffs[2];
+
+  // --- DEGENERADAS (append-only): delegação para rotas JÁ publicadas ---------------------------------
+  // Coeficiente quadrático anula: y' = q0 + q1·y É primeira-ordem-linear. A spec do dono (R3)
+  // pede preferir a rota Linear — classificação múltipla é legal e a prova não se repete.
+  if (residual_is_zero(q2)) {
+    OdeSpec reduced;
+    reduced.variable = spec.variable;
+    reduced.unknown = spec.unknown;
+    reduced.kind = OdeClass::FirstOrderLinear;
+    const Expression px_raw = make_mul({number(-1), q1});
+    const Expression px_clean = full_simplify(px_raw);
+    reduced.px = px_clean.is_null() ? px_raw : px_clean;
+    const Expression qx_clean = full_simplify(q0);
+    reduced.qx = qx_clean.is_null() ? q0 : qx_clean;
+    return solve_first_order_linear(reduced, variable);
+  }
+  // Coeficiente linear anula (q2 ≠ 0) SEM particular declarada: y' = q0 + q2·y² É SEPARÁVEL —
+  // o caso-resolvível extra natural de Riccati sem yp (família PSY07 y'=a+b·y²). Precedência
+  // deliberada: quando há HINT particular declarado (verificado ou não), a rota canônica da própria
+  // Riccati mantém precedência — a delegação só antecede a RECUSA genérica, nunca uma redução já
+  // provável (medido: RIC03 {-1,0,2/x²} com yp=x precisa cair no caminho clássico).
+  if (spec.particular.is_null() && residual_is_zero(q1)) {
+    const Expression dep = spec.unknown ? spec.unknown : symbol("y");
+    OdeSpec separated;
+    separated.variable = spec.variable;
+    separated.unknown = dep;
+    separated.kind = OdeClass::Separable;
+    separated.fx = number(1);
+    const Expression gy_raw = make_add({q0, make_mul({q2, make_mul({dep, dep})})});
+    const Expression gy_clean = full_simplify(gy_raw);
+    separated.gy = gy_clean.is_null() ? gy_raw : gy_clean;
+    return solve_separable(separated, variable);
+  }
+
   if (spec.particular.is_null()) {
     result.failure = FailureKind::NotSupported;   // Riccati genérico vai a Bessel/Airy: fora da classe
     return result;
   }
-  const Expression& q0 = spec.coeffs[0];
-  const Expression& q1 = spec.coeffs[1];
-  const Expression& q2 = spec.coeffs[2];
-  const Expression yp = spec.particular;
+  const Expression& yp = spec.particular;
   auto riccati_residual_of = [&](const Expression& candidate) {
     return make_add({differentiate(candidate, variable),
                      make_mul({number(-1),

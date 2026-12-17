@@ -253,14 +253,20 @@ void suite_ode_target_clairaut() {
 // -------------------------------------------------------------------- EDO-010 Riccati
 void suite_ode_target_riccati() {
   run([] {
-    // [CONTRACT] Riccati SEM solução particular declarada: não há redução fechada elementar
-    // geral — recusa nomeada (RIC01/02/05/08 do corpus exigem tan/Bessel: fora da classe).
+    // [CONTRACT] Riccati SEM yp e com q1≠0: não há redução fechada elementar geral — recusa
+    // nomeada (RIC01/02/05/08 do corpus exigem tan/Bessel: fora da classe).
+    // ATUALIZAÇÃO DOCUMENTADA (commit ODO-RICATI-DEGENERADAS): este pin usava y'=1+y² (q1≡0)
+    // como exemplo de recusa; a spec do dono (item 4) autorizou casos-resolvíveis extras em
+    // Riccati sem yp — a shape q1≡0 agora delega à rota SEPARÁVEL já provada do núcleo
+    // (medição: arctan(y)=x+C#1 com residuo verificado). Pins nuevos em tests/ode/riccati/
+    // (OAS PSY07); aqui migramos o exemplo para uma shape genuinamente não-degenerada (q1≠0),
+    // preservando a promessa original de recusa-correta.
     OdeSpec spec;
     spec.kind = OdeClass::Riccati;
-    spec.coeffs = {number(1), number(0), number(1)};   // y' = 1 + y²
+    spec.coeffs = {number(1), number(1), number(1)};   // y' = 1 + y + y² (sem yp, q1≠0)
     const SymbolicOdeResult result = ode_solve_exact(spec);
     check(result.failure == FailureKind::NotSupported,
-          "[CONTRACT] Riccati sem yp recusa NotSupported (rota exige particular verificada)");
+          "[CONTRACT] Riccati sem yp (não-degenerada) recusa NotSupported");
     check(result.family.is_null(), "[CONTRACT] recusa não carrega família");
   });
 

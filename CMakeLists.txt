@@ -623,7 +623,12 @@ add_dependencies(check symmath_math_ode_target_families)
 # Recusa-correta É resultado esperado (§20): cases com expected_failure pinam o canal nomeado.
 add_executable(symmath_math_ode_adversarial
   tests/runner_math_ode_adversarial.cpp      # entry-point LOCAL (mesmo padrão dos runners acima)
-  tests/ode/api/pins_api.cpp)                # C1: enums ortogonais + regra de ouro (OdeSupportStatus)
+  tests/ode/api/pins_api.cpp                 # C1: enums ortogonais + regra de ouro (OdeSupportStatus)
+  tests/ode/logistic/oas_logistic.cpp        # C2 [ODO-LOGISTIC]: família logística (OAS-04/05)
+  tests/ode/riccati/oas_riccati.cpp          # C3: Riccati degeneradas R3/PSY07 + OAS-12/18
+  tests/ode/domain/oas_domain.cpp            # C5: domínio/singularidade (OAS-07..10, L3)
+  tests/ode/classification/negative/oas_negative.cpp   # C5: falsos positivos §17
+)
 target_link_libraries(symmath_math_ode_adversarial PRIVATE symmath)
 add_test(NAME math_ode_adversarial COMMAND symmath_math_ode_adversarial ode_adversarial)
 set_tests_properties(math_ode_adversarial PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")

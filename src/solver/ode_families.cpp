@@ -113,9 +113,9 @@ OdeSupportStatus ode_family_support_status(OdeFamily family) {
     case OdeFamily::Lagrange:
       return OdeSupportStatus::Unsupported;   // SEM face (recusa nomeada `lagrange`)
     case OdeFamily::Logistic:
-      return OdeSupportStatus::Recognized;    // rota via Autonomous/Separável já fecha com prova
-                                              // (medido na Fase 1); rótulo canônico dedicado chega
-                                              // com a face ODO-LOGISTIC (pin acompanha)
+      return OdeSupportStatus::Solvable;     // face ODO-LOGISTIC publicada (canônica explícita
+                                             // gateada por prova; implícita do núcleo como plano B;
+                                             // equilíbrios só verificados — medido em pins)
     case OdeFamily::LinearHigherOrder:
       return OdeSupportStatus::Solvable;      // DirectIntegrate + ConstantCoefficients ordens 2–4
     case OdeFamily::ConstantCoefficients:
@@ -678,6 +678,93 @@ SymbolicIvResult solve_ivp_laplace(const OdeSpec& spec,
   return result;
 }
 
+// =================================================================================================
+// ODO-LOGISTIC — logistica y' = r·y·(1−y/K) (prioridade P1 da enumeração ampliada)
+// =================================================================================================
+
+SymbolicOdeResult solve_logistic(const OdeLogisticSpec& spec) {
+  SymbolicOdeResult result;
+  const Expression x_variable = spec.variable ? spec.variable : symbol("x");
+  const Expression y_variable = spec.dependent ? spec.dependent : symbol("y");
+  if (spec.rate.is_null() || spec.carrying_capacity.is_null()) {
+    result.failure = FailureKind::InvalidArgument;   // r ou K ausentes: não há família declarada
+    return result;
+  }
+  if (residual_zero(spec.carrying_capacity)) {
+    result.failure = FailureKind::InvalidArgument;   // K≡0: a forma canônica divide por K
+    return result;
+  }
+
+  // Rota herdada do núcleo (prova por substituição, não repetida): autônoma ⇒ separável com
+  // fator-x unitário. A slope construída aqui é o MESMO campo da EDO original — qualquer prova
+  // que o núcleo devolver vale para esta forma.
+  const Expression slope =
+      spec.rate * y_variable * (number(1) - y_variable / spec.carrying_capacity);
+  OdeSpec core;
+  core.kind = OdeClass::Autonomous;
+  core.variable = x_variable;
+  core.unknown = y_variable;
+  core.gy = slope;
+  const SymbolicOdeResult general = ode_solve_exact(core);
+
+  // Equilíbrios perdidos pela divisão por y·(K−y): y=0 e y=K, publicados SOMENTE quando cada um
+  // verifica por SUBSTITUIÇÃO DIRETA na EDO original ([OAD-102]: derivada do candidato menos o
+  // campo avaliado no candidato deve canonicalizar a zero). Não-verificável ⇒ OMITIDO.
+  auto verify_equilibrium = [&](const Expression& candidate) {
+    const Expression substituted =
+        full_simplify(substitute(slope, {Replacement{y_variable, candidate}}));
+    return residual_zero(differentiate(candidate, x_variable) - substituted);
+  };
+  auto push_singular = [&](const Expression& candidate) {
+    for (const Expression& seen : result.singular)
+      if (expr_equal(seen, candidate)) return;
+    result.singular.push_back(candidate);
+  };
+
+  // Caminho preferido: forma canônica EXPLÍCITA y = K/(1+C·e^(−r·x)), publicada somente quando a
+  // substituição direta fecha o resíduo em x (d/dx[F] − r·F·(1−F/K) ≡ 0). Sem prova, a relação
+  // implícita verificada do núcleo é entregue intacta (ausência ≠ palpite).
+  Identifier constant_id;
+  const Expression constant = fresh_constant_pair({spec.rate, spec.carrying_capacity}, 0, constant_id);
+  const Expression C = symbol(constant_id);
+  const Expression F_of_x =
+      spec.carrying_capacity /
+      (number(1) + exp(make_mul({number(-1), spec.rate, x_variable})) * C);
+  const Expression explicit_slope_at_F =
+      full_simplify(substitute(slope, {Replacement{y_variable, F_of_x}}));
+  const bool explicit_proven =
+      residual_zero(full_simplify(differentiate(F_of_x, x_variable) - explicit_slope_at_F));
+
+  if (explicit_proven) {
+    result.family = cond_equal(y_variable, F_of_x);
+    result.implicit_form = false;               // atribuição direta PROVADA, não equação oculta
+    result.constants.push_back(constant_id);
+    result.conditions = general.conditions.with(nonzero(spec.carrying_capacity));
+    if (verify_equilibrium(number(0))) push_singular(number(0));                     // limite de C→∞
+    if (verify_equilibrium(spec.carrying_capacity)) push_singular(spec.carrying_capacity);  // C=0
+    result.residual_verified = true;
+    result.status = SolveStatus::Generic;       // cobertura nunca alegada (SOLV-002)
+    return result;
+  }
+
+  // Plano B honesto: relação IMPLÍCITA verificada do núcleo + equilíbrios provados.
+  if (!general.residual_verified || general.family.is_null()) {
+    result.family = Expression();
+    result.failure = general.failure != FailureKind::None ? general.failure : FailureKind::NotSupported;
+    result.conditions = general.conditions;
+    return result;
+  }
+  result.family = general.family;
+  result.implicit_form = general.implicit_form;
+  result.constants = general.constants;
+  result.conditions = general.conditions.with(nonzero(spec.carrying_capacity));
+  if (verify_equilibrium(number(0))) push_singular(number(0));
+  if (verify_equilibrium(spec.carrying_capacity)) push_singular(spec.carrying_capacity);
+  result.residual_verified = general.residual_verified;
+  result.status = general.status;
+  return result;
+}
+
 }  // namespace
 
 SymbolicOdeResult ode_solve_exact_differential(const OdeExactSpec& spec) {
@@ -699,6 +786,10 @@ SymbolicSeriesSolution ode_solve_power_series(const OdePowerSeriesSpec& spec) {
 SymbolicIvResult ode_solve_ivp_laplace(const OdeSpec& spec,
                                        const std::vector<OdeInitialValue>& conditions) {
   return solve_ivp_laplace(spec, conditions);
+}
+
+SymbolicOdeResult ode_solve_logistic(const OdeLogisticSpec& spec) {
+  return solve_logistic(spec);
 }
 
 }  // namespace symmath

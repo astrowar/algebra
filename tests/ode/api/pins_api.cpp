@@ -85,9 +85,9 @@ void suite_ode_api_enums_body() {
           "[OURO] facility Laplace ausente ⇒ Unsupported");
     check(ode_family_support_status(OdeFamily::Separable) == OdeSupportStatus::Solvable,
           "[OURO] Separable tem rota publicada ⇒ Solvable");
-    check(ode_family_support_status(OdeFamily::Logistic) == OdeSupportStatus::Recognized,
-          "[OURO] Logistic ainda sem rótulo-canônico próprio neste commit ⇒ Recognized "
-          "(sobe para Solvable quando a face ODO-LOGISTIC publicar)");
+    check(ode_family_support_status(OdeFamily::Logistic) == OdeSupportStatus::Solvable,
+          "[OURO] Logistic PUBLICOU a face ODO-LOGISTIC ⇒ Solvable (evolução documentada do pin: "
+          "era Recognized no commit C1, quando ainda não havia rótulo-canônico próprio)");
   });
 
   scenario("ode_api_support_status_runtime", [] {

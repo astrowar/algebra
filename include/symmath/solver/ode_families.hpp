@@ -269,4 +269,27 @@ SYMMATH_API SymbolicSeriesSolution ode_solve_power_series(const OdePowerSeriesSp
 SYMMATH_API SymbolicIvResult ode_solve_ivp_laplace(const OdeSpec& spec,
                                                    const std::vector<OdeInitialValue>& conditions);
 
+// ===== ODO-LOGISTIC — LOGISTICA y' = r·y·(1−y/K) =====================================
+// Prioridade P1 da enumeracao ampliada. A equacao e AUTONOMA e SEPARAVEL: a rota herda as provas
+// do nucleo (Autonomous ⇒ Separable com fator-x unitario, EDO-006.2). O valor próprio da face sao
+// TRES-acrescentos honestos sobre a rota genérica:
+//   (1) FORMA CANONICA explicita y = K/(1+C·e^(−r·x)) publicada SOMENTE quando a substituicao
+//       direta fecha o residuo no oraculo da casa (d/dx[F(x)] − r·F(x)·(1−F(x)/K) ≡ 0 em x);
+//       sem prova, a relacao implicita verificada do nucleo é entregue intacta (ausencia ≠ palpite);
+//   (2) EQUILIBRIOS perdidos pela divisao por y·(K−y) — y=0 e y=K — publicados em `singular`
+//       APENAS apos verificacao por substituicao direta (precedente [OAD-102]; nunca verificável
+//       ⇒ OMITIDO, jamais publicado não-verificado). y=K costuma ja viver na família geral;
+//       y=0 só é limite — fica em `singular` sempre que provável.
+//   (3) CONDIÇÃO de domínio Nonzero(K): a forma canônica divide por K.
+// Ausencias: rate/carrying_capacity ausentes ou K≡0 ⇒ InvalidArgument (família indefinida);
+// primitivas impossíveis ⇒ espelham o failure do oráculo do nucleo.
+struct OdeLogisticSpec {
+  Expression rate;              // r (constante em x; racional ou simbólico)
+  Expression carrying_capacity; // K ≠ 0 (racional ou simbólico; K≡0 ⇒ InvalidArgument)
+  Expression variable;          // variavel independente (nula => symbol("x"))
+  Expression dependent;         // dependente (nula => symbol("y"))
+};
+
+SYMMATH_API SymbolicOdeResult ode_solve_logistic(const OdeLogisticSpec& spec);
+
 }  // namespace symmath
