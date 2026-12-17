@@ -32,8 +32,133 @@ const char* ode_family_name(OdeFamily family) {
     case OdeFamily::Bernoulli: return "bernoulli";
     case OdeFamily::PowerSeriesLocal: return "power-series-local";
     case OdeFamily::LaplaceInitialValue: return "laplace-initial-value";
+    // Extensão append-only da ENUMERAÇÃO AMPLIADA (spec do dono) — literais novos; os acima não mudam.
+    case OdeFamily::Separable: return "separable";
+    case OdeFamily::LinearFirstOrder: return "linear-first-order";   // ⇔ classe "first-order-linear"
+    case OdeFamily::Riccati: return "riccati";
+    case OdeFamily::Clairaut: return "clairaut";
+    case OdeFamily::Lagrange: return "lagrange";
+    case OdeFamily::Logistic: return "logistic";
+    case OdeFamily::LinearHigherOrder: return "linear-higher-order";
+    case OdeFamily::ConstantCoefficients: return "constant-coefficients";
+    case OdeFamily::VariableCoefficients: return "variable-coefficients";
+    case OdeFamily::CauchyEuler: return "cauchy-euler";
   }
   return "?";
+}
+
+const char* ode_solution_method_name(OdeSolutionMethod method) {
+  switch (method) {
+    case OdeSolutionMethod::Unspecified: return "unspecified";
+    case OdeSolutionMethod::DirectIntegration: return "direct-integration";
+    case OdeSolutionMethod::SeparationOfVariables: return "separation-of-variables";
+    case OdeSolutionMethod::IntegratingFactor: return "integrating-factor";
+    case OdeSolutionMethod::Substitution: return "substitution";
+    case OdeSolutionMethod::ReductionOfOrder: return "reduction-of-order";
+    case OdeSolutionMethod::VariationOfParameters: return "variation-of-parameters";
+    case OdeSolutionMethod::UndeterminedCoefficients: return "undetermined-coefficients";
+    case OdeSolutionMethod::PowerSeries: return "power-series";
+    case OdeSolutionMethod::Frobenius: return "frobenius";
+    case OdeSolutionMethod::LaplaceTransform: return "laplace-transform";
+    case OdeSolutionMethod::GreenFunction: return "green-function";
+  }
+  return "?";
+}
+
+const char* ode_problem_type_name(OdeProblemType type) {
+  switch (type) {
+    case OdeProblemType::Unspecified: return "unspecified";
+    case OdeProblemType::InitialValueProblem: return "initial-value-problem";
+    case OdeProblemType::BoundaryValueProblem: return "boundary-value-problem";
+    case OdeProblemType::EigenvalueProblem: return "eigenvalue-problem";
+  }
+  return "?";
+}
+
+const char* ode_support_status_name(OdeSupportStatus status) {
+  switch (status) {
+    case OdeSupportStatus::Unsupported: return "unsupported";
+    case OdeSupportStatus::Recognized: return "recognized";
+    case OdeSupportStatus::Solvable: return "solvable";
+    case OdeSupportStatus::Solved: return "solved";
+  }
+  return "?";
+}
+
+// Tabela DECLARADA por família — cada valor reflete o estado REAL das rotas publicado em código
+// (não deriva de reconhecimento). Regra de ouro do dono: reconhecido ≠ suportado.
+OdeSupportStatus ode_family_support_status(OdeFamily family) {
+  switch (family) {
+    case OdeFamily::Unspecified:
+      return OdeSupportStatus::Unsupported;   // sem detecção automática nesta superfície
+    case OdeFamily::ExactDifferential:
+      return OdeSupportStatus::Solvable;      // exata provada publica; nao-exata recusa nomeada
+    case OdeFamily::HomogeneousFirstOrder:
+      return OdeSupportStatus::Solvable;      // OAF-002 reduz p/ Separável com prova própria
+    case OdeFamily::Bernoulli:
+      return OdeSupportStatus::Recognized;    // fatia n∈{0,1} publicada; n geral ⇒ ResourceLimit medido
+    case OdeFamily::PowerSeriesLocal:
+      return OdeSupportStatus::Solvable;      // classe contratual Q-strict truncada honestamente
+    case OdeFamily::LaplaceInitialValue:
+      return OdeSupportStatus::Unsupported;   // facility AUSEENTE (recusa nomeada é o resultado certo)
+    case OdeFamily::Separable:
+      return OdeSupportStatus::Solvable;      // núcleo EDO-006.2/Autonomous verificados
+    case OdeFamily::LinearFirstOrder:
+      return OdeSupportStatus::Solvable;      // fator integrante + desdobramento exp∘log
+    case OdeFamily::Riccati:
+      return OdeSupportStatus::Recognized;    // requer PARTICULAR verificada; degeneradas caem nas
+                                              // rotas separável/linear (medição individual abaixo)
+    case OdeFamily::Clairaut:
+      return OdeSupportStatus::Solvable;      // família geral y=C·x+f(C); envoltória omitida e declarada
+    case OdeFamily::Lagrange:
+      return OdeSupportStatus::Unsupported;   // SEM face (recusa nomeada `lagrange`)
+    case OdeFamily::Logistic:
+      return OdeSupportStatus::Recognized;    // rota via Autonomous/Separável já fecha com prova
+                                              // (medido na Fase 1); rótulo canônico dedicado chega
+                                              // com a face ODO-LOGISTIC (pin acompanha)
+    case OdeFamily::LinearHigherOrder:
+      return OdeSupportStatus::Solvable;      // DirectIntegrate + ConstantCoefficients ordens 2–4
+    case OdeFamily::ConstantCoefficients:
+      return OdeSupportStatus::Solvable;      // característica P(r); gaps de forcing documentados
+    case OdeFamily::VariableCoefficients:
+      return OdeSupportStatus::Recognized;    // fatias via SpecialODE/CauchyEuler; genérica recusa
+    case OdeFamily::CauchyEuler:
+      return OdeSupportStatus::Solvable;      // equação indicial (fatia homogênea; forcante recusa)
+  }
+  return OdeSupportStatus::Unsupported;
+}
+
+OdeSupportStatus ode_support_status(const OdeSpec& spec, const SymbolicOdeResult& result) {
+  if (result.failure == FailureKind::None && !result.family.is_null())
+    return result.residual_verified ? OdeSupportStatus::Solved : OdeSupportStatus::Solvable;
+  switch (result.failure) {
+    case FailureKind::ResourceLimit:
+      return OdeSupportStatus::Recognized;   // proposta existe, prova não fechou (ausência ≠ palpite)
+    case FailureKind::NotSupported:
+      // Forma reconhecida pela classe pedida, capacidade ausente NESTA chamada — o caso exato da
+      // regra de ouro (Riccati sem particular cai aqui).
+      return spec.kind == OdeClass::Unspecified ? OdeSupportStatus::Unsupported
+                                                : OdeSupportStatus::Recognized;
+    default:
+      return OdeSupportStatus::Unsupported;  // InvalidArgument / demais: nem a forma foi aceita
+  }
+}
+
+OdeFamily ode_family_of_class(OdeClass kind) {
+  switch (kind) {
+    case OdeClass::Separable: return OdeFamily::Separable;
+    case OdeClass::Autonomous: return OdeFamily::Separable;   // roteia por Separável (fator-x unitário)
+    case OdeClass::FirstOrderLinear: return OdeFamily::LinearFirstOrder;
+    case OdeClass::ConstantCoefficients: return OdeFamily::ConstantCoefficients;
+    case OdeClass::CauchyEuler: return OdeFamily::CauchyEuler;
+    case OdeClass::Riccati: return OdeFamily::Riccati;
+    case OdeClass::Clairaut: return OdeFamily::Clairaut;
+    case OdeClass::Lagrange: return OdeFamily::Lagrange;
+    default:
+      // Sem contraparte direta (Demais classes/famílias têm face própria ou rotas internas):
+      // ausência declarada, nunca chute de correspondência.
+      return OdeFamily::Unspecified;
+  }
 }
 
 namespace {

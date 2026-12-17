@@ -617,6 +617,18 @@ add_test(NAME math_ode_target_families COMMAND symmath_math_ode_target_families 
 set_tests_properties(math_ode_target_families PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
 add_dependencies(check symmath_math_ode_target_families)
 
+# --- [ODO-OAS] Suíte adversarial OAS-001 + pins da ENUMERAÇÃO AMPLIADA (spec do dono).
+# Organização §19: um TU por grupo em tests/ode/** (api/classification/exact/separable/...),
+# cada um autorregistrando sua suite via SYM_MATH_REGISTER; runner LOCAL único seleciona por argv.
+# Recusa-correta É resultado esperado (§20): cases com expected_failure pinam o canal nomeado.
+add_executable(symmath_math_ode_adversarial
+  tests/runner_math_ode_adversarial.cpp      # entry-point LOCAL (mesmo padrão dos runners acima)
+  tests/ode/api/pins_api.cpp)                # C1: enums ortogonais + regra de ouro (OdeSupportStatus)
+target_link_libraries(symmath_math_ode_adversarial PRIVATE symmath)
+add_test(NAME math_ode_adversarial COMMAND symmath_math_ode_adversarial ode_adversarial)
+set_tests_properties(math_ode_adversarial PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
+add_dependencies(check symmath_math_ode_adversarial)
+
 # [SIZE-MISSION] Os dois alvos de família acima são declarados DEPOIS dos blocos de gc-sections/
 # strip centrais, então recebem as mesmas opções aqui (antes ficavam sem .stripped e sem
 # --gc-sections no link; cobertura agora é completa para todo executável do perfil).

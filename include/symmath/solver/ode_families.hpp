@@ -35,14 +35,105 @@
 namespace symmath {
 
 // Diagnostico das familias desta superficie (irmao de `ode_class_name` do nucleo).
+//
+// ENUMERACAO AMPLIADA (spec do dono "familias de ODE") — APPEND-ONLY no fim do enumerador: os
+// seis primeiros valores NAO mudam de ordinal nem de literal. Os nomes novos casam com a lista da
+// spec preservando os identificadores existentes do repo.
 enum class OdeFamily {
   Unspecified,              // deteccao automatica — NAO existe nesta superficie (ver ode_family_name)
   ExactDifferential,        // M(x,y)·dx + N(x,y)·dy = 0 — potencial F (OAF-001)
   HomogeneousFirstOrder,    // y' = F(y/x) — reducao v = y/x para separaveis (OAF-002)
   Bernoulli,                // y' + P(x)·y = Q(x)·y^n — substitucao z = y^(1−n) (OAF-003)
   PowerSeriesLocal,         // Σ p_k·y^(k) = 0, p_k ∈ Q — recursao de potencias (OAF-004)
-  LaplaceInitialValue       // IVP via transformada de Laplace (OAF-005 — facility AUSENTE)
+  LaplaceInitialValue,      // IVP via transformada de Laplace (OAF-005 — facility AUSENTE)
+  // --- abaixo daqui: EXTENSAO append-only (ordinais acima intocados) — spec do dono -----------
+  Separable,                // y' = f(x)·g(y) — rota NUCLEAR OdeClass::Separable/Autonomous (EDO-006.2)
+  LinearFirstOrder,         // y' + p(x)y = q(x) — fator integrante (spec) ⇔ OdeClass::FirstOrderLinear
+  Riccati,                  // y' = q0+q1·y+q2·y² — requer PARTICULAR verificada (rota condicional)
+  Clairaut,                 // y = x·p + f(p) — família geral y=C·x+f(C) (envoltória omitida honestamente)
+  Lagrange,                 // y = x·φ(p)+ψ(p) — SEM face publicada (recusa nomeada `lagrange`)
+  Logistic,                 // y' = r·y·(1−y/K) — rotas Autônoma/Separável herdadas + equilibrios verificados
+  LinearHigherOrder,        // ordem ≥2 linear — rotas DirectIntegrate / ConstantCoefficients (ordens 2–4)
+  ConstantCoefficients,     // soma p_k·y^(k) = q(x), p_k ∈ Q — característica P(r) (EDO-006.4/.5/.6)
+  VariableCoefficients,     // coeficientes variáveis GENÉRICA — fatias via SpecialODE/CauchyEuler;
+                            // forma genérica permanece recusa nomeada (status `Recognized` na tabela)
+  CauchyEuler               // Σ a_k·x^k·y^(k) = 0 — equação indicial via y=x^r (fatia homogênea)
 };
+
+// ===== Separações ortogonais (spec do dono item 2) =========================================
+// UMA EDO pode ser simultaneamente FAMÍLIA (OdeFamily/OdeClass) + MÉTODO (abaixo) + TIPO de
+// problema (mais abaixo): LinearHigherOrder + VariationOfParameters + InitialValueProblem é uma
+// combinação legítima, não contraditória. Nomes da spec materializados aqui.
+//
+// NOTA DE COMPATIBILIDADE (colisão medida na Fase 1): `OdeMethod` JÁ EXISTE em
+// include/symmath/numeric/ode.hpp (métodos NUMÉRICOS Adams/BDF/RK, mesmo namespace `symmath`).
+// Um segundo `OdeMethod` no nível do namespace quebraria o build — por isso o enum dos métodos
+// SIMBÓLICOS recebe o nome `OdeSolutionMethod`. Escolha conservadora documentada: renomear de
+// volta para o literal da spec é barato se o dono confirmar outro nome (sub-namespace ou alias).
+enum class OdeSolutionMethod {
+  Unspecified,
+  DirectIntegration,          // y^(n) = f(x) — primitivas sucessivas (⇔ OdeClass::DirectIntegrate)
+  SeparationOfVariables,      // G(y)=F(x)+C implícita (⇔ OdeClass::Separable/Autonomous)
+  IntegratingFactor,          // μ=e^{∫p} na rota linear (⇔ OdeClass::FirstOrderLinear)
+  Substitution,               // Bernoulli z=y^{1−n}, homogenea v=y/x, Riccati w=1/(y−yp)
+  ReductionOfOrder,           // F(y,y',y'')=0 sem y explícito — SEM face (recusa nomeada)
+  VariationOfParameters,      // variação .6/.7 dentro de ConstantCoefficients (rota publicada)
+  UndeterminedCoefficients,   // rota equivalente à variação na casa (mesma família provada)
+  PowerSeries,                // série local formal truncada (OAF-004)
+  Frobenius,                  // ponto singular regular — SEM face (follow-up registrado)
+  LaplaceTransform,           // transformada AUSEENTE na casa — recusa nomeada (semantica migrada
+                              //  de OdeFamily::LaplaceInitialValue conforme spec item 3)
+  GreenFunction               // kernel resolvente — SEM face (recusa nomeada)
+};
+
+// Tipo do PROBLEMA (não da equação): orthogonal às famílias. BVP/Eigenvalue são DECLARADOS aqui
+// para que a ausência seja parte da superfície pública — nenhuma face publicada ainda.
+enum class OdeProblemType {
+  Unspecified,
+  InitialValueProblem,        // condições y^(order)(point)=value (ode_solve_ivp / SymbolicIvResult)
+  BoundaryValueProblem,       // SEM face (ausência declarada)
+  EigenvalueProblem           // SEM face (ausência declarada)
+};
+
+// ===== REGRA DE OURO DO DONO — estados distintos ==========================================
+// Reconhecimento matemático NÃO é capacidade efetiva de resolução. Cada rota reporta seu status
+// real; nunca se marca família como suportada só porque o classificador reconhece a forma.
+enum class OdeSupportStatus {
+  Unsupported,   // sem face/facility publicadas (recusa nomeada é o resultado correto)
+  Recognized,    // a forma É reconhecida, mas a capacidade atual NÃO resolve (ex.: Riccati sem yp;
+                 //  ResourceLimit "proposta existe, prova não fechou")
+  Solvable,      // a rota pública resolve a entrada contratual da classe
+  Solved,        // medição INDIVIDUAL: esta chamada específica publicou com residuo provado zero
+};
+
+SYMMATH_API const char* ode_solution_method_name(OdeSolutionMethod method);
+SYMMATH_API const char* ode_problem_type_name(OdeProblemType type);
+SYMMATH_API const char* ode_support_status_name(OdeSupportStatus status);
+
+// Capacidade DECLARADA por família (tabela estática medida contra o estado real das rotas —
+// nunca derivada de reconhecimento). Evolui junto com a implementação: quando uma família ganha
+// rota publicada, o valor dela aqui sobe (e o pin correspondente acompanha, documentado).
+SYMMATH_API OdeSupportStatus ode_family_support_status(OdeFamily family);
+
+// Medição INDIVIDUAL de uma chamada: deriva o status real a partir do resultado devolvido.
+//   failure==None + familia publicada  ⇒ residual_verified ? Solved : Solvable
+//   ResourceLimit                      ⇒ Recognized ("nao provei dentro do orcamento")
+//   NotSupported                       ⇒ Recognized se a classe pedida tem forma reconhecida
+//                                        (capacidade ausente nesta chamada — ex.: Riccati sem yp)
+//   InvalidArgument                    ⇒ Unsupported (entrada malformada: nem a forma foi aceita)
+// Exemplo-canônico da regra de ouro: Riccati SEM particular ⇒ Recognized + canal NotSupported.
+SYMMATH_API OdeSupportStatus ode_support_status(const OdeSpec& spec,
+                                                const SymbolicOdeResult& result);
+
+// EQUIVALÊNCIAS documentadas entre os dois enumeradores (migração da spec sem quebrar API):
+//   LinearFirstOrder ⇔ OdeClass::FirstOrderLinear · Separable ⇔ OdeClass::Separable
+//   (e OdeClass::Autonomous roteia por Separable com fator-x unitário) · ConstantCoefficients /
+//   CauchyEuler / Riccati / Clairaut / Lagrange mantêm o MESMO nome nas duas superfícies.
+// Famílias sem contraparte em OdeClass (ExactDifferential, HomogeneousFirstOrder, Bernoulli,
+// Logistic, PowerSeriesLocal, LaplaceInitialValue, VariableCoefficients, LinearHigherOrder) têm
+// face própria ou rotas internas — mapeiam para Unspecified aqui (ausência declarada, não chute).
+SYMMATH_API OdeFamily ode_family_of_class(OdeClass kind);
+
 
 // Nome ASCII estavel da familia (diagnostico/log). `Unspecified` devolve literal proprio: nesta
 // superficie NAO ha deteccao automatica — cada face pede sua forma explicitamente em vez de
