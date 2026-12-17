@@ -171,6 +171,18 @@ capturado atual até a correção ser decidida).
   que o motor disse"). no-gt. Nota: find_root/n_sum existem na biblioteca mas NÃO estão na
   superfície de dispatch do REPL (grep em symmath_adapter.cpp) — cobertos aqui pela ilha
   numv; expectativa falsa evitada por registro. PASS (recusa esperada).
+- **69_numv_pi_e_recusa** — numv(pi)/numv(e) → RECUSA nomeada (NOT_SUPPORTED sem
+  qualificador — a ausência não é classificada, logo nada se publica). [CHARACTERIZATION]
+  + item da missão marcado [ADIADO]:
+  MEDIDO (tmp/probe_pi.cpp) a lib REPRESENTA π/e como constantes simbólicas reais (pi(),
+  euler(); eval(pi) ecoa 'pi'), porém n_value(pi,16)/n_value(e,16) devolvem BoundKind::
+  Unknown não-confiável — por contrato declarado em numeric/value.hpp, fora da aritmética
+  EXATA em Q a casa devolve AUSÊNCIA HONESTA em vez de fabricar dígitos. Publicar ~3.141592
+  aqui seria APROXIMAÇÃO SILENCIOSA proibida pela missão. O desbloqueio exige face de
+  digitização de transcendentes na lib (n_value com trajetória auditável para π/e); até lá
+  a recusa é o comportamento correto e este caso pina que ela NÃO regrida para um número.
+  Diferença medida vs 31: exp(1) funciona porque n_evaluate dobra exp→aproximado por rota
+  própria; pi/e seguem o caminho de ausência. no-gt (recusa não tem correspondente WL).
 
 ### EDOs (dsolve)
 
