@@ -95,7 +95,12 @@ struct IteratedRange {
 /// esse literal, nunca inventa texto proprio.
 enum class IntegrationRefusal {
   None = 0,               /// sem recusa definida (ou causa ainda nao classificada por esta face)
-  SymbolicBounds,         /// limites que nao dobram em racional: F(b)-F(a) nao e decidivel aqui
+  /* [FTC-PARAM] Recusa reservada aos caminhos SEM prova da classe paramétrica: sem primitiva
+   * verificada pelo oráculo, malha de polos de catálogo (veto DEC-55), colisão de borda, bordas
+   * infinitas/autorreferência. Com prova existe, a substituição F(b)−F(a) é PUBLICADA como Expressão
+   * paramétrica (Closed quando o gate estrutural prueba continuidade em toda R; caso contrário
+   * ConditionalUnchecked + FormalSubstitutionUnverified) — ver docs/ftc_symbolic_bounds.md. */
+  SymbolicBounds,         /// limites simbólicos cujos F(b)-F(a) NÃO foram prováveis aqui
   NoVerifiedPrimitive,    /// integrando sem primitiva verificada pelo oraculo de derivacao
   PolePlacementInconclusive, /// polo interior nao decidivel exatamente ou budget do walk estourado
   ClosedFormNotCertified, /// ha candidatas, mas o valor nao foi certificado bem-definido em R
@@ -180,6 +185,12 @@ SYMMATH_API IntegrationResult integrate(const Expression& expression, const Expr
 /// Integral definida sobre um intervalo simples; convergência segue ConditionPolicy
 /// (`options.conditions`). Ausência: mesma disciplina de integrate() — o canal carrega motivo.
 /// Convenção A3: `assumptions` posicional imediatamente antes de `options`.
+/// [FTC-PARAM] Bordas COM SÍMBOLO LIVRE ('a','b','x'): sob primitiva confirmada pelo oráculo e sem
+/// veto de polo de catálogo/colisão de borda, publica F(upper)−F(lower) como Expressão paramétrica —
+/// status Closed quando o integrando é estruturalmente contínuo em toda R (ex.: polinômios, sin/cos,
+/// exp); caso contrário ConditionalUnchecked + FormalSubstitutionUnverified (convergência assumida).
+/// Sem prova qualquer, a recusa atual SymbolicBounds permanece intacta. Matriz completa:
+/// docs/ftc_symbolic_bounds.md.
 /// Ex.: `integrate_definite(exp, {{x, 0, 1}}).status == IntegrationStatus::Closed` quando provado.
 SYMMATH_API IntegrationResult integrate_definite(const Expression& expression, const IteratedRange& range,
                                      const Assumptions& assumptions = {},

@@ -480,7 +480,6 @@ void test_oad104_pv_reciprocal_cos_family_capacity_refusal() {
 // notar seria exatamente a deriva que este arquivo existe para impedir.
 // Derivações à mao:
 //   * exp(x^2) em [0,1]: sem primitiva elementar verificada pelo oraculo -> no_verified_primitive.
-//   * bordas 'a','b' em log(x): F(b)-F(a) nao e decidivel aqui -> symbolic_bounds_not_rational.
 //   * log(x^2-a^2) com 'a' simbolico em [0,2]: dominio real depende do sinal de a; nenhuma forma pode
 //     ser certificada -> closed_form_not_certified.
 void test_defnamed_causas_distintas() {
@@ -493,10 +492,19 @@ void test_defnamed_causas_distintas() {
             std::string(definite_refusal_name(r_no_primitive.refusal)) == "no_verified_primitive",
         "exp(x^2) em [0,1]: recusa NOMEADA no_verified_primitive (kind diz a classe, refusal o sitio)");
 
+  /* [FTC-PARAM/ORDEM-DO-DONO] Este golden MUDOU por ordem direta do dono: antes a FTC paramétrica
+   * não existia e bordas 'a','b' em log(x) caiam em symbolic_bounds_not_rational SEM tentar a forma.
+   * Agora: primitiva de oráculo verificada ⇒ F(b)−F(a) é PUBLICADA como expressão paramétrica
+   * (ConditionalUnchecked + formal_substitution para integrando fora do gate de continuidade em ℝ).
+   * A recusa SymbolicBounds PERMANECE nos caminhos sem prova (polo de catálogo, colisão de borda,
+   * sem primitiva) — o que mudou é exatamente a capacidade ordenada. Testemunha WL: Integrate[Log[u],
+   * {u,a,b}] = b Log[b] − a Log[a] − b + a (Mathematica 12.3 medido). */
   const IntegrationResult r_symbolic = definite(log(X()), a, b);
-  check(r_symbolic.refusal == DefiniteRefusal::SymbolicBounds &&
-            std::string(definite_refusal_name(r_symbolic.refusal)) == "symbolic_bounds_not_rational",
-        "bordas simbolicas: recusa NOMEADA symbolic_bounds_not_rational");
+  check(r_symbolic.status == IntegrationStatus::ConditionalUnchecked && r_symbolic.resolved() &&
+            r_symbolic.refusal == DefiniteRefusal::FormalSubstitutionUnverified &&
+            std::string(definite_refusal_name(r_symbolic.refusal)) == "formal_substitution",
+        "bordas simbolicas 'a','b' em log: F(b)-F(a) publicada como condicional-não-verificada "
+        "(ordem do dono substituiu a recusa SymbolicBounds nesta fatia)");
 
   /* [FORMAL] Parametro livre presente => a substituicao F(b)-F(a) e PUBLICADA como expressao
    * condicional (decisao do dono: escrever a forma nao exige hipotese; o que se recusa érotulá-la de
@@ -845,13 +853,32 @@ void test_symbound_pi_borda_sin() {
              "forma publicada = 2 EXATO (cos(pi) dobra a −1; WL witness idêntico)");
 }
 
-// Guardas: símbolo-livre continua recusa nomeada; borda infinita inferior inalterada; polo POTENCIAL
+// Guardas: borda símbolo-livre passa pela classe FTC-PARAM (ordem do dono) — 1/x em [1,a] tem
+// primitiva de oráculo verificada e sem colisão de borda, então publica log(a) como condicional;
+// borda −inf segue fora da fatia; autorreferência à variável segue recusa nomeada; polo POTENCIAL
 // sob borda constante NÃO vira Closed nem Divergent — só a forma condicional.
 void test_symbound_guardas() {
   const Expression a = symbol("a");
+  /* [FTC-PARAM/ORDEM-DO-DONO] Golden MUDOU por ordem direta: antes, 1/x em [1,a] caía em
+   * symbolic_bounds_not_rational sem tentar a forma. Derivação à mão: F(u)=log u dá F(a)−F(1)=log a
+   * EXATO (log 1 dobra a 0 na camada canônica); testemunha WL medida: Integrate[1/x,{x,1,a}]=Log[a].
+   * O rótulo ConditionalUnchecked + formal_substitution carrega exatamente a pendencia honestya:
+   * validade depende de a>0 (convergência ASSUMIDA, nunca '[exato]'). DEC-55 preservado: malhas de
+   * catálogo (tan, 1/sin, 1/cos, cot) seguem VETADAS a publicação simbólica.
+   * Testemunha tan medido: Integrate[Tan[u],{u,0,x}] NÃO publica nesta casa (recusa mantida). */
   const IntegrationResult sym = integrate_definite(N(1) / X(), IteratedRange{X(), N(1), a});
-  check(sym.refusal == DefiniteRefusal::SymbolicBounds && !sym.resolved(),
-        "SYM-BOUND guard: borda símbolo-livre ('a') segue symbolic_bounds_not_rational (pin UI vivo)");
+  check(sym.status == IntegrationStatus::ConditionalUnchecked && sym.resolved() &&
+            sym.refusal == DefiniteRefusal::FormalSubstitutionUnverified,
+        "SYM-BOUND guard: borda símbolo-livre ('a') em 1/x publica log(a) como condicional não-verificada "
+        "(ordem do dono; WL witness Log[a]) — recusa SymbolicBounds reservada aos caminhos sem prova");
+  check_dump(sym.value, "log(a)",
+             "forma publicada = log(a) EXATO — idêntica ao witness WL Log[a]");
+  // Autorreferência (borda NA variável de integração) permanece fora da fatia paramétrica:
+  const IntegrationResult self_ref =
+      integrate_definite(make_mul({X(), X()}), IteratedRange{X(), N(0), X()});
+  check(self_ref.refusal == DefiniteRefusal::SymbolicBounds && !self_ref.resolved(),
+        "FTC-PARAM guard: borda igual à variável de integração segue symbolic_bounds_not_rational "
+        "(caso patológico fora da classe; ausência ≠ palpite)");
   const IntegrationResult neginf =
       integrate_definite(N(1) / (X()*X() + N(1)), IteratedRange{X(), negative_infinity(), N(0)});
   check(!neginf.resolved(),
@@ -862,6 +889,97 @@ void test_symbound_guardas() {
             potential.status != IntegrationStatus::Divergent,
         "SYM-BOUND guard: 1/(x−3) em [1,e] (polo potencial não-decidível sem fatos de ordem sobre e) "
         "nunca publica Closed nem Divergent — apenas a forma condicional honesta");
+}
+
+// =================================================================================================
+// [FTC-PARAM] Integral definida com limites SIMBÓLICOS LIVRES ('a','b','x'): a classe FTC-formal da
+// etapa iterada (XDO-03) chega à face única. Primitiva confirmada pelo oráculo ⇒ F(b)−F(a) publicada
+// como Expressão paramétrica, com status honesto segundo o gate estrutural de continuidade:
+//   * integrando contínuo em toda R (só aritmética + sin/cos/exp, sem potências negativas/raízes):
+//     status Closed — a FTC vale em qualquer intervalo real, nada a assumir;
+//   * caso contrário (domínio dependente de parâmetro, ex.: log): ConditionalUnchecked +
+//     formal_substitution — mesma semântica da borda π/e vigente (convergência ASSUMIDA).
+// Sem prova (sem primitiva, polo de catálogo DEC-55, colisão de borda) ⇒ recusa SymbolicBounds ATUAL
+// preservada byte-a-byte: ausência ≠ palpite.
+// Testemunhas WL medidas (Mathematica 12.3): Integrate[u^2,{u,0,x}]→x³/3;
+// Solve[Integrate[u^2,{u,0,x}]==9,x]→{x→3}; f[x_]:=Integrate[Sin[u],{u,0,x}]→1−Cos[x];
+// D[f[x],x]→Sin[x]; Integrate[Log[u],{u,a,b}]→b Log[b]−a Log[a]−b+a.
+// =================================================================================================
+void test_ftc_param_quadrado_closed() {
+  const Expression u = symbol("u");
+  const Expression x = symbol("x");
+  const Expression u2 = make_mul({u, u});
+  const IntegrationResult r = integrate_definite(u2, IteratedRange{u, number(0), x});
+  check(status_is(r, IntegrationStatus::Closed) && r.resolved() &&
+            r.refusal == DefiniteRefusal::None,
+        "FTC-PARAM: ∫₀ˣ u² du fecha Closed — primitiva de oráculo + integrando contínuo em ℝ "
+        "(GT WL: x³/3); refusal permanece None (recusa só onde há ausência)");
+  check_dump(r.value, "mul(1/3,pow(x,3))",
+             "forma paramétrica x³/3 — IDÊNTICA ao witness WL x^3/3");
+}
+
+void test_ftc_param_seno_composicao_solve_e_derivada() {
+  const Expression u = symbol("u");
+  const Expression x = symbol("x");
+  const IntegrationResult r =
+      integrate_definite(make_fn(FnKind::Sin, {u}), IteratedRange{u, number(0), x});
+  check(status_is(r, IntegrationStatus::Closed) && r.resolved(),
+        "FTC-PARAM: ∫₀ˣ sen u du fecha Closed — sen é contínua em toda R (gate de continuidade)");
+  if (!r.resolved()) return;
+  /* Composição ORDENADA (item 3 da diretriz): a Expressão publicada flui para solve() e fecha a
+   * raiz EXATA x=3 de x³/3=9 — mesma witnessed pelo WL Solve. Usa a forma do quadrado. */
+  const IntegrationResult q =
+      integrate_definite(make_mul({u, u}), IteratedRange{u, number(0), x});
+  if (q.resolved()) {
+    const SolutionSet sol = solve({cond_equal(q.value, number(9))}, {x});
+    bool achou_tres = false;
+    for (const auto& ligacoes : sol.solutions)
+      for (const auto& rep : ligacoes)
+        if (expr_equal(rep.from, x) && expr_equal(rep.to, number(3))) achou_tres = true;
+    check(achou_tres,
+          "FTC-PARAM composicao: solve(forma==9, x) fecha x→3 EXATO (GT WL Solve{x→3}) — a forma "
+          "paramétrica é Expressão de primeira classe");
+  } else {
+    check(false, "FTC-PARAM composicao: sem valor para compor — RED esperado antes da linha");
+  }
+  /* Derivada da forma publicada volta ao integrando (GT WL: D[1-Cos[x],x]=Sin[x]): derivação NOVA
+   * sobre a resposta, independente do oráculo que confirmou a primitiva. */
+  const Expression d = differentiate(r.value, x);
+  check(!d.is_null() && format(simplify(d)) == "sin(x)",
+        "FTC-PARAM: d/dx da forma publicada simplifica de volta a sen(x) — invertibilidade FTC "
+        "observável na superfície pública");
+}
+
+void test_ftc_param_log_formal_condicional() {
+  const Expression u = symbol("u");
+  const Expression x = symbol("x");
+  /* log NÃO está no gate de continuidade-em-ℝ (dominio positivo depende do ponto) ⇒ publicação
+   * ConditionalUnchecked + formal_substitution, mesma semântica da borda π/e — nunca '[exato]'. */
+  const IntegrationResult r =
+      integrate_definite(make_fn(FnKind::Log, {u}), IteratedRange{u, number(1), x});
+  check(r.status == IntegrationStatus::ConditionalUnchecked && r.resolved() &&
+            r.refusal == DefiniteRefusal::FormalSubstitutionUnverified &&
+            r.failure == FailureKind::None,
+        "FTC-PARAM: ∫₁ˣ ln u du publica F(x)−F(1) como condicional-não-verificada (dominio do log "
+        "depende do limite superior — convergência assumida, rótulo CU honesto)");
+  /* Valor numericamente certo por derivação à mão: F(u)=u ln u−u dá F(x)−F(1)=x ln x−x−(0−1)=x ln x−x+1. */
+  check_dump(r.value, "add(1,mul(log(x),x),mul(-1,x))",
+             "forma publicada x·log(x)−x+1 — idêntica a F(x)−F(1) por derivação à mão "
+             "(F(u)=u ln u−u; ln 1 dobra a 0; −1·(0−1)=+1 dobra na camada canônica)");
+}
+
+void test_ftc_param_iterada_unica_delega_para_definida() {
+  const Expression u = symbol("u");
+  const Expression x = symbol("x");
+  /* ranges.size()==1: a iterada delega à definida pública; com borda símbolo-livre resolvida pela
+   * nova classe FTC-PARAM o status passa de conditional-unchecked para Closed (mesma verdade,
+   * agora COM prova de continuidade — não é mudança de forma, é upgrade de rótulo merecido). */
+  const IntegrationResult r =
+      integrate_iterated(make_mul({u, u}), {IteratedRange{u, number(0), x}});
+  check(status_is(r, IntegrationStatus::Closed) && r.resolved(),
+        "FTC-PARAM iterada: faixa única com borda símbolo-livre herda o tratamento da definida "
+        "(Closed sob primitiva verificada + gate de continuidade)");
+  check_dump(r.value, "mul(1/3,pow(x,3))", "forma inalterada x³/3 — composição consistente");
 }
 
 static int symmath_suite_calculus_pole_audit() {
@@ -925,6 +1043,10 @@ static int symmath_suite_calculus_pole_audit() {
   scenario("symbound_borda_constante_formal", test_symbound_borda_constante_formal);
   scenario("symbound_pi_borda_sin", test_symbound_pi_borda_sin);
   scenario("symbound_guardas", test_symbound_guardas);
+  scenario("ftc_param_quadrado_closed", test_ftc_param_quadrado_closed);
+  scenario("ftc_param_seno_composicao_solve_e_derivada", test_ftc_param_seno_composicao_solve_e_derivada);
+  scenario("ftc_param_log_formal_condicional", test_ftc_param_log_formal_condicional);
+  scenario("ftc_param_iterada_unica_delega_para_definida", test_ftc_param_iterada_unica_delega_para_definida);
   return report("auditoria de polos em integral definida valida");
 }
 

@@ -82,6 +82,56 @@ bool contains_free_symbol(const Expression& expr) {
   return false;
 }
 
+/* [FTC-PARAM] Gate ESTRUTURAL de continuidade em toda R para o rótulo forte Closed da classe
+ * paramétrica. Acceptance: integrando construído SOMENTE de aritmética (+,−,×, potência inteira
+ * POSITIVA) e funções inteiras do catálogo (sin, cos, exp) — composição/produto de contínuas é
+ * contínua, logo a FTC vale em QUALQUER intervalo real sem hipótese adicional. Tudo fora do gate
+ * falha fechado (não-contínuo por construção ou domínio incerto):
+ *   * expoente negativo (recíprocas — a divisão canônica Normaliza p/ pow(b,−1)): polos possíveis;
+ *   * expoente fracionário (raízes): dominio restrito a base >= 0;
+ *   * Log/Tan/Abs/Erf/Floor/Sign/outros Fn: polo ou dominio dependem do argumento;
+ *   * Lambda/Piecewise/RootOf/Complex/Numeric como operador: fora do alcance deste estagio.
+ * Semelhança com pole_collides_with_bound: ambos olham a ESTRUTURA, não decidem raízes — aqui a
+ * pergunta é 'existe SOMEWHERE um polo?', lá é 'COLIDE na borda substituída?'. */
+bool integrand_continuous_em_todo_R(const Expression& expr) {
+  if (expr.is_null()) return false;
+  switch (expr.type()) {
+    case NodeType::Rational:
+    case NodeType::Numeric:
+    case NodeType::Symbol:     // placeholder real da casa: átomo simbólico não carrega singularidade
+    case NodeType::Constant:   // pi/e: constantes regulares
+      return true;
+    case NodeType::Add:
+    case NodeType::Mul: {
+      const auto operands = expr.args();
+      if (operands.empty()) return false;
+      for (const auto& operand : operands)
+        if (!integrand_continuous_em_todo_R(operand)) return false;
+      return true;   // divisão chega aqui como pow(expoente negativo): o gate Pow rejeita
+    }
+    case NodeType::Pow: {
+      const auto operands = expr.args();   // Pow usa exatamente 2 argumentos
+      if (operands.size() != 2) return false;
+      const auto exponent = operands[1].try_rational();
+      if (!exponent || !exponent->is_integer() || exponent->is_negative())
+        return false;   // fracionário (raiz) ou negativo (polo): fora do gate, fail-closed
+      return integrand_continuous_em_todo_R(operands[0]);
+    }
+    case NodeType::Fn: {
+      const FnKind kind = expr.fn_kind();
+      if (kind != FnKind::Sin && kind != FnKind::Cos && kind != FnKind::Exp)
+        return false;   // tan/log/abs/erf/…: dominio ou polos dependem do argumento
+      const auto operands = expr.args();
+      if (operands.empty()) return false;
+      for (const auto& operand : operands)
+        if (!integrand_continuous_em_todo_R(operand)) return false;
+      return true;   // composição de contínuas é contínua
+    }
+    default:
+      return false;   // qualquer outra forma: AUSÊNCIA structural — nunca Continuidade por palpite
+  }
+}
+
 
 
 IntegrationResult missing(FailureKind kind,
@@ -2581,6 +2631,58 @@ IntegrationResult integrate_definite(const Expression& expression, const Iterate
     TRACE_STEP("integration/sym_bound_formal", expression, formal_diff,
                "SYM-BOUND: bordas pi/e com primitiva de oráculo — F(b)-F(a) como condicional "
                "(convergência assumida; auditoria de intervalo exige racionais)");
+    return result;
+  }
+  /* [FTC-PARAM] Bordas SÍMBOLO-LIVRE ('a','b','x'): a classe FTC-formal da etapa iterada (XDO-03)
+   * chega à face única — ordem ordenada pelo dono (API ja deveria ter suporte a FTC simbolica).
+   * Primitiva CONFIRMADA PELO ORÁCULO ⇒ publica F(b)−F(a) como Expressão paramétrica, com status
+   * honesto segundo o gate estrutural de continuidade:
+   *   - integrando contínuo em toda R (integrand_continuous_em_todo_R): Closed — a FTC vale em
+   *     qualquer intervalo real, nada a assumir (GT WL: Integrate[u²,{u,0,x}]→x³/3);
+   *   - fora do gate (dominio depende do parâmetro): ConditionalUnchecked + FormalSubstitution-
+   *     Unverified — MESMA semântica da via pi/e acima (convergência ASSUMIDA, nunca '[exato]').
+   * Toda caminho de falha devolve a recusa ATUAL SymbolicBounds intata (ausência ≠ palpite); o
+   * veto DEC-55 sobre malhas de catálogo também vale aqui (1/x em [1,a] segue recusado — pin vivo).
+   * Bordas infinitas seguem fora da fatia (os caminhos improper/DI-INTEG anteriores não se movem) e
+   * a autorreferência à própria variável de integração também fica de fora (caso patológico). */
+  const auto bound_is_parametric = [&](const Expression& bound) {
+    if (bound.is_null() || is_extended(bound)) return false;
+    if (bound.try_rational().has_value() || known_real_constant(bound)) return false;
+    if (!contains_free_symbol(bound)) return false;   // numeral não-racional comum cai adiante
+    return !expr_equal(bound, range.variable);
+  };
+  if (bound_is_parametric(lower_bound) || bound_is_parametric(upper_bound)) {
+    const auto parametric_primitive = verified_primitive(expression, range.variable, run);
+    if (!parametric_primitive)
+      return missing(FailureKind::NotSupported, IntegrationRefusal::SymbolicBounds);
+    if (calc_integ::has_catalog_pole_risk(expression))
+      return missing(FailureKind::NotSupported, IntegrationRefusal::SymbolicBounds);  // DEC-55: CU vetado
+    const Expression at_upper =
+        calc_detail::eval_at(*parametric_primitive, range.variable, range.upper);
+    const Expression at_lower =
+        calc_detail::eval_at(*parametric_primitive, range.variable, range.lower);
+    if (at_upper.is_null() || at_lower.is_null())
+      return missing(FailureKind::NotSupported, IntegrationRefusal::SymbolicBounds);
+    const Expression parametric_diff =
+        fold_exact(make_add({at_upper, make_mul({number(-1), at_lower})}));
+    CanonBudget budget{1024};
+    if (pole_collides_with_bound(parametric_diff, budget))
+      return missing(FailureKind::NotSupported, IntegrationRefusal::SymbolicBounds);
+    IntegrationResult result;
+    result.value = parametric_diff;
+    result.conditions = run.assumptions;   // hipóteses do chamador viajam com a forma publicada
+    if (integrand_continuous_em_todo_R(expression)) {
+      result.status = IntegrationStatus::Closed;   // f contínua em R ⇒ FTC vale em todo intervalo real
+      TRACE_STEP("integration/ftc_parametric", expression, parametric_diff,
+                 "FTC-PARAM: bordas símbolo-livre + primitiva de oráculo + continuidade em R => "
+                 "F(b)-F(a) como Closed (GT WL: x^3/3)");
+    } else {
+      result.status = IntegrationStatus::ConditionalUnchecked;
+      result.refusal = IntegrationRefusal::FormalSubstitutionUnverified;
+      TRACE_STEP("integration/ftc_parametric_formal", expression, parametric_diff,
+                 "FTC-PARAM: dominio depende do parametro -> F(b)-F(a) condicional-não-verificado "
+                 "(mesma semântica da via de borda pi/e)");
+    }
     return result;
   }
   const auto lower = lower_bound.try_rational();
