@@ -590,6 +590,36 @@ void test_diint_polos_genuinos_vizinhos_continuam_divergentes() {
         "DI-INTEG guard: troca de sinal (polo -2 interno) em [-3,-1/2] continua Divergent");
 }
 
+// BUG-B (rota imprópria morta): ∫₁^∞ x⁻² dx = 1 por telescopia ([−1/x]₁^∞ = 0+1) e ∫₀^∞ e^(−x) dx
+// = 1 — ambos EXATos a mao e confirmados pela testemunha WL (Integrate devolve 1 nos dois). A rota
+// DEF-INF (improper_upper_limit via limit público) existe desde 9bb5c24 mas ficou INALCANÇÁVEL
+// quando a reordenacao DEC-FUT-01 colocou o gate de bordas racionais ANTES dela: toda semi-reta
+// morreu em symbolic_bounds_not_rational. capability removida nao é decisão da casa — restaure.
+void test_diint_improper_semi_reta_fecha_exato() {
+  const IntegrationResult sq =
+      integrate_definite(pow(X(), -2), IteratedRange{X(), N(1), positive_infinity()});
+  check(status_is(sq, IntegrationStatus::Closed),
+        "DI-INTEG B: ∫₁^∞ x⁻² dx é Closed — DEF-INF alcançavel de novo (borda +inf)");
+  check(value_equals_rational(sq, 1, 1),
+        "DI-INTEG B: ∫₁^∞ x⁻² dx = 1 EXATO (racional estrutural; WL witness medido)");
+  const IntegrationResult decay =
+      integrate_definite(exp(mul({N(-1), X()})), IteratedRange{X(), N(0), positive_infinity()});
+  check(status_is(decay, IntegrationStatus::Closed) && value_equals_rational(decay, 1, 1),
+        "DI-INTEG B: ∫₀^∞ e^(−x) dx = 1 EXATO (cauda lim F(R)->0 via limit público)");
+}
+
+// BUG-B lado divergente: ∫₁^∞ dx/x diverge a mao (F=log explode); medido, o limit público sobre
+// log(x) em +∞ devolve 'unknown' (o motor de limites NÃO prova blow-up aqui — lacuna registrada,
+// não inventada). O invariante pinado é a parede de sonoridade: semi-reta divergente nunca publica
+// número — ausência estruturada é a resposta honesta hoje; um future strengthening do limit pode
+// promover isto a Divergent PROVADO sem quebrar este pin.
+void test_diint_improper_semi_reta_divergente() {
+  const IntegrationResult r =
+      integrate_definite(N(1) / X(), IteratedRange{X(), N(1), positive_infinity()});
+  check(!r.resolved() && r.status != IntegrationStatus::Closed,
+        "DI-INTEG B': ∫₁^∞ dx/x jamais publica valor nem Closed — cauda log não-limitada fica como "
+        "ausência estruturada (limit_engine ainda não prova +∞ aqui; nome/nomeação segue gap)");
+}
 
 
 static int symmath_suite_calculus_pole_audit() {
@@ -635,6 +665,8 @@ static int symmath_suite_calculus_pole_audit() {
            test_diint_quadratica_deslocada_a_direita_nao_diverge);
   scenario("diint_polos_genuinos_vizinhos_continuam_divergentes",
            test_diint_polos_genuinos_vizinhos_continuam_divergentes);
+  scenario("diint_improper_semi_reta_fecha_exato", test_diint_improper_semi_reta_fecha_exato);
+  scenario("diint_improper_semi_reta_divergente", test_diint_improper_semi_reta_divergente);
   return report("auditoria de polos em integral definida valida");
 }
 

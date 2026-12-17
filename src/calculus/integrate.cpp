@@ -2407,7 +2407,27 @@ IntegrationResult integrate_definite(const Expression& expression, const Iterate
    * forma racional ao analisador e a recusa passa a vir do sitio correto (polo interno, abaixo). */
   const Expression lower_bound = fold_exact(range.lower);
   const Expression upper_bound = fold_exact(range.upper);
-
+  /* [DI-INTEG/BUG-B] A semi-reta com borda SUPERIOR +∞ não dobra em Rational e morreu AQUI com
+   * symbolic_bounds desde a reordenação DEC-FUT-01 dos gates — antes dela (9bb5c24, onde DEF-INF
+   * nasceu) improper_upper_limit corria primeiro e ∫₁^∞ x⁻² dx fechava em 1. Capability quebrada é
+   * consertada, nunca removida: restaurar o alcance SEM mover nenhum outro gate. O resto da disciplina
+   * vive dentro de improper_upper_limit (ray_pole_status => Divergent PROVADO; cauda via limit()
+   * público; DEC-34 para dobras exatas). Borda inferior infinita e bordas simbólicas seguem fora —
+   * ausência honesta inalterada. */
+  if (is_extended(upper_bound) && extended_kind_of(upper_bound) == ExtendedKind::PosInfinity &&
+      range.lower.try_rational()) {
+    const auto half_line_primitive = verified_primitive(expression, range.variable, run);
+    if (!half_line_primitive) {
+      const IntegrationRefusal why =
+          classify_primitive_failure(expression, range.variable, run.assumptions);
+      return missing(FailureKind::NotSupported,
+                     why == IntegrationRefusal::None ? IntegrationRefusal::NoVerifiedPrimitive : why);
+    }
+    const IteratedRange half_line{range.variable, lower_bound, range.upper};
+    if (const auto improper = improper_upper_limit(expression, *half_line_primitive, half_line))
+      return *improper;
+    return missing(FailureKind::NotSupported);   // cauda não fecha em ℝ: ausência honesta
+  }
   const auto lower = lower_bound.try_rational();
   const auto upper = upper_bound.try_rational();
   if (!lower || !upper)
