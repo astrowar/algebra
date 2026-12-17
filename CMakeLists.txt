@@ -697,3 +697,19 @@ target_link_libraries(symmath_transformation_stress PRIVATE symmath)
 add_test(NAME transformation_stress COMMAND symmath_transformation_stress)
 set_tests_properties(transformation_stress PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
 add_dependencies(check symmath_transformation_stress)
+
+# --- Fronteira de cobertura de integrais (Entregável 2 da missão do dono) ---------------------
+# MESMA receita append-only: runner LOCAL + TU autorregistrado (SYM_MATH_REGISTER
+# "integration_frontier", família calculus) + add_test próprio. Corpus sistemático de 503 formas
+# novas ALÉM da tabela campanha (~304): varredura paramétrica afim u=a·x+b; GT Wolfram medido caso
+# a caso; pins de caracterização [BUG-COB-nn] verdes das recusas com GT elementar (fila de correção
+# priorizada por causa estrutural). Matriz: tmp/fuzzint/matriz_fronteira.tsv; relatório:
+# docs/reference/fronteira_cobertura_integracao.md. A suíte NÃO altera src/ nem include/: registra
+# a capacidade atual e as recusas vivas, sem corrigir engine nesta missão.
+add_executable(symmath_integration_frontier
+  tests/runner_integration_frontier.cpp
+  tests/integration_frontier_test.cpp)
+target_link_libraries(symmath_integration_frontier PRIVATE symmath)
+add_test(NAME integration_frontier COMMAND symmath_integration_frontier)
+set_tests_properties(integration_frontier PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
+add_dependencies(check symmath_integration_frontier)
