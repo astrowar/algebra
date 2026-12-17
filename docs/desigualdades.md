@@ -239,4 +239,50 @@ o TU não linkava até o header+implementação entrarem); probes tmp/desig_prob
 três falhas reais do primeiro implementation pass (lado isolado (rhs−b)/a em vez de (−b)/a,
 falta de dobra canônica, raio mul(-1,3)) e foram corrigidas uma a uma — suíte final 120/120.
 
-## Fase 3 — solve com desigualdades (a preencher)
+## Fase 3 — solve com desigualdades (spec §14 passos 9-12) + apresentação da trilha
+
+### solve com filtro/conjunção de desigualdades (§14 passo 12)
+
+`solve([eq, ineq...], var)` (e `solve_one`) separam ENTRADA em equações × filtros:
+- **Filtros** = nós relacionais ≠ Equal (EvLess/EvLessEq/EvGreater/EvGreaterEq/EvNotEqual);
+  junk continua InvalidArgument (contrato histórico intacto).
+- O caminho escalar resolve as equações e aplica cada filtro solução-a-solução via
+  `verify_relation` (machinery da fase 1): Verdadeiro mantém; Falso DESCARTA com prova;
+  Indecidível impede fechar (recusa NotSupported tipada — publicar seria alegar não-provado,
+  descartar em bloco seria ausência fingida). Zero sobreviventes ⇒ `closed_set({})` —
+  `proven_empty()==true` é PROVA de insatisfabilidade (fato, não silêncio). Traço TRACE_STEP
+  registra cada decisão.
+- **Desigualdade PURA** (sem equação) espelha a recusa MEDIDA do WM: Solve[Sin[k]>0,k] →
+  Solve::nsmet REFUSED; Solve[2k+1>0,k] também devolve {{}} com aviso full-dim (intervalos são
+  papel do Reduce/isolate — a face de avaliação já publica 'k>-1/2' via normalize_linear).
+- Sistemas multi-desconhecido com filtro: [ADIADO] documentado (spec §14 passo 12 parcial —
+  anti-bloqueio do dono vale; o canal escalar cobre a âncora pedida).
+- **Âncora WM pinada**: Solve[x²−2==0 && x>0, x] → {{x→√2}} — `solve([x^2-2==0, x>0], x)` fecha
+  SOMENTE √2 COM PROVA (filtro exato na instância −√2/√2 decide os dois lados); espelho simétrico
+  com x<−1/2 mantém somente −√2; vazio provado medido (|x|>2 sobre x²−1==0 ⇒ proven_empty).
+  Corpus REPL 107/108 com GT medidos no oráculo aquecido.
+- Coordenação quantico-1d FECHADA: as condições paramétricas algébricas permanecem nonzero(...);
+  positive(...) aparece só onde o SINAL é semântico para regra (confirmado por agent_send).
+
+### Apresentação da trilha (arbitrações do dono, RED-first por feedback)
+
+Evolução medida em três passes (corpus 102/103/109 pinam o estado final):
+1. dump cru na borda → forma legível reduzida ('k > -1/2') via render_pretty + op_eval auto-reduce;
+2. vazamento de condição trivial como obrigação (`greater(2,0) ???`) → descarga interna: sinal
+   decidido em Q vira PARTE DA PROVA (TRACE_STEP na lib), fronteira nunca publica AST crua;
+3. arbitration final: **padrão = saída limpa** (só obrigações genuínas de outras portas aparecem);
+   verbo de sessão `verbose on|off|status` expõe a trilha completa ('regra:normalize_linear;
+   divide pelo lider positivo preserva o sentido; condicao discharged'). Semântica idêntica nos
+   dois modos — verbose muda apenas verbosidade. Hipóteses de sessão ('assume a > 0') viajam para
+   op_eval pelo transporte posicional do intg: 'k*a+1 > 0' reduz sob positive(a) com base
+   'sinal_via_hipotese'; sem hipótese PERMANECE (recusa multiplier_sign_unknown — requisito 4).
+
+### Limites adiados consolidados (missões posteriores candidatas)
+
+- Sistemas AND/OR com múltiplas desconhecidas + filtros (passo 12 parcial — recusa honesta hoje);
+- Determinação de tautologias polinomiais ('x²+1>=0' → True) e uniões paramétricas periódicas
+  (referência GT: Reduce[Sin[k]>0,k,Reals] → Element[C[1],Integers] && 2πC[1]<k<π+2πC[1]);
+- Predicate `nonnegative(...)` em Assumptions (gaps de power_even/combine_multiplicative/√x/ln x);
+- Representação de lado isolado simbólico ('-1 * 1 * a^(-1)' → '-1/a') — cosmético de apresentador;
+- Repertório clássico §9 (triangular/AM-GM/etc.): exige motor geral de provas de desigualdades —
+  fora do alcance medido desta missão ([ADIADO] justificado pela regra anti-bloqueio do dono).

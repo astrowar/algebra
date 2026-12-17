@@ -66,6 +66,12 @@ typedef struct {
    * a regra que ramifica quadratica por sinal e a peca seguinte desta missao. */
   char assume_preds[SYM_UI_MAX_ASSUMPTIONS][SYM_UI_ASSUME_TERM_LEN];
   sm_u16 n_assume;
+  /* [DESIG-PROVA] Modo VERBOSE da fronteira (verbo 'verbose on|off'; padrão OFF = saída limpa).
+   * Com OFF, resultados de AVALIAÇÃO simples suppressem a trilha de prova (canal conditions do
+   * EVAL) — só obrigações genuínas de outras portas permanecem visíveis. Com ON, a trilha
+   * completa aparece (regra aplicada, base do sinal, descarga). Semântica dos resultados é
+   * IDÊNTICA nos dois modos: verbose muda apenas verbosidade da fronteira (arbitragem do dono). */
+  bool verbose;
   char acc_open_ch;          /* primeiro abrir ainda sem fechador no EOF */
   unsigned acc_open_col;     /* coluna (0-based) desse abrir na linha de entrada */
   unsigned acc_line_no;      /* ordinal (1-based) da linha onde o abrir ocorreu */

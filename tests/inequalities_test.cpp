@@ -540,6 +540,45 @@ void test_valor_absoluto_expansoes() {
   check(reason_normatized("abs_pattern_expected", FailureKind::InvalidArgument),
         "motivo de valor absoluto normatizado");
 }
+// --- Grupo 6 (FASE 3): solve com filtro de desigualdades (§14 passo 12) ----------------------
+
+void test_solve_com_filtro_de_desigualdades() {
+  const Expression x = X(), k = K(), y = Y();
+  // ÂNCORA WM 12.3 medida pelo dono: Solve[x²-2==0 && x>0, x] → {{x→√2}} — o filtro fecha
+  // SOMENTE √2: a solução −√2 é DESCARTADA por verificação FALSA exata/rotulada da fase 1.
+  const SolutionSet ancora = solve_one(
+      {cond_equal(pow(x, number(2)), number(2)), cond_greater(x, N(0))}, x);
+  check(ancora.status == SolveStatus::Complete && ancora.failure == FailureKind::None &&
+            ancora.size() == 1 && !ancora.solutions[0][0].to.is_null() &&
+            ancora.solutions[0][0].to == pow(number(2), rational(1, 2)),
+        "ÂNCORA: solve([x²-2==0, x>0], x) fecha SOMENTE x=√2 COM PROVA (espelha o WM medido)");
+  // Lado espelho: x < −1/2 mantém somente −√2 (o filtro também elimina do outro lado).
+  const SolutionSet espelho = solve_one(
+      {cond_equal(pow(x, number(2)), number(2)), cond_less(x, rational(-1, 2))}, x);
+  check(espelho.size() == 1 && espelho.solutions[0][0].to == mul({N(-1), pow(number(2), rational(1, 2))}),
+        "filtro x<-1/2 mantém somente −√2 (prova simétrica)");
+  // Insatisfabilidade PROVADA: |x|>2 elimina ±1 nos dois lados → vazio com prova (proven_empty).
+  const SolutionSet vazio = solve_one(
+      {cond_equal(make_add({pow(x, number(2)), N(-1)}), N(0)),
+       cond_greater(symmath::abs(x), N(2))}, x);
+  check(vazio.proven_empty() && vazio.status == SolveStatus::Complete,
+        "filtros eliminam tudo => vazio PROVADO (proven_empty=true — fato, não silêncio)");
+  // Desigualdade PURA espelha a recusa medida do WM (Solve[Sin[k]>0,k] → nsmet REFUSED):
+  // ausência ≠ palpite; intervalos são papel do Reduce/isolate (normalize_linear já os publica).
+  const SolutionSet pura = solve_one({cond_greater(sin_of(k), N(0))}, k);
+  check(pura.failure == FailureKind::NotSupported && pura.solutions.empty() && !pura.proven_empty(),
+        "desigualdade pura => recusa NotSupported tipada (espelha Solve::nsmet; afim isola via REPL)");
+  // Filtro INDECIDÍVEL não fecha: publicar seria alegar não-provado; descartar seria ausência fingida.
+  const SolutionSet indecidivel =
+      solve_one({cond_equal(x, N(1)), cond_greater(y, N(0))}, x);
+  check(indecidivel.failure == FailureKind::NotSupported && indecidivel.solutions.empty(),
+        "filtro com símbolo livre indecidível => NotSupported honesto (não se adivinha)");
+  // Controle histórico: sem filtros, o comportamento existente não muda um bit.
+  const SolutionSet historico = solve_one({cond_equal(pow(x, number(2)), number(2))}, x);
+  check(historico.status == SolveStatus::Complete && historico.size() == 2,
+        "controle: solve histórico sem filtros intacto (2 soluções ±√2)");
+}
+
 
 static int symmath_suite_inequalities() {
   group("inequalities");
@@ -562,6 +601,7 @@ static int symmath_suite_inequalities() {
   test_potenciacao_e_reciproco();
   test_exp_monotonico();
   test_valor_absoluto_expansoes();
+  test_solve_com_filtro_de_desigualdades();
   return failures();
 }
 

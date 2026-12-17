@@ -883,16 +883,27 @@ sm_status op_eval(const char* const* argv, int argc, sm_result* out) {
         }
         if (any_success && !ambiguous) {
           e = constraint_to_expression(chosen.result.constraints[0]);
-          if (chosen.rule != nullptr) {
-            // Justificativa legível canônica: 'regra:<nome>(<base-do-sinal>)' — literal de
-            // apresentação montado na BORDA (a lib publica dados; texto é papel do formatador).
+          if (chosen.rule != nullptr && chosen.sign_basis != nullptr) {
+            /* [DESIG-PROVA/arbitragem final do dono] A trilha da prova sai NO CANAL CONDITIONS,
+             * em português legível (nomes de regra em literal canônico; base do sinal escrita):
+             *   'regra:normalize_linear; divide pelo lider preserva o sentido ...; condicao discharged'
+             * A SESSÃO supime este canal no modo padrão de resultados EVAL (saída limpa — só
+             * obrigações genuínas aparecem no default); o verbo 'verbose on' expõe a trilha.
+             * Semântica idêntica nos dois modos (só verbosidade de fronteira muda). */
             std::string justification = std::string("regra:") + chosen.rule;
-            if (chosen.sign_basis != nullptr) {
-              justification += "(";
-              justification += chosen.sign_basis;
-              justification += ")";
+            justification += "; ";
+            const std::string basis = chosen.sign_basis;
+            if (basis == "divisor_positivo") {
+              justification += "divide pelo lider positivo preserva o sentido";
+            } else if (basis == "divisor_negativo_inverteu") {
+              justification += "divide pelo lider negativo e INVERTE o sentido";
+            } else if (basis == "sinal_via_hipotese") {
+              justification += "sinal do lider estabelecido pela hipotese declarada";
+            } else {
+              justification += "sinal do lider demonstrado internamente";
             }
-            copy_capped(justification, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+            justification += "; condicao discharged por prova interna (traço consultavel via trace)";
+            copy_capped(justification, out->conditions, sizeof(out->conditions), NULL_BOOL());
           }
         }
       }

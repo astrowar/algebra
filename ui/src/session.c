@@ -19,6 +19,9 @@
 #include "sym/render.h"
 #include "sym/util.h"
 
+/* [DESIG-PROVA] Protótipo adiantado: o gate da trilha é usado antes da definição local. */
+static void gate_eval_presentation(sm_session* s, sm_result* res);
+
 /* Revision de compilacao (preenchida pelo build do adaptador via git; sem git
  * o macro some e o banner omite a rev — ausencia nomeada, nunca inventada). */
 #ifndef SMU_REV
@@ -891,7 +894,7 @@ static bool validate_expr(sm_session* s, const char* text) {
  * colisao-de-nome, sugestoes e listagem). */
 static const char* const session_cmds[] = {
   "help", "version", "format", "width", "height", "clear", "quit", "exit",
-  "vars", "hist", "banner"
+  "vars", "hist", "banner", "verbose"
 };
 #define N_SESSION_CMDS ((int)(sizeof(session_cmds) / sizeof(session_cmds[0])))
 
@@ -1228,6 +1231,7 @@ static bool try_assign(sm_session* s, const char* p, unsigned len, sm_status* ou
     }
     argv1[0] = s->subs;
     st = s->engine->invoke(s->engine->user, SYM_OP_EVAL, argv1, 1, &res);
+    gate_eval_presentation(s, &res);   /* [DESIG-PROVA] padrão limpo; 'verbose on' expõe a trilha */
     emit_result(s, st, &res);
     s->cmd_count++;
     *out = st;
@@ -1265,6 +1269,18 @@ static bool try_assign(sm_session* s, const char* p, unsigned len, sm_status* ou
   sm_cpy(slot->expr, sizeof(slot->expr), p + rs);
   slot->expr[re - rs] = '\0';
   return true;
+}
+
+/* [DESIG-PROVA] Gate da fronteira: no modo PADRÃO a trilha de prova dos resultados de AVALIAÇÃO
+ * simples (canal conditions do EVAL) é suprimida — só obrigações genuínas de outras portas
+ * permanecem visíveis. 'verbose on' expõe a trilha completa. Semântica dos resultados NÃO muda:
+ * verbose altera apenas verbosidade (arbitragem do dono — pin corpus 102/109). */
+static void gate_eval_presentation(sm_session* s, sm_result* res);   /* protótipo: usado antes da definição */
+
+static void gate_eval_presentation(sm_session* s, sm_result* res) {
+  if (!s->verbose) {
+    res->conditions[0] = '\0';
+  }
 }
 
 static sm_status run_bare(sm_session* s, const char* line) {
@@ -1338,12 +1354,14 @@ static sm_status run_bare(sm_session* s, const char* line) {
     if (build_assume_spec(s, spec, sizeof(spec))) {
       st = s->engine->invoke(s->engine->user, SYM_OP_EVAL, (const char* const*)argv_ext,
                              2, &res);
+      gate_eval_presentation(s, &res);   /* [DESIG-PROVA] mesmo gate nos dois ramos do run_bare */
     } else {
       emit_err(s, SYM_ERR_SIZE, 1u, "assumption spec exceeds the transport buffer");
       return SYM_OP_ABORTED;
     }
   } else {
     st = s->engine->invoke(s->engine->user, SYM_OP_EVAL, &line, 1, &res);
+    gate_eval_presentation(s, &res);   /* [DESIG-PROVA] padrão limpo; 'verbose on' expõe a trilha */
   }
   emit_result(s, st, &res);
   s->cmd_count++;
@@ -1589,11 +1607,29 @@ static bool run_session_cmd(sm_session* s, const char* line) {
     s->quit_requested = true;
     return true;
   }
-  /* [ASSUME] declaracao de hipoteses. Va antes da gramatica de expressoes: 'a > 0' nao é uma
-   * chamada de funcao e o parser de expressao recusaria o '>' (a gramatica so tem '=='). */
+  /* [ASSUME] declaracao de hipoteses (antes da gramatica de expressoes; desde [DESIG-FASE1] a
+   * gramática também lê '>' infix — o verbo permanece pela clareza do domínio de hipóteses). */
   if (cmd_prefix(line, "assume", &hit)) {
     tcol = (unsigned)(hit.tail - line);
     return run_assume(s, hit.tail, tcol);
+  }
+  /* [DESIG-PROVA] Verbo verbose: controla a verbosidade da FRONTEIRA para resultados de avaliação
+   * simples (trilha de prova descargada). Semântica dos resultados não muda em nenhum modo. */
+  if (cmd_prefix(line, "verbose", &hit)) {
+    const char* rest = skip_ws(hit.tail);
+    if (*rest == '\0' || sm_streq(rest, "status")) {
+      s->io.puts(s->io.user, s->verbose ? "verbose: ligado\n" : "verbose: desligado\n");
+    } else if (sm_streq(rest, "on")) {
+      s->verbose = true;
+      s->io.puts(s->io.user, "verbose ligado: trilhas de prova visiveis em avaliacoes\n");
+    } else if (sm_streq(rest, "off")) {
+      s->verbose = false;
+      s->io.puts(s->io.user, "verbose desligado: saida limpa (padrao)\n");
+    } else {
+      emit_err(s, SYM_ERR_SYNTAX, (unsigned)(rest - line), "verbose aceita apenas: on | off | status");
+      return SYM_OP_ABORTED;
+    }
+    return true;
   }
   if (cmd_prefix(line, "format", &hit)) {
     tcol = (unsigned)(hit.tail - line);
@@ -1899,6 +1935,7 @@ void sm_session_init(sm_session* s, const sm_engine* engine, sm_io io) {
   sm_edit_init(&s->edit);
   s->echo_external = false; /* conservador: sem hospede afirmando o contrario, o nucleo ecoa */
   s->n_assume = 0; /* [ASSUME] sessao comeca sem hipoteses declaradas */
+  s->verbose = false; /* [DESIG-PROVA] padrão: saída limpa (trilha só com 'verbose on') */
   sm_render_opts_init(&s->ropts);
   s->prompt[0] = '\0';
   s->show_conditions = true;

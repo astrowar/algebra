@@ -1,0 +1,1 @@
+solve(sin(k)>0, k)recusado: operacao nao suportada pelo motor

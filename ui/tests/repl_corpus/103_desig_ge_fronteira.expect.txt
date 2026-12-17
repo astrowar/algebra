@@ -1,1 +1,1 @@
-k >= -1/2[exato] <regra:normalize_linear(divisor_positivo)> k >= -1/2
+k >= -1/2[exato] k >= -1/2

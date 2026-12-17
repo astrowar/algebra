@@ -541,6 +541,24 @@ somente após verificação de resíduo pelo oráculo da casa.
   expoente 2 fora do mundo linear). Publicar "True" aqui exigiria a rota de determinação de
   constants/sistemas (fase 3) — sem prova publicada vira palpite de apresentador. GT medido:
   Reduce[...] → True (o WM reduz; reduziremos quando a regra estiver provada). PASS.
+- **106_numv_i_gaussiano** — (família complex-correction; fora desta missão.)
+- **107_solve_eq_e_ineq** — [DESIG-FASE3/spec §14 passo 12] ÂNCORA WM 12.3 medida pelo dono:
+  Solve[x²−2==0 && x>0, x] → {{x→√2}}. No REPL: `solve([x^2-2==0, x>0], x)` fecha SOMENTE
+  `x=2^(1/2)` COM PROVA — o filtro aplica verify_relation (fase 1) solução-a-solução: −√2 é
+  descartado por verificação FALSA; status <complete> e nada de palpite. O núcleo continua o
+  MESMO solve (separação equações×filtros em solve/solve_one). GT .gt.txt medido no oráculo
+  aquecido. PASS.
+- **108_solve_pura_recusa** — [DESIG-FASE3] desigualdade PURA sem equação espelha a recusa medida
+  do WM: Solve[Sin[k]>0,k] → Solve::nsmet REFUSED (.gt.txt); no REPL, `solve(sin(k)>0, k)` sai
+  como recusa NOMEADA `operacao nao suportada` (canal tipado FailureKind::NotSupported —
+  ausência ≠ palpite). Intervalos são papel do Reduce/isolate — a face de AVALIAÇÃO já publica
+  'k>-1/2' para o caso afim (caso 102). PASS (recusa esperada É o resultado correto).
+- **109_verbose_trail** — [DESIG-PROVA/arbitragem do dono] contrato de APRESENTAÇÃO da trilha de
+  prova: padrão OFF = saída limpa (`k > -1/2`, SEM trace nem condição pendente — condições
+  prováveis internamente são descargadas com traço na API de trace); `verbose on` expõe a trilha
+  completa ('regra:normalize_linear; divide pelo lider positivo preserva o sentido; condicao
+  discharged'); `verbose off` repõe o padrão. Semântica idêntica nos dois modos (só verbosidade).
+  no-gt (contrato de apresentação, convenção do caso 03 — justificado). PASS.
 
 ## Resumo da análise IA (caso → veredicto)
 

@@ -31,6 +31,7 @@
 
 #include "internal/poly_canon.hpp"
 #include "internal/fn_catalog.hpp"
+#include "symmath/inequalities/analysis.hpp"   /* [DESIG-FASE3] verify_relation: filtro por instanciação */
 #include "internal/trace.hpp"
 #include "internal/rat_detail.hpp"
 #include "solver/cardano_detail.hpp"
@@ -73,6 +74,24 @@ bool valid_unknowns(const std::vector<Expression>& unknowns) {
 bool is_equation(const Expression& equation) {
   return !equation.is_null() && equation.type() == NodeType::Fn
          && equation.fn_kind() == FnKind::EvEqual;
+}
+
+/* [DESIG-FASE3/spec §14 passo 12] Filtro de desigualdade: nó relacional NÃO-equal usado como
+ * RESTRIVIÇÃO de um sistema (Solve[x²-2==0 && x>0,x] do Wolfram medido pelo dono fecha SOMENTE
+ * √2). Equal/NotEqual não são filtros: Equal é equação (rota histórica); NotEqual entra como
+ * filtro decidível pela mesma verificação por instanciação da fase 1. */
+bool is_inequality_filter(const Expression& constraint) {
+  if (constraint.is_null() || constraint.type() != NodeType::Fn) return false;
+  switch (constraint.fn_kind()) {
+    case FnKind::EvLess:
+    case FnKind::EvLessEq:
+    case FnKind::EvGreater:
+    case FnKind::EvGreaterEq:
+    case FnKind::EvNotEqual:
+      return true;
+    default:
+      return false;
+  }
 }
 
 SolutionSet closed_set(std::vector<std::vector<Replacement>> solutions) {
@@ -1439,13 +1458,52 @@ Expression build_statement(const SolutionSet& solved, const std::vector<Expressi
 
 // [ROM-06] Validacao compartilhada das equacoes + dominio entre solve() e solve_one():
 // mesma ordem (equacoes primeiro, dominio inteiro depois) e mesmos motivos de recusa.
+// [DESIG-FASE3] Aceita tambem FILTROS de desigualdade (relacionais ≠ Equal): entradas que nem
+// equação nem filtro seguem recusadas com InvalidArgument (contrato histórico intacto).
 std::optional<FailureKind> validate_solve_equations(const std::vector<Expression>& equations,
                                                     SolveDomain domain) {
   for (const Expression& equation : equations)
-    if (!is_equation(equation)) return FailureKind::InvalidArgument;
+    if (!is_equation(equation) && !is_inequality_filter(equation))
+      return FailureKind::InvalidArgument;
   if (domain == SolveDomain::Integer)
     return FailureKind::NotSupported;   // isolamento de INTEIRAS fora do escopo
   return std::nullopt;
+}
+
+/* [DESIG-FASE3] Filtro por INSTANCIÁÇÃO (machinery da fase 1): cada solução candidata passa por
+ * TODOS os filtros via verify_relation — Verdadeiro mantém, Falso descarta (prova), Indecidível
+ * impede FECHAR o problema: publicar a solução seria alegar algo não-provado e descartá-la em
+ * bloco seria ausência fingida ⇒ recusa NotSupported tipada (espelho do Solve::nsmet do WM
+ * medido: Solve[Sin[k]>0,k] REFUSED — ausência ≠ palpite). Quando sobrevive ZERO soluções, o
+ * vazio sai por closed_set({}) — proven_empty()==true é PROVA de insatisfabilidade, fato e não
+ * silêncio. Traço registra cada decisão de filtro. */
+SolutionSet apply_solution_filters(SolutionSet solved, const std::vector<Expression>& filters) {
+  if (filters.empty() || solved.failure != FailureKind::None) return solved;
+  std::vector<std::vector<Replacement>> kept;
+  for (std::vector<Replacement>& bindings : solved.solutions) {
+    bool survives = true;
+    bool undecided = false;
+    for (const Expression& filter : filters) {
+      const RelationWitness witness = verify_relation(filter, bindings);
+      if (witness.verdict == RelationVerdict::False_) {
+        survives = false;
+        TRACE_STEP("solve/inequality_filter", filter, bindings.empty() ? Expression() : bindings.front().to,
+                   "filtro FALSO por verificacao exata/rotulada: solucao descartada (com prova)");
+        break;
+      }
+      if (witness.verdict == RelationVerdict::Undecided) {
+        undecided = true;
+        TRACE_STEP("solve/inequality_filter", filter, Expression(),
+                   "filtro INDECIDIVELE: nao se fecha o problema sem prova nem ausencia fingida");
+        break;
+      }
+    }
+    if (undecided) return failed_set(FailureKind::NotSupported);
+    if (survives) kept.push_back(bindings);
+  }
+  TRACE_STEP("solve/inequality_filter", filters.front(), Expression(),
+             "filtros aplicados solucao-a-solucao por verify_relation (fase 1): resultado fechado");
+  return closed_set(std::move(kept));
 }
 
 SolutionSet solve(const std::vector<Expression>& equations, const std::vector<Expression>& unknowns,
@@ -1453,12 +1511,34 @@ SolutionSet solve(const std::vector<Expression>& equations, const std::vector<Ex
   if (!valid_unknowns(unknowns)) return failed_set(FailureKind::InvalidArgument);
   if (const auto invalid = validate_solve_equations(equations, options.domain))
     return failed_set(*invalid);
-  // SOLV-FOLLOWUP pinado pelo mesmo contrato da identidade: zero equações = zero restrições,
-  // logo TODO valor satisfaz — nunca Complete+vazio (proven_empty=false). Sem conditions a
-  // publicar (nenhuma equação); o canal pleno de família infinita continua sendo papel do GM.
-  if (equations.empty()) return identity_system_set(equations);
-  if (unknowns.size() == 1) return solve_single_unknown(equations, unknowns[0], assumptions, options);
-  return solve_linear_system(equations, unknowns);
+  /* [DESIG-FASE3] Separação equações×filtros: o caminho escalar resolve as EQUAÇÕES e aplica os
+   * FILTROS por instanciação (Solve[x²-2==0&&x>0,x]→{{√2}} medido no WM). Desigualdade PURA
+   * (sem equação) espelha a recusa medida do WM (Solve devolve nsmet; intervalos são papel do
+   * Reduce/isolate — rota normalize_linear já publica 'k>-1/2' no REPL). Sistemas multi-desconhecido
+   * com filtro: [ADIADO] documentado em docs/desigualdades.md (spec §14 passo 12 parcial). */
+  std::vector<Expression> equalities;
+  std::vector<Expression> filters;
+  for (const Expression& entry : equations) {
+    if (is_equation(entry)) equalities.push_back(entry);
+    else filters.push_back(entry);
+  }
+  if (!equalities.empty() && !filters.empty() && unknowns.size() > 1u)
+    return failed_set(FailureKind::NotSupported);
+  if (equalities.empty()) {
+    if (!filters.empty()) {
+      TRACE_STEP("solve/pure_inequality", filters.front(), Expression(),
+                 "desigualdade pura sem equacao: Solve do WM medido RECUSA (nsmet); ausente != palpite");
+      return failed_set(FailureKind::NotSupported);
+    }
+    // SOLV-FOLLOWUP pinado pelo mesmo contrato da identidade: zero equações = zero restrições,
+    // logo TODO valor satisfaz — nunca Complete+vazio (proven_empty=false). Sem conditions a
+    // publicar (nenhuma equação); o canal pleno de família infinita continua sendo papel do GM.
+    return identity_system_set(equations);
+  }
+  if (unknowns.size() == 1)
+    return apply_solution_filters(
+        solve_single_unknown(equalities, unknowns[0], assumptions, options), filters);
+  return solve_linear_system(equalities, unknowns);
 }
 
 // [ROM-06] Caminho escalar: mesmo contrato de validacao de solve() para um unico desconhecido.
@@ -1468,8 +1548,23 @@ SolutionSet solve_one(const std::vector<Expression>& equations, const Expression
     return failed_set(FailureKind::InvalidArgument);
   if (const auto invalid = validate_solve_equations(equations, options.domain))
     return failed_set(*invalid);
-  if (equations.empty()) return identity_system_set(equations);
-  return solve_single_unknown(equations, unknown, assumptions, options);
+  /* [DESIG-FASE3] Mesma separação equações×filtros do solve() vetorial (contrato único). */
+  std::vector<Expression> equalities;
+  std::vector<Expression> filters;
+  for (const Expression& entry : equations) {
+    if (is_equation(entry)) equalities.push_back(entry);
+    else filters.push_back(entry);
+  }
+  if (equalities.empty()) {
+    if (!filters.empty()) {
+      TRACE_STEP("solve/pure_inequality", filters.front(), Expression(),
+                 "desigualdade pura sem equacao (solve_one): recusa espelhando Solve::nsmet do WM");
+      return failed_set(FailureKind::NotSupported);
+    }
+    return identity_system_set(equations);
+  }
+  return apply_solution_filters(
+      solve_single_unknown(equalities, unknown, assumptions, options), filters);
 }
 
 // [DEC-15] Mapeamento da procedência (contrato no header público): única fonte entre as duas
