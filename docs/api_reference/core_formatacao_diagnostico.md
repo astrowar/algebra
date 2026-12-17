@@ -23,7 +23,7 @@ Também em `engine/patterns.hpp`: `format(MatchResult)` → dump das ligações 
 `NodeType` classifica a espécie (enum fechado); `Head` responde "sob qual identidade está a
 expressão", incluindo definições do usuário — é a visão que o Rule Engine consulta.
 
-- Fábricas: `Head::structural(NodeType)`, `Head::symbolic(Identifier)`, `Head::functional(Expression)`.
+- Fábricas: `Head::structural(NodeType)`, `Head::symbolic(Identifier)`, `Head::functional(const Expression&)` (por referência const — assinatura atualizada em 210610a; semântica/retorno inalterados).
 - Acessores defensivos: `kind()` (`HeadKind::{Structural,Symbolic,Functional}`), `structural_type()`
   (`NodeType::Rational` quando não for estrutural), `symbolic_name()` (`Identifier()` vazio quando não
   simbolico), `functional_term()` (`Expression()` quando não funcional); `operator==` completo.
