@@ -202,6 +202,20 @@ somente após verificação de resíduo pelo oráculo da casa.
   recusa nomeada `<nonlinear_dependent_term>`. ESPERADO: o classificador cobre apenas as
   famílias lineares/diretas; Riccati/Abel não têm face pública hoje (assim como
   Lagrange/GreenFunction — enums sem face em ode_exact.hpp). no-gt. PASS (recusa esperada).
+- **62_dsolve_cauchy_euler** — x²y″+3xy′−y=0 é Cauchy-Euler HOMOGÊNEA (a₂=1, a₁=3, a₀=−1):
+  indicial F(r)=r(r−1)+3r−1=r²+2r−1 ⇒ r=−1±√2 (raízes reais distintas) ⇒ família
+  C₁·x^(−1−√2)+C₂·x^(−1+√2), domínio x>0 (log/pow viajam com o resultado — condição
+  `positive(x)` nomeada). GT Wolfram `x^((-2±2*Sqrt[2])/2)` = MESMA família (expoentes iguais:
+  (−2±2√2)/2 = −1±√2 — tabela de tradução: forma normalizada da casa dobra potências).
+  QUALIFIER `<cauchy-euler>`: a classe DETECTADA viaja no canal tipado (mesma disciplina de
+  <constcoef>/<direct>). Antes deste caso a borda media <coefficient_depends_on_y> — nome
+  INCORRETO (os coeficientes dependem de x) e chegava ANTES da família EDO-010 ter chance
+  (tests/ode_target_families_test.cpp prova a família na lib; tmp/probe_ce.cpp mede
+  failure=None verified=1 direto no oráculo). Fix na borda ui/adapter/symmath_adapter.cpp
+  (detecção estrutural coef=ax^k por derivação do quociente — ver comentário [DSOLVE/EULER]).
+  Saída já sai em forma PRETTY legível (apply_pretty default): sem BUG-2 neste caso — os
+  produtos aqui têm 2 fatores estruturais; o dump cru de 39/43 vem dos buracos próprios do
+  renderizador (registro BUG-2 segue valendo para eles). PASS.
 
 ### Hipóteses
 

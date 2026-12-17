@@ -860,9 +860,11 @@ struct DeqClassification {
   std::string note;
 };
 
-/* Classificação das três classes ligadas por sintaxe. NÃO é detecção universal: fora daqui devolve
- * ok=false com nota, em vez de chutar classe e publicar família errada. */
-DeqClassification classify_deq_equation(const Expression& eq, const Expression& dependent) {
+/* Classificação das classes ligadas por sintaxe. NÃO é detecção universal: fora daqui devolve
+ * ok=false com nota, em vez de chutar classe e publicar família errada.
+ * 'variable' é a independente da Equação: entra só para a detecção Cauchy-Euler (coeficientes a_k·x^k). */
+DeqClassification classify_deq_equation(const Expression& eq, const Expression& dependent,
+                                       const Expression& variable) {
   DeqClassification out;
   /* [DSOLVE/UAF] args() devolve o vector POR VALOR: empilhar &arg guardava ponteiros para heap já
    * destruído no fim de cada iteração — a mesma armadilha corrigida em b39742f e reproduzida aqui por
@@ -992,6 +994,66 @@ DeqClassification classify_deq_equation(const Expression& eq, const Expression& 
     return out;
   }
 
+  /* [DSOLVE/EULER] Família Cauchy-Euler Σ a_k·x^k·y^(k)=0, a_k∈Q, HOMOGÊNEA (EDO-010 na lib:
+   * solve_cauchy_euler publica equação indicial + base real/complexa com resíduo provado).
+   * MEDIDO antes deste bloco: 'dsolve(x^2*D(y,x,2)+3*x*D(y,x,1)-y==0,y)' caía na recusa final com
+   * <coefficient_depends_on_y> — nome incorreto (os coeficientes dependem de X, não de y) e, pior,
+   * chegava ANTES da família ter chance. Detecção STRUCTURAL, não chute: cada coeficiente da ordem k
+   * tem de ser exatamente a_k·x^k com a_k racional — conferir dividindo por x^k (full_simplify fecha
+   * x^2/x^2=1, 3x/x=3). Parcela livre presente ⇒ fora da fatia homogênea (lib recusa qx≠null); o
+   * gate cai para as rotas abaixo e a ausência permanece nomeada.
+   * ORDEM: depois de ConstantCoefficients (coef racionais PURA seguem a rota já provada do núcleo)
+   * e antes de FirstOrderLinear — sem sobreposição possível: EDO de 1ª ordem unitária com p(x)
+   * racional é constcoef; p(x)=c/x falha no teste de potência (c/x ≠ racional) e segue linear.
+   * HOMOGÊNEA mede ZERO TAMBÉM: '...==0' chega como parcela livre NULA-DE-FATO (nó 0 da
+   * normalização), não como ausência — o mesmo nó zero que constcoef já aceita e a lib exige nulo
+   * para qx (deq_nonzero_or_null na rota faz essa conversão).
+   * TESTE ESTRUTURAL MEDIDO (tmp/probe_euler.cpp): o normalizador da casa NÃO dobra potências de
+   * produto (x^2*x^-2 permanece literal — lacuna registrada do núcleo, fora desta borda). O que FECHA
+   * é derivação: d/dx(coef·x^-k) simplifica a zero ⇔ coef·x^-k é CONSTANTE em x ⇔ coef = a_k·x^k com
+   * a_k fixo; o valor de a_k sai por substituição num ponto (x=2 ≠ 0 ≠ dependente): função de derivada
+   * zero é constante em todo domínio conectado, logo o ponto representa o valor — sem aproximação. */
+  bool homogeneous = free_part.is_null();
+  if (!homogeneous) {
+    const auto fr = deq_fold(free_part).try_rational();
+    homogeneous = fr.has_value() && fr->is_zero();
+  }
+  if (homogeneous && max_order >= 1) {
+    std::vector<Expression> euler_coeffs;
+    bool is_euler = true;
+    for (long long k = 0; k <= max_order && is_euler; ++k) {
+      const Expression coeff = deq_fold(coeff_by_order[static_cast<size_t>(k)]);
+      Expression scaled = coeff;
+      if (k > 0) {
+        scaled = expand(make_mul({coeff, make_pow(variable, number(-k))}));
+      }
+      /* derivada do quociente tem de canonicalizar em zero (constância provada por derivação) */
+      const Expression deriv = full_simplify(differentiate(scaled, variable));
+      const auto dz = deriv.try_rational();
+      if (!dz.has_value() || !dz->is_zero()) {
+        is_euler = false;
+        break;
+      }
+      /* a_k = valor da constante: substituição em x=2 (ponto neutro para Log/pow e distinto da
+       * dependente); se não dobrar em racional, a forma não é EULER de coeficiente racional. */
+      Expression at_point = full_simplify(substitute(scaled, {{variable, number(2)}}));
+      const auto rat = at_point.try_rational();
+      if (!rat) {
+        is_euler = false;
+        break;
+      }
+      euler_coeffs.push_back(rational(rat->numerator(), rat->denominator()));
+    }
+    if (is_euler) {
+      out.ok = true;
+      out.kind = OdeClass::CauchyEuler;
+      out.order = max_order;
+      out.coeffs.assign(euler_coeffs.begin(), euler_coeffs.end());
+      out.note = "cauchy-euler";
+      return out;
+    }
+  }
+
   /* y' + p(x)*y = q(x): ordem máxima 1, coeficiente de y' unitário racional e p(x) não-racional. */
   bool lead_unit = false;
   Expression px;
@@ -1013,7 +1075,7 @@ DeqClassification classify_deq_equation(const Expression& eq, const Expression& 
   }
 
   out.note = all_rational ? "order_or_term_unsupported"
-                          : "coefficient_depends_on_y";
+                          : "coefficient_unsupported_form";
   return out;
 }
 
@@ -1077,7 +1139,7 @@ sm_status deq_equation_route(const char* const* argv, int argc, sm_result* out) 
    * chegava ao núcleo como outra coisa e respondia invalid-argument). A normalização aritmética fica nas
    * mãos do classificador, termo a termo, onde ela é necessária e visível. */
   const Expression eq = make_add({lhs, make_mul({number(-1), rhs})});
-  const DeqClassification found = classify_deq_equation(eq, dependent);
+  const DeqClassification found = classify_deq_equation(eq, dependent, variable);
   if (!found.ok) {
     /* O canal de qualifier guarda SYM_UI_MAX_QUAL bytes com NUL: nota curta o bastante para nunca
      * chegar TRUNCADA no meio de uma palavra (medido antes: "classe_nao_detectada:nenhuma_de"). */
@@ -1098,6 +1160,12 @@ sm_status deq_equation_route(const char* const* argv, int argc, sm_result* out) 
       spec.order = found.order;
       spec.fx = ode_rhs;
     } else if (found.kind == OdeClass::ConstantCoefficients) {
+      spec.order = found.order;
+      spec.coeffs.assign(found.coeffs.begin(), found.coeffs.end());
+      spec.qx = deq_nonzero_or_null(ode_rhs);
+    } else if (found.kind == OdeClass::CauchyEuler) {
+      /* Homogênea por construção do classificador (parcela livre ⇒ fora da detecção acima):
+       * ode_rhs normaliza para AUSÊNCIA (null), que é exatamente o contrato de qx da lib. */
       spec.order = found.order;
       spec.coeffs.assign(found.coeffs.begin(), found.coeffs.end());
       spec.qx = deq_nonzero_or_null(ode_rhs);
