@@ -88,6 +88,13 @@ void suite_ode_api_enums_body() {
     check(ode_family_support_status(OdeFamily::Logistic) == OdeSupportStatus::Solvable,
           "[OURO] Logistic PUBLICOU a face ODO-LOGISTIC ⇒ Solvable (evolução documentada do pin: "
           "era Recognized no commit C1, quando ainda não havia rótulo-canônico próprio)");
+    check(ode_family_support_status(OdeFamily::VariableCoefficients) == OdeSupportStatus::Recognized,
+          "[OURO] VariableCoefficients genérica: fatias publicadas (SpecialODE/Euler), forma "
+          "genérica recusada — Recognized é o resultado legítimo ([ADIADO] registrado)");
+    check(ode_family_support_status(OdeFamily::LinearFirstOrder) == OdeSupportStatus::Solvable &&
+              ode_family_support_status(OdeFamily::ConstantCoefficients) == OdeSupportStatus::Solvable &&
+              ode_family_support_status(OdeFamily::CauchyEuler) == OdeSupportStatus::Solvable,
+          "[OURO] rotas provadas da spec (prioridade P1-P5) permanecem Solvable");
   });
 
   scenario("ode_api_support_status_runtime", [] {

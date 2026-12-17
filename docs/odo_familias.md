@@ -47,7 +47,8 @@ Legenda: ✔ implementado com prova · ◐ parcial (fatia publicada, resto recus
 | CauchyEuler | ✔ NOVO (EDO-010) | equação INDICIAL via y=xʳ; raiz real ρ→xʳ(log x)^j; par α±βi→x^α cos/sin(β ln x) | dupla: `x²y''−3xy'+4y=0 ⇒ x²(C₁+C₂ln x)`; CE01 `(C₁+C₂ln x)/x`; CE03 `cos(ln x), sin(ln x)`; EXTRA1 `x·cos(2ln x)…`; EXTRA2 ±i√5/2 | forcante qx NOT SUPPORTED (variação-de-parâmetros Euler = follow-up); raízes múltiplas complexas usam fallback cardinal declarado |
 | VariationOfParameters | ✔ (rota dentro de ConstantCoefficients) | mesma variação .6/.7 (J₁/J₂, cofatores ordens ≥3) | `y''−y=x` publica | forcing sec/csc/tan: primitiva não fecha no oráculo (VOP01/02/04/05) |
 | UndeterminedCoefficients | ✔ (rota equivalente à variação) | idem acima (método alternativo, mesma família provada) | polinômio×sen(2x) passa | UC01/04–07 seguem recusa do oráculo de primitivas |
-| Riccati | ◐ NOVO (EDO-010) | COM yp verificada: z=y−yp, w=1/z → linear do núcleo; hint AUDITADO por substituição antes da redução | RIC03 `y'=2y²/x²−1, yp=x`; EXTRAX1 `y'=1+x²−2xy+y², yp=x ⇒ y=x+1/(C−x)` (MM) | SEM yp → NotSupported (genérico vai a Bessel/Airy: RIC05/08); PSY07 `y'=a+y²⇒√a·tan(...)` = follow-up registrado pelo oráculo |
+| Logistic | ✔ NOVO (ODO-LOGISTIC) | face `ode_solve_logistic`: canônica EXPLÍCITA y=K/(1+C·e^(−r·x)) gateada por prova de substituição direta; plano B = implícita verificada do núcleo; equilíbrios y=0/y=K em `singular` só verificados ([OAD-102]); K≡0/r ausente ⇒ InvalidArgument | `y'=y(1−y)` implícita+{0,1}; `y'=2y(1−y/3)` e simbólico(r,K) EXPLÍCITAS provadas | forma explícita p/ r=1,K=1 caiu no plano B (medido — oráculo não fecha a cadeia); envoltória/dinâmica assintótica fora |
+| Riccati | ◐ NOVO (EDO-010) + degeneradas (C3) | COM yp: z=y−yp, w=1/z → linear; DEGENERADAS append-only: q2≡0 ⇒ rota Linear preferida (R3), q1≡0 sem yp ⇒ Separável (PSY07 arctan) | RIC03 `y'=2y²/x²−1, yp=x`; R3 `y'=1+y⇒Ceˣ−1`; PSY07 `y'=1+y²⇒arctan(y)=x+C#1` | SEM yp não-degenerada ⇒ NotSupported+status Recognized (OAS-18); hint espúrio declarado mantém ResourceLimit legado |
 | Clairaut | ✔ NOVO (família geral) | y=C·x+f(C); resíduo fecha estruturalmente p/ QUALQUER f(p) | CLA01 `y=C·x+C²` (MM C₁(x+C₁)); CLA04 `y=C·x+e^C` | envelope SINGULAR (eliminação paramétrica x+f'(p)=0) omitido honestamente (mesma postura do DSolve) |
 | Lagrange | ✘ recusa nomeada | (futuro: paramétrica via linear em x(p)) | — | `lagrange` — saída Do Solve é paramétrica/Root (LAG03/04) |
 | Autonomous | ✔ NOVO (roteamento) | Separable com fator-x unitário (prova herdada das primitivas) | AUT02 `arctan(y)=x+C` (MM 2·ArcTan[e^{x+C}]) | ∫dy/sin(y) não fecha no oráculo (AUT03) — espelha ausência |
@@ -78,3 +79,28 @@ Legenda: ✔ implementado com prova · ◐ parcial (fatia publicada, resto recus
 6. Oráculo de primitivas: ∫dy/sin(y), ∫sec, ∫csc (AUT03/VOP) e forcing polinomial puro/ressonante
    em ConstantCoefficients (achados #1/#2 do relatório — o desdobramento exp∘log desta entrega já
    fechou o achado de fator integrante 1/x).
+
+## Atualização ODO-fases-2 (pós spec do dono — enumeração ampliada + OAS-001)
+
+Commits d6f1734 (C1 API/statuses) e b9b780e (C2 logística + C3 Riccati degeneradas + blocos OAS):
+
+1. **ENUMERAÇÃO AMPLIADA** (`OdeFamily` append-only, 16 nomes da spec) + separações ortogonais
+   `OdeSolutionMethod` (métodos simbólicos; colisão de nome com o `OdeMethod` numérico medida e
+   documentada — aguardando confirmação final do dono) + `OdeProblemType` + **REGRA DE OURO**
+   `OdeSupportStatus{Unsupported,Recognized,Solvable,Solved}`: tabela DECLARADA por família
+   (`ode_family_support_status`) + medição INDIVIDUAL por chamada (`ode_support_status`).
+   Reconhecimento ≠ capacidade — cada rota reporta seu status real.
+2. **Suíte adversarial OAS-001** — alvo ctest `math_ode_adversarial`, organização §19 em
+   `tests/ode/{api,logistic,riccati,domain,classification/negative}/`. Tabela de casos completa em
+   `tmp/oas001_case_table.md` (revisão do dono); recusa-correta É resultado esperado (§20).
+3. Follow-ups desta rodada (anti-bloqueio registrado):
+   - **LH1 multiplicidade ≥3 na característica** ⇒ hoje ResourceLimit nomeado (medição `(r−2)⁴`);
+     suporte de bases com multiplocidade é dedicação grande no núcleo de raízes — [ADIADO].
+   - **IVP em ponto singular** (L3 `xy'+2y=x²,y(0)=0`; CE3 dados em x=0): recusa com canal nomeado
+     é o comportamento honesto atual; regularização contínua (ramo C=0) fica para face dedicada.
+   - **CE raiz dupla**: spelling publicada usa log(x) — ramificação |x| para x<0 não coberta
+     (ausência declarada > módulo chutado).
+   - **Logística r=1,K=1**: canônica explícita não fechou no oráculo p/ essa spelling específica
+     (plano B implícito provado assumiu) — dobra exp∘logFollow-up #6 candidato.
+   - VariableCoefficients genérica e Lagrange paramétrico: seguem Recognized/Unsupported na tabela;
+     [ADIADO] documentado em tmp/ode_families_spec_progress.md §6.
