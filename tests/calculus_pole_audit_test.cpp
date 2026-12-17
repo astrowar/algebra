@@ -814,6 +814,56 @@ void test_erf_guardas_fora_da_fatia() {
         "ERF guard: e^(−2x²) não-mônico continua AUSÊNCIA honesta (família maior fica nomeada como gap)");
 }
 
+// =================================================================================================
+// [SYM-BOUND] Bordas simbólicas CONSTANTES (pi, e): a classe FTC-formal já demonstrada na etapa
+// iterada (XDO-03) chega à face definida única. Decisão fail-closed registrada: a auditoria de
+// intervalo exige RACIONAIS EXATOS (comparar raízes contra e/pi sem fatos de ordem não existe aqui)
+// — então a forma F(b)−F(a) sai como ConditionalUnchecked + formal_substitution (convergência
+// ASSUMIDA, nunca '[exato]'), sob primitiva confirmada pelo oráculo e guarda de colisão de borda.
+// Borda símbolo-livre ('a','b') segue recusa SymbolicBounds intacta; -inf/+inf inalterados.
+// Testemunha WL medida: Integrate[Log[x],{x,1,E}] = 1 exato.
+// =================================================================================================
+void test_symbound_borda_constante_formal() {
+  const IntegrationResult r = integrate_definite(
+      log(X()), IteratedRange{X(), N(1), constant("e")});
+  check(r.status == IntegrationStatus::ConditionalUnchecked && r.resolved() &&
+            r.refusal == DefiniteRefusal::FormalSubstitutionUnverified,
+        "SYM-BOUND: ∫₁^e ln x dx publica a forma F(e)−F(1) como condicional-não-verificada — "
+        "nunca rotulada '[exato]' (auditoria de intervalo exige racionais)");
+  /* Valor numericamente certo: medição manual F(x)=x·ln x−x dá F(e)−F(1)=(e−e)−(0−1)=1 — e a dobra
+   * canônica reduz a forma a EXATAMENTE 1, idêntico ao WL Integrate[Log[x],{x,1,E}]=1. */
+  check_dump(r.value, "1",
+             "forma publicada = 1 EXATO (log(e) dobra a 1 na camada canônica; WL witness idêntico)");
+}
+
+void test_symbound_pi_borda_sin() {
+  const IntegrationResult r = integrate_definite(
+      sin(X()), IteratedRange{X(), N(0), constant("pi")});
+  check(r.status == IntegrationStatus::ConditionalUnchecked && r.resolved(),
+        "SYM-BOUND: ∫₀^π sen dx publica a substituição formal (WL: 2 exato; casa mantém CU honesto)");
+  check_dump(r.value, "2",
+             "forma publicada = 2 EXATO (cos(pi) dobra a −1; WL witness idêntico)");
+}
+
+// Guardas: símbolo-livre continua recusa nomeada; borda infinita inferior inalterada; polo POTENCIAL
+// sob borda constante NÃO vira Closed nem Divergent — só a forma condicional.
+void test_symbound_guardas() {
+  const Expression a = symbol("a");
+  const IntegrationResult sym = integrate_definite(N(1) / X(), IteratedRange{X(), N(1), a});
+  check(sym.refusal == DefiniteRefusal::SymbolicBounds && !sym.resolved(),
+        "SYM-BOUND guard: borda símbolo-livre ('a') segue symbolic_bounds_not_rational (pin UI vivo)");
+  const IntegrationResult neginf =
+      integrate_definite(N(1) / (X()*X() + N(1)), IteratedRange{X(), negative_infinity(), N(0)});
+  check(!neginf.resolved(),
+        "SYM-BOUND guard: borda −inf segue fora da fatia (ausência inalterada)");
+  const IntegrationResult potential = integrate_definite(
+      N(1) / (X() - N(3)), IteratedRange{X(), N(1), constant("e")});
+  check(potential.status != IntegrationStatus::Closed &&
+            potential.status != IntegrationStatus::Divergent,
+        "SYM-BOUND guard: 1/(x−3) em [1,e] (polo potencial não-decidível sem fatos de ordem sobre e) "
+        "nunca publica Closed nem Divergent — apenas a forma condicional honesta");
+}
+
 static int symmath_suite_calculus_pole_audit() {
   std::cout << "SymMath " << symmath_version() << " — auditoria de polos em integral definida\n";
   scenario("polo_interno_diverge", test_polo_interno_diverge);
@@ -872,6 +922,9 @@ static int symmath_suite_calculus_pole_audit() {
   scenario("erf_meia_reta_gaussiana", test_erf_meia_reta_gaussiana);
   scenario("erf_intervalo_finito", test_erf_intervalo_finito);
   scenario("erf_guardas_fora_da_fatia", test_erf_guardas_fora_da_fatia);
+  scenario("symbound_borda_constante_formal", test_symbound_borda_constante_formal);
+  scenario("symbound_pi_borda_sin", test_symbound_pi_borda_sin);
+  scenario("symbound_guardas", test_symbound_guardas);
   return report("auditoria de polos em integral definida valida");
 }
 

@@ -143,6 +143,33 @@ Still open after this round (measured, named): Gaussian ∫₀^∞e^(−x²)=√
 Validation: suite 89 checks green; ctest host 13/13 + embed 13/13; full battery 78+32+22 cases exit
 0; embed deltas: libsymmath.a +5,552 bytes, shipped exes **+0 bytes**.
 
+## Follow-up round 3 — ERF + symbolic constant bounds (owner order: "inicie por ERF e depois bordas simbolicas")
+
+**ERF (commit 6bc591f).** `FnKind::Erf` existed in the catalog enum with zero rules; the house design
+(doc: fn_catalog.hpp) says adding a special function must be ONE table entry — honored exactly:
+catalog row (`GaussianExp` derivative shape appended append-only; `NotableAtZero::Zero` activates
+erf(0)=0 folding automatically), one parametric-builder case in diff_detail
+d/dx·erf(u)=(2π^(−1/2))e^(−u²)u′ (the π cancellation folds through the shared canonical layer —
+measured), monic integration line ∫e^(−x²)dx=(√π/2)erf(x) oracle-confirmed at the top, and
+`erf_tail` in the limit engine (c·erf(ax+b)→±c; NEW minimal single-owner fact table “known positive
+constants” pi>0/e>0 so √π/2 scales survive — no pre-existing tail rule touched).
+Results (= WL witnesses, digit-checked): half-line Gaussian `mul(1/2,pow(pi,1/2))` ≡ Sqrt[Pi]/2;
+∫₀¹ = `(√π/2)·erf(1)` numerically identical to WL N[...] (17 digits); indefinite matches WL structurally.
+Guards: e^(+x²) and non-monic e^(−2x²) stay named absence.
+
+**SYM-BOUND (this commit).** Bounds that fold to the REAL constants pi/e (NodeType Constant slice,
+fail-closed: exactly those two atoms) enter the FTC-formal class already demonstrated on the iterated
+face (XDO-03): oracle-verified primitive + catalog-pole-risk refusal + canonical edge-collision guard
+⇒ F(b)−F(a) published as **ConditionalUnchecked + formal_substitution** — convergence ASSUMED, never
+'[exato]', because interval audit demands exact rationals and the engine holds no order facts about
+e/pi (encoding them would be fabrication). Measured: ∫₁^e ln x dx publishes EXACTLY `1` and ∫₀^π sin
+publishes EXACTLY `2` — both identical to WL, under the honest conditional label. Free-symbol bounds
+('a','b') keep `symbolic_bounds_not_rational` (UI pin intact — guard pinned); ±inf paths untouched;
+1/(x−3) on [1,e] can never publish Closed/Divergent (pinned).
+
+Validation: suite 102 checks green (RED documented per feature); ctest host 13/13 + embed 13/13;
+battery 78+32+22 exit 0; embed libsymmath.a cumulative +13,594 bytes over the round, exes **+0**.
+
 ## Validation & size
 
 - Probe battery final run: 110/110 cases classified CORRECT or HONEST-ABSENCE; exit 0; no crash, no

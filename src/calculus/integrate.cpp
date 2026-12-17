@@ -168,6 +168,9 @@ std::optional<Expression> row_sqrt_quadratic(const Expression& e, const Expressi
                                             const calc_integ::IntegrationTrail& trail, const IntegRun& options);
 std::optional<Expression> row_reciprocal_split(const Expression& e, const Expression& x, int depth,
                                               const calc_integ::IntegrationTrail& trail, const IntegRun& options);
+/* [SYM-BOUND] Forward declarations da classe FTC-formal de borda (XDO-03): definidas mais abaixo
+ * no MESMO namespace anônimo; a face definida única passou a consultá-las para bordas CONSTANTES. */
+bool pole_collides_with_bound(const Expression& expression, CanonBudget& budget);
 
 // [SHC-138 S2-adjacente] Guard fail-closed: a linha ∫c dx NÃO publica quando o integrando
 // colapsado-em-div-zero carrega átomo pow(0,−k), k∈ℤ⁺ — não-há-verdade-fechável (status Closed
@@ -2534,6 +2537,48 @@ IntegrationResult integrate_definite(const Expression& expression, const Iterate
     if (const auto improper = improper_upper_limit(expression, *half_line_primitive, half_line))
       return *improper;
     return missing(FailureKind::NotSupported);   // cauda não fecha em ℝ: ausência honesta
+  }
+  /* [SYM-BOUND] Bordas CONSTANTES reais (pi, e): classe FTC-formal de XDO-03 na face única.
+   * A auditoria de intervalo exige racionais exatos (não existem fatos de ordem para e/pi aqui),
+   * então a forma F(b)−F(a) publica como ConditionalUnchecked + formal_substitution — convergência
+   * ASSUMIDA, nunca '[exato]' — sob primitiva confirmada pelo oráculo, guarda de colisão de borda
+   * e recusa quando o integrandocarrega risco de polo de catálogo. Símbolos livres ('a','b') e
+   * infinitas seguem nos caminhos anteriores intactos. Decisão fail-closed registrada no ledger. */
+  const auto known_real_constant = [](const Expression& bound) {
+    return expr_equal(bound, constant("pi")) || expr_equal(bound, constant("e"));
+  };
+  const bool lower_formal = lower_bound.try_rational().has_value() ||
+                            known_real_constant(lower_bound);
+  const bool upper_formal = upper_bound.try_rational().has_value() ||
+                            known_real_constant(upper_bound);
+  if (lower_formal && upper_formal &&
+      !(lower_bound.try_rational().has_value() && upper_bound.try_rational().has_value())) {
+    const auto formal_primitive = verified_primitive(expression, range.variable, run);
+    if (!formal_primitive) {
+      const IntegrationRefusal why =
+          classify_primitive_failure(expression, range.variable, run.assumptions);
+      return missing(FailureKind::NotSupported,
+                     why == IntegrationRefusal::None ? IntegrationRefusal::NoVerifiedPrimitive : why);
+    }
+    if (calc_integ::has_catalog_pole_risk(expression))
+      return missing(FailureKind::NotSupported);   // malha transcendental: CU vetado (DEC-55)
+    const Expression at_upper = calc_detail::eval_at(*formal_primitive, range.variable, range.upper);
+    const Expression at_lower = calc_detail::eval_at(*formal_primitive, range.variable, range.lower);
+    if (at_upper.is_null() || at_lower.is_null())
+      return missing(FailureKind::NotSupported);   // avaliação na borda não dobra: ausência
+    const Expression formal_diff =
+        fold_exact(make_add({at_upper, make_mul({number(-1), at_lower})}));
+    CanonBudget budget{1024};
+    if (pole_collides_with_bound(formal_diff, budget))
+      return missing(FailureKind::NotSupported);   // singularidade CANONICAMENTE zero na borda
+    IntegrationResult result;
+    result.status = IntegrationStatus::ConditionalUnchecked;
+    result.value = formal_diff;
+    result.refusal = IntegrationRefusal::FormalSubstitutionUnverified;
+    TRACE_STEP("integration/sym_bound_formal", expression, formal_diff,
+               "SYM-BOUND: bordas pi/e com primitiva de oráculo — F(b)-F(a) como condicional "
+               "(convergência assumida; auditoria de intervalo exige racionais)");
+    return result;
   }
   const auto lower = lower_bound.try_rational();
   const auto upper = upper_bound.try_rational();
