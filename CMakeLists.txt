@@ -83,6 +83,7 @@ add_library(symmath
   src/core/identifier_generator.cpp
   src/core/integer.cpp
   src/core/numeric_value.cpp
+  src/core/numeric_core.cpp
   src/core/rational_value.cpp
   src/core/trap.cpp
   src/internal/embedded_eh_shim.cpp

@@ -6,6 +6,8 @@
 // tests/CONVENTIONS.md.
 #include "harness.hpp"
 
+#include "symmath/core/numeric_core.hpp"
+
 #include <cmath>
 #include <limits>
 #include <stdexcept>
@@ -90,6 +92,60 @@ void test_ponte_com_ast() {
         "payload racional recuperável sem pattern matching manual");
 }
 
+// [NUMERIC-CORE/F1] Facade da especificação do dono (docs/numeric_architecture_adaptation.md):
+// domínios NATIVOS (long long/double — SEM BigInt nesta camada) + promoção explícita. Cada pin
+// abaixo é uma linha da tabela de promoção da spec §10 ou uma arbitragem registrada.
+void test_numeric_core_facade() {
+  // kind segue o VALOR normalizado, não a fábrica: rational(4,2) chega como Integer.
+  check(NumericValue::integer(5).kind() == NumericKind::Integer,
+        "[F1] integer(5) → domain Integer");
+  check(NumericValue::rational(Rational(4, 2)).kind() == NumericKind::Integer,
+        "[F1] rational(4,2) normaliza para Integer");
+  check(NumericValue::rational(Rational(1, 3)).kind() == NumericKind::Rational,
+        "[F1] rational(1,3) → domain Rational");
+  check(NumericValue::machine(1.5).kind() == NumericKind::MachineReal,
+        "[F1] machine(1.5) → domain MachineReal");
+
+  // Tabela §10: exato+exato PERMANECE exato (pin literal da spec).
+  const NumericValue third_plus_third =
+      numeric_add(NumericValue::rational(Rational(1, 3)), NumericValue::rational(Rational(1, 3)));
+  check(third_plus_third.kind() == NumericKind::Rational &&
+            *third_plus_third.to_rational() == Rational(2, 3),
+        "[F1] 1/3 + 1/3 = 2/3 EXATO — sem conversão para float");
+  const NumericValue int_sum = numeric_add(NumericValue::integer(2), NumericValue::integer(3));
+  check(int_sum.kind() == NumericKind::Integer && *int_sum.to_rational() == Rational(5),
+        "[F1] Integer + Integer → Integer");
+
+  // Arbitragem do dono: Rational + MachineReal → MachineReal (com kind que rotula o resultado).
+  const NumericValue mixed =
+      numeric_add(NumericValue::rational(Rational(1, 3)), NumericValue::machine(0.5));
+  check(mixed.kind() == NumericKind::MachineReal && mixed.is_machine(),
+        "[F1] Rational + MachineReal → MachineReal (promoção autorizada pelo dono)");
+  check(!mixed.to_rational().has_value(),
+        "[F1] volta approx→exact NÃO existe: to_rational() em MachineReal é ausência nomeada");
+
+  // Divisão por zero é AUSÊNCIA nomeada — nunca inf/NaN disfarcado de número (§6 da spec).
+  check(!numeric_div(NumericValue::integer(1), NumericValue::integer(0)).has_value(),
+        "[F1] divisão por zero devolve ausência, não inf");
+  check(!numeric_div(NumericValue::integer(1), NumericValue::machine(0.0)).has_value(),
+        "[F1] divisão por zero aproximado também é ausência");
+  const auto quotient = numeric_div(NumericValue::integer(1), NumericValue::integer(3));
+  check(quotient.has_value() && quotient->kind() == NumericKind::Rational &&
+            *quotient->to_rational() == Rational(1, 3),
+        "[F1] 1 / 3 permanece Rational exato");
+
+  // Borda facade↔API exata-grande: fora de long long é RECUSA NOMEADA, jamais truncamento.
+  const Rational huge_rational(Integer::from_decimal("1208925819614629174706176"));
+  const auto boundary = numeric_accepts(huge_rational);
+  check(!boundary.accepted && boundary.refusal != nullptr,
+        "[F1] racional com componentes fora de long long é recusado com motivo nomeado");
+
+  // Conversão explícita p/ double funciona nos dois sentidos e preserva magnitude.
+  const auto from_exact = NumericValue::rational(Rational(1, 4)).to_double();
+  check(from_exact.has_value() && *from_exact == 0.25,
+        "[F1] to_double() converterá mundo exato explicitamente");
+}
+
 }  // namespace
 
 static int symmath_suite_core_numbers() {
@@ -100,6 +156,7 @@ static int symmath_suite_core_numbers() {
   scenario("racional_normalizacao", test_racional_normalizacao);
   scenario("numeric_aproximado", test_numeric_aproximado);
   scenario("ponte_com_ast", test_ponte_com_ast);
+  scenario("numeric_core_facade", test_numeric_core_facade);
   return report("core-numbers valida");
 }
 

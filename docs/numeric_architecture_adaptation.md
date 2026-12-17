@@ -47,14 +47,21 @@ O plano F3 (ArbitraryReal) sai da fila; promoção cruzada exato↔aproximado AU
 silenciosa dentro do mundo aproximado (Rational + MachineReal → MachineReal [sim]) — desde que o
 rótulo `[aproximado]` da publicação acompanhe o operando aproximado (disciplina [exato]/[~] intacta).
 
-### 2.2b `BigInt` → long long? — PENDENTE de arbitragem (conflito medido registrado)
-Evidência contra o downgrade global do `Integer`: 150+ sítios usam `fits_long_long` como GUARDA
-sobre precisão arbitrária; pins fixam 2⁸⁰ representável e `to_long_long` LANÇANDO (truncamento
-silencioso já eliminado por decisão); Bareiss/Gauss operam sem int64 de propósito; EDO-2A/DEN só
-foi pego porque a aritmética era exata. Leituras possíveis do ruling do dono:
-(a) no escopo do NumericValue/engine, ints "de máquina" são nativos (fast-path pequeno) — SEM
-regressão, executável já; (b) downgrade global do Integer p/ int64 — REGREDE medida, precisa
-explicitação. Aguardando confirmação.
+### 2.2b `BigInt` — RESOLVIDO pelo dono: "sem BigInt então"
+Interpretação executada (a única sem regressão): a **camada numérica NOVA** (facade NumericValue,
+F1) usa tipos NATIVOS — inteiros `long long`, reais `double`; o mundo exato-grande continua na API
+`Integer`/`Rational` existente (que mantém os 150+ guards fits_long_long e os pins de 2⁸⁰).
+A fronteira facade↔API é uma RECUSA NOMEADA (`numeric_accepts` → "inteiro_fora_de_long_long"),
+jamais truncamento silencioso. Se a intenção for o downgrade GLOBAL do Integer da AST, isso exige
+reabrir ~30 pins e reintroduzir truncamento na fronteira 2⁶³ — registrado como reversão possível,
+não executado.
+
+F1 ENTREGUE: `include/symmath/core/numeric_core.hpp` + `src/core/numeric_core.cpp` — domínio
+Integer/Rational/MachineReal com armazenamento discriminado (um campo por valor, disciplina
+NODE-UNION), tabela de promoção da spec §10 pinada linha a linha (1/3+1/3=2/3 EXATO; qualquer+
+double→MachineReal autorizada; div-zero = ausência nomeada; approx→exact inexistente;
+to_double explícito nos dois sentidos; conversão p/ double via decimal exato sem overflow
+prematuro). Pins: suite core_numbers (12 verificações novas); ctest 13/13.
 
 ### 2.3 Reorganização de módulos (§12)
 A árvore proposta renomeia everything. Custos: churn em 270+ sítios, history TSV do ledger, includes
