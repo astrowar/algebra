@@ -1,0 +1,241 @@
+# Corpus REPL — ui/tests/repl_corpus
+
+Suíte de testes orientada a ARQUIVOS para o utilitário de terminal `smu_adapter`
+(REPL que lê stdin linha-a-linha). Cada caso é um par versionado:
+
+```
+<nn>_<slug>.in.txt      entrada: linhas redirecionadas via STDIN ao processo do REPL
+<nn>_<slug>.expect.txt  golden da casa: stdout capturado, normalizado pelo runner
+<nn>_<slug>.gt.wl       versão MATEMÁTICA do mesmo problema em sintaxe Wolfram (quando traduzível)
+<nn>_<slug>.gt.txt      saída capturada do wolframscript -file (oráculo externo; regenerável offline)
+```
+
+## Fluxo de verificação (três vias)
+
+1. **input → REPL → saída capturada** — `ui/tools/corpus_runner.c` injeta o `.in.txt`
+   via redirecionamento de stdin (`system("\"exe\" < \"in\" > \"out\" 2> \"err\"")`,
+   com o par externo de quotes exigido pelo `cmd /c` do Windows), captura stdout+stderr;
+2. **comparação com o expect** — normalização + diff; falha imprime a PRIMEIRA divergência
+   (número de linha, esperado vs obtido) e cola stderr/código de saída;
+3. **GT Mathematica como oráculo externo** — análise IA cruza REPL vs expect vs GT:
+   - REPL diverge de GT e expect concorda com REPL ⇒ candidato a bug real ⇒
+     `tmp/repl_bug_report.md` (não consertado aqui sem decisão do dono);
+   - expect ≠ REPL ≠ GT ⇒ expectativa errada ⇒ expect corrigido com justificativa (abaixo).
+
+ctest NÃO depende de Wolfram nem de rede: só compara REPL vs golden. Regeneração é
+offline e explícita: `bash ui/tools/regen_expects.sh` (expects) e
+`bash ui/tools/regen_gt.sh` (GTs; timeout por chamada, travou/licença ⇒ marca
+`GT-SKIPPED:` no `.gt.txt` e o fluxo segue — regra do dono).
+
+## Normalização aplicada antes do diff (só apresentação, nunca conteúdo)
+
+1. CRLF → LF;
+2. primeira linha-banner `sm-ui ...` removida (carrega a rev do git — muda a cada commit);
+3. prompts `"> "` e de continuação `"... "` removidos como prefixo de linha;
+4. bordas aparadas, linhas vazias descartadas.
+
+Ruído não-determinístico conhecido: nenhum outro medido (saída é determinística para
+dado fixo de entrada; nenhum relógio/aleatoriedade nas faces testadas).
+
+## Tabela de tradução REPL ↔ Mathematica (convenções do GT)
+
+| face REPL | convenção Wolfram usada no .gt.wl | nota |
+|---|---|---|
+| `log(x)` (natural) | `Log[x]` | mesma função; alias `ln` na gramática da casa |
+| `exp(x)`, `e` | `Exp[x]`, `E` | |
+| `i` (unidade imaginária) | `I` | |
+| constante `C`, `C1`, `C2` | `C[1]`, … | renomeação `C#k`→`Ck` já feita na borda do adaptador |
+| `(x)^(-1)` | `1/x` | forma negativa = inverso multiplicativo |
+| soma em ordem crescente | Mathematica imprime em ordem decrescente | MESMO polinômio, só apresentação |
+| `solve(...)` lista `1) x=a` | `Solve[...]` devolve `{{x -> a}, ...}` | conjunto vs tuplas |
+| `series(f,x,a,n)` | `Normal[Series[f,{x,a,n-1}]]` | a casa trunca em grau ≤ n−1 (medido: n=3 → até x²) |
+| numv `~2.718282` | `N[E,7]` | a casa publica ~6 casas decimais; comparação manual dígito a dígito |
+| família implícita `==(lhs,rhs)` | ramos explícitos `DSolve` | equivalência algébrica justificada por caso |
+| recusas nomeadas / erros de sintaxe / comandos de sessão | — | casos `no-gt` (justificativa por caso abaixo) |
+
+## Índice comentado — POR QUE cada output é o esperado
+
+Legenda de veredicto da análise IA: **PASS** = correto e esperado (REPL=expect, GT
+concordante ou no-gt justificado); **PASS+nota** = correto, com observação registrada;
+**BUG** = divergência real registrada em tmp/repl_bug_report.md (expect reflete o
+capturado atual até a correção ser decidida).
+
+### Aritmética exata / racionais
+
+- **01_arit_expandida** — `expand(2+3)` → `5`. Normalização canônica dobra constantes
+  numéricas: 2+3=5 exato (sem ponto flutuante em nenhuma ponta). GT `Expand[2+3]=5`. PASS.
+- **02_racionais_exatos** — `0.123` → `123/1000`; `simplify(6/4)` → `3/2`. Decimal literal
+  vira RACIONAL EXATO pelo próprio motor (dígitos+ponto → numerador/denominador inteiros;
+  o adapter só transporta texto). Reconhecimento fracionário: 6/4=3/2 em forma mínima.
+  GT `Rationalize[0.123]=123/1000`, `Simplify[6/4]=3/2`. PASS.
+- **03_eval_estrutura** — `eval(2+3)` → `[exato] 2 + 3`. Contract da face eval: publicar a
+  ESTRUTURA construída, sem dobrar — a avaliação numérica mora na ilha `numv` (aproximada)
+  e a normalização em `expand` (caso 01). Rotular `2 + 3` como `[exato]` é verdadeiro:
+  a expressão vale exatamente esse valor; nada é afirmado além do que o motor disse.
+  no-gt: contrato de apresentação da casa, sem tradução direta (em Wolfram seria HoldForm). PASS.
+
+### Simbolismo — cálculo
+
+- **04_diff_polomio** — d/dx(x³−2x)=3x²−2 (regra da potência termo a termo). GT `-2 + 3*x^2`
+  (mesmo polinômio, ordem de impressão diferente — tabela de tradução). PASS.
+- **05_diff_produto_trig** — regra do produto: (sin·cos)' = cos·cos + sin·(−sin). Forma
+  expandida sem折叠; equivale a cos²x−sin²x = cos(2x). GT `Cos[x]^2 - Sin[x]^2`. PASS.
+- **06_diff_log** — d/dx ln x = 1/x, impresso `x^(-1)`. GT `x^(-1)`. PASS.
+- **07_intg_exp** — ∫eˣdx = eˣ+C, status `<closed>` (primitiva verificada pelo oráculo da casa).
+  GT `E^x` (Wolfram omite a constante por convenção). PASS.
+- **08_intg_inverso_cond** — ∫(1/x)dx = log(x)+C com condição `nonzero(x)`: a primitiva só
+  existe no domínio do integrando; a condição vai NOMEADA, nunca silenciosa. GT `Log[x]`
+  (mesma convenção de ramo). PASS.
+- **09_intg_definida_exp** — ∫₀¹eˣdx = e−1 publicado como `-1 + e` (substituição formal
+  F(b)−F(a)). GT `-1 + E`. PASS.
+- **10_intg_definida_quad** — ∫₀³x²dx = [x³/3]₀³ = 9. GT `9`. PASS.
+- **11_intg_recusa_nao_elementar** — `intg(exp(x^2),x)` → recusado (operacao nao suportada).
+  ESPERADO: e^(x²) não tem primitiva elementar; a casa só publica primitiva VERIFICADA e a
+  recusa é o comportamento correto (ausência ≠ palpite). no-gt: em Wolfram existiria
+  (√π/2)erfi(x), fora do contrato elementar da casa. PASS (recusa esperada).
+
+### solve
+
+- **12_solve_linear** — 2x+3=0 ⇒ x=−3/2 exato. GT `{{x -> -3/2}}`. PASS.
+- **13_solve_quadratica** — x²−5x+6=(x−2)(x−3) ⇒ {2,3}. GT `{2},{3}`. PASS.
+- **14_solve_complexas** — x²+1=0 não tem raiz REAL; o corpo completo (Complete) publica as
+  duas raízes complexas 0±1i. GT `{-I},{I}`. PASS.
+- **15_solve_vazio_provado** — x+1=x+2 ⇔ 1=2: conjunto vazio PROVADO (não "lista vazia
+  silenciosa" — fato declarado pelo motor com rótulo forte). GT `{}`. PASS.
+- **16_solve_sistema** — sistema linear 2×2: soma ⇒ 2x=4 ⇒ x=2, y=1. GT `{{x->2,y->1}}`. PASS.
+- **17_solve_raiz_dupla** — x²=0 ⇒ x=0 (multiplicidade 2, mas o conjunto-solução é {0}).
+  GT enumera duas tuplas idênticas (multiplicidade); semântica de conjunto da casa é a
+  correta para solve. PASS+nota (observação menor no bug report).
+
+### Limites e séries
+
+- **18_lim_sin_x_por_x** — lim_{x→0} sin(x)/x = 1 (limitação fundamental), status `<exists>`.
+  GT `1`. PASS.
+- **19_lim_does_not_exist** — lim_{x→0} 1/x bilateral NÃO existe (⇒+∞ à direita, −∞ à
+  esquerda): ausência canal `<does-not-exist>` é a saída correta. GT `Indeterminate`
+  CONFIRMA a inexistência (oráculo externo concorda com a recusa). PASS.
+- **20_series_exp** — eˣ = 1+x+x²/2+… truncado em grau ≤ n−1=2 (convenção medida).
+  GT `Normal@Series[Exp[x],{x,0,2}]` = `1 + x + x^2/2`. PASS.
+- **21_series_sin** — sen x = x−x³/6+x⁵/120−…; grau ≤ 4 ⇒ x−x³/6 (termos de coeficiente
+  zero somem; o próximo não-nulo é x⁵). GT `x - x^3/6`. PASS.
+
+### Álgebra / folds
+
+- **22_expand_cubo** — (x+1)³ = 1+3x+3x²+x³ (binomial). GT idêntico (ordem). PASS.
+- **23_factor_cubica** — x³−x = x(x−1)(x+1), impresso `x * (-1 + x) * (1 + x)`.
+  GT `(-1 + x)*x*(1 + x)` — mesmos fatores. PASS.
+- **24_cancel_racional** — (x²−1)/(x−1) = x+1 para x≠1 (cancelamento de fator comum; o polo
+  removido é detalhe de domínio da face). GT `1 + x`. PASS.
+- **25_apart_fracao** — (3x+5)/((x−2)(x+1)) = A/(x−2)+B/(x+1); cobertura: x=2 ⇒ 3A=11 ⇒
+  A=11/3; x=−1 ⇒ −3B=2 ⇒ B=−2/3. Resultado `11/3·(x−2)⁻¹ − 2/3·(x+1)⁻¹`. GT igual. PASS.
+- **26_together_soma** — 1/x+1/y = (y+x)/(xy), impresso `(y + x) * (x * y)^(-1)`.
+  GT `(x + y)/(x*y)`. PASS.
+- **27_treduce_pitagoras** — sen²x+cos²x = 1 (identidade pitagórica). GT `1`. PASS.
+- **28_treduce_metade** — sen²x = (1−cos 2x)/2 (ângulo meio / duplo). GT igual. PASS.
+- **29_texp_soma** — sen(x+y) = sen x cos y + cos x sen y (adição). GT igual. PASS.
+- **30_eq_decidido** — (x+y)² − (x²+2xy+y²) ≡ 0: equivalência DECIDIDA (verdadeiro),
+  não estimada. GT `True`. PASS.
+
+### Numéricos
+
+- **31_numv_e** — numv(exp(1)) → `~2.718282`, rotulado `[aproximado]` (nunca `[exato]`:
+  ilha numérica é aproximada por contrato). GT `N[E,7]=2.7182818...` ⇒ arredondamento
+  2.718282 confere dígito a dígito. PASS.
+- **32_numv_sen1** — sen(1 rad) ≈ 0.841471. GT `N[Sin[1],7]=0.84147098...` ⇒ 0.841471. PASS.
+- **33_numv_recusa_racional** — numv(1/3) → RECUSADO. ESPERADO: o motor devolve o próprio
+  racional exato; rotulá-lo como aproximado afirmaria mais do que o motor disse — recusa
+  honesta é a saída correta (cf. op_numeric: "Rotular como aproximado afirmaria mais do
+  que o motor disse"). no-gt. Nota: find_root/n_sum existem na biblioteca mas NÃO estão na
+  superfície de dispatch do REPL (grep em symmath_adapter.cpp) — cobertos aqui pela ilha
+  numv; expectativa falsa evitada por registro. PASS (recusa esperada).
+
+### EDOs (dsolve)
+
+Constantes arbitrárias: `C1`,`C2` (renomeação de borda `C#k`→`Ck`). Famílias publicadas
+somente após verificação de resíduo pelo oráculo da casa.
+
+- **34_dsolve_exponencial** — y′=−y ⇒ y=C₁e^(−x). GT `C[1]/E^x` (mesma família). PASS.
+- **35_dsolve_oscilatorio** — y″+4y=0 ⇒ raízes ±2i ⇒ y=C₁cos2x+C₂sin2x. GT idêntica. PASS.
+- **36_dsolve_hiperbolico** — y″−4y=0 ⇒ raízes ±2 ⇒ y=C₁e^(−2x)+C₂e^(2x). GT igual. PASS.
+- **37_dsolve_freq_irracional** — y″+(2/5)y=0 ⇒ frequência √(2/5). Árvore CERTA
+  (canonical: pow(2/5,1/2), bate com Sqrt[2/5] do GT) mas o pretty imprime `2/5^1/2`,
+  que reparseia como 1/5 — round-trip quebrado. **BUG-1** registrado em
+  tmp/repl_bug_report.md; expect mantém o capturado atual (golden reflete o binário até
+  a correção ser decidida — RED protege a mudança futura). PASS-matemática + BUG apresentação.
+- **38_dsolve_direct_classe** — classe direct: y″=x ⇒ integrar duas vezes ⇒ y=x³/6+C₁+C₂x.
+  GT idêntico. PASS.
+- **39_dsolve_linear_classe** — y′+(2/x)y=x²: fator integrante x², (x²y)′=x⁴ ⇒
+  y=x³/5+C₁/x²; publicado como x⁻²(C₁+x⁵/5) — algebraicamente igual ao GT. Formato however
+  é dump canônico ilegível sob pretty default (**BUG-2**, baixo; registrado). PASS-matemática.
+- **40_dsolve_separavel** — y′=xy: separando, ln y = x²/2+C₁ (relação IMPLÍCITA publicada
+  como `==(log(y), x²/2+C1)`); a divisão por y perde y≡0, que entra nomeado como
+  `solucoes_singulares:0` — ausências nunca somem em silêncio. Equivale ao GT explícito
+  y=C·e^(x²/2) exponenciando a relação. Condições duplicadas `nonzero(y)` = ruído
+  cosmético anotado no bug report. PASS.
+- **41_dsolve_exata_classe** — M dx+N dy=0 com M=2x+y, N=2y+x: ∂M/∂y=1=∂N/∂x (exata);
+  potencial F=x²+xy+y² (∂F/∂x=M ✓, ∂F/∂y=N ✓) ⇒ família implícita x²+xy+y²=C₁.
+  GT confirma a identidade do potencial (True) e dá ramos explícitos equivalentes. PASS.
+- **42_dsolve_bernoulli_classe** — y′+(1/x)y=−x²y²: substituição v=y^(1−n)=1/y lineariza
+  (v′−v/x=x², fator integrante 1/x) ⇒ v=x³/2+C₁x ⇒ y=1/(x³/2+C₁x)=(x³/2+C₁x)⁻¹.
+  GT `2/(x(x²+2C[1]))` — mesma família (multiplicando num e den por 2). PASS.
+- **43_dsolve_homog_implicita** — y′=(x²+y²)/(xy)=F(y/x) homogênea: y=vx ⇒ xv′=1/v ⇒
+  v dv=dx/x ⇒ v²/2=ln x+C₁ ⇒ publicado `==(½(y/x)², ln x+C₁)`. Equivale ao GT
+  y=±x√(C₁+2ln x) (reparametrizando a constante). Condições vazam o símbolo interno `v`
+  — ruído anotado. PASS.
+- **44_dsolve_laplace_recusa** — classe laplace → recusa NOMEADA `<no_laplace_transform>`:
+  a facility não existe na casa; forma válida + capacidade ausente saida nomeada, jamais
+  simulação. no-gt (tradução "correta" seria affirmar capacidade inexistente).
+  PASS (recusa esperada).
+- **45_dsolve_classe_invalida** — classe fora do vocabulário → recusa listando o
+  vocabulário. Porém a lista É TRUNCADA no canal de 32 bytes (`...direct,separable,linear`
+  corta antes de constcoef/exact/homog/bernoulli) — diagnóstico incompleto, **BUG-3**
+  registrado. Expect reflete o capturado. PASS-recusa + BUG diagnóstico.
+- **46_dsolve_naolinear_recusa** — D(y,x)²+y=0: termo dependente NÃO-linear reconhecido ⇒
+  recusa nomeada `<nonlinear_dependent_term>`. ESPERADO: o classificador cobre apenas as
+  famílias lineares/diretas; Riccati/Abel não têm face pública hoje (assim como
+  Lagrange/GreenFunction — enums sem face em ode_exact.hpp). no-gt. PASS (recusa esperada).
+
+### Hipóteses
+
+- **47_assume_positiva_arctan** — narrativa completa do canal de hipóteses:
+  (1) `intg(1/(x²+a),x)` sem sinal de a → recusa `<quadratic_sign_undetermined>` (sinal do
+  denominador quadrático com parâmetro nunca DETERMINADO); (2) `assume a > 0` declara a
+  hipótese; (3) a mesma integral passa e publica arctan(a^(−1/2)·x)·a^(−1/2)+C, que é
+  ∫dx/(x²+a) = (1/√a)arctan(x/√a) para a>0 — igual ao GT `ArcTan[x/Sqrt[a]]/Sqrt[a]`.
+  PASS.
+
+### Sintaxe / bordas (todas no-gt: superfície própria do REPL, sem tradução Wolfram)
+
+- **48_sintaxe_incompleta** — `1+` → `erro[sintaxe] coluna 3: unexpected token`: erro bem
+  formado com COLUNA (contrato do parser do núcleo). no-gt. PASS.
+- **49_nome_fora_catalogo** — `sqrt(2)` → `erro[nome-desconhecido]`: catálogo FECHADO por
+  design ("sqrt use x^(1/2)", cf. help); sugestão 'did you mean' corretamente AUSENTE
+  (distância sqrt↔sign=3 > limite). no-gt. PASS.
+- **50_comando_desconhecido** — `foo(1)` → erro nome-desconhecido coluna 1: nome fora do
+  catálogo aplicado como função é recusa, nunca símbolo inventado. no-gt. PASS.
+- **51_continuacao_eof** — `intg(sin(x` sem fechador entra em continuação (prompt `... `) e
+  o EOF dispara `sm_session_eof`: erro nomeado dizendo QUAL delimitador e ONDE abriu
+  (linha 1, coluna 5). Contrato cli_extensions.md §1. no-gt. PASS.
+- **52_linhas_em_branco** — linhas vazias entre instruções produzem NENHUM resultado e a
+  sessão continua (`1+1` avalia normalmente depois). no-gt. PASS.
+- **53_eof_imediato** — stdin vazio sem terminal → mensagem diagnóstica nomeada
+  ("stdin sem dado e sem terminal…") + dica `--doctor`: ausência informada, nunca silêncio
+  ([DIAG-STDIN]). Determinístico porque redirecionamento sempre faz isatty=false. no-gt. PASS.
+- **54_binding_slot_menor** — contrato de bindings/slot `_` (cli_extensions.md §2–§3):
+  binding `a = 2x` publica o RHS mas NÃO toca `_`; usar `_` antes de qualquer avaliação
+  simples é erro nomeado ("'_' has no value yet"); após `7 * 6`, `_ + 1` usa o último
+  resultado; `vars` lista bindings + slot. no-gt (estado de sessão, não matemática). PASS.
+- **55_atalho_equiv** — `x == x` no nível zero vira `eq(lhs,rhs)` (atalho documentado) →
+  `<decidido> verdadeiro`. no-gt. PASS.
+- **56_quit_interrompe** — `quit` encerra o REPL imediatamente; a linha seguinte
+  (`nao processado`) NUNCA é avaliada — semântica de saída honrosa, sem processar código
+  pós-quit. no-gt. PASS.
+
+## Resumo da análise IA (caso → veredicto)
+
+Todos os 56 casos: PASS (matematicamente correto e esperado), dos quais:
+- 3 com bug de APRESENTAÇÃO/DIAGNÓSTICO registrado em tmp/repl_bug_report.md sem alterar
+  veredicto matemático: 37 (BUG-1 ambiguidade pretty), 39/43+solve-paramétrico (BUG-2 dump
+  canógico), 45 (BUG-3 qualifier truncado);
+- 15 casos no-gt com justificativa registrada acima (recusas nomeadas 11/33/44/45/46,
+  erros/bordas de sintaxe e sessão 48–56, contrato de apresentação 03).

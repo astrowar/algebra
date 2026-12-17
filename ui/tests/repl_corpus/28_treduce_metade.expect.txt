@@ -1,0 +1,1 @@
+treduce(sin(x)^2)[exato] 1/2 * (1 - cos(2 * x))

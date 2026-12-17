@@ -1,0 +1,1 @@
+lim(1/x,x,0)ausente: o motor nao produziu resultado matematico <does-not-exist>

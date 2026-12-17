@@ -1,0 +1,4 @@
+intg(1/(x*x+a),x)recusado: operacao nao suportada pelo motor <quadratic_sign_undetermined>
+assume a > 0hipoteses:
+a > 0
+intg(1/(x*x+a),x)[exato] <closed> arctan(a^(-1/2) * x) * a^(-1/2) + C

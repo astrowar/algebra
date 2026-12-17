@@ -1,0 +1,1 @@
+dsolve(homog,(v^2+1)/v)

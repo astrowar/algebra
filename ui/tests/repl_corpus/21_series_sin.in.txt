@@ -1,0 +1,1 @@
+series(sin(x),x,0,5)

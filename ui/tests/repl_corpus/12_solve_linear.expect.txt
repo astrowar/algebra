@@ -1,0 +1,1 @@
+solve(2*x+3==0,x)[exato] <complete> x=-3/2

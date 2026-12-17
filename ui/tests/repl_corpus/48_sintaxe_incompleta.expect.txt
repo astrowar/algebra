@@ -1,0 +1,1 @@
+1+erro[sintaxe] coluna 3: unexpected token

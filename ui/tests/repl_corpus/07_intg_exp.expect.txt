@@ -1,0 +1,1 @@
+intg(exp(x),x)[exato] <closed> exp(x) + C

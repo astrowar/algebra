@@ -1,0 +1,3 @@
+intg(1/x,x)[exato] <closed> log(x) + C
+condicoes:
+nonzero(x)

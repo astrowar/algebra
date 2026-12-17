@@ -1,0 +1,1 @@
+{{y[x] -> -(x*Sqrt[C[1] + 2*Log[x]])}, {y[x] -> x*Sqrt[C[1] + 2*Log[x]]}}

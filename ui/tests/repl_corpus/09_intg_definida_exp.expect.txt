@@ -1,0 +1,1 @@
+intg(exp(x),x,0,1)[exato] <closed> -1 + e

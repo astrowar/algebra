@@ -1,0 +1,1 @@
+diff(sin(x)*cos(x),x)[exato] cos(x) * cos(x) + sin(x) * -1 * sin(x)

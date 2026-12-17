@@ -1,0 +1,1 @@
+series(exp(x),x,0,3)[exato] 1 + x + 1/2 * x^2

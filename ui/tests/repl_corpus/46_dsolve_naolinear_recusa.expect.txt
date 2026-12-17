@@ -1,0 +1,1 @@
+dsolve(D(y,x)^2+y==0,y)recusado: operacao nao suportada pelo motor <nonlinear_dependent_term>

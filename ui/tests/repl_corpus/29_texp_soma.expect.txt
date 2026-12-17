@@ -1,0 +1,1 @@
+texp(sin(x+y))[exato] sin(x) * cos(y) + cos(x) * sin(y)

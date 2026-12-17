@@ -1,0 +1,2 @@
+stdin sem dado e sem terminal: nada foi avaliado.
+rode 'smu --doctor' para o diagnostico do ambiente de entrada.

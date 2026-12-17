@@ -168,4 +168,23 @@ if(SMU_BUILD_ADAPTER)
   target_link_libraries(test_regressions_c45 PRIVATE sym_ui_core ${SYMMATH_LIB})
   set_target_properties(test_regressions_c45 PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
   add_test(NAME test_regressions_c45 COMMAND test_regressions_c45)
+
+  # [CORPUS] Suíte orientada a arquivos: cada par tests/repl_corpus/<nn>_<slug>.in.txt /
+  # .expect.txt vira UM teste ctest; o runner redireciona o .in.txt via stdin ao processo
+  # smu_adapter, normaliza o ruído de apresentação (banner/prompts/CRLF) e faz diff contra o
+  # golden. A JUSTIFICATIVA matemática de cada expect vive no INDEX.md da pasta (disciplina
+  # da casa: sem prova nada publicado). Regeneração OFFLINE (--record / regen_gt.sh) fica fora
+  # do ctest: ctest não depende de rede nem de licença Wolfram.
+  add_executable(corpus_runner tools/corpus_runner.c)
+  set(CORPUS_DIR ${CMAKE_CURRENT_SOURCE_DIR}/tests/repl_corpus)
+  file(GLOB CORPUS_IN_FILES ${CORPUS_DIR}/*.in.txt)
+  list(SORT CORPUS_IN_FILES)
+  foreach(in_file ${CORPUS_IN_FILES})
+    get_filename_component(case_stem ${in_file} NAME_WE) # "nn_slug.in.txt" -> "nn_slug"
+    add_test(NAME repl_corpus_${case_stem}
+             COMMAND corpus_runner ${in_file}
+                     ${CORPUS_DIR}/${case_stem}.expect.txt
+                     $<TARGET_FILE:smu_adapter>
+                     ${case_stem})
+  endforeach()
 endif()

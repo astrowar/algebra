@@ -1,0 +1,1 @@
+numv(exp(1))[aproximado] ~2.718282

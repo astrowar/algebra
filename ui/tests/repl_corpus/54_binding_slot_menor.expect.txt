@@ -1,0 +1,7 @@
+a = 2x[exato] 2 * x
+_ + 1erro[nome-desconhecido] coluna 1: '_' has no value yet (nothing evaluated in this session)
+7 * 6[exato] 7 * 6
+_ + 1[exato] 7 * 6 + 1
+varsbindings de sessao:
+a = 2x
+_ = (7 * 6) + 1
