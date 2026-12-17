@@ -312,6 +312,16 @@ set_tests_properties(contract_core PROPERTIES
                      FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
 add_dependencies(check ${SYMMATH_MODULE_TEST_TARGETS})
 
+# Família algebra — REATIVADA pela fatia F4 (domínio AlgebraicNumber). O alvo ctest histórico
+# `math_algebra` é âncora R3; as demais suítes algebra_* seguem na fila de reescrita e entram NESTE
+# mesmo add_executable quando forem readicionadas (mesma regra da família calculus).
+add_executable(symmath_math_algebra
+  tests/runner_math_algebra.cpp
+  tests/algebraic_domain_test.cpp)         # [F4] domínio algébrico: radicais puros, igualdade estrutural
+target_link_libraries(symmath_math_algebra PRIVATE symmath)
+add_test(NAME math_algebra COMMAND symmath_math_algebra algebra)
+set_tests_properties(math_algebra PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
+
 # CENÁRIOS MATEMÁTICOS: [INFRA-TEST-SPEED] os 16 binários module_* historically colapsaram em um
 # executável único; o split por família (SYM_MATH_REGISTER families) devolve UM executável POR
 # FAMÍLIA, registrado sob o MESMO nome ctest (`math_<família>`). Uma mudança de poucas linhas em
@@ -527,6 +537,7 @@ add_dependencies(check symmath_math_ode_advanced)
 # y'=F(y/x), Bernoulli, series de potencias locais, rota de Laplace ausente) + pins de nao-regressao
 # das familias ja resolvidas tocadas na triagem. Ver docs/tests/ode_familias_simbolicas.md.
 target_sources(symmath PRIVATE src/solver/ode_families.cpp)
+target_sources(symmath PRIVATE src/solver/algebraic.cpp)   # [F4] domínio AlgebraicNumber
 
 add_executable(symmath_math_ode_families
   tests/runner_math_ode_families.cpp         # entry-point LOCAL da familia (padrao runner_math_calculus)

@@ -101,6 +101,16 @@ devolve BoundKind UNKNOWN apesar de Converged — o contrato responde certo (sem
 sucesso); a face é que merece follow-up de rotular Estimated.
 | ~~F3~~ | ~~Módulo `ArbitraryReal`~~ — CANCELADO pelo dono: mundo aproximado = double | §3.5 | — |
 | **F4** | `Algebraic` dedicado promovendo RootOf+isolamento a domínio com compararação exata | §3.3 | alto — toca solve/classification |
+
+**F4 ENTREGUE (fatia v1)**: `include/symmath/solver/algebraic.hpp` + `src/solver/algebraic.cpp` +
+suite `algebraic_domain` (alvo `math_algebra` REATIVADO, âncora R3; 12 pins; ctest 14/14 + 11/11).
+Escopo v1 honesto e provável: radicais puros x^n−q (q∈Q>0) com gerador DEFLADO à forma mínima
+(4^(1/4) chega ao MESMO testemunho de √2 — pin), isolamento por bisseção determinística de
+profundidade fixa (mesma entrada ⇒ mesmo testemunho ⇒ igualdade ESTRUTURAL exata, sustentada pela
+unicidade do polinômio mínimo). Recusas nomeadas: base negativa, expoente inválido, forma composta
+(raiz de soma), símbolo/racional simples. Ordenação total entre algébricos distintos fica na fila
+seguinte (consumidor futuro: refinamento de numeric/roots.cpp). Bug pego no caminho: reconhecimento
+exigia expoente inteiro E recíproco inteiro (contradição) — √2 recusava; corrigido lendo 1/n direto.
 | **F5** | Aritmética intervalar com arredondamento direcionado sobre BoundedValue | §7 | médio |
 | **F6** | `Node` passa a guardar `NumericValue` na união (substitui rational+double+extended escalares); pin ≤96 B permanece | §9 adaptado | médio — toca核心, exige suíte completa |
 
