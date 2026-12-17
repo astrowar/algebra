@@ -20,7 +20,7 @@ bool same_var(const Expression& a, const Expression& b) { return expr_equal(a, b
 
 Rational one_rational() { return Rational(1); }
 
-Rational rational_minus_one(Rational r) {
+Rational rational_minus_one(const Rational& r) {   // [CONSTREF] corpo só lê; cópia do param eliminada
   // r - 1 exato via aritmetica canonica compartilhada.
   return canon_rat_add(r, canon_rat_neg(one_rational()));
 }
@@ -35,7 +35,7 @@ bool is_rational_value(const Expression& expression, int value) {
 }
 
 // Colapsos OBVIOS de soma/produto (identidades aritmeticas, sem reordenar).
-Expression collapse_add(std::vector<Expression> terms) {
+Expression collapse_add(const std::vector<Expression>& terms) {   // [CONSTREF] só lê os termos
   std::vector<Expression> kept;
   for (const Expression& term : terms)
     if (!is_rational_value(term, 0)) kept.push_back(term);
@@ -44,7 +44,7 @@ Expression collapse_add(std::vector<Expression> terms) {
   return make_add(kept);
 }
 
-Expression collapse_mul(std::vector<Expression> factors) {
+Expression collapse_mul(const std::vector<Expression>& factors) {   // [CONSTREF] só lê os fatores
   for (const Expression& factor : factors)
     if (is_rational_value(factor, 0)) return number(0);
   std::vector<Expression> kept;
@@ -87,9 +87,9 @@ std::optional<Expression> diff_child(const Ctx& ctx, const Expression& inner) {
 }
 
 // Soma de contributos ja calculados: descarta nulos e colapsa identidades obvias.
-std::optional<Expression> sum_terms(std::vector<Expression> terms) {
+std::optional<Expression> sum_terms(const std::vector<Expression>& terms) {   // [CONSTREF]
   std::vector<Expression> kept;
-  for (Expression& term : terms) {
+  for (const Expression& term : terms) {
     auto cleaned = tidy(term);
     if (cleaned.type() != NodeType::Rational || !cleaned.rational_value().is_zero())
       kept.push_back(cleaned);
