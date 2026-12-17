@@ -215,6 +215,11 @@ produz o nó de derivação da biblioteca — nunca um valor calculado — porqu
 dependente é FORMAL até a classe ser resolvida; avaliá-la a zeraria e destruiria a estrutura que o
 classificador consome. Quem quer valor computado continua tendo `diff()`.
 
+**Segunda arbitragem (relato na tela: `y'' + 0.4*y == 0`)**: o apóstrofo NÃO entra na gramática —
+`D(y,x,2)` é a forma canônica da casa para derivadas em EDO. Apóstrofo exigiria escolher uma variável
+independente implícita (chute de dispatch, recusado pelo contrato) e criaria uma segunda sintaxe para o
+mesmo objeto. O parser responde erro de sintaxe honesto na coluna do `'`; não há açúcar `y'`/`y''`.
+
 ```
 dsolve(D(y,x,2)==sin(x), y)   → [exato] <direct>      -sin(x) + C1 + C2 * x^1
 dsolve(D(y,x)-y==x, y)        → [exato] <constcoef>   exp(-1 * -1 * x) * (C1 - exp(-1*x)*x - exp(-1*x))
