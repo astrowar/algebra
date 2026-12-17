@@ -297,7 +297,7 @@ inline constexpr FailureMatrixEntry kFailureMatrix[] = {
     {FailureFamily::Inequalities, FailureKind::InvalidArgument, "zero_multiplier_collapse",
      "multiply_both_sides"},
     {FailureFamily::Inequalities, FailureKind::NotSupported, "multiplier_sign_unknown",
-     "multiply_both_sides"},
+     "multiply_both_sides, normalize_linear"},
     {FailureFamily::Inequalities, FailureKind::InvalidArgument, "divisor_absent",
      "divide_both_sides"},
     {FailureFamily::Inequalities, FailureKind::InvalidArgument, "zero_divisor",

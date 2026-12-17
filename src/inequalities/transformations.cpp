@@ -10,6 +10,7 @@
 #include "symmath/inequalities/analysis.hpp"
 #include "internal/poly_canon.hpp"   // aritmética racional canônica (kernel único da casa)
 #include "symmath/algebra/simplify.hpp"  // dobra algébrica pós-transformação (canonicalização do lado isolado)
+#include "internal/linear_form.hpp"      // [DESIG-FASE2/REUSE] DONO ÚNICO da leitura afim a·v+b
 
 namespace symmath {
 
@@ -191,15 +192,16 @@ RuleOutcome combine_multiplicative(const InequalityConstraint& first, const Ineq
 
 // --- Normalização/isolamento afim (§12 transformations/normalize + isolate_variable) --------
 
+/* [DESIG-FASE2/REUSE — arbitragem do dono] A extração a·v+b tem DONO ÚNICO em
+ * internal/linear_form.hpp (consolidado com o leitor paramétrico do solver — nenhuma segunda
+ * verdade aritmética; precedentes REUSE/CANON 51ec302). Esta camada acrescenta apenas a
+ * SEMÂNTICA de desigualdade: decisão de SENTIDO pelo sinal do líder (ordem canônica em Q para
+ * racionais; SignAnalysis+hipóteses para líderes simbólicos) e publicação das condições. */
+
 namespace {
 
-// Forma linear a·v + b com a ∈ ℚ e b uma EXPRESSÃO-opaca (racional ou subárvore sem a
-// variável — parâmetros simbólicos atravessam como constante, espelhando Reduce[...,v]).
-struct LinearForm {
-  Rational coeff;
-  Expression rest;   // nulo = zero
-};
-
+// Ocorrência estrutural da variável na árvore (percorreção trivial, não é aritmética):
+// sem ocorrência a regra não se aplica (decisão constante-vs-constante é papel da verificação).
 bool occurs(const Expression& expression, const Expression& var) {
   if (expression == var) return true;
   for (const Expression& child : expression.args())
@@ -207,124 +209,78 @@ bool occurs(const Expression& expression, const Expression& var) {
   return false;
 }
 
-std::optional<LinearForm> linearize(const Expression& expression, const Expression& var) {
-  if (expression.is_null() || var.is_null()) return std::nullopt;
-  if (expression == var) return LinearForm{Rational(1), Expression()};
-  if (const auto literal = expression.try_rational())
-    return LinearForm{Rational(0), expression};
-  switch (expression.type()) {
-    case NodeType::Add: {
-      Rational coeff(0);
-      std::vector<Expression> rests;
-      for (const Expression& term : expression.args()) {
-        const auto part = linearize(term, var);
-        if (!part) return std::nullopt;
-        coeff = canon_rat_add(coeff, part->coeff);
-        if (!part->rest.is_null()) rests.push_back(part->rest);
-      }
-      LinearForm form;
-      form.coeff = coeff;
-      form.rest = rests.empty() ? Expression() : make_add(rests);
-      return form;
-    }
-    case NodeType::Mul: {
-      // Afim em Q iff NO MÁXIMO UM filho é a variável nua E não há fator-opaco junto dela:
-      // produto de dois elos na variável é quadrático; opaco·v tem coeficiente simbólico —
-      // ambos fora da classe (recusa honesta, nunca expansão disfarçada).
-      Rational scale(1);
-      int var_count = 0;
-      std::vector<Expression> opaques;
-      for (const Expression& factor : expression.args()) {
-        if (factor == var) {
-          ++var_count;
-        } else if (const auto literal = factor.try_rational()) {
-          scale = canon_rat_mul(scale, *literal);
-        } else if (!occurs(factor, var)) {
-          opaques.push_back(factor);   // parâmetro simbólico: constante opaca
-        } else {
-          return std::nullopt;         // filho contendo a variável que não é ela mesma: não-affine
-        }
-      }
-      if (var_count > 1) return std::nullopt;
-      LinearForm form;
-      if (var_count == 1) {
-        if (!opaques.empty()) return std::nullopt;   // opaco·v: coeficiente fora de Q
-        form.coeff = scale;
-        form.rest = Expression();
-        return form;
-      }
-      form.coeff = Rational(0);
-      if (opaques.empty()) {
-        form.rest = Expression();
-      } else {
-        const Expression opaque_product =
-            opaques.size() == 1 ? opaques.front() : make_mul(opaques);
-        form.rest = scale.is_one() ? opaque_product
-                                   : make_mul({canon_rat_expr(scale), opaque_product});
-      }
-      return form;
-    }
-    case NodeType::Pow: {
-      const auto args = expression.args();
-      if (args.size() != 2) return std::nullopt;
-      if (args[0] == var) {
-        const auto exponent = args[1].try_rational();
-        if (exponent && exponent->is_integer() && exponent->numerator().fits_long_long() &&
-            exponent->numerator().to_long_long() == 1)
-          return LinearForm{Rational(1), Expression()};
-        return std::nullopt;   // x², x^(1/2)...: fora do mundo afim
-      }
-      if (!occurs(args[0], var)) return LinearForm{Rational(0), expression};
-      return std::nullopt;
-    }
-    default:
-      // Fn/etc.: sem ocorrência da variável => constante opaca; com ela => transcendingal/não-linear.
-      return occurs(expression, var) ? std::nullopt
-                                     : std::optional<LinearForm>{LinearForm{Rational(0), expression}};
-  }
-}
-
 }  // namespace
 
-RuleOutcome normalize_linear(const InequalityConstraint& constraint, const Expression& var) {
+RuleOutcome normalize_linear(const InequalityConstraint& constraint, const Expression& var,
+                             const Assumptions& hypotheses) {
   if (!is_valid_constraint(constraint))
     return refused(FailureKind::InvalidArgument, "constraint_invalid", constraint);
   if (var.is_null() || var.type() != NodeType::Symbol)
     return refused(FailureKind::InvalidArgument, "variable_not_present", constraint);
-  // A variável PRECISA ocorrer na desigualdade: sem ocorrência a regra não se aplica
-  // (decisão de constante-vs-constante é papel da verificação por instanciação).
   if (!occurs(constraint.lhs, var) && !occurs(constraint.rhs, var))
     return refused(FailureKind::InvalidArgument, "variable_not_present", constraint);
-  const auto left = linearize(constraint.lhs, var);
-  const auto right = linearize(constraint.rhs, var);
+  // Leitor afim canônico (dono único): D = L − Rr = A·v + B com A,B Expressões (nulo = zero).
+  const auto left = internal::linear_form(constraint.lhs, var);
+  const auto right = internal::linear_form(constraint.rhs, var);
   if (!left || !right)
     return refused(FailureKind::NotSupported, "non_affine_in_variable", constraint);
-  const Rational coefficient = canon_rat_add(left->coeff, canon_rat_neg(right->coeff));
-  if (coefficient.is_zero())
+  Expression coefficient;
+  if (!left->coeff.is_null() && !right->coeff.is_null()) {
+    coefficient = make_add({left->coeff, -right->coeff});
+  } else if (!left->coeff.is_null()) {
+    coefficient = left->coeff;
+  } else if (!right->coeff.is_null()) {
+    coefficient = -right->coeff;
+  } else {
     return refused(FailureKind::InvalidArgument, "coefficient_vanishes", constraint);
-  Relation relation = coefficient.is_negative() ? relation_reverse(constraint.relation)
-                                               : constraint.relation;
-  // PROVA DA FORMA ISOLADA (álgebra afim exata): D = L − Rr = a·v + b com a,b ∈ ℚ.
-  //   L R Rr  ⇔ a·v + b R 0  (aditividade §3, sem condição de sinal)
-  //          ⇔ a·v R −b      (mesma aditividade)
-  //          ⇔ v R' ((−b)/a) (divisão por a≠0; inversão se a<0 — sinal MEDIDO em Q pela
-  //            ordem canônica Rational antes de qualquer publicação, §4/§13).
-  Expression b = Expression();
-  if (!left->rest.is_null() && !right->rest.is_null()) {
-    b = make_add({left->rest, -right->rest});
-  } else if (!left->rest.is_null()) {
-    b = left->rest;
-  } else if (!right->rest.is_null()) {
-    b = -right->rest;
   }
-  const Expression inverse = pow(canon_rat_expr(coefficient), -1LL);
+  // DECISÃO DE SENTIDO (§4/§13 — PROIBIDO inverter sem sinal estabelecido):
+  //   líder RACIONAL ≠ 0  ⇒ sinal MEDIDO pela ordem canônica Rational (preserva/inverte);
+  //   líder SIMBÓLICO     ⇒ exige SignAnalysis+hipóteses (positive/negative estabelecidos);
+  //   Zero                ⇒ colapso: recusa nomeada (decisão de constantes é papel da fase 1);
+  //   sinal indeterminado ⇒ recusa 'multiplier_sign_unknown' — jamais inversão silenciosa.
+  Relation relation = constraint.relation;
+  Assumptions conditions;
+  const auto literal = coefficient.try_rational();
+  if (literal && literal->denominator().fits_long_long()) {
+    if (literal->is_zero())
+      return refused(FailureKind::InvalidArgument, "coefficient_vanishes", constraint);
+    if (literal->is_negative()) {
+      relation = relation_reverse(relation);
+      conditions = assumptions({less(coefficient, number(0))});
+    } else {
+      conditions = assumptions({greater(coefficient, number(0))});
+    }
+  } else {
+    const Sign sign = sign_of(coefficient, hypotheses);
+    if (sign == Sign::Zero)
+      return refused(FailureKind::InvalidArgument, "coefficient_vanishes", constraint);
+    if (sign == Sign::Positive) {
+      conditions = assumptions({positive(coefficient)});
+    } else if (sign == Sign::Negative) {
+      relation = relation_reverse(relation);
+      conditions = assumptions({less(coefficient, number(0))});
+    } else {
+      return refused(FailureKind::NotSupported, "multiplier_sign_unknown", constraint);
+    }
+  }
+  // PROVA DA FORMA ISOLADA (álgebra afim exata; aditividade §3 sem condição de sinal nos elos
+  // intermediários; divisão por A≠0 no último, com a inversão acima legitimada pelo sinal):
+  //   L R Rr ⇔ A·v + B R 0 ⇔ A·v R −B ⇔ v R'((−B)/A).
+  Expression rest;
+  if (!left->rest.is_null() && !right->rest.is_null()) {
+    rest = make_add({left->rest, -right->rest});
+  } else if (!left->rest.is_null()) {
+    rest = left->rest;
+  } else if (!right->rest.is_null()) {
+    rest = -right->rest;
+  }
   Expression isolated_rhs =
-      make_mul({b.is_null() ? number(0) : -b, inverse});
+      make_mul({rest.is_null() ? number(0) : -rest, pow(coefficient, -1LL)});
   // Dobra canônica em Q quando a forma fecha em racional (golden legível:
   // 2k+1>0 isola k > -1/2 — MESMO valor que o GT Wolfram medido pelo dono).
   if (const auto folded = simplify(isolated_rhs).try_rational())
     isolated_rhs = canon_rat_expr(*folded);
-  Assumptions conditions = assumptions({nonzero(canon_rat_expr(coefficient))});
   RuleOutcome outcome =
       accepted(make_constraint(var, relation, isolated_rhs), "normalize_linear",
                std::move(conditions));

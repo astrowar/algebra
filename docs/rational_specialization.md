@@ -86,3 +86,24 @@ auxiliares). Leituras principais:
   à consolidação §2 — pode incluir internal/) e `ode_special.cpp:128-145` (montagem manual de Rational).
 - Os canais de apresentação `~` já maduros vivem em `src/numeric/` (Witness/BoundedValue/
   BoundKind::Estimated, DEC-07=B) — modelo a copiar para os refusos ◆ em vez de semântica nova.
+---
+
+## Ledger REUSE — [DESIG-FASE2] leitura afim a·v+b consolidada em internal/linear_form (arbitragem do dono)
+
+A missão desigualdades (fase 2) criou um leitor de forma linear `linearize` local em
+`src/inequalities/transformations.cpp`, sobreposto conceitualmente ao leitor paramétrico do solver
+(`read_x_term`/`read_param_coeffs` → `parametric_linear_root`, rota exp/log/Bhaskara). Por lei da
+casa (precedente REUSE/CANON 51ec302; contrato "nenhuma segunda verdade aritmética"):
+
+- **DONO ÚNICO**: `src/internal/linear_form.hpp/.cpp` (`internal::linear_form`) — decomposição por
+  termo COM distribuição estrutural (convolução de produtos, espelhando `read_poly_monomials`),
+  montagem canônica dos slots por make_add/make_mul na ordem de primeira aparição, guardas de
+  higiene (`is_zero_term`, `mentions`) espelhadas. Aritmética exclusivamente via fábricas/funções
+  canônicas do core.
+- **Consumidores**: `inequalities/normalize_linear` (decisão de SENTIDO via sinal do líder: ordem
+  canônica em Q para racionais; SignAnalysis+hipóteses para simbólicos) e
+  `solver/solve_detail::parametric_linear_root` (mantém APENAS sua camada semântica: root=(-b)/A +
+  condições nonzero(líder)). Critério de aceitação da fusão: comportamento observável IDÊNTICO —
+  medido: ctest raiz completo verde (goldens byte-a-byte das rotas exp/log/Bhaskara intactos).
+- Regra permanente registrada nesta missão: antes de qualquer transformação nova, grepar a lib pelo
+  conceito (linearize/affine/isolate/monotonia...) e reutilizar o dono existente.

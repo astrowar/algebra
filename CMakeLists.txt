@@ -96,6 +96,7 @@ add_library(symmath
   src/internal/poly_canon.cpp
   src/internal/fn_catalog.cpp
   src/internal/notable_angles.cpp
+  src/internal/linear_form.cpp          # [DESIG-FASE2/REUSE] dono único da leitura afim a·v+b
   src/internal/trig_identities.cpp
   src/core/node_invariants.cpp
   src/algebra/expand.cpp

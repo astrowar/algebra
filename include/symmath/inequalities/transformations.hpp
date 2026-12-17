@@ -63,15 +63,17 @@ SYMMATH_API RuleOutcome combine_multiplicative(const InequalityConstraint& first
 
 // --- Normalização/isolamento (§12 transformations/normalize + isolate_variable) ------------
 
-/// Isola a variável numa desigualdade AFIM em ℚ: a·v + b R c ⇝ v R' ((c−b)/a), com R' o
-/// sentido INVERTIDO quando a<0 (ordem canônica Rational decide o sinal de a — espelho do
-/// Reduce afim do Wolfram medido pelo dono: Reduce[2k+1>0,k,Reals] → k>-1/2).
-/// Condição publicada: nonzero(a) (o divisor do isolamento; demonstrado em ℚ pela ordem
-/// canônica antes da publicação). Fora do domínio afim (variável dentro de Fn, produto de
-/// dois elos na variável, expoente ≠ 1) => recusa nomeada "non_affine_in_variable" —
-/// manipulações transcendicais NÃO são feitas em silêncio (missão fase 2).
+/// Isola a variável numa desigualdade afim: A·v + B R C ⇝ v R'((−B)/A), com R' o sentido
+/// INVERTIDO quando o sinal do líder A é NEGATIVO estabelecido.
+/// LEITOR AFIM: dono único internal::linear_form (REUSE — consolidado com o solver).
+/// DECISÃO DE SENTIDO (§4/§13): líder RACIONAL decide pela ordem canônica em Q; líder simbólico
+/// exige hipóteses (positive/negative via SignAnalysis) — sem sinal estabelecido => recusa
+/// nomeada "multiplier_sign_unknown" (jamais inversão silenciosa). Condição publicada: o próprio
+/// sinal estabelecido (greater/less vs 0, ou positive). Fora do domínio afim (variável dentro de
+/// Fn, produto não-linear, expoente ≠ 1) => "non_affine_in_variable".
 SYMMATH_API RuleOutcome normalize_linear(const InequalityConstraint& constraint,
-                                         const Expression& var);
+                                         const Expression& var,
+                                         const Assumptions& hypotheses = {});
 
 // --- Potenciação/radiciação (§6) e recíproco -----------------------------------------------
 

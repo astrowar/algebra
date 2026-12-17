@@ -149,9 +149,10 @@ estrutural registrada — sem prova nada publicado).
 - `-2x < 6` → **`x > -3`** (GT: `Reduce[-2x<6,x,Reals] → x > -3`; spec §13 literal);
 - parâmetro simbólico atravassa como constante opaca (espelha `Reduce[...,v]`);
 - recusas nomeadas: `non_affine_in_variable` (sin(x)+x>0 — espelha Solve[Sin[k]>0,k]; x²>0),
-  `variable_not_present`, `coefficient_vanishes`. Coeficiente de SINAL DESCONHECIDO (k·a+1>0
-  sem hipótese sobre a): a linearização exige coeficiente RACIONAL — sem dobra em Q cai em
-  recusa/non-affine, jamais inversão silenciosa (requisito 4 do dono atendido por construção).
+  `variable_not_present`, `coefficient_vanishes`, `multiplier_sign_unknown`. Coeficiente com sinal
+  DESCONHECIDO (`k*a+1>0` sem hipótese sobre a): RECUSA nomeada — jamais inversão silenciosa;
+  sob hipóteses positive(a)/less(a,0) REDUZ preservando/invertendo e PUBLICA o sinal que
+  legitimou (requisito 4 do dono — pins na suíte).
 
 ### Potenciação/recíproco (§6) e monotonia (§7 catálogo mínimo sonoro)
 

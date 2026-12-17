@@ -1,5 +1,6 @@
 // solve_detail.cpp — implementacao das primitivas polinomiais. Ver solve_detail.hpp.
 #include "internal/ast_args.hpp"
+#include "internal/linear_form.hpp"   /* [DESIG-FASE2/REUSE] dono único da leitura afim a·v+b */
 #include "solver/solve_detail.hpp"
 
 #include <algorithm>
@@ -507,12 +508,16 @@ std::optional<Assumptions> parametric_formal_conditions(const Expression& expr,
 // o chamador preserva a ausência anterior intacta (decisão documentada no hpp).
 std::optional<ParametricLinearRoot> parametric_linear_root(const Expression& expr,
                                                           const Expression& var) {
-  const auto coeffs = read_param_coeffs(expr, var);
-  if (!coeffs) return std::nullopt;
-  if (!(*coeffs)[2].is_null()) return std::nullopt;   // grau 2 pertence à Bhaskara formal (SLD-02)
-  const Expression& leading = (*coeffs)[1];
+  /* [DESIG-FASE2/REUSE — arbitragem do dono] A extração afim a·v+b agora tem DONO ÚNICO em
+   * internal/linear_form.hpp (fusões REUSE/CANON 51ec302: nenhuma segunda verdade aritmética).
+   * Este sítio mantém APENAS sua camada semântica: root=(-b)/A + condições nonzero(líder);
+   * comportamento observável IDÊNTICO ao leitor histórico (read_param_coeffs → slots), mesma
+   * decomposição/montagem/ordem — pinado byte-a-byte pela suíte solver (rotas exp/log/Bhaskara). */
+  const auto form = internal::linear_form(expr, var);
+  if (!form) return std::nullopt;   // grau≠0/1, material com a variável ou expoente fora: ausência
+  const Expression leading = form->coeff.is_null() ? Expression() : form->coeff;
   if (leading.is_null() || is_structural_zero(leading)) return std::nullopt;   // degenerado: ausência
-  const Expression b = (*coeffs)[0].is_null() ? number(0) : (*coeffs)[0];      // SOLV-001: B ausente = 0
+  const Expression b = form->rest.is_null() ? number(0) : form->rest;          // SOLV-001: B ausente = 0
   ParametricLinearRoot result;
   result.root = (-b) / leading;
   std::vector<Expression> symbols;

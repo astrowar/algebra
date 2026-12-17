@@ -379,7 +379,8 @@ void test_normalize_linear_ancora_reduce() {
             r.result.constraints[0].relation == Relation::Greater &&
             r.result.constraints[0].rhs == rational(-1, 2),
         "ÂNCORA: 2k+1>0 isola k > -1/2 EXATO (dobra canônica em Q — mesmo valor do GT Wolfram)");
-  check(r.conditions.has_nonzero(N(2)), "condição nonzero(a) publicada (divisor do isolamento)");
+  check(r.conditions.has_positive(N(2)) || r.conditions.items()[0].kind == PredicateKind::Greater,
+        "condição de sinal do líder PUBLICADA (greater/positive — legitimou a divisão sem inversão)");
   // Equivalência witness-a-witness ao redor da fronteira -1/2 (verificação da fase 1 decide
   // as duas formas com o MESMO veredicto — prova operacional da equivalência).
   const Expression antes = constraint_to_expression(original);
@@ -393,6 +394,7 @@ void test_normalize_linear_ancora_reduce() {
 
 void test_normalize_linear_inversao_e_recusas() {
   const Expression x = X();
+  const Expression k = K();
   // GT medido: Reduce[-2x<6,x,Reals] -> x>-3 (spec §13: inversão correta pelo sinal de -2).
   RuleOutcome r = normalize_linear(
       make_constraint(make_mul({N(-2), x}), Relation::Less, N(6)), x);
@@ -416,6 +418,24 @@ void test_normalize_linear_inversao_e_recusas() {
   RuleOutcome ausente = normalize_linear(
       make_constraint(make_add({x, N(1)}), Relation::Greater, N(0)), symbol("z"));
   check(!ausente.ok() && std::string(ausente.reason) == "variable_not_present", "variável ausente");
+  // Requisito 4 do dono: coeficiente com sinal DESCONHECIDO não reduz silenciosamente.
+  const Expression a = symbol("a");
+  RuleOutcome sem_hipotese = normalize_linear(
+      make_constraint(make_add({make_mul({k, a}), N(1)}), Relation::Greater, N(0)), k);
+  check(!sem_hipotese.ok() && std::string(sem_hipotese.reason) == "multiplier_sign_unknown",
+        "k*a+1>0 sem hipótese sobre a => recusa 'multiplier_sign_unknown' (não reduz)");
+  RuleOutcome sob_positive = normalize_linear(
+      make_constraint(make_add({make_mul({k, a}), N(1)}), Relation::Greater, N(0)), k,
+      assumptions({positive(a)}));
+  check(sob_positive.ok() && sob_positive.result.constraints[0].relation == Relation::Greater &&
+            sob_positive.conditions.has_positive(a),
+        "k*a+1>0 sob positive(a) REDUZ preservando o sentido (publica positive(a))");
+  RuleOutcome sob_negative = normalize_linear(
+      make_constraint(make_add({make_mul({k, a}), N(1)}), Relation::Greater, N(0)), k,
+      assumptions({less(a, N(0))}));
+  check(sob_negative.ok() && sob_negative.result.constraints[0].relation == Relation::Less &&
+            !sob_negative.conditions.items().empty(),
+        "k*a+1>0 sob less(a,0) REDUZ INVERTENDO para < (sinal estabelecido ⇒ inversão legítima)");
   check(reason_normatized("non_affine_in_variable", FailureKind::NotSupported) &&
             reason_normatized("variable_not_present", FailureKind::InvalidArgument) &&
             reason_normatized("coefficient_vanishes", FailureKind::InvalidArgument),
