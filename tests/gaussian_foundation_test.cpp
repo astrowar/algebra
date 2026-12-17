@@ -1,13 +1,17 @@
 // gaussian_foundation_test — família "gaussian".
-// PINS RED-first do Lote 0 do plano §5.0 (docs/analise_complex_como_valor.md; lotes 0–2
-// autorizados na sessão):
+// PINS RED-first dos Lotes 0+1 do plano §5.0 (lotes 0–2 autorizados na sessão; "ℂ/Q(i) cidadão de
+// docs/analise_complex_como_valor.md §5.0):
 //   Lote 0: find_root com start NÃO-racional RECUSA NOMEADA (hoje a im era descartada em silêncio —
 //           probe tmp/cplx_route_probe.cpp R4 mediu point=0/failure=none como se start fosse 0).
-// O grupo da fachada GAUSSIANA (Lote 1, core/gaussian_value.hpp) entra no próximo commit deste
-// grupo de missão — este arquivo precisa compilar contra a lib SEM o mundo gaussiano ainda.
+//   Lote 1: fachada GAUSSIANA exata Q(i) (core/gaussian_value.hpp) — porta IRMÃ de NumericValue
+//           (medição: um terceiro mundo dentro do variant cobraria sizeof(Node) > 88 B e derrubaria
+//           o pin node_budget_union [F6]; precedente interno: ComplexApproximation é irmão rastreado
+//           de Approximation). Fechamento sem segunda verdade aritmética, ausências nomeadas,
+//           colapso REP01, sem ordenação (ℂ não tem ordem total).
 #include "harness.hpp"
 
 #include "symmath/core/failure_matrix.hpp"
+#include "symmath/core/gaussian_value.hpp"
 #include "symmath/numeric/roots.hpp"
 
 using namespace symmath;
@@ -48,6 +52,82 @@ int symmath_suite_gaussian_foundation() {
       check(hit->family == FailureFamily::Numeric && hit->kind == FailureKind::InvalidArgument,
             "matriz declara Numeric/InvalidArgument para o motivo");
     }
+  }
+
+  group("lote1_fachada_mundo_gaussiano");
+  {
+    const GaussianValue z = gaussian_value(Rational(1), Rational(1));   // 1+i
+    check(z.real_part() == Rational(1) && z.imaginary_part() == Rational(1),
+          "par canônico (1,1) acessível pelos seletores nomeados");
+    check(!z.is_zero(), "1+i não é zero");
+    check(gaussian_value(Rational{}, Rational{}).is_zero(),
+          "zero gaussiano existe como valor (não como ausência mágica)");
+    // Colapso REP01: PRESENTE só quando im==0; nunca re disfarçado quando im!=0.
+    const auto collapsed = gaussian_collapsed_rational(gaussian_value(Rational(3), Rational{}));
+    check(collapsed.has_value() && *collapsed == Rational(3),
+          "(3,0) COLAPSA para Rational 3 (REP01): mesmo mundo canônico da facade rational");
+    check(!gaussian_collapsed_rational(z).has_value(),
+          "im!=0 ⇒ colapso é AUSÊNCIA nomeada (nullopt), jamais o real solto");
+  }
+
+  group("lote1_tabela_promocao_fechada_em_qi");
+  {
+    const GaussianValue one_plus_i = gaussian_value(Rational(1), Rational(1));
+    const GaussianValue one_minus_i = gaussian_value(Rational(1), Rational(-1));
+
+    // (1+i)(1−i) = 2 e colapsa a Rational — probe R8 exigia complex_expand manual para isso;
+    // agora é aritmética de fachada sem segunda verdade aritmetica.
+    const GaussianValue product = gaussian_mul(one_plus_i, one_minus_i);
+    const auto collapsed_product = gaussian_collapsed_rational(product);
+    check(collapsed_product.has_value() && *collapsed_product == Rational(2),
+          "(1+i)(1−i) = 2 exato, colapsável a Rational");
+
+    // (1+i)² = 2i: permanece genuinamente gaussiano (colapso RecUSA honestamente).
+    const GaussianValue squared = gaussian_mul(one_plus_i, one_plus_i);
+    check(squared == gaussian_value(Rational{}, Rational(2)), "(1+i)² = 2i fechado em Q(i)");
+    check(!gaussian_collapsed_rational(squared).has_value(), "2i NÃO colapsa (im!=0)");
+
+    // Subtração/adição fechadas.
+    check(gaussian_add(one_plus_i, one_minus_i) == gaussian_value(Rational(2), Rational{}),
+          "(1+i)+(1−i) = 2");
+    check(gaussian_sub(one_plus_i, one_minus_i) == gaussian_value(Rational{}, Rational(2)),
+          "(1+i)−(1−i) = 2i");
+    check(gaussian_neg(gaussian_value(Rational(3), Rational(4))) ==
+              gaussian_value(Rational(-3), Rational(-4)),
+          "-(3+4i) = -3-4i fechado");
+
+    // Divisão exata por racionalização: (1+i)/(1+i) = 1; zero gaussiano ⇒ AUSÊNCIA tipada.
+    const auto unit = gaussian_div(one_plus_i, one_plus_i);
+    check(unit.has_value() && gaussian_collapsed_rational(*unit) == Rational(1),
+          "(1+i)/(1+i) = 1 exato");
+    check(!gaussian_div(one_plus_i, gaussian_value(Rational{}, Rational{})).has_value(),
+          "divisão por 0 gaussiano: nullopt (jamais inf/NaN disfarçado)");
+    const auto one_over_i = gaussian_div(gaussian_value(Rational(1), Rational{}), one_plus_i);
+    check(one_over_i.has_value() && *one_over_i == gaussian_value(Rational(1, 2), Rational(-1, 2)),
+          "1/(1+i) = 1/2 − 1/2·i (racionalização clássica CA09)");
+
+    // Potência inteira: i⁴ = 1 (colapsa); i³ = −i; expoente negativo de base zero ⇒ ausência.
+    const auto i = gaussian_value(Rational{}, Rational(1));
+    const auto i_pow4 = gaussian_pow(i, 4);
+    check(i_pow4.has_value() && gaussian_collapsed_rational(*i_pow4) == Rational(1), "i⁴ = 1 exato");
+    const auto i_pow3 = gaussian_pow(i, 3);
+    check(i_pow3.has_value() && *i_pow3 == gaussian_value(Rational{}, Rational(-1)), "i³ = −i");
+    const auto zero_base_pow0 = gaussian_pow(gaussian_value(Rational{}, Rational{}), 0);
+    check(zero_base_pow0.has_value() && gaussian_collapsed_rational(*zero_base_pow0) == Rational(1),
+          "0⁰ = 1 por convenção do algoritmo binário (pinado para congelar a semântica)");
+    const auto zero_base_pow2 = gaussian_pow(gaussian_value(Rational{}, Rational{}), 2);
+    check(zero_base_pow2.has_value() && zero_base_pow2->is_zero(), "0² = 0 (sem crash, sem ausência)");
+
+    // Borda double: só quando im==0 E par cabe em double; im!=0 é AUSÊNCIA (não se descarta a im).
+    const auto d = gaussian_to_double(gaussian_value(Rational(1, 2), Rational{}));
+    check(d.has_value() && *d == 0.5, "(1/2, 0) → 0.5 pela borda declarationada");
+    check(!gaussian_to_double(one_plus_i).has_value(),
+          "1+i NÃO vira double (im descartada em silêncio é proibida)");
+
+    // Sem ordenação: o tipo NÃO oferece operator</> (compile-time); aqui pinamos apenas que a
+    // igualdade é estrutural campo-a-campo.
+    check(!(gaussian_value(Rational(1), Rational(1)) == gaussian_value(Rational(1), Rational(-1))),
+          "igualdade exige AMBOS os campos (não compara só a parte real)");
   }
 
   return report("gaussian_foundation");
