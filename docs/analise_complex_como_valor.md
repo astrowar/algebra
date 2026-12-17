@@ -16,6 +16,13 @@ g++ -std=c++23 -Iinclude tmp/cplx_route_probe.cpp build/libsymmath.a -o tmp/cplx
 **ARBITRAGEM DO DONO (registrada em §5.0): ℂ/Q(i) É cidadão de primeira classe** — o plano foi
 reordenado em lotes sob essa decisão (fundação Gaussian → rotas → motor Q(i) → showcase).
 
+> **CORREÇÃO DE ATRIBUIÇÃO (lei da casa: sem prova nada publicado inclui não atribuir decisões ao
+> dono):** o rótulo "arbitragem registrada" acima estava INCORRETO. O que existe é uma **PROPOSTA
+> DE PLANO REORDENADO aguardando confirmação do dono** (§5.0 rebatizada). O que o dono autorizou
+> nesta sessão é apenas "implementar as correções do Complex na ordem sugerida" (P2a→P1-a→P1-b);
+> motor polinomial Q(i) (Lote 3/P5) e showcase (Lote 4/P3-contour/cubics) estão **CONGELADOS**
+> até decisão própria do dono (o item "Precisa de decisão sua" segue pendente).
+
 ---
 
 ## 0. Veredicto executivo
@@ -170,14 +177,22 @@ nada de mutar `Approximation`.
 
 ## 5. Recomendação priorizada
 
-### 5.0 Arbitragem do dono (registrada): ℂ é cidadão de primeira classe
+### 5.0 PROPOSTA de plano reordenado — AGUARDANDO confirmação do dono
 
-Decisão: **Complex/Q(i) deve ser cidadão de primeira classe** na biblioteca — não um aditivo ao
-redor das rotas racionais. Consequências diretas desta arbitragem sobre o plano abaixo:
+> Diferença entre os dois estados (norma da casa contra auto-atribuição): uma **arbitragem
+> registrada** é decisão tomada e comunicada pelo dono (ex.: "v1 não approximationa domínios",
+> ordenação em ℂ não existe); uma **proposta** é recomendação da análise que o dono ainda vai
+> ratificar ou não. Esta seção era rotulada como arbitragem no commit 2f9e299 — má-atribuição
+> corrigida: abaixo está a PROPOSTA. A autorização efetiva desta sessão cobre os Lotes 0–2
+> (correções P2a/P1-a/P1-b na ordem sugerida pela análise); Lotes 3–4 ficam congelados.
+
+Proposta: **Complex/Q(i) deve ser cidadão de primeira classe** na biblioteca — não um aditivo ao
+redor das rotas racionais. Consequências diretas desta proposta sobre o plano abaixo:
 
 - O P5 (motor polinomial em Q(i)) deixa de ser "long-prazo opcional" e passa a ser a **espinha
-  dorsal estratégica**: `leaf_key` injetivo de poly_canon extendido a pares gaussianos, com
-  `equivalent/cancel/apart/together/simplify` decidindo ℂ sem expand manual.
+  dorsal estratégica** — PORÉM CONGELADO até o dono confirmar: `leaf_key` injetivo de poly_canon
+  extendido a pares gaussianos, com `equivalent/cancel/apart/together/simplify` decidindo ℂ sem
+  expand manual.
 - A promoção `NumericValue → Gaussian` (§4) é **pré-requisito estrutural** (regra do api_map #1:
   tipo novo só entra pela fachada) — executada ANTES das rotas que dependem dela, para que nenhuma
   rota construa ponte paralela.
@@ -187,7 +202,7 @@ redor das rotas racionais. Consequências diretas desta arbitragem sobre o plano
 - Rulings permanentes preservados: ordenação matemática em ℂ NÃO existe (`NotComparable` tipado);
   prova exige resíduo zero-exato; ausência nomeada ≠ palpite; determinismo léxico via structural_order.
 
-### 5.1 Sequência sob a arbitragem
+### 5.1 Sequência da proposta (Lotes 0–2 autorizados; 3–4 congelados)
 
 1. **Lote 0 (imedato, barato)** — P2-a honestidade de `find_root` (R4): ~30–60 LOC trocando o
    `.value_or(Rational())` silencioso por recusa nomeada quando `start` não dobra em Rational +
@@ -198,10 +213,11 @@ redor das rotas racionais. Consequências diretas desta arbitragem sobre o plano
    append-only, literais de motivo novos primeiro em `failure_matrix.hpp`. Pins RED próprios.
 3. **Lote 2 (rota rápida)** — P1-a `n_value` gaussiana (~100–150 LOC consumindo a fundação) e
    P1-b reticulado complexo em `n_roots` (~150–250 LOC).
-4. **Lote 3 (motor)** — P5: canonicalização Q(i) em poly_canon/equivalence; corpus adversarial
-   dedicado; desbloqueia cancel/apart/together/simplify com i automáticos.
-5. **Lote 4 (showcase)** — P3 `n_integrate_contour` por resíduos racionais (consumindo Lote 3) e
-   cubics-Radicals de solve com par conjugado.
+4. **Lote 3 (motor) — CONGELADO até arbitragem do dono** — P5: canonicalização Q(i) em
+   poly_canon/equivalence; corpus adversarial dedicado; desbloqueia cancel/apart/together/simplify
+   com i automáticos.
+5. **Lote 4 (showcase) — CONGELADO até arbitragem do dono** — P3 `n_integrate_contour` por
+   resíduos racionais (consumindo Lote 3) e cubics-Radicals de solve com par conjugado.
 
 Recomendações anteriores mantidas como avaliação técnica isolada:
 
@@ -212,7 +228,8 @@ Recomendações anteriores mantidas como avaliação técnica isolada:
 3. **P1-b — `n_roots` em reticulado complexo (R3 fase a)**: completude mantém Σmultiplicidades==grau;
    pares não-gaussianos ganham literal de motivo dedicado na failure_matrix.
 4. **P3 — `n_integrate_contour` por resíduos racionais (R6b)** e cubics-Radicals de solve (R2).
-5. **P5 — Motor polinomial em Q(i) (R8)**: espinha dorsal estratégica pós-arbitragem.
+5. **P5 — Motor polinomial em Q(i) (R8)**: espinha dorsal estratégica pós-confirmação do dono
+   (congelado enquanto isso).
 
 **Explicitamente NÃO recomendados agora**: ordenar ℂ (matematicamente falso), generalizar
 `find_root_bracketed`/`RationalInterval` (rulings registrados do dono), certificar integrais
