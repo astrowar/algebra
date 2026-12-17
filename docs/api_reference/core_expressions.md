@@ -85,6 +85,9 @@ Predicados de espécie (`core/symbol.hpp`): `is_symbol`, `is_constant`, `is_rati
 Operadores mistos `long long ◊ Expression` e `Expression ◊ long long` existem inline para todos
 (`+ - * /`), convertendo via `number()`.
 
+Unários: `-e` (negação) recebe `const Expression&`; `+e` permanece POR VALOR de propósito —
+move-sink puro, assimetria registrada no header (ac65a4d, varredura const-ref).
+
 ### Avaliação segura e inertidão
 
 | Função | O que faz |
