@@ -124,6 +124,7 @@ class MatchResult {
 };
 
 /// Borda diagnóstica: dump estável das ligações (não é semântica).
+/// [POLÍTICA DE STRINGS docs/politica_strings.md] Borda de formatação declarada.
 SYMMATH_API std::string format(const MatchResult& result);  // borda: formatacao
 
 /// Casamento puro: true quando o padrão case na raiz da expressão.

@@ -111,7 +111,7 @@ namespace {
 // da função nativa, e o dump alimenta testes e ferramentas.
 void reject_reserved_name(std::string_view text) {
   // [POLÍTICA-STRINGS docs/politica_strings.md] tabela de literais estáticos: nomes reservados
-  // são identidades CANÔNICAS — vivem como views, sem std::string nem heap em init/lookup.
+  // são identidades CANÔNICAS — vivem como views, sem texto nem heap em init/lookup.
   static constexpr std::array<std::string_view, 14> reserved{
       "add",      "mul",       "pow",       "list",
       "hold",     "lambda",    "apply",     "piecewise",

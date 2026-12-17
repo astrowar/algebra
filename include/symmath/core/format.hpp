@@ -1,4 +1,8 @@
 // Formatador — unica fronteira do sistema capable de produzir texto.
+// [POLÍTICA DE STRINGS docs/politica_strings.md] Este header é BORDA declarada: o internal nunca
+// constrói texto por conta própria; identidade textual vive no DONO central
+// src/internal/atom_intern.hpp e só atravessa estas bordas como std::string aqui. É também o
+// ponto onde o backing futuro char[N]/arena se localize sem tocar consumidores.
 //
 // Nada da semantica depende disto: expressoes, hipoteses e motivos de parada sao
 // comparados por igualdade estrutural/enum, nunca por string. O formato atual e um

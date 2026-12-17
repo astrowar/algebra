@@ -48,6 +48,25 @@ Baseline medido: **271 ocorrências** (`grep -rn 'std::string' src include`; 218
 Métrica da política: ocorrências `std::string` em arquivos classificados INTERNO→ID+REF:
 baseline **91**; meta após migração → próximo a zero (restantes apenas no DONO e nas bordas).
 
+### Estado entregue (F1–F3, commits desta rodada)
+
+- **Baseline global:** 271 → **181** ocorrências brutas em src/+include/ (-90; views continuam contadas na métrica crua por fidelidade ao grep histórico).
+- **Arquivos-INTerno migrados para transporte de AtomId** (zero std::string REAL, só views/comentários):
+  algebra/{polynomial,rational(1: contrato público forced_key),simplify_detail.*,expand_factor_detail,factor},
+  calculus/{integ_radical,integ_detail,series,calc_detail}, core/nodes.cpp, linalg/eigen.
+- **RESTANTES legítimos nos internos:** DONO interner/registry (~24) + R5/memo em poly_canon/trig_identities
+  (o texto vive lá por design até a troca char[N]) + 2 mensagens nomeadas em limit_detail (borda diag) +
+  1 contrato público em rational.cpp. **Guard catraca:** tools/check_internal_strings.sh +
+  tools/internal_strings_baseline.txt falham se std::string REAL reaparecer acima do baseline em qualquer
+  arquivo-interno classificado (mesma disciplina do check_text_boundary.sh pré-existente).
+- **Bordas documentadas:** comentários-de-política em format.hpp, failure_matrix.hpp, engine/patterns.hpp,
+  integer.hpp, numeric_value.hpp — format/format_into/to_decimal/mensagens de falha são os ÚNICOS
+  construtores legítimos de texto.
+- **Adiado (justificado):** integ_closure.cpp (chave = format(atom); ordem de colunas amarrada ao texto
+  formatado — exige prova de ordem idêntica); consumers solver/linalg de canon_atom_key (contrato interno
+  optional<string> estável por arbitragem alloc-r5); schema CanonAtoms keyed por AtomId (proposta F1 —
+  aguarda decisão do dono).
+
 Plano priorizado por churn (tmp/mem_bench_report.md): P1 poly_canon (alloc-r5, ativo);
 P2 algebra/* (69); P3 calculus/* (15); P4 trig_identities (verificar pós-R5); P5 REF imediato.
 

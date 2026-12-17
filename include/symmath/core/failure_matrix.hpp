@@ -1,5 +1,7 @@
 // =============================================================================
 // MATRIZ NORMATIVA CENTRALIZADA DE MOTIVOS — [B1] (design_review §Classe B / §G)
+// [POLÍTICA DE STRINGS docs/politica_strings.md] Borda de DIAGNÓSTICO: motivos literais estáticos
+// atravessam a borda; internos transportam IDs/literais, nunca constroem texto próprio.
 //
 // O QUE ISTO É: UM LUGAR SÓ onde a casa declara QUAIS motivos literais (`reason`)
 // existem, EM QUAL FailureKind e EM QUAL família. Antes desta matriz a norma vivia

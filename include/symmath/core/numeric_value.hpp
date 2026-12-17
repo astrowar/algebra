@@ -53,6 +53,7 @@ class Numeric {
   SYMMATH_API Numeric operator/(Numeric other) const { return Numeric{value_ / other.value_}; }
 
   // Impressão decimal controlada: casas decimais são parâmetro, não detalhe escondido.
+  // [POLÍTICA DE STRINGS docs/politica_strings.md] Borda de apresentação do mundo aproximado.
   SYMMATH_API std::string to_string(unsigned decimals = 6) const;
 
  private:

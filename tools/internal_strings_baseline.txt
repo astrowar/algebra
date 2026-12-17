@@ -1,0 +1,20 @@
+# Baseline da catraca [politica_strings] — contagem LÍQUIDA (std::string menos std::string_view).
+# Gerado no estado pós-migração F2 (HEAD 0ba023b). Só desce; subir exige decisão do dono.
+# DONO/R5: legítimo reter texto NO ponto central; regressão acima daqui = violação.
+src/internal/atom_intern.hpp 7
+src/internal/poly_canon.cpp 17
+src/internal/poly_canon.hpp 4
+src/internal/trig_identities.cpp 14
+src/algebra/polynomial.cpp 0
+src/algebra/rational.cpp 1
+src/algebra/simplify_detail.cpp 0
+src/algebra/simplify_detail.hpp 0
+src/algebra/expand_factor_detail.cpp 0
+src/algebra/factor.cpp 0
+src/calculus/limit_detail.cpp 2
+src/calculus/integ_radical.cpp 0
+src/calculus/integ_detail.cpp 0
+src/calculus/series.cpp 0
+src/calculus/calc_detail.cpp 0
+src/core/nodes.cpp 0
+src/linalg/eigen.cpp 0

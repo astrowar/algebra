@@ -141,6 +141,7 @@ class Integer {
   SYMMATH_API Integer pow(unsigned exponent) const;      // exponenciação por quadrados binários
   SYMMATH_API friend Integer gcd(Integer a, Integer b);  // MDC de valores absolutos; gcd(0,0) = 0
   // Impressão decimal sem depender de fluxo — usada pelo formatador e por diagnotico.
+  // [POLÍTICA DE STRINGS docs/politica_strings.md] Borda de apresentação declarada.
   SYMMATH_API std::string to_decimal() const;
 
   // --- comparação ------------------------------------------------------------
