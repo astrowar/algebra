@@ -95,7 +95,9 @@ static void test_negative_product_becomes_subtraction(void) {
   golden("add(y,mul(-1,x))", "y - x");
   golden("add(pow(x,2),mul(-1,pow(a,2)))", "x^2 - a^2");
   golden("add(y,neg(x))", "y - x");            /* negacao estrutural, mesmo resultado */
-  golden("mul(mul(-1,x),y)", "-1 * x * y");    /* sem soma ao redor: nao ha o que subtrair */
+  golden("mul(mul(-1,x),y)", "-1 * x * y"); /* sem soma ao redor e fator interno: sem dobra
+                                             * (gate req<=PP_ADD de [BUG-2/MUL-NEG]; o topo simples
+                                             * mul(-1,i) vira '-i' — pinado no corpus 70) */
 }
 
 /* FALHA HONESTA: o que o leitor nao reconhece volta exatamente como entrou. */

@@ -183,8 +183,10 @@ capturado atual até a correção ser decidida).
   a recusa é o comportamento correto e este caso pina que ela NÃO regrida para um número.
   Diferença medida vs 31: exp(1) funciona porque n_evaluate dobra exp→aproximado por rota
   própria; pi/e seguem o caminho de ausência. no-gt (recusa não tem correspondente WL).
-- **70_roots_quadratica_complexa** — roots(x²+1,x): sem raiz REAL, corpo COMPLETO publishes as
-  duas raízes complexas exatas ±i (erro zero, BoundKind::Rigorous ⇒ rótulo [exato] merece; a
+- **70_roots_quadratica_complexa** — roots(x²+1,x): sem raiz REAL, corpo COMPLETO publica as
+  duas raízes complexas exatas ±i (expect final após [BUG-2/MUL-NEG] do dono: entrada top-level
+  '-1 * i' agora dobra para '-i'; gate req≤PP_ADD preserva fatores internos/expoentes).
+  Raízes são exatas (erro zero, BoundKind::Rigorous ⇒ rótulo [exato] merece; a
   ilha só usa [exato] quando cada componente é Rigorous com erro zero). GT `{{x->-I},{x->I}}`
   idêntico. Condição `completude:completa` = fato do motor (Σ multiplicidades == grau provado),
   nunca apresentação. PASS.
@@ -238,7 +240,11 @@ capturado atual até a correção ser decidida).
 Constantes arbitrárias: `C1`,`C2` (renomeação de borda `C#k`→`Ck`). Famílias publicadas
 somente após verificação de resíduo pelo oráculo da casa.
 
-- **34_dsolve_exponencial** — y′=−y ⇒ y=C₁e^(−x). GT `C[1]/E^x` (mesma família). PASS.
+- **34_dsolve_exponencial** — y′=−y ⇒ y=C₁e^(−x). GT `C[1]/E^x` (mesma família). Expect
+  atualizado ([BUG-2/MUL-NEG], ordem do dono no caso roots '-1 * i' → '-i'): argumento de função
+  é sumando completo e o sinal dobra — `exp(-1 * x)` virou `exp(-x)`, MESMA árvore (reparseia
+  como exp(NEG(x)), round-trip fdf8d19 ✓); fatores INTERNOS de produto seguem verbatim (corpus 05
+  intacto: 'sin(x) * -1 * sin(x)' é fator no meio da cadeia, não sumando). PASS.
 - **35_dsolve_oscilatorio** — y″+4y=0 ⇒ raízes ±2i ⇒ y=C₁cos2x+C₂sin2x. GT idêntica. PASS.
 - **36_dsolve_hiperbolico** — y″−4y=0 ⇒ raízes ±2 ⇒ y=C₁e^(−2x)+C₂e^(2x). GT igual. PASS.
 - **37_dsolve_freq_irracional** — y″+(2/5)y=0 ⇒ frequência √(2/5). Árvore CERTA

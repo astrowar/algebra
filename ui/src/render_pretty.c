@@ -790,6 +790,31 @@ static void emit_node(const pk_arena* a, unsigned idx, unsigned req, sm_buf* out
       break;
     }
     case PK_MUL: {
+      /* [BUG-2/MUL-NEG] Produto com primeiro fator negativo dobra o sinal em '-'
+       * SOMENTE quando o nó é um SUMANDO COMPLETO (req <= PP_ADD: topo da linha e operandos de
+       * relação — medição do dono: roots(x^2+1,x) publicava '2) -1 * i' em vez de '-i').
+       * Fatores INTERNOS de produto (req PP_MUL) e expoentes (req PP_POW) seguem verbatim:
+       * lá '-1 * sin(x)' no meio de uma cadeia lê melhor que uma dobra fora de contexto
+       * (goldens 05/34 preservados byte a byte). A identidade é a mesma de emit_leading_negative;
+       * módulo unitário omite-se ('-i'), módulo maior entra ('-2 * x') — round-trip fdf8d19:
+       * '-i' reparseia como NEG(i), árvore equivalente. */
+      if (req <= PP_ADD && neg_product_tail(a, idx) != 0u) {
+        sm_buf_ch(out, '-');
+        bool wrote_magnitude = emit_negative_factor_magnitude(a, idx, out);
+        unsigned j;
+        for (j = neg_product_tail(a, idx); j < nd->nkids; j++) {
+          if (wrote_magnitude) {
+            sm_buf_puts(out, " * ");
+          }
+          unsigned kid_req_j = KID_MUL;
+          if (a->nodes[kid_at(a, idx, j)].kind == PK_MUL) {
+            kid_req_j = PP_MUL;
+          }
+          emit_node(a, kid_at(a, idx, j), kid_req_j, out, depth + 1u);
+          wrote_magnitude = true;
+        }
+        break;
+      }
       for (i = 0; i < nd->nkids; i++) {
         /* [MSVC-C4457] nome distinto do parametro 'req': sombra-las era aviso e o /WX torna erro.
          * Semantica inalterada — esta exigencia vale para cada FILHO do produto. */
