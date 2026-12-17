@@ -229,6 +229,14 @@ add_executable(demo_ode_adaptive examples/demo_ode_adaptive.cpp)
 target_link_libraries(demo_ode_adaptive PRIVATE symmath)
 add_test(NAME demo_ode_adaptive COMMAND demo_ode_adaptive)
 
+# [ALLOC-R3/R1] Alvo PRÓPRIO dos testes de estresse/churn do plano de alocação: tem main próprio e
+# substitui operator new/delete para contar alocações (a contaminação do contador fica neste
+# executável, nunca nos alvos de contrato das famílias). Pins RED-first calibrados em
+# tmp/probe_r3_calib3.cpp; tetos e números medidos em tmp/alloc_progress.md.
+add_executable(symmath_alloc_stress tests/alloc_stress_test.cpp)
+target_link_libraries(symmath_alloc_stress PRIVATE symmath)
+add_test(NAME alloc_stress COMMAND symmath_alloc_stress)
+
 enable_testing()
 # [INFRA-TEST-SPEED] Alvos de teste POR FAMÍLIA/MÓDULO: cada família SYM_MATH_REGISTER linka em seu
 # próprio executável, registrado via add_test sob o MESMO nome ctest histórico — os seletores

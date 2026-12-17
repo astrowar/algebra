@@ -1,0 +1,216 @@
+// alloc_stress_test — testes de ESTRESSE e PINS DE CHURN da entrega R3/R1 do plano de alocação
+// (docs/plano_alocacao.md §critérios: "Testes de estresse aprovados").
+//
+// Alvo PRÓPRIO (add_test NAME alloc_stress): tem o próprio main e substitui operator new/delete
+// para CONTAR alocações — contaminação do contador só dentro deste executável, nunca nos alvos
+// de contrato das famílias core/math_* (regra [INFRA-TEST-SPEED]).
+//
+// DISCIPLINA RED-FIRST: os pins de churn abaixo foram калиbrados contra a medição ANTES de R3
+// (tmp/probe_r3_calib3.cpp: to_decimal(pow40)=1 933 524 alocs; gcd big=1 349; divmod pequeno=56).
+// Os tetos ficam ENTRE o antes-medido e o depois-medido: falham no build antigo e provam o ganho
+// no build novo (números no commit e em tmp/alloc_progress.md).
+//
+// Os testes comportamentais (DAG compartilhado, aninhamento profundo, mul de inteiros grandes,
+// expand extremo) precisam PASSAR antes e depois: garantem que o ganho de memória não mudou uma
+// vírgula do resultado algébrico.
+#include <symmath/symmath.hpp>
+
+#include <cstdio>
+#include <cstdlib>
+#include <new>
+#include <string>
+#include <vector>
+
+// ---------------- contador global de heap -----------------------------------------
+namespace {
+unsigned long long g_allocs = 0;
+unsigned long long g_bytes = 0;
+}  // namespace
+
+void* operator new(std::size_t n) {
+  ++g_allocs;
+  g_bytes += n;
+  void* block = std::malloc(n);
+  if (!block) throw std::bad_alloc();
+  return block;
+}
+void operator delete(void* p) noexcept { std::free(p); }
+void operator delete(void* p, std::size_t) noexcept { std::free(p); }
+void* operator new[](std::size_t n) { return operator new(n); }
+void* operator new[](std::size_t n, std::align_val_t) { return operator new(n); }
+void operator delete[](void* p) noexcept { std::free(p); }
+void operator delete[](void* p, std::size_t) noexcept { std::free(p); }
+void operator delete[](void* p, std::align_val_t) noexcept { std::free(p); }
+
+// ---------------- micro-harness ------------------------------------------------------
+namespace {
+int g_failures = 0;
+int g_checks = 0;
+
+void check(bool condition, const char* label) {
+  ++g_checks;
+  if (!condition) {
+    ++g_failures;
+    std::printf("  FALHOU: %s\n", label);
+  }
+}
+
+// Mede alocações durante `body` e exige teto (pin de churn). Retorna o número medido.
+template <class Body>
+unsigned long long pinned(const char* label, unsigned long long budget, Body body) {
+  const unsigned long long before = g_allocs;
+  body();
+  const unsigned long long used = g_allocs - before;
+  check(used <= budget, label);
+  if (used > budget)
+    std::printf("    [%s] medido=%llu > teto=%llu\n", label, used, budget);
+  else
+    std::printf("    [%s] medido=%llu <= teto=%llu\n", label, used, budget);
+  return used;
+}
+}  // namespace
+
+// ================= PINS DE CHURN (R3) ================================================
+// Tetos calibrados ANTES de R3 (tmp/probe_r3_calib3.cpp) com folga para o depois:
+//   to_decimal(pow40): 1 933 524 → teto 50 000 (esperado < 2 000 após scratch+chunks de base 10^9)
+//   gcd(big,big'):        1 349 → teto 400     (esperado ~centena após divisão longa em arrays)
+//   divmod por word única:    56 → teto 25      (idem)
+namespace {
+
+using symmath::Integer;
+using symmath::IntegerDivision;
+
+const Integer kBig = Integer::from_decimal("123456789012345678901234567890123456789");   // ~126 bits
+const Integer kBig2 = Integer::from_decimal("98765432109876543210987654321");            // ~103 bits
+
+void pin_to_decimal_big_pow() {
+  pinned("alloc/to_decimal_pow40", 50'000ull, [] {
+    const std::string digits = kBig.pow(40).to_decimal();
+    if (digits.size() < 1400) std::abort();   // valor plausível: 40·126 bits ≈ 1 517 dígitos
+  });
+}
+
+void pin_gcd_big() {
+  pinned("alloc/gcd_big", 400ull, [] {
+    const Integer g = gcd(kBig, kBig2);
+    if (g.is_zero()) std::abort();
+  });
+}
+
+void pin_divmod_small_divisor() {
+  pinned("alloc/divmod_word_unica", 25ull, [] {
+    const IntegerDivision q = kBig.divmod(Integer(1234567));
+    if (q.remainder.is_zero()) std::abort();
+  });
+}
+
+}  // namespace
+
+// ================= ESTRESSES COMPORTAMENTAIS (verde antes E depois) =================
+
+// DAG com subexpressões COMPARTILHADAS destruídas repetidamente: o contador de nós do nó
+// compartilhado não pode derivar, e a destruição iterativa do DAG continua íntegra.
+void stress_dag_compartilhado() {
+  const symmath::Expression x = symmath::symbol("x");
+  const symmath::Expression shared = x * x - symmath::number(1);          // DAG: x aparece 2×
+  const std::size_t shared_nodes = symmath::count_nodes(shared);
+  for (int round = 0; round < 200; ++round) {
+    const symmath::Expression use_a = shared * shared;
+    const symmath::Expression use_b = use_a + symmath::number(1);
+    const symmath::Expression heavy = symmath::expand(symmath::pow(use_b, symmath::number(3)));
+    if (heavy.is_null()) { check(false, "stress/dag: expand recusou dentro dos limites"); return; }
+    check(symmath::count_nodes(shared) == shared_nodes, "stress/dag: nós do compartilhado inalterados");
+    check(symmath::equivalent(use_a, shared * shared), "stress/dag: equivalência estrutural preservada");
+  }  // tudo destruído aqui; nada vaza do escopo
+  check(symmath::count_nodes(shared) == shared_nodes, "stress/dag: compartilhado vivo ao fim");
+}
+
+// Expressão PROFUNDAMENTE ANINHADA: cadeia associativa profunda formatada e simplificada sem
+// estouro (dentro do limite de recursão default = 256; usamos 120 com margem).
+void stress_aninhamento_profundo() {
+  const symmath::Expression x = symmath::symbol("x");
+  symmath::Expression deep = x;
+  for (int i = 0; i < 120; ++i) deep = deep + symmath::number(1);          // (((x+1)+1)+...)+1
+  const std::string text = symmath::format(deep);
+  check(text.find('x') != std::string::npos, "stress/ninho: formatação contém a variável");
+  const symmath::Expression squashed = symmath::simplify(deep);
+  check(!squashed.is_null(), "stress/ninho: simplify devolve resposta");
+  check(symmath::equivalent(squashed, x + symmath::number(120)), "stress/ninho: valor exato 120 preservado");
+}
+
+// Multiplicações de INTEIROS GRANDES (>64 bits) contra oráculo INDEPENDENTE: multiplicação
+// decimal escola-item-a-escola implementada aqui (base 10 sobre chars), comparada dígito a dígito.
+void oracle_mul_decimal(const std::string& a, const std::string& b, const char* label) {
+  // Multiplicação escola-item-a-escola INDEPENDENTE do Integer da biblioteca: dígito a dígito
+  // sobre chars. Posicionamento clássico: o dígito menos significativo do produto vive em a.size()+
+  // b.size()-1 (buffer de EXATAMENTE n+m posições — o +1 histórico deixava um zero órfão no fim).
+  std::string expected(a.size() + b.size(), '0');
+  for (int i = static_cast<int>(a.size()); i-- > 0;) {
+    int carry = 0;
+    for (int j = static_cast<int>(b.size()); j-- > 0;) {
+      const int cur = (expected[i + j + 1] - '0') + (a[i] - '0') * (b[j] - '0') + carry;
+      expected[i + j + 1] = static_cast<char>('0' + (cur % 10));
+      carry = cur / 10;
+    }
+    int k = i;
+    while (carry != 0) {
+      const int cur = (expected[k] - '0') + carry;
+      expected[k] = static_cast<char>('0' + (cur % 10));
+      carry = cur / 10;
+      --k;
+    }
+  }
+  std::size_t lead = 0;
+  while (lead + 1 < expected.size() && expected[lead] == '0') ++lead;
+  expected = expected.substr(lead);
+  check(symmath::Integer::from_decimal(a).to_decimal().size() > 0, "oracle: parse ok");
+  const symmath::Integer product = symmath::Integer::from_decimal(a) * symmath::Integer::from_decimal(b);
+  check(product.to_decimal() == expected, label);
+}
+
+void stress_mul_inteiros_grandes() {
+  oracle_mul_decimal("123456789012345678901234567890123456789",
+                     "98765432109876543210987654321", "stress/mul_big: produto bate com oráculo");
+  // Valor-limite conhecido: (2^64+1)^2 = 2^128 + 2^65 + 1 (decimal calculado externamente).
+  const symmath::Integer two64 = symmath::Integer::from_decimal("18446744073709551617");
+  check((two64 * two64).to_decimal() == "340282366920938463500268095579187314689",
+        "stress/mul_big: (2^64+1)^2 dourado");
+  oracle_mul_decimal("340282366920938463463374607431768211456",   // 2^128
+                     "340282366920938463463374607431768211456",   // × 2^128 = 2^256
+                     "stress/mul_big: 2^256 dourado");
+  // Sinal negativo × negativo e resto de divisão de magnitude grande.
+  const symmath::Integer neg = symmath::Integer::from_decimal("-123456789012345678901234567890");
+  check((neg * neg).to_decimal() ==
+            "15241578753238836750495351562536198787501905199875019052100",
+        "stress/mul_big: (-n)^2 dourado");
+}
+
+// Expand EXTREMO dentro dos limites default: n=384 é o pior caso admitido pelo sistema de
+// limites (n=768 NÃO explode: cai no fallback canônico sem expansão — comportamento atual pinado
+// como recusa nomeada existente: a saída permanece EQUIVALENTE à potência não expandida).
+void stress_expand_extremo_dentro_limites() {
+  const symmath::Expression x = symmath::symbol("x");
+  const symmath::Expression within = symmath::expand(symmath::pow(x + symmath::number(1), symmath::number(384)));
+  check(!within.is_null(), "stress/expand: n=384 fecha dentro dos limites default");
+  const symmath::Expression refused = symmath::expand(symmath::pow(x + symmath::number(1), symmath::number(768)));
+  // Critério de CONTENÇÃO (não equivalência: canonicalizar x^768 estoura o orçamento — ausência
+  // honesta faria o check falhar por limit, não por comportamento): n=768 não explode em 769
+  // termos — a saída continua CURTA (forma contida), medido: ~17 chars antes de R3.
+  const std::string refused_text = refused.is_null() ? std::string("<null>") : symmath::format(refused);
+  check(refused.is_null() || refused_text.size() < 64,
+        "stress/expand: n=768 continua CONTIDO (recusa nomeada mantida, sem explosão em 769 termos)");
+}
+
+int main() {
+  std::setvbuf(stdout, nullptr, _IONBF, 0);
+  std::printf("alloc_stress — pins de churn + estresses comportamentais (R3/R1)\n");
+  pin_to_decimal_big_pow();
+  pin_gcd_big();
+  pin_divmod_small_divisor();
+  stress_dag_compartilhado();
+  stress_aninhamento_profundo();
+  stress_mul_inteiros_grandes();
+  stress_expand_extremo_dentro_limites();
+  std::printf("%d verificações, %d falhas\n", g_checks, g_failures);
+  return g_failures == 0 ? 0 : 1;
+}

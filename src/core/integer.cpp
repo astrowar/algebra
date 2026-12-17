@@ -23,16 +23,27 @@ Limbs::~Limbs() { delete[] heap_words_; }
 void Limbs::discard_heap() {
   delete[] heap_words_;
   heap_words_ = nullptr;
+  cap_ = static_cast<std::uint32_t>(kInlineCapacity);   // volta ao regime inline (invariante do cap_)
 }
 
 void Limbs::grow_to(std::size_t count) {
   if (count > kSizeMask) reject("integer/Limbs: contagem de words acima do contrato dos limbs inline");
   if (count <= kInlineCapacity) return;             // cabe inline
-  std::uint32_t* replacement = new std::uint32_t[count]();
+  // [ALLOC-R3] CRESCIMENTO AMORTIZADO: buffer existente é REUSADO quando a capacidade basta
+  // (cadeias de push_back/resize deixam de realocar a cada word); caso contrário o buffer novo
+  // dobra a capacidade antiga (geométrico ⇒ O(log n) realocações, folga teto ~2×).
+  // A cauda além do tamanho antigo fica NÃO inicializada: todo chamador escreve o intervalo
+  // [size_anterior, count) antes de qualquer leitura (resize preenche com fill, push_back grava
+  // a palavra nova) e nenhum acesso expõe bytes após end(). Antes: new[count]() zerava TUDO a
+  // cada passo — medida em tmp/red_r3.log e no harness tmp/alloc_bench.cpp.
+  if (heap_words_ != nullptr && count <= cap_) return;
+  std::size_t target = std::max(count, static_cast<std::size_t>(cap_) * 2u);
+  std::uint32_t* replacement = new std::uint32_t[target];
   const std::size_t carried = size();
   for (std::size_t index = 0; index < carried; ++index) replacement[index] = data()[index];
-  discard_heap();
+  delete[] heap_words_;
   heap_words_ = replacement;
+  cap_ = static_cast<std::uint32_t>(target);
 }
 
 Limbs::Limbs(const Limbs& other) : meta_(other.meta_) {
@@ -42,7 +53,10 @@ Limbs::Limbs(const Limbs& other) : meta_(other.meta_) {
   // devolver o size a ≤2 mantendo os dados NO heap — despachar por size() aqui copiava os
   // inline_words_ zerados e silenciava o valor (gcd de kPiLo entrava em loop no init estático).
   if (other.heap_words_ != nullptr) {
+    // Copia aloca EXATO (não herda a folga da origem): pico de memória sem desperdício; a
+    // amortização vive na MUTAÇÃO subsequente do destino (grow_to/atribuições reusam o que há).
     heap_words_ = new std::uint32_t[count]();
+    cap_ = static_cast<std::uint32_t>(count);
     for (std::size_t index = 0; index < count; ++index) heap_words_[index] = other.data()[index];
   } else {
     // [BUG-CATCHED-Pelos-tests] o ramo inline PRECISA copiar as palavras — antes só o heap era
@@ -54,23 +68,35 @@ Limbs::Limbs(const Limbs& other) : meta_(other.meta_) {
 
 Limbs::Limbs(Limbs&& other) noexcept : meta_(other.meta_) {
   if (other.heap_words_ != nullptr) {
-    heap_words_ = other.heap_words_;                 // roubo do buffer heap
+    heap_words_ = other.heap_words_;                 // roubo do buffer heap (capacidade junto)
+    cap_ = other.cap_;
     other.heap_words_ = nullptr;
   } else {
     for (std::size_t index = 0; index < other.size(); ++index)
       inline_words_[index] = other.inline_words_[index];
   }
   other.meta_ = 0;                                  // movido-from permanece válido e vazio
+  other.cap_ = static_cast<std::uint32_t>(kInlineCapacity);
 }
 
 Limbs& Limbs::operator=(const Limbs& other) {
   if (this == &other) return *this;
-  // Constrói o substituto ANTES de libertar o buffer antigo — auto-atribuição e aliases seguros.
   const std::size_t count = other.size();
+  // [ALLOC-R3] PRESERVAÇÃO DE CAPACIDADE: destino mantém o próprio buffer quando ele comporta a
+  // cópia — laços que reaplicam operação sobre o mesmo acumulador deixam de realocar por volta.
+  // O dispatch DA ORIGEM continua pela PROPRIEDADE (heap_words_), nunca por size (FIX-HANG).
+  if (heap_words_ != nullptr && count <= cap_) {
+    for (std::size_t index = 0; index < count; ++index) heap_words_[index] = other.data()[index];
+    meta_ = other.meta_;
+    return *this;
+  }
+  // Constrói o substituto ANTES de libertar o buffer antigo — auto-atribuição e aliases seguros.
   std::uint32_t* fresh = nullptr;
+  std::uint32_t fresh_cap = static_cast<std::uint32_t>(kInlineCapacity);
   // [INLINE-LIMBS/FIX-HANG] Idem ao copia-construtor: propriedade decide o ramo, não o tamanho.
   if (other.heap_words_ != nullptr) {
     fresh = new std::uint32_t[count]();
+    fresh_cap = static_cast<std::uint32_t>(count);
     for (std::size_t index = 0; index < count; ++index) fresh[index] = other.data()[index];
   }
   discard_heap();
@@ -78,21 +104,38 @@ Limbs& Limbs::operator=(const Limbs& other) {
   for (std::size_t index = 0; index < kInlineCapacity; ++index)
     inline_words_[index] = other.inline_words_[index];
   heap_words_ = fresh;
+  cap_ = fresh ? fresh_cap : static_cast<std::uint32_t>(kInlineCapacity);
   return *this;
 }
 
 Limbs& Limbs::operator=(Limbs&& other) noexcept {
   if (this == &other) return *this;
-  discard_heap();
-  meta_ = other.meta_;
-  if (other.heap_words_ != nullptr) {
-    heap_words_ = other.heap_words_;
+  const std::size_t count = other.size();
+  // [ALLOC-R3] Move com PRESERVAÇÃO: quando o destino já tem buffer suficiente, os words do
+  // temporário são COPIADOS para o buffer quente do destino (que sobrevive à próxima atribuição)
+  // e o buffer do temporário é libertado; sem buffer aproveitável, rouba-se o buffer de origem.
+  //_DISPATCH-por-propriedade preservado: o ramo da ORIGEM é decidido por heap_words_.
+  if (other.heap_words_ == nullptr) {
+    if (heap_words_ != nullptr && count <= cap_) {
+      for (std::size_t index = 0; index < count; ++index) heap_words_[index] = other.data()[index];
+    } else {
+      discard_heap();
+      for (std::size_t index = 0; index < kInlineCapacity; ++index)
+        inline_words_[index] = other.inline_words_[index];
+    }
+  } else if (heap_words_ != nullptr && cap_ >= count) {
+    for (std::size_t index = 0; index < count; ++index) heap_words_[index] = other.heap_words_[index];
+    delete[] other.heap_words_;
     other.heap_words_ = nullptr;
   } else {
-    for (std::size_t index = 0; index < kInlineCapacity; ++index)
-      inline_words_[index] = other.inline_words_[index];
+    delete[] heap_words_;
+    heap_words_ = other.heap_words_;               // roubo do buffer heap (capacidade junto)
+    cap_ = other.cap_;
+    other.heap_words_ = nullptr;
   }
+  meta_ = other.meta_;
   other.meta_ = 0;
+  other.cap_ = static_cast<std::uint32_t>(kInlineCapacity);
   return *this;
 }
 
@@ -192,7 +235,14 @@ Limbs sub_magnitude(const Limbs& a, const Limbs& b) {
 
 Limbs mul_magnitude(const Limbs& a, const Limbs& b) {
   if (a.empty() || b.empty()) return {};
-  std::vector<Word> accumulators(a.size() + b.size(), 0u);
+  // [ALLOC-R3] SCRATCH REUTILIZÁVEL POR OPERAÇÃO: os acumuladores do produto vive em buffer
+  // thread-local que sobrevive entre multiplicações SUCCESSIVAS (assign preserva capacidade).
+  // Regra do dono: o scratch NUNCA é compartilhado com nós imutáveis da AST — vive separado
+  // de Expression/Node e não há estado global mutável visível publicamente (thread_local ⇒
+  // determinismo por thread intacto). Antes: um vector novo por multiplicação (~98% do churn
+  // do expandⁿ³⁸⁴ vinha desta camada de Limbs/acumuladores).
+  thread_local std::vector<Word> accumulators;
+  accumulators.assign(a.size() + b.size(), 0u);   // zera [0,n) preservando a capacidade alocada
   for (std::size_t i = 0; i < a.size(); ++i) {
     Word carry = 0;
     for (std::size_t j = 0; j < b.size(); ++j) {
@@ -317,41 +367,65 @@ int Integer::compare(const Integer& other) const {
   return magnitude_.is_negative() ? -order : order;   // negativos invertem a ordem das magnitudes
 }
 
-int Integer::bit_at(int index) const {
-  if (index < 0 || index >= bit_length()) return 0;
-  const std::size_t limb = static_cast<std::size_t>(index) / kLimbBits;
-  const std::uint32_t shift = static_cast<std::uint32_t>(index) % kLimbBits;
-  return static_cast<int>((magnitude_.at(limb) >> shift) & 1u);
+// [ALLOC-R3] Helpers de divisão longa sobre ARRANÇOS planos (substituem os antigos
+// bit_at/set_bit/shift_left_bits, que reconstruíam Inteiros inteiros a cada bit — centenas de
+// alocações por divmod). Mesma aritmética de magnitude, mesma convenção de sinal: resultado
+// OBSERVÁVEL IDÊNTICO, contabilidade de heap drasticamente menor (pin alloc_stress).
+namespace {
+
+// Comprimento em bits da magnitude (última word parcial pode ter zeros à esquerda).
+std::size_t span_bit_length(const std::uint32_t* words, std::size_t count) {
+  if (count == 0) return 0;
+  std::size_t bits = (count - 1) * kLimbBits;
+  std::uint32_t rest = words[count - 1];
+  while (rest != 0u) {
+    ++bits;
+    rest >>= 1u;
+  }
+  return bits;
 }
 
-void Integer::set_bit(int index, bool value) {
-  if (index < 0) reject("Integer::set_bit: indice negativo");
-  const std::size_t needed = static_cast<std::size_t>(index) / kLimbBits + 1;
-  magnitude_.resize(std::max(magnitude_.size(), needed), 0u);
-  const std::size_t limb = static_cast<std::size_t>(index) / kLimbBits;
-  const std::uint32_t shift = static_cast<std::uint32_t>(index) % kLimbBits;
-  const std::uint32_t mask = 1u << shift;
-  magnitude_.at(limb) = value ? (magnitude_.at(limb) | mask) : (magnitude_.at(limb) & ~mask);
-  trim(magnitude_);
+// Comparação com zero implícito além do fim: words ausem valem 0 (ordem idêntica à de
+// compare_magnitude quando os comprimentos coincidem após padding).
+int compare_padded(const std::uint32_t* a, std::size_t la,
+                   const std::uint32_t* b, std::size_t lb) {
+  const std::size_t wider = la > lb ? la : lb;
+  for (std::size_t i = wider; i-- > 0;) {
+    const std::uint32_t aw = i < la ? a[i] : 0u;
+    const std::uint32_t bw = i < lb ? b[i] : 0u;
+    if (aw != bw) return aw < bw ? -1 : 1;
+  }
+  return 0;
 }
 
-void Integer::shift_left_bits(int count) {
-  if (count == 0) return;
-  if (count < 0) reject("Integer::shift_left_bits: contagem negativa");
-  const std::size_t whole_limbs = static_cast<std::size_t>(count) / kLimbBits;
-  const std::uint32_t inner = static_cast<std::uint32_t>(count) % kLimbBits;
-  Limbs shifted(magnitude_.size() + whole_limbs + 1u, 0u);
-  for (std::size_t i = 0; i < magnitude_.size(); ++i) shifted.at(i + whole_limbs) = magnitude_.at(i);
-  if (inner != 0u) {
-    for (std::size_t i = shifted.size(); i-- > 0;) {
-      const Word combined = (static_cast<Word>(shifted.at(i)) << inner) |
-                            (i > 0 ? static_cast<Word>(shifted.at(i - 1)) >> (kLimbBits - inner) : 0u);
-      shifted.at(i) = static_cast<std::uint32_t>(combined & kLimbMask);
+// Desloca o array uma posição para a esquerda (bit 0 → bit 1), em lugar.
+void shift_left_one(std::uint32_t* words, std::size_t count) {
+  std::uint32_t carry_over = 0;
+  for (std::size_t i = 0; i < count; ++i) {
+    const std::uint32_t current = words[i];
+    words[i] = (current << 1u) | carry_over;
+    carry_over = current >> (kLimbBits - 1u);
+  }
+}
+
+// dst -= b (com empréstimo encadeado); pré-condição do chamador: |dst| >= |b| (padding zero).
+void sub_padded(std::uint32_t* dst, std::size_t ld,
+                const std::uint32_t* b, std::size_t lb) {
+  std::uint64_t borrow = 0;
+  for (std::size_t i = 0; i < ld; ++i) {
+    const std::uint64_t current = dst[i];
+    const std::uint64_t subtrahend = (i < lb ? b[i] : 0u) + borrow;
+    if (current >= subtrahend) {
+      dst[i] = static_cast<std::uint32_t>(current - subtrahend);
+      borrow = 0;
+    } else {
+      dst[i] = static_cast<std::uint32_t>((current + (1ull << kLimbBits)) - subtrahend);
+      borrow = 1;
     }
   }
-  trim(shifted);
-  magnitude_ = std::move(shifted);
 }
+
+}  // namespace
 
 Integer Integer::operator-() const {
   Integer result = *this;
@@ -393,30 +467,58 @@ Integer Integer::operator*(const Integer& other) const {
 IntegerDivision Integer::divmod(const Integer& divisor) const {
   if (divisor.is_zero()) reject("Integer::divmod: divisao por zero");
 
-  const Integer absolute = abs();
-  const Integer divisor_absolute = divisor.abs();
-  if (absolute.compare(divisor_absolute) < 0) return IntegerDivision{Integer{}, *this};
+  const std::size_t la = magnitude_.size();
+  const std::size_t lb = divisor.magnitude_.size();
+  // |dividendo| < |divisor|: quociente zero e resto o próprio dividendo (mesma regra do antes).
+  if (la < lb || (la == lb && compare_magnitude(magnitude_, divisor.magnitude_) < 0))
+    return IntegerDivision{Integer{}, *this};
 
-  // Divisão longa binária restaurada: desce bit a bit de |dividendo|, deslocando o resto e
-  // subtraindo quando couber. Usa apenas operações puras definidas acima.
-  Integer quotient;
-  Integer remainder;
-  for (int bit = absolute.bit_length() - 1; bit >= 0; --bit) {
-    remainder.shift_left_bits(1);
-    if (absolute.bit_at(bit) != 0) remainder.set_bit(0, true);
-    if (remainder.compare(divisor_absolute) >= 0) {
-      remainder = remainder - divisor_absolute;
-      quotient.set_bit(bit, true);
+  // [ALLOC-R3] Divisão longa binária restaurada em ARRANÇOS planos com scratch thread-local
+  // reusado entre operações: desce bit a bit de |dividendo|, deslocando o resto e subtraindo
+  // quando couber. O MESMO algoritmo de antes (mesmos resultados bit a bit), porém sem
+  // reconstruir Inteiros a cada passo — era a fonte das centenas de alocações por divmod
+  // (gcd/redução de racionais caíam num mar de grow_to/cópias). Scratch separado da AST
+  // (regra do dono): vive fora de qualquer nó imutável, invisível publicamente.
+  thread_local std::vector<std::uint32_t> remainder_scratch;   // la+1 words: 2·resto cabe sempre
+  thread_local std::vector<std::uint32_t> quotient_scratch;    // ceil(bit_count/32) ≤ la words
+  remainder_scratch.assign(la + 1u, 0u);
+  const std::size_t bit_count = span_bit_length(magnitude_.begin(), la);
+  const std::size_t quot_words = (bit_count + kLimbBits - 1u) / kLimbBits;
+  quotient_scratch.assign(quot_words, 0u);
+
+  const std::uint32_t* dividend = magnitude_.begin();
+  const std::uint32_t* divider = divisor.magnitude_.begin();
+  for (std::size_t bit = bit_count; bit-- > 0;) {
+    shift_left_one(remainder_scratch.data(), la + 1u);
+    if (((dividend[bit >> 5] >> static_cast<std::uint32_t>(bit & (kLimbBits - 1u))) & 1u) != 0u)
+      remainder_scratch[0] |= 1u;
+    if (compare_padded(remainder_scratch.data(), la + 1u, divider, lb) >= 0) {
+      sub_padded(remainder_scratch.data(), la + 1u, divider, lb);
+      quotient_scratch[bit >> 5] |= 1u << static_cast<std::uint32_t>(bit & (kLimbBits - 1u));
     }
   }
+
+  // Materiaização dos resultados: trimmed ao topo significativos, sinal conforme a convenção
+  // documentada (quociente = XOR dos sinais; resto acompanha o dividendo e zera o sinal no zero).
+  auto populate = [](Limbs& destination, const std::vector<std::uint32_t>& source) {
+    std::size_t significant = source.size();
+    while (significant > 0 && source[significant - 1] == 0u) --significant;
+    destination.resize(significant, 0u);            // resize só crese; aqui escreve tudo na sequência
+    for (std::size_t index = 0; index < significant; ++index)
+      destination[index] = source[index];
+  };
+
+  Integer quotient;
+  populate(quotient.magnitude_, quotient_scratch);
   quotient.magnitude_.set_negative(magnitude_.is_negative() != divisor.magnitude_.is_negative());
   if (quotient.magnitude_.empty()) quotient.magnitude_.clear_sign();
-  trim(quotient.magnitude_);
 
-  IntegerDivision result{quotient, remainder};
-  // O resto acompanha o sinal do dividendo — convenção documentada no header.
-  result.remainder.magnitude_.set_negative(magnitude_.is_negative() && !remainder.is_zero());
-  return result;
+  Integer remainder;
+  populate(remainder.magnitude_, remainder_scratch);
+  // O resto acompanha o sinal do DIVIDENDO — convenção documentada no header.
+  remainder.magnitude_.set_negative(magnitude_.is_negative() && !remainder.is_zero());
+
+  return IntegerDivision{std::move(quotient), std::move(remainder)};
 }
 
 Integer Integer::operator/(const Integer& divisor) const { return divmod(divisor).quotient; }
@@ -447,14 +549,52 @@ Integer gcd(Integer a, Integer b) {
 std::string Integer::to_decimal() const {
   if (is_zero()) return "0";
   const bool negative = magnitude_.is_negative();
-  Integer rest = abs();
-  const Integer ten{10};
-  std::string digits;
-  while (!rest.is_zero()) {
-    const IntegerDivision step = rest.divmod(ten);
-    digits.insert(digits.begin(), static_cast<char>('0' + static_cast<int>(step.remainder.to_long_long())));
-    rest = step.quotient;
+  // [ALLOC-R3] Extração decimal por Pedaços de base 10^9: cada passada divide a magnitude de
+  // working por 10^9 varrendo as words de cima a baixo com aritmética uint64 (cabe: resto
+  // < 10^9 < 2^30, resto<<32|word < 2^62). Um número de d dígitos fazia antes d divmods
+  // completos (cada um bit-a-bit com alocações) — agora são ⌈d/9⌉ passadas线ares sem nenhuma
+  // alocação interna (scratch thread-local reusado). Saída decimal IDÊNTICA dígito a dígito.
+  constexpr std::uint32_t kChunkBase = 1'000'000'000u;   // 10^9
+  thread_local std::vector<std::uint32_t> working;
+  thread_local std::vector<std::uint32_t> chunks;        // restos por passada (least-signific first)
+  working.assign(magnitude_.begin(), magnitude_.end());
+  chunks.clear();
+  while (!working.empty()) {
+    std::uint32_t carry = 0;
+    for (std::size_t i = working.size(); i-- > 0;) {
+      const std::uint64_t current = (static_cast<std::uint64_t>(carry) << kLimbBits) | working[i];
+      working[i] = static_cast<std::uint32_t>(current / kChunkBase);
+      carry = static_cast<std::uint32_t>(current % kChunkBase);
+    }
+    chunks.push_back(carry);
+    std::size_t significant = working.size();
+    while (significant > 0 && working[significant - 1] == 0u) --significant;
+    working.resize(significant);
   }
+  // Montagem: último chunk (mais significativo) sem padding; demais com 9 dígitos Zero-padded.
+  std::string digits;
+  digits.reserve((bit_length() * 3) / 10 + 2u);          // ~log10(2^bits)+1, sem realocação sucessiva
+  char buffer[16];
+  auto append_chunk = [&](std::uint32_t chunk, bool pad_nine) {
+    char local[10];
+    std::size_t length = 0;
+    if (pad_nine) {
+      for (std::size_t place = 9; place-- > 0;) {
+        local[length++] = static_cast<char>('0' + (chunk % 10u));
+        chunk /= 10u;
+      }
+    } else {
+      if (chunk == 0u) local[length++] = '0';
+      while (chunk != 0u) {
+        local[length++] = static_cast<char>('0' + (chunk % 10u));
+        chunk /= 10u;
+      }
+    }
+    for (std::size_t place = length; place-- > 0;) digits.push_back(local[place]);
+  };
+  for (std::size_t index = chunks.size(); index-- > 0;)
+    append_chunk(chunks[index], index + 1 < chunks.size());
+  (void)buffer;
   return negative ? "-" + digits : digits;
 }
 

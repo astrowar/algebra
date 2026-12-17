@@ -77,6 +77,15 @@ class Limbs {
   std::uint32_t inline_words_[kInlineCapacity] = {0u, 0u};
   std::uint32_t* heap_words_ = nullptr;                      // nullptr ⇒ armazenamento inline
   std::uint32_t meta_ = 0;                                  // [limbs:31][sinal:1]
+  /* [ALLOC-R3] Capacidade ALOCADA do buffer heap (growth amortizado). Quando heap_words_ ==
+   * nullptr vale kInlineCapacity. Vive no padding que o alinhamento de heap_words_ já exigia
+   * (sizeof(Limbs) permanece 24). INVARIANTE: heap_words_ != nullptr ⇒ capacidade ≥ size.
+   * Cresce por DOBRAMENTO geométrico (teto de folga ~2×) e é PRESERVADA entre cópias/atribuições
+   * quando o destino já tem buffer suficiente — o churn de laços que reaplicam operações sobre o
+   * mesmo acumulador cai de O(n²) realocações para amortizado. Bytes além de size() podem viver
+   * NÃO inicializados: todo consumidor escreve [size_velho, size_novo) antes de ler (resize
+   * preenche, push_back grava a palavra nova) e nenhum caminho expõe bytes após end(). */
+  std::uint32_t cap_ = static_cast<std::uint32_t>(kInlineCapacity);
 
   std::uint32_t* data() { return heap_words_ ? heap_words_ : inline_words_; }
   const std::uint32_t* data() const { return heap_words_ ? heap_words_ : inline_words_; }
@@ -144,9 +153,7 @@ class Integer {
 
  private:
   int compare(const Integer& other) const;   // ordena primeiro por sinal, depois magnitude
-  int bit_at(int index) const;               // bit da magnitude, para a divisão longa
-  void set_bit(int index, bool value);       // usado pela divisão longa
-  void shift_left_bits(int count);           // idem
+
   friend std::size_t hash_integer(const Integer& value) noexcept;
 
   Limbs magnitude_;    // [INLINE-LIMBS] palavras little-endian + sinal no meta-word; vazio == zero
