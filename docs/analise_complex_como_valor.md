@@ -136,34 +136,44 @@ Princípio: **um único dono de valor gaussiano exato**, promovido pela MESMA po
   aritmética"). `canonical_c` permanece como convenção única de SAÍDA na AST (parte-coeficiente +
   formatador; colapso im==0 ⇒ Rational — REP01).
 
-### 4.2 Fachada: `NumericValue` append-only
+### 4.2 Fachada: mundo gaussiano EXATO — REFINADO por medição (IMPLEMENTADO no Lote 1)
 
-```cpp
-enum class NumericKind { Integer, Rational, MachineReal, Gaussian };  // append-only no fim
-// storage_: std::variant<Rational, double, Gaussian>
-static NumericValue gaussian(Rational re, Rational im);   // fábricas explícitas = vocabulário dos pins
-NumericKind kind();                    // rótulo honesto do destino
-std::optional<Rational> to_rational(); // nullopt sob Gaussian — AUSÊNCIA NOMEADA (nunca re disfarçado)
-std::optional<double> to_double();     // nullopt quando im != 0 (borda declarationada)
-```
+A proposta original era estender `NumericValue` (`variant<Rational,double,Gaussian>` com
+`NumericKind::Gaussian` append-only). **Medição corrigiu o caminho**: o pin contratual
+`node_budget_union` pina `sizeof(Node) <= 88 B` e o nó da AST guarda `NumericValue` na sua união
+([F6]) — um terceiro alternativo cobriria TODOS os nós da floresta (o pin reproduz falha com o par
+dentro; churn bytes também subiriam). Decisão registrada no espírito da casa ("medido depois desta
+linha"): seguir o **precedente interno já existente** — `numeric/value.hpp` mantém
+`ComplexApproximation` como irmão rastreado de `Approximation`, sem fundir tipos.
 
-Tabela de promoção extendida (coerente com a spec §10 já citada no header):
+Implementado (Lote 1):
 
-| op | exato+exato | exato+Gaussian | Gaussian+Gaussian | qualquer+MachineReal |
-|---|---|---|---|---|
-| add/sub/mul | fecha | **fecha em Gaussian** (canon_rat_* por componente) | fecha | MachineReal |
-| div | fecha | fecha se divisor≠0 (prova: norm_sq≠0 ⇒ inv_c) | idem | MachineReal |
-| pow inteiro | fecha | fecha | fecha | MachineReal |
-| ordenação | — | **NÃO existe** (NotComparable — precedência compare_values) | idem | — |
-| approx→exact | — | inexistente (D29/[B2]) | — | — |
+- `include/symmath/core/gaussian_value.hpp` **[FACADE] Q(i)**: `GaussianValue` imutável (par de
+  Rationals normalizados), fábrica única `gaussian_value(re, im)`, operações fechadas
+  `gaussian_add/sub/mul/neg/div/pow` (divisão por zero ⇒ `nullopt` nomeado), bordas declarationadas
+  `gaussian_collapsed_rational` (REP01: presente só sob im==0) e `gaussian_to_double` (exige im==0).
+  SEM ordenação matemática (ℂ não tem ordem total; igualdade é estrutural campo-a-campo).
+- `src/internal/gauss_detail.hpp`: DONA ÚNICA da aritmética sobre `canon_rat_*`; `complex.cpp`
+  deixou de ter segunda verdade (LitC virou alias de `detail::Gauss`).
+- API pública do `NumericValue` INTACTA bit-a-bit (goldens preservados; contrato Node≤88B verde;
+  ctest completo 21/21).
+
+Tabela de promoção (semântica mantida; dona aritmética = detail compartilhado):
+
+| op | Rational+Rational | Rational+Q(i) | Q(i)+Q(i) |
+|---|---|---|---|
+| add/sub/mul | fecha em Q | **fecha em Q(i)** (canon_rat_* por componente) | fecha |
+| div | fecha se divisor≠0 | fecha (racionalização; zero ⇒ nullopt) | idem |
+| pow inteiro | fecha | fecha (expoente binário determinístico) | fecha |
+| ordenação | — | **NÃO existe** (NotComparable — precedência compare_values) | — |
+| approx→exact | — | inexistente (D29/[B2]) | — |
 
 Regras que preservam a disciplina:
-- conversões implícitas SOMENTE entre mundos exatos (Integer⇄Rational⇄Gaussian com im==0),
-  espelhando a permissão já existente; o `kind()` sempre rotula o destino;
-- comparação de igualdade: par exato campo-a-campo (primo de expr_equal/LitC); comparação de
-  ORDEM continua recusada tipicamente;
-- literais de motivo novos (ex.: `"gaussian-order-not-supported"`, `"start-complex-not-supported"`)
-  entram primeiro em `core/failure_matrix.hpp` (append-only, norma [B1]);
+- conversões implícitas novas NÃO existem: a porta é a fábrica explícita (disciplina das demais
+  fábricas); promoção cruzada nas OPERAÇÕES fecha em Q(i);
+- comparação de igualdade: par exato campo-a-campo (primo de expr_equal/LitC);
+- literais de motivo novos (ex.: `find_root_start_not_rational`) entram primeiro em
+  `core/failure_matrix.hpp` (append-only, norma [B1]);
 - strings: nenhum literal diagnostic novo fora da matriz normativa (`docs/politica_strings.md`).
 
 ### 4.3 Na AST
@@ -176,6 +186,12 @@ nada de mutar `Approximation`.
 ---
 
 ## 5. Recomendação priorizada
+
+> **STATUS DE IMPLEMENTAÇÃO**: Lote 0 e Lote 1 aterrissados (pins GREEN em
+> `tests/gaussian_foundation_test.cpp`, alvo ctest `gaussian`; portão completo 21/21 verde; única
+> mudança observável fora dos pins é R4 do probe — recusa nomeada no lugar do descarte silencioso).
+> Refinamento do schema registrado em §4.2: fachada IRMÃ `gaussian_value.hpp` em vez de mutar
+> `NumericValue` (medição: contrato `node_budget_union`, sizeof(Node)≤88B).
 
 ### 5.0 PROPOSTA de plano reordenado — AGUARDANDO confirmação do dono
 

@@ -308,6 +308,12 @@ inline constexpr FailureMatrixEntry kFailureMatrix[] = {
      "combine_additive, combine_multiplicative"},
     {FailureFamily::Inequalities, FailureKind::NotSupported, "sign_premise_missing",
      "combine_multiplicative"},
+
+    // --- numeric/roots: Lote 0 do plano §5.0 (docs/analise_complex_como_valor; lotes 0–2 autorizados) -
+    // find_root com StartPoint NÃO-racional: a im NÃO pode ser descartada em silêncio (comportamento
+    // medido antes desta linha); a recusa é nomeada até o Newton em Q(i) existir (Lote P2b).
+    {FailureFamily::Numeric, FailureKind::InvalidArgument, "find_root_start_not_rational",
+     "find_root"},
 };
 
 /// Nome da família para diagnostico (devolve "?" para valor fora de faixa — nunca string nula).

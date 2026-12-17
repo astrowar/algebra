@@ -363,6 +363,16 @@ target_link_libraries(symmath_inequalities PRIVATE symmath)
 add_test(NAME inequalities COMMAND symmath_inequalities inequalities)
 set_tests_properties(inequalities PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
 
+# Família gaussian — pins RED-first dos Lotes 0+1 do plano §5.0 (lotes 0–2 autorizados na sessão):
+# ℂ/Q(i) cidadão de
+# primeira classe (docs/analise_complex_como_valor.md §5.0). Mesma receita das famílias.
+add_executable(symmath_gaussian
+  tests/runner_contract_tests.cpp          # main genérico suite_main (filtro por argv)
+  tests/gaussian_foundation_test.cpp)
+target_link_libraries(symmath_gaussian PRIVATE symmath)
+add_test(NAME gaussian COMMAND symmath_gaussian gaussian)
+set_tests_properties(gaussian PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
+
 # CENÁRIOS MATEMÁTICOS: [INFRA-TEST-SPEED] os 16 binários module_* historically colapsaram em um
 # executável único; o split por família (SYM_MATH_REGISTER families) devolve UM executável POR
 # FAMÍLIA, registrado sob o MESMO nome ctest (`math_<família>`). Uma mudança de poucas linhas em

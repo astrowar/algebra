@@ -37,7 +37,10 @@ struct RootsResult {
   FailureKind failure = FailureKind::NotSupported;
 };
 
-// Ponto de partida para busca local. `start` pode ser complexo, o que faz a busca ser complexa.
+// Ponto de partida para busca local. [Lote-0/§5.0] Escopo ATUAL: `start` PRECISA dobrar em Rational
+// — um start complexo NÃO é descartado silenciosamente (bug medido antes desta linha: a parte
+// imaginária caía fora e o Newton partia de 0); vira RECUSA NOMEADA "find_root_start_not_rational".
+// O Newton em Q(i) genuíno é a fase P2b (docs/analise_complex_como_valor.md §5.1).
 struct StartPoint {
   Expression variable;
   Expression start;
@@ -49,6 +52,10 @@ struct FindRootResult {
   long long iterations = 0;
   long long evaluations = 0;
   FailureKind failure = FailureKind::NotSupported;
+  // [Lote-0/§5.0 docs/analise_complex_como_valor] Canal de MOTIVO nomeado da recusa (precedente
+  // FrontierReport): literal canônico da matriz normativa (core/failure_matrix.hpp, append-only)
+  // ou nullptr quando não há recusa de entrada. APPEND-ONLY no fim do agregado.
+  const char* reason = nullptr;
 };
 
 SYMMATH_API RootsResult n_roots(const Expression& polynomial, const Expression& variable,

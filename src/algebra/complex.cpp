@@ -13,6 +13,7 @@
 #include "internal/ast_args.hpp"
 #include "symmath/algebra/complex.hpp"
 
+#include "internal/gauss_detail.hpp"   // DONA ÚNICA da aritmética Q(i) (Lote 1/§5.0)
 #include "internal/node_build.hpp"
 #include "internal/poly_canon.hpp"
 #include "symmath/core/constants.hpp"
@@ -35,11 +36,10 @@ struct WalkCtx {
   bool truncated = false;
 };
 
-// Par literal em Q x Q: parte real e coeficiente da unidade imaginária.
-struct LitC {
-  Rational re;
-  Rational im;
-};
+// Par literal em Q x Q: agora um ALIAS da dona compartilhada (detail::Gauss, internal/gauss_detail).
+// As operações add/mul/inv/pow vivem LÁ — este TU mantém só o reconhecimento literal e a convenção
+// de saída (lit_of_depth/canonical_c), sem segunda verdade aritmetica (precedente audit Tabela 2).
+using LitC = detail::Gauss;
 
 std::optional<Rational> rat_atom(const Expression& value) {
   if (value.type() == NodeType::Rational) return value.rational_value();
@@ -58,16 +58,9 @@ std::optional<Rational> flat_real(const Expression& value) {
 }
 
 
-LitC add_c(const LitC& a, const LitC& b) {
-  return LitC{canon_rat_add(a.re, b.re), canon_rat_add(a.im, b.im)};
-}
+LitC add_c(const LitC& a, const LitC& b) { return detail::gauss_add(a, b); }
 
-LitC mul_c(const LitC& a, const LitC& b) {
-  const Rational re = canon_rat_add(canon_rat_mul(a.re, b.re),
-                                    canon_rat_neg(canon_rat_mul(a.im, b.im)));
-  const Rational im = canon_rat_add(canon_rat_mul(a.re, b.im), canon_rat_mul(a.im, b.re));
-  return LitC{re, im};
-}
+LitC mul_c(const LitC& a, const LitC& b) { return detail::gauss_mul(a, b); }
 
 // Reconhece pares literais em Q(i): Constant "i" = (0,1), racional, Complex achatável e
 // combinac¸o˜es PURAMENTE literais de Add/Mul (profundidade limitada: p.ex. −2·i vale (0,−2)).
@@ -111,23 +104,8 @@ std::optional<LitC> lit_of_depth(const Expression& value, int depth) {
 
 std::optional<LitC> lit_of(const Expression& value) { return lit_of_depth(value, 0); }
 
-// Inverso exato: z⁻¹ = conj(z)/|z|² (racionalização clássica; CA09: 1/i = -i).
-std::optional<LitC> inv_c(const LitC& z) {
-  const Rational norm_sq = canon_rat_add(canon_rat_mul(z.re, z.re), canon_rat_mul(z.im, z.im));
-  if (norm_sq.is_zero()) return std::nullopt;
-  return LitC{canon_rat_div(z.re, norm_sq).value_or(Rational{}),
-              canon_rat_div(canon_rat_neg(z.im), norm_sq).value_or(Rational{})};
-}
-
-LitC pow_c(LitC base, unsigned long long exponent) {
-  LitC result{Rational{1}, Rational{}};
-  while (exponent != 0) {
-    if (exponent & 1ULL) result = mul_c(result, base);
-    base = mul_c(base, base);
-    exponent >>= 1;
-  }
-  return result;
-}
+// Inverso exato: z⁻¹ = conj(z)/|z|² (racionalização clássica; CA09: 1/i = -i) — na dona compartilhada.
+std::optional<LitC> inv_c(const LitC& z) { return detail::gauss_inv(z); }
 
 // Saída canônica: im==0 colapsa para o real (REP01); ±i puros valem constant("i") com sinal
 // (mesma convenção de solver/solve_detail.cpp:94-107); senão complex_number(re, im) na
@@ -137,6 +115,13 @@ Expression canonical_c(const LitC& value) {
   if (value.re.is_zero() && value.im == Rational{1}) return constant("i");
   if (value.re.is_zero() && value.im == Rational{-1}) return -constant("i");
   return complex_number(canon_rat_expr(value.re), canon_rat_expr(value.im));
+}
+
+// Potência inteira na dona compartilhada (valor puro; a conversão à AST é papel do chamador).
+std::optional<Expression> pow_c_expression(LitC base, unsigned long long exponent) {
+  const auto powered = detail::gauss_pow(base, exponent);
+  if (!powered) return std::nullopt;
+  return canonical_c(*powered);
 }
 
 // Raiz inteira exata por busca binária sobre Integer arbitrário (determinística e pura).
@@ -202,8 +187,10 @@ std::optional<Expression> fold_pow(const Expression& node) {
   if (!count.fits_long_long()) return std::nullopt;
   const long long k = count.to_long_long();   // seguro: fits_long_long foi provado acima
   if (k < -4096 || k > 4096) return std::nullopt;
-  if (k >= 0) return canonical_c(pow_c(*base, static_cast<unsigned long long>(k)));
-  const auto inverted = inv_c(pow_c(*base, static_cast<unsigned long long>(-k)));
+  if (k >= 0) return pow_c_expression(*base, static_cast<unsigned long long>(k));
+  const auto powered_negative = detail::gauss_pow(*base, static_cast<unsigned long long>(-k));
+  if (!powered_negative) return std::nullopt;
+  const auto inverted = inv_c(*powered_negative);
   if (!inverted) return std::nullopt;
   return canonical_c(*inverted);
 }
