@@ -1,4 +1,6 @@
 // Inteiro arbitrário de precisão — decisão D7, opção B (implementação própria, base 2^32).
+// [PAYLOAD] inteiro arbitrário do motor de prova. Face de usuário de número:
+// core/numeric_core.hpp [FACADE] — ver docs/api_map.md.
 //
 // POR QUE EXISTE: `Rational` guarda um par de inteiros normalizado. Enquanto o corpo era
 // `long long`, todo cálculo acima de 2^63 lançava exceção — honesto, mas insuficiente para

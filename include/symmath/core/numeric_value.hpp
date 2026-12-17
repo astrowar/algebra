@@ -1,4 +1,6 @@
 // Valor APROXIMADO — a única porta de entrada de ponto flutuante no projeto.
+// [PAYLOAD] formato do mundo aproximado NA AST (ilha D29). Dono de número operável:
+// core/numeric_core.hpp [FACADE] — ver docs/api_map.md.
 //
 // Tensão registrada (D29): o núcleo deste CAS é EXATO por decisão (racionais arbitrários, comparação
 // exata, sem arrendondamento silencioso). Um calculador, porém, precisa mostrar `0.5` e medir erro —

@@ -1,4 +1,6 @@
 // Valor aproximado COM RASTREIO DE ERRO — o tipo que a politica deste projeto exige antes de
+// [PAYLOAD→RESULT bridge hub] Approximation é o valor±raio dentro de NumericalResult;
+// donos e migração em docs/api_map.md.
 // qualquer metodo numerico.
 //
 // Motivacao registrada (tutorial de Numerical Operations da Wolfram): metodo numerico ve AMOSTRAS da

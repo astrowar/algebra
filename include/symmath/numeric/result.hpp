@@ -1,4 +1,5 @@
 // result.hpp — [NUMERICAL-RESULT/F2] contrato UNIFICADO de resultado de algoritmo numérico
+// [RESULT — contrato canônico de saída de algoritmo numérico] ver docs/api_map.md.
 // (especificação do dono §11 adaptada ao estado medido — docs/numeric_architecture_adaptation.md).
 //
 // Regras desta unificação (disciplina da casa):

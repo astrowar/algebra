@@ -1,4 +1,6 @@
 // Rational — o VALOR numérico exato do projeto: quociente de dois inteiros arbitrários normalizado.
+// [PAYLOAD] domínio exato usado pelo motor de prova. Face de usuário de número:
+// core/numeric_core.hpp [FACADE] — ver docs/api_map.md.
 #pragma once
 #include "symmath/core/api.hpp"
 
