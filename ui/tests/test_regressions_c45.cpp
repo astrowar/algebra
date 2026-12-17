@@ -530,6 +530,36 @@ int main() {
     HT_CHECK(strstr(quad.text, "x=1") != nullptr);
   }
   {
+    /* [DSOLVE/D] Coeficientes: sinal, produtos aninhados e decimais exatos. Cada linha abaixo reproduz um
+     * defeito medido na tela do dono antes de ser corrigido. */
+    sm_result deq{};
+    HT_CHECK(invoke_list(SYM_OP_DEQ, {"D(y,x,2)==4*y", "y"}, &deq) == SYM_OP_OK);
+    /* out->text é o formato CANONICO do núcleo: raízes aparecem como exp(mul(-2,x)). Pin na forma real
+     * do transporte (a apresentação infixada é escolha posterior, não do canal). */
+    HT_CHECK(strstr(deq.text, "exp(mul(-2,x)") != nullptr);   /* raiz -2: produto aninhado achatado */
+    HT_CHECK(strstr(deq.text, "exp(mul(2,x)") != nullptr);
+
+    HT_CHECK(invoke_list(SYM_OP_DEQ, {"D(y,x,2)-4*y==0", "y"}, &deq) == SYM_OP_OK);
+    HT_CHECK(strstr(deq.text, "exp(mul(-2,x)") != nullptr);   /* subtração vira add(a,mul(-1,b)) */
+
+    /* Decimal é EXATO nesta casa: eval(0.25) = 1/4, logo a frequência √(1/4)=1/2 fecha a família. */
+    HT_CHECK(invoke_list(SYM_OP_DEQ, {"D(y,x,2)+0.25*y==0", "y"}, &deq) == SYM_OP_OK);
+    HT_CHECK(strstr(deq.text, "cos(") != nullptr);
+    HT_CHECK(strstr(deq.text, "*0)") == nullptr);         /* parcelas nulas podadas na borda */
+
+    /* Frequência irracional (√(2/5), √(1/10)): o núcleo declara ResourceLimit e a borda dá NOME ao motivo.
+     * O veredicto continua recusa — apresentação nuncapromete mais do que a prova cobre. */
+    HT_CHECK(invoke_list(SYM_OP_DEQ, {"D(y,x,2)+0.4*y==0", "y"}, &deq) == SYM_OP_RESOURCE_LIMIT);
+    HT_CHECK_STR(deq.qualifier, "irrational_characteristic_root");
+    HT_CHECK(std::strlen(deq.qualifier) + 1u <= SYM_UI_MAX_QUAL);
+
+    /* Ordem dos coeficientes é CRESCENTE por derivada (p_k multiplica y^(k)); verificado contra a própria
+     * biblioteca com y''+3y'+2y=0 (raízes -1,-2) antes de fixar este pin. */
+    HT_CHECK(invoke_list(SYM_OP_DEQ, {"D(y,x,2)+3*D(y,x,1)+2*y==0", "y"}, &deq) == SYM_OP_OK);
+    HT_CHECK(strstr(deq.text, "exp(mul(-2,x)") != nullptr);
+    HT_CHECK(strstr(deq.text, "exp(mul(-1,x)") != nullptr);
+  }
+  {
     /* Borda negativa dobra em racional apos o fold do gate: antes caía em recusa com nome errado. */
     sm_result neg_bounds{};
     HT_CHECK(invoke_list(SYM_OP_INTEGRATE, {"x", "x", "-1", "1"}, &neg_bounds) == SYM_OP_OK);

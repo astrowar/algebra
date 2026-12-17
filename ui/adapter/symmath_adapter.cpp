@@ -17,6 +17,7 @@
 
 #include <climits>
 #include <cstdlib>
+#include <cmath>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -604,6 +605,62 @@ sm_status op_integrate(const char* const* argv, int argc, sm_result* out) {
   }
 }
 
+/* [DSOLVE-RAIZ] Diagnóstico honesto do caso medido: y'' + (2/5)·y = 0 exige frequência √(2/5), que NÃO é
+ * racional, e o núcleo declara ResourceLimit ("não provei dentro do orçamento") — true, mas mudo sobre o
+ * MOTIVO. Aqui a causa vira nome a partir da FORMA: para ordem 2 com coeficientes racionais, a razão
+ * −p0/p2 tem raiz quadrada racional exatamente quando numerador e denominador são quadrados perfeitos.
+ * Nada aqui muda veredicto: continua recusa; só deixa de ser genérica. */
+bool deq_rational_is_square(const Rational& value) {
+  if (!value.numerator().fits_long_long() || !value.denominator().fits_long_long()) return false;
+  const long long num = value.numerator().to_long_long();
+  const long long den = value.denominator().to_long_long();
+  if (num < 0 || den <= 0) return false;
+  auto is_square = [](long long v, long long* root) {
+    if (v < 0) return false;
+    long long guess = static_cast<long long>(std::sqrt(static_cast<double>(v)));
+    while (guess * guess > v) --guess;
+    while ((guess + 1) * (guess + 1) <= v) ++guess;
+    if (guess * guess != v) return false;
+    *root = guess;
+    return true;
+  };
+  long long rn = 0, rd = 0;
+  return is_square(num, &rn) && is_square(den, &rd);
+}
+
+/* [DSOLVE-ZERO] Famílias chegam com parcelas nulas da solução particular ('- (cos(2*x) * 0)'). Removê-las
+ * é IDENTIDADE matemática — soma de zero não muda valor — e a linha ganha legibilidade sem tocar na prova:
+ * o oráculo já confirmou a família antes desta borda. A poda é recursiva em somas e refaz o nó com make_add;
+ * um único filho volta a ser ele mesmo (nada de lista de tamanho um). */
+Expression deq_drop_zero_terms(const Expression& e) {
+  if (e.is_null()) return e;
+  if (e.type() != NodeType::Add) {
+    std::vector<Expression> rebuilt;
+    bool changed = false;
+    for (const auto& arg : e.args()) {
+      const Expression child = deq_drop_zero_terms(arg);
+      if (!child.is_null() && !expr_equal(child, arg)) changed = true;
+      rebuilt.push_back(child.is_null() ? arg : child);
+    }
+    if (!changed || rebuilt.empty()) return e;
+    /* reconstruir preservando o TIPO do nó: Mul continua produto, Add continua soma */
+    if (e.type() == NodeType::Mul) return make_mul(rebuilt);
+    return make_fn(FnKind::None, rebuilt);   /* inalcançável: só Add/Mul chegam aqui nesta borda */
+  }
+  std::vector<Expression> keep;
+  for (const auto& arg : e.args()) {
+    const Expression child = deq_drop_zero_terms(arg);
+    if (child.is_null()) continue;
+    const auto rat = expand(child).try_rational();
+    if (rat && rat->is_zero()) continue;   /* parcela nula: identidade removível */
+    keep.push_back(child);
+  }
+  if (keep.empty()) return number(0);
+  /* Normalizar depois de podar: refazer a soma manualmente deixa aninhamento que a gramática da linha
+   * não relê, e a apresentação caía em verbatim canônico (medido). expand() devolve a forma única. */
+  return expand(make_add(keep));
+}
+
 /* ---------- [DSOLVE] porta de EDO simbolica por classe declarada ----------
  * Contrato: argv[0] nomeia a classe (texto cru de simbolo); o restante sao os dados estruturados
  * dessa classe. Nada é adivinhado: classe fora do vocabulario vira recusa NOMEADA com as classes
@@ -662,7 +719,21 @@ sm_status deq_publish(const SymbolicOdeResult& r, sm_result* out, bool* too_big)
               NULL_BOOL());
   out->n_entries = 1;
   out->exact = r.residual_verified;   /* prova de residuo zero autoriza o rotulo forte */
-  if (!expr_to_text(r.family, out, too_big)) return SYM_OP_RESOURCE_LIMIT;
+  /* [DSOLVE-PODA-SEGURA] A poda é cosmética: se ela falhar por qualquer forma que a normalização não
+   * aceite, a família ORIGINAL é publicada intacta. Medido antes: certos resultados devolviam
+   * 'invalid-argument' espúrio porque a poda lançava dentro do mesmo try da porta — apresentação nunca
+   * pode derrubar um resultado provado. */
+  Expression cleaned = r.family;
+  try {
+    cleaned = deq_drop_zero_terms(r.family);
+  } catch (...) {
+    cleaned = r.family;
+  }
+  sm_result cleaned_out = *out;
+  if (!expr_to_text(cleaned, &cleaned_out, too_big)) {
+    return SYM_OP_RESOURCE_LIMIT;
+  }
+  *out = cleaned_out;
   /* [DSOLVE/NOME] A biblioteca nomeia constantes arbitrárias como 'C#1'; a gramática da linha NÃO tem
    * '#', então a apresentação caía em verbatim canônico (medido: mul(exp(mul(-1,x)),add(C#1,...))).
    * Renomear na borda ('C#k' → 'Ck') devolve a leitura infixada sem tocar a arvore nem a prova; é
@@ -736,6 +807,24 @@ bool deq_derivative_order(const Expression& term, const Expression& dependent, l
   return *order >= 0;
 }
 
+/* REMOVIDO: NodeType não tem Neg — medido em 'format canonical': eval(x-y) = add(x,mul(-1,y)). (contrato do parser:
+ * ver ui/include/sym/parser.h). Medido: 'dsolve(D(y,x,2)-4*y==0,y)' respondia <no_derivative_terms> porque
+ * o termo derivado vinha embrulhado em NEG e o classificador só reconhecia nós Mul/Pow. Normalizar aqui
+ * converte Neg(não-soma) em multiplicação por −1 e distribui Neg(soma) pela normalização pública — nada de
+ * semântica nova, só a forma canônica que o restante da análise já sabe ler. */
+
+/* Achatar produtos aninhados ANTES de classificar fatores. Medido: 'dsolve(D(y,x,2)==4*y,y)' guardava
+ * mul(-1,mul(4,y)) e o laço via UM fator (o Mul interno), que contém a dependente — caía em
+ * nonlinear_dependent_term sem razão. Achatar é identidade algébrica (associação), não decisão nova. */
+void deq_collect_factors(const Expression& node, std::vector<Expression>* out) {
+  if (node.is_null()) return;
+  if (node.type() == NodeType::Mul) {
+    for (const auto& arg : node.args()) deq_collect_factors(arg, out);
+    return;
+  }
+  out->push_back(node);
+}
+
 struct DeqTerm {
   bool is_derivative = false;   /* false ⇒ o próprio y (grau 0 da família) */
   long long order = 0;
@@ -758,15 +847,20 @@ struct DeqClassification {
  * ok=false com nota, em vez de chutar classe e publicar família errada. */
 DeqClassification classify_deq_equation(const Expression& eq, const Expression& dependent) {
   DeqClassification out;
-  std::vector<const Expression*> stack;
+  /* [DSOLVE/UAF] args() devolve o vector POR VALOR: empilhar &arg guardava ponteiros para heap já
+   * destruído no fim de cada iteração — a mesma armadilha corrigida em b39742f e reproduzida aqui por
+   * mimicria. Sintoma medido: veredicto oscilando entre execuções (mesma equação resolvia num processo e
+   * recusava noutro). A varredura agora carrega Expressões POR VALOR. */
+  std::vector<Expression> stack;
   std::vector<Expression> flat;
-  stack.push_back(&eq);
+  stack.push_back(eq);
   while (!stack.empty()) {
-    const Expression node = *stack.back();
+    const Expression node = stack.back();
     stack.pop_back();
     if (node.is_null()) continue;
     if (node.type() == NodeType::Add) {
-      for (const auto& arg : node.args()) stack.push_back(&arg);
+      const std::vector<Expression> children = node.args();
+      for (const Expression& child : children) stack.push_back(child);
       continue;
     }
     flat.push_back(node);
@@ -787,7 +881,8 @@ DeqClassification classify_deq_equation(const Expression& eq, const Expression& 
       continue;
     }
     if (term.type() == NodeType::Mul) {
-      const std::vector<Expression> factors = term.args();
+      std::vector<Expression> factors;
+      deq_collect_factors(term, &factors);
       Expression coefficient;
       bool kind_set = false;
       long long factor_order = 0;
@@ -985,6 +1080,21 @@ sm_status deq_equation_route(const char* const* argv, int argc, sm_result* out) 
     bool too_big = false;
     SymbolicOdeResult result = ode_solve_exact(spec);
     const sm_status fs = deq_publish(result, out, &too_big);
+    /* [DSOLVE-RAIZ] A recusa muda de genérica para específica quando a FORMA explica o motivo: ordem 2 com
+     * coeficiente que exige raiz quadrada irracional (medido em 'dsolve(D(y,x,2)+0.4*y==0,y)', que
+     * respondia só <resource-limit>). Vem DEPOIS da publicação porque ela grava o motivo cru do motor —
+     * inverter a ordem era o defeito medido nesta etapa. Veredicto permanece recusa; só o nome aparece. */
+    if (fs != SYM_OP_OK && result.failure == FailureKind::ResourceLimit &&
+        found.kind == OdeClass::ConstantCoefficients && found.order == 2 &&
+        found.coeffs.size() == 3u) {
+      const Expression ratio = expand(make_mul({make_mul({number(-1), found.coeffs[0]}),
+                                               make_pow(found.coeffs[2], number(-1))}));
+      const auto rat = ratio.try_rational();
+      if (rat && !deq_rational_is_square(*rat)) {
+        copy_capped("irrational_characteristic_root", out->qualifier, sizeof(out->qualifier),
+                    NULL_BOOL());
+      }
+    }
     if (fs == SYM_OP_OK) {
       /* A classe DETECTADA viaja no qualifier: quem lê precisa saber qual forma o motor assumiu. */
       copy_capped(found.note, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
@@ -994,6 +1104,7 @@ sm_status deq_equation_route(const char* const* argv, int argc, sm_result* out) 
     return SYM_OP_INVALID_ARG;
   }
 }
+
 sm_status op_deq(const char* const* argv, int argc, sm_result* out) {
   if (argc < 2 || argc > (int)SYM_UI_MAX_ARGS) return SYM_OP_INVALID_ARG;
   /* Forma por EQUAÇÃO tem precedência: 'dsolve(D(y,x,2)+y==0, y)' não começa com nome de classe. Quando
@@ -1332,10 +1443,12 @@ sm_status op_solve(const char* const* argv, int argc, sm_result* out) {
        * feito sobre o input (presença de Log/Exp/arco-trig/etc.), nunca sobre resultado inventado. */
       bool transcendental = false;
       for (const Expression& eq : eqs) {
-        std::vector<const Expression*> stack;
-        stack.push_back(&eq);
+        /* [SOLVE/UAF] mesmo padrão do classificador: args() é temporário, ponteiros não sobrevivem à
+         * iteração. Worklist por valor. */
+        std::vector<Expression> stack;
+        stack.push_back(eq);
         while (!stack.empty()) {
-          const Expression node = *stack.back();
+          const Expression node = stack.back();
           stack.pop_back();
           if (node.is_null()) continue;
           if (node.type() == NodeType::Fn) {
@@ -1347,7 +1460,8 @@ sm_status op_solve(const char* const* argv, int argc, sm_result* out) {
               break;
             }
           }
-          for (const auto& arg : node.args()) stack.push_back(&arg);
+          const std::vector<Expression> children = node.args();
+          for (const Expression& child : children) stack.push_back(child);
         }
         if (transcendental) break;
       }

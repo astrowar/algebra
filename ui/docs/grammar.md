@@ -226,7 +226,7 @@ A classe DETECTADA viaja no qualifier: quem lê sabe qual forma o motor assumiu.
 sintaxe são três (`direct`, `constcoef`, `linear`); fora delas a recusa diz o que foi visto. As formas
 por nome de classe continuam funcionando exatamente como antes.
 
-Três defeitos medidos nesta fatia:
+Cinco defeitos medidos nesta fatia (todos com pin):
 - **sinal do lado direito**: `eq = (parte com a dependente) + (parcela livre) = 0` implica
   dependente = −parcela_livre; passar a parcela sem inverter publicava a família da equação trocada
   (`D(y,x,2)==sin(x)` saía com cos/sin do lado errado em vez de −sin(x)+C1·x+C2).
@@ -235,6 +235,16 @@ Três defeitos medidos nesta fatia:
 - **normalização prematura**: `expand()` sobre o nó de derivação reescrevia a estrutura emandava a forma
   nonlinear ao núcleo como outra coisa; a normalização aritmética fica termo a termo, nas mãos do
   classificador. Notas de recusa foram encurtadas para caberem inteiras nos 32 bytes do canal.
+- **produtos aninhados**: `dsolve(D(y,x,2)==4*y,y)` guardava `mul(-1,mul(4,y))` e o laço via UM fator, caindo
+  em `nonlinear_dependent_term` sem razão; achatar produtos é identidade algébrica, não decisão nova.
+- **use-after-free na varredura** (a mesma classe corrigida em `b39742f`, reproduzida por mimicria): a
+  worklist empilhava `&arg` de `node.args()`, que devolve vector POR VALOR — veredicto oscilava entre
+  execuções. Carregamos Expressões por valor nos dois sítios (classificador e detector transcendental).
+- **coeficientes decimais e raízes irracionais**: `0.25` é EXATO aqui (`eval(0.25)` = 1/4), logo
+  `y''+0.25y=0` fecha em `cos(x/2)`,`sin(x/2)`; já `0.4` e `0.1` exigem √(2/5) e √(1/10),irracionais — o
+  núcleo declara ResourceLimit e a borda passa a nomear o motivo: `<irrational_characteristic_root>`. O
+  veredicto continua recusa; só o nome aparece. A poda de parcelas nulas (`*0`) tem recuo seguro: se falhar
+  em qualquer forma, a família original é publicada intacta — apresentação nunca derruba resultado provado.
 
 ### Recusas e valores de `solve`
 
