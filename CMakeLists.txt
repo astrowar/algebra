@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
 project(symmath VERSION 0.4.0 LANGUAGES CXX)
 
-set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD 23)   # arbitragem do dono: recursos modernos (variant/conversões) na resolução da bagunça da API
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
@@ -158,7 +158,7 @@ add_library(symmath
 )
 
 target_include_directories(symmath PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include ${CMAKE_CURRENT_SOURCE_DIR}/src)
-target_compile_features(symmath PUBLIC cxx_std_17)
+target_compile_features(symmath PUBLIC cxx_std_23)
 
 # A definição viaja com o alvo: quem inclui os headers precisa saber qual modo está compilado.
 target_compile_definitions(symmath PUBLIC

@@ -18,7 +18,7 @@ o usuário precisa CONHECER.
 
 | Papel | Dono canônico | Congelados (com papel declarado) |
 |---|---|---|
-| Número operável (cálculo/promoção) | **`NumericValue`** (`core/numeric_core.hpp` `[FACADE]`) | `Integer`, `Rational` = `[PAYLOAD]` dos mundos exatos (usados pelo motor de prova, nunca pela face de usuário); `Numeric` = `[PAYLOAD]` do mundo aproximado na AST (ilha D29) |
+| Número operável (cálculo/promoção) | **`NumericValue`** (`core/numeric_core.hpp` `[FACADE]`) — armazenamento por `std::variant<Rational,double>` com construtores IMPLÍCITOS (arbitragem do dono: "use recursos do C++; projeto em C++23") | `Integer`, `Rational` = `[PAYLOAD]` dos mundos exatos (usados pelo motor de prova, nunca pela face de usuário); `Numeric` = `[PAYLOAD]` do mundo aproximado na AST (ilha D29) |
 | Número dentro da AST | `Expression` (nó Racional/Numeric) — até a F6 colocar `NumericValue` na união | — |
 | Resultado de algoritmo numérico | **`NumericalResult`** (`numeric/result.hpp` `[RESULT]`) | `Approximation` = `[PAYLOAD]` de valor±raio dentro dele; `FindRootResult`/`RootsResult`/`NIntegrationResult`/`OptimizationResult`/`NSumResult`/`OdeSolution` = `[LEGACY-FROZEN]`, cada um com ponte registrada em result.hpp |
 

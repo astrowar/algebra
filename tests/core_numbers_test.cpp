@@ -144,6 +144,22 @@ void test_numeric_core_facade() {
   const auto from_exact = NumericValue::rational(Rational(1, 4)).to_double();
   check(from_exact.has_value() && *from_exact == 0.25,
         "[F1] to_double() converterá mundo exato explicitamente");
+
+  // [C++23] CONVERSÕES IMPLÍCITAS (arbitragem do dono): as três entradas naturales constroem o
+  // domínio certo sem fábrica explicitada, e a aritmética mistura valores implícitos seguindo a
+  // tabela §10 — com o kind carregando sempre o rótulo honesto do destino.
+  const NumericValue implicit_int = 5;                 // long long → mundo exato
+  const NumericValue implicit_rat = Rational(1, 3);   // Rational → mundo exato
+  const NumericValue implicit_machine = 0.25;         // double → mundo aproximado
+  check(implicit_int.kind() == NumericKind::Integer && implicit_rat.kind() == NumericKind::Rational &&
+            implicit_machine.kind() == NumericKind::MachineReal,
+        "[C++23] construtores implícitos roteiam cada entrada ao domínio certo");
+  const NumericValue implicit_sum = numeric_add(implicit_int, implicit_rat);
+  check(implicit_sum.kind() == NumericKind::Rational && *implicit_sum.to_rational() == Rational(16, 3),
+        "[C++23] 5 + 1/3 permanece EXATO com operandos implícitos (5=15/3; 15/3+1/3=16/3)");
+  const NumericValue implicit_mixed = numeric_add(implicit_rat, implicit_machine);
+  check(implicit_mixed.kind() == NumericKind::MachineReal,
+        "[C++23] promoção mista com operandos implícitos → MachineReal rotulado");
 }
 
 // [F1/ROLLOUT] Bordas AST↔facade: entrada só de literais (com recusa NOMEADA nas ausências) e

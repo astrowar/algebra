@@ -19,34 +19,39 @@ const char* numeric_kind_name(NumericKind kind) {
   return "?";
 }
 
-NumericValue NumericValue::integer(long long value) {
-  NumericValue result;
-  result.kind_ = NumericKind::Integer;
-  result.exact_ = Rational(value);
-  return result;
-}
+/* [C++23] Armazenamento por std::variant<Rational,double>: os construtores IMPLÍCITOS cobrem as
+ * três entradas naturales (long long → mundo exato; Rational → mundo exato; double → mundo
+ * aproximado). O kind() DERIVA do variant + normalização — nunca de campo paralelo. */
+NumericValue::NumericValue(int value) : storage_(Rational(static_cast<long long>(value))) {}
 
-NumericValue NumericValue::rational(Rational value) {
-  NumericValue result;
-  // den==1 É a forma normalizada de inteiro (invariante da fábrica): kind segue o valor, não a
-  // fábrica — rational(4,2) chega como Integer, coerente com a tabela de promoção.
-  result.kind_ = value.denominator() == Integer{1} ? NumericKind::Integer : NumericKind::Rational;
-  result.exact_ = std::move(value);
-  return result;
-}
+NumericValue::NumericValue(long long value) : storage_(Rational(value)) {}
 
-NumericValue NumericValue::machine(double value) {
-  NumericValue result;
-  result.kind_ = NumericKind::MachineReal;
-  result.approximate_ = value;
-  return result;
-}
+NumericValue::NumericValue(Rational value) : storage_(std::move(value)) {}
 
-NumericKind NumericValue::kind() const { return kind_; }
+NumericValue::NumericValue(double value) : storage_(value) {}
+
+NumericValue NumericValue::integer(long long value) { return NumericValue(value); }
+
+NumericValue NumericValue::rational(Rational value) { return NumericValue(std::move(value)); }
+
+NumericValue NumericValue::machine(double value) { return NumericValue(value); }
+
+namespace {
+// Kind derivado: holds_alternative<double> decide o mundo; dentro do exato, den==1 é a forma
+// normalizada de INTEIRO (rational(4,2) chega como Integer — coerente com a tabela de promoção).
+NumericKind derived_kind(const std::variant<Rational, double>& storage) {
+  if (std::holds_alternative<double>(storage)) return NumericKind::MachineReal;
+  const Rational& exact = std::get<Rational>(storage);
+  return exact.denominator() == Integer{1} ? NumericKind::Integer : NumericKind::Rational;
+}
+}  // namespace
+
+NumericKind NumericValue::kind() const { return derived_kind(storage_); }
 
 std::optional<Rational> NumericValue::to_rational() const {
-  if (is_machine()) return std::nullopt;   // ausência nomeada: sem volta silenciosa à exatidão
-  return exact_;
+  if (!std::holds_alternative<Rational>(storage_))
+    return std::nullopt;                 // ausência nomeada: sem volta silenciosa à exatidão
+  return std::get<Rational>(storage_);
 }
 
 // Rational→double SEM truncamento silencioso: cabendo os dois lados em long long, divisão dupla
@@ -70,8 +75,8 @@ static std::optional<double> rational_to_double(const Rational& value) {
 }
 
 std::optional<double> NumericValue::to_double() const {
-  if (is_machine()) return approximate_;
-  return rational_to_double(exact_);
+  if (const double* machine_value = std::get_if<double>(&storage_)) return *machine_value;
+  return rational_to_double(std::get<Rational>(storage_));
 }
 
 namespace {
@@ -88,37 +93,45 @@ NumericValue promote_mixed(const NumericValue& left, const NumericValue& right,
 
 }  // namespace
 
+/* [C++23] Dispatch por API pública já pinada (to_rational/to_double): sem amizade, sem campos
+ * paralelos — o variant É o discriminador. Cada combinação cai em exatamente UMA linha da tabela
+ * de promoção §10; o construtor implícito carrega o rótulo honesto do destino. */
 NumericValue numeric_add(const NumericValue& left, const NumericValue& right) {
   if (left.is_machine() || right.is_machine())
     return promote_mixed(left, right, [](double a, double b) { return a + b; });
-  return NumericValue::rational(canon_rat_add(left.exact_, right.exact_));
+  return NumericValue(canon_rat_add(*left.to_rational(), *right.to_rational()));
 }
 
 NumericValue numeric_sub(const NumericValue& left, const NumericValue& right) {
   if (left.is_machine() || right.is_machine())
     return promote_mixed(left, right, [](double a, double b) { return a - b; });
-  return NumericValue::rational(canon_rat_add(left.exact_, canon_rat_neg(right.exact_)));
+  return NumericValue(canon_rat_add(*left.to_rational(), canon_rat_neg(*right.to_rational())));
 }
 
 NumericValue numeric_mul(const NumericValue& left, const NumericValue& right) {
   if (left.is_machine() || right.is_machine())
     return promote_mixed(left, right, [](double a, double b) { return a * b; });
-  return NumericValue::rational(canon_rat_mul(left.exact_, right.exact_));
+  return NumericValue(canon_rat_mul(*left.to_rational(), *right.to_rational()));
 }
 
 std::optional<NumericValue> numeric_div(const NumericValue& left, const NumericValue& right) {
-  const Rational zero{};
   if (right.is_machine()) {
-    if (right.approximate_ == 0.0) return std::nullopt;   // recusa NOMEADA por ausência
+    const auto divisor = right.to_double();
+    if (!divisor || *divisor == 0.0) return std::nullopt;   // recusa NOMEADA por ausência
     return promote_mixed(left, right, [](double a, double b) { return a / b; });
   }
-  if (right.exact_ == zero) return std::nullopt;
-  return NumericValue::rational(canon_rat_div(left.exact_, right.exact_).value_or(Rational()));
+  const Rational right_exact = *right.to_rational();
+  if (right_exact == Rational{}) return std::nullopt;
+  const auto quotient = canon_rat_div(*left.to_rational(), right_exact);
+  return NumericValue(quotient.value_or(Rational{}));
 }
 
 NumericValue numeric_neg(const NumericValue& value) {
-  if (value.is_machine()) return NumericValue::machine(-value.approximate_);
-  return NumericValue::rational(canon_rat_neg(value.exact_));
+  if (value.is_machine()) {
+    const auto magnitude = value.to_double();
+    return magnitude ? NumericValue(-*magnitude) : NumericValue{};
+  }
+  return NumericValue(canon_rat_neg(*value.to_rational()));
 }
 
 NumericFacadeBoundary numeric_accepts(const Rational& exact) {
