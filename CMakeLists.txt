@@ -302,7 +302,8 @@ add_executable(symmath_contract_core
   tests/core_foundation_c30_test.cpp          # [cases-c30] camada-core tsv ciclo-30
   tests/core_failure_matrix_test.cpp          # [B1] pins da matriz normativa de motivos (canais de recusa; tema sem dono entre alvos math_* ativos)
   tests/core_failure_channels_test.cpp        # [B4] pins das irmãs *_report (expand/polynomial_gcd/trig_factor) sobre o canal único
-  tests/output_serialization_c36_test.cpp)    # [cases-c36] output/serialization layer tsv ciclo-36
+  tests/output_serialization_c36_test.cpp     # [cases-c36] output/serialization layer tsv ciclo-36
+  tests/numeric_injection_test.cpp)           # [NUMERIC-INJECTION] arbitragem do dono: recursos sob payloads Numeric (raízes/transcendentes)
 target_link_libraries(symmath_contract_core PRIVATE symmath)
 add_test(NAME contract_core COMMAND symmath_contract_core core)
 set_tests_properties(contract_core PROPERTIES
