@@ -236,6 +236,25 @@ Três defeitos medidos nesta fatia:
   nonlinear ao núcleo como outra coisa; a normalização aritmética fica termo a termo, nas mãos do
   classificador. Notas de recusa foram encurtadas para caberem inteiras nos 32 bytes do canal.
 
+### Recusas e valores de `solve`
+
+Duas medições vieram da mesma tela do dono:
+
+```
+solve(ln(2*x+1)==0,x)   → recusado <transcendental_unsolved>   (antes: "nao suportada" sem causa)
+solve(exp(x)==1,x)      → x=log(1)                             (antes: forma aninhada ilegível; em uma
+                     versão intermediária, "x=" MUDO — bug de buffer dimensionado pela forma
+                     normalizada e preenchido com a bruta)
+solve(x^2-1==0,x)       → [exato] <complete> x=-1 / x=1        (inalterado)
+```
+A causa da recusa é diagnosticada sobre a FORMA do input (presença de Log/Exp/arco-trig/etc.), nunca sobre
+resultado inventado: equação algébrica continua caindo nas regras completas. O literal tem 23 bytes porque
+32 exatos já chegou TRUNCADO neste canal (lição registrada duas vezes).
+
+**Inequações continuam fora da gramática**: `solve((2*x+1) > 0, x)` responde erro de sintaxe, não recusa
+nomeada — `>` e `<` não são operadores desta linha (registrado em "NÃO suportado"). Resolver inequação é
+capacidade própria (análise de sinal por intervalos), ainda não ligada.
+
 ### `ln` é alias de `log`
 
 Segundo relato na tela: a notação matemática corrente para logaritmo natural é `ln` e o catálogo fechado

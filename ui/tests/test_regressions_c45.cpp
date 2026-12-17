@@ -506,6 +506,30 @@ int main() {
     HT_CHECK(invoke_list(SYM_OP_EQUIVALENT, {"ln(2)", "log(2)"}, &ln_eq) == SYM_OP_OK);
   }
   {
+    /* [SOLVE-NAMED / SOLVE-SIMP] Recusa de equação transcendental ganha causa e o valor publicado nunca
+     * sai vazio: medido antes, 'solve(exp(x)==1,x)' imprmia "x=" mudo (buffer dimensionado pela forma
+     * normalizada e preenchido com a bruta) e a recusa logarithmica dizia só "nao suportada". */
+    sm_result transc{};
+    HT_CHECK(invoke_list(SYM_OP_SOLVE, {"ln(2*x+1)==0", "x"}, &transc) == SYM_OP_NOT_SUPPORTED);
+    HT_CHECK_STR(transc.qualifier, "transcendental_unsolved");
+    HT_CHECK(std::strlen(transc.qualifier) + 1u <= SYM_UI_MAX_QUAL);   /* cabe inteira no canal */
+
+    sm_result exp_sol{};
+    HT_CHECK(invoke_list(SYM_OP_SOLVE, {"exp(x)==1", "x"}, &exp_sol) == SYM_OP_OK);
+    {
+      const char* eq_sign = strchr(exp_sol.text, '=');
+      HT_CHECK(eq_sign != nullptr);
+      HT_CHECK(eq_sign[1] != ' ');            /* valor depois do '=' nunca fica mudo */
+    }
+    HT_CHECK(strstr(exp_sol.text, "mul(mul(-1") == nullptr);   /* sem a forma aninhada ilegível */
+
+    /* Algébrico continua completo e exato: a normalização não muda veredicto nem perda de solução. */
+    sm_result quad{};
+    HT_CHECK(invoke_list(SYM_OP_SOLVE, {"x^2-1==0", "x"}, &quad) == SYM_OP_OK);
+    HT_CHECK(strstr(quad.text, "x=-1") != nullptr);
+    HT_CHECK(strstr(quad.text, "x=1") != nullptr);
+  }
+  {
     /* Borda negativa dobra em racional apos o fold do gate: antes caía em recusa com nome errado. */
     sm_result neg_bounds{};
     HT_CHECK(invoke_list(SYM_OP_INTEGRATE, {"x", "x", "-1", "1"}, &neg_bounds) == SYM_OP_OK);

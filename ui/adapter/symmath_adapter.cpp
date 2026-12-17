@@ -1327,6 +1327,34 @@ sm_status op_solve(const char* const* argv, int argc, sm_result* out) {
   {
     sm_status fs = map_failure(set.failure);
     if (fs != SYM_OP_OK) {
+      /* [SOLVE-NAMED] Recusa genérica ganhando causa quando a FORMA explica o motivo: equação com função
+       * transcendental fora das regras algébricas fecha em NotSupported sem dizer nada. Diagnóstico é
+       * feito sobre o input (presença de Log/Exp/arco-trig/etc.), nunca sobre resultado inventado. */
+      bool transcendental = false;
+      for (const Expression& eq : eqs) {
+        std::vector<const Expression*> stack;
+        stack.push_back(&eq);
+        while (!stack.empty()) {
+          const Expression node = *stack.back();
+          stack.pop_back();
+          if (node.is_null()) continue;
+          if (node.type() == NodeType::Fn) {
+            const auto k = node.fn_kind();
+            if (k == FnKind::Log || k == FnKind::Exp || k == FnKind::ArcSin || k == FnKind::ArcCos ||
+                k == FnKind::ArcTan || k == FnKind::Sinh || k == FnKind::Cosh || k == FnKind::Tanh ||
+                k == FnKind::Erf || k == FnKind::Gamma) {
+              transcendental = true;
+              break;
+            }
+          }
+          for (const auto& arg : node.args()) stack.push_back(&arg);
+        }
+        if (transcendental) break;
+      }
+      if (transcendental) {
+        /* 23 bytes: cabe no canal de 32 com NUL sem cortar nenhuma palavra (lição já registrada nesta classe). */
+        copy_capped("transcendental_unsolved", out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+      }
       return fs;
     }
   }
@@ -1365,15 +1393,25 @@ sm_status op_solve(const char* const* argv, int argc, sm_result* out) {
         if (j > 0) {
           joined += ", ";
         }
-        std::size_t need = format_into(sol[j].from, nullptr, 0);
+        /* [SOLVE-SIMP] O valor publicado vinha na forma bruta do motor: medido em 'solve(exp(x)==1,x)',
+         * que imprmia x=mul(mul(-1,mul(-1,log(1))),pow(1,-1)) — vale 0, mas ninguém lê "x = 0". A camada
+         * de simplificação é pública e NÃO decide nada matemático: apenas reescreve a mesma expressão. */
+        /* Ausência nunca vira vazio mudo: se a simplificação devolver nó nulo, o valor BRUTO do motor
+         * continua sendo publicado (medido: 'solve(exp(x)==1,x)' imprmia "x=" sem nada depois). */
+        const Expression simplified = simplify(sol[j].to);
+        const Expression to_value = simplified.is_null() ? sol[j].to : simplified;
+        const Expression from_value = sol[j].from;
+        std::size_t need = format_into(from_value, nullptr, 0);
         std::string a(need + 1u, '\0');
         format_into(sol[j].from, a.data(), a.size());
         a.resize(need);
         joined += a;
         joined += "=";
-        need = format_into(sol[j].to, nullptr, 0);
+        need = format_into(to_value, nullptr, 0);
         std::string b(need + 1u, '\0');
-        format_into(sol[j].to, b.data(), b.size());
+        /* Medido: dimensionar o buffer pela forma normalizada e preencher com a BRUTA (ou vice-versa)
+         * produzia "x=" vazio em solve(exp(x)==1,x). Uma única expressão alimenta tamanho E conteúdo. */
+        format_into(to_value, b.data(), b.size());
         b.resize(need);
         joined += b;
       }
