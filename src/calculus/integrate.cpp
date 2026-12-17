@@ -1639,15 +1639,20 @@ bool quadratic_reciprocal_with_parameter(const Expression& e, const Expression& 
   if (den.is_null()) return false;
 
   /* coleta simbolos estrangeiros e detecta o termo quadratico na variavel */
-  /* coleta simbolos estrangeiros e detecta o termo quadratico na variavel */
-  std::vector<const Expression*> stack;
+  /* [DI-INTEG/BUG-D] UAF medido: a versao antiga empilhava `&arg` de `for (... : node.args())`, e
+   * args() devolve std::vector POR VALOR (a mesma armadilha pinada em audit_polynomial_base_roots):
+   * todo ponteiro Guardava para heap ja destruido no fim da iteracao. Sintomas observados na bateria:
+   * veredicto de classificazione oscilando entre execucoes (quadratic_rule_absent vs none) e abort
+   * intermitente std::length_error em vector::reserve. A varredura agora carrega Expressoes POR VALOR
+   * num worklist proprio — sem ponteiros para temporarios. */
+  std::vector<Expression> worklist;
   Expression foreign;
   unsigned degree = 0;
   bool quadratic_seen = false;
-  stack.push_back(&den);
-  while (!stack.empty()) {
-    const Expression node = *stack.back();
-    stack.pop_back();
+  worklist.push_back(den);
+  while (!worklist.empty()) {
+    const Expression node = std::move(worklist.back());
+    worklist.pop_back();
     if (node.is_null()) continue;
     if (node.type() == NodeType::Symbol) {
       const bool is_var = var.type() == NodeType::Symbol &&
@@ -1675,7 +1680,9 @@ bool quadratic_reciprocal_with_parameter(const Expression& e, const Expression& 
         if (n > 0) degree += static_cast<unsigned>(n);
       }
     }
-    for (const auto& arg : node.args()) stack.push_back(&arg);
+    const std::vector<Expression> children = node.args();
+    for (std::size_t i = 0; i < children.size(); ++i)
+      worklist.push_back(std::move(children[i]));
   }
   quadratic_seen = (degree >= 2u);
   if (!quadratic_seen || foreign.is_null()) return false;

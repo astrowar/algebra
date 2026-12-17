@@ -642,6 +642,24 @@ void test_diint_nonzero_declared_names_sign_undetermined() {
         "DI-INTEG C': a<0 declarado mantem diagnostico da propria familia (nao sign_undetermined)");
 }
 
+// BUG-D (UAF no detector QUAD-PARAM): quadratic_reciprocal_with_parameter empilhava ponteiros para
+// os filhos de node.args() — vector POR VALOR destruido no fim da iteracao. Medido na bateria: o
+// veredicto oscilava entre execucoes e o processo abortava de vez em quando (length_error em
+// vector::reserve). O pin chama a mesma consulta muitas vezes e exige o MESMO nome toda vez:
+// corruption de heap nao tem permissão para passar por determinística.
+void test_diint_detector_parametrico_estavel() {
+  const Expression q = symbol("q");
+  const Expression integrand = N(1) / (X()*X() - q);
+  const Assumptions hyp{positive(q)};
+  bool stable = true;
+  for (int i = 0; i < 64; ++i) {
+    const IntegrationResult r = integrate(integrand, X(), hyp);
+    stable = stable && r.refusal == DefiniteRefusal::QuadraticRuleAbsent;
+  }
+  check(stable,
+        "DI-INTEG D: 64 chamadas consecutivas com positive(q) devolvem SEMPRE "
+        "quadratic_rule_absent — varredura do detector sem ponteiros pendurados (UAF corrigido)");
+}
 static int symmath_suite_calculus_pole_audit() {
   std::cout << "SymMath " << symmath_version() << " — auditoria de polos em integral definida\n";
   scenario("polo_interno_diverge", test_polo_interno_diverge);
@@ -689,6 +707,7 @@ static int symmath_suite_calculus_pole_audit() {
   scenario("diint_improper_semi_reta_divergente", test_diint_improper_semi_reta_divergente);
   scenario("diint_nonzero_declared_names_sign_undetermined",
            test_diint_nonzero_declared_names_sign_undetermined);
+  scenario("diint_detector_parametrico_estavel", test_diint_detector_parametrico_estavel);
   return report("auditoria de polos em integral definida valida");
 }
 
