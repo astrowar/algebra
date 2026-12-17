@@ -226,11 +226,13 @@ std::optional<Expression> exponential_node_of(const Expression& factor) {
                  {fold_exact(make_mul({canon_rat_expr(*power), ast_arg_at(base, 0)}))});
 }
 
-std::string exp_identity_of(const Expression& node) {
+// [POLÍTICA-STRINGS docs/politica_strings.md] devolve a VIEW da identidade canônica do nó —
+// sem cópia transitória: comparação é byte-a-byte idêntica à das strings históricas.
+std::string_view exp_identity_of(const Expression& node) {
   const Expression base = node.type() == NodeType::Pow ? ast_arg_at(node, 0) : node;
   /* [NODE-UNION] identity pertence apenas a nós Fn; fora dele não há membro ativo para ler. */
-  if (base.type() != NodeType::Fn) return std::string();
-  return std::string(base.node()->fn_payload.identity.text());
+  if (base.type() != NodeType::Fn) return std::string_view();
+  return base.node()->fn_payload.identity.text();
 }
 
 // Fusão e^a·e^b = e^{a+b} entre fatores do MESMO produto (incondicional sob log principal);
@@ -420,7 +422,7 @@ std::optional<Expression> inverse_trig_value(FnKind kind, const Expression& arg)
 std::optional<Expression> local_identity_fold(FnKind kind, const std::vector<Expression>& children) {
   if (children.size() != 1) return std::nullopt;
   if (kind == FnKind::Log && children.front().type() == NodeType::Constant &&
-      std::string(children.front().symbol_identity().text()) == "e")
+      children.front().symbol_identity().text() == "e")
     return number(1);
   if (kind == FnKind::Exp && children.front().try_rational() &&
       children.front().try_rational()->is_one())

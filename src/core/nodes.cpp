@@ -6,7 +6,8 @@
 #include "internal/node_build.hpp"
 
 #include <algorithm>
-#include <string>
+#include <array>
+#include <string_view>
 
 namespace symmath {
 
@@ -109,13 +110,13 @@ namespace {
 // Colisões de nome são recusadas: `custom_function("sin", {x})` impressa é indistinguível
 // da função nativa, e o dump alimenta testes e ferramentas.
 void reject_reserved_name(std::string_view text) {
-  static const std::vector<std::string> reserved{"add",      "mul",
-                                                "pow",        "list",
-                                                "hold",       "lambda",
-                                                "apply",      "piecewise",
-                                                "derivative", "rootof",
-                                                "inactive",   "fn",
-                                                "complex",    "numeric"};
+  // [POLÍTICA-STRINGS docs/politica_strings.md] tabela de literais estáticos: nomes reservados
+  // são identidades CANÔNICAS — vivem como views, sem std::string nem heap em init/lookup.
+  static constexpr std::array<std::string_view, 14> reserved{
+      "add",      "mul",       "pow",       "list",
+      "hold",     "lambda",    "apply",     "piecewise",
+      "derivative", "rootof",  "inactive",  "fn",
+      "complex",  "numeric"};
   if (std::find(reserved.begin(), reserved.end(), text) != reserved.end())
     reject("custom_function: nome reservado — ambiguo com construção nativa");
   for (const auto& catalog : catalog_fn_names())
