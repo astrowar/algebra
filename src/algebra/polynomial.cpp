@@ -63,40 +63,45 @@ bool has_elementary_fn(const Expression& expr) {
   return false;
 }
 
-std::optional<std::string> atom_of(const Expression& variable) {
+// [POLÍTICA-STRINGS docs/politica_strings.md] A identidade da variável é o AtomId que JÁ vive na
+// chave canônica; a conversão texto→id acontece UMA vez aqui (borda do canon_atom_key) e daqui
+// em diante o subsistema transporta u32, nunca string transitória.
+std::optional<AtomId> atom_of(const Expression& variable) {
   if (variable.is_null()) return std::nullopt;
   CanonBudget budget{kWorkBudget};
-  return canon_atom_key(variable, budget);
+  const auto key = canon_atom_key(variable, budget);
+  if (!key) return std::nullopt;
+  return atom_intern(*key);
 }
 
 // Posição do monômio "esta variável com expoente n": exige exatamente uma ocorrência da
 // chave; os demais átomos seguem como coeficientes (semântica de Coefficient do Wolfram).
 // n == 0 aceita também monômios SEM a chave (é o termo constante).
-std::optional<MonoKey> mono_rest_for(const MonoKey& mono, const std::string& key, long long n) {
+std::optional<MonoKey> mono_rest_for(const MonoKey& mono, AtomId var, long long n) {
   long long seen = 0;
   long long exponent = -1;
   for (const auto& [atom, exp] : mono)
-    // [ALLOC-R1] a borda deste contrato continua string-chave: resolve via tabela inversa.
-    if (atom_key_text(atom) == key) {
+    // [POLÍTICA-STRINGS] comparação por ID internado (igualdade unívoca na tabela do dono).
+    if (atom == var) {
       ++seen;
       exponent = exp;
     }
   if (seen == 1 && exponent == n) {
     MonoKey rest;
     for (const auto& [atom, exp] : mono)
-      if (atom_key_text(atom) != key) rest.emplace_back(atom, exp);   // [ALLOC-R1] id->texto
+      if (atom != var) rest.emplace_back(atom, exp);   // id transportado direto
     return rest;
   }
   if (seen == 0 && n == 0) return mono;
   return std::nullopt;
 }
 
-std::optional<CanonPoly> accumulate_coefficient(const CanonPoly& poly, const std::string& key,
+std::optional<CanonPoly> accumulate_coefficient(const CanonPoly& poly, AtomId var,
                                                 long long n) {
   CanonPoly acc;
   bool found = false;
   for (const auto& [mono, coeff] : poly) {
-    const auto rest = mono_rest_for(mono, key, n);
+    const auto rest = mono_rest_for(mono, var, n);
     if (!rest) continue;
     acc = canon_poly_add(acc, CanonPoly{{*rest, coeff}});
     found = true;
@@ -106,29 +111,31 @@ std::optional<CanonPoly> accumulate_coefficient(const CanonPoly& poly, const std
 }
 
 // Variáveis ordenadas por chave-átomo: alinhamento determinístico das coordenadas em
-// coefficient_rules (expoentes alinhados a esta lista ordenada).
-std::vector<std::string> sorted_variables(const CanonPoly& poly) {
-  std::vector<std::string> keys;
+// coefficient_rules (expoentes alinhados a esta lista ordenada). [POLÍTICA-STRINGS]
+// vector<AtomId> ordenado por atom_key_less — ORDEM LÉXICA IDÊNTICA à histórica (a ordem dos
+// expoentes publicados não pode mudar; atom_key_less ≡ < byte-a-byte das strings).
+std::vector<AtomId> sorted_variables(const CanonPoly& poly) {
+  std::vector<AtomId> keys;
   for (const auto& [mono, coeff] : poly)
-    // [ALLOC-R1] variaveis ordenadas por conteudo de chave (tabela inversa do interner).
-    for (const auto& [key, exp] : mono) keys.push_back(atom_key_text(key));
-  internal::small_sort(keys.begin(), keys.end());
+    for (const auto& [key, exp] : mono) keys.push_back(key);
+  internal::small_sort(keys.begin(), keys.end(),
+                       [](AtomId left, AtomId right) { return atom_key_less(left, right); });
   keys.erase(std::unique(keys.begin(), keys.end()), keys.end());
   return keys;
 }
 
-long long exponent_of_variable(const MonoKey& mono, const std::string& key) {
+long long exponent_of_variable(const MonoKey& mono, AtomId var) {
   for (const auto& [atom, exp] : mono)
-    if (atom_key_text(atom) == key) return exp;   // [ALLOC-R1] borda string<->id
+    if (atom == var) return exp;   // [POLÍTICA-STRINGS] id direto
   return 0;
 }
 
 // Um átomo compartilhado entre os dois operandos, caso exista exatamente um.
-std::optional<std::string> shared_atom_key(const CanonPoly& lhs, const CanonPoly& rhs) {
-  const std::vector<std::string> left = sorted_variables(lhs);
-  const std::vector<std::string> right = sorted_variables(rhs);
-  std::optional<std::string> shared;
-  for (const std::string& key : left)
+std::optional<AtomId> shared_atom_key(const CanonPoly& lhs, const CanonPoly& rhs) {
+  const std::vector<AtomId> left = sorted_variables(lhs);
+  const std::vector<AtomId> right = sorted_variables(rhs);
+  std::optional<AtomId> shared;
+  for (const AtomId key : left)
     if (std::find(right.begin(), right.end(), key) != right.end()) {
       if (shared) return std::nullopt;   // mais de um candidato: sem escolha determinística
       shared = key;
@@ -202,14 +209,14 @@ void pv_trim(PVoly& poly) {
 }
 
 // CanonPoly -> polinômio em v: cada monômio contribui com seu resto (átomos ≠ v) como coeficiente.
-std::optional<PVoly> pv_split(const CanonPoly& poly, const std::string& key, CanonBudget& budget) {
+std::optional<PVoly> pv_split(const CanonPoly& poly, AtomId var, CanonBudget& budget) {
   PVoly powers;
   for (const auto& [mono, coeff] : poly) {
     long long exponent = 0;
     MonoKey rest;
     for (const auto& [atom, exp] : mono)
-      // [ALLOC-R1] borda string<->id via tabela inversa do interner.
-      if (atom_key_text(atom) == key) exponent = exp; else rest.emplace_back(atom, exp);
+      // [POLÍTICA-STRINGS] split por ID; átomos restantes seguem como coeficientes.
+      if (atom == var) exponent = exp; else rest.emplace_back(atom, exp);
     if (exponent < 0) return std::nullopt;
     while (powers.size() <= static_cast<std::size_t>(exponent)) powers.push_back(kf_zero());
     const auto term = kf_add(powers[static_cast<std::size_t>(exponent)],
@@ -294,13 +301,13 @@ std::optional<Expression> kfrac_render(const KFrac& frac, const AtomMap& atoms,
 // Polinômio mônico -> Expression: soma das frações coef·v^e como num/den único e render.
 // Fração FINAL é reduzida quando a divisão num/den é EXATA (resto zero) — evita publicar
 // ((k·g)/(k))-forma que equivalent() público não prova sem hipótese de domínio.
-std::optional<Expression> pv_render(const PVoly& poly, const std::string& key,
+std::optional<Expression> pv_render(const PVoly& poly, AtomId var,
                                     const AtomMap& atoms, CanonBudget& budget) {
   KFrac acc = kf_zero();
   for (std::size_t power = 0; power < poly.size(); ++power) {
     if (kf_is_zero(poly[power])) continue;
     const auto mono_power =
-        power == 0 ? MonoKey{} : MonoKey{{atom_intern(key), static_cast<std::uint32_t>(power)}};   // [ALLOC-R1]
+        power == 0 ? MonoKey{} : MonoKey{{var, static_cast<std::uint32_t>(power)}};   // [POLÍTICA-STRINGS]
     const auto term = kf_mul(poly[power], KFrac{CanonPoly{{mono_power, Rational(1)}},
                                                 kf_zero().den}, budget);
     const auto next = term ? kf_add(acc, *term, budget) : std::nullopt;
@@ -370,10 +377,10 @@ std::optional<Expression> collected_term(const KFrac& coeff, long long power,
   return make_mul({*rendered_coeff, factor});
 }
 
-std::optional<Expression> collect_powers(const PolyContext& context, const std::string& key,
+std::optional<Expression> collect_powers(const PolyContext& context, AtomId var,
                                          const Expression& variable) {
   CanonBudget budget{kWorkBudget};
-  const auto powers = pv_split(context.poly, key, budget);
+  const auto powers = pv_split(context.poly, var, budget);
   if (!powers) return std::nullopt;
   std::vector<Expression> terms;
   for (long long power = static_cast<long long>(powers->size()) - 1; power >= 0; --power)
@@ -487,11 +494,11 @@ std::vector<Expression> coefficient_list(const Expression& expression, const Exp
 std::vector<CoefficientRule> coefficient_rules(const Expression& expression) {
   const auto context = canonicalize(expression);
   if (!context) return {};
-  const std::vector<std::string> variables = sorted_variables(context->poly);
+  const std::vector<AtomId> variables = sorted_variables(context->poly);
   std::vector<CoefficientRule> rules;
   for (const auto& [mono, coeff] : context->poly) {
     CoefficientRule rule;
-    for (const std::string& variable : variables)
+    for (const AtomId variable : variables)
       rule.exponents.push_back(exponent_of_variable(mono, variable));
     rule.coefficient = canon_rat_expr(coeff);
     rules.push_back(rule);
@@ -591,25 +598,28 @@ std::optional<Expression> shared_atom_gcd(const PolyContext& lhs, const PolyCont
 
 // ≥2 átomos livres no universo dos operandos => domínio paramétrico Q(params)[v].
 bool parametric_domain(const CanonPoly& lhs, const CanonPoly& rhs) {
-  std::vector<std::string> keys = sorted_variables(lhs);
-  const std::vector<std::string> more = sorted_variables(rhs);
+  std::vector<AtomId> keys = sorted_variables(lhs);
+  const std::vector<AtomId> more = sorted_variables(rhs);
   keys.insert(keys.end(), more.begin(), more.end());
-  internal::small_sort(keys.begin(), keys.end());
+  internal::small_sort(keys.begin(), keys.end(),
+                       [](AtomId left, AtomId right) { return atom_key_less(left, right); });
   keys.erase(std::unique(keys.begin(), keys.end()), keys.end());
   return keys.size() >= 2;
 }
 
 // Variável principal determinística: átomo presente EM AMBOS os operandos com maior grau somado;
 // empate pela MAIOR chave-átomo (convenção documentada: dá x em gcd(x²−a², x−a)).
-std::optional<std::string> param_main_key(const CanonPoly& lhs, const CanonPoly& rhs) {
-  const std::vector<std::string> left = sorted_variables(lhs);
-  const std::vector<std::string> right = sorted_variables(rhs);
-  std::optional<std::string> best;
+// [POLÍTICA-STRINGS] desempate por atom_key_less — mesma ordem léxica histórica byte-a-byte.
+std::optional<AtomId> param_main_key(const CanonPoly& lhs, const CanonPoly& rhs) {
+  const std::vector<AtomId> left = sorted_variables(lhs);
+  const std::vector<AtomId> right = sorted_variables(rhs);
+  std::optional<AtomId> best;
   long long best_score = -1;
-  for (const std::string& key : left)
+  for (const AtomId key : left)
     if (std::find(right.begin(), right.end(), key) != right.end()) {
       const long long score = poly_degree_in(lhs, key) + poly_degree_in(rhs, key);
-      if (!best || score > best_score || (score == best_score && key > *best)) {
+      // "maior chave" lexico: id distinto e NÃO-menor via atom_key_less (< histórico).
+      if (!best || score > best_score || (score == best_score && !atom_key_less(key, *best))) {
         best = key;
         best_score = score;
       }
@@ -712,8 +722,8 @@ std::optional<RationalSlice> rational_slice(const Expression& expr, const Expres
     long long exponent = 0;
     bool pura = true;
     for (const auto& [atom, exp] : mono)
-      // [ALLOC-R1] borda string<->id via tabela inversa do interner.
-      if (atom_key_text(atom) == *key) exponent = exp; else pura = false;
+      // [POLÍTICA-STRINGS] pureza em Q[v] verificada por ID internado.
+      if (atom == *key) exponent = exp; else pura = false;
     if (!pura || exponent < 0) return std::nullopt;   // fora de Q[v]: ausência
     while (slice.coeffs.size() <= static_cast<std::size_t>(exponent))
       slice.coeffs.push_back(Rational{});
@@ -841,12 +851,12 @@ std::optional<std::vector<Rational>> rat_gcd(std::vector<Rational> left, std::ve
 
 // Renderiza coeficientes ascendentes em Q[v] como Expression (forma canônica única do módulo).
 std::optional<Expression> render_rational_poly(const std::vector<Rational>& coeffs,
-                                              const std::string& key, const AtomMap& atoms) {
+                                              AtomId var, const AtomMap& atoms) {
   CanonPoly poly;
   for (std::size_t power = 0; power < coeffs.size(); ++power)
     if (!coeffs[power].is_zero()) {
       const MonoKey mono =
-          power == 0 ? MonoKey{} : MonoKey{{atom_intern(key), static_cast<std::uint32_t>(power)}};   // [ALLOC-R1]
+          power == 0 ? MonoKey{} : MonoKey{{var, static_cast<std::uint32_t>(power)}};   // [POLÍTICA-STRINGS]
       poly.emplace(mono, coeffs[power]);
     }
   if (poly.empty()) return number(0);

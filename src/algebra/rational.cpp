@@ -78,12 +78,14 @@ void note_denominator_conditions(Assumptions& conditions, const Expression& expr
 
 // --- Restricoes de dominio --------------------------------------------------------
 
-std::vector<std::string> canon_keys(const CanonPoly& poly) {
-  std::vector<std::string> keys;
+// [POLÍTICA-STRINGS docs/politica_strings.md] átomos por ID em ordem léxica histórica
+// (atom_key_less ≡ < das strings: mesma determinação de antes, sem texto transitório).
+std::vector<AtomId> canon_keys(const CanonPoly& poly) {
+  std::vector<AtomId> keys;
   for (const auto& [mono, coeff] : poly)
-    // [ALLOC-R1] a chave guarda AtomId; a borda deste helper continua strings-chave.
-    for (const auto& [key, exp] : mono) keys.push_back(atom_key_text(key));
-  internal::small_sort(keys.begin(), keys.end());
+    for (const auto& [key, exp] : mono) keys.push_back(key);
+  internal::small_sort(keys.begin(), keys.end(),
+                       [](AtomId left, AtomId right) { return atom_key_less(left, right); });
   keys.erase(std::unique(keys.begin(), keys.end()), keys.end());
   return keys;
 }
@@ -97,9 +99,11 @@ Expression restriction_for(const Expression& denominator) {
   const auto atoms = collect_atoms(denominator, atom_budget);
   const Expression generic = cond_not_equal(denominator, number(0));
   if (!poly || !atoms) return generic;
-  const std::vector<std::string> keys = canon_keys(*poly);
+  const std::vector<AtomId> keys = canon_keys(*poly);
   if (keys.size() != 1) return generic;
-  const auto found = atoms->find(keys.front());
+  // Registro DONO é text-keyed por design (CanonAtoms): esta é a ÚNICA conversão id→texto do
+  // caminho — lookup da Expression donda da variável no registry central.
+  const auto found = atoms->find(atom_key_text(keys.front()));
   if (found == atoms->end()) return generic;
   const auto linear = as_linear(*poly, keys.front(), found->second);
   if (!linear) return generic;
@@ -114,20 +118,22 @@ struct DenominatorShape {
 };
 
 
-std::optional<std::string> sole_symbol_key(const AtomMap& atoms) {
-  std::optional<std::string> found;
+// [POLÍTICA-STRINGS] o registro DONO (CanonAtoms) é text-keyed por design; a iteração resolve
+// a identidade e devolve seu AtomId internado — texto não sai daqui como chave transitória.
+std::optional<AtomId> sole_symbol_id(const AtomMap& atoms) {
+  std::optional<AtomId> found;
   for (const auto& [key, expr] : atoms) {
     if (expr.type() != NodeType::Symbol) continue;
-    if (found && *found != key) return std::nullopt;   // multiplas variaveis: ambiguo
-    found = key;
+    const AtomId id = atom_intern(key);
+    if (found && *found != id) return std::nullopt;   // multiplas variaveis: ambiguo
+    found = id;
   }
   return found;
 }
 
 // Cada fator achatado deve ser linear na variável; potencias repetidas viram polos moveis.
 std::optional<DenominatorShape> linear_shape(const Expression& denominator,
-                                             const std::string& variable_key,
-                                             const AtomMap& atoms) {
+                                             AtomId var, const AtomMap& atoms) {
   std::vector<Expression> raw;
   canon_flatten(denominator, NodeType::Mul, raw);
   if (raw.empty()) return std::nullopt;
@@ -136,9 +142,10 @@ std::optional<DenominatorShape> linear_shape(const Expression& denominator,
   for (const Expression& factor : raw) {
     const auto canonical = canon_polynomial(factor, Assumptions(), budget);
     if (!canonical) return std::nullopt;
-    const auto variable = atoms.find(variable_key);
+    // Registry DONO text-keyed: conversão única id→texto para localizar a Expression da variável.
+    const auto variable = atoms.find(atom_key_text(var));
     if (variable == atoms.end()) return std::nullopt;
-    const auto form = as_linear(*canonical, variable_key, variable->second);
+    const auto form = as_linear(*canonical, var, variable->second);
     if (!form) return std::nullopt;                 // fator nao-linear ou constante pura
     shape.factors.push_back(factor);
     shape.forms.push_back(*form);
@@ -153,7 +160,7 @@ std::optional<DenominatorShape> linear_shape(const Expression& denominator,
 //   · fator nao-linear em `key` (inclui constante pura sem a variavel) -> ausencia;
 //   · conteudo racional e dobrado no PRIMEIRO fator para D == prod(factors) valer EXATO.
 std::optional<DenominatorShape> rational_linear_shape(const CanonPoly& denominator,
-                                                      const std::string& key,
+                                                      AtomId var,
                                                       const AtomMap& atoms,
                                                       const Expression& variable) {
   CanonBudget budget{ef::kDefaultBudget};
@@ -170,7 +177,7 @@ std::optional<DenominatorShape> rational_linear_shape(const CanonPoly& denominat
       factor = ef::rebuild(factor_poly, atoms);
     }
     content_dobrado = true;
-    const auto form = as_linear(factor_poly, key, variable);   // exige slope != 0 em `key`
+    const auto form = as_linear(factor_poly, var, variable);   // exige slope != 0 em `var`
     if (!form || factor.is_null()) return std::nullopt;
     shape.factors.push_back(factor);
     shape.forms.push_back(*form);
@@ -182,12 +189,12 @@ std::optional<DenominatorShape> rational_linear_shape(const CanonPoly& denominat
 // sobre Q. Colisao de polos continua decidida pelo chamador (poles_are_distinct).
 std::optional<DenominatorShape> denominator_shape(const Expression& base,
                                                   const CanonPoly& denominator,
-                                                  const std::string& key,
-                                                  const AtomMap& atoms) {
-  if (const auto structural = linear_shape(base, key, atoms)) return structural;
-  const auto variable = atoms.find(key);
+                                                  AtomId var, const AtomMap& atoms) {
+  if (const auto structural = linear_shape(base, var, atoms)) return structural;
+  // Registry DONO text-keyed: conversão única id→texto para o Expression da variável.
+  const auto variable = atoms.find(atom_key_text(var));
   if (variable == atoms.end()) return std::nullopt;
-  return rational_linear_shape(denominator, key, atoms, variable->second);
+  return rational_linear_shape(denominator, var, atoms, variable->second);
 }
 
 bool poles_are_distinct(const DenominatorShape& shape) {
@@ -204,10 +211,10 @@ Rational linear_value(const LinearForm& form, const Rational& point) {
 
 // Residuo por cobertura: K_i = N(raiz_i) / prod_{j!=i} L_j(raiz_i) — racional EXATO.
 std::optional<Rational> cover_up_residue(const CanonPoly& numerator, const DenominatorShape& shape,
-                                         std::size_t index, const std::string& variable_key,
+                                         std::size_t index, AtomId var,
                                          CanonBudget& budget) {
   const Rational at_root = linear_root(shape.forms[index]);
-  const auto evaluated = poly_eval_at(numerator, variable_key, at_root, budget);
+  const auto evaluated = poly_eval_at(numerator, var, at_root, budget);
   if (!evaluated) return std::nullopt;
   Rational product(1);
   for (std::size_t j = 0; j < shape.forms.size(); ++j) {
@@ -227,11 +234,11 @@ std::optional<Expression> term_from_residue(const Rational& residue, const Expre
 
 std::optional<Expression> partial_fractions(const CanonPoly& numerator,
                                             const DenominatorShape& shape,
-                                            const std::string& variable_key) {
+                                            AtomId var) {
   CanonBudget budget{kWorkBudget};
   std::vector<Expression> terms;
   for (std::size_t i = 0; i < shape.factors.size(); ++i) {
-    const auto residue = cover_up_residue(numerator, shape, i, variable_key, budget);
+    const auto residue = cover_up_residue(numerator, shape, i, var, budget);
     if (!residue || residue->is_zero()) continue;
     const auto term = term_from_residue(*residue, shape.factors[i]);
     if (!term) return std::nullopt;
@@ -262,9 +269,9 @@ struct ProperPart {
 };
 
 std::optional<ProperPart> proper_part(const CanonPoly& num, const CanonPoly& den,
-                                     const std::string& key, long long degree,
+                                     AtomId var, long long degree,
                                      const char** why) {
-  if (poly_degree_in(num, key) < degree) return ProperPart{std::nullopt, num};
+  if (poly_degree_in(num, var) < degree) return ProperPart{std::nullopt, num};
   CanonBudget budget{kWorkBudget};
   const auto step = canon_poly_div(num, den, budget);
   if (!step) {
@@ -281,7 +288,7 @@ std::optional<ProperPart> proper_part(const CanonPoly& num, const CanonPoly& den
 // (numerador nulo) mantém-se a recusa anterior "partial_fractions_failed" (comportamento pinado).
 std::optional<Expression> assemble_decomposition(const ProperPart& part,
                                                 const DenominatorShape& shape,
-                                                const std::string& key, const AtomMap& atoms) {
+                                                AtomId var, const AtomMap& atoms) {
   std::vector<Expression> pieces;
   if (part.quotient) {
     CanonPoly one;
@@ -290,7 +297,7 @@ std::optional<Expression> assemble_decomposition(const ProperPart& part,
     if (!quotient_expr) return std::nullopt;
     pieces.push_back(*quotient_expr);
   }
-  const auto fractions = partial_fractions(part.remainder, shape, key);
+  const auto fractions = partial_fractions(part.remainder, shape, var);
   if (fractions) pieces.push_back(*fractions);
   if (pieces.empty()) return std::nullopt;
   if (pieces.size() == 1) return pieces.front();
@@ -304,24 +311,27 @@ std::optional<Expression> assemble_decomposition(const ProperPart& part,
 Tagged apart_tagged(const Expression& expression, const std::optional<std::string>& forced_key) {
   const auto context = rational_form(expression);
   if (!context) return Tagged{expression, "not_rationalizable"};
-  const std::optional<std::string> key = forced_key ? forced_key : sole_symbol_key(context->atoms);
-  if (!key) return Tagged{expression, "no_unique_symbol"};
-  if (!poly_mentions(context->fn.den, *key))
+  const std::optional<AtomId> var =
+      forced_key ? std::optional<AtomId>(atom_intern(*forced_key)) : sole_symbol_id(context->atoms);
+  if (!var) return Tagged{expression, "no_unique_symbol"};
+  // [POLÍTICA-STRINGS] conversão texto→ID UMA vez na borda deste subsistema; daqui em diante
+  // transporta-se AtomId (o registro DONO CanonAtoms permanece text-keyed nas consultas pontuais).
+  if (!poly_mentions(context->fn.den, *var))
     return Tagged{expression, "variable_absent_from_denominator"};
-  if (!poly_univariate_in(context->fn.num, *key))
+  if (!poly_univariate_in(context->fn.num, *var))
     return Tagged{expression, "numerator_not_univariate"};   // residuos exigem polo numerico
   const auto base = matching_base(expression, context->fn.den);
   if (!base) return Tagged{expression, "denominator_base_not_matched"};
-  const auto shape = denominator_shape(*base, context->fn.den, *key, context->atoms);
+  const auto shape = denominator_shape(*base, context->fn.den, *var, context->atoms);
   if (!shape) return Tagged{expression, "pole_shape_unsupported"};
   if (!poles_are_distinct(*shape)) return Tagged{expression, "poles_not_distinct"};
-  const long long degree = poly_degree_in(context->fn.den, *key);
+  const long long degree = poly_degree_in(context->fn.den, *var);
   if (degree <= 0 || degree > static_cast<long long>(kMaxPoleCount))
     return Tagged{expression, "degree_out_of_range"};
   const char* division_failure = nullptr;
-  const auto proper = proper_part(context->fn.num, context->fn.den, *key, degree, &division_failure);
+  const auto proper = proper_part(context->fn.num, context->fn.den, *var, degree, &division_failure);
   if (!proper) return Tagged{expression, division_failure};
-  const auto decomp = assemble_decomposition(*proper, *shape, *key, context->atoms);
+  const auto decomp = assemble_decomposition(*proper, *shape, *var, context->atoms);
   return decomp ? Tagged{*decomp} : Tagged{expression, "partial_fractions_failed"};
 }
 

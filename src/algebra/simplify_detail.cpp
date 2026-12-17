@@ -84,16 +84,16 @@ std::optional<Expression> render_poly(const CanonPoly& poly, const AtomMap& atom
   return canon_render(poly, atoms, CanonRenderOrder::DegreeDesc);
 }
 
-bool mono_mentions(const MonoKey& mono, const std::string& atom) {
+bool mono_mentions(const MonoKey& mono, AtomId atom) {
   for (const auto& entry : mono)
-    // [ALLOC-R1] borda string <-> id: compara o texto inverso do interner (mesma semantica).
-    if (atom_key_text(entry.first) == atom) return true;
+    // [POLÍTICA-STRINGS docs/politica_strings.md] comparação por ID internado — sem texto transitório.
+    if (entry.first == atom) return true;
   return false;
 }
 
-long long degree_in(const MonoKey& mono, const std::string& atom) {
+long long degree_in(const MonoKey& mono, AtomId atom) {
   for (const auto& entry : mono)
-    if (atom_key_text(entry.first) == atom) return entry.second;   // [ALLOC-R1] id->texto na borda
+    if (entry.first == atom) return entry.second;   // id direto (forma canônica R1)
   return -1;
 }
 
@@ -106,27 +106,27 @@ std::optional<AtomMap> collect_atoms(const Expression& expr, CanonBudget& budget
 }
 
 
-bool poly_univariate_in(const CanonPoly& poly, const std::string& atom) {
+bool poly_univariate_in(const CanonPoly& poly, AtomId atom) {
   for (const auto& [mono, coeff] : poly)
     for (const auto& [key, exp] : mono)
-      if (atom_key_text(key) != atom) return false;   // [ALLOC-R1] borda string <-> id
+      if (key != atom) return false;   // [POLÍTICA-STRINGS] id direto
   return true;
 }
 
-bool poly_mentions(const CanonPoly& poly, const std::string& atom) {
+bool poly_mentions(const CanonPoly& poly, AtomId atom) {
   for (const auto& [mono, coeff] : poly)
     if (mono_mentions(mono, atom)) return true;
   return false;
 }
 
-long long poly_degree_in(const CanonPoly& poly, const std::string& atom) {
+long long poly_degree_in(const CanonPoly& poly, AtomId atom) {
   long long best = -1;
   for (const auto& [mono, coeff] : poly)
     best = std::max(best, degree_in(mono, atom));
   return best;
 }
 
-std::optional<Rational> poly_eval_at(const CanonPoly& poly, const std::string& atom,
+std::optional<Rational> poly_eval_at(const CanonPoly& poly, AtomId atom,
                                      const Rational& value, CanonBudget& budget) {
   if (!poly_univariate_in(poly, atom)) return std::nullopt;
   Rational acc;
@@ -162,20 +162,22 @@ CanonPoly monic_scale(const CanonPoly& poly) {
   return scaled;
 }
 
-std::vector<std::string> atom_keys_of(const CanonPoly& poly) {
-  std::vector<std::string> keys;
+// [POLÍTICA-STRINGS] átomos por ID em ORDEM LÉXICA histórica (atom_key_less ≡ < das strings:
+// mesma escolha determinística de antes, sem materializar texto).
+std::vector<AtomId> atom_keys_of(const CanonPoly& poly) {
+  std::vector<AtomId> keys;
   for (const auto& [mono, coeff] : poly)
-    // [ALLOC-R1] borda publica do modulo continua lista de strings-chave ordenadas lexica.
-    for (const auto& [key, exp] : mono) keys.push_back(atom_key_text(key));
-  internal::small_sort(keys.begin(), keys.end());
+    for (const auto& [key, exp] : mono) keys.push_back(key);
+  internal::small_sort(keys.begin(), keys.end(),
+                       [](AtomId left, AtomId right) { return atom_key_less(left, right); });
   keys.erase(std::unique(keys.begin(), keys.end()), keys.end());
   return keys;
 }
 
-std::vector<std::string> shared_atoms(const RatFn& fn) {
-  const std::vector<std::string> den_keys = atom_keys_of(fn.den);
-  std::vector<std::string> result;
-  for (const std::string& key : atom_keys_of(fn.num))
+std::vector<AtomId> shared_atoms(const RatFn& fn) {
+  const std::vector<AtomId> den_keys = atom_keys_of(fn.den);
+  std::vector<AtomId> result;
+  for (const AtomId key : atom_keys_of(fn.num))
     if (std::find(den_keys.begin(), den_keys.end(), key) != den_keys.end()) result.push_back(key);
   return result;
 }
@@ -274,7 +276,7 @@ std::optional<CanonPoly> poly_gcd(const CanonPoly& a, const CanonPoly& b, CanonB
 std::optional<RatFn> rf_reduce(const RatFn& fn, CanonBudget& budget) {
   const auto shared = shared_atoms(fn);
   if (shared.size() != 1) return fn;
-  const std::string& atom = shared.front();
+  const AtomId atom = shared.front();
   if (!poly_univariate_in(fn.num, atom) || !poly_univariate_in(fn.den, atom)) return fn;
   const auto gcd = poly_gcd(fn.num, fn.den, budget);
   if (!gcd || poly_degree_in(*gcd, atom) <= 0) return fn;
@@ -313,7 +315,7 @@ void collect_denominators(const Expression& expr, std::vector<Expression>& out) 
   walk_denominators(expr, out);
 }
 
-std::optional<LinearForm> as_linear(const CanonPoly& poly, const std::string& atom_key,
+std::optional<LinearForm> as_linear(const CanonPoly& poly, AtomId atom,
                                     const Expression& variable) {
   Rational slope;
   Rational intercept;
@@ -323,8 +325,8 @@ std::optional<LinearForm> as_linear(const CanonPoly& poly, const std::string& at
       intercept = coeff;
       continue;
     }
-    if (mono.size() != 1 || atom_key_text(mono[0].first) != atom_key ||
-        mono[0].second != 1u) return std::nullopt;   // [ALLOC-R1] borda string <-> id
+    if (mono.size() != 1 || mono[0].first != atom ||
+        mono[0].second != 1u) return std::nullopt;   // [POLÍTICA-STRINGS] id direto
     slope = coeff;
     has_slope = true;
   }

@@ -32,17 +32,19 @@ std::optional<AtomMap> collect_atoms(const Expression& expr, CanonBudget& budget
 // (ausência honesta; quem chama decide o fallback).
 std::optional<Expression> render_poly(const CanonPoly& poly, const AtomMap& atoms);
 
-bool mono_mentions(const MonoKey& mono, const std::string& atom);
-long long degree_in(const MonoKey& mono, const std::string& atom);   // -1 quando ausente
+// [POLÍTICA-STRINGS docs/politica_strings.md] consultas internas por AtomId internado — o texto
+// da chave é detalhe da tabela do DONO (internal/atom_intern.hpp), nunca chave transitória.
+bool mono_mentions(const MonoKey& mono, AtomId atom);
+long long degree_in(const MonoKey& mono, AtomId atom);   // -1 quando ausente
 
 // Consultas univariadas sobre o polinômio inteiro.
-bool poly_univariate_in(const CanonPoly& poly, const std::string& atom);  // só `atom` aparece
-bool poly_mentions(const CanonPoly& poly, const std::string& atom);
-long long poly_degree_in(const CanonPoly& poly, const std::string& atom);   // -1 quando ausente
+bool poly_univariate_in(const CanonPoly& poly, AtomId atom);  // só `atom` aparece
+bool poly_mentions(const CanonPoly& poly, AtomId atom);
+long long poly_degree_in(const CanonPoly& poly, AtomId atom);   // -1 quando ausente
 
 // Avaliação EXATA de um polinômio univariado em um racional (todos os monômios devem ser
 // só `atom`; nullopt caso contrário ou se o orçamento esgotar).
-std::optional<Rational> poly_eval_at(const CanonPoly& poly, const std::string& atom,
+std::optional<Rational> poly_eval_at(const CanonPoly& poly, AtomId atom,
                                      const Rational& value, CanonBudget& budget);
 
 // --- Razão de polinômios num/den ---------------------------------------------------
@@ -81,7 +83,7 @@ struct LinearForm {
   Rational slope;
   Rational intercept;
 };
-std::optional<LinearForm> as_linear(const CanonPoly& poly, const std::string& atom_key,
+std::optional<LinearForm> as_linear(const CanonPoly& poly, AtomId atom,
                                     const Expression& variable);
 Rational linear_root(const LinearForm& form);   // raiz -intercept/slope (form já valida slope!=0)
 
