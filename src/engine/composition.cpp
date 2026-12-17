@@ -454,4 +454,84 @@ bool try_map_thread(ExprMultiFunction function, const std::initializer_list<Expr
   return true;
 }
 
+// [MAP/APPLY] Núcleo compartilhado do mapa por ELEMENTOS de um nó List — ÚNICA fonte de
+// verdade da rota (a face pura devolve apenas o list() construído; paridade por construção,
+// padrão DEC-15/DES12-F). Determinismo de ordem: a saída segue a ordem literal dos args do
+// List (M1 medido no oráculo); lista vazia percorre zero passos e publica list() legítimo
+// (sucesso classe-L, M7={}). Ausência honesta de elemento aborta a rota inteira com vetor
+// limpo — vizinhos mapas jamais são publicados como se completos (DIR-8/[SHC-234]).
+namespace {
+
+bool map_list_core(const ExprFunction& fn, const Expression& seq,
+                   std::vector<Expression>& results, const char*& refusal) {
+  if (!fn) { refusal = "map_list_null_functor"; return false; }
+  if (!is_list(seq)) { refusal = "map_list_operand_not_a_list"; return false; }
+  results.clear();
+  for (const Expression& element : seq.args()) {
+    const Expression applied = fn(element);
+    if (applied.is_null()) {
+      refusal = "map_list_element_returns_absence";
+      results.clear();
+      return false;
+    }
+    results.push_back(applied);
+  }
+  return true;
+}
+
+}  // namespace
+
+Expression map_list(ExprFunction fn, const Expression& seq) {
+  std::vector<Expression> results;
+  const char* refusal = nullptr;
+  if (!map_list_core(std::move(fn), seq, results, refusal)) return Expression();
+  return list(results);
+}
+
+bool try_map_list(ExprFunction fn, const Expression& seq,
+                  std::vector<Expression>& results, FrontierReport& report) {
+  results.clear();
+  const char* refusal = nullptr;
+  if (!map_list_core(std::move(fn), seq, results, refusal)) {
+    report = FrontierReport{Expression(), FailureKind::InvalidArgument, refusal};
+    return false;
+  }
+  report = FrontierReport{list(results), FailureKind::None, nullptr};
+  return true;
+}
+
+Expression map_term(const Expression& function_term, const Expression& seq) {
+  if (function_term.is_null()) return Expression();  // porta: "map_term_null_function_term"
+  // Redução beta delegada à MESMA unidade da casa (apply_term/term_apply): nenhuma segunda
+  // implementacao de substituicao nasce aqui. As recusas do alvo (nao-List, elemento ausente)
+  // atravessam pelo núcleo nomeado do mapa puro — mesmo vocabulário canônico, sem alias.
+  std::vector<Expression> results;
+  FrontierReport report;
+  if (!try_map_list(apply_term(function_term), seq, results, report)) return Expression();
+  return list(results);
+}
+
+Expression apply_fn(const Expression& function_term, const Expression& args) {
+  FrontierReport report;
+  if (!try_apply_fn(function_term, args, report)) return Expression();
+  return report.expression;
+}
+
+bool try_apply_fn(const Expression& function_term, const Expression& args,
+                  FrontierReport& report) {
+  if (function_term.is_null()) {
+    report = FrontierReport{Expression(), FailureKind::InvalidArgument, "apply_fn_null_term"};
+    return false;
+  }
+  if (!is_list(args)) {
+    report = FrontierReport{Expression(), FailureKind::InvalidArgument,
+                            "apply_fn_target_not_a_list"};
+    return false;
+  }
+  // Forma estrutural IDÊNTICA à de apply_to_args (troca de cabeca sobre os argumentos da
+  // lista; nada reduzido nesta etapa — D10). Sem segunda verdade: o core do node é reusado.
+  report = FrontierReport{apply_to_args(function_term, args), FailureKind::None, nullptr};
+  return true;
+}
+
 }  // namespace symmath

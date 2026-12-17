@@ -142,6 +142,47 @@ SYMMATH_API bool try_select_subexpressions(const Expression& expression,
                                            ExpressionPredicate predicate,
                                            std::vector<Expression>& matches, FrontierReport& report);
 
+// [MAP/APPLY] Combinadores funcionais sobre LISTAS — traducao fiel da referencia Wolfram
+// (medicao propria no oráculo 12.3: tmp/map_apply_probe.wl). Distintos de map_terms (que
+// varre a AST inteira) e de map_thread (zip de listas correspondentes): estes atuam sobre
+// os ELEMENTOS de um no List e sobre sua CABECA.
+//
+// Map[f, {a,b,c}] -> {f(a), f(b), f(c)} (M1 medido): aplica `fn` a cada elemento na ordem
+// LITERAL de entrada (determinismo de ordem preservado; M9 confirma profundidade-1 apenas —
+// listas aninhadas passao adiante intactas). Lista vazia = sucesso classe-L completo com
+// zero componentes (M7={} medido; paridade com derive_vector/limit_vector).
+// Semântica de ausencia HONESTA (DIR-8/[SHC-234]): se um passo devolve nulo, a rota inteira
+// devolve ausencia — vizinhos mapas nunca sao publicados como se completos.
+// Ex.: map_list(sink, list({x,y})) where sink(e)=make_fn(FnKind::Sin,{e}) -> list(sin(x),sin(y)).
+SYMMATH_API Expression map_list(ExprFunction fn, const Expression& seq);
+
+// Canal NOMEADO do mapa por elementos: functor vazio -> "map_list_null_functor";
+// alvo que nao é List -> "map_list_operand_not_a_list" (a pure face devolve ausencia calada,
+// paridade map_thread); elemento que devolve ausencia -> "map_list_element_returns_absence".
+// Em recusa `results` fica limpo e o report carries failure+reason canônicos.
+SYMMATH_API bool try_map_list(ExprFunction fn, const Expression& seq,
+                              std::vector<Expression>& results, FrontierReport& report);
+
+// Map com TERMO FUNCIONAL SIMBÓLICO (Lambda etc.) como funcao: beta por elemento via a MESMA
+// unidade da casa (apply_term/term_apply — nenhuma segunda implementacao de substituicao).
+// Termo nulo -> "map_term_null_function_term"; alvo nao-List reusando o literal canonico do
+// mapa puro (DEC-35: sem alias redundante). Ex.:
+//   map_term(lambda({t}, add({symbol(t), number(1)})), list({x,y})) -> list(add(x,1),add(y,1)).
+SYMMATH_API Expression map_term(const Expression& function_term, const Expression& seq);
+
+// Apply[f, {a,b,c}] -> f[a,b,c] (M3 medido): TROCA DE CABECA — a lista fornece os ARGUMENTOS
+// da aplicacao, ao contrario de Map (que atua nos elementos). Forma estrutural IDÊNTICA à de
+// apply_to_args(termo, lista) (sem segunda verdade); nada e reduzido nesta etapa — sob cabeca
+// Lambda a forma residual e publicada (a reducao beta pertence ao Algebra Engine, D10);
+// para beta por elemento use map_term. Escopo desta fatia: ALVOS List — Apply sobre forma
+// qualquer troca a propria cabeca (M8 medido) e segue fora do escopo com porta nomeada.
+SYMMATH_API Expression apply_fn(const Expression& function_term, const Expression& args);
+
+// Canal NOMEADO do apply: termo nulo -> "apply_fn_null_term"; alvo que nao é List ->
+// "apply_fn_target_not_a_list" (ausencia declarada, nunca palpite sobre a forma certa).
+SYMMATH_API bool try_apply_fn(const Expression& function_term, const Expression& args,
+                              FrontierReport& report);
+
 // [DEC-FUT-03] Selecao por PADRAO ESTRUTURAL: mesma semantica da irma de predicado acima
 // (pre-order canônico — o no corrente ANTES dos filhos, na ordem dos args; copia imutavel;
 // zero correspondencias = vetor vazio), mas o filtro e um `Pattern` casado pelo motor REAL de

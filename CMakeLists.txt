@@ -312,6 +312,7 @@ add_executable(symmath_contract_core
   tests/core_foundation_c30_test.cpp          # [cases-c30] camada-core tsv ciclo-30
   tests/core_failure_matrix_test.cpp          # [B1] pins da matriz normativa de motivos (canais de recusa; tema sem dono entre alvos math_* ativos)
   tests/core_failure_channels_test.cpp        # [B4] pins das irmãs *_report (expand/polynomial_gcd/trig_factor) sobre o canal único
+  tests/engine_map_apply_test.cpp             # [MAP/APPLY] Map por elementos de List + Apply troca de cabeca (pins RED-first da missao list/map/apply)
   tests/output_serialization_c36_test.cpp     # [cases-c36] output/serialization layer tsv ciclo-36
   tests/numeric_injection_test.cpp            # [NUMERIC-INJECTION] arbitragem do dono: recursos sob payloads Numeric (raízes/transcendentes)
   tests/interval_arithmetic_test.cpp)         # [F5] aritmética intervalar exata: sonoridade, relations, recusas nomeadas

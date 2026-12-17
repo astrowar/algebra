@@ -195,6 +195,25 @@ inline constexpr FailureMatrixEntry kFailureMatrix[] = {
     {FailureFamily::Engine, FailureKind::InvalidArgument, "map_thread_lists_length_mismatch",
      "try_map_thread"},
 
+    // --- engine: Map por ELEMENTOS de List + Apply troca-de-cabeca (missao map/apply) ---------
+    // Literais bornidos pelo oráculo Mathematica 12.3 (tmp/map_apply_probe.wl M1/M3/M7):
+    // Map[f,{a,b,c}]={f[a],f[b],f[c]} exige porta nomeada para alvo fora de List; a ausencia
+    // nunca se disfarca de sucesso (ausencia ≠ palpite). "map_term_operand_not_a_list" NÃO foi
+    // criado: map_term delega ao mesmo literal do mapa puro (precedente DEC-FUT-03: sem alias
+    // redundante no vocabulário publicado).
+    {FailureFamily::Engine, FailureKind::InvalidArgument, "map_list_null_functor",
+     "try_map_list"},
+    {FailureFamily::Engine, FailureKind::InvalidArgument, "map_list_operand_not_a_list",
+     "try_map_list, map_term"},
+    {FailureFamily::Engine, FailureKind::InvalidArgument, "map_list_element_returns_absence",
+     "try_map_list, map_term"},
+    {FailureFamily::Engine, FailureKind::InvalidArgument, "map_term_null_function_term",
+     "map_term"},
+    {FailureFamily::Engine, FailureKind::InvalidArgument, "apply_fn_null_term",
+     "try_apply_fn"},
+    {FailureFamily::Engine, FailureKind::InvalidArgument, "apply_fn_target_not_a_list",
+     "try_apply_fn"},
+
     // --- linalg: leitura LEGADA de List-aninhada sem tag ([BUG-07] sub-item 1) --------------
     {FailureFamily::Linalg, FailureKind::InvalidArgument, "matrix_tag_payload_malformed",
      "try_matrix_report"},
