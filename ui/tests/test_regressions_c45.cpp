@@ -417,12 +417,12 @@ int main() {
     sm_result unsigned_den{};
     HT_CHECK(invoke_list(SYM_OP_INTEGRATE, {"1/(x*x-q)", "x"}, &unsigned_den) == SYM_OP_NOT_SUPPORTED);
     HT_CHECK_STR(unsigned_den.qualifier, "quadratic_sign_undetermined");
-    /* Rótulo forte exige domínio real CERTIFICADO: em [0,1] com q=4 os argumentos dos logs são
-     * negativos, então a definida continua recusa nomeada — nada de valor inventado por conveniência. */
+    /* Arbitragem do dono (DI-INTEG-E, commit 90ce204): a FTC FECHA sobre logs cientes de módulo —
+     * medido agora: intg(1/(x*x-4),x,0,1) publica 1/4*log(1) - 1/4*log(3) + 1/4*log(2) - 1/4*log(2),
+     * que vale 0.25*ln(1/3) = -0.27465307... O pin antigo fixava a recusa anterior; acompanha o facto. */
     sm_result log_interval{};
-    HT_CHECK(invoke_list(SYM_OP_INTEGRATE, {"1/(x*x-4)", "x", "0", "1"}, &log_interval) ==
-             SYM_OP_NOT_SUPPORTED);
-    HT_CHECK_STR(log_interval.qualifier, "closed_form_not_certified");
+    HT_CHECK(invoke_list(SYM_OP_INTEGRATE, {"1/(x*x-4)", "x", "0", "1"}, &log_interval) == SYM_OP_OK);
+    HT_CHECK(strstr(log_interval.text, "log") != nullptr);
 
     /* Face definida alinha-se à indefinida: hipóteses/domínio do chamador agora chegam à busca */
     /* Antes desta linha DEF-REAL esta chamada publicava <formal_substitution> com "dominio_real_nao
