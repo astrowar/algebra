@@ -558,11 +558,153 @@ void tstress_complex() {
   // da sonda (C7b): status Unevaluated + failure NotSupported, SEM canal tipado próprio ainda.
 }
 
+// ---------------------------------------------------------------------------
+// EIXO HIPÓTESES (4º eixo ordenado pelo dono): as rotas de integração PUBLICAM primitivas
+// sem verificar/declarar premissas de domínio e regularidade? Sonda tmp/tstress/probe_hyp.cpp
+// + probe_hyp2.cpp; GT WolframScript ConditionalExpression/Piecewise medido em
+// tmp/tstress/gt_hyp_out.txt (W1-W9). Classificação:
+//   OK           — premissa DECLARADA no resultado (Assumptions do IntegrationResult)
+//                  ou ausência honesta onde deveria dobrar;
+//   [BUG-HIP-nn] — premissa SILENCIOSA: forma publicada com divisão por parâmetro/domínio
+//                  sem qualquer condition declarada (degrada em ponto degenerado);
+//   [TODO-HIP-nn]— gap registrado comentado (Piecewise/Abs/ramos fora da infra vigente).
+// Nota de canal medida (M6): hipóteses ENTRAM por Assumptions de entrada mas NÃO voltam no
+// resultado — quem chama sem hipótese recebe forma completa sem declaração própria.
+// ---------------------------------------------------------------------------
+void tstress_hypotheses() {
+  // ---- OK: premissas DECLARADAS / ausências honestas ----
+  group("tstress_hypotheses_ok");
+  {
+    // H-ok-01 ∫1/x = ln(x)+C declara Nonzero(x) — o denominador que anula em x=0 está na
+    // publicação (medido M1/P7: kind=nonzero subject=x). GT WM W1: Log[x] sem condição — a casa
+    // declara MAIS que o oráculo externo. Resíduo d/dx(F)-f≡0 canônico.
+    const IntegrationResult r = ig("1/x");
+    check(r.resolved() && r.status == IntegrationStatus::Closed,
+          "H-ok-01 int 1/x: Closed (GT WM W1 Log[x])");
+    check(r.needs_conditions() && r.conditions.size() >= 1 &&
+              r.conditions.items()[0].kind == PredicateKind::Nonzero,
+          "H-ok-01b int 1/x: publica a premissa Nonzero(x) no próprio resultado (polo declarado)");
+    check(residuo_canon(ex("1/x"), r.value), "H-ok-01c int 1/x: prova d/dx(F)-f==0");
+  }
+  {
+    // H-ok-02 ∫1/(x²−1) (parciais nos polos ±1): duas condições Nonzero (x−1 e x+1) publicadas
+    // (medido M2). Forma do motor (1/2)log(x−1)−(1/2)log(x+1) difere do GT WM W2
+    // (log(1−x)−log(1+x))/2 por constante ±iπ POR INTERVALO — equivalência módulo constante,
+    // nunca textual. Resíduo canônico zero.
+    const IntegrationResult r = ig("1/(x^2-1)");
+    check(r.resolved() && r.conditions.size() == 2,
+          "H-ok-02 int 1/(x^2-1): Closed com DUAS premissas (um polo cada log dos parciais)");
+    bool todos_nonzero = true;
+    for (const auto& item : r.conditions.items())
+      if (item.kind != PredicateKind::Nonzero) todos_nonzero = false;
+    check(todos_nonzero, "H-ok-02b int 1/(x^2-1): ambas as premissas são Nonzero dos polos");
+    check(residuo_canon(ex("1/(x^2-1)"), r.value), "H-ok-02c int 1/(x^2-1): prova d/dx(F)-f==0");
+  }
+  {
+    // H-ok-03 ∫tan(x) = −ln(cos(x))+C declara Nonzero(cos(x)) — os polos de cos em π/2+kπ
+    // estão na publicação (medido M3). Resíduo via ORÁCULO (a diferença não colapsa sozinha:
+    // simplificação trig não unifica sen/cos em args espelhados — limitação de presentation,
+    // não matemática).
+    const IntegrationResult r = ig("tan(x)");
+    check(r.resolved() && r.conditions.items().size() == 1 &&
+              r.conditions.items()[0].kind == PredicateKind::Nonzero,
+          "H-ok-03 int tan(x): Closed com premissa Nonzero(cos(x)) — polos declarados");
+    check(residuo_provado(ex("tan(x)"), r.value), "H-ok-03b int tan(x): prova d/dx(F)-f==0 (oráculo)");
+  }
+  {
+    // H-ok-04 rotas de arco/radicais também declaram fronteiras: ∫1/√(9−x²) = arcsin(x/3)+C
+    // publica Nonzero(3−x) e Nonzero(3+x) (medido P6) — validade restrita ao domínio real
+    // |x|<3 registrada como condições de borda.
+    const IntegrationResult r = ig("1/sqrt(9-x^2)");
+    check(r.resolved() && r.status == IntegrationStatus::Closed && r.conditions.size() == 2,
+          "H-ok-04 int 1/sqrt(9-x^2): Closed com 2 condições de borda (±3)");
+    check(residuo_provado(ex("1/sqrt(9-x^2)"), r.value),
+          "H-ok-04b int 1/sqrt(9-x^2): prova d/dx(F)-f==0 (oráculo)");
+  }
+  {
+    // H-ok-05 ausência HONESTA na camada de avaliação: pontos fora do domínio real NÃO fabricam
+    // valor — n_evaluate(log(-2)) e n_evaluate(sqrt(-4)) são NULL (ausência != palpite), então
+    // amostragem numérica nunca "passa" uma descontinuidade errada silenciosamente.
+    check(n_evaluate(ex("log(-2)")).is_null(),
+          "H-ok-05 n_evaluate(log(-2)): null honesto (domínio real de log respeitado na avaliação)");
+    check(n_evaluate(ex("sqrt(-4)")).is_null(),
+          "H-ok-05b n_evaluate(sqrt(-4)): null honesto (raiz real não dobra p/ 2i calada)");
+  }
+  {
+    // H-ok-06 RESTRIÇÃO correta diante de √(x²): integrate RECUSA em vez de dobrar p/ x (que só
+    // vale para x≥0) — contra-exemplo evitado por construção. GT WM W3 publica x·√(x²)/2 (forma
+    // que preserva o ramo); a ausência aqui é legítima, jamais o fold silencioso.
+    const IntegrationResult r = ig("sqrt(x^2)");
+    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated,
+          "H-ok-06 int sqrt(x^2): recusa honesta — NÃO dobra p/ x²/2 sem positive(x)");
+    check(expr_equal(simplify(ex("sqrt(x^2)")), ex("sqrt(x^2)")),
+          "H-ok-06b simplify(sqrt(x^2)) permanece intacto sem hipótese (nem mesmo positive(x) "
+          "dobra — ver [TODO-HIP-01])");
+  }
+
+  // ---- BUG-HIP (pins de caracterização VERDES): premissas SILENCIOSAS ----
+  // Achado central do eixo (contra o padrão das rotas de log/trig acima, que DECLARAM):
+  // as rotas paramétricas afins (corrigidas no GRUPO 6 do irmão durante esta campanha) fecham
+  // MESMO SEM nonzero(a) declarado e publicam pow(a,-1) SEM nenhuma condition — premissa a≠0
+  // implícita. Em a=0 a forma degenera (medido M5/M5b: a árvore avaliada fica com pow(0,-1)
+  // INTACTO — nem erro nem absence na forma publicada; a degradação só aparece no consumo).
+  // GT WM W4/W5 também omite a condição — mas a machinery Assumptions da casa EXISTE e é usada
+  // nas rotas de log/trig; a assimetria entre rotas é o que o dono quer EXPLÍCITO.
+  group("tstress_hypotheses_bug");
+  {
+    // [BUG-HIP-01] ∫exp(a·x) SEM nonzero: Closed + conditions VAZIAS embora a forma divida por a.
+    const IntegrationResult r = integrate(ex("exp(a*x)"), Xv);
+    check(r.resolved() && r.status == IntegrationStatus::Closed && !r.needs_conditions(),
+          "[BUG-HIP-01] int exp(ax) SEM nonzero: forma a^(-1)e^(ax) publicada SEM declaração "
+          "a≠0 (premissa silenciosa; degenera em a=0 — M5 medido)");
+  }
+  {
+    // [BUG-HIP-02] ∫1/(a·x+b) idem — e note o duplo silêncio: quando a=0 o integrando REAL
+    // degenera para a constante b (primitiva verdadeira x·b), enquanto a forma publicada fica
+    // indefinida (log(b)/a) sem avisar.
+    const IntegrationResult r = integrate(ex("1/(a*x+b)"), Xv);
+    check(r.resolved() && r.status == IntegrationStatus::Closed && !r.needs_conditions(),
+          "[BUG-HIP-02] int 1/(ax+b) SEM nonzero: forma log(ax+b)/a publicada SEM declaração "
+          "a≠0 (em a=0 a resposta verdadeira é outra — premissa silenciosa dupla)");
+  }
+  {
+    // [BUG-HIP-03] ∫cos(a·x+b) idem (mesma família de rotas paramétricas).
+    const IntegrationResult r = integrate(ex("cos(a*x+b)"), Xv);
+    check(r.resolved() && r.status == IntegrationStatus::Closed && !r.needs_conditions(),
+          "[BUG-HIP-03] int cos(ax+b) SEM nonzero: forma sin(ax+b)/a publicada SEM declaração "
+          "a≠0 (mesma família dos BUG-HIP-01/02)");
+  }
+  {
+    // [BUG-HIP-04] instância MAIS LEVE: ∫√(x−1) = (2/3)(x−1)^{3/2}+C fecha SEM declarar o
+    // domínio real x>1 — a identidade derivada vale formalmente em qualquer parte, mas a leitura
+    // REAL exige x≥1; nada na publicação diz isso (pin de caracterização da fronteira).
+    const IntegrationResult r = ig("sqrt(x-1)");
+    check(r.resolved() && r.status == IntegrationStatus::Closed && !r.needs_conditions(),
+          "[BUG-HIP-04] int sqrt(x-1): forma (2/3)(x-1)^(3/2) publicada SEM declaração de "
+          "domínio x>1 (leitura real) — premissa de ramo silenciosa");
+    // (canon direto não colapsa por ordem de operandos — medido probe_hyp3; oráculo oficial sim)
+    check(residuo_provado(ex("sqrt(x-1)"), r.value),
+          "H-ok-04c int sqrt(x-1): identidade derivada ok pelo oráculo (silêncio é só de domínio)");
+  }
+
+  // ---- TODO-HIP (fora do escopo legítimo hoje; comentados, jamais assertados) ----
+  // [TODO-HIP-01] Semântica ABS/Piecewise: a regra log publica ln(u) (não ln|u|) e a validade é
+  // POR INTERVALO CONECTADO — a casa ainda não tem nó Abs nem Piecewise de publicação em
+  // IntegrationResult, então a declaração possível é só Nonzero por log (e é o que há).
+  // Publicar Por-Intervalo tipo Piecewise[{...}] aguarda infra/arbitragem do dono; hoje a
+  // amostragem em u<0 cai em ausência honesta (medido H3b/H11: n_evaluate null), o que já impede
+  // mentira silenciosa — falta apenas EXPRESSÁ-LO.
+  // [TODO-HIP-02] Fold √(x²)→|x| sob hypothesis positive(x): MEDIDO que mesmo com positive(x)
+  // declarado o fold NÃO acontece (H4b probe_hyp.cpp) — ausência honesta (não-dobra), logo não
+  // é bug; o ganho seria responder onde hoje recusa ([H-ok-06] mostra a recusa pinada).
+}
+
 int symmath_suite_transformation_stress() {
   run(tstress_linear);
   run(tstress_scales);
   run(tstress_complex);
-  return report("TRANSFORMATION STRESS (linear+escalas+complexos) OK");
+  run(tstress_hypotheses);
+  return report("TRANSFORMATION STRESS (linear+escalas+complexos+hipoteses) OK");
 }
 
 SYM_MATH_REGISTER("transformation_stress", "calculus", symmath_suite_transformation_stress)
