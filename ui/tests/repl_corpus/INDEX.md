@@ -616,12 +616,27 @@ somente após verificação de resíduo pelo oráculo da casa.
   λ_casa=−k^(1/3) são raízes de λ³=−k: MESMA EDO, mesma disciplina documentada do corpus 96.
   Prova: resíduo auditado por substituição com identidade D²Ai=u·Ai reusada (porta vigente).
   PASS.
-- **113_dsolve_airy_degenerate_k0** — [AIRY-PARAMETRICO/passo 4, condicionante (b)] PIN DO
-  DEGENERADO: k=0 cai no CAS SEPARADO, jamais na rota paramétrica. Medido:
-  `dsolve(D(y,x,2)==0,y)` → `<direct> C1 + C2 * x` (GT: C[1]+x·C[2] ✓); `+0*x*y==0` dobra para
-  racional ANTES da detecção e segue `<constcoef>` (exp(0)=1 ⇒ família linear; GT concorda).
-  Guard dupla pineada na lib: K provadamente nulo faz a camada Airy DECLINAR (ausência honesta).
+- **113_dsolve_airy_degenerate_k0** — [AIRY-PARAMETRICO/passo 4, condicionante (b) → atualizado
+  pelo lote pós-revisão [EXP-FOLD-ZERO]] PIN DO DEGENERADO: k=0 cai no CAS SEPARADO, jamais na rota
+  paramétrica. Medido: `dsolve(D(y,x,2)==0,y)` → `<direct> C1 + C2 * x` (GT: C[1]+x·C[2] ✓); a
+  segunda linha `+0*x*y==0` AGORA também fecha `<direct>` — o dono ordenou (item EXP-FOLD-ZERO)
+  que termos de coeficiente zero sejam descartados ANTES da classificação (precedente EDO-2A
+deq_drop_zero_terms), de modo que y″+0·x·y==0 chega como y″=0; o golden anterior pinava
+  `<constcoef> exp(0 * x) * C1 + ...` (a MESMA família com ruído — GT sempre concordou; fold
+  exp(0)=1 agora dobra para C1 + C2*x sem exposição do expoente degenerado). Guard dupla pineada
+  na lib permanece: K provadamente nulo faz a camada Airy DECLINAR (ausência honesta).
   PASS.
+- **118_dsolve_coef_zero_variants** — [EXP-FOLD-ZERO/lote pós-revisão, item (b)] varredura pinada
+  dos folds degenerados denunciados pelo dono: `+0*x*y`, `+0*y`, `+0*x·D(y,x,1)` fecham `<direct>
+  C1 + C2 * x` (SEM singularidade artificial — referência arbitragem airy do dono: k=0 é o caso
+  separado linear); `D(y,x,1)+0*y==0` fecha `<direct> C1` (y'=0); as rotas de coeficientes nulos em
+  OUTROS sítios já dobravam corretamente e continuam pins: solve quadrático com a=0
+  (`0*x^2+2*x+1==0` → x=−1/2; `0*x^2+x==0` → x=0 — aritmética canon do polinômio, intocada).
+  Mecanismo duplo medido: descarte pré-classificação (identidade; só sai termo cujo coeficiente
+  dobra em racional ZERO via full_simplify+try_rational) + fold exp(0·t)→1 na canonicalização da
+  publicação com poda de fatores unitários por PROVENIÊNCIA (goldens restantes byte-a-byte — medido:
+  casos 39/66 intactos). GT Wolfram local (.gt.txt): DSolve[y''==0]=C[1]+x·C[2], DSolve[y'==0]=C[1],
+  Solve[2x+1==0]={−1/2} — todos confèrent. PASS.
 - **114_dsolve_airy_param_neg** — [AIRY-PARAMETRICO/passo 4] sinal negativo: y″−k·x·y=0 ⇒
   `C₁·AiryAi(−(−k)^(1/3)x)+C₂·AiryBi(−(−k)^(1/3)x)` + `nonzero(-k)`. GT medido:
   `AiryAi[k^(1/3)*x]` — [−(−k)^(1/3)]³=k=λ_GT³: MESMA EDO; ramo principal documentado em

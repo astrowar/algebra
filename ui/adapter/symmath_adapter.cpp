@@ -1203,16 +1203,54 @@ Expression deq_drop_zero_terms(const Expression& e) {
     rebuilt.push_back(child.is_null() ? arg : child);
   }
   switch (e.type()) {
-    case NodeType::Mul:
+    case NodeType::Mul: {
       if (!changed || rebuilt.empty()) return e;
-      return make_mul(rebuilt);
+      /* PROVENIÊNCIA restrita ([DSOLVE-FOLD-ZERO/MUL]): fatores iguais a UM só são podados quando
+       * ALGUM filho ORIGINAL era a exponencial degenerada foldada abaixo (exp(0·t)→1). Goldens sem
+       * esse fold permanecem BYTE-A-BYTE — medido: o caso 66 ('x + 1 * (-x + C1)^(-1)') tem '1 *'
+       * direto do motor e sobrevive intacto (a poda genérica o alterava por ruído da reconstrução
+       * do Add). Identidade multiplicativa é apresentação, nunca decisão. */
+      bool folded_from_exp = false;
+      for (const Expression& original : e.args()) {
+        if (original.type() != NodeType::Fn || original.fn_kind() != FnKind::Exp) continue;
+        const std::vector<Expression> exponent_arg = original.args();
+        if (exponent_arg.size() != 1u) continue;
+        const auto rat = expand(exponent_arg[0]).try_rational();
+        if (rat.has_value() && rat->is_zero()) folded_from_exp = true;
+      }
+      if (!folded_from_exp) {
+        /* Sem fold na vizinhança: CAMINHO LEGADA intacta (make_mul sobre os filhos recursados) —
+         * goldens byte-a-byte preservados (medido: o corpus 39 dependia da reconstrução canônica
+         * daqui para a ordem publicada do somatório interno). */
+        return make_mul(rebuilt);
+      }
+      std::vector<Expression> keep_factors;
+      for (Expression& factor : rebuilt) {
+        const auto rat = expand(factor).try_rational();
+        if (rat.has_value() && *rat == Rational{1}) continue;   // identidade multiplicativa
+        keep_factors.push_back(std::move(factor));
+      }
+      if (keep_factors.empty()) return number(1);
+      if (keep_factors.size() == 1u) return keep_factors.front();   // nada de lista de tamanho um
+      return make_mul(keep_factors);
+    }
     case NodeType::Pow:
       if (!changed || rebuilt.size() != 2u) return e;
       return make_pow(rebuilt[0], rebuilt[1]);
-    case NodeType::Fn:
+    case NodeType::Fn: {
       if (!changed) return e;
+      /* [DSOLVE-FOLD-ZERO/EXP — item (a) do dono] Fold do expoente degenerado: exp(0·t)→1.
+       * Medido antes: y''+0·x·y==0 publicava 'exp(0 * x) * C1 + exp(0 * x) * C2 * x' pela rota
+       * <constcoef>; exp(0)=1 é identidade (zero como segunda verdade via expand+try_rational —
+       * aritmética canon existente), e a família dobrada C1 + C2*x é a MESMA que o GT Wolfram
+       * confirma (C[1]+x·C[2]). */
+      if (e.fn_kind() == FnKind::Exp && rebuilt.size() == 1u) {
+        const auto rat = expand(rebuilt[0]).try_rational();
+        if (rat.has_value() && rat->is_zero()) return number(1);
+      }
       if (is_custom_function(e)) return custom_function(custom_function_name(e), rebuilt);
       return make_fn(e.fn_kind(), rebuilt);
+    }
     case NodeType::List:
       if (!changed) return e;
       return list(rebuilt);
@@ -1512,6 +1550,25 @@ DeqClassification classify_deq_equation(const Expression& eq, const Expression& 
       continue;
     }
     free_part = deq_add(free_part, term);
+  }
+
+  /* [DSOLVE-FOLD-ZERO/CLASSIFICAÇÃO — item (a) do dono, precedente EDO-2A] Descarte de termos de
+   * coeficiente ZERO ANTES da classificação: y''+0·x·y==0 É y''==0 — um termo multiplicado por zero
+   * não contribui nada (identidade algébrica; a verificação usa expand+full_simplify com try_rational,
+   * aritmética canon existente e o MESMO zero como segunda verdade). Medido antes: os degenerados
+   * '+0*x*y', '+0*y' e '+0*x·D(y,x,1)' caíam em <constcoef> publicando o ruído exp(0*x)*C;
+   * após a poda chegam à rota <direct> como y''=0 ⇒ C1 + C2*x (a MESMA família já provada de
+   * 'dsolve(D(y,x,2)==0,y)', corpus 38/113). Sem termos remanescentes a ausência segue nomeada
+   * (no_derivative_terms — equação sem derivada não tem família de y). */
+  {
+    std::vector<DeqTerm> kept;
+    for (const DeqTerm& term : terms) {
+      const Expression simplified = full_simplify(term.coefficient);
+      const auto rat = simplified.try_rational();
+      if (rat.has_value() && rat->is_zero()) continue;   // parcela nula: identidade removível
+      kept.push_back(term);
+    }
+    terms.swap(kept);
   }
 
   if (terms.empty()) {

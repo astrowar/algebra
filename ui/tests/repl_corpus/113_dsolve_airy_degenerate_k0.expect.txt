@@ -1,2 +1,2 @@
 dsolve(D(y,x,2)==0,y)[exato] <direct> C1 + C2 * x
-dsolve(D(y,x,2)+0*x*y==0,y)[exato] <constcoef> exp(0 * x) * C1 + exp(0 * x) * C2 * x
+dsolve(D(y,x,2)+0*x*y==0,y)[exato] <direct> C1 + C2 * x
