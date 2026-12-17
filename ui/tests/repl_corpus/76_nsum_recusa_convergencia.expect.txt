@@ -1,0 +1,1 @@
+n_sum(sin(k),k,1,6)recusado: operacao nao suportada pelo motor <not-supported>

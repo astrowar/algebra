@@ -69,7 +69,9 @@ static const cmd_entry commands[] = {
   /* [MISSÃO repl-expand item 2] ilha numérica: a sessao so transporta; aridade/contrato e
    * recusas nomeadas vivem no ADAPTADOR (mesma disciplina de dsolve). */
   CMD("roots", SYM_OP_ROOTS, 2, 2),
-  CMD("find_root", SYM_OP_FIND_ROOT, 4, 4)
+  CMD("find_root", SYM_OP_FIND_ROOT, 4, 4),
+  CMD("n_sum", SYM_OP_N_SUM, 4, 5),
+  CMD("n_product", SYM_OP_N_PRODUCT, 4, 5)
 };
 
 #define N_COMMANDS ((int)(sizeof(commands) / sizeof(commands[0])))

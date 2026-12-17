@@ -203,6 +203,18 @@ capturado atual até a correção ser decidida).
   canal nomeado de entrada inválida. ESPERADO: a prova da bisseção é RACIONAL (avalia f nas
   bordas e bisseta em Q); borda fora de Q está fora do domínio da prova — recusa nomeada,
   jamais chute de intervalo. no-gt (recusa de contrato sem correspondente WL). PASS.
+- **74_nsum_quadrados** — n_sum(k²,k,1,10) = 385 publicado [exato] <direct>: soma finita
+  direta é aritmética EXATA em Q (erro zero, BoundKind::Rigorous ⇒ mereceu [exato], regra da
+  ilha: só Rigorous+zero autoriza rótulo forte). Método usado viaja no qualifier; condição
+  `convergencia:verificada` é fato do motor (contagem direta), nunca presunção. GT Wolfram
+  `Sum[k^2,{k,1,10}]`=385 idêntico. PASS.
+- **75_nproduct_fatorial** — n_product(k,k,1,10) = 3628800 (10!) mesmo contrato do somatório:
+  [exato] <direct>, convergência verificada. GT `Product[k,{k,1,10}]`=3628800. PASS.
+- **76_nsum_recusa_convergencia** — n_sum(sin k,k,1,6): recusa NOMEADA <not-supported>. ESPERADO:
+  MEDIDO na lib (tmp/probe_sums.cpp) a somatória com verify_convergence=true exige prova;
+  sin(k) não fecha sob as propriedades assumidas pelo método → failure NotSupported + aviso
+  convergence-not-verified como DADOS. Ausência ≠ palpite: um número plausível sem prova não
+  seria publicado por esta casa. no-gt (recusa sem correspondente WL). PASS.
 
 ### EDOs (dsolve)
 

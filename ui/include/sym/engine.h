@@ -55,6 +55,8 @@ typedef enum {
    * viajam no canal qualifier (mesma disciplina das demais portas). */
   SYM_OP_ROOTS,         /* roots(poly,var) raízes de polinômio             NSolve        */
   SYM_OP_FIND_ROOT,     /* find_root(f,var,a,b) testemunha por bisseção      FindRoot      */
+  SYM_OP_N_SUM,         /* n_sum(termo,idx,a,b[,passo])                     NSum          */
+  SYM_OP_N_PRODUCT,     /* n_product(fator,idx,a,b[,passo])                 Product       */
   SYM_OP_COUNT          /* marcafim (nao usar como operacao) */
 } sm_op;
 

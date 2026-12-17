@@ -42,6 +42,7 @@
 #include "symmath/core/failure.hpp"
 #include "symmath/engine/composition.hpp"  /* [MAP/APPLY] map_list/try_map_list + recusas nomeadas */
 #include "symmath/numeric/roots.hpp"       /* [MISSÃO repl-expand item 2] n_roots/find_root_bracketed */
+#include "symmath/numeric/sum.hpp"         /* [MISSÃO repl-expand item 2] n_sum/n_product               */
 #include "symmath/solver/ode_exact.hpp"
 #include "symmath/solver/ode_families.hpp"
 #include "symmath/solver/solve.hpp"
@@ -1635,6 +1636,59 @@ sm_status op_find_root(const char* const* argv, int argc, sm_result* out) {
   return SYM_OP_OK;
 }
 
+/* n_sum/n_product compartilham a porta (mesmo resultado NSumResult na lib): 'is_product' só
+ * escolhe a fábrica. Contrato fechado: nome(termo|fator, indice, primeira, ultima[, passo]).
+ * Honestidade da ilha (numeric/sum.hpp): o MÉTODO usado viaja no qualifier; convergência e
+ * avisos viram condicoes NOMEADAS — warnings são dados da lib, nunca texto silencioso. */
+sm_status op_n_series(const char* const* argv, int argc, sm_result* out, bool is_product) {
+  if (argc < 4 || argc > 5) return SYM_OP_INVALID_ARG;
+  Expression term, index, first, last;
+  Expression step = number(1);
+  sm_err_cat cat = SYM_ERR_NONE;
+  bool too_big = false;
+  if (!text_to_expr(argv[0], &term, &cat) || !text_to_expr(argv[1], &index, &cat) ||
+      !text_to_expr(argv[2], &first, &cat) || !text_to_expr(argv[3], &last, &cat)) {
+    return SYM_OP_INVALID_ARG;
+  }
+  if (argc == 5 && !text_to_expr(argv[4], &step, &cat)) {
+    return SYM_OP_INVALID_ARG;
+  }
+  NSumResult r;
+  try {
+    r = is_product ? n_product(term, index, first, last, step)
+                   : n_sum(term, index, first, last, step);
+  } catch (...) {
+    return SYM_OP_INVALID_ARG;
+  }
+  const sm_status fs = map_failure(r.failure);
+  if (fs != SYM_OP_OK) {
+    deq_refuse_qualifier(failure_kind_name(r.failure), out);
+    return fs;
+  }
+  if (!r.value.trustworthy()) {
+    /* ausência tipada do método (Zero mágico do default jamais publicado — DEC-07/F10). */
+    copy_capped(numeric_status_name(r.status), out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+    return SYM_OP_ABSENT;
+  }
+  out->n_entries = 1;
+  Expression val = approx_to_expr(r.value);
+  if (!expr_to_text(val, out, &too_big)) {
+    return SYM_OP_RESOURCE_LIMIT;
+  }
+  const bool exacto = r.value.exact();   /* Rigorous com erro zero ⇒ valor EXATO (soma direta) */
+  out->exact = exacto;
+  out->approximate = !exacto;
+  copy_capped(sum_method_name(r.method_used), out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+  std::string conds = std::string("convergencia:") +
+                      (r.convergence_verified ? "verificada" : "assumida");
+  for (const NumericWarning w : r.warnings) {
+    conds += "\naviso:";
+    conds += numeric_warning_name(w);
+  }
+  copy_capped(conds, out->conditions, sizeof(out->conditions), NULL_BOOL());
+  return SYM_OP_OK;
+}
+
 sm_status op_equivalent(const char* const* argv, int argc, sm_result* out) {
   Expression l, r;
   sm_err_cat cat = SYM_ERR_NONE;
@@ -2033,6 +2087,8 @@ sm_status dispatch(void* user, sm_op op, const char* const* argv, int argc,
     case SYM_OP_APPLY: return op_apply(argv, argc, out);
     case SYM_OP_ROOTS: return op_roots(argv, argc, out);
     case SYM_OP_FIND_ROOT: return op_find_root(argv, argc, out);
+    case SYM_OP_N_SUM: return op_n_series(argv, argc, out, false);
+    case SYM_OP_N_PRODUCT: return op_n_series(argv, argc, out, true);
     case SYM_OP_TRIG_EXPAND: {
       try {
         Expression e;
