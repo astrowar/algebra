@@ -28,3 +28,31 @@ nos consumidores, a conversão futura para hardware fica localizada.
 - Determinismo preservado: ordem canônica/formatação IDÊNTICAS antes/depois (golden byte-a-byte).
 - Sem lock (contrato single-thread de `902a475`); scratch separado da AST.
 - API pública compatível durante a migração; cada etapa verde com ctest completo.
+
+---
+
+## F0 — Auditoria executada (catálogo completo em tmp/string_audit.md)
+
+Baseline medido: **271 ocorrências** (`grep -rn 'std::string' src include`; 218 `std::string` reais +
+53 `std::string_view`). Classificação sítio-a-sítio (271/271 catalogados):
+
+| Categoria | Ocorrências | Destino |
+|--|--:|--|
+| [BORDA] entrada/apresentação/diagnóstico + infra sancionada (text::*, trace, trap) | 119 | PERMANECE — única área permitida |
+| [DONO-CENTRAL] atom_intern.hpp + interner/registry em poly_canon | 24 | PERMANECE por design — é o alvo da futura troca char[N] |
+| [RESOLVIDO-POR-R5] args_key/opaque_atom (poly_canon) + RatZ (trig_identities) | 32 | memoização estrutural do plano de alocação R5 (frente A) |
+| [INTERNO→ID] algebra/{polynomial,rational,simplify_detail,expand_factor_detail,factor}, calculus/{limit_detail,integ_radical,integ_detail,series}, linalg/eigen | 85 | MIGRAR: transporte AtomId + literais estáticos |
+| [DEAD/REFATORÁVEL] calc_detail (copies evitáveis), nodes.cpp (lista reservada) | 6 | remover sem substituto textual |
+| [ADIADO] integ_closure (chave = format(atom)) | 5 | ordem das colunas renderizada depende da ordem LEXICA DO TEXTO FORMATADO; migrar exige prova de ordem idêntica — adiado por risco de golden |
+
+Métrica da política: ocorrências `std::string` em arquivos classificados INTERNO→ID+REF:
+baseline **91**; meta após migração → próximo a zero (restantes apenas no DONO e nas bordas).
+
+Plano priorizado por churn (tmp/mem_bench_report.md): P1 poly_canon (alloc-r5, ativo);
+P2 algebra/* (69); P3 calculus/* (15); P4 trig_identities (verificar pós-R5); P5 REF imediato.
+
+### PROPOSTA (F1, não implementada — requer aprovação do dono)
+Variant `CanonAtoms = flat_ordered_map<AtomId, Expression>` com ordem via `atom_key_less`
+(≡ `<` histórico byte-a-byte ⇒ iteração IDÊNTICA) permitiria chaves estruturais sem materializar
+texto nos consumers, deixando `std::string` restrito a DONO+bordas. Implementar SOMENTE após a
+frente A do R5 commitar, com golden byte-a-byte pinado antes/depois.
