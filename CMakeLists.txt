@@ -682,3 +682,18 @@ target_link_libraries(symmath_integration_campaign PRIVATE symmath)
 add_test(NAME integration_campaign COMMAND symmath_integration_campaign)
 set_tests_properties(integration_campaign PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
 add_dependencies(check symmath_integration_campaign)
+
+# --- Estresse das transformações (ordem do dono) -------------------------------------------------
+# MESMA receita append-only dos blocos acima: runner LOCAL + TU autorregistrado (SYM_MATH_REGISTER
+# "transformation_stress", família calculus) + add_test próprio. Três eixos ordenados pelo dono:
+# substituição afim u=a·x+b, escalas globais multiplicativas e payloads complexos Q(i) atravessando
+# substitute/diff/integrate/simplify. Pins de caracterização [BUG-STRESS-nn] verdes documentando o
+# estado atual; GT via WolframScript (tmp/tstress/gt_out.txt). A suíte NÃO altera src/ nem include/:
+# registra a capacidade atual e as recusas vivas das transformações, sem corrigir engine nesta missão.
+add_executable(symmath_transformation_stress
+  tests/runner_transformation_stress.cpp
+  tests/transformation_stress_test.cpp)
+target_link_libraries(symmath_transformation_stress PRIVATE symmath)
+add_test(NAME transformation_stress COMMAND symmath_transformation_stress)
+set_tests_properties(transformation_stress PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
+add_dependencies(check symmath_transformation_stress)
