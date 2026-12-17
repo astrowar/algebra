@@ -85,8 +85,17 @@ std::vector<std::uint32_t> mul_magnitude(const std::vector<std::uint32_t>& a,
       ++k;
     }
   }
+  /* [PORT-Msvc / SEM TRUNCAMENTO-SILENCIOSO] Cada escrita nos ciclos acima guarda com máscara
+   * kLimbMask, logo todo acumulador já cabe num limb — é o invariante que torna esta cópia precisa.
+   * O compilador não o vê (C4244 sob /WX), então o invariante vira VERIFICAÇÃO em vez de confiação:
+   * valor fora do limb é bug de aritmética, e bugs de aritmética falham alto em vez de publicarem um
+   * número truncado. Medida antes: warning C4244 convertendo Word(uint64) para uint32 aqui. */
   std::vector<std::uint32_t> result(accumulators.size(), 0u);
-  for (std::size_t i = 0; i < accumulators.size(); ++i) result.at(i) = accumulators.at(i);
+  for (std::size_t i = 0; i < accumulators.size(); ++i) {
+    const Word value = accumulators.at(i);
+    if (value > kLimbMask) reject("integer/mul_magnitude: acumulador fora do invariante do limb");
+    result.at(i) = static_cast<std::uint32_t>(value);
+  }
   trim(result);
   return result;
 }

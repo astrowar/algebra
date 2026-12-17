@@ -60,5 +60,9 @@ class Numeric {
 // Constantes legíveis em vez de números mágicos espalhados.
 inline constexpr double kDefaultTolerance = 1e-12;
 inline constexpr double kDisplayDecimals = 6;
+/* [PORT-Msvc] Casas decimais como INTEIRO: to_string(unsigned) recebe um inteiro, e passar a constante
+ * double disparava C4244 (possível perda) — sob /WX isso derruba o build. A constante double fica por
+ * compatibilidade; quem formata usa esta, sem conversão silenciosa em lugar nenhum. */
+inline constexpr unsigned kDisplayDecimalPlaces = 6u;
 
 }  // namespace symmath

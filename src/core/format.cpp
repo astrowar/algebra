@@ -133,7 +133,7 @@ void dump(const Expression& expression, Buffer& out) {
       break;
     case NodeType::Numeric: {
       // Marca explicitamente que é aproximado: "~" evita confusão com exato.
-      const std::string digits = Numeric{expression.numeric_payload()}.to_string(kDisplayDecimals);
+      const std::string digits = Numeric{expression.numeric_payload()}.to_string(kDisplayDecimalPlaces);
       if (digits.empty()) {
         // Magnitude outside the reach of truthful integer arithmetic (PROFILE POLICY, docs/size_ledger.md
         // §13): label the absence instead of printing a bare "~", which would look like zero.
