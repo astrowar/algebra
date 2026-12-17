@@ -23,6 +23,7 @@
 #include "symmath/core/constants.hpp"
 #include "symmath/core/machine_precision.hpp"
 #include "symmath/core/numeric_core.hpp"
+#include "symmath/algebra/structural.hpp"   /* [NUMV-DISTRIB] Replacement — bindings da sessão */
 #include "symmath/numeric/transcendent.hpp"
 
 #include <cmath>
@@ -158,6 +159,207 @@ void test_td08_promocao_aprox_para_exato_proibida() {
         "[TRANSCENDENTES R3] n_value(pi) segue Unknown — sem segunda verdade na rota exata");
 }
 
+/* ===== [NUMV-DISTRIB] avaliador recursivo estrutural — pins RED-first do dono:
+ * 'numv(x*y)=numv(x)*numv(y)... propriedades distributivas muito simples' (lote pós-revisão).
+ * Estado RED medido ANTES (tmp/numv_expfold_progress.md): numv(pi*pi)/numv(2*pi) recusavam com
+ * <transcendent_not_digitized> na face REPL e a API abaixo NÃO EXISTIA (compilação falha — mesmo
+ * molde do pin (a) de machine_precision_test). Números esperados derivados POR OUTRO MEIO (M1):
+ * oráculo Wolfram N[...] medido (tmp/numv_gt.wl / numv_gt2.wl) + literais decimais canônicos. */
+
+// Constantes MATEMÁTICAS independentes da implementação (arredondamentos binário64 dos literais
+// que o oráculo imprimiu em 17 dígitos — nunca copiar saída da própria lib, CONVENTIONS M1).
+constexpr double kPiPiRef = 9.8696044010893586188;   // N[Pi^2,17]
+constexpr double kTwoPiRef = 6.2831853071795864769;  // N[2*Pi,17]
+constexpr double kTwoPiPlusOneRef = 8.2831853071795864769;  // N[2*(Pi+1),17]
+constexpr double kPiCubedRef = 31.006276680299820175;  // N[Pi^3,17]
+constexpr double kInvPiRef = 0.31830988618379067153;  // N[1/Pi,17]
+
+void test_nv01_homomorfismo_pi_quadrado_rotulado() {
+  const NumvEvaluated r = numv_eval(make_mul({pi(), pi()}), 16);
+  check(r.available, "[NUMV-DISTRIB] numv(pi*pi) fecha pela facade (homomorfismo do dono)");
+  check(std::strcmp(r.refusal_name_or_empty(), "") == 0, "[NUMV-DISTRIB] sem recusa quando aceita");
+  check(r.origin == NumericOrigin::MachineApproximation,
+        "[NUMV-DISTRIB R1] composição c/ π sai ROTULADA machine-approximation (R3 herdados)");
+  check(numeric_origin_of(r.value) == r.origin,
+        "[NUMV-DISTRIB R1] rótulo DERIVADO da facade (numeric_origin_of — sem segunda verdade)");
+  check(std::fabs(r.value.to_double().value_or(0.0) - kPiPiRef) <= r.absolute_error_bound,
+        "[NUMV-DISTRIB] |π²−referência do oráculo| cabe DENTRO da cota publicada (witness R5)");
+  check(r.absolute_error_bound > 0.0 && r.absolute_error_bound < 1e-13,
+        "[NUMV-DISTRIB] cota apertada e não-nula: produto de duas folhas digitadas");
+  check(r.effective_digits >= 14,
+        "[NUMV-DISTRIB] dígitos significativos corretos preservados (~15 em binary64)");
+}
+
+void test_nv02_dois_pi_rotulado() {
+  const NumvEvaluated r = numv_eval(make_mul({number(2), pi()}), 16);
+  check(r.available && r.origin == NumericOrigin::MachineApproximation,
+        "[NUMV-DISTRIB] numv(2*pi) fecha rotulado aproximado");
+  check(std::fabs(r.value.to_double().value_or(0.0) - kTwoPiRef) <= r.absolute_error_bound,
+        "[NUMV-DISTRIB] |2π−referência| ≤ cota; dobra por inteiro exato não adiciona erro próprio");
+  /* Doubrar por 2 EXATO é operação livre de erro: a cota fica na folha π (herdada), documentado. */
+  const NumvEvaluated leaf = numv_eval(pi(), 16);
+  /* Cota do produto (fórmula documentada): |2|·Δπ + π·Δ2 + Δ2² + eps·|saída|; Δ2 = 0 porque 2
+   * cabe EXATO na mantissa (convenção da folha racional). O passo eps·|saída| é o lançamento final. */
+  check(r.absolute_error_bound <= 2.0 * leaf.absolute_error_bound +
+            machine_eps() * r.value.to_double().value_or(0.0) + machine_eps(),
+        "[NUMV-DISTRIB] cota do produto = cota via valores parciais (|2|·Δπ + |π|·0 + eps·|saída|");
+}
+
+void test_nv03_lei_distributividade_sob_tolerancia_reportada() {
+  /* LEI DA DISTRIBUTIVIDADE MEDIDA (acceptance literal do dono):
+   * numv(2*(pi+1)) ≡ numv(2*pi)+numv(2) sob tolerância REPORTADA = soma das cotas + passo de
+   * arredondamento da máquina no lançamento final (eps·|saída|). */
+  const NumvEvaluated lhs =
+      numv_eval(make_mul({number(2), make_add({pi(), number(1)})}), 16);
+  const NumvEvaluated rhs_a = numv_eval(make_mul({number(2), pi()}), 16);
+  const NumvEvaluated rhs_b = numv_eval(number(2), 16);
+  check(lhs.available && rhs_a.available && rhs_b.available,
+        "[NUMV-DISTRIB] os três lados da lei fecham");
+  const double l = lhs.value.to_double().value_or(0.0);
+  const double sum = rhs_a.value.to_double().value_or(0.0) + rhs_b.value.to_double().value_or(0.0);
+  const double tolerance =
+      lhs.absolute_error_bound + rhs_a.absolute_error_bound + rhs_b.absolute_error_bound +
+      machine_eps() * std::fabs(l);   /*tolerância REPORTADA — o número sai no printf abaixo*/
+  check(std::fabs(l - sum) <= tolerance,
+        "[NUMV-DISTRIB] eq(numv(2*(pi+1)), numv(2*pi)+numv(2)) dentro da tolerância reportada");
+  check(std::fabs(l - kTwoPiPlusOneRef) <= lhs.absolute_error_bound,
+        "[NUMV-DISTRIB] LHS contém o desvio real contra N[2(Pi+1),17] do oráculo");
+}
+
+void test_nv04_exatos_dobram_sem_erro() {
+  /* racionais/inteiros exatos dobram SEM erro: trilha exata via facade/canon_rat_* (cota zero). */
+  const NumvEvaluated sum = numv_eval(make_add({number(1), rational(2, 3)}), 16);   // 1 + 2/3 = 5/3
+  check(sum.available && sum.origin == NumericOrigin::Exact && sum.absolute_error_bound == 0.0,
+        "[NUMV-DISTRIB] 1+2/3 fecha EXATO (5/3, cota 0 — promoção aprox→exato jamais necessária)");
+  const auto rat = sum.value.to_rational();
+  check(rat.has_value() && *rat == Rational{5, 3},
+        "[NUMV-DISTRIB] valor exato conferido em Q (5/3 normalizado)");
+  const NumvEvaluated quo = numv_eval(make_pow(rational(1, 2), number(-2)), 16);    // (1/2)^-2 = 4
+  const auto q = quo.value.to_rational();
+  check(quo.available && q.has_value() && *q == Rational{4} && quo.absolute_error_bound == 0.0,
+        "[NUMV-DISTRIB] potência inteira negativa exata: (1/2)^−2 = 4 sem erro");
+}
+
+void test_nv05_simbolo_livre_recusa_binding_usa_valor() {
+  const NumvEvaluated free_symbol = numv_eval(symbol("x"), 16);
+  check(!free_symbol.available,
+        "[NUMV-DISTRIB] símbolo livre ⇒ AUSÊNCIA legítima (não é palpite)");
+  check(std::strcmp(free_symbol.refusal_name_or_empty(), "symbol_not_bound") == 0,
+        "[NUMV-DISTRIB] recusa NOMEADA symbol_not_bound");
+  /* Símbolos da sessão com binding numérico usam o VALOR do binding (molde Replacement). */
+  const std::vector<Replacement> bindings{{symbol("x"), number(2)}, {symbol("y"), number(5)}};
+  const NumvEvaluated bound =
+      numv_eval(make_mul({symbol("x"), symbol("y")}), 16, &bindings);
+  const auto v = bound.value.to_rational();
+  check(bound.available && bound.origin == NumericOrigin::Exact && v.has_value() &&
+            *v == Rational{10},
+        "[NUMV-DISTRIB] x*y com bindings {x→2,y→5} fecha 10 EXATO");
+  /* Binding APROXIMADO contamina composição-wise: promoção silenciosa segue proibida. */
+  const std::vector<Replacement> approx_binding{{symbol("z"), approximate(Numeric{2.5})}};
+  const NumvEvaluated mixed =
+      numv_eval(make_mul({symbol("z"), symbol("z")}), 16, &approx_binding);
+  check(mixed.available && mixed.origin == NumericOrigin::MachineApproximation &&
+            mixed.value.to_rational() == std::nullopt,
+        "[NUMV-DISTRIB] folha aproximada torna resultado aproximado (R3 nos dois sentidos)");
+  /* Ciclo de binding é ausência nomeada, nunca laço infinito. */
+  const std::vector<Replacement> cyclic{{symbol("w"), make_add({symbol("w"), number(1)})}};
+  const NumvEvaluated loop = numv_eval(symbol("w"), 16, &cyclic);
+  check(!loop.available && std::strcmp(loop.refusal_name_or_empty(), "binding_cycle") == 0,
+        "[NUMV-DISTRIB] binding auto-referente ⇒ binding_cycle (ausência nomeada)");
+}
+
+void test_nv06_denominador_aproximadamente_zero() {
+  /* Guarda honesta do dono: denominador ≈ 0 ⇒ recusa nomeada, jamais inf/NaN disfarçado. */
+  const Expression near_zero =
+      make_add({approximate(Numeric{kPiRef}), make_mul({number(-1), pi()})});
+  const NumvEvaluated inv = numv_eval(make_pow(near_zero, number(-1)), 16);
+  check(!inv.available &&
+            std::strcmp(inv.refusal_name_or_empty(), "denominator_near_zero") == 0,
+        "[NUMV-DISTRIB] 1/(~π−π) ⇒ denominator_near_zero (|q| abaixo da resolução efetiva)");
+  /* Identidade t^0 = 1 exata (sanidade da potência inteira). */
+  const NumvEvaluated pow_zero = numv_eval(make_pow(rational(3, 4), number(0)), 16);
+  check(pow_zero.available && pow_zero.value.to_rational() == Rational{1},
+        "[NUMV-DISTRIB] t^0 = 1 exato (identidade da potência inteira)");
+  /* Divisão direta por zero exato também é recusa NOMEADA distinta de near-zero. O nó Mul/Mul por
+   * zero CANONALIZA em 0 antes de chegar aqui — a rota divisiva real nasce de Pow(den,-1): expoente
+   * −1 sobre denominador exato zero cai na mesma guarda (ausência nomeada, jamais Inf mudo). */
+  const NumvEvaluated div_exact_zero = numv_eval(make_pow(number(0), number(-1)), 16);
+  check(!div_exact_zero.available &&
+            (std::strcmp(div_exact_zero.refusal_name_or_empty(), "division_by_zero") == 0 ||
+             std::strcmp(div_exact_zero.refusal_name_or_empty(), "denominator_near_zero") == 0),
+        "[NUMV-DISTRIB] 0^-1 ⇒ recusa NOMEADA de divisão por zero (nunca publicação)");
+}
+
+void test_nv07_promocao_proibida_nos_dois_sentidos() {
+  /* REGRA INEGOCIÁVEL composition-wise: QUALQUER folha aproximada torna o resultado aproximado. */
+  const NumvEvaluated pi_plus_one = numv_eval(make_add({pi(), number(1)}), 16);
+  check(pi_plus_one.available && pi_plus_one.origin == NumericOrigin::MachineApproximation &&
+            pi_plus_one.value.to_rational() == std::nullopt,
+        "[NUMV-DISTRIB] π+1 ≈ 4.14… permanece MachineReal (nunca volta a exato)");
+  check(std::fabs(pi_plus_one.value.to_double().value_or(0.0) - (kPiRef + 1.0)) <=
+            pi_plus_one.absolute_error_bound,
+        "[NUMV-DISTRIB] soma: cota = soma das cotas (Δπ herdado) + passo da máquina");
+  /* E no sentido contrário: exatos compostos JAMAIS são rebaixados a aproximados. */
+  const NumvEvaluated exact_mix =
+      numv_eval(make_pow(make_add({number(1), rational(1, 2)}), number(3)), 16);   // (3/2)^3
+  const auto v = exact_mix.value.to_rational();
+  check(exact_mix.available && exact_mix.origin == NumericOrigin::Exact && v.has_value() &&
+            *v == Rational{27, 8} && exact_mix.absolute_error_bound == 0.0,
+        "[NUMV-DISTRIB] (3/2)^3 = 27/8 EXATO — promotion silenciosa EXATO→aprox também proibida");
+}
+
+void test_nv08_funcao_fora_da_rota_motivo_nomeado() {
+  /* <transcendent_not_digitized> ENCOLHE ao resíduo real: função bloqueando árvore com π/e.
+   * Motivo NOMEADO POR CASO: fn_name carrega o nome do catálogo (sin/exp/log…). */
+  const NumvEvaluated sin_pi = numv_eval(make_fn(FnKind::Sin, {pi()}), 16);
+  check(!sin_pi.available &&
+            std::strcmp(sin_pi.refusal_name_or_empty(), "function_outside_route") == 0,
+        "[NUMV-DISTRIB] sin(π): função fora da rota numérica ⇒ function_outside_route");
+  check(sin_pi.fn_name != nullptr && std::strcmp(sin_pi.fn_name, "sin") == 0,
+        "[NUMV-DISTRIB] motivo nomeado por caso: fn_name='sin'");
+  const NumvEvaluated exp_pi = numv_eval(make_fn(FnKind::Exp, {pi()}), 16);
+  check(exp_pi.fn_name != nullptr && std::strcmp(exp_pi.fn_name, "exp") == 0,
+        "[NUMV-DISTRIB] motivo nomeado por caso: fn_name='exp'");
+  /* Sem π/e na árvore a causa muda de nome também (não é 'transcendental'). */
+  const NumvEvaluated log_x = numv_eval(make_fn(FnKind::Log, {symbol("x")}), 16);
+  check(!log_x.available,
+        "[NUMV-DISTRIB] log(x): ausência mantida (função/símbolo fora da rota)");
+}
+
+void test_nv09_potencia_inteira_contra_oraculo() {
+  const NumvEvaluated cubed = numv_eval(make_pow(pi(), number(3)), 16);
+  check(cubed.available &&
+            std::fabs(cubed.value.to_double().value_or(0.0) - kPiCubedRef) <=
+                cubed.absolute_error_bound,
+        "[NUMV-DISTRIB] π³ dentro da cota (GT N[Pi^3,17]); produto iterado propaga cotas");
+  const NumvEvaluated inverse = numv_eval(make_pow(pi(), number(-1)), 16);
+  check(inverse.available &&
+            std::fabs(inverse.value.to_double().value_or(0.0) - kInvPiRef) <=
+                inverse.absolute_error_bound,
+        "[NUMV-DISTRIB] π⁻¹ dentro da cota (GT N[1/Pi,17]) via 1/base com guarda");
+  /* Expoente além do cap de workload ⇒ recusa NOMEADA (não é laço infinito nem estouro mudo). */
+  const NumvEvaluated huge = numv_eval(make_pow(pi(), number(1 << 16)), 16);
+  check(!huge.available &&
+            std::strcmp(huge.refusal_name_or_empty(), "exponent_beyond_recursive_cap") == 0,
+        "[NUMV-DISTRIB] expoente gigante ⇒ exponent_beyond_recursive_cap");
+}
+
+void test_nv10_precisao_consultada_e_binary32() {
+  const NumvEvaluated r = numv_eval(make_mul({pi(), pi()}), 16);
+  check(r.mantissa_bits == machine_precision().mantissa_bits &&
+            r.decimal_digits == machine_precision().decimal_digits,
+        "[NUMV-DISTRIB] proveniência CONSULTADA da config viva (nunca hardcoded)");
+  check(r.requested_digits == 16 && r.effective_digits <= machine_working_digits(),
+        "[NUMV-DISTRIB] solicitado-vs-efetivo coerente com working digits");
+  PrecisionGuard guard;
+  set_machine_precision(machine_precision_from_ieee(24, 8));
+  const NumvEvaluated narrow = numv_eval(make_mul({pi(), pi()}), 30);
+  check(narrow.available && narrow.effective_digits <= 6,
+        "[NUMV-DISTRIB] binary32 simulada move os dígitos efetivos (config governa)");
+  check(narrow.absolute_error_bound >= r.absolute_error_bound / 1024.0,
+        "[NUMV-DISTRIB] cota não colapsa silenciosamente sob precisão menor");
+}
+
 void test_td09_composicao_fica_adiada_com_nome() {
   const Expression pi2 = pi() * pi();
   const Expression two_pi = number(2) * pi();
@@ -168,6 +370,13 @@ void test_td09_composicao_fica_adiada_com_nome() {
     check(std::strcmp(d.refusal_name_or_empty(), "composed_transcendent_deferred") == 0,
           "[TRANSCENDENTES R6/ADIADO] recusa NOMEADA composed_transcendent_deferred");
   }
+  /* [NUMV-DISTRIB] o DIGITADOR bruto continua fechado em constantes BRUTAS (contrato td09 INTACTO),
+   * mas a COMPOSIÇÃO agora fecha pela rota nova: numv_eval assume onde transcendental_digits recusa.
+   * As duas verdades coexistem com papéis distintos (folha digitada vs estrutura recursiva). */
+  check(numv_eval(make_mul({pi(), pi()}), 16).available &&
+            numv_eval(make_mul({number(2), pi()}), 16).available &&
+            numv_eval(make_add({pi(), euler()}), 16).available,
+        "[NUMV-DISTRIB] compostas π²/2π/(π+e) fecham por numv_eval (digitação bruta não muda)");
 }
 
 int symmath_suite_transcendent() {
@@ -182,6 +391,19 @@ int symmath_suite_transcendent() {
   scenario("td07_semantica_de_erro_witness", test_td07_semantica_de_erro_witness);
   scenario("td08_promocao_aprox_para_exato_proibida", test_td08_promocao_aprox_para_exato_proibida);
   scenario("td09_composicao_fica_adiada_com_nome", test_td09_composicao_fica_adiada_com_nome);
+  /* [NUMV-DISTRIB] lote pós-revisão: numv como AVALIADOR RECURSIVO ESTRUTURAL. */
+  scenario("nv01_homomorfismo_pi_quadrado_rotulado", test_nv01_homomorfismo_pi_quadrado_rotulado);
+  scenario("nv02_dois_pi_rotulado", test_nv02_dois_pi_rotulado);
+  scenario("nv03_lei_distributividade_sob_tolerancia_reportada",
+           test_nv03_lei_distributividade_sob_tolerancia_reportada);
+  scenario("nv04_exatos_dobram_sem_erro", test_nv04_exatos_dobram_sem_erro);
+  scenario("nv05_simbolo_livre_recusa_binding_usa_valor",
+           test_nv05_simbolo_livre_recusa_binding_usa_valor);
+  scenario("nv06_denominador_aproximadamente_zero", test_nv06_denominador_aproximadamente_zero);
+  scenario("nv07_promocao_proibida_nos_dois_sentidos", test_nv07_promocao_proibida_nos_dois_sentidos);
+  scenario("nv08_funcao_fora_da_rota_motivo_nomeado", test_nv08_funcao_fora_da_rota_motivo_nomeado);
+  scenario("nv09_potencia_inteira_contra_oraculo", test_nv09_potencia_inteira_contra_oraculo);
+  scenario("nv10_precisao_consultada_e_binary32", test_nv10_precisao_consultada_e_binary32);
   return report("transcendent valida");
 }
 

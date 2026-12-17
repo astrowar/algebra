@@ -459,16 +459,35 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
       /* espelho fiel do op_numeric: só publica o que o motor AVALIOU numericamente; a ausência
        * mantém as causas tipadas já medidas (transcendentais x não-digitizável). O flag de
        * apresentação [aproximado] não viaja dentro de expressão — os dígitos '~' vivem no próprio
-       * valor formatado pela ilha Numeric. */
+       * valor formatado pela ilha Numeric. [NUMV-DISTRIB] compostas com π/e fecham agora pela rota
+       * recursiva estrutural DENTRO da expressão ('1+numv(pi)' dobra para 1+~π). */
       if (args.size() != 1u) return conv_refuse("numv_arity");
       Expression val = n_evaluate(args[0]);
-      if (val.is_null()) return conv_refuse("numeric_absent");
-      if (!is_approximate(val)) {
-        return conv_refuse(carries_symbolic_constant(val) ? "transcendent_not_digitized"
-                                                          : "numeric_not_digitizable");
+      if (!val.is_null() && is_approximate(val)) {
+        *out = val;
+        return true;
       }
-      *out = val;
-      return true;
+      const NumvEvaluated rec =
+          numv_eval(args[0], static_cast<long long>(machine_precision().decimal_digits));
+      if (rec.available && rec.origin == NumericOrigin::MachineApproximation) {
+        *out = approximate(Numeric{rec.value.to_double().value_or(0.0)});
+        return true;
+      }
+      if (!rec.available &&
+          (rec.refusal == NumvRefusal::SymbolNotBound ||
+           rec.refusal == NumvRefusal::DivisionByZero ||
+           rec.refusal == NumvRefusal::DenominatorNearZero ||
+           rec.refusal == NumvRefusal::ExponentBeyondCap ||
+           rec.refusal == NumvRefusal::BindingCycle ||
+           rec.refusal == NumvRefusal::MagnitudeOutsideDouble ||
+           rec.refusal == NumvRefusal::NonIntegerExponent)) {
+        return conv_refuse(numv_refusal_name(rec.refusal));
+      }
+      if (val.is_null()) return conv_refuse("numeric_absent");
+      if (rec.refusal == NumvRefusal::FunctionOutsideRoute && carries_symbolic_constant(val)) {
+        return conv_refuse("transcendent_not_digitized");   /* resíduo real (item d do dono) */
+      }
+      return conv_refuse("numeric_not_digitizable");
     }
     if (name == "substitute") {
       /* substituição escalar da face pública (structural.hpp); simultaneidade multi-par é da lib
@@ -2198,6 +2217,59 @@ sm_status op_numeric(const char* const* argv, int argc, sm_result* out) {
         copy_capped(conds, out->conditions, sizeof(out->conditions), NULL_BOOL());
         if (!expr_to_text(pub, out, &too_big)) return SYM_OP_RESOURCE_LIMIT;
         return SYM_OP_OK;
+      }
+      /* [NUMV-DISTRIB] lote pós-revisão (dono: 'numv(x*y)=numv(x)*numv(y)… propriedades
+       * distributivas muito simples'): o AVALIADOR RECURSIVO ESTRUTURAL da lib fecha as COMPOSTAS
+       * com π/e como aproximação ROTULADA (promoção composition-wise do passo 3: qualquer folha
+       * aproximada torna o resultado aproximado — R3 nos dois sentidos nunca promociona).
+       * Aqui só se publica a trilha MachineApproximation; o puro-exato continua na recusa
+       * histórica acima (corpus 33: qualificador vazio é OUTRA causa) e o símbolo livre ganha
+       * nome próprio (symbol_not_bound — ausência legítima). */
+      const NumvEvaluated rec =
+          numv_eval(e, static_cast<long long>(machine_precision().decimal_digits));
+      if (rec.available && rec.origin == NumericOrigin::MachineApproximation) {
+        Expression pub = approximate(Numeric{rec.value.to_double().value_or(0.0)});
+        char line_prec[96];
+        std::snprintf(line_prec, sizeof(line_prec), "precisao:solicitada=%lld;efetiva=%lld",
+                      rec.requested_digits, rec.effective_digits);
+        char line_err[96];
+        std::snprintf(line_err, sizeof(line_err), "erro_acotado:max=%.1e", rec.absolute_error_bound);
+        const std::string conds = std::string("metodo:") + rec.method + "\n" + line_prec +
+                                  "\narredondamento:" + rec.rounding + "\n" + line_err;
+        out->n_entries = 1;
+        out->approximate = true;   /* ilha Numeric sempre APROXIMADO na apresentacao */
+        out->exact = false;        /* REGRA INEGOCIÁVEL (R3): aprox. jamais publica [exato] */
+        copy_capped(numeric_origin_name(rec.origin), out->qualifier, sizeof(out->qualifier),
+                    NULL_BOOL());
+        copy_capped(conds, out->conditions, sizeof(out->conditions), NULL_BOOL());
+        if (!expr_to_text(pub, out, &too_big)) return SYM_OP_RESOURCE_LIMIT;
+        return SYM_OP_OK;
+      }
+      if (!rec.available) {
+        /* Ausência com CAUSA NOMEADA POR CASO: o resíduo de <transcendent_not_digitized> encolhe
+         * ao que é genuinamente não-numérico — função bloqueando árvore com π/e (motivo via
+         * fn_name nas condições); símbolo livre/divisão/expoente têm nomes próprios append-only.
+         * Demais formas seguem a recusa histórica SEM qualificador (goldens byte-a-byte). */
+        if (rec.refusal == NumvRefusal::SymbolNotBound ||
+            rec.refusal == NumvRefusal::DivisionByZero ||
+            rec.refusal == NumvRefusal::DenominatorNearZero ||
+            rec.refusal == NumvRefusal::ExponentBeyondCap ||
+            rec.refusal == NumvRefusal::BindingCycle ||
+            rec.refusal == NumvRefusal::MagnitudeOutsideDouble ||
+            rec.refusal == NumvRefusal::NonIntegerExponent) {
+          copy_capped(numv_refusal_name(rec.refusal), out->qualifier, sizeof(out->qualifier),
+                      NULL_BOOL());
+          return SYM_OP_NOT_SUPPORTED;
+        }
+        if (rec.refusal == NumvRefusal::FunctionOutsideRoute && carries_symbolic_constant(val) &&
+            rec.fn_name != nullptr) {
+          /* resíduo REAL do rótulo histórico: transcendente de forma não-numérica (sin(π), exp(π)…) */
+          copy_capped("transcendent_not_digitized", out->qualifier, sizeof(out->qualifier),
+                      NULL_BOOL());
+          const std::string cause = std::string("causa:funcao=") + rec.fn_name;
+          copy_capped(cause, out->conditions, sizeof(out->conditions), NULL_BOOL());
+          return SYM_OP_NOT_SUPPORTED;
+        }
       }
       if (carries_symbolic_constant(val)) {
         /* [NUMV/NOME] π/e simbólicos: a causa tipada viaja no canal qualifier (27+NUL cabe nos 32). */

@@ -1,0 +1,12 @@
+numv(pi*pi)[aproximado] <machine-approximation> ~9.869604
+condicoes:
+metodo:produto_valores_parciais
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=3.0e-15
+numv(2*pi)[aproximado] <machine-approximation> ~6.283185
+condicoes:
+metodo:produto_valores_parciais
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=1.6e-15

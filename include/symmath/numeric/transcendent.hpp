@@ -17,8 +17,10 @@
 
 #include "symmath/core/expression.hpp"
 #include "symmath/core/numeric_facade.hpp"   // NumericOrigin — rótulo canônico append-only
+#include "symmath/algebra/structural.hpp"    // [NUMV-DISTRIB] Replacement — bindings da sessão reusados
 
 #include <cstddef>
+#include <vector>
 
 namespace symmath {
 
@@ -54,5 +56,75 @@ struct TranscendentDigits {
 // Digits for a BARE pi/e constant; anything else comes back with the named deferral above.
 SYMMATH_API TranscendentDigits transcendental_digits(const Expression& expression,
                                                      long long requested_digits);
+
+// ===== [NUMV-DISTRIB] AVALIADOR RECURSIVO ESTRUTURAL de numv ====================================
+// Decisão do dono (lote pós-revisão): 'numv(x*y)=numv(x)*numv(y)… propriedades distributivas muito
+// simples'. Este avaliador PERCORRE a árvore aplicando o homomorfismo OPERADOR A OPERADOR, com:
+//   * DUAS trilhas por nó — EXATA (facade numeric_* sobre canon_rat_*: racionais/inteiros dobram
+//     SEM erro, cota zero) e APROXIMADA (double, válida quando as folhas cabem em double);
+//   * promoção composition-wise: qualquer folha aproximada ⇒ resultado aproximado ROTULADO
+//     (REGRA INEGOCIÁVEL nos DOIS sentidos: aprox→exato jamais; exato puro jamais rebaixado);
+//   * propagação de ERRO pior-caso afim DOCUMENTADA por operador (o passo de arredondamento da
+//     máquina entra como eps·|saída| em cada lançamento — consulta machine_precision(), nunca
+//     literal solto):
+//       soma/produto : Δsaída = |a|·Δb + |b|·Δa + Δa·Δb + eps·|saída|   (produto: cota via
+//                      valores parciais — dono pediu exatamente este molde);
+//       quociente    : Δsaída = (|a|·Δb + |b|·Δa + Δa·Δb)/q² + eps·|saída|, com GUARDA HONESTA de
+//                      denominador≈0 (|q| abaixo da resolução distinguível ⇒ recusa nomeada;
+//                      q exato zero ⇒ divisão_by_zero distinto);
+//       potência inteira n: produto ITERADO |n| vezes aplicando a regra do produto (teto de
+//                      workload documentado ⇒ exponent_beyond_recursive_cap); n<0 via 1/base^|n|.
+//   * FOLHAS decididas por quem as possui: Rational ⇒ exato; pi/e ⇒ transcendental_digits acima
+//     (digitização pela infra machine_precision do commit bdf3f2f — nunca hardcoded); ilha Numeric
+//     ⇒ valor com cota de representação por convenção ulp (origem desconhecida: eps·|v|+eps);
+//     símbolo com BINDING numérico usa o valor do binding (molde Replacement; ciclo ⇒ ausência
+//     nomeada); símbolo livre ⇒ symbol_not_bound (ausência legítima — não é palpite).
+// Dígitos EFETIVOS: trilha exata ⇒ min(pedido, working) com cota 0; aproximada ⇒ clamp(floor(log10
+// (|v|/Δ)), 0, working) — dígitos significativos corretos na definição clássica.
+// APPEND-ONLY: os ordinais abaixo são contrato para pins externos (tests/transcendent_test.cpp nv*).
+enum class NumvRefusal {
+  SymbolNotBound,          // símbolo sem binding numérico na sessão/lista recebida
+  DivisionByZero,          // denominador EXATO zero (ausência nomeada, jamais Inf)
+  DenominatorNearZero,     // |denominador| abaixo da resolução distinguível da config
+  FunctionOutsideRoute,    // nó de função fora da rota numérica (sin(π), exp(π)…): fn_name nomeia
+  NonIntegerExponent,      // expoente NÃO inteiro: a fatia do dono cobre '^ inteiro'
+  ExponentBeyondCap,       // |expoente| além do cap de workload iterativo
+  BindingCycle,            // binding auto-referente (laço infinito evitado por ausência)
+  MagnitudeOutsideDouble,  // racional fora do alcance de double E sem trilha exata possível
+  InvalidDigitsRequest,    // dígitos solicitados <= 0 (molde digits_invalid_request)
+  UnsupportedForm          // qualquer outra forma (List, comparacoes, Extended, nulo…)
+};
+
+SYMMATH_API const char* numv_refusal_name(NumvRefusal refusal);   // nomes canônicos ASCII
+
+struct NumvEvaluated {
+  bool available = false;
+  NumvRefusal refusal = NumvRefusal::UnsupportedForm;
+  const char* refusal_name_or_empty() const {
+    return available ? "" : numv_refusal_name(refusal);
+  }
+  NumericValue value;               // presente ⇔ available (kind carrega o rótulo honesto)
+  NumericOrigin origin = NumericOrigin::Exact;   // DERIVADO de value (numeric_origin_of)
+  double absolute_error_bound = 0.0;   // witness R5: contém o desvio REAL; 0.0 ⇔ trilha exata
+  long long requested_digits = 0;      // (§4 do dono) precisão SOLICITADA pelo chamador
+  long long effective_digits = 0;      // (§4) dígitos significativos EFETIVAMENTE corretos
+  unsigned mantissa_bits = 0;           // proveniência: machine_precision() na fabricação
+  std::size_t decimal_digits = 0;       // idem (dígitos decimais distinguisháveis)
+  const char* method = nullptr;         // última regra aplicada: "soma_cotas", "produto_valores_
+                                        // parciais", "quociente_guarda_eps",
+                                        // "potencia_inteira_iterada", "folha_digitada",
+                                        // "folha_ilha", "exact_canonical_fold"
+  const char* fn_name = nullptr;        // FunctionOutsideRoute: nome do catálogo ("sin", "exp"…)
+                                        // — motivo NOMEADO POR CASO do resíduo histórico
+                                        // <transcendent_not_digitized>; nullptr nos demais casos
+  const char* rounding = "ieee754-round-nearest";   // modo declarationado (§4 do dono)
+};
+
+// Avalia root estruturalmente. `bindings` (opcional, molde Replacement {from=símbolo, to=valor})
+// transporta os símbolos da sessão com binding numérico; omissos ⇒ TODO símbolo é livre e recusa
+// nomeada. O chamador decide o QUE publicar: a face REPL publica SOMENTE a trilha aproximada
+// rotulada (puro-exato segue a recusa histórica de numv); a trilha exata é contrato p/ consumers.
+SYMMATH_API NumvEvaluated numv_eval(const Expression& root, long long requested_digits,
+                                    const std::vector<Replacement>* bindings = nullptr);
 
 }  // namespace symmath

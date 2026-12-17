@@ -1,2 +1,0 @@
-numv(pi*pi)recusado: operacao nao suportada pelo motor <transcendent_not_digitized>
-numv(2*pi)recusado: operacao nao suportada pelo motor <transcendent_not_digitized>

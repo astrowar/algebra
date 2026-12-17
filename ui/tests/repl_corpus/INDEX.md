@@ -164,8 +164,11 @@ capturado atual até a correção ser decidida).
 - **89_numv_aproximado_aninhado** — numv como forma-expressão com rótulo FIEL: `0+numv(2^(1/2))` →
   `[aproximado] add(0,~1.414214)` — approximação dentro de contêiner nunca é exibida como [exato]
   (correção introduced nesta fase: carries_approximate recursivo só de apresentação); `1+numv(pi)` →
-  recusa nomeada <transcendent_not_digitized> (espelho fiel da causa já medida no corpus 69).
-  GT Wolfram `N[2^(1/2)]` → 1.41421... confere dígito a dígito (convenção ~6 casas da tabela). 
+  FECHADO pelo avaliador recursivo estrutural do dono ([NUMV-DISTRIB], lote pós-revisão:
+  'numv(x*y)=numv(x)*numv(y)… distributivas muito simples'): agora publica
+  `[aproximado] add(1,~3.141593)` — o golden anterior pinava a recusa <transcendent_not_digitized>
+  do estado bdf3f2f/c19424c; a composição foi aprovada pelo dono e fecha ROTULADA (R3 nos dois
+  sentidos: jamais [exato]). GT Wolfram `N[2^(1/2)]` → 1.41421... confere dígito a dígito (convenção ~6 casas da tabela).
   GT-SKIPPED medido. PASS.
 - **90_numera_island_aninhada** — [FASE-NUMÉRICA] a ilha numérica avaliada DENTRO de expressão
   (linhas `0+...` = rota EXPRESSÃO pura; eq() decide a soma Rigorous): n_sum(k,k,1,4)=10 exato
@@ -570,11 +573,34 @@ somente após verificação de resíduo pelo oráculo da casa.
   representação medido em Q exato). Dígitos conferem dígito a dígito com o oráculo local
   (.gt.txt: 3.1415926535897932385\`7. / 2.7182818284590452353\`7. — convenção N[E,7] do caso 31).
   REGRA INEGOCIÁVEL pinada na lib (td08): jamais [exato]; n_value(pi) segue Unknown. PASS.
-- **111_numv_pi_composta_adiada** — [TRANSCENDENTES/R6-ADIADO] PIN DE NÃO-REGRESSÃO: formas
-  COMPOSTAS com π (pi*pi, 2*pi) seguem recusadas `<transcendent_not_digitized>` — compor pela
-  facade exigiria reabrir numeric_from_expression (recusa pineada [F1/rollout]) ou criar uma
-  segunda verdade de avaliação; [ADIADO] documentado com gatilho de reabertura em
-  docs/transcendentes_digitados.md §4. no-gt (recusa sem correspondente WL — convenção INDEX).
+- **111_numv_compostas_pi_fechadas** — [NUMV-DISTRIB/lote pós-revisão] SUPERADO: o golden histórico
+  `111_numv_pi_composta_adiada` pinava as compostas π²/2π como `<transcendent_not_digitized>`
+  ([ADIADO] R6 do passo 3). O dono ordenou numv como AVALIADOR RECURSIVO ESTRUTURAL ('propriedades
+  distributivas muito simples'): `numv(pi*pi)` → `[aproximado] <machine-approximation> ~9.869604`
+  e `numv(2*pi)` → `~6.283185`, ambos rotulados com método da trajetória (produto_valores_parciais),
+  precisão solicitada-vs-efetiva, arredondamento e cota que CONTÉM o desvio real. Conferência
+  dígito a dígito com o oráculo local (.gt.txt N[Pi*Pi,7]=9.869604…, N[2*Pi,7]=6.283185… — caso
+  ímpar em que o oráculo RESPONDEU). Regra inegociável intacta (pins nv01/nv07): promoção
+  aprox→exato PROIBIDA nos dois sentidos; puro-exato segue recusando (corpus 33 byte-a-byte).
+  O digitador BRUTO de transcendental_digits permanece fechado em constantes (pin td09 verde).
+  PASS.
+- **115_numv_lei_distributividade** — [NUMV-DISTRIB] acceptance literal do dono:
+  `numv(2*(pi+1))` → `~8.283185` ≡ numv(2*pi)+numv(2) sob tolerância REPORTADA. A LEI em si está
+  pineada na lib (tests/transcendent_test.cpp nv03): |lhs−rhs| ≤ soma das cotas + eps·|saída| —
+  este caso corpus fixa a FACE REPL do lado esquerdo. GT medido no oráculo local:
+  N[2*(Pi+1),7]=8.2831853… confere dígito a dígito. PASS.
+- **116_numv_simbolo_livre** — [NUMV-DISTRIB] símbolo livre ⇒ AUSÊNCIA legítima com nome próprio:
+  `numv(x+y)` → `<symbol_not_bound>` (não é palpite nem mensagem muda; folhas decididas por quem as
+  possui — item (b) do dono). Símbolos da sessão COM binding numérico já chegam substituídos pela
+  expansão da própria sessão (session.c); a rota de bindings structured está pineada na lib (nv05:
+  x*y com {x→2,y→5} fecha 10 exato; ciclo ⇒ binding_cycle). no-gt (recusa sem correspondente WL —
+  convenção INDEX). PASS.
+- **117_numv_residuo_funcao** — [NUMV-DISTRIB/item (d)] o resíduo REAL onde
+  <transcendent_not_digitized> sobrevive: função bloqueando árvore com π/e (`numv(exp(pi))`). Na lib
+  a causa é NOMEADA POR CASO (NumvEvaluated.fn_name='exp', pin nv08); a face REPL mantém o rótulo
+  histórico encolhido ao resíduo genuíno. exp(π) tem valor WL (E^π≈23.14) mas a casa NÃO o publica:
+  avaliar exp em argumento transcendental é outra frente (funções elementares fora da rota
+  numérica estrutural). no-gt (recusa sem correspondente publicado — convenção INDEX). PASS.
 - **101_dsolve_param_dependente_x** — [QUÂNTICO-1D/NEGATIVO → SUPERADO PELO PASSO 4 DO ROADMAP]
   y″+k·x·y=0: o golden histórico pinava a recusa `<coefficient_unsupported_form>`. A aprovação
   explícita do dono (docs/arbitragem_rodada_consolidacao.md, roadmap passo 4: "Airy scaling

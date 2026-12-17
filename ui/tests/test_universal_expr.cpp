@@ -247,13 +247,30 @@ void pin_algebra_family() {
   /* substitute escalar como forma-expressão própria */
   HT_CHECK(invoke_eval("substitute((a+b)^2,a,3)+0", &ev));
   printf("substitute aninhado = [%s]\n", ev.text);
-  /* recusa nomeada de numv dentro de expressão (espelho fiel do op_numeric) */
+  /* [NUMV-DISTRIB] compostas com π/e FECHAM dentro de expressão (o dono: distributivas muito
+   * simples): '1+numv(pi)' dobra para add(1,~π). RED medido antes: recusava com
+   * transcendent_not_digitized (estado bdf3f2f/c19424c). O resíduo da recusa histórica encolhe ao
+   * que é genuinamente não-numérico — pinado logo abaixo com causa nomeada por caso. */
   sm_result nv{};
   std::memset(&nv, 0, sizeof(nv));
   const char* argv[1] = {"1+numv(pi)"};
-  HT_CHECK(g_engine.invoke(g_engine.user, SYM_OP_EVAL, argv, 1, &nv) == SYM_OP_INVALID_ARG);
-  printf("numv/pi qualifier=[%s]\n", nv.qualifier);
-  HT_CHECK(std::strcmp(nv.qualifier, "transcendent_not_digitized") == 0);
+  HT_CHECK(g_engine.invoke(g_engine.user, SYM_OP_EVAL, argv, 1, &nv) == SYM_OP_OK);
+  printf("1+numv(pi) = [%s]\n", nv.text);
+  HT_CHECK(std::strcmp(nv.text, "add(1,~3.141593)") == 0);
+  /* símbolo livre: AUSÊNCIA legítima com nome próprio append-only (não é palpite nem mensagem muda) */
+  sm_result nb{};
+  std::memset(&nb, 0, sizeof(nb));
+  const char* free_argv[1] = {"numv(x)"};
+  HT_CHECK(g_engine.invoke(g_engine.user, SYM_OP_EVAL, free_argv, 1, &nb) == SYM_OP_INVALID_ARG);
+  printf("numv/x qualifier=[%s]\n", nb.qualifier);
+  HT_CHECK(std::strcmp(nb.qualifier, "symbol_not_bound") == 0);
+  /* resíduo REAL de transcendent_not_digitized: transcendente de forma não-numérica (sin(π)) */
+  sm_result td{};
+  std::memset(&td, 0, sizeof(td));
+  const char* sin_pi_argv[1] = {"numv(sin(pi))"};
+  HT_CHECK(g_engine.invoke(g_engine.user, SYM_OP_EVAL, sin_pi_argv, 1, &td) == SYM_OP_INVALID_ARG);
+  printf("numv(sin(pi)) qualifier=[%s]\n", td.qualifier);
+  HT_CHECK(std::strcmp(td.qualifier, "transcendent_not_digitized") == 0);
 }
 
 /* ---- pins da família NUMÉRICA (fase 3): ilha numérica dentro de expressão ---- */

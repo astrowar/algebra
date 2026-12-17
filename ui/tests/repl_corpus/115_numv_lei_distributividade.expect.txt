@@ -1,0 +1,6 @@
+numv(2*(pi+1))[aproximado] <machine-approximation> ~8.283185
+condicoes:
+metodo:produto_valores_parciais
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=3.9e-15

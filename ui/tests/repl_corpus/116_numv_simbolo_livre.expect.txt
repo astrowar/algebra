@@ -1,0 +1,1 @@
+numv(x+y)recusado: operacao nao suportada pelo motor <symbol_not_bound>
