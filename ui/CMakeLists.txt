@@ -169,6 +169,14 @@ if(SMU_BUILD_ADAPTER)
   set_target_properties(test_regressions_c45 PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
   add_test(NAME test_regressions_c45 COMMAND test_regressions_c45)
 
+  # [REPL-UNIVERSAL] Guard anti-regressao 'tudo eh expressao' + pins de avaliacao aninhada
+  # (diretriz do dono): mesmo perfil do c45 — linka sym_ui_core + libsymmath como o adaptador.
+  add_executable(test_universal_expr tests/test_universal_expr.cpp adapter/symmath_adapter.cpp)
+  target_include_directories(test_universal_expr PRIVATE ${SYMMATH_INCLUDE})
+  target_link_libraries(test_universal_expr PRIVATE sym_ui_core ${SYMMATH_LIB})
+  set_target_properties(test_universal_expr PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
+  add_test(NAME test_universal_expr COMMAND test_universal_expr)
+
   # [BUG-1] Teste de PROPRIEDADE do round-trip: format -> sm_render_pretty -> sm_parse deve
   # devolver uma arvore EQUIVALENTE (tmp/repl_bug_report.md). Linka sym_ui_core + libsymmath.
   add_executable(test_roundtrip_pretty tests/test_roundtrip_pretty.cpp)

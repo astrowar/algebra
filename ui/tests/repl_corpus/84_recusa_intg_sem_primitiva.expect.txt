@@ -1,0 +1,1 @@
+1+intg(exp(x^2),x)recusado: entrada invalida para esta operacao <intg_no_closed_form>

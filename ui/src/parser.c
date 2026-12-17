@@ -50,8 +50,15 @@ static const char* const catalog_fns[] = {
   /* [DSOLVE/D] Arbitragem do dono: D(f(x),x) é a PRIMEIRA derivada formal e D(f,x,n) a enésima.
    * Vive no catálogo porque o parser fecha nomes por tabela — fora daqui ele recusaria antes da porta
    * de EDO ver qualquer coisa. A conversão (adaptador) produz o nó de derivação da biblioteca; nada
-   * aqui calcula valor, e diff() continua sendo a rota de derivação computada. */
-  "D"
+   * aqui calcula valor, e diff() continua sendo a rota de derivação computada. (Desde
+   * [REPL-UNIVERSAL] diff tambem existe como FORMA-EXPRESSAO avaliada; D segue como nó formal.) */
+  "D",
+  /* [REPL-UNIVERSAL/fase-calculo] Diretriz do dono: 'o REPL deve reconhecer TUDO como expressão'.
+   * As operações públicas da lib ganham FORMA-EXPRESSAO no tradutor (symmath_adapter.cpp:
+   * eval_expression_op chama a MESMA face C++ que o CMD usa) — aqui no parser só entra o NOME para
+   * a tabela fechada admitir a chamada. Os CMDs de topo permanecem funcionais como açúcar de aridade
+   * fixa; a paridade comando↔expressão é cobrada pelo guard test_universal_expr (anti-regressão). */
+  "diff", "intg", "lim", "series"
 };
 static const char* const catalog_consts[] = { "pi", "e", "i" };
 

@@ -108,6 +108,33 @@ capturado atual até a correção ser decidida).
   [exato] (sen é função inteira: mesmo gate estrutural). GT Wolfram `1 - Cos[x]` idêntico.
   Invertibilidade observável na superfície (medição da doc da lib): d/dx da forma published
   simplifica de volta para sen(x). PASS.
+- **80_solve_nested_intg_ftc** — [repl-universal-expr PIN ABSOLUTO] `solve(intg(u^2,u,0,x)==9,x)`:
+  a diretriz do dono ('tudo é expressão') fecha aqui com engine já provado (FTC-PARAM f0b2306):
+  ∫₀ˣu²du = x³/3 é AVALIADA dentro da equação antes de solve ver; x³/3=9 ⇒ {3, -3/2±(3/2)√3·i}
+  (as duas raízes complexas de y³=27 são reais só em y=3 — hand-check ✓: 3³/3=9; |(-3/2+3√3/2 i)|
+  é módulo 3 e argumento 60°, ao cubo dá 27 ⇒ 27/3=9 ✓). GT Wolfram `Solve[Integrate[u^2,{u,0,x}]==9,x]`
+  confere ({{x→3},{x→-(3/2)-(3√3/2)i},{x→-(3/2)+(3√3/2)i}}). O aninhamento funciona porque op_solve
+  parseia argv[0] pela gramática+tradutor e intg agora é FORMA-EXPRESSÃO avaliada (sem rota especial
+  no avaliador — CMDs seguem como açúcar de aridade fixa). PASS.
+- **81_eq_intg_seno_aninhado** — `eq(intg(sin(u),u,0,x),1-cos(x))` → verdadeiro <decidido>: o caso
+  pedido pela missão ('intg(sin(u),u,0,x) dentro de outra expr') numa afirmação decidida pela casa
+  (equivalent): ∫₀ˣsen(u)du = 1−cos(x) por FTC (sen inteira ⇒ gate estrutural, mesma classe do 65).
+  GT Wolfram `Integrate[Sin[u],{u,0,x}] == 1-Cos[x]` → True. PASS.
+- **82_eq_diff_intg_ftc** — `eq(diff(intg(sin(u),u,0,x),x),sin(x))` → verdadeiro <decidido>: a
+  TFC-PARAM nas duas pontas — derivar a integral de limite simbólico devolve o integrando (FTC):
+  d/dx∫₀ˣsen(u)du = sen(x). GT Wolfram `D[Integrate[Sin[u],{u,0,x}],x] == Sin[x]` → True.
+  Aninhamento diff∘intg exercita o dispatch genérico sob dois nós FN. PASS.
+- **83_lim_aninhado_expr** — `1+lim(sin(x)/x,x,0)` → `1 + 1`: lim é FORMA-EXPRESSÃO avaliada
+  (lim sen(x)/x em 0 = 1, hand-check ✓); a linha comeza com numeral ⇒ vai pela rota EXPRESSÃO
+  (EVAL), não pelo açúcar CMD. O avaliador NÃO re-simplifica o resultado apresentado (`1+1` permanece
+  `1 + 1`): identidade preservada, simplificação é comando explícito (simplify). GT Wolfram
+  `1 + Limit[Sin[x]/x, x -> 0]` → 2 (mesmo valor; convenção de apresentação). PASS.
+- **84_recusa_intg_sem_primitiva** — `1+intg(exp(x^2),x)` → recusado <intg_no_closed_form>: sem
+  primitiva elementar a avaliação DENTRO da expressão falha honestamente e a causa tipada viaja no
+  canal qualifier (DIR-8: ausência ≠ palpite; nunca mensagem-FALSA de 'nome desconhecido' sobre uma
+  gramática que aceitou tudo). Irmão do 11 pela rota de expressão aninhada. no-gt (superfície própria do
+  REPL: recusa nomeada; em Wolfram existiria (√π/2)erfi(x), fora do contrato elementar da casa).
+  PASS (recusa esperada).
 
 ### solve
 

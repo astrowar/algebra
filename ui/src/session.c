@@ -78,6 +78,14 @@ static const cmd_entry commands[] = {
 
 #define N_COMMANDS ((int)(sizeof(commands) / sizeof(commands[0])))
 
+/* [REPL-UNIVERSAL] Accessor de varredura da tabela: o guard 'tudo eh expressao' precisa
+ * PERCORRER os comandos reais (nao uma copia), senao a regra do dono vira papel moeda.
+ * Tabela segue FECHADA: accessor so le. */
+unsigned sm_command_count(void) { return (unsigned)N_COMMANDS; }
+const char* sm_command_name(unsigned i) {
+  return i < (unsigned)N_COMMANDS ? commands[i].name : NULL;
+}
+
 static const cmd_entry* find_command(const char* name, unsigned len) {
   int i;
   for (i = 0; i < N_COMMANDS; i++) {

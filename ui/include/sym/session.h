@@ -104,6 +104,13 @@ int sm_split_instructions(const char* src, char out[][SYM_UI_MAX_LINE], int max)
  * terminated se couber em cap (contrato de buffer da casa). */
 void sm_banner(char* buf, size_t cap);
 
+/* Accessors da tabela de COMANDOS (mesma disciplina dos accessors do catalogo em
+ * parser.h): fonte unica de verdade para o guard anti-regressao 'tudo e expressao'
+ * (test_universal_expr) percorrer a tabela sem duplicar nomes. Nenhum accessor
+ * adiciona ou remove comandos — a tabela continua fechada. */
+unsigned sm_command_count(void);
+const char* sm_command_name(unsigned i);
+
 void sm_session_init(sm_session* s, const sm_engine* engine, sm_io io);
 
 /* Executa UMA linha pronta (ja sem quebra de linha). Saida somente via io.

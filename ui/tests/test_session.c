@@ -356,10 +356,12 @@ static void test_banner(void) {
   sm_banner(buf, sizeof(buf));
   HT_CHECK(strstr(buf, "sm-ui 0.1") != NULL);
   /* Contagem do catalogo fechado: mudou quando o dono arbitrou duas adicoes -
-   * D(f,x[,n]) (derivada formal para a rota de EDO) e ln (alias de log). O pin fixa o
-   * numero ATUAL; qualquer outra adicao ao catalogo tem de atualiza-lo aqui de proposito,
+   * D(f,x[,n]) (derivada formal para a rota de EDO) e ln (alias de log); e novamente em
+   * [repl-universal-expr fase-calculo] com diff/intg/lim/series — as operações públicas da lib
+   * ganham FORMA-EXPRESSAO (diretriz 'tudo eh expressao'). O pin fixa o numero ATUAL;
+   * qualquer outra adicao ao catalogo tem de atualiza-lo aqui de proposito,
    * nunca por regeneracao silenciosa. */
-  HT_CHECK(strstr(buf, "18 funcs") != NULL);
+  HT_CHECK(strstr(buf, "22 funcs") != NULL);
   HT_CHECK(strstr(buf, "3 consts") != NULL);
   HT_CHECK(strstr(buf, ":help") != NULL);
   /* overflow devolve apresentacao vazia, nunca truncamento/lixo */

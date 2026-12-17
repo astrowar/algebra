@@ -183,6 +183,127 @@ Expression number_from_text(const std::string& t, bool* ok) {
 
 bool convert(const sm_parse_ctx& pc, sm_u16 idx, Expression* out);
 
+/* ---------- [REPL-UNIVERSAL] tudo eh expressao: operacoes publicas DENTRO de qualquer expressão ----------
+ * Diretriz do dono (lei da casa): 'o REPL deve reconhecer TUDO como expressao e sempre avaliar uma
+ * expressao'. Consequencia operacional desta fatia: cada operacao publica da lib ganha uma FORMA-EXPRESSAO
+ * aqui no tradutor — o no FN da gramatica vira chamada AVALIADA pela MESMA face C++ que o CMD usa
+ * (differentiate/integrate/integrate_definite/limit/series/...), devolvendo um Expression REAL. O
+ * aninhamento livre vem de GRAÇA: op_solve/op_integrate ja parseiam seus argumentos com sm_parse+convert,
+ * logo intg(...) dentro de solve(...) e afins entra sem rota especial no avaliador. Os CMDs permanecem
+ * FUNCIONAIS como ACUCAR de aridade fixa (contrato argv textual intacto).
+ *
+ * Recusa DENTRO de Expressao: quando o nome eh conhecido mas a avaliação nao fecha (sem forma fechada,
+ * aridade errada, ausencia provada), o canal g_conv_outcome/g_conv_qualifier carrega a CAUSA tipada ate a
+ * porta (op_eval publica no qualifier) — nunca uma mensagem-FALSA de 'nome desconhecido' (familia DIR-8:
+ * ausencia != palpite; recusa muda de nome). O diagnóstico rico continua na rota CMD (mesma prova). */
+enum ConvOutcome { CONV_OK = 0, CONV_OP_REFUSED };
+ConvOutcome g_conv_outcome = CONV_OK;   /* modelo de processo unico: mesmo documentado em text_to_expr */
+const char* g_conv_qualifier = nullptr; /* causa nomeada da recusa-de-avaliacao (snake_case curto) */
+
+bool conv_refuse(const char* qualifier) {
+  g_conv_outcome = CONV_OP_REFUSED;
+  g_conv_qualifier = qualifier;
+  return false;
+}
+
+/* Coleta os argumentos de uma chamada ja convertidos (criancas do no FN). */
+bool collect_call_args(const sm_parse_ctx& pc, const sm_node& nd,
+                       std::vector<Expression>& args) {
+  args.clear();
+  for (unsigned j = 0; j < nd.n_kids; j++) {
+    Expression a;
+    if (!convert(pc, pc.kids[nd.kids_off + j], &a)) {
+      return false;
+    }
+    args.push_back(a);
+  }
+  return true;
+}
+
+/* Slot inteiro >= lo a partir de um no convertido (ordem de diff, grau de series). */
+bool conv_int_arg(const Expression& e, long lo, long* out) {
+  const auto rat = e.try_rational();
+  if (!rat || !rat->is_integer() || !rat->numerator().fits_long_long()) {
+    return false;
+  }
+  const long long v = rat->numerator().to_long_long();
+  if (v < static_cast<long long>(lo)) {
+    return false;
+  }
+  *out = static_cast<long>(v);
+  return true;
+}
+
+/* Tabela das ops-de-expressao registradas nesta fatia; espelha o catalogo do parser.
+ * A ANTI-regressao (test_universal_expr) percorre comando×catalogo×tabela e cobra paridade. */
+bool is_expression_op_name(const std::string& n) {
+  static const char* const kExprOps[] = {"diff", "intg", "lim", "series"};
+  for (const char* k : kExprOps) {
+    if (n == k) return true;
+  }
+  return false;
+}
+
+bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
+                        const sm_node& nd, Expression* out) {
+  std::vector<Expression> args;
+  if (!collect_call_args(pc, nd, args)) {
+    return false; /* falha de conversao dos filhos: propaga (nao eh recusa-de-avaliacao) */
+  }
+  try {
+    if (name == "diff") {
+      if (args.size() < 2u || args.size() > 3u) return conv_refuse("diff_arity");
+      long order = 1;
+      if (args.size() == 3u && !conv_int_arg(args[2], 1, &order)) {
+        return conv_refuse("diff_order_not_positive_int");
+      }
+      Expression r = differentiate(args[0], args[1], order);
+      if (r.is_null()) return conv_refuse("differentiate_absent");
+      *out = r;
+      return true;
+    }
+    if (name == "intg") {
+      /* MESMA politica do CMD intg: dominio Real declarado por este chamador ([QUAD-PARAM/2a]). */
+      IntegrateOptions opts;
+      opts.domain = AntiderivativeDomain::Real;
+      if (args.size() == 2u) {
+        IntegrationResult r = integrate(args[0], args[1], Assumptions(), opts);
+        if (!r.resolved()) return conv_refuse("intg_no_closed_form");
+        *out = r.value;
+        return true;
+      }
+      if (args.size() == 4u) {
+        IteratedRange range{args[1], args[2], args[3]};
+        IntegrationResult r = integrate_definite(args[0], range, Assumptions(), opts);
+        if (!r.resolved()) return conv_refuse("intg_definite_unresolved");
+        *out = r.value;
+        return true;
+      }
+      return conv_refuse("intg_arity");
+    }
+    if (name == "lim") {
+      if (args.size() != 3u) return conv_refuse("lim_arity");
+      LimitResult r = limit(args[0], limit_point(args[1], args[2]));
+      if (!r.resolved()) return conv_refuse("limit_unresolved");
+      *out = r.value;
+      return true;
+    }
+    if (name == "series") {
+      if (args.size() != 4u) return conv_refuse("series_arity");
+      long n = 0;
+      if (!conv_int_arg(args[3], 1, &n)) return conv_refuse("series_order_not_positive_int");
+      SeriesData data = series(args[0], args[1], n, args[2]);
+      Expression poly = normal_series(data);
+      if (poly.is_null()) return conv_refuse("series_absent");
+      *out = poly;
+      return true;
+    }
+  } catch (...) {
+    return conv_refuse("expression_op_trap"); /* trap = ausencia honesta, nunca palpite */
+  }
+  return conv_refuse("expression_op_unknown"); /* inalcancável enquanto a tabela e a despacha casam */
+}
+
 bool convert_number(const sm_parse_ctx& pc, const sm_node& nd, Expression* out) {
   bool ok = false;
   Expression e = number_from_text(span_to_string(pc, nd), &ok);
@@ -234,6 +355,11 @@ bool convert_fn(const sm_parse_ctx& pc, const sm_node& nd, Expression* out) {
     return true;
   }
   const std::string fn_name = span_to_string(pc, nd);
+  /* [REPL-UNIVERSAL] nome de operacao publica ⇒ FORMA-EXPRESSAO avaliada pela face C++ da lib
+   * (aninhamento livre; ver bloco acima). Antes disto o catalogo fechado recusava estes nomes. */
+  if (is_expression_op_name(fn_name)) {
+    return eval_expression_op(fn_name, pc, nd, out);
+  }
   FnKind kind = fn_kind_of(fn_name);
   /* [LN-ALIAS] 'ln' é o MESMO objeto de 'log' (logaritmo natural): alias de apresentação da gramática,
    * decidido pelo dono depois de dois relatos. Nada de semântica paralela — mesma fábrica, mesma prova. */
@@ -330,6 +456,10 @@ bool text_to_expr(const char* text, Expression* out, sm_err_cat* err_cat) {
                               o nucleo exige UM caller por sessao. O REPL usa uma
                               sessao por processo, portanto valido; documentado. */
   memset(&ctx, 0, sizeof(ctx));
+  /* [REPL-UNIVERSAL] canal de recusa zerado a cada traducao: causa velha nunca vira
+   * qualificante da porta atual (leitura fresca pelo chamador apos o false). */
+  g_conv_outcome = CONV_OK;
+  g_conv_qualifier = nullptr;
   sm_u16 root = sm_parse(&ctx, text);
   if (root == (sm_u16)-1) {
     *err_cat = ctx.err.cat;
@@ -379,6 +509,12 @@ sm_status op_eval(const char* const* argv, int argc, sm_result* out) {
   sm_err_cat cat = SYM_ERR_NONE;
   bool too_big = false;
   if (argc != 1 || !text_to_expr(argv[0], &e, &cat)) {
+    /* [REPL-UNIVERSAL] recusa DE-AVALIACAO dentro da expressao ganha causa tipada no qualifier
+     * (DIR-8): 'entrada invalida' mudo diria que a SINTAXE falhou quando a gramatica aceitou tudo e
+     * quem faltou foi a prova (forma fechada/ausencia). Sintaxe/argv continuam sem qualifier. */
+    if (argc == 1 && g_conv_outcome == CONV_OP_REFUSED && g_conv_qualifier != nullptr) {
+      copy_capped(g_conv_qualifier, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+    }
     return SYM_OP_INVALID_ARG;
   }
   out->n_entries = 1;
@@ -2272,4 +2408,20 @@ extern "C" void symmath_engine_init(sm_engine* eng) {
   eng->user = NULL;             /* stateless: sem heap, sem destroy */
   eng->invoke = dispatch;
   eng->destroy = NULL;
+}
+
+/* [REPL-UNIVERSAL] Tabela EXPORTADA das ops-de-expressao registradas no tradutor: o guard
+ * anti-regressao (test_universal_expr) percorre comando(session.c) × catalogo(parser.c) × tabela
+ * daqui e cobra paridade nome-a-nome — a direcao do dono vira lei mecanica da casa. A tabela e
+ * FECHADA: so le; espelhar catalog_fns do parser (drift visível pelo guard, nunca silencioso). */
+extern "C" unsigned smu_expr_op_count(void);
+extern "C" const char* smu_expr_op_name(unsigned i);
+namespace {
+const char* const kExportedExprOps[] = {"diff", "intg", "lim", "series"};
+}  // namespace
+unsigned smu_expr_op_count(void) {
+  return static_cast<unsigned>(sizeof(kExportedExprOps) / sizeof(kExportedExprOps[0]));
+}
+const char* smu_expr_op_name(unsigned i) {
+  return i < smu_expr_op_count() ? kExportedExprOps[i] : nullptr;
 }
