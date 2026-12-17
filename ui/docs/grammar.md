@@ -208,6 +208,39 @@ afirmava ignorância onde o motor entregou prova. O flag de certeza significa "o
 exata fechada", e a prova de vaziedade é isso sobre o conjunto — o texto continua dizendo o que foi
 provado, nunca um mudo "zero soluções".
 
+### EDO simbólica: `dsolve(classe, dados...)`
+
+A casa **não adivinha classe**: o primeiro argumento nomeia a forma e os demais são os dados
+estruturados dela — mesma disciplina de `ode_families.hpp` ("ausência declarada > chute de dispatch").
+Cada face usa uma API já provada na biblioteca; o rótulo forte só sai com prova de resíduo zero.
+
+```
+dsolve(direct, sin(x), 2)        → y'' = sin(x)                       [exato] <generic> ...
+dsolve(linear, 1, x)             → y' + y = x                        [exato] exp(-1 * x) * (C1 + ...)
+dsolve(separable, x, y)          → y' = x·y                          relacao implicita + singulares
+dsolve(constcoef, [1,0,1], 0)    → y'' + y = 0                       C1*cos(x) + C2*sin(x)
+dsolve(exact, 2*x, 2*y)          → 2x dx + 2y dy = 0                 potencial publicado
+dsolve(homog, 1+v)               → y' = F(y/x)                       relação em (x,y)
+dsolve(bernoulli, 1, x, 2)       → y' + y = x·y²
+dsolve(laplace, ...)             → recusado <no_laplace_transform>   capacidade ausente, nomeada
+dsolve(banana, 1)                → recusa que LISTA as classes aceitas
+```
+
+Três detalhes medidos e tratados nesta fatia:
+
+- **Constantes geradas:** a biblioteca nomeia `C#1`; a gramática da linha não tem `#`, então a
+  apresentação caía em verbatim canônico. A borda renomeia para `C1` — alias de identificador GERADO
+  pelo motor, nunca símbolo do usuário, e a árvore/prova ficam intactas.
+- **Ordem declarada:** `OdeSpec::order` é usado pelo núcleo, não o tamanho da lista; sem `order = n−1`
+  a face `constcoef` respondia invalid-argument para `[1,0,1]`.
+- **UAF encontrado e corrigido:** `coeffs_list.args()` devolve vector POR VALOR; iterar dois
+  temporários distintos causava segmentação fault (medido: exit 139). Copiado uma vez, usado uma vez —
+  mesma armadilha já corrigida em `b39742f`.
+
+Resultados implícitos (`==(...)`) saem em forma canônica porque a gramática da linha não tem relações;
+isso é limitação registrada, não erro silencioso. Condições e soluções singulares perdidas por divisão
+viajam no canal de condições.
+
 ## NÃO suportado (registrado, não adivinhado)
 - `a := expr` (atribuição) e definição de funções abstratas — erro de sintaxe claro;
   destravar exigiria expor `engine/definitions.hpp` na interface do motor.

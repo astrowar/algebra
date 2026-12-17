@@ -39,6 +39,8 @@
 #include "symmath/core/expression.hpp"
 #include "symmath/core/format.hpp"
 #include "symmath/core/failure.hpp"
+#include "symmath/solver/ode_exact.hpp"
+#include "symmath/solver/ode_families.hpp"
 #include "symmath/solver/solve.hpp"
 
 using namespace symmath;
@@ -577,6 +579,189 @@ sm_status op_integrate(const char* const* argv, int argc, sm_result* out) {
   }
 }
 
+/* ---------- [DSOLVE] porta de EDO simbolica por classe declarada ----------
+ * Contrato: argv[0] nomeia a classe (texto cru de simbolo); o restante sao os dados estruturados
+ * dessa classe. Nada é adivinhado: classe fora do vocabulario vira recusa NOMEADA com as classes
+ * validas listadas, em vez de dispatch silencioso. Cada face mapeia para uma API ja existente e ja
+ * provada na biblioteca (ode_solve_exact / ode_families), entao a PROVA continua sendo a da casa —
+ * aqui so se transporta entrada e se publica o que o oraculo confirmou.
+ *   direct      f, n[, x]                  y^(n) = f(x)
+ *   separable   fx, gy[, x]                y' = f(x)*g(y)
+ *   linear      p, q[, x]                  y' + p*y = q
+ *   constcoef   [p0,p1,...], q[, x]        soma p_k*y^(k) = q   (p_k racionais)
+ *   exact       M, N[, x, y]               M dx + N dy = 0
+ *   homog       F(v)[, x, y]               y' = F(y/x)
+ *   bernoulli   P, Q, n[, x, y]            y' + P*y = Q*y^n
+ *   laplace     ...                        RECUSA nomeada: a casa nao tem transformada de Laplace
+ */
+const char* const kDeqClasses[] = {"direct", "separable", "linear", "constcoef",
+                                   "exact",  "homog",    "bernoulli", "laplace"};
+
+bool deq_symbol_text(const Expression& head, std::string* out) {
+  if (head.type() != NodeType::Symbol) return false;
+  const auto id = head.try_symbol_identity();
+  if (!id) return false;
+  *out = std::string(id->data(), id->length());
+  return true;
+}
+
+std::optional<std::string> deq_class_name_of(const char* const* argv, int argc) {
+  /* A classe é sempre o PRIMEIRO argumento textual; parseamos só ele (mesma gramática dos dois lados). */
+  if (argc < 1 || argv[0] == nullptr) return std::nullopt;
+  sm_parse_ctx ctx;
+  memset(&ctx, 0, sizeof(ctx));
+  const sm_u16 root = sm_parse(&ctx, argv[0]);
+  if (root == (sm_u16)-1) return std::nullopt;
+  Expression e;
+  if (!convert(ctx, root, &e)) return std::nullopt;
+  std::string name;
+  if (!deq_symbol_text(e, &name)) return std::nullopt;
+  return name;
+}
+
+void deq_refuse_qualifier(const char* reason, sm_result* out) {
+  char buf[SYM_UI_MAX_QUAL];
+  sm_cpy(buf, sizeof(buf), reason);
+  copy_capped(buf, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+}
+
+sm_status deq_publish(const SymbolicOdeResult& r, sm_result* out, bool* too_big) {
+  const sm_status fs = map_failure(r.failure);
+  if (fs != SYM_OP_OK) {
+    /* Recusa carrega o PORQUE pelo canal tipado da casa (mesma disciplina das integrais). */
+    deq_refuse_qualifier(failure_kind_name(r.failure), out);
+    return fs;
+  }
+  if (r.family.is_null()) return SYM_OP_ABSENT;
+  copy_capped(std::string(solve_status_name(r.status)), out->qualifier, sizeof(out->qualifier),
+              NULL_BOOL());
+  out->n_entries = 1;
+  out->exact = r.residual_verified;   /* prova de residuo zero autoriza o rotulo forte */
+  if (!expr_to_text(r.family, out, too_big)) return SYM_OP_RESOURCE_LIMIT;
+  /* [DSOLVE/NOME] A biblioteca nomeia constantes arbitrárias como 'C#1'; a gramática da linha NÃO tem
+   * '#', então a apresentação caía em verbatim canônico (medido: mul(exp(mul(-1,x)),add(C#1,...))).
+   * Renomear na borda ('C#k' → 'Ck') devolve a leitura infixada sem tocar a arvore nem a prova; é
+   * alias de apresentação de um identificador GERADO pelo motor, nunca símbolo do usuário. */
+  {
+    char* scan = out->text;
+    while ((scan = strstr(scan, "C#")) != nullptr) {
+      memmove(scan + 1, scan + 2, strlen(scan + 2) + 1);
+      scan += 1;
+    }
+  }
+  std::string conds = format(r.conditions);
+  if (!r.singular.empty()) {
+    /* Solucoes perdidas por divisao nunca somem em silencio: entram nomeadas. */
+    if (!conds.empty()) conds += "\n";
+    conds += "solucoes_singulares:";
+    for (size_t k = 0; k < r.singular.size(); k++) {
+      if (k) conds += ",";
+      conds += format(r.singular[k]);
+    }
+  }
+  if (!conds.empty()) copy_capped(conds, out->conditions, sizeof(out->conditions), NULL_BOOL());
+  return SYM_OP_OK;
+}
+
+sm_status op_deq(const char* const* argv, int argc, sm_result* out) {
+  if (argc < 2 || argc > (int)SYM_UI_MAX_ARGS) return SYM_OP_INVALID_ARG;
+  const auto cls = deq_class_name_of(argv, argc);
+  if (!cls) return SYM_OP_INVALID_ARG;
+  try {
+    auto parse_arg = [&](int index, Expression* target) -> bool {
+      sm_err_cat cat = SYM_ERR_NONE;
+      return text_to_expr(argv[index], target, &cat);
+    };
+    bool too_big = false;
+    if (*cls == "laplace") {
+      /* A facility nao existe na casa (medido por grep em include/ e src/). A recusa faz parte da
+       * superficie publica em vez de simulacao: forma valida, capacidade ausente. */
+      deq_refuse_qualifier("no_laplace_transform", out);
+      return SYM_OP_NOT_SUPPORTED;
+    }
+    if (*cls == "exact") {
+      if (argc < 3) return SYM_OP_INVALID_ARG;
+      OdeExactSpec es;
+      if (!parse_arg(1, &es.mx) || !parse_arg(2, &es.nx)) return SYM_OP_INVALID_ARG;
+      if (argc >= 4 && !parse_arg(3, &es.x_variable)) return SYM_OP_INVALID_ARG;
+      if (argc >= 5 && !parse_arg(4, &es.y_variable)) return SYM_OP_INVALID_ARG;
+      return deq_publish(ode_solve_exact_differential(es), out, &too_big);
+    }
+    if (*cls == "homog") {
+      OdeHomogeneousSpec hs;
+      if (!parse_arg(1, &hs.ratio_function)) return SYM_OP_INVALID_ARG;
+      if (argc >= 3 && !parse_arg(2, &hs.variable)) return SYM_OP_INVALID_ARG;
+      if (argc >= 4 && !parse_arg(3, &hs.dependent)) return SYM_OP_INVALID_ARG;
+      return deq_publish(ode_solve_homogeneous(hs), out, &too_big);
+    }
+    if (*cls == "bernoulli") {
+      if (argc < 4) return SYM_OP_INVALID_ARG;
+      OdeBernoulliSpec bs;
+      if (!parse_arg(1, &bs.px) || !parse_arg(2, &bs.qx) || !parse_arg(3, &bs.exponent)) {
+        return SYM_OP_INVALID_ARG;
+      }
+      if (argc >= 5 && !parse_arg(4, &bs.variable)) return SYM_OP_INVALID_ARG;
+      if (argc >= 6 && !parse_arg(5, &bs.dependent)) return SYM_OP_INVALID_ARG;
+      return deq_publish(ode_solve_bernoulli(bs), out, &too_big);
+    }
+    OdeSpec spec;
+    if (*cls == "direct") {
+      if (argc < 3) return SYM_OP_INVALID_ARG;
+      Expression f, order_expr;
+      if (!parse_arg(1, &f) || !parse_arg(2, &order_expr)) return SYM_OP_INVALID_ARG;
+      const auto order = order_expr.try_rational();
+      if (!order || !order->is_integer()) return SYM_OP_INVALID_ARG;
+      if (!order->numerator().fits_long_long()) return SYM_OP_INVALID_ARG;
+      spec.kind = OdeClass::DirectIntegrate;
+      spec.fx = f;
+      spec.order = order->numerator().to_long_long();
+      if (argc >= 4 && !parse_arg(3, &spec.variable)) return SYM_OP_INVALID_ARG;
+    } else if (*cls == "separable") {
+      if (argc < 3) return SYM_OP_INVALID_ARG;
+      Expression fx, gy;
+      if (!parse_arg(1, &fx) || !parse_arg(2, &gy)) return SYM_OP_INVALID_ARG;
+      spec.kind = OdeClass::Separable;
+      spec.fx = fx;
+      spec.gy = gy;
+      if (argc >= 4 && !parse_arg(3, &spec.variable)) return SYM_OP_INVALID_ARG;
+    } else if (*cls == "linear") {
+      if (argc < 3) return SYM_OP_INVALID_ARG;
+      Expression p, q;
+      if (!parse_arg(1, &p) || !parse_arg(2, &q)) return SYM_OP_INVALID_ARG;
+      spec.kind = OdeClass::FirstOrderLinear;
+      spec.px = p;
+      spec.qx = q;
+      if (argc >= 4 && !parse_arg(3, &spec.variable)) return SYM_OP_INVALID_ARG;
+    } else if (*cls == "constcoef") {
+      if (argc < 3) return SYM_OP_INVALID_ARG;
+      Expression coeffs_list, q;
+      if (!parse_arg(1, &coeffs_list) || !parse_arg(2, &q)) return SYM_OP_INVALID_ARG;
+      if (!is_list(coeffs_list)) return SYM_OP_INVALID_ARG;
+      spec.kind = OdeClass::ConstantCoefficients;
+      /* [DSOLVE/UAF] args() devolve o vector POR VALOR: chamar duas vezes cria dois temporários e os
+       * iteradores apontavam para heaps diferentes — a mesma armadilha já pinada em audit_polynomial_
+       * base_roots e corrigida em b39742f. Copiar uma vez, usar uma vez. */
+      const std::vector<Expression> coeff_items = coeffs_list.args();
+      spec.coeffs.assign(coeff_items.begin(), coeff_items.end());
+      /* [DSOLVE/ORDEM] Medido: sem a ordem DECLARADA o núcleo responde invalid-argument para listas de
+       * três coeficientes ([1,0,1]) enquanto aceita [1,1] — ele usa OdeSpec::order, não o tamanho da
+       * lista. A ordem é o maior índice de derivada presente, que é exatamente size-1 aqui. */
+      spec.order = spec.coeffs.empty() ? 0LL : (long long)spec.coeffs.size() - 1LL;
+      spec.qx = q;
+      if (argc >= 4 && !parse_arg(3, &spec.variable)) return SYM_OP_INVALID_ARG;
+    } else {
+      /* Classe fora do vocabulario: recusa LISTANDO o vocabulario — a acao correta de quem lê é
+       * saber quais formas esta porta aceita, não receber um invalido mudo. */
+      std::string known = "classes:direct,separable,linear,constcoef,exact,homog,bernoulli";
+      copy_capped(known, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+      return SYM_OP_INVALID_ARG;
+    }
+    return deq_publish(ode_solve_exact(spec), out, &too_big);
+  } catch (...) {
+    return SYM_OP_INVALID_ARG;
+  }
+}
+
 sm_status op_limit(const char* const* argv, int argc, sm_result* out) {
   Expression f, x, at;
   sm_err_cat cat = SYM_ERR_NONE;
@@ -958,6 +1143,7 @@ sm_status dispatch(void* user, sm_op op, const char* const* argv, int argc,
     case SYM_OP_NUMERIC: return op_numeric(argv, argc, out);
     case SYM_OP_EQUIVALENT: return op_equivalent(argv, argc, out);
     case SYM_OP_SOLVE: return op_solve(argv, argc, out);
+    case SYM_OP_DEQ: return op_deq(argv, argc, out);
     case SYM_OP_TRIG_EXPAND: {
       try {
         Expression e;

@@ -10,7 +10,7 @@ typedef struct {
   /* [ASSUME] 64 blocos: um 'assume' imprime cabecalho + N itens e o teste de capacidade emite ~44;
    * com 32 o bloco do erro final simplesmente nao cabia na captura (o produto estava correto — medido
    * no binario: 'erro[tamanho] coluna 8'). Alargar a captura, nao o produto. */
-  char lines[64][512];
+  char lines[64][1024];
   int n;
 } cap_io_s;
 

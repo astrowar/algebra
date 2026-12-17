@@ -2281,7 +2281,9 @@ DensePoly poly_remainder_desc(DensePoly numerator, const DensePoly& denominator_
   while (rem.size() > den.size()) {
     const auto quotient_term = canon_rat_div(rem.front(), den.front());
     if (!quotient_term) break;
-    const std::size_t shift = rem.size() - den.size();
+    /* [PORT-Msvc] A variável 'shift' foi removida quando a colocação correta passou a ser o próprio
+     * índice k; sob /WX ela sobrevivia como aviso C4189 e derrubava o build. O comentário abaixo guarda
+     * o PORQUÊ do índice — que é o que impede o laço de girar para sempre — sem carregar nome morto. */
     // [HANG-FIX / design-review] Alinhamento da subtração na dense-descending:
     // den[k] tem grau D-1-k; multiplicado por q·x^shift vira grau D-1-k+shift, que no
     // array de tamanho D+shift ocupa EXATAMENTE o indice k (indices D..D+shift-1 ja sao

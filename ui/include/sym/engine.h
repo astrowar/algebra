@@ -39,6 +39,11 @@ typedef enum {
   SYM_OP_SOLVE,         /* resolver equacao(s)                          solve(eq,x)     */
   SYM_OP_TRIG_EXPAND,   /* trig_expand                                  texp(e)        */
   SYM_OP_TRIG_REDUCE,   /* trig_reduce                                  treduce(e)     */
+  /* [DSOLVE] EDO simbólica por CLASSE declarada. A casa não adivinha classe: o primeiro argumento
+   * nomeia a forma (direct|separable|linear|constcoef|exact|homog|bernoulli|laplace) e os demais são
+   * os dados estruturados dessa classe — mesma disciplina de ode_families.hpp ("ausência declarada >
+   * chute de dispatch"). Append-only no fim da enumeração, antes do marcafim. */
+  SYM_OP_DEQ,           /* dsolve(classe, dados...)                     resolvers EDO  */
   SYM_OP_COUNT          /* marcafim (nao usar como operacao) */
 } sm_op;
 

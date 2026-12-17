@@ -87,6 +87,13 @@ static sm_status t_invoke(void* user, sm_op op, const char* const* argv, int arg
       return SYM_OP_OK;
     case SYM_OP_TRIG_REDUCE:
       return SYM_OP_NOT_SUPPORTED; /* caminho de recusa estruturada */
+    case SYM_OP_DEQ: {
+      /* [DSOLVE] Resposta determinística: ecoa a classe pedida para pinar o transporte da sessão. */
+      copy_text(out->text, sizeof(out->text), argv[0]);
+      copy_text(out->qualifier, sizeof(out->qualifier), "generic");
+      out->exact = true;
+      return SYM_OP_OK;
+    }
     case SYM_OP_EQUIVALENT:
       if (strcmp(argv[0], argv[1]) == 0) {
         copy_text(out->text, sizeof(out->text), "decidido: verdadeiro");

@@ -58,7 +58,9 @@ static const cmd_entry commands[] = {
   CMD("treduce", SYM_OP_TRIG_REDUCE, 1, 1),
   CMD("numv", SYM_OP_NUMERIC, 1, 1),
   CMD("eq", SYM_OP_EQUIVALENT, 2, 2),
-  CMD("solve", SYM_OP_SOLVE, 2, 4)
+  CMD("solve", SYM_OP_SOLVE, 2, 4),
+  /* [DSOLVE] classe + dados estruturados; o adaptador valida argc por classe e recusa nomeado. */
+  CMD("dsolve", SYM_OP_DEQ, 2, 6)
 };
 
 #define N_COMMANDS ((int)(sizeof(commands) / sizeof(commands[0])))
@@ -701,7 +703,30 @@ static bool run_assume(sm_session* s, const char* rest, unsigned col) {
  * gramática ja sabe disso e tem sugestao por distancia de edicao. A pre-verificacao entrega ao usuario
  * o diagnostico que o proprio parser produz (categoria + coluna + sugestao) em vez de achatá-lo.
  * Custo medido: uma passada de parsing por argumento; ganho: nenhuma recusa silenciosa sobre sintaxe. */
+/* [DSOLVE/PREFLIGHT] Um argumento que é UM IDENTIFICADOR isolado não é expressão: é referência de
+ * nome (variável da sessão ou CLASSE de dsolve — 'dsolve(linear, ...)' passa 'linear', que não está
+ * no catálogo de funções). Medido: exigir gramática de expressão aqui fazia toda chamada de dsolve
+ * morrer com 'nome-desconhecido' na coluna 1. Identificador puro segue direto ao motor, que é quem
+ * decide o que um nome significa; texto com operador continua passando pela gramática. */
+static bool is_bare_identifier(const char* text) {
+  unsigned i = 0;
+  char c;
+  if (text[0] == '\0') return false;
+  c = text[0];
+  if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_')) return false;
+  for (i = 1; text[i] != '\0'; i++) {
+    c = text[i];
+    if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_')) {
+      return false;
+    }
+  }
+  return true;
+}
+
 static bool preflight_argument(sm_session* s, const char* text, unsigned col) {
+  if (is_bare_identifier(text)) {
+    return true;   /* referência de nome: decisão fica com o motor */
+  }
   /* O contrato de sm_parse reinicia o contexto a cada chamada: nada aqui precisa ser zerado à mão
    * (e esta camada nao inclui <string.h>, por decisão de portabilidade registrada). */
   sm_parse_ctx ctx;
@@ -1382,7 +1407,10 @@ static bool run_session_cmd(sm_session* s, const char* line) {
                "  calculo:    diff(f,x[,n]) intg(f,x[,a,b]) lim(f,x,a) "
                "series(f,x,a,n)\n"
                "  equacoes:   eq(l,r) solve(eq,x) solve([eq1,..],[x,y])\n"
-               "  avaliacao:  eval(e); linha isolada tambem avalia; "
+               "  edo:        dsolve(classe, dados...) direct f,n | separable fx,gy |\n"
+               "              linear p,q | constcoef [p0..],q | exact M,N | homog F(v) |\n"
+               "              bernoulli P,Q,n   (classe fora do vocabulario: recusa lista)\n"
+               "  avaliacao:  eval(e); linha isolada tambem avalia; \n"
                "lhs == rhs decide equivalencia\n"
                "funcoes: sin cos tan exp log gamma abs arcsin arccos arctan "
                "sinh cosh tanh erf floor sign\n"

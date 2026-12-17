@@ -447,6 +447,33 @@ int main() {
     HT_CHECK(invoke_list(SYM_OP_INTEGRATE, {"1/(x*x+4)", "x"}, &solved) == SYM_OP_OK);
   }
   {
+    /* [DSOLVE] A porta de EDO entrega famílias PROVADAS (resíduo zero) e recusa nomeado quando a
+     * classe não existe ou a capacidade não existe. Cada face abaixo mapeia para uma API já validada
+     * na biblioteca; o pin fixa transporte, rótulo e nomes de constante legíveis na linha. */
+    sm_result deq{};
+    const sm_status st_linear = invoke_list(SYM_OP_DEQ, {"linear", "1", "x"}, &deq);
+    HT_CHECK(st_linear == SYM_OP_OK);
+    HT_CHECK(st_linear == SYM_OP_OK);
+    HT_CHECK(deq.exact);                          /* prova de resíduo autoriza o rótulo forte */
+    HT_CHECK(strstr(deq.text, "C1") != nullptr);  /* constante renomeada: '#' não é gramática */
+    HT_CHECK(strstr(deq.text, "C#") == nullptr);  /* o nome interno da biblioteca não vaza */
+
+    HT_CHECK(invoke_list(SYM_OP_DEQ, {"direct", "sin(x)", "2"}, &deq) == SYM_OP_OK);
+    HT_CHECK(invoke_list(SYM_OP_DEQ, {"separable", "x", "y"}, &deq) == SYM_OP_OK);
+    HT_CHECK(invoke_list(SYM_OP_DEQ, {"constcoef", "[1,0,1]", "0"}, &deq) == SYM_OP_OK);
+    HT_CHECK(invoke_list(SYM_OP_DEQ, {"exact", "2*x", "2*y"}, &deq) == SYM_OP_OK);
+    HT_CHECK(invoke_list(SYM_OP_DEQ, {"homog", "1+v"}, &deq) == SYM_OP_OK);
+
+    /* Classe fora do vocabulário: recusa que LISTA o vocabulário (ação correta de quem lê é saber as
+     * formas aceitas), nunca um invalid-arg mudo. */
+    HT_CHECK(invoke_list(SYM_OP_DEQ, {"banana", "1"}, &deq) == SYM_OP_INVALID_ARG);
+    HT_CHECK(strstr(deq.qualifier, "classes:") != nullptr);
+
+    /* Capacidade ausente é parte da superfície pública: a casa não tem transformada de Laplace. */
+    HT_CHECK(invoke_list(SYM_OP_DEQ, {"laplace", "1"}, &deq) == SYM_OP_NOT_SUPPORTED);
+    HT_CHECK_STR(deq.qualifier, "no_laplace_transform");
+  }
+  {
     /* Borda negativa dobra em racional apos o fold do gate: antes caía em recusa com nome errado. */
     sm_result neg_bounds{};
     HT_CHECK(invoke_list(SYM_OP_INTEGRATE, {"x", "x", "-1", "1"}, &neg_bounds) == SYM_OP_OK);
