@@ -235,9 +235,12 @@ somente após verificação de resíduo pelo oráculo da casa.
   corta antes de constcoef/exact/homog/bernoulli) — diagnóstico incompleto, **BUG-3**
   registrado. Expect reflete o capturado. PASS-recusa + BUG diagnóstico.
 - **46_dsolve_naolinear_recusa** — D(y,x)²+y=0: termo dependente NÃO-linear reconhecido ⇒
-  recusa nomeada `<nonlinear_dependent_term>`. ESPERADO: o classificador cobre apenas as
-  famílias lineares/diretas; Riccati/Abel não têm face pública hoje (assim como
-  Lagrange/GreenFunction — enums sem face em ode_exact.hpp). no-gt. PASS (recusa esperada).
+  recusa nomeada `<nonlinear_dependent_term>`. ESPERADO: o classificador automático cobre apenas
+  as famílias lineares/diretas; pela rota de EQUAÇÃO a Riccati continua caindo aqui de forma
+  honesta (ela não é detectada por sintaxe linear). A família Riccati tem FACE desde o caso 66
+  abaixo — mas por CLASSE DECLARADA com hint auditado, nunca por adivinhação. Abel/Lagrange/
+  GreenFunction seguem sem face (enums sem entry point em ode_exact.hpp). no-gt.
+  PASS (recusa esperada).
 - **62_dsolve_cauchy_euler** — x²y″+3xy′−y=0 é Cauchy-Euler HOMOGÊNEA (a₂=1, a₁=3, a₀=−1):
   indicial F(r)=r(r−1)+3r−1=r²+2r−1 ⇒ r=−1±√2 (raízes reais distintas) ⇒ família
   C₁·x^(−1−√2)+C₂·x^(−1+√2), domínio x>0 (log/pow viajam com o resultado — condição
@@ -252,6 +255,23 @@ somente após verificação de resíduo pelo oráculo da casa.
   Saída já sai em forma PRETTY legível (apply_pretty default): sem BUG-2 neste caso — os
   produtos aqui têm 2 fatores estruturais; o dump cru de 39/43 vem dos buracos próprios do
   renderizador (registro BUG-2 segue valendo para eles). PASS.
+- **66_riccati_hint_particular** — Riccati y′=1+(y−x)² (=x²−2xy+y²+1, logo q0=x²+1, q1=−2x,
+  q2=1) COM solução particular yp=x: a lib AUDITA o hint por substituição na EDO original e
+  reduz z=y−yp ⇒ w=1/z linear (prova herdada do núcleo); família geral y=x+1/(C₁−x) publicada
+  `x + 1 * (-x + C1)^(-1)` com residuo provado DE NOVO na forma publicada (dupla prova:
+  hint + família). GT Wolfram `x + (-x + C[1])^(-1)` — MESMA família (forma negativa =
+  inverso multiplicativo, tabela de tradução). Contrato de aridade: riccati,q0,q1,q2,yp[,x].
+  PASS.
+- **67_riccati_sem_hint_recusa** — mesma Riccati SEM yp (argc 4): recusa pelo canal NOMEADO de
+  entrada inválida — yp faz parte do CONTRATO da classe, não é opcional. Motivo matemático
+  registrado: sem solução particular a Riccati genérica pertence a Bessel/Airy, fora da casa;
+  a lib declara NotSupported e a borda fecha antes (aridade fora do contrato documentado).
+  no-gt (recusa de contrato não tem correspondente WL). PASS (recusa esperada).
+- **68_riccati_hint_nao_provado** — mesmo hint trocado por x+1 (que NÃO satisfaz a EDO):
+  recusa `<resource-limit>` — o auditor de hints devolve ausência tipada "não provei", jamais
+  publica família construída sobre hint falso. MEDIDO direto na lib (tmp/probe_riccati.cpp):
+  failure=ResourceLimit. O GT análogo WL resolveria outra EDO — sem pin externo (a recusa é
+  comportamento da casa). PASS (recusa esperada).
 
 ### Hipóteses
 

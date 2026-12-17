@@ -691,10 +691,14 @@ Expression deq_drop_zero_terms(const Expression& e) {
  *   exact       M, N[, x, y]               M dx + N dy = 0
  *   homog       F(v)[, x, y]               y' = F(y/x)
  *   bernoulli   P, Q, n[, x, y]            y' + P*y = Q*y^n
+ *   riccati     q0, q1, q2, yp[, x]        y' = q0+q1*y+q2*y^2 COM solucao PARTICULAR yp
+ *                                          (yp OBRIGATORIO: sem ele a Riccati genérica vai a
+ *                                          Bessel/Airy — fora da casa; o hint é AUDITADO por
+ *                                          substituição na EDO original antes da redução)
  *   laplace     ...                        RECUSA nomeada: a casa nao tem transformada de Laplace
  */
 const char* const kDeqClasses[] = {"direct", "separable", "linear", "constcoef",
-                                   "exact",  "homog",    "bernoulli", "laplace"};
+                                   "exact",  "homog",    "bernoulli", "riccati", "laplace"};
 
 bool deq_symbol_text(const Expression& head, std::string* out) {
   if (head.type() != NodeType::Symbol) return false;
@@ -1301,10 +1305,29 @@ sm_status op_deq(const char* const* argv, int argc, sm_result* out) {
       spec.order = spec.coeffs.empty() ? 0LL : (long long)spec.coeffs.size() - 1LL;
       spec.qx = q;
       if (argc >= 4 && !parse_arg(3, &spec.variable)) return SYM_OP_INVALID_ARG;
+    } else if (*cls == "riccati") {
+      /* [DSOLVE/RICCATI] y' = q0+q1·y+q2·y² COM solução particular yp (EDO-010). Aridade FECHADA:
+       *   riccati,q0,q1,q2,yp[,x]
+       * yp é parte do CONTRATO, não opcional: sem ele a lib declara NotSupported (Riccati genérica
+       * vai a Bessel/Airy — fora da casa) e aridade menor cai no canal nomeado de entrada invalida,
+       * como toda violação de contrato desta porta. Com yp, a família sai com prova dupla:
+       * o hint é auditado por substituição na EDO ORIGINAL e o residuo da família geral é provado
+       * de novo (solve_riccati); hint errado ⇒ ResourceLimit honesto, jamais chute.
+       * Nota: pela rota de EQUAÇÃO a mesma EDO continua recusando <nonlinear_dependent_term> —
+       * classificação automática NÃO adivinha a Riccati nem o hint; a face é a classe declarada. */
+      if (argc < 5) return SYM_OP_INVALID_ARG;
+      Expression q0, q1, q2, yp;
+      if (!parse_arg(1, &q0) || !parse_arg(2, &q1) || !parse_arg(3, &q2) || !parse_arg(4, &yp)) {
+        return SYM_OP_INVALID_ARG;
+      }
+      spec.kind = OdeClass::Riccati;
+      spec.coeffs.assign({q0, q1, q2});
+      spec.particular = yp;
+      if (argc >= 6 && !parse_arg(5, &spec.variable)) return SYM_OP_INVALID_ARG;
     } else {
       /* Classe fora do vocabulario: recusa LISTANDO o vocabulario — a acao correta de quem lê é
        * saber quais formas esta porta aceita, não receber um invalido mudo. */
-      std::string known = "classes:direct,separable,linear,constcoef,exact,homog,bernoulli";
+      std::string known = "classes:direct,separable,linear,constcoef,exact,homog,bernoulli,riccati";
       copy_capped(known, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
       return SYM_OP_INVALID_ARG;
     }
