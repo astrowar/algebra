@@ -208,7 +208,32 @@ bool convert_symbol(const sm_parse_ctx& pc, const sm_node& nd, Expression* out) 
 bool convert_fn(const sm_parse_ctx& pc, const sm_node& nd, Expression* out) {
   std::vector<Expression> args;
   unsigned j;
-  FnKind kind = fn_kind_of(span_to_string(pc, nd));
+  /* [DSOLVE/D] D(f,x[,n]) vira NÓ DE DERIVAÇÃO, nunca valor calculado (ver bloco da rota por equação).
+   * Aridade fora de {2,3} ou ordem não-inteira/negativa são recusa nomeada. */
+  if (span_to_string(pc, nd) == "D") {
+    if (nd.n_kids < 2u || nd.n_kids > 3u) return false;
+    Expression func, variable, order_expr;
+    if (!convert(pc, pc.kids[nd.kids_off], &func)) return false;
+    if (!convert(pc, pc.kids[nd.kids_off + 1], &variable)) return false;
+    long long order = 1;
+    if (nd.n_kids == 3u) {
+      if (!convert(pc, pc.kids[nd.kids_off + 2], &order_expr)) return false;
+      const auto rat = order_expr.try_rational();
+      if (!rat || !rat->is_integer() || !rat->numerator().fits_long_long()) return false;
+      order = rat->numerator().to_long_long();
+      if (order < 0) return false;
+    }
+    if (func.is_null() || variable.is_null()) return false;
+    *out = derivative_term(func, {order});
+    return true;
+  }
+  const std::string fn_name = span_to_string(pc, nd);
+  FnKind kind = fn_kind_of(fn_name);
+  /* [LN-ALIAS] 'ln' é o MESMO objeto de 'log' (logaritmo natural): alias de apresentação da gramática,
+   * decidido pelo dono depois de dois relatos. Nada de semântica paralela — mesma fábrica, mesma prova. */
+  if (kind == FnKind::None && fn_name == "ln") {
+    kind = FnKind::Log;
+  }
   if (kind == FnKind::None) {
     return false; /* catalogo fechado: nome fora vira recusa, nao palpite */
   }
@@ -663,8 +688,320 @@ sm_status deq_publish(const SymbolicOdeResult& r, sm_result* out, bool* too_big)
   return SYM_OP_OK;
 }
 
+/* ======================= [DSOLVE/D] sintaxe D(f,x[,n]) e rota por equação =====================
+ * Arbitragem do dono: D(f(x),x) é a PRIMEIRA derivada formal; D(f,x,n) é a enésima. O parser admite o
+ * nome no catálogo (fecha nomes por tabela) e a conversão produz o NÓ DE DERIVAÇÃO da biblioteca via
+ * derivative_term — nunca um valor calculado: numa EDO a derivada da dependente é FORMAL até a classe
+ * ser resolvida, e avaliá-la aqui a zeraria, destruindo exatamente a estrutura que o classificador
+ * consome. Quem quer valor computado continua tendo diff(), que é a rota de derivação de verdade.
+ */
+bool contains_symbol_of(const Expression& expr, const Expression& target) {
+  if (expr.is_null() || target.is_null()) return false;
+  if (expr.type() == NodeType::Symbol && target.type() == NodeType::Symbol &&
+      expr.symbol_identity() == target.symbol_identity()) {
+    return true;
+  }
+  for (const auto& arg : expr.args()) {
+    if (contains_symbol_of(arg, target)) return true;
+  }
+  return false;
+}
+
+Expression deq_fold(const Expression& e) {
+  return e.is_null() ? Expression() : expand(e);
+}
+
+Expression deq_add(const Expression& a, const Expression& b) {
+  if (a.is_null()) return b;
+  if (b.is_null()) return a;
+  return deq_fold(make_add({a, b}));
+}
+
+bool deq_is_dependent(const Expression& e, const Expression& dependent) {
+  return e.type() == NodeType::Symbol && dependent.type() == NodeType::Symbol &&
+         e.symbol_identity() == dependent.symbol_identity();
+}
+
+/* Termo derivado formal da dependente? Estrutura medida: derivative(y, list(k)). */
+bool deq_derivative_order(const Expression& term, const Expression& dependent, long long* order) {
+  if (!is_derivative(term)) return false;
+  const std::vector<Expression> items = term.args();
+  if (items.size() != 2u) return false;
+  if (!contains_symbol_of(items[0], dependent)) return false;
+  const Expression orders = items[1];
+  if (!is_list(orders) || orders.args().empty()) return false;
+  const auto k = orders.args().front().try_rational();
+  if (!k || !k->is_integer() || !k->numerator().fits_long_long()) return false;
+  *order = k->numerator().to_long_long();
+  return *order >= 0;
+}
+
+struct DeqTerm {
+  bool is_derivative = false;   /* false ⇒ o próprio y (grau 0 da família) */
+  long long order = 0;
+  Expression coefficient;
+};
+
+/* O que a classificação devolve: classe + dados estruturados que ela consome + nota dizendo o que foi
+ * visto (a recusa usa essa nota em vez de um invalid-arg mudo). */
+struct DeqClassification {
+  bool ok = false;
+  OdeClass kind = OdeClass::Unspecified;
+  long long order = 0;
+  std::vector<Expression> coeffs;   /* p_k por ordem crescente */
+  Expression fx;                    /* DirectIntegrate: y^(n) = f(x) */
+  Expression px, qx;                /* FirstOrderLinear: y' + p(x)*y = q(x) */
+  std::string note;
+};
+
+/* Classificação das três classes ligadas por sintaxe. NÃO é detecção universal: fora daqui devolve
+ * ok=false com nota, em vez de chutar classe e publicar família errada. */
+DeqClassification classify_deq_equation(const Expression& eq, const Expression& dependent) {
+  DeqClassification out;
+  std::vector<const Expression*> stack;
+  std::vector<Expression> flat;
+  stack.push_back(&eq);
+  while (!stack.empty()) {
+    const Expression node = *stack.back();
+    stack.pop_back();
+    if (node.is_null()) continue;
+    if (node.type() == NodeType::Add) {
+      for (const auto& arg : node.args()) stack.push_back(&arg);
+      continue;
+    }
+    flat.push_back(node);
+  }
+
+  std::vector<DeqTerm> terms;
+  Expression free_part;
+  bool unrecognized = false;
+
+  for (const Expression& term : flat) {
+    long long order = 0;
+    if (deq_derivative_order(term, dependent, &order)) {
+      terms.push_back(DeqTerm{true, order, number(1)});
+      continue;
+    }
+    if (deq_is_dependent(term, dependent)) {
+      terms.push_back(DeqTerm{false, -1, number(1)});
+      continue;
+    }
+    if (term.type() == NodeType::Mul) {
+      const std::vector<Expression> factors = term.args();
+      Expression coefficient;
+      bool kind_set = false;
+      long long factor_order = 0;
+      bool factor_is_y = false;
+      bool factor_ok = true;
+      for (const Expression& factor : factors) {
+        long long fo = 0;
+        if (deq_derivative_order(factor, dependent, &fo)) {
+          if (kind_set) { factor_ok = false; break; }
+          kind_set = true; factor_order = fo; factor_is_y = false;
+          continue;
+        }
+        if (deq_is_dependent(factor, dependent)) {
+          if (kind_set) { factor_ok = false; break; }
+          kind_set = true; factor_order = -1; factor_is_y = true;
+          continue;
+        }
+        if (contains_symbol_of(factor, dependent)) { factor_ok = false; break; }
+        coefficient = coefficient.is_null() ? factor : deq_fold(make_mul({coefficient, factor}));
+      }
+      if (factor_ok && kind_set) {
+        DeqTerm t;
+        t.is_derivative = !factor_is_y;
+        t.order = factor_order;
+        t.coefficient = coefficient.is_null() ? number(1) : coefficient;
+        terms.push_back(t);
+        continue;
+      }
+      if (factor_ok) {                 /* produto sem dependente: parcela livre */
+        free_part = deq_add(free_part, term);
+        continue;
+      }
+      unrecognized = true;
+      continue;
+    }
+    if (contains_symbol_of(term, dependent)) {
+      unrecognized = true;             /* dependente fora de forma linear reconhecida (sin(y), y^2…) */
+      continue;
+    }
+    free_part = deq_add(free_part, term);
+  }
+
+  if (terms.empty()) {
+    out.note = "no_derivative_terms";
+    return out;
+  }
+  if (unrecognized) {
+    out.note = "nonlinear_dependent_term";
+    return out;
+  }
+
+  long long max_order = 0;
+  for (const DeqTerm& t : terms) {
+    const long long o = t.is_derivative ? t.order : 0;
+    if (o > max_order) max_order = o;
+  }
+
+  /* Coeficientes acumulados EM ESPAÇO DE EXPRESSÃO: Rational não expõe aritmética pública (só
+   * comparações), então a soma passa pela camada de normalização e o resultado é conferido como
+   * racional antes de virar dado da classe. */
+  bool all_rational = true;
+  std::vector<Expression> coeff_by_order(static_cast<size_t>(max_order) + 1u, number(0));
+  for (const DeqTerm& t : terms) {
+    const long long o = t.is_derivative ? t.order : 0;
+    const Expression folded = deq_fold(t.coefficient);
+    coeff_by_order[static_cast<size_t>(o)] = deq_add(coeff_by_order[static_cast<size_t>(o)], folded);
+    if (!deq_fold(coeff_by_order[static_cast<size_t>(o)]).try_rational()) all_rational = false;
+  }
+
+  /* y^(n) = f(x): um único termo derivado e nenhuma parcela com a dependente. Preferido sobre
+   * ConstantCoefficients MEDIDO: 'dsolve(D(y,x,2)==sin(x), y)' pela rota de coeficientes publicava uma
+   * família com termos exp(0*x) e '+x' espúrios, enquanto a integração direta dá −sin(x)+C1·x+C2 — a
+   * mesma resposta com o ruído que a linha não precisa carregar. */
+  if (terms.size() == 1u && terms.front().is_derivative) {
+    out.ok = true;
+    out.kind = OdeClass::DirectIntegrate;
+    out.order = terms.front().order;
+    out.fx = free_part.is_null() ? number(0) : free_part;
+    out.note = "direct";
+    return out;
+  }
+
+  if (all_rational) {
+    out.ok = true;
+    out.kind = OdeClass::ConstantCoefficients;
+    out.order = max_order;
+    out.coeffs.assign(coeff_by_order.begin(), coeff_by_order.end());
+    out.qx = free_part.is_null() ? number(0) : free_part;
+    out.note = "constcoef";
+    return out;
+  }
+
+  /* y' + p(x)*y = q(x): ordem máxima 1, coeficiente de y' unitário racional e p(x) não-racional. */
+  bool lead_unit = false;
+  Expression px;
+  for (const DeqTerm& t : terms) {
+    const auto rat = deq_fold(t.coefficient).try_rational();
+    if (t.is_derivative && t.order == 1) {
+      if (rat && *rat == Rational{1}) lead_unit = true;
+    } else if (!t.is_derivative) {
+      px = t.coefficient;
+    }
+  }
+  if (max_order == 1 && lead_unit && !px.is_null()) {
+    out.ok = true;
+    out.kind = OdeClass::FirstOrderLinear;
+    out.px = px;
+    out.qx = free_part.is_null() ? number(0) : free_part;
+    out.note = "linear";
+    return out;
+  }
+
+  out.note = all_rational ? "order_or_term_unsupported"
+                          : "coefficient_depends_on_y";
+  return out;
+}
+
+/* argv[0] é relação 'lhs == rhs'? Senão esta rota não se aplica e a porta segue pelo vocabulário de
+ * classes — ausência nomeada em vez de exceção atravessando borda. */
+bool deq_parse_relation(const char* text, Expression* lhs, Expression* rhs) {
+  sm_parse_ctx ctx;
+  memset(&ctx, 0, sizeof(ctx));
+  const sm_u16 root = sm_parse(&ctx, text);
+  if (root == (sm_u16)-1) return false;
+  const sm_node& node = ctx.nodes[root];
+  if (node.kind != SYM_N_EQ || node.n_kids != 2u) return false;
+  Expression left, right;
+  if (!convert(ctx, ctx.kids[node.kids_off], &left)) return false;
+  if (!convert(ctx, ctx.kids[node.kids_off + 1], &right)) return false;
+  if (left.is_null() || right.is_null()) return false;
+  *lhs = left;
+  *rhs = right;
+  return true;
+}
+
+/* Lado direito da equação tal como as classes a consomem: negativo da parcela livre de eq. */
+Expression free_side_of(const DeqClassification& found) {
+  const Expression free_part =
+      (found.kind == OdeClass::DirectIntegrate) ? found.fx : found.qx;
+  if (free_part.is_null()) return number(0);
+  return expand(make_mul({number(-1), free_part}));
+}
+
+sm_status deq_equation_route(const char* const* argv, int argc, sm_result* out) {
+  if (argc < 2 || argc > 3) return SYM_OP_INVALID_ARG;
+  Expression lhs, rhs;
+  if (!deq_parse_relation(argv[0], &lhs, &rhs)) return SYM_OP_INVALID_ARG;
+  Expression dependent = symbol("y");
+  Expression variable = symbol("x");
+  {
+    sm_err_cat cat = SYM_ERR_NONE;
+    if (!text_to_expr(argv[1], &dependent, &cat) || dependent.is_null()) {
+      return SYM_OP_INVALID_ARG;
+    }
+  }
+  if (argc >= 3) {
+    sm_err_cat var_cat = SYM_ERR_NONE;
+    if (!text_to_expr(argv[2], &variable, &var_cat) || variable.is_null()) {
+      return SYM_OP_INVALID_ARG;
+    }
+  }
+  /* Tudo para um lado sem normalizar ANTES da classificação: expand() sobre um nó de derivação formal
+   * reescreve a estrutura (medido: 'D(y,x)^2+y==0', que deveria cair em forma não-linear reconhecida,
+   * chegava ao núcleo como outra coisa e respondia invalid-argument). A normalização aritmética fica nas
+   * mãos do classificador, termo a termo, onde ela é necessária e visível. */
+  const Expression eq = make_add({lhs, make_mul({number(-1), rhs})});
+  const DeqClassification found = classify_deq_equation(eq, dependent);
+  if (!found.ok) {
+    /* O canal de qualifier guarda SYM_UI_MAX_QUAL bytes com NUL: nota curta o bastante para nunca
+     * chegar TRUNCADA no meio de uma palavra (medido antes: "classe_nao_detectada:nenhuma_de"). */
+    std::string reason = found.note;
+    copy_capped(reason, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+    return SYM_OP_NOT_SUPPORTED;
+  }
+  /* [DSOLVE/SINAL] Medido e corrigido: eq = (parte com a dependente) + (parcela livre) = 0, logo
+   * "parte com a dependente" = −parcela_livre. Passar a parcela SEM inverter o sinal publicava a família
+   * da equação trocada — observado em 'dsolve(D(y,x,2)==sin(x), y)', que saía com cos/sin do lado errado
+   * em vez de −sin(x)+C1·x+C2. A inversão vive num único lugar para não se repetir por classe. */
+  const Expression ode_rhs = free_side_of(found);
+  try {
+    OdeSpec spec;
+    spec.kind = found.kind;
+    spec.variable = variable;
+    if (found.kind == OdeClass::DirectIntegrate) {
+      spec.order = found.order;
+      spec.fx = ode_rhs;
+    } else if (found.kind == OdeClass::ConstantCoefficients) {
+      spec.order = found.order;
+      spec.coeffs.assign(found.coeffs.begin(), found.coeffs.end());
+      spec.qx = ode_rhs;
+    } else {
+      spec.px = found.px;
+      spec.qx = ode_rhs;
+    }
+    bool too_big = false;
+    SymbolicOdeResult result = ode_solve_exact(spec);
+    const sm_status fs = deq_publish(result, out, &too_big);
+    if (fs == SYM_OP_OK) {
+      /* A classe DETECTADA viaja no qualifier: quem lê precisa saber qual forma o motor assumiu. */
+      copy_capped(found.note, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+    }
+    return fs;
+  } catch (...) {
+    return SYM_OP_INVALID_ARG;
+  }
+}
 sm_status op_deq(const char* const* argv, int argc, sm_result* out) {
   if (argc < 2 || argc > (int)SYM_UI_MAX_ARGS) return SYM_OP_INVALID_ARG;
+  /* Forma por EQUAÇÃO tem precedência: 'dsolve(D(y,x,2)+y==0, y)' não começa com nome de classe. Quando
+   * argv[0] não é relação, a rota devolve INVALID_ARG e seguimos pelo vocabulário de classes. */
+  if (argc >= 2 && argc <= 3) {
+    const sm_status routed = deq_equation_route(argv, argc, out);
+    if (routed != SYM_OP_INVALID_ARG) return routed;
+  }
   const auto cls = deq_class_name_of(argv, argc);
   if (!cls) return SYM_OP_INVALID_ARG;
   try {

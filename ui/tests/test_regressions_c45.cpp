@@ -474,6 +474,38 @@ int main() {
     HT_CHECK_STR(deq.qualifier, "no_laplace_transform");
   }
   {
+    /* [DSOLVE/D] Sintaxe por EQUAÇÃO: a linha diz a equação e o motor declara a classe detectada.
+     * Pins abaixo fixam o caso que revelou erro de SINAL (y''=sin(x) precisa dar -sin(x)+C1·x+C2) e as
+     * recusas nomeadas quando a forma cai fora das classes ligadas. */
+    sm_result deq{};
+    HT_CHECK(invoke_list(SYM_OP_DEQ, {"D(y,x,2)==sin(x)", "y"}, &deq) == SYM_OP_OK);
+    HT_CHECK_STR(deq.qualifier, "direct");                       /* classe detectada viaja publicada */
+    /* out->text é o formato CANONICO do núcleo (medido): o sinal aparece como mul(-1,sin(x)); a forma
+     * infixada '-sin(x)' é escolha da apresentação, não do canal. Pin na forma real do transporte. */
+    HT_CHECK(strstr(deq.text, "mul(-1,sin(x))") != nullptr);      /* sinal do lado direito correto */
+    HT_CHECK(strstr(deq.text, "exp(0") == nullptr);               /* sem ruído da rota de coeficientes */
+
+    HT_CHECK(invoke_list(SYM_OP_DEQ, {"D(y,x)-y==x", "y"}, &deq) == SYM_OP_OK);
+    HT_CHECK(strstr(deq.text, "exp") != nullptr);                 /* exponencial de y'-y=x */
+
+    HT_CHECK(invoke_list(SYM_OP_DEQ, {"D(y,x,2)+y==0", "y"}, &deq) == SYM_OP_OK);
+    HT_CHECK(strstr(deq.text, "cos(x)") != nullptr);
+    HT_CHECK(strstr(deq.text, "sin(x)") != nullptr);
+
+    /* Forma fora das classes ligadas: recusa NOMEADA dizendo o que foi visto, nunca invalid-arg mudo. */
+    HT_CHECK(invoke_list(SYM_OP_DEQ, {"D(y,x)^2+y==0", "y"}, &deq) == SYM_OP_NOT_SUPPORTED);
+    HT_CHECK_STR(deq.qualifier, "nonlinear_dependent_term");
+    HT_CHECK(invoke_list(SYM_OP_DEQ, {"sin(y)==0", "y"}, &deq) == SYM_OP_NOT_SUPPORTED);
+    HT_CHECK_STR(deq.qualifier, "no_derivative_terms");
+
+    /* [LN-ALIAS] 'ln' é o MESMO objeto de 'log': mesma fábrica, mesma prova, nenhuma semântica paralela. */
+    sm_result ln_eval{};
+    HT_CHECK(invoke_list(SYM_OP_EVAL, {"ln(x)"}, &ln_eval) == SYM_OP_OK);
+    HT_CHECK(strstr(ln_eval.text, "log(x)") != nullptr);
+    sm_result ln_eq{};
+    HT_CHECK(invoke_list(SYM_OP_EQUIVALENT, {"ln(2)", "log(2)"}, &ln_eq) == SYM_OP_OK);
+  }
+  {
     /* Borda negativa dobra em racional apos o fold do gate: antes caía em recusa com nome errado. */
     sm_result neg_bounds{};
     HT_CHECK(invoke_list(SYM_OP_INTEGRATE, {"x", "x", "-1", "1"}, &neg_bounds) == SYM_OP_OK);

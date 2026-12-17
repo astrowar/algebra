@@ -41,7 +41,17 @@ typedef enum {
  * no documento). Nomes fora daqui seguem regras conservadoras: so Sao admitidos como simbolo ou erro. */
 static const char* const catalog_fns[] = {
   "sin", "cos", "tan", "exp", "log", "gamma", "abs",
-  "arcsin", "arccos", "arctan", "sinh", "cosh", "tanh", "erf", "floor", "sign"
+  "arcsin", "arccos", "arctan", "sinh", "cosh", "tanh", "erf", "floor", "sign",
+  /* [LN-ALIAS] Arbitragem do dono (dois relatos na tela): a notação matemática corrente para logaritmo
+   * natural é ln, e o catálogo fechado só conhecia 'log'. Recusar ali obriga o usuário a traduzir na
+   * cabeça; aceitar como ALIAS de log remove um atrito sem inventar semântica nova — mesmo objeto,
+   * mesmoFnKind na conversão. */
+  "ln",
+  /* [DSOLVE/D] Arbitragem do dono: D(f(x),x) é a PRIMEIRA derivada formal e D(f,x,n) a enésima.
+   * Vive no catálogo porque o parser fecha nomes por tabela — fora daqui ele recusaria antes da porta
+   * de EDO ver qualquer coisa. A conversão (adaptador) produz o nó de derivação da biblioteca; nada
+   * aqui calcula valor, e diff() continua sendo a rota de derivação computada. */
+  "D"
 };
 static const char* const catalog_consts[] = { "pi", "e", "i" };
 

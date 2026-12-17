@@ -208,6 +208,46 @@ afirmava ignorância onde o motor entregou prova. O flag de certeza significa "o
 exata fechada", e a prova de vaziedade é isso sobre o conjunto — o texto continua dizendo o que foi
 provado, nunca um mudo "zero soluções".
 
+### EDO por EQUAÇÃO: `dsolve(D(y,x,2)+y==0, y)`
+
+Arbitragem do dono: **`D(f(x),x)` é a primeira derivada formal** e `D(f,x,n)` a enésima. A conversão
+produz o nó de derivação da biblioteca — nunca um valor calculado — porque numa EDO a derivada da
+dependente é FORMAL até a classe ser resolvida; avaliá-la a zeraria e destruiria a estrutura que o
+classificador consome. Quem quer valor computado continua tendo `diff()`.
+
+```
+dsolve(D(y,x,2)==sin(x), y)   → [exato] <direct>      -sin(x) + C1 + C2 * x^1
+dsolve(D(y,x)-y==x, y)        → [exato] <constcoef>   exp(-1 * -1 * x) * (C1 - exp(-1*x)*x - exp(-1*x))
+dsolve(D(y,x,2)+y==0, y)      → [exato] <constcoef>   C1*cos(x) + C2*sin(x) ...
+dsolve(D(y,x)^2+y==0, y)      → recusado <nonlinear_dependent_term>
+dsolve(sin(y)==0, y)          → recusado <no_derivative_terms>
+```
+A classe DETECTADA viaja no qualifier: quem lê sabe qual forma o motor assumiu. Classes ligadas por
+sintaxe são três (`direct`, `constcoef`, `linear`); fora delas a recusa diz o que foi visto. As formas
+por nome de classe continuam funcionando exatamente como antes.
+
+Três defeitos medidos nesta fatia:
+- **sinal do lado direito**: `eq = (parte com a dependente) + (parcela livre) = 0` implica
+  dependente = −parcela_livre; passar a parcela sem inverter publicava a família da equação trocada
+  (`D(y,x,2)==sin(x)` saía com cos/sin do lado errado em vez de −sin(x)+C1·x+C2).
+- **ordem das classes**: `y''=sin(x)` tratado como coeficientes constantes publicava ruído `exp(0*x)` e
+  um `+x` espúrio; integração direta vem primeiro e dá a resposta limpa.
+- **normalização prematura**: `expand()` sobre o nó de derivação reescrevia a estrutura emandava a forma
+  nonlinear ao núcleo como outra coisa; a normalização aritmética fica termo a termo, nas mãos do
+  classificador. Notas de recusa foram encurtadas para caberem inteiras nos 32 bytes do canal.
+
+### `ln` é alias de `log`
+
+Segundo relato na tela: a notação matemática corrente para logaritmo natural é `ln` e o catálogo fechado
+só conhecia `log`. Aceito como ALIAS — mesma fábrica, mesma prova, nenhuma semântica paralela:
+
+```
+eval(ln(x))     → [exato] log(x)
+diff(ln(x),x)   → [exato] x^(-1)
+eq(ln(2),log(2))→ [exato] <decidido> verdadeiro
+```
+O catálogo passou de 16 para 18 nomes (D e ln); o pin de contagem do banner foi atualizado de propósito.
+
 ### EDO simbólica: `dsolve(classe, dados...)`
 
 A casa **não adivinha classe**: o primeiro argumento nomeia a forma e os demais são os dados
