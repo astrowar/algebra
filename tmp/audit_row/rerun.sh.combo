@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+set -u
+cd /c/dev/algebra
+SRC=tmp/audit_row/tree/src/calculus/integrate.cpp
+run_variant() {
+  local tag="$1"; local names="$2"
+  cp tmp/audit_row/integrate_pristine.cpp "$SRC"
+  python tmp/audit_row/stub_rows.py "$SRC" "$names" >/dev/null
+  touch "$SRC"; sleep 1.1
+  cmake --build tmp/build-audit-lib --target symmath -j8 >"tmp/audit_row/build_${tag}.log" 2>&1 || { echo "$tag BUILD_FAIL"; return; }
+  g++ -std=c++23 -O2 -Iinclude -Itests tmp/audit_row/probe.cpp tmp/build-audit-lib/libsymmath.a -o "tmp/audit_row/probe_${tag}.exe" >>"tmp/audit_row/build_${tag}.log" 2>&1
+  "./tmp/audit_row/probe_${tag}.exe" tmp/audit_row/corpus_full.txt > "tmp/audit_row/out_${tag}.txt" 2>/dev/null
+  echo "$tag ok"
+}
+run_variant atanfuse row_atan_numeric,row_atan_symbolic,row_atan_radical,row_log_difference,row_atan_general
+run_variant trifuse row_sqrt_circle,row_fn_param_linear,row_log_ratio
+run_variant atanfuse2 row_atan_numeric,row_atan_symbolic,row_atan_radical,row_log_difference,row_atan_general,row_atan_declared_square,row_atan
+cp tmp/audit_row/integrate_pristine.cpp "$SRC"; touch "$SRC"; sleep 1.1
+cmake --build tmp/build-audit-lib --target symmath -j8 >/dev/null 2>&1
+echo COMBO_RESTORED

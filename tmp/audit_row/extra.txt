@@ -1,0 +1,10 @@
+exp(-x^2)
+exp(x^2)
+pow(1-x^2,1/2)
+pow(4-x^2,1/2)
+3*sqrt(1-x^2)
+pow(9-x^2,1/2)
+sin(a*x)
+cos(a*x+b)
+exp(a*x)
+log(x)*x
