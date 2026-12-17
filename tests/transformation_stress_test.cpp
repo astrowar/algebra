@@ -263,9 +263,138 @@ void tstress_linear() {
 
 }  // namespace
 
+// ---------------------------------------------------------------------------
+// EIXO ESCALAS — fatores multiplicativos globais atravessando as transformações
+// (linearidade k·f em integrate/diff/substitute; k racional, negativo, zero, simbólico;
+// composições scale∘scale). Medido na sonda tmp/tstress/probe_scale.cpp.
+// ---------------------------------------------------------------------------
+void tstress_scales() {
+  // ---- OK: escala racional/k negativo/k=0/simbólica ----
+  group("tstress_scales_ok");
+  {
+    // k=3/7 racional: int (3/7)x² fecha x³/7 + C com prova (GT WM S01: x³((3/7))/… resíduo 0).
+    const IntegrationResult r = integrate(make_mul({ex("3/7"), make_pow(Xv, number(2))}), Xv);
+    check(r.resolved() && r.status == IntegrationStatus::Closed,
+          "S-ok-01 int (3/7)x^2: Closed (escala racional k=3/7)");
+    check(residuo_canon(make_mul({ex("3/7"), make_pow(Xv, number(2))}), r.value),
+          "S-ok-01b int (3/7)x^2: prova d/dx(F)-f==0");
+  }
+  {
+    // k NEGATIVO: int -2·sen(x) = 2cos(x)+C (sinal dobra honestamente pela primitiva).
+    const Expression alvo = make_mul({number(-2), ex("sin(x)")});
+    const IntegrationResult r = integrate(alvo, Xv);
+    check(r.resolved() && r.status == IntegrationStatus::Closed,
+          "S-ok-02 int -2sen(x): Closed (escala negativa)");
+    check(residuo_provado(alvo, r.value),
+          "S-ok-02b int -2sen(x): prova d/dx(F)-f==0");
+  }
+  {
+    // k=0 HONESTO: int 0·x³ fecha (Closed, sem recusa) — o k=0 não inventa nem explode.
+    // Medido (F11/F12): o integrando dobra para 0 sob simplify; o valor publicado é
+    // 'add(0,C)' — o fold do zero DENTRO da forma publicada não acontece (wart cosmético de
+    // apresentação registrado aqui como contrato de forma; a matemática está correta).
+    const Expression integrando = make_mul({number(0), make_pow(Xv, number(3))});
+    check(canon_zero(simplify(integrando)), "S-ok-03 int 0x^3: o integrando dobra para 0 sob simplify");
+    const IntegrationResult r = integrate(integrando, Xv);
+    check(r.resolved() && r.status == IntegrationStatus::Closed && r.failure == FailureKind::None,
+          "S-ok-03b int 0x^3: Closed sem recusa (k=0 dobrado honestamente)");
+    check(format(r.value) == "add(0,C)",
+          "S-ok-03c int 0x^3: forma publicada 'add(0,C)' — wart de presentation PINADO "
+          "(zero não foldado dentro da forma; simplificação posterior colapsa para C)");
+  }
+  {
+    // k=5 inteiro positivo sobre exp.
+    const Expression alvo = make_mul({number(5), ex("exp(x)")});
+    const IntegrationResult r = integrate(alvo, Xv);
+    check(r.resolved() && r.status == IntegrationStatus::Closed, "S-ok-04 int 5exp(x): Closed");
+    check(residuo_provado(alvo, r.value), "S-ok-04b int 5exp(x): prova d/dx(F)-f==0");
+  }
+  {
+    // k SIMBÓLICA sob hipótese nonzero(k)+real(k): int k·exp(x) = k·exp(x)+C.
+    const Expression alvo = make_mul({symbol("k"), ex("exp(x)")});
+    const IntegrationResult r = integrate(alvo, Xv, Assumptions{nonzero(symbol("k")), real(symbol("k"))});
+    check(r.resolved() && r.status == IntegrationStatus::Closed,
+          "S-ok-05 int kexp(x) sob nonzero(k): Closed");
+    check(residuo_canon(alvo, r.value),
+          "S-ok-05b int kexp(x): prova d/dx(F)-f==0 estrutural (k constante em x)");
+  }
+  {
+    // k SIMBÓLICA SEM hipótese: int k·sen(x) também fecha — convenção vigente da casa:
+    // símbolo livre = constante em relação à variável de integração (registrado como política
+    // medida, S7 probe_scale.cpp; não há verificação de independência — é o contrato do AST).
+    const Expression alvo = make_mul({symbol("k"), ex("sin(x)")});
+    const IntegrationResult r = integrate(alvo, Xv);
+    check(r.resolved() && r.status == IntegrationStatus::Closed,
+          "S-ok-06 int ksen(x) sem hipotese: Closed (convenção símbolo=constante)");
+    check(residuo_provado(alvo, r.value), "S-ok-06b int ksen(x): prova d/dx(F)-f==0");
+  }
+  {
+    // Múltiplas escalas num só integrando: int 3x²+5x com prova.
+    const Expression alvo = ex("3*x^2+5*x");
+    const IntegrationResult r = integrate(alvo, Xv);
+    check(r.resolved() && r.status == IntegrationStatus::Closed, "S-ok-07 int 3x^2+5x: Closed");
+    check(residuo_canon(alvo, r.value), "S-ok-07b int 3x^2+5x: prova d/dx(F)-f==0");
+  }
+
+  // ---- OK: composições scale∘scale pelo transporte de substituição ----
+  {
+    // (x → 2u+1) ∘ (u → 3v) DEVE coincidir com x → 6v+1 — equivalência por canonicalização
+    // (medido S10/S10b: diferença colapsa a 0). Mesma forma com escala NEGATIVA composta.
+    const Expression f = ex("x^2+x");
+    const Expression composto_pos =
+        substitute(substitute(f, {{Xv, make_add({number(1), make_mul({number(2), symbol("u")})})}}),
+                   {{symbol("u"), make_mul({number(3), symbol("v")})}});
+    const Expression direto_pos =
+        substitute(f, {{Xv, make_add({number(1), make_mul({number(6), symbol("v")})})}});
+    check(canon_zero(simplify(expand(composto_pos)) - simplify(expand(direto_pos))),
+          "S-ok-08 scale∘scale (x→2u+1 depois u→3v) == x→6v+1: equivalência canônica");
+    const Expression composto_neg =
+        substitute(substitute(f, {{Xv, make_add({number(1), make_mul({number(-2), symbol("u")})})}}),
+                   {{symbol("u"), make_mul({number(3), symbol("v")})}});
+    const Expression direto_neg =
+        substitute(f, {{Xv, make_add({number(1), make_mul({number(-6), symbol("v")})})}});
+    check(canon_zero(simplify(expand(composto_neg)) - simplify(expand(direto_neg))),
+          "S-ok-08b scale∘scale com escala NEGATIVA ((-2)·3=-6): equivalência canônica");
+  }
+  {
+    // Escala aplicada ANTES de derivar: D_z[x²|_{x=4z}] = 8z — regra da cadeia transportada
+    // pelo substitute (medido S12: mul(2,mul(4,z))). Witness racional exato + canonicalização.
+    const Expression dif =
+        substitute(differentiate(make_pow(Xv, number(2)), Xv), {{Xv, make_mul({number(4), symbol("z")})}})
+        - make_mul({number(8), symbol("z")});
+    check(canon_zero(dif), "S-ok-09 D_z[x²|_{x=4z}] == 8z (canonicalização polinomial)");
+    check(witness_zero(dif, { {{symbol("z"), number(1)}}, {{symbol("z"), number(-3)}}, {{symbol("z"), rational(1, 2)} } }),
+          "S-ok-09b D_z[x²|_{x=4z}]==8z: witness racional exato z∈{1,-3,1/2}");
+  }
+
+  // ---- Perigo de transporte PINADO: colisão de constantes livres na comparação ingênua ----
+  {
+    // Medido (S11 probe_scale.cpp): int(3eˣ)−3·int(eˣ) dá 'mul(-2,C)' — os DOIS resultados trazem
+    // um marcador 'C' MESMO NOME; subtrair árvores cruas conta C−3C=−2C. Não é bug aritmético:
+    // a política vigente é ConstantPolicy + IdentifierGenerator (pureza de gerador vem no próprio
+    // IntegrationResult::next_generator/has_free_constant) — comparar exige constantes FRESCAS.
+    // Pin registra o hazard e as flags honestas; se a higiene de constantes mudar, este pin migra.
+    const IntegrationResult lhs = integrate(make_mul({number(3), ex("exp(x)")}), Xv);
+    const IntegrationResult rhs = integrate(ex("exp(x)"), Xv);
+    check(lhs.resolved() && rhs.resolved(), "S-pin-01 ambos os lados de int(3eˣ) vs 3·int(eˣ) resolvem");
+    check(lhs.has_free_constant && rhs.has_free_constant,
+          "S-pin-01b ambos marcam has_free_constant=true — colisão de nomes 'C' na comparação crua "
+          "é HAZARD documentado (medido: diff ingênuo = -2C); comparar via geradores frescos");
+  }
+
+  // ---- TODO-STRESS (fora do escopo legítimo hoje; comentados, jamais assertados) ----
+  // [TODO-STRESS-01] Escala k≈DOUBLE ROTULADA atravessando transformações: a DSL dos testes e o
+  // caminho de construção das transformações são RACIONAIS EXATOS por decisão da casa (decimais
+  // viram racionais exatos; mundo aproximado Binary64 vive em NumericValue::Approximation / facade
+  // n_value — porta irmã, fora do AST de substitute/diff/integrate). Não existe caminho público
+  // hoje para injetar um Approximation rotulado como coeficiente de uma transformação; até lá a
+  // linearidade k∈Q cobre o eixo e o k≈double permanece fronteira caracterizada (sem segunda verdade).
+}
+
 int symmath_suite_transformation_stress() {
   run(tstress_linear);
-  return report("TRANSFORMATION STRESS (linear) OK");
+  run(tstress_scales);
+  return report("TRANSFORMATION STRESS (linear+escalas) OK");
 }
 
 SYM_MATH_REGISTER("transformation_stress", "calculus", symmath_suite_transformation_stress)
