@@ -40,3 +40,15 @@ Três grandes frentes (fundação algébrica / computação numérica / matemát
 simultaneamente. A rodada atual consolida infraestrutura numérica e de memória; depois se investe em
 expansão do domínio complexo e funções especiais. Próximo marco: **versão estável do Numeric Core**
 com precisão e aproximação bem definidas — fundação para toda a matemática avançada futura.
+## Decisões provisórias (pós-revisão de integração, aguardando confirmação do dono)
+
+A revisão mediu dois pontos abertos; até nova arbitragem do dono, valem os default conservadores:
+
+1. **Custo do gate MEM-BUDGET** (+5..13% hot path / ~x2 em expand n24-64 com budget ON):
+   ACEITO como preço da contenção no host; se CPU virar gargalo no embarcado, migra para
+   faturamento amostral (cobrança só em pontos de amortização da composição).
+2. **Gate não dispara no adversarial n=384** (pico real 308 KB > budget 256 KB): mantido
+   max_nodes como teto efetivo nesse caso; ampliação de cobertura pré-alocação ao percurso
+   Limbs registrada como dívida (casa com melhorias futuras de R3/scratch).
+3. **Enum simbólico das famílias EDO**: OdeSolutionMethod (opção A, append-only) adotada
+   conservadoramente enquanto o dono não confirma/rejeita vs sub-namespace symmath::symbolic.
