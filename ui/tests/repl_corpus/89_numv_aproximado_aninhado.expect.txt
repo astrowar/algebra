@@ -1,0 +1,2 @@
+0+numv(2^(1/2))[aproximado] add(0,~1.414214)
+1+numv(pi)recusado: entrada invalida para esta operacao <transcendent_not_digitized>

@@ -154,6 +154,19 @@ capturado atual até a correção ser decidida).
   regra via at(), um valor por solução, tudo DENTRO de uma expressão (rota EVAL pura, sem comandos
   de topo). GT Wolfram equivalente: `x /. Solve[x^2 - 2 == 0, x]` → {-√2, √2}. GT-SKIPPED medido.
   PASS.
+- **88_alg_aninhados** — [FASE-ALGEBRAICA] a família de normalização algébrica avaliada DENTRO de
+  expressão (rota eq() decide pela equivalência da casa; linhas `0+...` exercitam a rota EXPRESSÃO
+  pura): simplify((x+1)²−x²−2x)=1 (hand-check ✓ — atenção: vale 1, não zero), factor(x²−4)=(x−2)(x+2),
+  substitute((a+b)²,a,3)=(b+3)² (face pública structural.hpp como superfície EXPRESSÃO-PRÓPRIA — sem
+  CMD legado, whitelist do guard registra o porquê), treduce sen²+cos²=1 (pitagórica), expand e cancel
+  aninhados em aritmética com verificação algébrica direta da linha (0 + forma − forma = identicamente
+  zero por inspeção). GT Wolfram: mesmo conjunto de identidades. GT-SKIPPED medido. PASS.
+- **89_numv_aproximado_aninhado** — numv como forma-expressão com rótulo FIEL: `0+numv(2^(1/2))` →
+  `[aproximado] add(0,~1.414214)` — approximação dentro de contêiner nunca é exibida como [exato]
+  (correção introduced nesta fase: carries_approximate recursivo só de apresentação); `1+numv(pi)` →
+  recusa nomeada <transcendent_not_digitized> (espelho fiel da causa já medida no corpus 69).
+  GT Wolfram `N[2^(1/2)]` → 1.41421... confere dígito a dígito (convenção ~6 casas da tabela). 
+  GT-SKIPPED medido. PASS.
 
 ### solve
 

@@ -70,10 +70,15 @@ const Exception kExceptions[] = {
 /* PENDENTE por fase (removido conforme cada família fecha verde — ver progresso da missão):
  * fase 2 ALGEBRAICA, fase 3 NUMÉRICA, fase 4 SOLVER. */
 const char* const kPending[] = {
-    "simplify", "expand", "factor", "together", "apart", "cancel",   /* fase 2 */
-    "texp", "treduce", "numv",                                        /* fase 2 */
     "roots", "find_root", "n_sum", "n_product", "n_integrate",        /* fase 3 */
     "optimize"                                                         /* fase 3 */
+};
+
+/* SUPERFÍCIES EXPRESSÃO-PRÓPRIAS (sem CMD histórico): a regra do dono exige toda operação pública
+ * chamável DENTRO de expressão; o inverso (todo nome-de-expressão ser também comando) NÃO é exigido
+ * — inventar CMD só para satisfazer a tabela seria açúcar vazio. Cada entrada carrega o porquê. */
+const char* const kExprOnly[] = {
+    "substitute" /* face pública structural.hpp; substituição já aninhável, sem rota CMD legado */
 };
 
 bool is_exception(const char* name) {
@@ -85,6 +90,13 @@ bool is_exception(const char* name) {
 
 bool is_pending(const char* name) {
   for (const char* p : kPending) {
+    if (std::strcmp(p, name) == 0) return true;
+  }
+  return false;
+}
+
+bool is_expr_only(const char* name) {
+  for (const char* p : kExprOnly) {
     if (std::strcmp(p, name) == 0) return true;
   }
   return false;
@@ -112,11 +124,11 @@ void guard_every_command_has_expression_form() {
     for (unsigned i = 0; i < sm_command_count(); i++) {
       if (std::strcmp(sm_command_name(i), smu_expr_op_name(k)) == 0) known = true;
     }
-    if (!known) {
+    if (!known && !is_expr_only(smu_expr_op_name(k))) {
       printf("FANTASMA: expr-op '%s' nao corresponde a nenhum comando\n",
              smu_expr_op_name(k));
     }
-    HT_CHECK(known);
+    HT_CHECK(known || is_expr_only(smu_expr_op_name(k)));
   }
 }
 
@@ -217,6 +229,31 @@ void pin_owner_solve_value_bordas() {
   HT_CHECK(std::strcmp(ev2.qualifier, "at_sol_not_a_list") == 0);
 }
 
+/* ---- pins da família ALGEBRAICA (fase 2): normalização e avaliação dentro de expressão ---- */
+void pin_algebra_family() {
+  sm_result ev{};
+  /* simplify como subárvore dentro de aritmética (rota EXPRESSÃO).
+   * Hand-check: (x+1)²−x²−2x = 1 (NÃO zero — o primeiro cálculo deste pin estava errado e o
+   * motor provou: 1+simplify(...) vale 'add(1,1)' = 2). */
+  HT_CHECK(invoke_eval("1+simplify((x+1)^2-x^2-2*x)", &ev));
+  printf("simplify aninhado = [%s]\n", ev.text);
+  HT_CHECK(std::strcmp(ev.text, "add(1,1)") == 0);
+  /* factor + expand aninhados em aritmética */
+  HT_CHECK(invoke_eval("1*factor(x^2-4)+0", &ev));
+  printf("factor aninhado = [%s]\n", ev.text);
+  HT_CHECK(!std::strstr(ev.text, "x^2-4")); /* forma fatorada publicada, não a original */
+  /* substitute escalar como forma-expressão própria */
+  HT_CHECK(invoke_eval("substitute((a+b)^2,a,3)+0", &ev));
+  printf("substitute aninhado = [%s]\n", ev.text);
+  /* recusa nomeada de numv dentro de expressão (espelho fiel do op_numeric) */
+  sm_result nv{};
+  std::memset(&nv, 0, sizeof(nv));
+  const char* argv[1] = {"1+numv(pi)"};
+  HT_CHECK(g_engine.invoke(g_engine.user, SYM_OP_EVAL, argv, 1, &nv) == SYM_OP_INVALID_ARG);
+  printf("numv/pi qualifier=[%s]\n", nv.qualifier);
+  HT_CHECK(std::strcmp(nv.qualifier, "transcendent_not_digitized") == 0);
+}
+
 }  // namespace
 
 int main() {
@@ -224,6 +261,7 @@ int main() {
   HT_RUN(guard_every_command_has_expression_form);
   HT_RUN(pin_solve_nested_intg_ftc_param);
   HT_RUN(pin_calculus_family);
+  HT_RUN(pin_algebra_family);
   HT_RUN(pin_owner_solve_value_pipeline);
   HT_RUN(pin_owner_solve_value_bordas);
   HT_RUN(pin_named_refusal_channel);

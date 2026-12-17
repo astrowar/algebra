@@ -62,7 +62,12 @@ static const char* const catalog_fns[] = {
   /* [REPL-UNIVERSAL/SOLVAL] prioridade máxima do dono: guardar a saída de um solve e aplicá-la a
    * uma função. solve vira FORMA-EXPRESSÃO (lista canônica de regras xi==valor reparseáveis) e 'at'
    * aplica uma expressão em cada regra — um valor por solução (cf. 'f /@ (x /. Solve[eq,x])'). */
-  "solve", "at"
+  "solve", "at",
+  /* [REPL-UNIVERSAL/fase-algebraica] normalização algébrica + avaliação numérica como
+   * FORMA-EXPRESSÃO (dispatch genérico no tradutor; CMDs seguem como açúcar). substitute entra como
+   * superfície EXPRESSÃO-PRÓPRIA (não tem CMD histórico — whitelist do guard registra o porquê). */
+  "simplify", "expand", "factor", "together", "apart", "cancel", "texp", "treduce", "numv",
+  "substitute"
 };
 static const char* const catalog_consts[] = { "pi", "e", "i" };
 

@@ -274,10 +274,15 @@ static void test_session_variables(void) {
   HT_CHECK(has(&g_cap, "<decidido>"));
   HT_CHECK(s.n_vars == 0u);
 
-  /* RHS com sintaxe de COMANDO nao eh expressao: recusa honesta do parser,
-   * nada vinculado (comandos so valem como linha inteira). */
+  /* [REPL-UNIVERSAL] Antes desta linha, 'RHS com sintaxe de COMANDO' era recusado como
+   * nome-desconhecido. A diretriz do dono ('tudo eh expressao') muda a premissa de proposito:
+   * todo comando tem contraparte-expressao avaliavel, logo RHS como 'treduce(...)' AGORA vincula.
+   * O que continua recusado é nome realmente fora do catalogo fechado. */
   s = make_session(&eng);
   sm_session_run_line(&s, "q = treduce(sin(x))");
+  HT_CHECK(s.n_vars == 1u && !has(&g_cap, "nome-desconhecido"));
+  s = make_session(&eng);
+  sm_session_run_line(&s, "q = banana(3)");
   HT_CHECK(has(&g_cap, "nome-desconhecido"));
   HT_CHECK(s.n_vars == 0u);
 
@@ -359,10 +364,11 @@ static void test_banner(void) {
    * D(f,x[,n]) (derivada formal para a rota de EDO) e ln (alias de log); e novamente em
    * [repl-universal-expr fase-calculo] com diff/intg/lim/series — as operações públicas da lib
    * ganham FORMA-EXPRESSAO (diretriz 'tudo eh expressao'); e em [SOLVAL] com solve/at (guardar a
-   * saída de um solve e aplicá-la a uma função). O pin fixa o numero ATUAL;
+   * saída de um solve e aplicá-la a uma função); e em [FASE-ALGEBRAICA] com as dez faces de
+   * normalização/numérica/substitute. O pin fixa o numero ATUAL;
    * qualquer outra adicao ao catalogo tem de atualiza-lo aqui de proposito,
    * nunca por regeneracao silenciosa. */
-  HT_CHECK(strstr(buf, "24 funcs") != NULL);
+  HT_CHECK(strstr(buf, "34 funcs") != NULL);
   HT_CHECK(strstr(buf, "3 consts") != NULL);
   HT_CHECK(strstr(buf, ":help") != NULL);
   /* overflow devolve apresentacao vazia, nunca truncamento/lixo */

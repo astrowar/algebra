@@ -237,7 +237,9 @@ bool conv_int_arg(const Expression& e, long lo, long* out) {
 /* Tabela das ops-de-expressao registradas nesta fatia; espelha o catalogo do parser.
  * A ANTI-regressao (test_universal_expr) percorre comando×catalogo×tabela e cobra paridade. */
 bool is_expression_op_name(const std::string& n) {
-  static const char* const kExprOps[] = {"diff", "intg", "lim", "series", "solve", "at"};
+  static const char* const kExprOps[] = {"diff", "intg", "lim", "series", "solve", "at",
+                                         "simplify", "expand", "factor", "together", "apart",
+                                         "cancel", "texp", "treduce", "numv", "substitute"};
   for (const char* k : kExprOps) {
     if (n == k) return true;
   }
@@ -246,6 +248,20 @@ bool is_expression_op_name(const std::string& n) {
 
 /* adiantamento: mapa de FailureKind definido mais abaixo na camada de operações */
 sm_status map_failure(FailureKind f);
+/* adiantamento: classificador π/e definido na seção numv (mesmo critério de causa tipada) */
+bool carries_symbolic_constant(const Expression& e);
+
+/* [FASE-ALGEBRAICA] Aproximação dentro de CONTÊINER (add/mul em volta de ~valor) também conta para
+ * o RÓTULO de apresentação: '0 + ~1.414214' não pode dizer [exato] sobre um dígito estimado.
+ * Recursão puramente de apresentação — nada matemático é decidido aqui. */
+bool carries_approximate(const Expression& e) {
+  if (e.is_null()) return false;
+  if (is_approximate(e)) return true;
+  for (const Expression& child : e.args()) {
+    if (carries_approximate(child)) return true;
+  }
+  return false;
+}
 
 /* [SOLVAL] Núcleo compartilhado CMD≡expressão de at(expr, sol): aplica a expressão em CADA regra
  * da lista de soluções (um valor por solução — semântica de ALTERNATIVAS, que é exatamente o caso
@@ -388,6 +404,71 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
         return conv_refuse(why);
       }
       *out = result;
+      return true;
+    }
+    /* [FASE-ALGEBRAICA] normalização algébrica como forma-expressão: MESMAS faces dos CMDs
+     * (*_report quando existem — recusa ESTRUTURADA ganha causa nomeada no canal de qualifier). */
+    if (name == "simplify" || name == "factor" || name == "together" || name == "cancel") {
+      /* qualifier genérico estável: nome exato da porta já vem do canal de erro da sessão */
+      if (args.size() != 1u) return conv_refuse("frontier_arity");
+      FrontierReport rep = (name == "simplify") ? simplify_report(args[0])
+                            : (name == "factor") ? factor_report(args[0])
+                            : (name == "together") ? together_report(args[0])
+                                                   : cancel_report(args[0]);
+      if (rep.failed()) {
+        return conv_refuse(rep.reason != nullptr ? rep.reason : "frontier_refused");
+      }
+      if (rep.expression.is_null()) return conv_refuse("frontier_absent");
+      *out = rep.expression;
+      return true;
+    }
+    if (name == "apart") {
+      if (args.size() < 1u || args.size() > 2u) return conv_refuse("apart_arity");
+      FrontierReport rep = args.size() == 2u ? apart_report(args[0], args[1])
+                                             : apart_report(args[0]);
+      if (rep.failed()) {
+        return conv_refuse(rep.reason != nullptr ? rep.reason : "frontier_refused");
+      }
+      if (rep.expression.is_null()) return conv_refuse("frontier_absent");
+      *out = rep.expression;
+      return true;
+    }
+    if (name == "expand") {
+      if (args.size() != 1u) return conv_refuse("expand_arity");
+      Expression r = expand(args[0]);
+      if (r.is_null()) return conv_refuse("expand_absent");
+      *out = r;
+      return true;
+    }
+    if (name == "texp" || name == "treduce") {
+      if (args.size() != 1u) return conv_refuse("trig_arity");
+      Expression r = (name == "texp") ? trig_expand(args[0]) : trig_reduce(args[0]);
+      if (r.is_null()) return conv_refuse("trig_transform_absent");
+      *out = r;
+      return true;
+    }
+    if (name == "numv") {
+      /* espelho fiel do op_numeric: só publica o que o motor AVALIOU numericamente; a ausência
+       * mantém as causas tipadas já medidas (transcendentais x não-digitizável). O flag de
+       * apresentação [aproximado] não viaja dentro de expressão — os dígitos '~' vivem no próprio
+       * valor formatado pela ilha Numeric. */
+      if (args.size() != 1u) return conv_refuse("numv_arity");
+      Expression val = n_evaluate(args[0]);
+      if (val.is_null()) return conv_refuse("numeric_absent");
+      if (!is_approximate(val)) {
+        return conv_refuse(carries_symbolic_constant(val) ? "transcendent_not_digitized"
+                                                          : "numeric_not_digitizable");
+      }
+      *out = val;
+      return true;
+    }
+    if (name == "substitute") {
+      /* substituição escalar da face pública (structural.hpp); simultaneidade multi-par é da lib
+       * (initializer_list/vector<Replacement>) — aqui a forma canônica de 3 argumentos. */
+      if (args.size() != 3u) return conv_refuse("substitute_arity");
+      Expression r = substitute(args[0], args[1], args[2]);
+      if (r.is_null()) return conv_refuse("substitute_absent");
+      *out = r;
       return true;
     }
   } catch (...) {
@@ -610,7 +691,10 @@ sm_status op_eval(const char* const* argv, int argc, sm_result* out) {
     return SYM_OP_INVALID_ARG;
   }
   out->n_entries = 1;
-  out->exact = true;
+  /* [FASE-ALGEBRAICA] rótulo fiel: valor APROXIMADO (direto ou dentro de contêiner) que atravessa
+   * a rota EXPRESSÃO nunca pode ser exibido como [exato] — regra da trindade. */
+  out->exact = !carries_approximate(e);
+  out->approximate = carries_approximate(e);
   if (!expr_to_text(e, out, &too_big)) {
     return SYM_OP_RESOURCE_LIMIT;
   }
@@ -2533,7 +2617,9 @@ extern "C" void symmath_engine_init(sm_engine* eng) {
 extern "C" unsigned smu_expr_op_count(void);
 extern "C" const char* smu_expr_op_name(unsigned i);
 namespace {
-const char* const kExportedExprOps[] = {"diff", "intg", "lim", "series", "solve", "at"};
+const char* const kExportedExprOps[] = {"diff", "intg", "lim", "series", "solve", "at",
+                                        "simplify", "expand", "factor", "together", "apart",
+                                        "cancel", "texp", "treduce", "numv", "substitute"};
 }  // namespace
 unsigned smu_expr_op_count(void) {
   return static_cast<unsigned>(sizeof(kExportedExprOps) / sizeof(kExportedExprOps[0]));
