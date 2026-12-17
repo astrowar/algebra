@@ -667,3 +667,18 @@ target_link_libraries(symmath_math_quantico PRIVATE symmath)
 add_test(NAME math_quantico COMMAND symmath_math_quantico quantico_1d)
 set_tests_properties(math_quantico PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
 add_dependencies(check symmath_math_quantico)
+
+# --- Campanha de integrais indefinidas (ordem do dono) -------------------------------------------
+# MESMA receita append-only dos blocos acima: runner LOCAL + TU autorregistrado (SYM_MATH_REGISTER
+# "integration_campaign", família calculus) + add_test próprio. Corpus de ~304 casos derivados da
+# base canônica docs/reference/integral_tables/pagina_*.md (G&R cap. 2), com GT do oráculo externo
+# e pins de caracterização [BUG-INT-nn]/[TODO-INT-nn] — matriz completa em
+# docs/reference/tabela_integracao_campanha.md. A suíte NÃO altera src/ nem include/: registra a
+# capacidade atual e as recusas vivas, sem corrigir engine nesta missão.
+add_executable(symmath_integration_campaign
+  tests/runner_integration_campaign.cpp
+  tests/integration_campaign_test.cpp)
+target_link_libraries(symmath_integration_campaign PRIVATE symmath)
+add_test(NAME integration_campaign COMMAND symmath_integration_campaign)
+set_tests_properties(integration_campaign PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
+add_dependencies(check symmath_integration_campaign)
