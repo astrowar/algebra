@@ -171,6 +171,56 @@ int symmath_suite_gaussian_foundation() {
     check(classic.exact(), "n_value(3) permanece Rigorous/exato (contrato antigo inalterado)");
   }
 
+  group("lote2b_n_roots_reticulado_qi");
+  {
+    // P1-b (R3 fase-a da analise §2): a grade REAL hoje cega para pares complexos sem motivo
+    // declarado; o reticulado Q(i) captura raízes GAUSSIANAS-RACIONAIS com resíduo zero-exato.
+    // Pin RED: hoje n_roots((x^2+1)^2) devolve ZERO raízes e complete=false SEM causa nomeada.
+    const Expression quartic =   // x^4 + 2x^2 + 1 = (x^2+1)^2 — raízes ±i duplas (gaussianas)
+        make_add(std::vector<Expression>{make_pow(X(), number(4)),
+                                         make_mul({number(2), make_pow(X(), number(2))}),
+                                         number(1)});
+    const RootsResult quartic_roots = n_roots(quartic, X());
+    check(quartic_roots.complete,
+          "(x^2+1)^2: COMPLETE apos reticulado Q(i) (Sigma multiplicidades == grau 4 provado)");
+    check(quartic_roots.failure == FailureKind::None &&
+              quartic_roots.status == NumericStatus::Converged,
+          "(x^2+1)^2: sem falha e Converged (varredura completou dentro do orcamento)");
+    long long soma_multiplicidades = 0;
+    bool vi_par_im = false;
+    for (std::size_t k = 0; k < quartic_roots.roots.size(); ++k) {
+      const ComplexApproximation& raiz = quartic_roots.roots[k];
+      const long long mult = k < quartic_roots.multiplicities.size() ? quartic_roots.multiplicities[k] : 1;
+      soma_multiplicidades += mult;
+      if (raiz.re.value.is_zero() && raiz.im.bound == BoundKind::Rigorous &&
+          raiz.im.error.is_zero()) {
+        if ((raiz.im.value == Rational(1) && mult == 2) ||
+            (raiz.im.value == Rational(-1) && mult == 2))
+          vi_par_im = true;
+      }
+    }
+    check(vi_par_im && soma_multiplicidades == 4,
+          "(x^2+1)^2: par +-i com multiplicidade 2 CADA (contabilidade visivel; soma == grau)");
+
+    // Causa TIPADA: x^3+x+1 tem um par conjugado NAO-gaussiano — a ausência deixa de ser muda.
+    const Expression cubic =
+        make_add(std::vector<Expression>{make_pow(X(), number(3)), X(), number(1)});
+    const RootsResult cubic_roots = n_roots(cubic, X());
+    check(!cubic_roots.complete,
+          "x^3+x+1: completude NÃO alegada (par fora do alcance do metodo)");
+    const std::string causa = cubic_roots.reason ? cubic_roots.reason : "";
+    check(causa == "non_gaussian_root_pair",
+          "x^3+x+1: causa tipada 'non_gaussian_root_pair' (literal da matriz normativa)");
+    const FailureMatrixEntry* hit = failure_matrix_lookup("non_gaussian_root_pair");
+    check(hit != nullptr && hit->family == FailureFamily::Numeric,
+          "causa vive na MATRIZ normativa (append-only, norma [B1])");
+
+    // Regressão do contrato pinado: raízes RACIONAIS de quadrática seguem idênticas (grade real).
+    const RootsResult realo = n_roots(make_add(std::vector<Expression>{make_pow(X(), number(2)), number(-1)}), X());
+    check(realo.complete && realo.roots.size() == 2 && realo.reason == nullptr,
+          "x^2-1: caminho antigo intacto (sem reason, completude como antes)");
+  }
+
   return report("gaussian_foundation");
 }
 

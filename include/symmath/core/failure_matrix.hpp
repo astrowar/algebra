@@ -314,6 +314,12 @@ inline constexpr FailureMatrixEntry kFailureMatrix[] = {
     // medido antes desta linha); a recusa é nomeada até o Newton em Q(i) existir (Lote P2b).
     {FailureFamily::Numeric, FailureKind::InvalidArgument, "find_root_start_not_rational",
      "find_root"},
+
+    // --- numeric/roots: Lote 2 (P1-b) do plano §5.0 — causa tipada da incompletude de n_roots -
+    // Varreduras completaram dentro do orçamento mas restou massa: o par conjugado remanescente
+    // tem partes fora do reticulado Q(i) (não-gaussiano-racional); a ausência diz POR QUÊ.
+    {FailureFamily::Numeric, FailureKind::NotSupported, "non_gaussian_root_pair",
+     "n_roots"},
 };
 
 /// Nome da família para diagnostico (devolve "?" para valor fora de faixa — nunca string nula).

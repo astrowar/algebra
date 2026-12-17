@@ -34,6 +34,7 @@
 #include "symmath/algebra/polynomial.hpp"   // polynomial_gcd/polynomial_quotient (chamados, não editados)
 #include "symmath/calculus/differentiate.hpp"
 #include "symmath/core/assumptions.hpp"
+#include "symmath/core/gaussian_value.hpp"   // [P1-b] reticulado Q(i): dona única da aritmética do par
 
 namespace symmath {
 
@@ -239,6 +240,92 @@ long long multiplicity_of(const CoeffMap& coeffs, const Rational& root) {
   return count < 1 ? 1 : count;
 }
 
+// ===== [P1-b] Reticulado GAUSSIANO em Q(i) ================================================
+// A grade REAL cega para pares complexos SEM MOTIVO declarado (gap R3 da análise §2). Este
+// reticulado percorre a caixa de Cauchy nos eixos re/im com o MESMO passo 1/4 da grade real e
+// avalia o polinômio EM Q(i) pela dona única da aritmética (gaussian_* sobre canon_rat_* — sem
+// segunda verdade): zero-exato ⇒ testemunha Rigorous erro zero. O que fica FORA (partes não
+// racionais) ganha causa tipada no chamador — ausência != palpite.
+
+using GaussCoeffMap = std::map<long long, GaussianValue>;
+
+GaussianValue gauss_coeff_at(const GaussCoeffMap& coeffs, long long exponent) {
+  const auto found = coeffs.find(exponent);
+  return found == coeffs.end() ? gaussian_value(Rational{}, Rational{}) : found->second;
+}
+
+// Horner em Q(i) sobre coeficientes JÁ gaussianos (quocientes da síntese podem ter im!=0).
+GaussianValue gauss_poly_value(const GaussCoeffMap& coeffs, const GaussianValue& point) {
+  const long long top = coeffs.rbegin()->first;
+  GaussianValue acc = gauss_coeff_at(coeffs, top);
+  for (long long k = top - 1; k >= 0; --k)
+    acc = gaussian_add(gaussian_mul(acc, point), gauss_coeff_at(coeffs, k));
+  return acc;
+}
+
+// Avaliação do MESMO polinômio numa grade a partir de coeficientes RACIONAIS (run_gauss_scan):
+// ponto e coeficientes em Q, acumulador em Q(i) — aritmética pela fachada única.
+GaussianValue gauss_poly_value_rational(const CoeffMap& coeffs, const GaussianValue& point) {
+  GaussCoeffMap lifted;
+  for (const auto& entry : coeffs) lifted[entry.first] = gaussian_value(entry.second, Rational{});
+  return gauss_poly_value(lifted, point);
+}
+
+// Multiplicidade de raiz gaussiana EXATA: síntese de Ruffini EM Q(i) (espelho honesto de
+// multiplicity_of — quocientes com partes gaussianas exigem mapa gaussiano; mesmo teto 64).
+long long multiplicity_of_gauss(const CoeffMap& coeffs, const GaussianValue& root) {
+  GaussCoeffMap current;
+  for (const auto& entry : coeffs)
+    current[entry.first] = gaussian_value(entry.second, Rational{});
+  long long count = 0;
+  while (count < 64 && current.size() > 1) {
+    if (!gauss_poly_value(current, root).is_zero()) break;
+    const long long top = current.rbegin()->first;
+    GaussCoeffMap quotient;
+    GaussianValue prev = gaussian_value(Rational{}, Rational{});
+    for (long long k = top; k >= 1; --k) {
+      prev = gaussian_add(gauss_coeff_at(current, k), gaussian_mul(root, prev));
+      if (!prev.is_zero()) quotient[k - 1] = prev;
+    }
+    const GaussianValue residue = gaussian_neg(gaussian_mul(root, prev));
+    if (residue != gauss_coeff_at(current, 0)) break;   // resto não-zero: para honestamente
+    if (quotient.empty()) break;
+    current.swap(quotient);
+    ++count;
+  }
+  return count < 1 ? 1 : count;
+}
+
+struct GaussScanOutcome {
+  std::vector<std::pair<Rational, Rational>> zeros;   // (re, im) exatos, cada ponto uma vez
+  long long evaluations = 0;
+  bool stopped = false;
+};
+
+// Varredura do reticulado (passo 1/4 nos DOIS eixos) dentro da caixa de Cauchy; mesma guarda de
+// tamanho da grade real (caixa enorme = inviável) e orçamento COMPARTILHADO com a varredura real
+// — esgotado = parada honesta (EvaluationLimit), nunca parcial mudo.
+GaussScanOutcome run_gauss_scan(long long degree, const CoeffMap& coeffs, const Rational& bound,
+                                long long& budget) {
+  GaussScanOutcome outcome;
+  if (degree < 3 || bound.numerator().bit_length() > 40) return outcome;   // política de run_scan
+  const Rational step(1, 4);
+  const long long cells = bound.numerator().to_long_long() * 8 / bound.denominator().to_long_long();
+  for (long long p = -cells; p <= cells && budget > 0; ++p) {
+    for (long long q = -cells; q <= cells && budget > 0; ++q) {
+      const GaussianValue point =
+          gaussian_value(canon_rat_mul(step, Rational(p)), canon_rat_mul(step, Rational(q)));
+      const GaussianValue value = gauss_poly_value_rational(coeffs, point);
+      --budget;
+      outcome.evaluations++;
+      if (value.is_zero())
+        outcome.zeros.emplace_back(point.real_part(), point.imaginary_part());
+    }
+  }
+  outcome.stopped = budget <= 0;
+  return outcome;
+}
+
 // g = gcd(f, f′) não trivial => varredura/bisseção rodam sobre f/g (raiz de toque vira simples
 // com troca de sinal visível). qualquer etapa fora de alcance mantém o ORIGINAL: ausência honesta
 // a jusante, nunca palpite. O gcd vem do algebra-poly-core (chamado, nunca editado aqui).
@@ -258,8 +345,16 @@ void fill_multiplicities(RootsResult& result, const CoeffMap& original) {
   for (const auto& root : result.roots)
     // Witness aproximado conta como SIMPLES: sem substituição exata não há prova de multiplicidade
     // maior — se faltar cópia, a soma fica < grau e completude não é alegada (nunca mágica).
-    result.multiplicities.push_back(
-        root.re.error.is_zero() ? multiplicity_of(original, root.re.value) : 1);
+    if (!root.re.error.is_zero()) {
+      result.multiplicities.push_back(1);
+    } else if (root.im.value.is_zero() && root.im.error.is_zero() &&
+               root.im.bound == BoundKind::Rigorous) {
+      result.multiplicities.push_back(multiplicity_of(original, root.re.value));
+    } else {
+      // [P1-b] Testemunha GAUSSIANA exata: multiplicidade por síntese de Ruffini em Q(i).
+      result.multiplicities.push_back(
+          multiplicity_of_gauss(original, gaussian_value(root.re.value, root.im.value)));
+    }
 }
 
 long long sum_multiplicities(const RootsResult& result) {
@@ -407,16 +502,41 @@ RootsResult n_roots(const Expression& polynomial, const Expression& variable,
   const auto bound = cauchy_bound(view->first, view->second);
   if (!bound) return RootsResult{};
   long long budget = options.limits.max_evaluations;
+  const Expression deflated_poly = multiple_root_deflation(polynomial, variable);
   const ScanOutcome scanned =
-      run_scan(multiple_root_deflation(polynomial, variable), variable, *bound,
+      run_scan(deflated_poly, variable, *bound,
                decimal_unit(effective_digits(options)), budget, options.record_trace);
   RootsResult result;
   result.roots = scanned.roots;
   if (view->first == 2) append_quadratic_pair(result, view->second);   // D-complex-2: grau 2
+
+  // [P1-b] Reticulado Q(i): quando a varredura REAL não fechou e o grau admite pares complexos,
+  // a caixa de Cauchy é varrida nos eixos re/im com resíduo zero-exato em Q(i) (sobre o polinômio
+  // DEFLADO — toques já simplificados). Orçamento compartilhado; pontos reais do reticulado que a
+  // grade já viu são deduplicados (cada raiz entra UMA vez).
+  const auto deflated_view = univariate_view(deflated_poly, variable);
+  if (view->first >= 3 && !scanned.stopped && deflated_view && budget > 0) {
+    const GaussScanOutcome gauss = run_gauss_scan(view->first, deflated_view->second, *bound, budget);
+    for (const auto& zero : gauss.zeros) {
+      bool ja_presente = false;
+      for (const auto& raiz : result.roots)
+        if (raiz.re.value == zero.first && raiz.im.value == zero.second) { ja_presente = true; break; }
+      if (ja_presente) continue;
+      result.roots.push_back(ComplexApproximation{
+          Approximation{zero.first, Rational(0), BoundKind::Rigorous},
+          Approximation{zero.second, Rational(0), BoundKind::Rigorous}});
+    }
+  }
+
   fill_multiplicities(result, view->second);
   result.complete = !result.roots.empty() && sum_multiplicities(result) == view->first;
   result.status = scanned.stopped ? NumericStatus::EvaluationLimit : NumericStatus::Converged;
   result.failure = scanned.stopped ? FailureKind::ResourceLimit : FailureKind::None;
+  // [P1-b] CAUSA TIPADA da incompletude: varreduras COMPLETARAM (sem limite de recursos), mas
+  // restou massa — o par remanescente está fora do alcance do método (não-gaussiano-racional).
+  // Ausência ≠ palpite: agora a ausência diz POR QUE.
+  if (!result.complete && !scanned.stopped && result.failure == FailureKind::None)
+    result.reason = "non_gaussian_root_pair";
   return result;
 }
 

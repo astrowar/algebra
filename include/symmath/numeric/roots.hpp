@@ -35,6 +35,12 @@ struct RootsResult {
   bool complete = false;
   NumericStatus status = NumericStatus::NotConverged;
   FailureKind failure = FailureKind::NotSupported;
+  // [P1-b/Lote-2 APPEND-ONLY] Causa TIPADA da incompletude quando as varreduras COMPLETARAM
+  // dentro do orçamento mas restou massa fora do alcance do método (ex.: par conjugado não
+  // gaussiano-racional ⇒ "non_gaussian_root_pair", literal canônico da failure_matrix).
+  // nullptr quando não há causa a declarar (recursos esgotados carregam failure/status próprios;
+  // completude provada não declara nada).
+  const char* reason = nullptr;
 };
 
 // Ponto de partida para busca local. [Lote-0/§5.0] Escopo ATUAL: `start` PRECISA dobrar em Rational
