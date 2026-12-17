@@ -201,6 +201,44 @@ void test_numeric_core_ast_borders() {
         "[F1/rollout] saída além de long long é AUSÊNCIA, jamais truncamento");
 }
 
+// [reconhecer-racional] Pins do reconhecimento por frações contínuas: melhor racional normalizado
+// dentro da tolerância nomeada; fora dela é AUSÊNCIA — jamais palpite. Veredicto é ESTIMADO por
+// construção (compara em floating point): o representante não se promote a [exato].
+void test_recognize_rational() {
+  // 1/3 reconhecido de seu double: convergente canônica, erro mínimo.
+  const auto third = recognize_rational(0.3333333333333333, 1e-12, 1000);
+  check(third.representative.has_value() && *third.representative == Rational(1, 3) &&
+            third.achieved_error <= 1e-12,
+        "[reconhecer] 0.333… → 1/3 normalizado com erro dentro da tolerância");
+
+  // φ ≈ 1.618: sob den≤100 a melhor convergente é 144/89 (89 É fibonacci ≤ 100 — erro ~5.6e-5).
+  const double phi = (1.0 + std::sqrt(5.0)) / 2.0;
+  const auto golden = recognize_rational(phi, 2e-3, 100);
+  check(golden.representative.has_value() && *golden.representative == Rational(144, 89),
+        "[reconhecer] φ → 144/89 sob den≤100 (otimalidade das convergentes — teorema, não heurística)");
+  const auto golden_tight = recognize_rational(phi, 1e-6, 100);
+  check(!golden_tight.representative.has_value(),
+        "[reconhecer] φ sob tol apertada é AUSÊNCIA — nenhum racional de den≤100 chega perto");
+
+  // π → 22/7 sob tol larga; sob 1e-15 nada em den≤100 se presta.
+  const auto pi_seven = recognize_rational(3.141592653589793, 2e-3, 100);
+  check(pi_seven.representative.has_value() && *pi_seven.representative == Rational(22, 7) &&
+            pi_seven.achieved_error <= 2e-3,
+        "[reconhecer] π → 22/7 com erro declarado alimentável ao witness [c±err] (F5)");
+  const auto pi_exact = recognize_rational(3.141592653589793, 1e-15, 100);
+  check(!pi_exact.representative.has_value(),
+        "[reconhecer] π não tem representante exato em den≤100 — recusa nomeada");
+
+  // Sinal e zero: normalização canônica (sinal no numerador) e caso-limite do zero.
+  const auto negative_third = recognize_rational(-0.3333333333333333, 1e-12, 1000);
+  check(negative_third.representative.has_value() &&
+            *negative_third.representative == Rational(-1, 3),
+        "[reconhecer] negativo normaliza com sinal no numerador");
+  const auto zero_case = recognize_rational(0.0, 1e-12, 10);
+  check(zero_case.representative.has_value() && zero_case.representative->is_zero(),
+        "[reconhecer] zero é representado exatamente, sem convergente");
+}
+
 }  // namespace
 
 static int symmath_suite_core_numbers() {
@@ -213,6 +251,7 @@ static int symmath_suite_core_numbers() {
   scenario("ponte_com_ast", test_ponte_com_ast);
   scenario("numeric_core_facade", test_numeric_core_facade);
   scenario("numeric_core_ast_borders", test_numeric_core_ast_borders);
+  scenario("recognize_rational", test_recognize_rational);
   return report("core-numbers valida");
 }
 

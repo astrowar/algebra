@@ -83,4 +83,22 @@ struct NumericFacadeBoundary {
 };
 SYMMATH_API NumericFacadeBoundary numeric_accepts(const Rational& exact);
 
+// ===== Reconhecimento de forma em Q ([reconhecer-racional]) =================================
+// Dá a um valor aproximado seu MELHOR representante racional canônico dentro de uma tolerância
+// nomeada. Algoritmo: CONVERGANTES DE FRÇÃO CONTÍNUA — o teorema clássico garante que a última
+// convergente com denominador ≤ max_denominator é a melhor aproximação entre TODOS os racionais
+// daquele bound; a fábrica Rational normaliza (gcd=1, sinal no numerador) — "racional normalizado"
+// do contrato é literalmente o que sai daqui.
+// HONESTIDADE (§princípio 4 da spec): o veredicto compara EM FLOATING POINT — portanto o retorno
+// carrega SEMÂNTICA ESTIMADA (o chamador rotula ~); reconhecer NÃO promove a [exato]: um
+// representante aceito aqui continua sendo payload aproximado até uma prova simbólica separada.
+// nullopt = nenhum representante dentro da tolerância (ausência nomeada, jamais palpite).
+struct RationalRecognition {
+  std::optional<Rational> representative;   // presente ⇔ |value−representative| ≤ tolerance
+  double achieved_error = 0.0;              // |value−representative| — alimenta witness [c±err] (F5)
+};
+
+SYMMATH_API RationalRecognition recognize_rational(double value, double tolerance,
+                                                   long long max_denominator);
+
 }  // namespace symmath

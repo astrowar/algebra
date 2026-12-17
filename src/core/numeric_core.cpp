@@ -203,4 +203,73 @@ std::optional<Expression> expression_from_numeric(const NumericValue& value) {
   return rational(exact.numerator().to_long_long(), exact.denominator().to_long_long());
 }
 
+// ===== [reconhecer-racional] frações contínuas: melhor aproximação dentro da tolerância =======
+
+RationalRecognition recognize_rational(double value, double tolerance, long long max_denominator) {
+  RationalRecognition result;
+  if (!std::isfinite(value) || !std::isfinite(tolerance) || tolerance < 0.0 || max_denominator < 1)
+    return result;                                  // entrada fora do domínio: ausência
+  if (std::fabs(value) >= 1e15) return result;      // mesmo teto de honestidade de rational_of_double
+
+  if (value == 0.0) {   // caso-limite: zero é EXATO em Q — sem convergente a produzir
+    result.representative = Rational{};
+    result.achieved_error = 0.0;
+    return result;
+  }
+
+  const double sign = value < 0.0 ? -1.0 : 1.0;
+  const double magnitude = std::fabs(value);
+
+  // Fração contínua padrão: a0=⌊|v|⌋ gera a primeira convergente (h0=a0, k0=1); as seguintes
+  // seguem h_k=a_k·h_{k-1}+h_{k-2}, k_k=a_k·k_{k-1}+k_{k-2}. O TEOREMA garante otimalidade entre
+  // todos os racionais com denominador ≤ max_denominator — não é heurística, é resultado clássico.
+  constexpr long long kLongLongCeiling = 4'000'000'000'000'000LL;   // guarda anti-overflow das recorrências
+  long long partial = static_cast<long long>(std::floor(magnitude));
+  long long numerator_previous = 1, numerator_current = partial;          // h_{-1}, h_0
+  long long denominator_previous = 0, denominator_current = 1;            // k_{-1}, k_0
+  if (denominator_current > max_denominator) return result;
+  double remainder = magnitude - static_cast<double>(partial);
+
+  bool have_candidate = false;
+  long long best_numerator = 0, best_denominator = 1;
+  double best_error = 0.0;
+
+  auto record_convergent = [&](long long numerator, long long denominator, double error) {
+    const double candidate = sign * static_cast<double>(numerator) / static_cast<double>(denominator);
+    const double distance = std::fabs(value - candidate);
+    if (distance <= tolerance && (!have_candidate || distance < best_error)) {
+      have_candidate = true;
+      best_numerator = numerator;
+      best_denominator = denominator;
+      best_error = distance;
+    }
+  };
+  record_convergent(numerator_current, denominator_current, 0.0);
+
+  while (remainder > 1e-16) {
+    const double reciprocal = 1.0 / remainder;
+    partial = static_cast<long long>(std::floor(reciprocal));
+    // Guarda de overflow ANTES da multiplicação: a·h deve caber antes de somar o anterior.
+    if (partial != 0 && std::llabs(static_cast<long long>(magnitude)) > 0 &&
+        partial > kLongLongCeiling / (std::abs(numerator_current) + 1))
+      break;
+    const long long next_denominator = partial * denominator_current + denominator_previous;
+    const long long next_numerator = partial * numerator_current + numerator_previous;
+    if (next_denominator > max_denominator || next_denominator < 1) break;   // bound respeitado
+    denominator_previous = denominator_current;
+    denominator_current = next_denominator;
+    numerator_previous = numerator_current;
+    numerator_current = next_numerator;
+    remainder = reciprocal - static_cast<double>(partial);
+    record_convergent(numerator_current, denominator_current, 0.0);
+  }
+
+  if (have_candidate) {
+    // Fábrica Rational normaliza (gcd=1, sinal no numerador) — o "racional normalizado" do contrato.
+    result.representative = Rational(best_numerator * static_cast<long long>(sign), best_denominator);
+    result.achieved_error = best_error;
+  }
+  return result;
+}
+
 }  // namespace symmath
