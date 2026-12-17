@@ -296,10 +296,25 @@ int main() {
   {
     /* Classe-distinta de recusa tem literal diferente: ausencia de nome era o defeito, entao trocar um
      * motivo por outro sem noticing precisa falhar aqui. */
+    /* [FTC-PARAM/ORDEM-DO-DONO] Golden SUBSTITUÍDO por ordem direta da missão FTC: bordas símbolo-livres
+     * com primitiva verificada pelo oráculo passam a publicar F(b)-F(a) como Expressão condicional
+     * (SYM_OP_OK + formal_substitution — convergência assumida, nunca '[exato]'), em vez da recusa velada
+     * symbolic_bounds_not_rational. Derivação à mão: F(u)=u ln u−u dá F(b)−F(a) = b ln b − b − (a ln a − a)
+     * — forma idêntica ao witness WL Integrate[Log[u],{u,a,b}]. A recusa SymbolicBounds PERMANECE nos
+     * caminhos sem prova: aqui coberta pela malha de catálogo DEC-55 (tan tem polo em π/2 contra símbolo
+     * livre — veto vigente), mantendo o teste de literals-distintos intacto na sua função original. */
     sm_result symbolic{};
-    HT_CHECK(invoke_list(SYM_OP_INTEGRATE, {"log(x)", "x", "a", "b"}, &symbolic) ==
+    HT_CHECK(invoke_list(SYM_OP_INTEGRATE, {"log(x)", "x", "a", "b"}, &symbolic) == SYM_OP_OK);
+    HT_CHECK_STR(symbolic.qualifier, "formal_substitution");
+    HT_CHECK(!symbolic.exact);                           /* jamais rotulado de exato */
+    HT_CHECK(std::strlen(symbolic.text) > 0u);           /* a forma paramétrica foi publicada */
+
+    /* Mesma classe de recusa nomeada continua viva onde NÃO há prova (DEC-55: CU vetado para a malha
+     * transcendental sobre borda símbolo-livre) — o literal distinto segue fixado nesta suíte. */
+    sm_result tan_sym{};
+    HT_CHECK(invoke_list(SYM_OP_INTEGRATE, {"tan(x)", "x", "0", "a"}, &tan_sym) ==
              SYM_OP_NOT_SUPPORTED);
-    HT_CHECK_STR(symbolic.qualifier, "symbolic_bounds_not_rational");
+    HT_CHECK_STR(tan_sym.qualifier, "symbolic_bounds_not_rational");
 
     sm_result no_primitive{};
     HT_CHECK(invoke_list(SYM_OP_INTEGRATE, {"exp(x^2)", "x", "0", "1"}, &no_primitive) ==
