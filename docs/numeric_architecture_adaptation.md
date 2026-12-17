@@ -1,0 +1,83 @@
+# Especificação do Sistema Numérico v1.0 — adaptação ao estado medido do SymMath
+
+A especificação arquitetural do dono (dez/2026) descreve o sistema numérico alvo: NumericCore /
+NumericalEngine / SymbolicEngine separados, NumericValue unificado, Complex = dois Reais, promoções
+explícitas sem conversão automática para float. Este documento mapeia cada peça da spec sobre o que
+JÁ EXISTE (com medição), registra os conflitos a arbitrar e propõe a ordem de execução grounded na
+disciplina da casa. Nada aqui reescreve a spec — traduz ida e volta entre vocabulários.
+
+## 1. Mapa spec → estado atual
+
+| Pieçda da spec | Estado hoje | Lacuna real |
+|---|---|---|
+| `Integer` (BigInt) | **existe**: `core/integer.hpp` — limbs base 2³², precisão arbitrária, reject em overflow (`to_long_long` lança), gcd/divmod/Bareiss prontos | nenhuma — só renomear no vocabulário |
+| `Rational` normalizado (sinal no numerador, gcd=1, den≠0) | **existe exatamente** com os invariantes da spec: normalização única na fábrica (`rational_value.cpp`), zero→0/1, den=0 reject | nenhuma |
+| `MachineReal` (double nativo) | **existe** como ilha opt-in D29: `NodeType::Numeric`, `approximate()`, rótulo `~`, contrato [B2] bit-exato, falha fechada | nenhuma; adotar o nome MachineReal como alias conceitual |
+| `ArbitraryReal` (BigFloat) | **NÃO existe** — maior capacidade ausente da spec | módulo próprio (Fase 3 da execução abaixo) |
+| `Algebraic` {polinômio mínimo, isolamento} | Representado HOJE simbolicamente: nó `RootOf` + índice, `solve_detail`/`cardano_detail` provam identidades exatas; isolamento NUMÉRICO já existe em `src/numeric/roots.cpp` (bisseção + witness + multiplicidade por Ruffini) | domínio dedicado é capacidade própria (Fase 4) — a prova exata já vive em outro formato |
+| `Complex` = dois Reais | **existe** como `NodeType::Complex`: par [real, imag], hoje exigidos REAIS (racionais ou folds); aritmética ℚ(i) em `algebra/complex.cpp` com corpo fechado | estender componentes p/ variant Real (exato+aproximado mistos) — evolutivo |
+| `Extended` (4 kinds) | **existe idêntico**: `ExtendedKind{PosInfinity, NegInfinity, Indeterminate, ComplexInfinity}` como nó AST + canais FTC/SYM-BOUND | nenhum |
+| `Interval` [a,b] | **existe parcialmente**: `BoundedValue`/witness `[lo,hi]` + `BoundKind{Rigorous, Estimated}` (DEC-07=B) em `src/numeric/` — apresentação, não aritmética intervalar | aritmética intervalar com arredondamento direcionado é capacidade nova (Fase 5) |
+| `NumericalResult` {valor, erro, resíduo, precisão, método, status} | Distribuído: `Approximation`, `NumericStatus`, `NumericWarning`, witnesses de `find_root`/`n_roots` com intervalo+cotagem; `ode.cpp` tem error-norm/dense output | UNIFICAÇÃO (refactor de superfície pública, Fase 2) |
+| Promoção explícita, sem auto-conversão p/ float | **Disciplina já vigente e pinada**: D29 (ilha rotulada), "JAMAIS fabricamos um Rational falso a partir de um double", pins `numeric_injection`; `canon_rat_*` promove Integer→Rational internamente | formalizar a tabela de promoção COM marcação exato/aproximado explícita (Fase 1) |
+| Separar Engine de Core | Já separada: `src/numeric/` (engines RK/Adams/simplex/bisseção/otimização) consome core; nada numérico-do-engine vaza em publicação sem BoundKind | mantida |
+
+## 2. Conflitos a arbitrar (decisão do dono pendente)
+
+### 2.1 Layout do `Node` (§9 da spec) vs NODE-UNION (`c9df75a`)
+O esboço da spec mantém campos paralelos (`numeric_value` + `symbol_id` + `fn` + `fn_identity`) —
+reabriria o desperdício medido (192 B/nó; union trouxe 96 B). **Adaptação proposta**: `NumericValue`
+entra COMO payload da união anônima existente — um campo por nó:
+
+```cpp
+union {
+  NumericValue value;   // nós numéricos: Integer|Rational|MachineReal|…(variant interno)
+  Identifier symbol_id; // Symbol/Constant
+  FnPayload fn_payload; // Fn (kind + identidade coabitando)
+};
+```
+
+Os "nós compostos utilizam args / imutabilidade preservada" da spec permanem intactos. O ciclo de
+vida manual da união substitui o `std::optional<NumericValue>` mentioned como evolução futura — já
+está feito, medido e pinado (`[CONTRACT-NODE-BUDGET]` ≤ 96 B).
+
+### 2.2 `BigFloat` — representação não decidida (a própria spec admite)
+Opções reais para esta casa: (a) GMP via bridge (peso externo, quebra portabilidade embed);
+(b) fixed-point decimal próprio (limbs base 10^n + expoente, ecoando Integer); (c) MPFR-like binário
+próprio. Recomendação: **(b)** — same DNA do Integer existente, sem dependência, e a precisão fica
+EXPLÍCITA no tipo (não escondida no formato IEEE), alinhada ao princípio 7 da spec.
+
+### 2.3 Reorganização de módulos (§12)
+A árvore proposta renomeia everything. Custos: churn em 270+ sítios, history TSV do ledger, includes
+do adaptador. **Recomendação**: adotar os CONCEITOS (NumericCore/NumericalEngine já existem como
+`core/numeric_value` + `src/numeric/`), mantendo os caminhos atuais; renomear dirs seria cosmético
+caro. Se o dono quiser a árvore nova, faz-se num commit mecânico separado, nunca junto de mudança
+semântica.
+
+### 2.4 Regras de promoção cruzando a fronteira exato↔aproximado
+A tabela da spec está alinhada com a casa EXCETO um caso: `Rational + MachineReal → MachineReal`.
+Hoje isso só acontece via `n_evaluate` (explícito, rotulado `~`). Proposta: a facade `NumericValue`
+expõe promoção SILENCIOSA apenas dentro do mesmo mundo (exato↔exato); atravessar a fronteira exige
+chamada rotulada (`approximate_add` ou flag), preservando o rótulo [exato]/[aproximado] das
+publicações. Isso mantém todos os pins verdes.
+
+## 3. Ordem de execução proposta (spec-fase → casa-fase)
+
+| Fase casa | Conteúdo | Origem na spec | Risco |
+|---|---|---|---|
+| **F1** | Facade `NumericValue` (variant interno sobre Integer/Rational/Numeric/Extended) + tabela de promoção + `kind_of()`; ZERO mudança de Node | §8+§10 | baixo — camada nova, pins existentes验证 |
+| **F2** | Unificação `NumericalResult` (witness/status/residual num struct único) refactorizando surfaces de `src/numeric/` existentes | §11 | médio — superfície pública |
+| **F3** | Módulo `ArbitraryReal` (fixed-point decimal próprio, ver §2.2) + plugs na facade F1 | §3.5 | médio — módulo novo isolado |
+| **F4** | `Algebraic` dedicado promovendo RootOf+isolamento a domínio com compararação exata | §3.3 | alto — toca solve/classification |
+| **F5** | Aritmética intervalar com arredondamento direcionado sobre BoundedValue | §7 | médio |
+| **F6** | `Node` passa a guardar `NumericValue` na união (substitui rational+double+extended escalares); pin ≤96 B permanece | §9 adaptado | médio — toca核心, exige suíte completa |
+
+Cada fase entra RED-first com pin próprio e medida antes/depois, conforme a disciplina do ledger.
+
+## 4. O que a spec MELHOROU nesta casa (registrado)
+
+- Nome/contrato explícito de promoção por tabela (§10) — hoje implícito em canon_rat_*.
+- Complex com componentes heterogêneos (exato real + approx imag) — hoje restrito a pares racionais.
+- NumericalResult unificado trazendo residual/erro/precisão como CONTRATO (hoje distribuídos).
+- Princípio 4 ("não confundir aproximados com resultados de algoritmos") é literalmente a distinção
+  D29/BoundKind já pinada — convergência confirmada por fonte externa.
