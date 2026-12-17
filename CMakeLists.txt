@@ -77,6 +77,7 @@ add_library(symmath
   src/core/nodes.cpp
   src/core/symbol.cpp
   src/core/constants.cpp
+  src/core/gaussian_value.cpp   # [Lote-1/§5.0] fachada Q(i) exata (irmã de NumericValue; ver header)
   src/core/attributes.cpp
   src/core/assumptions.cpp
   src/core/identifier.cpp
