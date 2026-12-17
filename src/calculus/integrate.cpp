@@ -891,6 +891,27 @@ std::optional<Expression> row_sqrt_circle(const Expression& e, const Expression&
   return primitive;
 }
 
+/* [ERF] Linha gaussiana MÔNICA: ∫e^(−x²) dx = (√π/2)·erf(x). O integrando é o átomo Fn(Exp) cujo
+ * argumento dobra em −x² EXATO (coeficiente −1 sobre pow(x,2), sem termo linear — fatia fail-closed;
+ * e^{±a·x²} não-mônico segue ausência honesta nomeada como gap). Sem gate de domínio: erf entra no
+ * catálogo ao lado de exp/log (função inteira real única, sem ramos como log/atan — precedente das
+ * linhas não-radicais). A confirmação é do ORÁCULO no topo: d/dx[(√π/2)erf(x)] vale a regra nova
+ * GaussianExp do catálogo e π^(1/2)·π^(−1/2)=1 dobra na camada canônica (medido: probe foldchk). */
+std::optional<Expression> row_erf_gauss(const Expression& e, const Expression& x) {
+  if (e.type() != NodeType::Fn || e.fn_kind() != FnKind::Exp || ast_arg_count(e) != 1)
+    return std::nullopt;
+  const auto dense = solver_detail::univariate_coeffs(ast_arg_at(e, 0), x, Assumptions{});
+  if (!dense || dense->size() != 3u) return std::nullopt;      // expoente grau 2 puro em x
+  if (!(*dense)[0].is_zero() || !(*dense)[1].is_zero()) return std::nullopt;
+  if ((*dense)[2] != Rational{-1}) return std::nullopt;        // coeficiente −1 mônico EXATO
+  const Expression root_pi = make_pow(constant("pi"), rational(1, 2));
+  Expression primitive =
+      fold_exact(make_mul({rational(1, 2), root_pi, make_fn(FnKind::Erf, {x})}));
+  TRACE_STEP("integrate/erf_gauss", e, primitive,
+             "ERF: e^(−x²) → (√π/2)·erf(x); oráculo confirma via regra GaussianExp do catálogo");
+  return primitive;
+}
+
 // --- NÍVEL L4: substituição direta genérica u-sub f(g(x))·g′(x) --------------------------
 // Estratégia (docs/TODO.md §INT nível 4): TESTE DE FORMA estrutural, sem exigir
 // simplificação prévia. Um fator do produto é um NÚCLEO tabelado K(g) (Fn elementar ou Pow de
@@ -1311,6 +1332,9 @@ std::optional<Expression> integrate_node(const Expression& e_in, const Expressio
     case NodeType::Symbol:   // ∫x dx = x²/2; símbolo outro já caiu em free_of acima
       return expr_equal(e, x) ? row_power(make_pow(x, number(1)), x) : std::nullopt;
     case NodeType::Fn: {
+      /* [ERF] antes da primitiva elementar: e^(−x²) NÃO tem primitiva elementar — a linha erf
+       * (não-elementar por natureza, com a função ESPECIAL no catálogo) responde nesta fatia. */
+      if (const auto gauss = row_erf_gauss(e, x)) return gauss;
       const auto args = e.args();
       if (args.size() != 1) return std::nullopt;
       const auto body = elementary_primitive(e.fn_kind(), args[0]);

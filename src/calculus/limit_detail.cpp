@@ -1092,6 +1092,53 @@ std::optional<Expression> log_tail(const Expression& expression, const Expressio
   return std::nullopt;                                          // argumento → −∞: domínio real
 }
 
+// [ERF/caudas] DONA ÚNICA do fato matemático "constante positiva conhecida": pi>0 e e>0 são
+// DEFINIDOS positivos — dado, não palpite. Escopo mínimo fechado: os próprios átomos e POTÊNCIAS
+// delas (base positiva elevada a qualquer expoente racional permanece positiva). Qualquer outra
+// forma cai fora (fail-closed). Consumido SOMENTE pela regra nova erf_tail abaixo — nenhuma regra
+// pré-existente de cauda é tocada (bytes estáveis preservados por decisão registrada).
+bool known_positive_constant(const Expression& expression) {
+  if (expression.is_null()) return false;
+  if (expr_equal(expression, constant("pi")) || expr_equal(expression, constant("e")))
+    return true;
+  if (expression.type() == NodeType::Pow && ast_arg_count(expression) == 2u)
+    return known_positive_constant(ast_arg_at(expression, 0));
+  return false;
+}
+
+// [ERF] c·erf(a·x+b) em ±∞: erf é ímpar, monótona e limitada — vale ±1 quando o argumento vai a
+// ±∞ (fato elementar da função especial do catálogo; sem claim assintórico novo). A escala pode
+// conter constantes positivas conhecidas (√π/2 da gaussiana) — o sinal vem só dos racionais e da
+// inclinação do argumento; resto reconstruído simbolicamente e dobrado na camada compartilhada.
+std::optional<Expression> erf_tail(const Expression& expression, const Expression& variable,
+                                   ExtendedKind kind) {
+  std::vector<Expression> factors;
+  canon_flatten(expression, NodeType::Mul, factors);
+  if (factors.empty()) factors.push_back(expression);
+  Rational scale(1);
+  std::vector<Expression> rest;
+  const Expression* tail = nullptr;
+  for (const Expression& factor : factors) {
+    if (const auto literal = factor.try_rational()) { scale = canon_rat_mul(scale, *literal); continue; }
+    if (known_positive_constant(factor)) { rest.push_back(factor); continue; }
+    if (tail || factor.type() != NodeType::Fn || factor.fn_kind() != FnKind::Erf ||
+        ast_arg_count(factor) != 1)
+      return std::nullopt;
+    tail = &factor;
+  }
+  if (!tail) return std::nullopt;
+  const auto shape = calc_detail::affine_shape(tail->args()[0], variable);
+  if (!shape || shape->slope.is_zero()) return std::nullopt;
+  if (scale.is_zero()) return number(0);
+  const int side = kind == ExtendedKind::PosInfinity ? 1 : -1;
+  const Rational signed_scale = canon_rat_mul(scale, Rational(shape->slope.sign() * side));
+  std::vector<Expression> terms;
+  terms.push_back(canon_rat_expr(signed_scale));
+  for (const Expression& extra : rest) terms.push_back(extra);
+  if (terms.size() == 1u) return canon_rat_expr(signed_scale);
+  return calc_detail::fold_exact(make_mul(terms));
+}
+
 PointResult infinite_limit(const Expression& expression, const Expression& variable,
                            ExtendedKind kind, CanonBudget& budget) {
   PointResult result;
@@ -1120,6 +1167,14 @@ PointResult infinite_limit(const Expression& expression, const Expression& varia
     result.value = *lgrow;
     TRACE_STEP("limit/log_tail", expression, *lgrow,
                "cauda log: c·log(a.x+b) com argumento afim crescente em +inf diverge para +inf");
+    return result;
+  }
+  if (const auto erft = erf_tail(expression, variable, kind)) {
+    result.status = LimitStatus::Exists;
+    result.value = *erft;
+    TRACE_STEP("limit/erf_tail", expression, *erft,
+               "cauda erf: c·erf(a.x+b) em ±inf vale ±c (erf ímpar/monótona/limitada; escala com "
+               "constantes positivas conhecidas permitida)");
     return result;
   }
   auto parts = split_rat(expression, variable, budget);

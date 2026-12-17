@@ -278,15 +278,22 @@ std::optional<Expression> catalog_derivative(const internal::FnSpec& spec, const
       return mul({inner, reciprocal_of(u)});
     case internal::DerivShape::ReciprocalOnePlusSq:
       return mul({inner, reciprocal_of(add({number(1), square_of(u)}))});
+    /* [ERF] forma própria (o header do catálogo exige UM case no builder para forma genuinamente
+     * nova): erf'(u) = (2·π^(−1/2))·e^(−u²)·u'. O coeficiente é montado com os átomos canônicos —
+     * π^(1/2)·π^(−1/2)=1 dobra na camada compartilhada (medido), então o oráculo confirma as
+     * primitivas √π/2·erf sem segunda verdade. */
+    case internal::DerivShape::GaussianExp:
+      return mul({number(2), make_pow(constant("pi"), rational(-1, 2)),
+                  exp(mul({number(-1), square_of(u)})), inner});
     case internal::DerivShape::None:
       return std::nullopt;
   }
   return std::nullopt;
 }
 
-// Trig diretas/inversas, hiperbolicas, exp e log por regra da cadeia via CATÁLOGO ([CAT-B]):
-// a relação por família vive em src/internal/fn_catalog.cpp (dono único); kinds fora da tabela
-// (gamma/erf/floor/sign/relacionais) mantêm a ausência honesta do default:nullopt antigo.
+// Trig diretas/inversas, hiperbolicas, exp, log e ERF ([ERF]) por regra da cadeia via CATÁLOGO
+// ([CAT-B]): a relação por família vive em src/internal/fn_catalog.cpp (dono único); kinds fora da
+// tabela (gamma/floor/sign/relacionais) mantêm a ausência honesta do default:nullopt antigo.
 std::optional<Expression> diff_fn(const Expression& expression, const Ctx& ctx) {
   if (!expression.node()->fn_identity.empty()) return diff_abstract_fn(expression, ctx);
   const auto args = expression.args();

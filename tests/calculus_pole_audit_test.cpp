@@ -761,6 +761,59 @@ void test_gammatail_limite_domancia() {
         "GAMMA-TAIL: lim x·e^(−x)@+∞ = 0 — dominância exponencial provada (não palpite)");
 }
 
+// =================================================================================================
+// [ERF] gaussiana clássica: ∫e^(−x²)dx = (√π/2)·erf(x). O catálogo canônico (fn_catalog) é a porta
+// da função especial — entrada única ativa d/dx erf, dobra erf(0)=0 e o consumidor numérico.
+// Testemunhas WL medidas: Integrate[Exp[-x^2],{x,0,Infinity}] = Sqrt[Pi]/2; Integrate[...,x] com
+// Erf[x]. Slice MÔNICO (expoente exatamente −x²): e^{−a·x²} não-mônico segue ausência honesta
+// (escalares puros já fluem por row_scaled pré-existente). Confirmada pelo oráculo no topo —
+// a cancelação π^(1/2)·π^(−1/2)=1 é medida na camada canônica (probe foldchk: 1).
+// =================================================================================================
+void test_erf_indefinida_gaussiana() {
+  const Expression gaussian = exp(mul({N(-1), pow(X(), 2)}));          // e^(−x²)
+  const IntegrationResult r = integrate(gaussian, X());
+  check(status_is(r, IntegrationStatus::Closed) && r.resolved(),
+        "ERF: ∫e^(−x²) dx fecha Closed via linha erf (catálogo canônico + oráculo)");
+}
+
+// Meia-reta clássica: ∫₀^∞ e^(−x²)dx = √π/2. Requer a cauda de limites c·erf(a·x+b) em ±∞ com
+// escala contendo constantes positivas conhecidas (pi>0 é fato matemático, dado único aqui —
+// nenhuma regra PRÉ-EXISTENTE de cauda é tocada).
+void test_erf_meia_reta_gaussiana() {
+  const IntegrationResult r = integrate_definite(
+      exp(mul({N(-1), pow(X(), 2)})), IteratedRange{X(), N(0), positive_infinity()});
+  check(status_is(r, IntegrationStatus::Closed) && r.resolved(),
+        "ERF: ∫₀^∞ e^(−x²) dx fecha Closed — gaussiana, WL witness Sqrt[Pi]/2");
+  const auto got = r.resolved() ? r.value.try_rational() : std::nullopt;
+  check(!got.has_value(),
+        "ERF: o valor NÃO é racional (envolve sqrt(pi)) — estrutura exata, nunca aproximação");
+  check_dump(r.value, "mul(1/2,pow(pi,1/2))",
+             "forma exata √π/2 — IDÊNTICA à testemunha WL Sqrt[Pi]/2 (0.8862269254527580...)");
+}
+
+// Intervalo finito via FTC: ∫₀¹ e^(−x²)dx = (√π/2)(erf(1)−erf(0)) com erf(0) dobrando a 0 pela
+// entrada do catálogo (NotableAtZero::Zero) — mensuração antes do pin de forma.
+void test_erf_intervalo_finito() {
+  const IntegrationResult r = integrate_definite(
+      exp(mul({N(-1), pow(X(), 2)})), IteratedRange{X(), N(0), N(1)});
+  check(status_is(r, IntegrationStatus::Closed) && r.resolved(),
+        "ERF: ∫₀¹ e^(−x²) dx fecha Closed (DEF-EVAL com erf(1); erf(0) dobra a 0)");
+  check_dump(r.value, "mul(1/2,pow(pi,1/2),erf(1))",
+             "forma exata (√π/2)·erf(1) — numericamente 0.74682413281242702... idêntico ao WL "
+             "N[Integrate[Exp[-x^2],{x,0,1}],17] medido");
+}
+
+// Guardas: expoente POSITIVO e coeficiente não-mônico seguem AUSÊNCIA honesta (fatia mônica
+// fail-closed; nada de palpite sobreradical nesta linha).
+void test_erf_guardas_fora_da_fatia() {
+  const IntegrationResult pos = integrate(exp(pow(X(), 2)), X());
+  check(!pos.resolved(),
+        "ERF guard: e^(+x²) continua AUSÊNCIA honesta — a linha é monic-negativa");
+  const IntegrationResult nonic = integrate(exp(mul({N(-2), pow(X(), 2)})), X());
+  check(!nonic.resolved(),
+        "ERF guard: e^(−2x²) não-mônico continua AUSÊNCIA honesta (família maior fica nomeada como gap)");
+}
+
 static int symmath_suite_calculus_pole_audit() {
   std::cout << "SymMath " << symmath_version() << " — auditoria de polos em integral definida\n";
   scenario("polo_interno_diverge", test_polo_interno_diverge);
@@ -815,6 +868,10 @@ static int symmath_suite_calculus_pole_audit() {
   scenario("sqcircle_definida_quarto_de_circulo", test_sqcircle_definida_quarto_de_circulo);
   scenario("sqcircle_guardas_fora_da_fatia", test_sqcircle_guardas_fora_da_fatia);
   scenario("gammatail_limite_domancia", test_gammatail_limite_domancia);
+  scenario("erf_indefinida_gaussiana", test_erf_indefinida_gaussiana);
+  scenario("erf_meia_reta_gaussiana", test_erf_meia_reta_gaussiana);
+  scenario("erf_intervalo_finito", test_erf_intervalo_finito);
+  scenario("erf_guardas_fora_da_fatia", test_erf_guardas_fora_da_fatia);
   return report("auditoria de polos em integral definida valida");
 }
 

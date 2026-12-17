@@ -59,6 +59,7 @@ enum class DerivShape : std::uint8_t {
   InvSqrtSigned,                // f′(u) = ±u′·u^(−1/2)     (ArcSin+, ArcCos−)
   ReciprocalU,                  // f′(u) = u′·u⁻¹           (Log+)
   ReciprocalOnePlusSq,          // f′(u) = u′·(1+u²)⁻¹      (ArcTan+)
+  GaussianExp,                   // f′(u) = c·e^(−u²)·u′     (Erf+: c = 2/√π — APPEND-ONLY no fim)
 };
 
 // Outer wrapper da primitiva elementar (TRA-17): ∫tan = −log(cos), ∫tanh = +log(cosh).

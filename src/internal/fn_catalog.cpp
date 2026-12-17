@@ -31,6 +31,11 @@ const FnSpec kTable[] = {
     {FnKind::Tanh,    kHyperbolicTrig,    DerivShape::InnerInvSquare,     +1, FnKind::Cosh, true,  FnKind::Cosh, PrimitiveOuter::Log,  +1, false, FnKind::None, +1, +1, NotableAtZero::Zero, false},
     {FnKind::Exp,     kExponential,       DerivShape::PartnerFirst,       +1, FnKind::Exp,  true,  FnKind::Exp,  PrimitiveOuter::None, +1, false, FnKind::None, +1, +1, NotableAtZero::One,  false},
     {FnKind::Log,     kLogarithmic,       DerivShape::ReciprocalU,        +1, FnKind::None, false, FnKind::None, PrimitiveOuter::None, +1, false, FnKind::None, +1, +1, NotableAtZero::Absent, true},
+    /* [ERF] porta de catálogo da gaussiana: d/dx erf(u) = (2/√π)·e^(−u²)·u' (forma própria no
+     * builder paramétrico); sem família (não pertence a trig/exp/log — gates existentes não a veem);
+     * primitiva NÃO declarada aqui (a linha ∫e^(−x²)=(√π/2)erf vive em integrate.cpp e é confirmada
+     * pelo oráculo); erf(0)=0 via NotableAtZero ativa fold/numérico automaticamente. */
+    {FnKind::Erf,     kFamilyNone,        DerivShape::GaussianExp,        +1, FnKind::None, false, FnKind::None, PrimitiveOuter::None, +1, false, FnKind::None, +1, +1, NotableAtZero::Zero, false},
 };
 
 }  // namespace
