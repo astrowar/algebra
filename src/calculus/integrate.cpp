@@ -1712,11 +1712,17 @@ IntegrationRefusal classify_primitive_failure(const Expression& e, const Express
     return IntegrationRefusal::None;
   }
   if (parameter.is_null()) return IntegrationRefusal::QuadraticSignUndetermined;   /* sem hipotese */
-  /* Hipotese DECLARADA muda o diagnostico: sinal negativo pede outra familia (log/artanh), e sinal
-   * positivo ausente-de-regra nao pode mais dizer 'sqrt nao verificavel' — medido: o provador de
-   * radicais verifica essas formas; o que falta é a linha proponente para este formato. */
+  /* [DI-INTEG/BUG-C] Medido com probe: 'assume b != 0' caía em NegativeParameterBranch porque o teste
+   * antigo era apenas !has_positive — nomeando um sinal NEGATIVO que ninguém declarou, contra a tabela
+   * de ui/docs/grammar.md ('sinal negativo DECLARADO'). Só a declaração explícita < 0 ganha o nome
+   * próprio; predicado que menciona o parâmetro sem determinar o sinal (nonzero etc.) deixa o sinal
+   * INDETERMINADO — fato honesto e ação acionável idêntica ao caso sem declaração. */
+  if (assumption_declares_negative(parameter, assumptions))
+    return IntegrationRefusal::NegativeParameterBranch;
+  /* Hipótese POSITIVA DECLARADA: o que falta é regra proponente para este formato
+   * (medido: o provador de radicais verifica essas formas), não verificação. */
   return positive ? IntegrationRefusal::QuadraticRuleAbsent
-                  : IntegrationRefusal::NegativeParameterBranch;
+                  : IntegrationRefusal::QuadraticSignUndetermined;
 }
 /* [DEF-REAL] Termos NÃO-NEGATIVOS para todo valor real da variável: quadrado par (pow(u,par)), produto
  * de um coeficiente racional ≥0 com um quadrado par, ou u^(2k) escrito como MUL de fatores IGUAIS em

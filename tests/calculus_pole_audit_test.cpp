@@ -621,6 +621,26 @@ void test_diint_improper_semi_reta_divergente() {
         "ausência estruturada (limit_engine ainda não prova +∞ aqui; nome/nomeação segue gap)");
 }
 
+// BUG-C (rotulo de recusa contradiz a hipotese): com 'assume b != 0' o sinal de b esta INDETERMINADO
+// — nem positivo nem negativo declarado. A causa antiga caía em NegativeParameterBranch por
+// !has_positive, nomeando um sinal negativo que ninguem declarou (literal mente contra a tabela de
+// ui/docs/grammar.md). O nome honesto e quadratic_sign_undetermined: declarar o sinal é a acao.
+void test_diint_nonzero_declared_names_sign_undetermined() {
+  const Expression b = symbol("b");
+  const IntegrationResult r =
+      integrate(N(1) / (X()*X() + b), X(), Assumptions{nonzero(b)});
+  check(r.refusal == DefiniteRefusal::QuadraticSignUndetermined &&
+            std::string(integration_refusal_name(r.refusal)) == "quadratic_sign_undetermined",
+        "DI-INTEG C: b!=0 nao declara sinal — a recusa diz sign_undetermined, jamais "
+        "negative_parameter_branch (que afirmaria uma declaracao inexistente)");
+  /* Contraste: a declaracao explicita NEGATIVA continua ganhando o nome proprio. */
+  const IntegrationResult neg =
+      integrate(N(1) / (X()*X() + b), X(), Assumptions{less(b, N(0))},
+                IntegrateOptions{});
+  check(neg.refusal == DefiniteRefusal::NegativeParameterBranch ||
+            neg.refusal == DefiniteRefusal::QuadraticRuleAbsent,
+        "DI-INTEG C': a<0 declarado mantem diagnostico da propria familia (nao sign_undetermined)");
+}
 
 static int symmath_suite_calculus_pole_audit() {
   std::cout << "SymMath " << symmath_version() << " — auditoria de polos em integral definida\n";
@@ -667,6 +687,8 @@ static int symmath_suite_calculus_pole_audit() {
            test_diint_polos_genuinos_vizinhos_continuam_divergentes);
   scenario("diint_improper_semi_reta_fecha_exato", test_diint_improper_semi_reta_fecha_exato);
   scenario("diint_improper_semi_reta_divergente", test_diint_improper_semi_reta_divergente);
+  scenario("diint_nonzero_declared_names_sign_undetermined",
+           test_diint_nonzero_declared_names_sign_undetermined);
   return report("auditoria de polos em integral definida valida");
 }
 
