@@ -11,6 +11,7 @@
 // GAP declarado: restrições (constraints) não consumidas — enviá-las devolve ausência estruturada,
 // pois ignorá-las em silêncio produziria um "mínimo" fora do domínio viável.
 #include "symmath/numeric/optimize.hpp"
+#include "symmath/core/machine_precision.hpp"   // tetos/resolução derivam da config única
 
 #include <cmath>
 #include <utility>
@@ -45,7 +46,8 @@ Rational decimal_unit(long long digits) {
 long long value_digits(const NumericOptions& options) {
   long long digits = options.working_digits;
   if (digits < 1) digits = 1;
-  if (digits > 15) digits = 15;
+  const long long working_cap = machine_working_digits();   // binary64 → 15 histórico
+  if (digits > working_cap) digits = working_cap;
   return digits;
 }
 
@@ -90,7 +92,9 @@ struct SearchState {
 };
 
 
-Rational resolution_floor() { return decimal_unit(7); }   // resolução mínima da busca por padrão
+// Resolução mínima da busca: METADE dos dígitos de trabalho da config (binary64 → decimal_unit(7),
+// idêntico ao literal histórico). A busca navega mais grosso que o dígito publicado.
+Rational resolution_floor() { return decimal_unit(machine_working_digits() / 2); }
 
 // Um varredura coordenada completa: tenta ±passo em cada coordenada, aceita melhora estrita.
 bool sweep(SearchState& state) {

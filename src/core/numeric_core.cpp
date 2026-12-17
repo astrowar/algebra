@@ -3,6 +3,7 @@
 
 #include "internal/poly_canon.hpp"   // canon_rat_* — única aritmética canônica (reuso §2 do audit)
 #include "symmath/core/expression.hpp"
+#include "symmath/core/machine_precision.hpp"   // tolerâncias/cortes derivam da config única
 
 #include <cmath>
 #include <cstdlib>
@@ -209,7 +210,16 @@ RationalRecognition recognize_rational(double value, double tolerance, long long
   RationalRecognition result;
   if (!std::isfinite(value) || !std::isfinite(tolerance) || tolerance < 0.0 || max_denominator < 1)
     return result;                                  // entrada fora do domínio: ausência
-  if (std::fabs(value) >= 1e15) return result;      // mesmo teto de honestidade de rational_of_double
+  // [PRECISAO-MAQUINA] recusa NOMEADA de coerência: tolerância pedida abaixo da resolução efetiva
+  // da config não é certificável — quem pede 1e-12 numa máquina binary32 (eps ~1.19e-7) recebe
+  // ausência com o piso reportado, jamais um representante fingindo precisão.
+  const double machine_resolution = machine_eps();
+  if (tolerance > 0.0 && tolerance < machine_resolution) {
+    result.machine_resolution_floor = machine_resolution;
+    return result;
+  }
+  // Teto de honestidade derivado dos dígitos de trabalho da config (binary64 → 1e15 histórico).
+  if (std::fabs(value) >= machine_power_of_ten(machine_working_digits())) return result;
 
   if (value == 0.0) {   // caso-limite: zero é EXATO em Q — sem convergente a produzir
     result.representative = Rational{};
@@ -248,7 +258,11 @@ RationalRecognition recognize_rational(double value, double tolerance, long long
   };
   record_convergent(numerator_current, denominator_current, 0.0);
 
-  while (remainder > 1e-16) {
+  // Corte da fração contínua derivado da resolução distinguível da config (binary64 → 1e-16):
+  // refinar além disto mede ruído de representação, não informação.
+  const double remainder_cutoff =
+      machine_power_of_ten(-static_cast<long long>(machine_decimal_digits()));
+  while (remainder > remainder_cutoff) {
     const double reciprocal = 1.0 / remainder;
     partial = static_cast<long long>(std::floor(reciprocal));
     // Guarda de overflow ANTES da multiplicação: a·h deve caber antes de somar o anterior.
@@ -270,6 +284,8 @@ RationalRecognition recognize_rational(double value, double tolerance, long long
     // Fábrica Rational normaliza (gcd=1, sinal no numerador) — o "racional normalizado" do contrato.
     result.representative = Rational(best_numerator * static_cast<long long>(sign), best_denominator);
     result.achieved_error = best_error;
+    // Witness rotulado pela precisão usada (docs/machine_precision.md §semântica honesta).
+    result.machine_mantissa_bits = machine_precision().mantissa_bits;
   }
   return result;
 }

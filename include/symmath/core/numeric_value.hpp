@@ -14,6 +14,7 @@
 //     contaminado.
 #pragma once
 #include "symmath/core/api.hpp"
+#include "symmath/core/machine_precision.hpp"   // PONTO ÚNICO da precisão: defaults derivados da config
 
 #include <cmath>
 #include <cstddef>
@@ -36,11 +37,13 @@ class Numeric {
   SYMMATH_API bool is_finite() const { return std::isfinite(value_); }
 
   // Comparação exige tolerância nomeada: esconder epsilon atrás de operator== é exatamente o erro
-  // que este tipo evita ao não oferecer operator==.
-  SYMMATH_API bool approximately_equal(Numeric other, double tolerance = 1e-12) const {
+  // que este tipo evita ao não oferecer operator==. O default deriva da CONFIG de precisão da
+  // máquina (binary64 medido ⇒ 1e-12 idêntico ao literal histórico; ver docs/machine_precision.md).
+  SYMMATH_API bool approximately_equal(Numeric other,
+                                       double tolerance = machine_default_tolerance()) const {
     return std::fabs(value_ - other.value_) <= tolerance;
   }
-  SYMMATH_API int compare(Numeric other, double tolerance = 1e-12) const {
+  SYMMATH_API int compare(Numeric other, double tolerance = machine_default_tolerance()) const {
     const double difference = value_ - other.value_;
     if (std::fabs(difference) <= tolerance) return 0;
     return difference < 0 ? -1 : 1;
@@ -61,6 +64,8 @@ class Numeric {
 };
 
 // Constantes legíveis em vez de números mágicos espalhados.
+// kDefaultTolerance permanece como o valor do MUNDO DE REFERÊNCIA (binary64) para compatibilidade;
+// quem consulta tolerância EFETIVA usa machine_default_tolerance() (config viva — ponto único).
 inline constexpr double kDefaultTolerance = 1e-12;
 inline constexpr double kDisplayDecimals = 6;
 /* [PORT-Msvc] Casas decimais como INTEIRO: to_string(unsigned) recebe um inteiro, e passar a constante

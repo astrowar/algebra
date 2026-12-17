@@ -27,6 +27,7 @@
 // da CERTIFICAÇÃO da escada e permanecem ausência honesta — nunca convergência fingida.
 #include "symmath/numeric/integrate.hpp"
 #include "internal/rat_detail.hpp"
+#include "symmath/core/machine_precision.hpp"   // tetos/tolerâncias derivam da config única
 
 #include <cmath>
 #include <functional>
@@ -74,6 +75,9 @@ constexpr int PROBE_LEVELS = 4;            // degraus da sonda de assinatura (co
 constexpr int MAX_SCAN_LEVEL = 13;         // teto da escada: width/4^13 ≈ 6e-9·width
 constexpr double PROBEGATE_DECAY = 0.6;    // decaimento mínimo do peso eps·|f| entre degraus da sonda
 constexpr double DECAY_GATE = 0.8;         // razão máxima do incremento por nível para extrapolar
+// [PRECISAO-MAQUINA — DESVIO DOCUMENTADO docs/machine_precision.md] Estas DUAS são calibração de
+// custo/ruído do pipeline Simpson do mundo de referência (não limiar de correção): derivação
+// proporcional para binary32 exigiria recalibração de port — ficam literais até lá.
 constexpr double EDGE_LEVEL_TOL = 1e-9;    // Simpson dos níveis: não mais fino que isto (custo/ruído)
 constexpr double EDGE_CERT_TRIGGER = 1e-6; // gatilho: |incremento| <= trigger·width para extrapolar
 constexpr double EXTRAP_SAFETY = 4.0;      // folga da cota sobre a cauda geométrica prevista
@@ -87,12 +91,14 @@ Rational decimal_unit(long long digits) {
 long long effective_digits(const NumericOptions& options) {
   long long digits = options.goals.accuracy_digits.value_or(options.working_digits);
   if (digits < 1) digits = 1;
-  if (digits > 15) digits = 15;   // ilha double: pedir mais gera aviso, nunca silêncio
+  // Teto DERIVADO da config de precisão (binary64 → 15 histórico): pedir mais gera aviso, nunca silêncio.
+  const long long working_cap = machine_working_digits();
+  if (digits > working_cap) digits = working_cap;
   return digits;
 }
 
 bool precision_capped(const NumericOptions& options) {
-  return options.goals.accuracy_digits.value_or(options.working_digits) > 15;
+  return options.goals.accuracy_digits.value_or(options.working_digits) > machine_working_digits();
 }
 
 // Largura REAL do intervalo [a, b] em double (larguras de painel entram nas fórmulas de Simpson).
@@ -107,7 +113,7 @@ enum class Halt { Ok, Diverged, Singularity, Budget, Depth };
 
 struct QuadKernel {
   std::function<std::optional<double>(const Rational&)> sample;
-  double tol_total = 1e-12;
+  double tol_total = machine_default_tolerance();   // default derivado da config (1e-12 no binary64)
   double total_width = 1.0;
   long long budget = 100000;
   long long max_depth = 256;
@@ -187,7 +193,7 @@ void refine(QuadKernel& kernel, const Rational& a, const Rational& b, double fa,
   // distribuída por largura (15·tol·w/W), janelas largas exigem precisão ABAIXO do ruído =>
   // critério insatisfatível e subdivisão infinita. Aceitar dentro do ruído mantém a cota honesta:
   // err_sum continua somando gap/15 de cada painel aceito.
-  const double noise_floor = 8.0 * std::numeric_limits<double>::epsilon() * width *
+  const double noise_floor = 8.0 * machine_eps() * width *
                              (std::fabs(fa) + std::fabs(fm) + std::fabs(fb));
   if (gap <= 15.0 * local_tol || gap <= noise_floor) {
     trace_panel(kernel, a, b, mid, true, depth, gap);

@@ -84,6 +84,7 @@ add_library(symmath
   src/core/integer.cpp
   src/core/numeric_value.cpp
   src/core/numeric_core.cpp
+  src/core/machine_precision.cpp          # ponto único da precisão da máquina (config)
   src/core/rational_value.cpp
   src/core/trap.cpp
   src/internal/embedded_eh_shim.cpp

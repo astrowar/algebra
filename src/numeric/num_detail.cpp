@@ -1,5 +1,6 @@
 // num_detail.cpp — implementação dos helpers privados do eixo numérico. Ver num_detail.hpp.
 #include "num_detail.hpp"
+#include "symmath/core/machine_precision.hpp"   // tetos derivam da config única
 
 #include <cmath>
 #include <limits>
@@ -299,9 +300,14 @@ std::vector<Identifier> free_symbol_ids(const Expression& expression) {
 }
 
 std::optional<Rational> rational_of_double(double value, long long digits) {
-  if (!std::isfinite(value) || std::fabs(value) >= 1e12) return std::nullopt;
+  // Teto e caps DERIVADOS da config de precisão (binary64: |v| < 1e12, digits ≤ 15 — os
+  // literais históricos saíram daqui para o ponto único docs/machine_precision.md).
+  if (!std::isfinite(value) ||
+      std::fabs(value) >= machine_power_of_ten(machine_working_digits() - 3))
+    return std::nullopt;
   if (digits < 0) digits = 0;
-  if (digits > 15) digits = 15;   // teto da ilha double: pedir mais seria fingir precisão
+  const long long working_cap = machine_working_digits();
+  if (digits > working_cap) digits = working_cap;   // pedir mais seria fingir precisão
   const Integer scale = Integer(10).pow(static_cast<unsigned>(digits));
   const double integral = std::trunc(value);
   const long long fraction = std::llround((value - integral) * std::pow(10.0, digits));

@@ -43,7 +43,8 @@ std::optional<Rational> eval_exact(const Expression& expr, const Expression& var
 std::optional<double> sample_double(const Expression& expr, const Expression& var,
                                     const Rational& point);
 
-// Representante RACIONAL de um double com `digits` casas decimais (teto de 15 pela ilha double).
+// Representante RACIONAL de um double com `digits` casas decimais (teto DERIVADO da config de
+// precisão da máquina — binary64: teto 15 dígitos/magnitude 1e12; docs/machine_precision.md).
 // O denominador 10^digits mantém a perda de precisão VISÍVEL (D7) em vez de silenciosa. nullopt
 // para não-finito ou magnitude >= 1e12 (explosão de representação, ausência honesta).
 std::optional<Rational> rational_of_double(double value, long long digits);

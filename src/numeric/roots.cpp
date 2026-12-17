@@ -20,6 +20,7 @@
 // cartesiano com teto explícito. Completude só quando TODAS as coordenadas provaram distintas==grau
 // e o produto coube no teto. Sistemas acoplados genuinely multivariados seguem fora (ausência tipada).
 #include "symmath/numeric/roots.hpp"
+#include "symmath/core/machine_precision.hpp"   // teto de dígitos derivado da config única
 
 #include <map>
 #include <utility>
@@ -48,7 +49,8 @@ Rational rat_abs(const Rational& value) { return value.is_negative() ? canon_rat
 long long effective_digits(const NumericOptions& options) {
   long long digits = options.working_digits;
   if (digits < 1) digits = 1;
-  if (digits > 15) digits = 15;   // teto da ilha de representação
+  const long long working_cap = machine_working_digits();   // binary64 → 15 histórico
+  if (digits > working_cap) digits = working_cap;
   return digits;
 }
 

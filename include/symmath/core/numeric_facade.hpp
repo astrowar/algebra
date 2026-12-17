@@ -96,6 +96,12 @@ SYMMATH_API NumericFacadeBoundary numeric_accepts(const Rational& exact);
 struct RationalRecognition {
   std::optional<Rational> representative;   // presente ⇔ |value−representative| ≤ tolerance
   double achieved_error = 0.0;              // |value−representative| — alimenta witness [c±err] (F5)
+  // [PRECISAO-MAQUINA] Proveniência do veredicto (docs/machine_precision.md):
+  //   * machine_mantissa_bits: precisão da máquina usada quando HOUVE aceite (witness rotulado);
+  //   * machine_resolution_floor: quando > 0, a AUSÊNCIA é nomeada — a tolerância pedida está
+  //     abaixo da resolução efetiva da config (machine_eps()) e reconhecer aqui seria fingir.
+  unsigned machine_mantissa_bits = 0;
+  double machine_resolution_floor = 0.0;
 };
 
 SYMMATH_API RationalRecognition recognize_rational(double value, double tolerance,

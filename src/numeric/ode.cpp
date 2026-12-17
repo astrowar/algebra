@@ -53,7 +53,7 @@
 #include "internal/poly_canon.hpp"
 #include "internal/rat_detail.hpp"
 #include "num_detail.hpp"
-#include "symmath/core/trap.hpp"
+#include "symmath/core/machine_precision.hpp"   // teto de dígitos derivado da config única
 
 namespace symmath {
 
@@ -84,7 +84,8 @@ Rational decimal_unit(long long digits) {
 long long node_digits(const OdeOptions& options) {
   long long digits = options.goals.accuracy_digits.value_or(options.working_digits);
   if (digits < 1) digits = 1;
-  if (digits > 15) digits = 15;
+  const long long working_cap = machine_working_digits();   // binary64 → 15 histórico
+  if (digits > working_cap) digits = working_cap;
   return digits;
 }
 
@@ -308,7 +309,7 @@ struct WalkState {
   Rational step;
   Rational min_step;
   std::vector<double> state;      // valores double de todas as componentes
-  long long digits = 15;
+  long long digits = machine_working_digits();   // inicial derives da config (binary64 → 15 histórico)
   long long step_cap = 0;
   long long steps = 0;
   long long shrinks = 0;
