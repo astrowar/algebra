@@ -2,6 +2,7 @@
 #include "symmath/core/numeric_core.hpp"
 
 #include "internal/poly_canon.hpp"   // canon_rat_* — única aritmética canônica (reuso §2 do audit)
+#include "symmath/core/expression.hpp"
 
 #include <cmath>
 #include <cstdlib>
@@ -127,6 +128,66 @@ NumericFacadeBoundary numeric_accepts(const Rational& exact) {
                          ? nullptr
                          : "inteiro_fora_de_long_long";   // motivo nomeado, jamais truncamento
   return boundary;
+}
+
+// ===== [F1/ROLLOUT] bordas AST↔facade ==========================================================
+
+const char* numeric_refusal_name(NumericRefusal refusal) {
+  switch (refusal) {
+    case NumericRefusal::Accepted: return "aceito";
+    case NumericRefusal::NaoNumerico: return "nao_numerico";
+    case NumericRefusal::ForaDeLongLong: return "fora_de_long_long";
+    case NumericRefusal::Estendido: return "estendido";
+  }
+  return "?";
+}
+
+NumericFromExpression numeric_from_expression(const Expression& expression) {
+  NumericFromExpression result;
+  if (expression.is_null()) {
+    result.refusal = NumericRefusal::NaoNumerico;
+    return result;
+  }
+  switch (expression.type()) {
+    case NodeType::Rational: {
+      const Rational value = expression.rational_value();
+      if (!numeric_accepts(value).accepted) {
+        result.refusal = NumericRefusal::ForaDeLongLong;
+        return result;
+      }
+      result.value = NumericValue::rational(value);
+      result.refusal = NumericRefusal::Accepted;
+      return result;
+    }
+    case NodeType::Numeric:
+      // A ilha D29 já carrega o double: entrada direta no mundo aproximado.
+      result.value = NumericValue::machine(expression.numeric_payload());
+      result.refusal = NumericRefusal::Accepted;
+      return result;
+    case NodeType::Extended:
+      // ±∞/indeterminado NÃO viram double (§6 da spec): recusa nomeada.
+      result.refusal = NumericRefusal::Estendido;
+      return result;
+    default:
+      // Symbol/Constant (pi,e,i)/Add/Mul/Pow/Fn/... — forma composta ou constante simbólica não
+      // dobra em número sem prova (mesma disciplina do numv(pi) recusante).
+      result.refusal = NumericRefusal::NaoNumerico;
+      return result;
+  }
+}
+
+std::optional<Expression> expression_from_numeric(const NumericValue& value) {
+  if (value.is_machine()) {
+    const auto approx = value.to_double();          // API pública; nunca nullptr aqui
+    return approx ? std::optional<Expression>(approximate(Numeric{*approx})) : std::nullopt;
+  }
+  const auto rational_value = value.to_rational();
+  if (!rational_value) return std::nullopt;
+  const Rational exact = *rational_value;
+  if (!numeric_accepts(exact).accepted) return std::nullopt;   // recusa nomeada via facade
+  if (exact.denominator() == Integer{1})
+    return number(exact.numerator().to_long_long());
+  return rational(exact.numerator().to_long_long(), exact.denominator().to_long_long());
 }
 
 }  // namespace symmath

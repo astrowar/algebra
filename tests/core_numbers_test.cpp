@@ -146,6 +146,45 @@ void test_numeric_core_facade() {
         "[F1] to_double() converterá mundo exato explicitamente");
 }
 
+// [F1/ROLLOUT] Bordas AST↔facade: entrada só de literais (com recusa NOMEADA nas ausências) e
+// saída round-trip preservando o rótulo ~ do mundo aproximado.
+void test_numeric_core_ast_borders() {
+  // Expressão → facade: literais entram; símbolo/constante/forma composta são recusados por nome.
+  const auto third = numeric_from_expression(rational(1, 3));
+  check(third.refusal == NumericRefusal::Accepted && third.value.has_value() &&
+            third.value->kind() == NumericKind::Rational,
+        "[F1/rollout] rational(1,3) entra na facade como Rational");
+  const auto machine_in = numeric_from_expression(approximate(Numeric{0.5}));
+  check(machine_in.refusal == NumericRefusal::Accepted &&
+            machine_in.value.has_value() && machine_in.value->is_machine(),
+        "[F1/rollout] nó Numeric da ilha D29 entra direto no mundo aproximado");
+  check(numeric_from_expression(symbol("x")).refusal == NumericRefusal::NaoNumerico,
+        "[F1/rollout] símbolo é recusa nomeada 'nao_numerico'");
+  check(numeric_from_expression(pi()).refusal == NumericRefusal::NaoNumerico,
+        "[F1/rollout] pi() NÃO dobra em número sem prova — coerente com numv(pi) recusante");
+  check(numeric_from_expression(make_add({number(1), number(2)})).refusal ==
+            NumericRefusal::NaoNumerico,
+        "[F1/rollout] forma composta (Add) é recusa nomeada, não avaliação silenciosa");
+  const Rational huge(Integer::from_decimal("1208925819614629174706176"));
+  (void)huge;
+  const auto huge_in = numeric_from_expression(number(Integer::from_decimal("1208925819614629174706176")));
+  check(huge_in.refusal == NumericRefusal::ForaDeLongLong && !huge_in.value.has_value(),
+        "[F1/rollout] literal 2^80 é recusa nomeada 'fora_de_long_long', nunca truncamento");
+
+  // Facade → Expressão: exato volta EXATO; aproximado volta ROTULADO ~ (D29).
+  const auto back_third = expression_from_numeric(NumericValue::rational(Rational(1, 3)));
+  check(back_third.has_value() && back_third->try_rational() == Rational(1, 3) &&
+            back_third->type() == NodeType::Rational,
+        "[F1/rollout] Rational 1/3 volta à AST como literal exato");
+  const auto back_machine = expression_from_numeric(NumericValue::machine(2.5));
+  check(back_machine.has_value() && is_approximate(*back_machine) &&
+            *back_machine->try_numeric_payload() == 2.5,
+        "[F1/rollout] MachineReal volta rotulado ~ via approximate() — D29 intacto");
+  const Integer huge_integer(Integer::from_decimal("1208925819614629174706176"));
+  check(!expression_from_numeric(NumericValue::rational(Rational(huge_integer))).has_value(),
+        "[F1/rollout] saída além de long long é AUSÊNCIA, jamais truncamento");
+}
+
 }  // namespace
 
 static int symmath_suite_core_numbers() {
@@ -157,6 +196,7 @@ static int symmath_suite_core_numbers() {
   scenario("numeric_aproximado", test_numeric_aproximado);
   scenario("ponte_com_ast", test_ponte_com_ast);
   scenario("numeric_core_facade", test_numeric_core_facade);
+  scenario("numeric_core_ast_borders", test_numeric_core_ast_borders);
   return report("core-numbers valida");
 }
 

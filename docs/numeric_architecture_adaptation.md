@@ -63,6 +63,13 @@ double→MachineReal autorizada; div-zero = ausência nomeada; approx→exact in
 to_double explícito nos dois sentidos; conversão p/ double via decimal exato sem overflow
 prematuro). Pins: suite core_numbers (12 verificações novas); ctest 13/13.
 
+**F1 ROLLOUT ENTREGUE**: bordas AST↔facade nas duas direções (`numeric_from_expression` /
+`expression_from_numeric` com `NumericRefusal` nomeado). Regras pinadas: só literais entram
+(Rational dentro de long long + nó Numeric da ilha D29); símbolo, constante simbólica (pi()/e() —
+coerente com numv(pi) recusante), forma composta e Extended são RECUSAS por nome;
+saída volta exata pelo mundo exato e ROTULADA ~ (~D29) pelo mundo aproximado; magnitude além do
+contrato é ausência nos dois sentidos. Pins: suite core_numbers agora com 52 verificações; ctest 13/13.
+
 ### 2.3 Reorganização de módulos (§12)
 A árvore proposta renomeia everything. Custos: churn em 270+ sítios, history TSV do ledger, includes
 do adaptador. **Recomendação**: adotar os CONCEITOS (NumericCore/NumericalEngine já existem como
