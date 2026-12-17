@@ -1,2 +1,2 @@
-numv(pi)recusado: operacao nao suportada pelo motor
-numv(e)recusado: operacao nao suportada pelo motor
+numv(pi)recusado: operacao nao suportada pelo motor <transcendent_not_digitized>
+numv(e)recusado: operacao nao suportada pelo motor <transcendent_not_digitized>

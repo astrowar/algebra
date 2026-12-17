@@ -1458,6 +1458,22 @@ sm_status run_frontier_report(Fn fn, const char* text_arg, sm_result* out) {
   return emit_frontier_report(rep, out);
 }
 
+/* [NUMV/NOME] A ausência de digitização ganha NOME quando a árvore carrega π/e como constantes
+ * simbólicas (missão repl-expand item 4: semântica nomeada honesta). MEDIDO (tmp/probe_pi.cpp):
+ * n_value(pi,n)/n_value(e,n) devolvem BoundKind::Unknown — contrato de numeric/value.hpp exige
+ * AUSÊNCIA fora da aritmética exata em Q; fabricar dígitos nesta borda seria aproximação
+ * silenciosa proibida. O nome diz POR QUE não há número, sem afirmar mais do que a lib garante;
+ * expressões exatas racionais (numv(1/3), corpus 33) seguem com qualificador vazio — a causa
+ * ali é outra (o motor devolve o próprio valor) e não se inventa nome para ela aqui. */
+bool carries_symbolic_constant(const Expression& e) {
+  if (e.is_null()) return false;
+  if (expr_equal(e, pi()) || expr_equal(e, euler())) return true;
+  for (const Expression& child : e.args()) {
+    if (carries_symbolic_constant(child)) return true;
+  }
+  return false;
+}
+
 sm_status op_numeric(const char* const* argv, int argc, sm_result* out) {
   Expression e;
   sm_err_cat cat = SYM_ERR_NONE;
@@ -1474,6 +1490,10 @@ sm_status op_numeric(const char* const* argv, int argc, sm_result* out) {
     if (!is_approximate(val)) {
       /* o motor devolveu a propria entrada: nao houve avaliacao numerica.
        * Rotular como aproximado afirmaria mais do que o motor disse. */
+      if (carries_symbolic_constant(val)) {
+        /* [NUMV/NOME] π/e simbólicos: a causa tipada viaja no canal qualifier (27+NUL cabe nos 32). */
+        copy_capped("transcendent_not_digitized", out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+      }
       return SYM_OP_NOT_SUPPORTED;
     }
     out->approximate = true; /* ilha Numeric sempre APROXIMADO na apresentacao */
