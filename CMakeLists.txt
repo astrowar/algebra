@@ -341,6 +341,15 @@ target_link_libraries(symmath_math_algebra PRIVATE symmath)
 add_test(NAME math_algebra COMMAND symmath_math_algebra algebra)
 set_tests_properties(math_algebra PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
 
+# Família machine_precision — pin da missão "precisão da máquina como parâmetro de config":
+# alvo próprio (regra das famílias: um executável por família, runner genérico compartilhado).
+add_executable(symmath_machine_precision
+  tests/runner_contract_tests.cpp          # main genérico suite_main (filtro por argv)
+  tests/machine_precision_test.cpp)
+target_link_libraries(symmath_machine_precision PRIVATE symmath)
+add_test(NAME machine_precision COMMAND symmath_machine_precision machine_precision)
+set_tests_properties(machine_precision PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
+
 # CENÁRIOS MATEMÁTICOS: [INFRA-TEST-SPEED] os 16 binários module_* historically colapsaram em um
 # executável único; o split por família (SYM_MATH_REGISTER families) devolve UM executável POR
 # FAMÍLIA, registrado sob o MESMO nome ctest (`math_<família>`). Uma mudança de poucas linhas em
