@@ -41,9 +41,12 @@
 #define SYM_UI_MAX_TEXT 256u
 #endif
 
-/* Rotulo de estado do resultado ("generic", "branch-limited", ...). */
+/* Rotulo de estado do resultado ("generic", "branch-limited", ...).
+ * [DESIG-REPL] 32→64: o qualifier passou a carregar também a JUSTIFICATIVA canônica da prova
+ * ('regra:normalize_linear(divisor_negativo_inverteu)' = 48 chars — medido). Aditivo: todo
+ * conteúdo que cabia em 32 continua cabendo; truncamentos existentes inalterados. */
 #ifndef SYM_UI_MAX_QUAL
-#define SYM_UI_MAX_QUAL 32u
+#define SYM_UI_MAX_QUAL 64u
 #endif
 
 /* Mensagem de erro curta (ASCII sempre). */

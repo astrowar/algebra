@@ -1327,7 +1327,24 @@ static sm_status run_bare(sm_session* s, const char* line) {
   if (!validate_expr(s, line)) {
     return SYM_OP_ABORTED;
   }
-  st = s->engine->invoke(s->engine->user, SYM_OP_EVAL, &line, 1, &res);
+  /* [DESIG-REPL] Hipóteses de sessão ('assume a > 0') viajam also para a AVALIAÇÃO simples:
+   * sem elas normalize_linear recusaria 'k*a+1>0' mesmo com o sinal já declarado na sessão —
+   * a mesma disciplina do slot @spec que intg já usa (build_assume_spec). */
+  if (s->n_assume > 0u) {
+    char spec[SYM_UI_MAX_ARGS * SYM_UI_ASSUME_TERM_LEN + 64u];
+    const char* argv_ext[2];
+    argv_ext[0] = line;
+    argv_ext[1] = spec;
+    if (build_assume_spec(s, spec, sizeof(spec))) {
+      st = s->engine->invoke(s->engine->user, SYM_OP_EVAL, (const char* const*)argv_ext,
+                             2, &res);
+    } else {
+      emit_err(s, SYM_ERR_SIZE, 1u, "assumption spec exceeds the transport buffer");
+      return SYM_OP_ABORTED;
+    }
+  } else {
+    st = s->engine->invoke(s->engine->user, SYM_OP_EVAL, &line, 1, &res);
+  }
   emit_result(s, st, &res);
   s->cmd_count++;
   if (st == SYM_OP_OK) {

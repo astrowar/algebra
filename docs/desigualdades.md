@@ -151,6 +151,32 @@ BUG-2 (comparador novo fora do render_pretty). Correções pinadas:
   102 agora espelha o GT byte-a-byte no valor reduzido; justificativas atualizadas no INDEX.md.
   Guardas c31/test_parser já pinavam a gramática infix desde a fase 1 (continvam verdes).
 
+### [DESIG-PROVA] Descarga de condições prováveis + fronteira legível (feedback do dono)
+
+O dono apontou que `condicoes: normalize_linear; condicao: greater(2, 0)` vazava (1) o nome interno
+como texto cru e (2) condição TRIVIALLY verdadeira como obrigação pendente. Correção nas três
+regras pedidas:
+- **(a) descarga interna**: sinal decidido pela ordem canônica em Q NÃO é obrigação — vira parte da
+  PROVA com traço registrado (TRACE_STEP "inequalities/normalize_linear" na lib, discharge
+  documentado). O canal `condicoes` fica VAZIO por construção nesta rota: toda aceitação establish
+  o sinal por prova ou hipótese nomeada (caso contrário é recusa `multiplier_sign_unknown`).
+- **(b) borda legível**: a justificativa sai no QUALIFIER como literal canônico legível
+  `<regra:normalize_linear(<base>)>` com bases `divisor_positivo` /
+  `divisor_negativo_inverteu` / `sinal_estabelecido` / `sinal_via_hipotese` (campo novo
+  `RuleOutcome::sign_basis`, append-only). SYM_UI_MAX_QUAL 32→64 aditivo (medida: o literal mais
+  longo tem 48 chars) — side effect medido: BUG-3 (qualifier truncado, corpus 45) RESOLVIDO, expect
+  regrava­do com justificativa no INDEX.
+- **(c) spec §4**: a condição de sinal do divisor É publicada — COMO PARTE da justificativa
+  ('divide por 2>0 preserva sentido' ≙ `(divisor_positivo)`), não como pedido ao usuário.
+- Pins: suíte lib cobre sign_basis nos quatro caminhos; corpus 102/103 medem a face REPL exata;
+  `k*a+1 > 0` sem hipótese PERMANECE na forma original (recusa nomeada); com `assume a > 0`
+  REDUZ sob `sinal_via_hipotese` (hipóteses de sessão viajam para op_eval pelo mesmo transporte
+  @spec do intg — slot posicional documentado). Ambiguidade real (dois candidatos que reduzem,
+  ex. x>y) preserva a forma original — nunca se adivinha qual publicar.
+- [ADIADO] cosmético: lado isolado SIMBÓLICO ('k > -1 * 1 * a^(-1)') não passa por reescrita de
+  apresentação (simplify da lib não reescreve pow(a,-1) em fração); o VALOR está correto e o
+  round-trip parseia — polish de apresentador fica fora deste lote.
+
 ## Fase 2 — manipulação com desigualdades (spec §14 passos 5-8 + repertório)
 
 ### isolate_variable / normalize_linear (§12 transformations) — âncora Reduce afim do WM

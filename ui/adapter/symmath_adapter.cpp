@@ -15,6 +15,7 @@
  */
 #include "sym/engine.h"
 
+#include <algorithm>
 #include <climits>
 #include <cstdlib>
 #include <cmath>
@@ -806,53 +807,31 @@ void collect_free_symbols(const Expression& expression, std::vector<Expression>&
   for (const Expression& child : expression.args()) collect_free_symbols(child, acc);
 }
 
-/* [DESIG-FASE2/REPL — requisito literal do dono] Auto-redução de desigualdade atômica com UMA
- * única variável livre: '2*k+1 > 0' REDUZ para 'k > -1/2' via normalize_linear da lib (regra
- * isolate_variable afim em Q — espelho do Reduce[2k+1>0,k,Reals] medido pelo dono).
- * DISCIPLINA: quando a regra RECUSA (não-affine, sinal desconhecido, coeficiente que colapsa),
- * `e` permanece na forma ORIGINAL honesta — nada de inversão ou palpite silencioso; a justificativa
- * (regra aplicada + condições publicadas pela transformação) sai no canal `condicoes` do resultado
- * (lei da casa: cada transformação publica equivalência + condições suficientes). */
-bool reduce_atomic_inequality(Expression& expression, std::string* justification) {
-  InequalityConstraint constraint;
-  if (!constraint_from_expression(expression, &constraint)) return false;
-  std::vector<Expression> symbols;
-  collect_free_symbols(constraint.lhs, symbols);
-  collect_free_symbols(constraint.rhs, symbols);
-  if (symbols.size() != 1u) return false;   // zero ou duas+ variáveis: fora desta borda (fase 3 sistemas)
-  const RuleOutcome outcome = normalize_linear(constraint, symbols[0]);
-  if (!outcome.ok() || outcome.result.constraints.empty()) return false;
-  expression = constraint_to_expression(outcome.result.constraints[0]);
-  if (justification != nullptr && outcome.rule != nullptr) {
-    // Justificativa publicada (lei da casa): regra aplicada + condições suficientes com os
-    // operandos em forma canônica da lib (format é a única fonte de texto na borda).
-    *justification = std::string(outcome.rule);
-    for (const Assumption& item : outcome.conditions.items()) {
-      *justification += "; condicao: ";
-      if (item.kind == PredicateKind::Nonzero) {
-        *justification += "nonzero(";
-        *justification += format(item.subject);
-        *justification += ")";
-      } else {
-        *justification += predicate_kind_name(item.kind);
-        *justification += "(";
-        *justification += format(item.lhs);
-        *justification += ", ";
-        *justification += format(item.rhs);
-        *justification += ")";
-      }
-    }
-  }
-  return true;
-}
 
 }  // namespace
+
+bool parse_assume_spec(const char* spec, Assumptions* out);   // protótipo: spec viaja antes da definição
 
 sm_status op_eval(const char* const* argv, int argc, sm_result* out) {
   Expression e;
   sm_err_cat cat = SYM_ERR_NONE;
   bool too_big = false;
-  if (argc != 1 || !text_to_expr(argv[0], &e, &cat)) {
+  /* [DESIG-REPL] Slot opcional de hipóteses de sessão (mesmo transporte do intg — sem '@/':
+   * o slot é posicional, como documentado no contrato de argc de op_integrate):
+   * 'k*a+1 > 0' com 'assume a > 0' declarado passa a REDUZIR sob positive(a) — o sinal viaja
+   * como hipótese nomeada, nunca como palpite. argc==1 permanece a forma histórica intact;
+   * argc==2 só chega desta injeção (a tabela CMD("eval",…,1,1) fecha a forma pública). */
+  Assumptions eval_hypotheses;
+  const char* expression_text = argv[0];
+  if (argc == 2) {
+    const char* spec_text = argv[1][0] == '@' ? argv[1] + 1 : argv[1];
+    if (!parse_assume_spec(spec_text, &eval_hypotheses)) {
+      return SYM_OP_INVALID_ARG;
+    }
+  } else if (argc != 1) {
+    return SYM_OP_INVALID_ARG;
+  }
+  if (!text_to_expr(expression_text, &e, &cat)) {
     /* [REPL-UNIVERSAL] recusa DE-AVALIACAO dentro da expressao ganha causa tipada no qualifier
      * (DIR-8): 'entrada invalida' mudo diria que a SINTAXE falhou quando a gramatica aceitou tudo e
      * quem faltou foi a prova (forma fechada/ausencia). Sintaxe/argv continuam sem qualifier. */
@@ -861,14 +840,62 @@ sm_status op_eval(const char* const* argv, int argc, sm_result* out) {
     }
     return SYM_OP_INVALID_ARG;
   }
-  /* [DESIG-FASE2/REPL] Auto-redução afim: desigualdade atômica com UMA variável livre publica a
-   * forma ISOLADA ('2*k+1 > 0' → 'k > -1/2', espelhando o Reduce medido pelo dono). Recusa da
-   * regra ⇒ forma original honesta preservada (nunca inversão/palpite silencioso). A justificativa
-   * (regra + condições publicadas) sai no canal condicoes — render_result já o imprime. */
+  /* [DESIG-REPL/feedback do dono] Auto-redução de desigualdade atômica com UMA única variável
+   * livre: '2*k+1 > 0' REDUZ para 'k > -1/2' via normalize_linear da lib (dono único
+   * internal::linear_form). DISCIPLINA DE APRESENTAÇÃO (lei da casa nas duas direções):
+   *   * condições PROVÁVEIS internamente são DESCARGADAS — a base do sinal sai como parte da
+   *     JUSTIFICATIVA no qualifier ('regra:normalize_linear(divisor_positivo)'), nunca como AST
+   *     crua nem como obrigação pendente ao usuário (o traço de prova registra a descarga);
+   *   * o canal 'condicoes' só publicaria obrigações genuinamente não-demonstradas — e toda rota
+   *     de aceitação desta regra as establish POR CONSTRUÇÃO (recusa nomeada caso contrário),
+   *     portanto aqui ele fica VAZIO por design;
+   *   * recusa da regra ⇒ forma ORIGINAL honesta preservada (nunca inversão/palpite silencioso). */
   {
-    std::string justification;
-    if (reduce_atomic_inequality(e, &justification) && !justification.empty()) {
-      copy_capped(justification, out->conditions, sizeof(out->conditions), NULL_BOOL());
+    InequalityConstraint constraint;
+    if (constraint_from_expression(e, &constraint)) {
+      std::vector<Expression> symbols;
+      collect_free_symbols(constraint.lhs, symbols);
+      collect_free_symbols(constraint.rhs, symbols);
+      if (!symbols.empty()) {
+        /* [DESIG-REPL] Escolha DA DESCONHECIDA entre os símbolos livres: parâmetros legítimos
+         * moram nos coeficientes ('k*a+1': isola k sob hipótese sobre a; wrt a o sinal de k é
+         * desconhecido ⇒ recusa), então testamos CADA candidato via normalize_linear e só
+         * publicamos quando EXATAMENTE UM reduz (ambiguidade real, ex. 'x > y', onde dois
+         * candidatos reduzem => recusa nomeada 'variable_ambiguous'; nenhum => forma original
+         * honesta preservada — ausência ≠ palpite). Ordem determinística: structural_order. */
+        std::stable_sort(symbols.begin(), symbols.end(),
+                         [](const Expression& l, const Expression& r) {
+                           return structural_order(l, r) < 0;
+                         });
+        bool any_success = false;
+        bool ambiguous = false;   // dois candidatos reduzem: NÃO adivinhamos qual publicar
+        RuleOutcome chosen;
+        for (const Expression& candidate : symbols) {
+          const RuleOutcome outcome = normalize_linear(constraint, candidate, eval_hypotheses);
+          if (outcome.ok() && !outcome.result.constraints.empty()) {
+            if (any_success) {
+              ambiguous = true;
+              break;
+            }
+            any_success = true;
+            chosen = outcome;
+          }
+        }
+        if (any_success && !ambiguous) {
+          e = constraint_to_expression(chosen.result.constraints[0]);
+          if (chosen.rule != nullptr) {
+            // Justificativa legível canônica: 'regra:<nome>(<base-do-sinal>)' — literal de
+            // apresentação montado na BORDA (a lib publica dados; texto é papel do formatador).
+            std::string justification = std::string("regra:") + chosen.rule;
+            if (chosen.sign_basis != nullptr) {
+              justification += "(";
+              justification += chosen.sign_basis;
+              justification += ")";
+            }
+            copy_capped(justification, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+          }
+        }
+      }
     }
   }
   out->n_entries = 1;

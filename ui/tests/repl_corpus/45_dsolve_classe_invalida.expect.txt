@@ -1,1 +1,1 @@
-dsolve(talmint,void,1)recusado: entrada invalida para esta operacao <classes:direct,separable,linear>
+dsolve(talmint,void,1)recusado: entrada invalida para esta operacao <classes:direct,separable,linear,constcoef,exact,homog,bernoulli>

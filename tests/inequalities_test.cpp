@@ -381,6 +381,10 @@ void test_normalize_linear_ancora_reduce() {
         "ÂNCORA: 2k+1>0 isola k > -1/2 EXATO (dobra canônica em Q — mesmo valor do GT Wolfram)");
   check(r.conditions.has_positive(N(2)) || r.conditions.items()[0].kind == PredicateKind::Greater,
         "condição de sinal do líder PUBLICADA (greater/positive — legitimou a divisão sem inversão)");
+  // [DESIG-REPL] Base do sinal como literal de apresentação (descarga interna registrada no traço;
+  // a fronteira publica 'regra:normalize_linear(divisor_positivo)', nunca obrigação solta).
+  check(r.sign_basis != nullptr && std::string(r.sign_basis) == "divisor_positivo",
+        "sign_basis='divisor_positivo' (literal canônico de apresentação da prova)");
   // Equivalência witness-a-witness ao redor da fronteira -1/2 (verificação da fase 1 decide
   // as duas formas com o MESMO veredicto — prova operacional da equivalência).
   const Expression antes = constraint_to_expression(original);
@@ -436,6 +440,11 @@ void test_normalize_linear_inversao_e_recusas() {
   check(sob_negative.ok() && sob_negative.result.constraints[0].relation == Relation::Less &&
             !sob_negative.conditions.items().empty(),
         "k*a+1>0 sob less(a,0) REDUZ INVERTENDO para < (sinal estabelecido ⇒ inversão legítima)");
+  check(sob_positive.sign_basis != nullptr &&
+            std::string(sob_positive.sign_basis) == "sinal_via_hipotese" &&
+            sob_negative.sign_basis != nullptr &&
+            std::string(sob_negative.sign_basis) == "sinal_via_hipotese",
+        "sign_basis distingue hipótese declarada de demonstração interna (sinal_via_hipotese)");
   check(reason_normatized("non_affine_in_variable", FailureKind::NotSupported) &&
             reason_normatized("variable_not_present", FailureKind::InvalidArgument) &&
             reason_normatized("coefficient_vanishes", FailureKind::InvalidArgument),

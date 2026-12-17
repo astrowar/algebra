@@ -520,16 +520,16 @@ somente após verificação de resíduo pelo oráculo da casa.
   de x não é parâmetro livre — permanece a recusa nomeada <coefficient_unsupported_form> (não
   confundir com o modo paramétrico; o detector exige constância PROVADA por derivação).
   no-gt (recusa não tem correspondente WL). PASS.
-- **102_desig_gt_afim** — [DESIG-FASE1→REGRABADO DESIG-REPL] gramática infix '<'>'<=''<=' +
-  AUTO-REDUÇÃO afim do dono: `2*k+1 > 0` não para no dump — REDUZ para a forma isolada
-  **`k > -1/2`**, MESMO valor do GT Wolfram medido (Reduce[2k+1>0,k,Reals] → k>-1/2), com a
-  justificativa publicada no canal condicoes (`normalize_linear; condicao: greater(2,0)` — lei da
-  casa: equivalência + condições suficientes). Passa pelo dono único internal::linear_form.
-  PASS (alinhado ao oráculo byte-a-byte no valor reduzido).
-- **103_desig_ge_fronteira** — [DESIG-FASE1→REGRABADO DESIG-REPL] '>=' append-only (EvGreaterEq)
-  já está na forma isolada: normalização é IDENTIDADE (`k >= -1/2`) e a condição
-  `greater(1,0)` é publicada (líder 1 ≠ 0 medido em Q). GT medido: Reduce[k >= -1/2, k, Reals] →
-  `k >= -1/2` (tautologia para o próprio WM: a hipótese já é a forma reduzida). PASS.
+- **102_desig_gt_afim** — [DESIG-FASE1→REGRABADO DESIG-REPL/PROVA] gramática infix + auto-redução
+  afim: `2*k+1 > 0` REDUZ para **`k > -1/2`** (MESMO valor do GT Wolfram medido: Reduce[2k+1>0,
+  k,Reals]). Apresentação na disciplina do dono: a condição `2 > 0` foi DECIDIDA internamente pela
+  ordem canônica Q e DESCARGADA (traço TRACE_STEP registrado na lib) — nada de AST crua nem
+  obrigação solta: a fronteira publica só a justificativa legível
+  `<regra:normalize_linear(divisor_positivo)>`. PASS (espelha o oráculo byte-a-byte no valor).
+- **103_desig_ge_fronteira** — [DESIG-FASE1→REGRABADO DESIG-REPL/PROVA] '>=' append-only já está
+  na forma isolada: normalização é IDENTIDADE e o sinal do líder (1>0) foi decidido/descarregado
+  internamente — qualifier `<regra:normalize_linear(divisor_positivo)>`, sem obrigações soltas.
+  GT medido: Reduce[k >= -1/2, k, Reals] → `k >= -1/2`. PASS.
 - **104_desig_sin_repr** — [DESIG-FASE1→REGRABADO DESIG-REPL] transcendental periódica:
   `sin(k) > 0` PERMANECE na forma publicada SEM redução — a normalização afim recusa
   nomeadamente (`non_affine_in_variable`, espelhando Solve[Sin[k]>0,k] do WM medido: Solve::nsmet
@@ -549,6 +549,8 @@ Todos os 63 casos: PASS (matematicamente correto e esperado), dos quais:
   corrigido em fdf8d19), **BUG-2 CORRIGIDO NESTA MISSÃO** (39/40/41/43/63 agora saem em
   forma pretty legível; causa medida: chamada unária mul/add recusada por aridade + '='/','
   no topo não-reconhecidos + aliasing dst==src em session.c — ver entradas por caso),
-  45 (BUG-3 qualifier truncado — segue pendente);
+  45 (BUG-3 qualifier truncado — **RESOLVIDO pela missão desigualdades [DESIG-REPL]**: MAX_QUAL
+  32→64 em config.h deixa o qualifier completo visível; expect do caso 45 regrava­do com
+  justificativa — lista de classes inteira agora legível, sem truncamento silencioso);
 - 17 casos no-gt com justificativa registrada acima (recusas nomeadas 11/33/44/45/46/60/61,
   erros/bordas de sintaxe e sessão 48–56, contrato de apresentação 03).

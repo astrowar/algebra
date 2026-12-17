@@ -19,6 +19,13 @@ struct RuleOutcome {
   InequalitySystem result;              // sistema equivalente produzido
   Assumptions conditions;               // condições SUFICIENTES de validade (vazio = incondicional)
   const char* rule = nullptr;           // literal canônico da regra (§11) — diagnostico
+  /* [DESIG-REPL/feedback do dono] BASE do sinal que legitimou uma inversão/preservação de
+   * sentido — literal canônico legível de APRESENTAÇÃO (não é recusa): quem monta a borda
+   * publica a condição COMO PARTE DA JUSTIFICATIVA da prova ('regra:...(...)'), nunca como
+   * obrigação pendente ao usuário. Valores: "divisor_positivo", "divisor_negativo_inverteu",
+   * "sinal_estabelecido" (demonstrado internamente), "sinal_via_hipotese" (veio de hipótese
+   * declarada). nullptr quando a regra não depende de decisão de sinal. */
+  const char* sign_basis = nullptr;
   FailureKind failure = FailureKind::None;
   const char* reason = nullptr;         // causa NOMEADA em falha (matriz normativa)
   SYMMATH_API bool ok() const { return !is_failure(failure); }

@@ -11,6 +11,7 @@
 #include "internal/poly_canon.hpp"   // aritmética racional canônica (kernel único da casa)
 #include "symmath/algebra/simplify.hpp"  // dobra algébrica pós-transformação (canonicalização do lado isolado)
 #include "internal/linear_form.hpp"      // [DESIG-FASE2/REUSE] DONO ÚNICO da leitura afim a·v+b
+#include "internal/trace.hpp"            // traço de prova das descargas internas (descarga registrada)
 
 namespace symmath {
 
@@ -246,6 +247,7 @@ RuleOutcome normalize_linear(const InequalityConstraint& constraint, const Expre
   //   sinal indeterminado ⇒ recusa 'multiplier_sign_unknown' — jamais inversão silenciosa.
   Relation relation = constraint.relation;
   Assumptions conditions;
+  const char* sign_basis = nullptr;   // literal de apresentação da base do sinal (§feedback do dono)
   const auto literal = coefficient.try_rational();
   if (literal && literal->denominator().fits_long_long()) {
     if (literal->is_zero())
@@ -253,18 +255,47 @@ RuleOutcome normalize_linear(const InequalityConstraint& constraint, const Expre
     if (literal->is_negative()) {
       relation = relation_reverse(relation);
       conditions = assumptions({less(coefficient, number(0))});
+      sign_basis = "divisor_negativo_inverteu";
+      /* TRAÇO DE PROVA (descarga registrada): o sinal foi DECIDIDO internamente pela ordem
+       * canônica Rational — a condição NÃO é obrigação pendente ao usuário; ela é parte da
+       * prova ('divide por −2 < 0 inverte o sentido', spec §4). */
+      TRACE_STEP("inequalities/normalize_linear", constraint_to_expression(constraint),
+                 Expression(),
+                 "coeficiente decided NEGATIVE pela ordem canonica Q: condicao discharged"
+                 " (parte da prova, nao obrigacao ao usuario)");
     } else {
       conditions = assumptions({greater(coefficient, number(0))});
+      sign_basis = "divisor_positivo";
+      TRACE_STEP("inequalities/normalize_linear", constraint_to_expression(constraint),
+                 Expression(),
+                 "coeficiente decided POSITIVE pela ordem canonica Q: condicao discharged"
+                 " (parte da prova, nao obrigacao ao usuario)");
     }
   } else {
     const Sign sign = sign_of(coefficient, hypotheses);
+    // A hipótese DECLARADA pelo chamador (se existir para este coeficiente) distingue
+    // "sinal_via_hipotese" de "sinal_estabelecido" (demonstrado estruturalmente pela casa).
+    auto positive_hypothesis = [&hypotheses, &coefficient]() {
+      for (const Assumption& item : hypotheses.items())
+        if (item.kind == PredicateKind::Positive && item.subject == coefficient) return true;
+      return false;
+    };
+    auto negative_hypothesis = [&hypotheses, &coefficient]() {
+      for (const Assumption& item : hypotheses.items())
+        if (item.kind == PredicateKind::Less && item.lhs == coefficient &&
+            item.rhs.try_rational() && item.rhs.try_rational()->is_zero())
+          return true;
+      return false;
+    };
     if (sign == Sign::Zero)
       return refused(FailureKind::InvalidArgument, "coefficient_vanishes", constraint);
     if (sign == Sign::Positive) {
       conditions = assumptions({positive(coefficient)});
+      sign_basis = positive_hypothesis() ? "sinal_via_hipotese" : "sinal_estabelecido";
     } else if (sign == Sign::Negative) {
       relation = relation_reverse(relation);
       conditions = assumptions({less(coefficient, number(0))});
+      sign_basis = negative_hypothesis() ? "sinal_via_hipotese" : "sinal_estabelecido";
     } else {
       return refused(FailureKind::NotSupported, "multiplier_sign_unknown", constraint);
     }
@@ -289,6 +320,7 @@ RuleOutcome normalize_linear(const InequalityConstraint& constraint, const Expre
   RuleOutcome outcome =
       accepted(make_constraint(var, relation, isolated_rhs), "normalize_linear",
                std::move(conditions));
+  outcome.sign_basis = sign_basis;   // literal de apresentação da base do sinal (feedback do dono)
   return outcome;
 }
 
