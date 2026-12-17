@@ -40,7 +40,7 @@ Baseline medido: **271 ocorrências** (`grep -rn 'std::string' src include`; 218
 |--|--:|--|
 | [BORDA] entrada/apresentação/diagnóstico + infra sancionada (text::*, trace, trap) | 119 | PERMANECE — única área permitida |
 | [DONO-CENTRAL] atom_intern.hpp + interner/registry em poly_canon | 24 | PERMANECE por design — é o alvo da futura troca char[N] |
-| [RESOLVIDO-POR-R5] args_key/opaque_atom (poly_canon) + RatZ (trig_identities) | 32 | memoização estrutural do plano de alocação R5 (frente A) |
+| [RESOLVIDO-POR-R5] args_key/opaque_atom (poly_canon) + RatZ (trig_identities) | 32 | memoização estrutural do plano de alocação R5 (frente A). Nota pós-integração (alloc-r5): no RatZ a cadeia duplicada NÃO existia mais; as 14 ocorrências remanescentes são o FORMATO PRÓPRIO declarado das chaves RatZ (non-fusão deliberada EQ-23, header do módulo) — permanecem comostorage interno estável, não migram |
 | [INTERNO→ID] algebra/{polynomial,rational,simplify_detail,expand_factor_detail,factor}, calculus/{limit_detail,integ_radical,integ_detail,series}, linalg/eigen | 85 | MIGRAR: transporte AtomId + literais estáticos |
 | [DEAD/REFATORÁVEL] calc_detail (copies evitáveis), nodes.cpp (lista reservada) | 6 | remover sem substituto textual |
 | [ADIADO] integ_closure (chave = format(atom)) | 5 | ordem das colunas renderizada depende da ordem LEXICA DO TEXTO FORMATADO; migrar exige prova de ordem idêntica — adiado por risco de golden |
@@ -68,7 +68,8 @@ baseline **91**; meta após migração → próximo a zero (restantes apenas no 
   aguarda decisão do dono).
 
 Plano priorizado por churn (tmp/mem_bench_report.md): P1 poly_canon (alloc-r5, ativo);
-P2 algebra/* (69); P3 calculus/* (15); P4 trig_identities (verificar pós-R5); P5 REF imediato.
+P2 algebra/* (69); P3 calculus/* (15); P4 trig_identities — fechado: sem duplicação da cadeia após
+R5, formato próprio RatZ permanece por decisão EQ-23; P5 REF imediato.
 
 ### PROPOSTA (F1, não implementada — requer aprovação do dono)
 Variant `CanonAtoms = flat_ordered_map<AtomId, Expression>` com ordem via `atom_key_less`
