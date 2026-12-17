@@ -699,6 +699,25 @@ static void test_assume_command(void) {
     HT_CHECK(t_last_argc == 5);
     HT_CHECK(strcmp(t_last_spec, "c<7") == 0);
   }
+  /* caso 6: ARGUMENTOS de chamada passam pela mesma gramatica da linha. Antes, um nome fora do
+   * catalogo dentro de solve(...) escapava como recusa generica do motor ('entrada invalida'); agora a
+   * sessao responde com a categoria certa, coluna e sugestao quando existe candidato proximo. */
+  {
+    sm_engine eng_pf;
+    sm_session s_pf;
+    test_engine_init(&eng_pf);
+    s_pf = make_session(&eng_pf);
+    sm_session_run_line(&s_pf, "solve(sinng(x)==0,x)");
+    HT_CHECK(has(&g_cap, "nome-desconhecido"));
+    HT_CHECK(has(&g_cap, "(sin)"));            /* sugestao por distancia de edicao */
+    s_pf = make_session(&eng_pf);
+    sm_session_run_line(&s_pf, "solve(1/(2*x+1==0,x)");   /* delimitador aberto: diagnóstio proprio */
+    HT_CHECK(has(&g_cap, "erro["));
+    /* argumento bem formado segue o caminho normal (chegou ao motor) */
+    s_pf = make_session(&eng_pf);
+    sm_session_run_line(&s_pf, "intg(1/x,x)");
+    HT_CHECK(!has(&g_cap, "erro[sintaxe]"));
+  }
   /* caso 5: capacidade estourada produce erro [tamanho], nunca substituicao silenciosa */
   {
     char line[64];

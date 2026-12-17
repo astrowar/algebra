@@ -694,6 +694,66 @@ static bool run_assume(sm_session* s, const char* rest, unsigned col) {
 }
 
 /* Executa um comando estilo funcao ja identificado. */
+/* [CALL-PREFLIGHT] Os argumentos de uma chamada sao EXPRESSOES e a sessao ja tem o parser do nucleo
+ * em mao (a mesma gramatica que o adaptador usa — fonte unica). Antes disto, um argumento mal formado
+ * ou com nome fora do catalogo escapava como recusa GENERICA do motor: medido na tela do dono,
+ * 'solve(1/ln(2*x+1)==0,x)' respondia "entrada invalida" sem dizer que 'ln' nao existe — quando a
+ * gramática ja sabe disso e tem sugestao por distancia de edicao. A pre-verificacao entrega ao usuario
+ * o diagnostico que o proprio parser produz (categoria + coluna + sugestao) em vez de achatá-lo.
+ * Custo medido: uma passada de parsing por argumento; ganho: nenhuma recusa silenciosa sobre sintaxe. */
+static bool preflight_argument(sm_session* s, const char* text, unsigned col) {
+  /* O contrato de sm_parse reinicia o contexto a cada chamada: nada aqui precisa ser zerado à mão
+   * (e esta camada nao inclui <string.h>, por decisão de portabilidade registrada). */
+  sm_parse_ctx ctx;
+  sm_u16 root = sm_parse(&ctx, text);
+  if (root != (sm_u16)-1) {
+    return true;
+  }
+  {
+    const char* catname = "sintaxe";
+    switch (ctx.err.cat) {
+      case SYM_ERR_SYNTAX: break;
+      case SYM_ERR_DELIM: catname = "delimitador"; break;
+      case SYM_ERR_UNKNOWN_NAME: catname = "nome-desconhecido"; break;
+      case SYM_ERR_ARITY: catname = "aridade"; break;
+      case SYM_ERR_DEPTH: catname = "profundidade"; break;
+      case SYM_ERR_SIZE: catname = "tamanho"; break;
+      default: catname = "interna"; break;
+    }
+    unsigned err_col = ctx.err.col > 0 ? col + ctx.err.col - 1u : col;
+    char message[SYM_UI_MAX_TEXT];
+    sm_cpy(message, sizeof(message), ctx.err.msg);
+    if (ctx.err.cat == SYM_ERR_UNKNOWN_NAME) {
+      /* mesma sugestao da linha avulsa: nome proximo do catalogo fechado, ou nada */
+      const char* q = ctx.src + (ctx.err.col > 0 ? ctx.err.col - 1u : 0u);
+      unsigned end = 0;
+      const char* sug;
+      while (q[end] != '\0' && ((q[end] >= 'a' && q[end] <= 'z') || (q[end] >= 'A' && q[end] <= 'Z') ||
+                                (q[end] >= '0' && q[end] <= '9') || q[end] == '_')) {
+        end++;
+      }
+      sug = (end > 0u) ? suggest_name(q, end) : NULL;
+      if (sug != NULL) {
+        size_t w = sm_strlen(message);
+        if (w + 4u < sizeof(message)) {
+          message[w++] = ' ';
+          message[w++] = '(';
+          size_t k = 0;
+          while (sug[k] != '\0' && w + k + 3u < sizeof(message)) {
+            message[w + k] = sug[k];
+            k++;
+          }
+          message[w + k++] = ')';
+          message[w + k] = '\0';
+        }
+      }
+    }
+    emit_err(s, ctx.err.cat, err_col, message);
+    (void)catname;
+    return false;
+  }
+}
+
 static sm_status run_call(sm_session* s, const cmd_entry* ce, const char* line,
                           unsigned open_paren, const char* closer) {
   char* argv[SYM_UI_MAX_ARGS];
@@ -714,6 +774,17 @@ static sm_status run_call(sm_session* s, const cmd_entry* ce, const char* line,
     emit_err(s, SYM_ERR_ARITY, open_paren,
              "wrong number of arguments for this command");
     return SYM_OP_ABORTED;
+  }
+  /* [CALL-PREFLIGHT] Sintaxe/nome antes de gastar uma chamada de motor: cada argumento é expressão e
+   * o parser desta camada É o do núcleo, logo a resposta já está disponível aqui. Sem isto o usuário
+   * recebia "entrada invalida" onde o parser sabia exatamente o que estava errado. */
+  {
+    unsigned i;
+    for (i = 0; i < argc; i++) {
+      if (!preflight_argument(s, argv[i], open_paren + 1u)) {
+        return SYM_OP_ABORTED;
+      }
+    }
   }
   /* [ASSUME] Hipoteses viajam como SLOT EXTRA de argv nas portas que ja aceitam Assumptions na
    * biblioteca (integrate/integrate_definite). Contrato por argc, sem tocar a assinatura publica do

@@ -815,8 +815,12 @@ sm_status op_solve(const char* const* argv, int argc, sm_result* out) {
     copy_capped(conds, out->conditions, sizeof(out->conditions), NULL_BOOL());
   }
   if (set.proven_empty()) {
-    /* ausencia PROVADA != lista vazia silenciosa: fato declarado pelo motor */
-    out->exact = false;
+    /* Ausencia PROVADA != lista vazia silenciosa: fato declarado pelo motor. Medido antes desta linha:
+     * o rótulo saía [estado-desconhecido] ao lado de <complete> "conjunto vazio provado" — a apresentação
+     * afirmava ignorância onde o motor entregou PROVA. O flag 'exact' significa "o motor garantiu forma
+     * exata fechada", e a prova de que o conjunto é vazio é exatamente isso sobre o conjunto; por isso
+     * ele passa a true e o texto continua dizendo O QUE foi provado, nunca "zero soluções" mudo. */
+    out->exact = true;
     copy_capped("sem solucoes (conjunto vazio provado)", out->text,
                 sizeof(out->text), NULL_BOOL());
     out->n_entries = 1;

@@ -188,6 +188,26 @@ dentro do log e não inventa continuação complexa. Controle externo independen
 `(1/4)(ln|x−2| − ln|x+2|)` dá F(1)−F(0) = −0.27465307… , coerente com a forma publicada na indefinida. — pertence à família
 log/artanh, e publicar atan ali seria afirmação falsa.
 
+### Diagnóstico dentro dos argumentos de chamada
+
+Os argumentos de `solve(...)`, `intg(...)` etc. são expressões e passam pela MESMA gramática da linha
+antes de gastar uma chamada de motor. Medido antes: `solve(1/ln(2*x+1)==0,x)` respondia
+"recusado: entrada invalida para esta operacao", achatando o que o parser já sabia. Agora:
+
+```
+solve(1/ln(2*x+1)==0,x)  → erro[nome-desconhecido] coluna 9: unknown function name; ...
+solve(sinng(x)==0,x)     → erro[nome-desconhecido] coluna 7: ... (sin)      ← sugestão por distância
+```
+`ln` não é vocabulário: o catálogo fechado tem `log`. Ausência de candidato próximo não vira palpite.
+
+### Rótulo de conjunto-vazio-provado
+
+`solve` com conjunto vazio PROVADO publica `[exato] <complete> sem solucoes (conjunto vazio provado)` +
+condições. Antes saía `[estado-desconhecido]` ao lado de "conjunto vazio provado": a apresentação
+afirmava ignorância onde o motor entregou prova. O flag de certeza significa "o motor garantiu forma
+exata fechada", e a prova de vaziedade é isso sobre o conjunto — o texto continua dizendo o que foi
+provado, nunca um mudo "zero soluções".
+
 ## NÃO suportado (registrado, não adivinhado)
 - `a := expr` (atribuição) e definição de funções abstratas — erro de sintaxe claro;
   destravar exigiria expor `engine/definitions.hpp` na interface do motor.
