@@ -50,6 +50,10 @@ typedef enum {
   SYM_OP_LIST,          /* list(a,b,...) -> nó List da lib               sequencias    */
   SYM_OP_MAP,           /* map(f,[e1,..]) aplica f elemento a elemento   Map[f,list]   */
   SYM_OP_APPLY,         /* apply(g,[a1,..]) troca a cabeça               Apply[g,list] */
+  /* [MISSÃO repl-expand item 2] Ilha numérica da biblioteca (include/symmath/numeric).
+   * Append-only antes do marcafim: nenhum código existente foi renumerado. Recusas nomeadas
+   * viajam no canal qualifier (mesma disciplina das demais portas). */
+  SYM_OP_ROOTS,         /* roots(poly,var) raízes de polinômio             NSolve        */
   SYM_OP_COUNT          /* marcafim (nao usar como operacao) */
 } sm_op;
 

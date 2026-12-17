@@ -41,6 +41,7 @@
 #include "symmath/core/format.hpp"
 #include "symmath/core/failure.hpp"
 #include "symmath/engine/composition.hpp"  /* [MAP/APPLY] map_list/try_map_list + recusas nomeadas */
+#include "symmath/numeric/roots.hpp"       /* [MISSÃO repl-expand item 2] n_roots/find_root_bracketed */
 #include "symmath/solver/ode_exact.hpp"
 #include "symmath/solver/ode_families.hpp"
 #include "symmath/solver/solve.hpp"
@@ -1483,6 +1484,108 @@ sm_status op_numeric(const char* const* argv, int argc, sm_result* out) {
   return SYM_OP_OK;
 }
 
+/* ======================= [MISSÃO repl-expand item 2] ilha numérica no REPL ====================
+ * Portas finas sobre include/symmath/numeric/*: a PROVA/ausência é sempre da biblioteca; aqui só
+ * se transporta entrada e se publica o que o resultado carrega — rótulo de estado follows a regra
+ * da casa (exact() Rigorous com erro zero autoriza [exato]; qualquer estimativa fica [aproximado],
+ * jamais [exato]). Recusas mapeiam FailureKind para o canal tipado existente + failure_kind_name.
+ */
+
+/* Rational do Approximation vira Expressão exata (Integer→rational: sem perda de precisão). */
+Expression approx_to_expr(const Approximation& a) {
+  return rational(a.value.numerator(), a.value.denominator());
+}
+
+/* Raiz complexa como Expressão publicável: parte real + im·i, com poda de parcelas nulas e
+ * coeficiente unitário omitido ('i' em vez de '1*i') — identidades de APRESENTAÇÃO puras, mesma
+ * disciplina de deq_drop_zero_terms (o valor já foi decidido pelo motor). */
+Expression im_factor_expr(const Approximation& im) {
+  if (im.exact() && im.value.numerator().fits_long_long()) {
+    const long long v = im.value.numerator().to_long_long();
+    if (v == 1) return imaginary_unit();
+    if (v == -1) return make_mul({number(-1), imaginary_unit()});
+    return make_mul({number(v), imaginary_unit()});
+  }
+  return make_mul({approx_to_expr(im), imaginary_unit()});
+}
+
+Expression complex_point_expr(const ComplexApproximation& c) {
+  std::vector<Expression> parts;
+  const bool re_nula = c.re.value.is_zero() && c.re.error.is_zero();
+  const bool im_nula = c.im.value.is_zero() && c.im.error.is_zero();
+  if (!re_nula) parts.push_back(approx_to_expr(c.re));
+  if (!im_nula) parts.push_back(im_factor_expr(c.im));
+  if (parts.empty()) return number(0);
+  if (parts.size() == 1u) return parts[0];
+  return make_add(parts);
+}
+
+/* Rótulo honesto do par complexo: [exato] somente quando AMBOS os componentes são Rigorous com
+ * erro zero; qualquer outra coisa é [aproximado] (a ilha numérica é aproximada por contrato —
+ * mesma regra do op_numeric). */
+bool point_is_exact(const ComplexApproximation& c) {
+  return c.re.exact() && c.im.exact();
+}
+
+sm_status op_roots(const char* const* argv, int argc, sm_result* out) {
+  /* Contrato fechado: roots(polinomio, var). Nada de slot extra nesta fatia. */
+  if (argc != 2) return SYM_OP_INVALID_ARG;
+  Expression poly, var;
+  sm_err_cat cat = SYM_ERR_NONE;
+  bool too_big = false;
+  if (!text_to_expr(argv[0], &poly, &cat) || !text_to_expr(argv[1], &var, &cat)) {
+    return SYM_OP_INVALID_ARG;
+  }
+  RootsResult r;
+  try {
+    r = n_roots(poly, var);
+  } catch (...) {
+    return SYM_OP_INVALID_ARG;
+  }
+  const sm_status fs = map_failure(r.failure);
+  if (fs != SYM_OP_OK) {
+    deq_refuse_qualifier(failure_kind_name(r.failure), out);
+    return fs;
+  }
+  if (r.roots.empty()) {
+    return SYM_OP_ABSENT; /* nada encontrado sem prova de completude: ausencia honesta */
+  }
+  /* Linhas de resultado no padrão de op_solve (n_entries + texto '\n'-separado); multiplicidade
+   * acima de 1 entra NOMEADA na própria linha — soma das multiplicações == grau é a definição
+   * de completude da lib, e quem lê precisa ver a contabilidade. */
+  std::string joined;
+  bool all_exact = true;
+  for (size_t k = 0; k < r.roots.size(); k++) {
+    if (k > 0) joined += "\n";
+    Expression val = complex_point_expr(r.roots[k]);
+    std::size_t need = format_into(val, nullptr, 0);
+    std::string piece(need + 1u, '\0');
+    format_into(val, piece.data(), piece.size());
+    piece.resize(need);
+    if (k < r.multiplicities.size() && r.multiplicities[k] > 1) {
+      piece += " (mult:" + std::to_string(r.multiplicities[k]) + ")";
+    }
+    if (joined.size() + piece.size() + 1u > SYM_UI_MAX_TEXT) {
+      return SYM_OP_RESOURCE_LIMIT; /* nunca trunca no meio */
+    }
+    joined += piece;
+    if (!point_is_exact(r.roots[k])) all_exact = false;
+  }
+  out->n_entries = (sm_u16)r.roots.size();
+  copy_capped(joined, out->text, sizeof(out->text), &too_big);
+  if (too_big) {
+    return SYM_OP_RESOURCE_LIMIT;
+  }
+  out->exact = all_exact;
+  out->approximate = !all_exact;
+  copy_capped(numeric_status_name(r.status), out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+  /* COMPLETUDE é fato matemático do resultado, não apresentação: viaja nomeada nas condicoes
+   * (mesmo canal onde dsolve deposita solucoes_singulares — facts do motor nunca somem). */
+  copy_capped(std::string("completude:") + (r.complete ? "completa" : "parcial"),
+              out->conditions, sizeof(out->conditions), NULL_BOOL());
+  return SYM_OP_OK;
+}
+
 sm_status op_equivalent(const char* const* argv, int argc, sm_result* out) {
   Expression l, r;
   sm_err_cat cat = SYM_ERR_NONE;
@@ -1879,6 +1982,7 @@ sm_status dispatch(void* user, sm_op op, const char* const* argv, int argc,
     case SYM_OP_LIST: return op_list(argv, argc, out);
     case SYM_OP_MAP: return op_map(argv, argc, out);
     case SYM_OP_APPLY: return op_apply(argv, argc, out);
+    case SYM_OP_ROOTS: return op_roots(argv, argc, out);
     case SYM_OP_TRIG_EXPAND: {
       try {
         Expression e;

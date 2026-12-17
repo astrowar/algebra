@@ -1,0 +1,3 @@
+roots(x^3-x^2-2*x-1,x)[aproximado] <converged> 4836638648414765/2251799813685248
+condicoes:
+completude:parcial

@@ -183,6 +183,17 @@ capturado atual até a correção ser decidida).
   a recusa é o comportamento correto e este caso pina que ela NÃO regrida para um número.
   Diferença medida vs 31: exp(1) funciona porque n_evaluate dobra exp→aproximado por rota
   própria; pi/e seguem o caminho de ausência. no-gt (recusa não tem correspondente WL).
+- **70_roots_quadratica_complexa** — roots(x²+1,x): sem raiz REAL, corpo COMPLETO publishes as
+  duas raízes complexas exatas ±i (erro zero, BoundKind::Rigorous ⇒ rótulo [exato] merece; a
+  ilha só usa [exato] quando cada componente é Rigorous com erro zero). GT `{{x->-I},{x->I}}`
+  idêntico. Condição `completude:completa` = fato do motor (Σ multiplicidades == grau provado),
+  nunca apresentação. PASS.
+- **71_roots_real_irracional** — roots(x³−x²−2x−1,x): um único par real irracional ≈2.14789
+  publicado como RACIONAL exato com cota rigorosa (bisseção da casa: `.../2^51`, erro
+  1/2^51 visível no denominador — D7 da política numérica) ⇒ [aproximado]. GT NSolve dá 3 raízes
+  (par complexo conjugado + a mesma real ≈2.1478990 ✓ dígito a dígito); a casa marca
+  `completude:parcial` porque NÃO prova o par complexo nesta forma — ausencia declarada > lista
+  decorativa. PASS+nota (cobertura menor que Wolfram é o comportamento honesto pinado).
 
 ### EDOs (dsolve)
 
