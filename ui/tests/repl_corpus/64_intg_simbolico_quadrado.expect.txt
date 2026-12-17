@@ -1,0 +1,1 @@
+intg(u^2,u,0,x)[exato] <closed> 1/3 * x^3

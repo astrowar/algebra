@@ -95,6 +95,19 @@ capturado atual até a correção ser decidida).
   ESPERADO: e^(x²) não tem primitiva elementar; a casa só publica primitiva VERIFICADA e a
   recusa é o comportamento correto (ausência ≠ palpite). no-gt: em Wolfram existiria
   (√π/2)erfi(x), fora do contrato elementar da casa. PASS (recusa esperada).
+- **64_intg_simbolico_quadrado** — FTC com LIMITE SUPERIOR SIMBÓLICO ([FTC-PARAM], commit
+  f0b2306, docs/ftc_symbolic_bounds.md): ∫₀ˣ u²du = x³/3 publicado como `1/3 * x^3` com
+  status `<closed>` e rótulo [exato] — gate estrutural de continuidade (integrando só de
+  aritmética/potências inteiras positivas ⇒ contínua em toda R ⇒ FTC vale em qualquer
+  intervalo real). GT Wolfram `x^3/3` idêntico. A borda JÁ expunha a classe (op_integrate
+  monta IteratedRange{x,lo,hi} a partir de texto simbólico); este caso PINA o contrato.
+  CASO IRMÃO DE CONDICIONAL (não pinado aqui, documentado na doc da lib): integrandos
+  fora do gate (log, raízes, denominadores) publicam ConditionalUnchecked + causa tipada
+  `formal_substitution` — convergência assumida, nunca [exato]. PASS.
+- **65_intg_simbolico_seno** — ∫₀ˣ sen(u)du = 1−cos(x), publicado `1 - cos(x)` <closed>
+  [exato] (sen é função inteira: mesmo gate estrutural). GT Wolfram `1 - Cos[x]` idêntico.
+  Invertibilidade observável na superfície (medição da doc da lib): d/dx da forma published
+  simplifica de volta para sen(x). PASS.
 
 ### solve
 
