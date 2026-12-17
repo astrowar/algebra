@@ -140,6 +140,27 @@ regra proponente (ex.: lead não-quadrado-perfeito); (2) a face definida buscava
 hipóteses nem as opções do chamador, então `intg(f,x,lo,hi)` recusava onde `intg(f,x)` já resolvia — as
 duas faces agora usam o mesmo `IntegRun`. Lote de 14 integrais medido antes/depois: byte-idêntico.
 
+### DEF-REAL: premissa declarada decide o rótulo
+
+Antes: `assume a > 0` + `intg(1/(x*x+a),x,1,2)` publicava `<formal_substitution>` com
+`dominio_real_nao_provedo (substituicao formal; o integrando pode nao ser real na faixa)`. Isso era
+**demais para baixo**: com `positive(a)` declarado e denominador da forma A·u²+p (A racional positivo,
+p positivo por hipótese) não existe zero real — a soma de termos não-negativos com ao menos um
+estritamente positivo é estritamente positiva. Logo a primitiva confirmada pelo oráculo vale em toda a
+reta e a FTC fecha inteira.
+
+```
+assume a > 0 ; intg(1/(x*x+a),x,1,2)
+  → [exato] arctan(2 * a^(-1/2)) * a^(-1/2) - arctan(a^(-1/2)) * a^(-1/2)
+    condicoes: positive(a)          ← a premissa VIAJA com o resultado
+
+assume b != 0; intg(1/(x*x+b^2),x,1,2)   ← só nonzero(b): o denominador PODE se anular
+  → [estado-desconhecido] <formal_substitution> ... dominio_real_nao_provedo   (continuou honesto)
+```
+
+Controle numérico independente: `intg(1/(x*x+9),x,1,2)` publica `1/3 * arctan(2/3) - 1/3 * arctan(1/3)`
+= 0.08875068…, exatamente a substituição a = 9 na forma simbólica acima (comparado fora do motor).
+
 Pendência registrada: p < 0 continua sem linha (`negative_parameter_branch`) — pertence à família
 log/artanh, e publicar atan ali seria afirmação falsa.
 

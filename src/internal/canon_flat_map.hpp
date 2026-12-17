@@ -99,8 +99,13 @@ class flat_ordered_map {
   }
 
   iterator lower_bound(const Key& key) noexcept { return begin() + lower_bound_position(key); }
+  /* [PORT-Msvc / BUG REAL] A versão const delegava para lower_bound(key) através de um cast para
+   * const*, e a sobrecarga escolhida ERA ESTA MESMA — recursão infinita em todos os caminhos de
+   * controle (medido: warning C4717 do MSVC; o GCC não diagnostica isso). Ninguém chamava o caminho
+   * const hoje, então era latente — não é aviso cosmético, é estouro de pilha à espera de um caller.
+   * Agora calcula direto pelo mesmo lower_bound_position usado pelas outras operações. */
   const_iterator lower_bound(const Key& key) const noexcept {
-    return const_cast<const_iterator>(static_cast<const flat_ordered_map*>(this)->lower_bound(key));
+    return const_cast<flat_ordered_map*>(this)->begin() + lower_bound_position(key);
   }
   iterator upper_bound(const Key& key) noexcept {
     size_type position = lower_bound_position(key);
@@ -169,8 +174,21 @@ class flat_ordered_map {
   friend bool operator!=(const flat_ordered_map& left, const flat_ordered_map& right) {
     return !(left == right);
   }
+  /* [PORT-Msvc] Comparacao por CHAVE, nao por par completo. Motivo medido: as chaves sao UNICAS
+   * (invariante do contêiner), então comparar entradas é comparar chaves; ja comparar o PAR exige
+   * operador< sobre Value — e sob MSVC a instancia Explicita no fim de poly_canon.cpp materializa
+   * este amigo para Value = Expression, que nao tem ordem: error C2678 em std::lexicographical_compare
+   * sobre pair<string, Expression>. GCC aceitava porque nao materializa amigos em instancia explicita;
+   * uma difference entre toolsets que a biblioteca inteira herdava. Comparar so chaves remove a
+   * dependencia sem mudar a semântica (ordem lexica das chaves e o contrato documentado). */
   friend bool operator<(const flat_ordered_map& left, const flat_ordered_map& right) {
-    return left.items_ < right.items_;
+    const std::size_t n = left.items_.size() < right.items_.size() ? left.items_.size()
+                                                                  : right.items_.size();
+    for (std::size_t i = 0; i < n; ++i) {
+      if (left.items_[i].first < right.items_[i].first) return true;
+      if (right.items_[i].first < left.items_[i].first) return false;
+    }
+    return left.items_.size() < right.items_.size();
   }
 
   // Direct access used by internal code paths that already know the container is non-empty.

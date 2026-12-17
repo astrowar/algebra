@@ -377,8 +377,6 @@ sm_status op_diff(const char* const* argv, int argc, sm_result* out) {
   }
   try {
     result = differentiate(f, x, order);
-  } catch (const std::exception& ex) {
-    return SYM_OP_INVALID_ARG; /* trap/exception = entrada invalida, nunca palpite */
   } catch (...) {
     return SYM_OP_INVALID_ARG; /* trap/exception = entrada invalida, nunca palpite */
   }

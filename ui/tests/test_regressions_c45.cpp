@@ -359,11 +359,36 @@ int main() {
     HT_CHECK(invoke_list(SYM_OP_INTEGRATE, {"5/(9*(2*x+1)^2+a)", "x", "a>0"}, &scaled_quad) ==
              SYM_OP_OK);
     HT_CHECK(strstr(scaled_quad.text, "arctan") != nullptr);
+    /* [DEF-REAL] Denominador SEM ZERO REAL sob hipótese positiva declara a FTC integral: o valor vira
+     * FECHADO e a premissa viaja publicada em conditions — antes esta chamada saía rotulada de estado
+     * desconhecido ("dominio_real_nao_provedo"), sub-rotulando algo que as próprias hipóteses decidem.
+     * Medido: intg(1/(x*x+a),x,1,2) com 'assume a > 0'. */
+    sm_result real_den{};
+    HT_CHECK(invoke_list(SYM_OP_INTEGRATE, {"1/(x*x+a)", "x", "1", "2", "a>0"}, &real_den) ==
+             SYM_OP_OK);
+    HT_CHECK(strstr(real_den.text, "arctan") != nullptr);          /* F(b)-F(a) da família atan */
+    HT_CHECK(strstr(real_den.conditions, "positive(a)") != nullptr); /* premissa PUBLICADA, nunca muda */
+    {
+      char rendered[4 * SYM_UI_MAX_TEXT + 256];
+      const size_t n = sm_render_result(rendered, sizeof(rendered), SYM_OP_OK, &real_den);
+      HT_CHECK(n + 1u <= sizeof(rendered));
+      HT_CHECK(strstr(rendered, "[exato]") != nullptr);
+      HT_CHECK(strstr(rendered, "positive(a)") != nullptr);
+    }
+    /* Contraste honesto: sem informação de sinal (só nonzero(b)) o denominador pode se anular, então a
+     * mesma forma continua condicional-não-verificada — a linha nova não promove o que não provou. */
+    sm_result signless_den{};
+    HT_CHECK(invoke_list(SYM_OP_INTEGRATE, {"1/(x*x+b^2)", "x", "1", "2", "b!=0"}, &signless_den) ==
+             SYM_OP_OK);
+    HT_CHECK(strstr(signless_den.conditions, "dominio_real_nao_provedo") != nullptr);
+
     /* Face definida alinha-se à indefinida: hipóteses/domínio do chamador agora chegam à busca */
+    /* Antes desta linha DEF-REAL esta chamada publicava <formal_substitution> com "dominio_real_nao
+     * provedo"; agora publica forma fechada com a premissa. O pin acompanha o facto medido. */
     sm_result definite_quad{};
     HT_CHECK(invoke_list(SYM_OP_INTEGRATE, {"1/(x*x+a)", "x", "1", "2", "a>0"}, &definite_quad) ==
              SYM_OP_OK);
-    HT_CHECK(strstr(definite_quad.conditions, "dominio_real_nao_provedo") != nullptr);
+    HT_CHECK(definite_quad.exact);                                 /* rótulo de certeza merecido */
 
     /* TETO DO CANAL: um literal de 32 bytes cabia exactamente em SYM_UI_MAX_QUAL e chegou TRUNCADO
      * na tela ("...supporte>"). Pin de comprimento impede que a classe volte a se cortar. */
@@ -373,7 +398,7 @@ int main() {
     /* Nao-regressao: outras recusas mantem o literal anterior (o diagnostico novo nao rouba classes). */
     sm_result other{};
     HT_CHECK(invoke_list(SYM_OP_INTEGRATE, {"exp(x^2)", "x"}, &other) == SYM_OP_NOT_SUPPORTED);
-    HT_CHECK(other.qualifier[0] == ' ');   /* caso desconhecido continua SEM nome inventado */
+    HT_CHECK(other.qualifier[0] == '\0');   /* caso desconhecido continua SEM nome inventado */
 
     /* Sucesso permanece sucesso: a deteccao e só diagnostico de recusa, nunca muda resultado bom. */
     sm_result solved{};

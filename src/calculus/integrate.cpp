@@ -1612,6 +1612,75 @@ IntegrationRefusal classify_primitive_failure(const Expression& e, const Express
   return positive ? IntegrationRefusal::QuadraticRuleAbsent
                   : IntegrationRefusal::NegativeParameterBranch;
 }
+/* [DEF-REAL] Termos NÃO-NEGATIVOS para todo valor real da variável: quadrado par (pow(u,par)), produto
+ * de um coeficiente racional ≥0 com um quadrado par, ou u^(2k) escrito como MUL de fatores IGUAIS em
+ * quantidade par — forma que o parser guarda para x² (medido: mul(x,x)). Anything else -> false
+ * (ausência honesta: não provamos, e o caminho anterior permanece). */
+bool term_is_nonnegative(const Expression& node, const Assumptions& assumptions) {
+  if (node.is_null()) return false;
+  if (assumptions.has_positive(node)) return false;   /* estritamente positivo é OUTRA classe */
+  if (const auto rat = node.try_rational()) return !rat->is_negative();
+  if (node.type() == NodeType::Pow) {
+    const auto power = ast_arg_at(node, 1).try_rational();
+    if (!power || !power->is_integer() || !power->numerator().fits_long_long()) return false;
+    const long long n = power->numerator().to_long_long();
+    return n > 0 && (n % 2) == 0;                    /* expoente par positivo: u^n >= 0 */
+  }
+  if (node.type() != NodeType::Mul) return false;    /* símbolo solto sem hipótese: ausência */
+  std::vector<Expression> factors;
+  canon_flatten(node, NodeType::Mul, factors);
+  Expression base;
+  unsigned copies = 0;
+  bool coefficient_ok = true;
+  for (const auto& factor : factors) {
+    if (const auto rat = factor.try_rational()) {
+      if (rat->is_negative()) coefficient_ok = false;   /* negativo pode inverter o sinal */
+      continue;
+    }
+    if (base.is_null()) {
+      base = factor;
+    } else if (!expr_equal(base, factor)) {
+      return false;                                  /* fatores distintos: nao é quadrado */
+    }
+    copies++;
+  }
+  if (!coefficient_ok || base.is_null()) return false;
+  return (copies % 2) == 0u;                        /* pares iguais = potência par >= 0 */
+}
+
+/* [DEF-REAL] O denominador NUNCA se anula em ℝ sob as hipóteses do chamador? Prova elementar para somas:
+ * cada termo é não-negativo E ao menos um é estritamente positivo por HIPÓTESE declarada ⇒ soma
+ * estritamente positiva ⇒ sem zero real ⇒ integrando contínuo em toda reta, inclusive na faixa. Com isso
+ * a FTC vale inteira e o valor deixa de ser "substituição formal": passa a forma fechada condicional às
+ * hipóteses PUBLICADAS (conditions carrega o que foi assumido — nada de premissa invisível).
+ * Fora desta família a função devolve false e o comportamento anterior permanece intacto. */
+bool denominator_positive_under(const Expression& den, const Expression& var,
+                                const Assumptions& assumptions) {
+  (void)var;   /* prova identiana em todos os átomos: nenhuma hipótese sobre a variável é usada */
+  if (den.is_null()) return false;
+  if (den.type() != NodeType::Add) {
+    /* termo único: precisa ser estritamente positivo por hipótese direta */
+    return assumptions.has_positive(den);
+  }
+  bool saw_strictly_positive = false;
+  for (const auto& term : den.args()) {
+    if (!term.is_null() && assumptions.has_positive(term)) {
+      saw_strictly_positive = true;
+      continue;
+    }
+    if (!term_is_nonnegative(term, assumptions)) return false;   /* qualquer termo com sinal incerto */
+  }
+  return saw_strictly_positive;
+}
+
+/* Recíproco do integrando: devolve o denominador quando a forma é recíproca simples. */
+std::optional<Expression> reciprocal_denominator_of(const Expression& e,
+                                                   const Assumptions& assumptions) {
+  const auto reciprocal = split_reciprocal(e, &assumptions);
+  if (!reciprocal) return std::nullopt;
+  return reciprocal->denominator;
+}
+
 }  // namespace
 
 /* [DEFNAMED] Literal unico por causa: quem formata presentation consome desta funcao, entao nao
@@ -2277,6 +2346,23 @@ IntegrationResult integrate_definite(const Expression& expression, const Iterate
     TRACE_STEP("integration/def_eval", expression, closed_value,
                "DEF-EVAL: F(b)-F(a) publicado como forma exata quando as bordas nao dobram em Racional");
     return result;
+  }
+  /* [DEF-REAL] Denominador SEM ZERO REAL sob as hipóteses declaradas: a primitiva já foi confirmada pelo
+   * oráculo contra o integrando original e a integrando é contínuo em toda reta — logo a FTC vale e o
+   * valor é FECHADO, condicionado às hipóteses que vão publicadas em conditions. Caso medido antes desta
+   * linha: 'assume a > 0' + intg(1/(x*x+a),x,1,2) saía como <formal_substitution> com "dominio_real_nao
+   * provedo", rotulando de DESCONHECIDO um estado que as próprias hipóteses do chamador decidem. */
+  if (const auto den = reciprocal_denominator_of(expression, run.assumptions)) {
+    if (denominator_positive_under(*den, range.variable, run.assumptions)) {
+      IntegrationResult result;
+      result.status = IntegrationStatus::Closed;
+      result.value = closed_value;
+      result.conditions = run.assumptions;   /* o que foi assumido VIAJA com o resultado */
+      TRACE_STEP("integration/def_real", expression, closed_value,
+                 "DEF-REAL: denominador sem zero real sob hipóteses publicadas -> FTC integral, "
+                 "valor fechado condicional às hypotheses do chamador");
+      return result;
+    }
   }
   /* [DEFNAMED] A candidata existe, mas is_closed_form() nao certificou dominio real: simbolo livre ou
    * log/potencia fora de R. Caso medido na tela do dono: intg(log(x^2-a^2),x,0,2) — 'a' simbolico

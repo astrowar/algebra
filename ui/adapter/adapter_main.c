@@ -16,6 +16,7 @@
 #include "sym/engine.h"
 #include "sym/session.h"
 #include <stdio.h>
+#include <stdlib.h>   /* malloc para dup_line */
 #include <string.h>
 
 /* [DIAG-STDIN] O hospede precisa saber se stdin e um TERMINAL de verdade. Sem isso a
@@ -43,6 +44,19 @@
  * termios; o efeito eh apenas o comportamento historico (linha repetida no ENTER), nunca mudez. */
 #if defined(_WIN32)
 #include <windows.h>
+
+/* Copia uma linha para heap com a mesma semantica de strdup, sem extensao de toolset.
+ * Retorna NULL quando a capacidade falha — quem chama trata ausencia, nunca palpite. */
+static char* dup_line(const char* text) {
+  size_t len = strlen(text) + 1;
+  char* copy = (char*)malloc(len);
+  if (copy == NULL) {
+    return NULL;
+  }
+  memcpy(copy, text, len);
+  return copy;
+}
+
 #endif
 static bool host_terminal_echoes(void) {
 #if defined(_WIN32)
@@ -281,7 +295,9 @@ int main(int argc, char** argv) {
       if (l > 0 && g_line[l - 1] == '\n') {
         g_line[l - 1] = '\0';
       }
-      lines[n++] = strdup(g_line);
+      /* [PORT-Msvc] strdup e POSIX: sob MSVC vira aviso C4996 e o build usa /WX. Trocar por cópia
+       * explicita (mesma semântica, nenhuma extensão): aloca e copia o texto da linha. */
+      lines[n++] = dup_line(g_line);
     }
     fclose(f);
     return run_script(lines, n);
