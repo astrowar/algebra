@@ -17,6 +17,7 @@
 #include "algebra/expand_factor_detail.hpp"
 
 #include <cstddef>
+#include <algorithm>
 #include <map>
 #include <string>
 #include <utility>
@@ -171,24 +172,28 @@ void split_content_and_primitive(const CanonPoly& poly, Rational* content, Canon
 
 // --- Forma densa univariada -------------------------------------------------------------------
 
-std::map<std::string, long long> distinct_atoms(const CanonPoly& poly) {
-  std::map<std::string, long long> atoms;
+// [POLÍTICA-STRINGS docs/politica_strings.md] átomos distintos por ID internado, devolvidos na
+// ORDEM LÉXICA histórica (atom_key_less ≡ operador< das strings — determinismo de escolha da
+// variável univariada preservado byte-a-byte; sem materializar texto).
+std::vector<std::pair<AtomId, long long>> distinct_atoms(const CanonPoly& poly) {
+  std::map<AtomId, long long> atoms;
   for (const auto& entry : poly)
     for (const auto& pair : entry.first)
-      // [ALLOC-R1] o mapa continua CHAVE-POR-STRING (a ordem léxica histórica escolhe a variável
-      // univariada); o monômio resolve o texto pela tabela inversa do interner.
-      if (pair.second > 0u) atoms[atom_key_text(pair.first)] += pair.second;
-  return atoms;
+      if (pair.second > 0u) atoms[pair.first] += pair.second;
+  std::vector<std::pair<AtomId, long long>> ordered(atoms.begin(), atoms.end());
+  std::sort(ordered.begin(), ordered.end(),
+            [](const auto& left, const auto& right) { return atom_key_less(left.first, right.first); });
+  return ordered;
 }
 
 // Projeta CanonPoly -> vetor denso de coeficientes na variável `atom`; false se há outro átomo ou
 // grau acima do teto (limites honestos do varredor de raízes).
-bool to_dense(const CanonPoly& poly, const std::string& atom, std::vector<Rational>* out) {
+bool to_dense(const CanonPoly& poly, AtomId atom, std::vector<Rational>* out) {
   long long max_exponent = 0;
   for (const auto& entry : poly) {
     long long position = 0;   // monômio constante (chave vazia) vive no índice 0
     for (const auto& pair : entry.first) {
-      if (atom_key_text(pair.first) == atom)   // [ALLOC-R1] borda string ↔ id via texto inverso
+      if (pair.first == atom)   // [POLÍTICA-STRINGS] comparação por id (igualdade unívoca)
         position = pair.second;
       else
         return false;   // multivariado: este caminho é univariado puro
@@ -203,12 +208,12 @@ bool to_dense(const CanonPoly& poly, const std::string& atom, std::vector<Ration
   return !out->empty();
 }
 
-CanonPoly canon_from_dense(const std::string& atom, const std::vector<Rational>& coeffs) {
+CanonPoly canon_from_dense(AtomId atom, const std::vector<Rational>& coeffs) {
   CanonPoly poly;
   for (std::size_t i = 0; i < coeffs.size(); ++i) {
     if (coeffs[i].is_zero()) continue;
-    poly.emplace(i == 0 ? MonoKey{} : MonoKey{{atom_intern(atom), static_cast<std::uint32_t>(i)}},
-                 coeffs[i]);   // [ALLOC-R1] chave internada
+    poly.emplace(i == 0 ? MonoKey{} : MonoKey{{atom, static_cast<std::uint32_t>(i)}},
+                 coeffs[i]);   // [POLÍTICA-STRINGS] id transportado direto
   }
   return poly;
 }
@@ -451,14 +456,14 @@ CanonPoly diff_minus(const SquarePair& sq) {
 
 // --- Recursão de fatoração ---------------------------------------------------------------------
 
-CanonPoly linear_piece(const std::string& atom, long long q, long long p) {
+CanonPoly linear_piece(AtomId atom, long long q, long long p) {
   CanonPoly piece;   // q*x - p (forma inteira primitiva; gcd(p,q)=1 por construção dos divisores)
-  piece.emplace(MonoKey{{atom_intern(atom), 1u}}, rr(q));   // [ALLOC-R1] chave internada
+  piece.emplace(MonoKey{{atom, 1u}}, rr(q));   // [POLÍTICA-STRINGS] id transportado direto
   piece.emplace(MonoKey{}, rr(-p));
   return piece;
 }
 
-void univariate_factor(const CanonPoly& poly, const std::string& atom, CanonBudget& budget,
+void univariate_factor(const CanonPoly& poly, AtomId atom, CanonBudget& budget,
                        ScanWorkAccount& work, std::vector<FactorPiece>* pieces, bool* truncated,
                        const char** abort = nullptr) {
   std::vector<Rational> coeffs;
@@ -472,8 +477,8 @@ void univariate_factor(const CanonPoly& poly, const std::string& atom, CanonBudg
   while (low < static_cast<long long>(coeffs.size()) && coeffs[static_cast<std::size_t>(low)].is_zero()) ++low;
   if (low > 0) {
     CanonPoly pure_var;
-    pure_var.emplace(MonoKey{{atom_intern(atom), static_cast<std::uint32_t>(low)}},
-                     Rational(static_cast<long long>(1)));   // [ALLOC-R1] chave internada
+    pure_var.emplace(MonoKey{{atom, static_cast<std::uint32_t>(low)}},
+                     Rational(static_cast<long long>(1)));   // [POLÍTICA-STRINGS] id direto
     pieces->push_back({pure_var, 1});
     coeffs.erase(coeffs.begin(), coeffs.begin() + low);
   }
@@ -501,9 +506,9 @@ void recurse_factor(const CanonPoly& poly, CanonBudget& budget, ScanWorkAccount&
                     std::vector<FactorPiece>* pieces,
                     int depth, bool* truncated, const char** abort = nullptr) {
   if (canon_is_zero(poly)) return;
-  const std::map<std::string, long long> atoms = distinct_atoms(poly);
+  const std::vector<std::pair<AtomId, long long>> atoms = distinct_atoms(poly);
   if (atoms.size() == 1) {
-    univariate_factor(poly, atoms.begin()->first, budget, work, pieces, truncated, abort);
+    univariate_factor(poly, atoms.front().first, budget, work, pieces, truncated, abort);
     return;
   }
   SquarePair sq;
