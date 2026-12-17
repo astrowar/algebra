@@ -1,7 +1,8 @@
 /* parser.c - nucleo de analise C99 puro. Ver sym/parser.h para o contrato.
  *
  * Gramatica canonica (detalhes e exemplos em ui/docs/grammar.md):
- *   cmp    := addeq ['==' addeq]                 um unico '=='; '<' '>' nao suportados
+ *   cmp    := addeq [('=='|'<'|'>'|'<='|'>=') addeq]  UM único operador relacional por linha
+ *            ([DESIG-FASE1/spec §1] '<' '>' já suportados; antes desta fatia só '==')
  *   addeq  := muleq (('+'|'-') muleq)*           binaria,associativa A ESQUERDA
  *   muleq  := unary (('*'|'/') unary | IMPLICIT)* binaria,associativa A ESQUERDA
  *   unary  := '-' unary | power                  '-x^2' = NEG(POW x 2)
@@ -26,6 +27,10 @@ typedef enum {
   TK_PLUS, TK_MINUS, TK_STAR, TK_SLASH, TK_CARET,
   TK_LP, TK_RP, TK_LB, TK_RB,
   TK_COMMA, TK_EQEQ,
+  /* [DESIG-FASE1/spec §1] Operadores de desigualdade na ENTRADA: '<' '>' '<=' '>='. A
+   * arbitragem é do dono (docs/spec_desigualdades.md + missão ordenada): a porta antiga
+   * recusava '<'/'>' por ausência de binding publicado — agora existe (infix no nível cmp). */
+  TK_LT, TK_GT, TK_LE, TK_GE,
   TK_BAD
 } tk_type;
 
@@ -243,6 +248,16 @@ static void tokenize(sm_parse_ctx* ctx) {
           } else {
             set_err(ctx, i, SYM_ERR_SYNTAX, "'=' alone: use '==' for equations");
           }
+          break;
+        /* [DESIG-FASE1] '<'/'>': token simples, ou composto '<='/'>=' quando seguido de '='.
+         * '=<'/'=>' NÃO existem (a forma composta só vem após o operador — gramática única). */
+        case '<':
+          if (i + 1u < n && s[i + 1u] == '=') { t = TK_LE; len = 2u; }
+          else { t = TK_LT; }
+          break;
+        case '>':
+          if (i + 1u < n && s[i + 1u] == '=') { t = TK_GE; len = 2u; }
+          else { t = TK_GT; }
           break;
         default:
           set_err(ctx, i, SYM_ERR_SYNTAX, "unexpected character");
@@ -646,18 +661,29 @@ static sm_u16 parse_cmp(P* p, unsigned d) {
   if (p->failed) {
     return (sm_u16)-1;
   }
-  if (cur(p) == TK_EQEQ) {
-    unsigned off = tok_off(p);
-    advance(p);
+  /* [DESIG-FASE1] nível cmp reconhece os SEIS relacionais da spec (§1): '==', '<', '>',
+   * '<=', '>=' — cada um vira um nó binário próprio (SYM_N_EQ/LT/GT/LE/GE). Um único operador
+   * por expressão (mesma disciplina do '==' histórico: sem encadeamento 'a<b<c'). */
+  {
+    sm_u16 kind;
+    switch (cur(p)) {
+      case TK_EQEQ: kind = SYM_N_EQ; break;
+      case TK_LT:   kind = SYM_N_LT; break;
+      case TK_GT:   kind = SYM_N_GT; break;
+      case TK_LE:   kind = SYM_N_LE; break;
+      case TK_GE:   kind = SYM_N_GE; break;
+      default:      return lhs;
+    }
     {
+      unsigned off = tok_off(p);
+      advance(p);
       sm_u16 rhs = parse_add(p, d + 1u);
       if (p->failed) {
         return (sm_u16)-1;
       }
-      return mk_node(p, SYM_N_EQ, off, 0, lhs, rhs);
+      return mk_node(p, kind, off, 0, lhs, rhs);
     }
   }
-  return lhs;
 }
 
 /* ------------------------------ API publica ------------------------------ */

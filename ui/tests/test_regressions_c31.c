@@ -80,11 +80,19 @@ static void c31_degeneradas_recusadas_nomeadas(void) {
 /* OBS-a reach-gap-relacional: format() da lib emite "<(x,1)" porém a gramática-infix NÃO tem
  * operadores relacionais — texto-ilogível-recusado-com-caractere-e-coluna (pinado como estado-"
  * medido-hoje;可达-por-texto-exigiria-decisão-de-gramática ⇒ dono). */
+/* [DESIG-FASE1 — ARBITRAGEM DO DONO] Este pin nasceu MEDIDO num HEAD em que '<' '>' '<=' eram
+ * "unexpected character" (a porta não tinha binding infix publicado). A spec do dono
+ * (docs/spec_desigualdades.md, commit 50f56e7) + missão ordenada PUBLICARAM o binding: os
+ * quatro operadores relacionais infix agora existem na gramática (nível cmp, um operador por
+ * linha — encadeamento continua recusado pelo vizinho c31_cmp_nao_encadeado). O guard não
+ * envelhece: ele foi ATUALIZADO com justificativa escrita, medindo o NOVO comportamento.
+ * '!=' continua fora da gramática infix (token '!' inexistente — recusa preservada). */
 static void c31_relacionais_ilogiveis_por_texto(void) {
-  expect_err("a<b", SYM_ERR_SYNTAX, 2, "unexpected character");
-  expect_err("a>b", SYM_ERR_SYNTAX, 2, "unexpected character");
+  expect_ok("a<b", "a<b");
+  expect_ok("a>b", "a>b");
+  expect_ok("a<=b", "a<=b");
+  expect_ok("a>=b", "a>=b");
   expect_err("a!=b", SYM_ERR_SYNTAX, 2, "unexpected character");
-  expect_err("a<=b", SYM_ERR_SYNTAX, 2, "unexpected character");
 }
 
 /* grammar.md declara UM '==' por expressão: comparação-encadeada = trailing-nomeado (col real). */
@@ -136,7 +144,10 @@ static void c31_fronteira_disjuncao_dumps_recusados(void) {
     expect_err(dumps[i], SYM_ERR_UNKNOWN_NAME, 1,
                "unknown function name: only the confirmed catalog is supported; use explicit '*' "
                "for products");
-  expect_err("<(x,1)", SYM_ERR_SYNTAX, 1, "unexpected character"); /* rótulo-operador ilogível */
+  /* [DESIG-FASE1] o rótulo-operador '<>(x,1)' continua ILEGÍVEL e recusado — mas agora pelo
+   * PARSER (token '<' existe; falta operando antes dele), não mais pelo léxico. Medido: col 1,
+   * cat SYNTAX, mensagem "unexpected token". Recusa-NOMEADA preservada; só o sítio mudou. */
+  expect_err("<(x,1)", SYM_ERR_SYNTAX, 1, "unexpected token");
   expect_err("~3.14", SYM_ERR_SYNTAX, 1, "unexpected character");  /* marcador-'~'-unlexable */
 #if SMU_C31_DISJUNCTION_LANDADO
   /* Propriedade-COMUM-aos-vencedores: ou os dumps voltam a ser PARSEÁVEIS-com-mesmo-sentido,

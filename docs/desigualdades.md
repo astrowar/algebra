@@ -113,6 +113,23 @@ capturados e invertidos pelos pins verdes da suíte `inequalities`.
   ([SHC-132] presserva a pré-negativa DEC-65/DEC-63 NÃO-arbitrada) — a verificação cai para a
   camada double rotulada nesses casos, honestamente.
 
+### Gramática REPL ([DESIG-FASE1] — arbitragem do dono registrada em ui/docs/grammar.md)
+- Nível `cmp` da gramática infix passou a reconhecer os QUATRO operadores '<' '>' '<=' '>='
+  (um operador por linha; encadeamento `a<b<c` continua recusado — trailing). Tokens/nós novos
+  APPEND-ONLY (`TK_LT/GT/LE/GE`, `SYM_N_LT/GT/LE/GE` após `SYM_N_EQ`; valores históricos
+  estáveis). O tradutor mapeia cada nó para a fábrica cond_* da lib — AST única de verdade,
+  roundtrip format→parser pelos seis relacionais.
+- Guard anti-regressão ATUALIZADO com justificativa escrita (não envelhecido): o pin c31
+  `relacionais_ilogiveis_por_texto` media a recusa pré-spec ("unexpected character"); a spec
+  50f56e7 PUBLICOU o binding, então o pin agora mede o comportamento NOVO ('!=' segue fora —
+  token '!' inexistente; dump '<(x,1)' continua ilegível, agora recusado pelo PARSER).
+- Corpus REPL 102–105 (gt_afim/ge_fronteira/sin_repr/ge_polynomial) com GT Wolfram MEDIDO —
+  oráculo DESPERTOU desta corrida (ao contrário da corrida anterior muda): Reduce[2k+1>0,k,
+  Reals]→k>-1/2; Solve[x²-2==0&&x>0,x]→{{x→√2}}; Sin[k]>0/.k→π/6→True; Solve[Sin[k]>0,k]→
+  Solve::nsmet REFUSED; Reduce[x²+1>=0]→True. Justificativas caso-a-caso no INDEX.md.
+- Render: linear imprime os operadores; 2D herda via m_text (medição pela rota linear);
+  pretty cai no fallback honesto para cabeçalhos que não reconhece (sem perda de informação).
+
 ## Fase 2 — manipulação (a preencher)
 
 ## Fase 3 — solve com desigualdades (a preencher)

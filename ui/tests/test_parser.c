@@ -98,6 +98,18 @@ static void test_eq_and_lists(void) {
   expect_err("[1,]", SYM_ERR_SYNTAX, -1); /* vírgula final proibida */
 }
 
+/* [DESIG-FASE1/spec §1] Desigualdades infix: os quatro operadores no nível cmp, roundtrip
+ * linear e um operador por linha (encadeamento continua recusado — mesma disciplina do '=='). */
+static void test_desig_relacionais_infix(void) {
+  expect_linear("a<b", "a<b");
+  expect_linear("a>b", "a>b");
+  expect_linear("a<=b", "a<=b");
+  expect_linear("a>=b", "a>=b");
+  expect_linear("2*k+1 > 0", "2*k+1>0");        /* espaço ao redor do operador é ruído */
+  expect_linear("-x <= 1/2", "-x<=1/2");   /* unário com desigualdade */
+  expect_err("a<b<c", SYM_ERR_SYNTAX, 4);       /* encadeamento: trailing após o 1º relacional */
+}
+
 static void test_limits(void) {
   char deep[SYM_UI_MAX_DEPTH * 2 + 8];
   sm_parse_ctx ctx;
@@ -279,6 +291,7 @@ int main(void) {
   HT_RUN(test_names);
   HT_RUN(test_delims);
   HT_RUN(test_eq_and_lists);
+  HT_RUN(test_desig_relacionais_infix);
   HT_RUN(test_limits);
   HT_RUN(prep_shc173_bare_catalog_names);
   HT_RUN(prep_shc174_inteiros_grandes_no_texto);

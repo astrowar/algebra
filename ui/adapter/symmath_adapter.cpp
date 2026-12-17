@@ -686,6 +686,37 @@ bool convert(const sm_parse_ctx& pc, sm_u16 idx, Expression* out) {
       }
       *out = cond_equal(a, b);
       return true;
+    /* [DESIG-FASE1/spec §1] Desigualdades: cada nó novo mapeia para o nó relacional da lib
+     * (fábricas cond_*). A AST da lib continua sendo a ÚNICA verdade — nada de representação
+     * paralela no tradutor; o roundtrip format→parser passa pelos mesmos seis relacionais. */
+    case SYM_N_LT:
+      if (!convert(pc, pc.kids[nd.kids_off], &a) ||
+          !convert(pc, pc.kids[nd.kids_off + 1], &b)) {
+        return false;
+      }
+      *out = cond_less(a, b);
+      return true;
+    case SYM_N_GT:
+      if (!convert(pc, pc.kids[nd.kids_off], &a) ||
+          !convert(pc, pc.kids[nd.kids_off + 1], &b)) {
+        return false;
+      }
+      *out = cond_greater(a, b);
+      return true;
+    case SYM_N_LE:
+      if (!convert(pc, pc.kids[nd.kids_off], &a) ||
+          !convert(pc, pc.kids[nd.kids_off + 1], &b)) {
+        return false;
+      }
+      *out = cond_leq(a, b);
+      return true;
+    case SYM_N_GE:
+      if (!convert(pc, pc.kids[nd.kids_off], &a) ||
+          !convert(pc, pc.kids[nd.kids_off + 1], &b)) {
+        return false;
+      }
+      *out = cond_geq(a, b);
+      return true;
     case SYM_N_LIST: {
       std::vector<Expression> items;
       unsigned j;

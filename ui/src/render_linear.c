@@ -102,6 +102,18 @@ static void render_node(const sm_parse_ctx* ctx, sm_u16 idx, unsigned req, sm_bu
       sm_buf_puts(out, "==");
       render_node(ctx, kid(ctx, idx, 1), PR_ADD, out);
       break;
+    /* [DESIG-FASE1/spec §1] Desigualdades: mesma disciplina do EQ (filhos em PR_ADD, operador
+     * impresso uma única vez) — o roundtrip reparseia pelo nível cmp da gramática. */
+    case SYM_N_LT:
+    case SYM_N_GT:
+    case SYM_N_LE:
+    case SYM_N_GE: {
+      static const char* const k_ops[] = {"<", ">", "<=", ">="};
+      render_node(ctx, kid(ctx, idx, 0), PR_ADD, out);
+      sm_buf_puts(out, k_ops[nd->kind - SYM_N_LT]);
+      render_node(ctx, kid(ctx, idx, 1), PR_ADD, out);
+      break;
+    }
     case SYM_N_ADD:
       r_add(ctx, idx, out);
       break;

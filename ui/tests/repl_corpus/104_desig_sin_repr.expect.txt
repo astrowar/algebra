@@ -1,0 +1,2 @@
+sin(k) > 0
+[exato] >(sin(k),0)

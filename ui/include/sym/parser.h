@@ -27,6 +27,13 @@ typedef enum {
   SYM_N_NEG,       /* unario menos (n==1) */
   SYM_N_LIST,      /* lista entre colchetes [a,b,c] (n>=0) */
   SYM_N_EQ         /* igualdade condicional a == b (n==2), entrada para solve */
+  /* [DESIG-FASE1/spec §1] Desigualdades na ENTRADA: nós binários append-only após SYM_N_EQ
+   * (valores históricos estáveis). O tradutor ui/adapter mapeia cada um para o nó relacional
+   * correspondente da lib (cond_less/cond_greater/cond_leq/cond_geq) — fonte única de verdade. */
+  ,SYM_N_LT        /* a < b  (n==2) */
+  ,SYM_N_GT        /* a > b  (n==2) */
+  ,SYM_N_LE        /* a <= b (n==2) */
+  ,SYM_N_GE        /* a >= b (n==2) */
 } sm_node_kind;
 
 typedef struct {
