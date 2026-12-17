@@ -1143,10 +1143,13 @@ SolutionSet refusal_solution(const std::vector<Expression>& refused, const Expre
                              const Assumptions& assumptions, const SolveOptions& options) {
   const auto closed = parametric_refusal_set(refused, var, assumptions, options.domain);
   if (closed) return *closed;
-  // F2 sub-lotes B+C (gate ADITIVO, padrão N1/OPCAO_B da Bhaskara): só domain Real + única
-  // recusa casa as dobras trig (sin/cos/tan mono-termo e argumento afim concreto); qualquer
-  // outra forma cai no fluxo DEC-04=B intacto.
-  if (refused.size() == 1 && options.domain == SolveDomain::Real) {
+  // F2 sub-lotes B+C+D ([follow-up dono]): as dobras trig NÃO dependem mais do domain Complex/Real.
+  // Motivo medido e registrado: o adaptador chama solve() com o domínio PADRÃO (Complex), e o gate
+  // antigo (só Real) deixava sin(2^(1/2)*x)==0 e irmãos CAÍREM em NotSupported mesmo com a machinery
+  // pronta — read_symbolic_linear já aceita qualquer slope (√2 incluso) e cada pasta se autocerta
+  // internamente (devolve nullopt quando não prova). Zeros de sin/cos/tan são os MESMES sobre ℂ
+  // (kπ é real); famílias que exigem ramo ficam atrás das próprias checagens internas das pastas.
+  if (refused.size() == 1) {
     const auto family = solver_detail::trig_family_solution(refused.front(), var);
     if (family) return *family;
   }

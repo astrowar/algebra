@@ -123,3 +123,19 @@ Cada fase entra RED-first com pin próprio e medida antes/depois, conforme a dis
 - NumericalResult unificado trazendo residual/erro/precisão como CONTRATO (hoje distribuídos).
 - Princípio 4 ("não confundir aproximados com resultados de algoritmos") é literalmente a distinção
   D29/BoundKind já pinada — convergência confirmada por fonte externa.
+## 5. Degrau do meio nas dobras trig — EXECUTADO (relato do dono)
+
+Pergunta do dono: "por que não Real? se cabe 123424/746382, por que não 0.123 ou Sqrt(Pi)?".
+Medição antes/depois revelou que a machinery JÁ aceitava qualquer slope (`read_symbolic_linear`,
+sub-lote C) — o bloqueio era o gate `domain == Real` em `refusal_solution` que o adaptador nunca
+abria (domínio padrão Complex),+caindo em NotSupported/branch-limited. Aberto o gate com registro:
+zeros de sin/cos/tan são os MESMES sobre ℂ; cada pasta autocerta-se internamente.
+
+Resultado medido: `sin(√2·x)==0` publica família `π·k/√2` sob `integer(k)+nonzero(√2)` [complete];
+`cos(0.123·x)==0` fecha (decimal É racional exato na AST); `sin(π·x)==0` publica com `integer(k)`;
+`sin(x)==0` promovi de branch-limited para FAMÍLIA COMPLETA. Pins: SOLVE-TRIG-COEFF em
+test_regressions_c45; biblioteca 14/14 + adaptador 11/11.
+
+Escada restante (decisão pendente): coeficiente MachineReal (~payload) só via rota ENGINE rotulada
+(NumericalResult/BoundKind::Estimated), nunca canal [exato]; √π permanece recusa nomeada — π
+transcendente ⇒ √π NÃO algébrico, a equação muda de classe.

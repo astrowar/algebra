@@ -597,6 +597,22 @@ int main() {
     HT_CHECK(std::string(rat_int.text) == lin_int);
     HT_CHECK(invoke_list(SYM_OP_DEQ, {"exact", "4*x", "4/2*y"}, &rat_int) == SYM_OP_OK);
     HT_CHECK(strstr(rat_int.text, "mul(2,pow(x,2))") != nullptr);  /* 4x dx + 2y dy → 2x²+y² */
+
+    /* [SOLVE-TRIG-COEFF] Arbitragem do dono (degrau do meio): as dobras trig aceitam coeficiente
+     * FORA de Q — √2 (via machinery pronta, destrancada do gate domain==Real que o adaptador nunca
+     * abria), decimais (que SÃO racionais exatos na AST) e π. Família publicada sob condições
+     * integer(k)+nonzero(slope) — sem prova não há Complete; medição antes/depois no commit. */
+    sm_result trig{};
+    HT_CHECK(invoke_list(SYM_OP_SOLVE, {"sin(2^(1/2)*x)==0", "x"}, &trig) == SYM_OP_OK);
+    HT_CHECK(strstr(trig.text, "pi") != nullptr && strstr(trig.conditions, "nonzero(") != nullptr);
+    HT_CHECK(invoke_list(SYM_OP_SOLVE, {"cos(0.123*x)==0", "x"}, &trig) == SYM_OP_OK);
+    HT_CHECK(strstr(trig.text, "arccos(0)") != nullptr);   /* decimal é racional: base exata */
+    HT_CHECK(invoke_list(SYM_OP_SOLVE, {"sin(pi*x)==0", "x"}, &trig) == SYM_OP_OK);
+    HT_CHECK(strstr(trig.conditions, "integer(k)") != nullptr);
+    /* Caso clássico promovido de branch-limited para FAMÍLIA COMPLETA com condição — a recusa
+     * silenciosa anterior era efeito colateral do gate, nãolimitação matemática. */
+    HT_CHECK(invoke_list(SYM_OP_SOLVE, {"sin(x)==0", "x"}, &trig) == SYM_OP_OK);
+    HT_CHECK(strstr(trig.conditions, "integer(k)") != nullptr);
   }
   {
     /* Borda negativa dobra em racional apos o fold do gate: antes caía em recusa com nome errado. */
