@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "symmath/core/identifier.hpp"
+#include "symmath/core/numeric_facade.hpp"   // [F6] NumericValue na união: UM campo numérico por nó
 #include "symmath/core/numeric_value.hpp"
 #include "symmath/core/rational_value.hpp"
 
@@ -97,10 +98,14 @@ struct FnPayload {
 struct Node {
   NodeType type = NodeType::Rational;
   union {
-    Rational rational;             // quando type == Rational
+    /* [F6/NODE-VALUE] Medido antes: Rational e double coabitavam como alternativas SEPARADAS da
+     * união — dois formatos para "um número". Agora UM campo: NumericValue (variant interno),
+     * servindo NodeType::Rational e NodeType::Numeric; Symbol/Constant/Fn seguem com os seus.
+     * O ciclo de vida manual continua: o switch em expression.cpp trata Rational/Numeric como UM
+     * caso só. */
+    NumericValue value;             // quando type == Rational | Numeric
     Identifier symbol_id;          // quando type == Symbol / Constant
     FnPayload fn_payload;          // quando type == Fn
-    double numeric_payload;         // quando type == Numeric: valor aproximado (D29)
     ExtendedKind extended;          // quando type == Extended
   };
   std::vector<NodePtr> args;       // operandos; Pow usa exatamente 2
@@ -147,8 +152,12 @@ class Expression {
   // [NODE-UNION] Com payload em união, ler o campo fora do tipo ativo é RELER bytes alheios —
   // o portão por tipo volta a ser OBRIGATÓRIO aqui (contrato [B2]: 0.0 defensivo para qualquer
   // tipo não-Numeric, agora literalmente garantido em vez desortudo por campos separados).
+  // [F6] o campo único é NumericValue; no nó Numeric ele carrega a alternativa double e a saída
+  // é bit-idêntica ao variant (round-trip de double é exato). Portão por tipo permanece OBRIGATÓRIO.
   SYMMATH_API double numeric_payload() const {
-    return (node_ && node_->type == NodeType::Numeric) ? node_->numeric_payload : 0.0;
+    if (!node_ || node_->type != NodeType::Numeric) return 0.0;
+    auto approx = node_->value.to_double();
+    return approx ? *approx : 0.0;
   }
   SYMMATH_API Identifier symbol_identity() const;         // Identifier() vazio caso contrário
   SYMMATH_API FnKind fn_kind() const;                     // FnKind::None caso contrário

@@ -23,7 +23,7 @@ Expression hold(HoldKind kind, const std::vector<Expression>& arguments) {
   auto node = new_node(NodeType::Hold);
   // O modo de seguranca e guardado como literal tipado: nenhum texto participa.
   auto mode = new_node(NodeType::Rational);
-  mode->rational = Rational(static_cast<long long>(kind));
+  mode->value = NumericValue(static_cast<long long>(kind));   // [F6] tag tipada como literal exato
   node->args.push_back(adopt(std::move(mode)));
   for (const auto& argument : arguments) push_operand(node, argument, "hold");
   return Expression(adopt(std::move(node)));

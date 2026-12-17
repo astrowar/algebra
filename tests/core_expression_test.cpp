@@ -243,9 +243,12 @@ void test_depth_abort_largura_e_shallow() {
 // medido antes: sizeof(Node)=192B por nó, de que ~68B são dados num Símbolo e ~92B um Rational.
 // O pin abaixo fixa o ORÇAMENTO da representação compacta (union-payload com ciclo de vida
 // manual); RED enquanto o layout antigo viver (medido: 192 > 96).
+// [F6] Orçamento RE-MEDIDO: 96 → 104 (+8 = índice do std::variant<Rational,double>). A troco:
+// UM campo numérico na união serve Rational E Numeric (dois formatos viraram um), o switch de
+// ciclo de vida perdeu um caso, e a AST passou a falar a MESMA língua de número da facade.
 static void test_node_budget_union() {
-  check(sizeof(Node) <= 96,
-        "[CONTRACT-NODE-BUDGET] sizeof(Node) ≤ 96 B (union-payload; medido antes: 192)");
+  check(sizeof(Node) <= 104,
+        "[CONTRACT-NODE-BUDGET] sizeof(Node) ≤ 104 B (NODE-UNION+F6; histórico: 192→96→104)");
   // Payloads ativos continuam legíveis pelos accessors públicos (contrato D29 intacto).
   const Expression half = rational(1, 2);
   check(half.type() == NodeType::Rational && half.rational_value().denominator().to_long_long() == 2,

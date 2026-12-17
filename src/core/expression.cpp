@@ -144,18 +144,19 @@ FnKind fn_kind_of(std::string_view name) {
 namespace {
 void node_construct_payload(Node* node, NodeType type) {
   switch (type) {
-    case NodeType::Rational: new (&node->rational) Rational(); break;
+    case NodeType::Rational:
+    case NodeType::Numeric: new (&node->value) NumericValue(); break;   // [F6] um campo, dois tipos
     case NodeType::Symbol:
     case NodeType::Constant: new (&node->symbol_id) Identifier(); break;
     case NodeType::Fn: new (&node->fn_payload) FnPayload(); break;
-    case NodeType::Numeric: new (&node->numeric_payload) double(0.0); break;
     case NodeType::Extended: new (&node->extended) ExtendedKind(ExtendedKind::Indeterminate); break;
     default: break;   // storage cru: payload inexistente para este tipo
   }
 }
 void node_destroy_payload(Node* node) {
   switch (node->type) {
-    case NodeType::Rational: node->rational.~Rational(); break;
+    case NodeType::Rational:
+    case NodeType::Numeric: node->value.~NumericValue(); break;         // [F6] simétrico ao ctor
     case NodeType::Symbol:
     case NodeType::Constant: node->symbol_id.~Identifier(); break;
     case NodeType::Fn: node->fn_payload.~FnPayload(); break;
@@ -171,11 +172,11 @@ Node::Node(NodeType node_type) : type(node_type) {
 Node::Node(const Node& other) : type(other.type), args(other.args) {
   node_construct_payload(this, type);
   switch (type) {
-    case NodeType::Rational: new (&rational) Rational(other.rational); break;
+    case NodeType::Rational:
+    case NodeType::Numeric: new (&value) NumericValue(other.value); break;   // [F6]
     case NodeType::Symbol:
     case NodeType::Constant: new (&symbol_id) Identifier(other.symbol_id); break;
     case NodeType::Fn: new (&fn_payload) FnPayload(other.fn_payload); break;
-    case NodeType::Numeric: new (&numeric_payload) double(other.numeric_payload); break;
     case NodeType::Extended: new (&extended) ExtendedKind(other.extended); break;
     default: break;
   }
@@ -184,11 +185,11 @@ Node::Node(const Node& other) : type(other.type), args(other.args) {
 Node::Node(Node&& other) noexcept : type(other.type), args(std::move(other.args)) {
   node_construct_payload(this, type);
   switch (type) {
-    case NodeType::Rational: new (&rational) Rational(std::move(other.rational)); break;
+    case NodeType::Rational:
+    case NodeType::Numeric: new (&value) NumericValue(std::move(other.value)); break;   // [F6]
     case NodeType::Symbol:
     case NodeType::Constant: new (&symbol_id) Identifier(std::move(other.symbol_id)); break;
     case NodeType::Fn: new (&fn_payload) FnPayload(std::move(other.fn_payload)); break;
-    case NodeType::Numeric: new (&numeric_payload) double(other.numeric_payload); break;
     case NodeType::Extended: new (&extended) ExtendedKind(other.extended); break;
     default: break;
   }
@@ -226,7 +227,10 @@ NodeType Expression::type() const {
 
 Rational Expression::rational_value() const {
   if (node_ == nullptr || node_->type != NodeType::Rational) return Rational();
-  return node_->rational;
+  /* [F6] nó Rational SEMPRE carrega a alternativa Rational do variant — value_or nunca dispara;
+   * o portão por tipo acima continua sendo o que garante isso. */
+  auto exact = node_->value.to_rational();
+  return exact ? *exact : Rational();
 }
 
 Identifier Expression::symbol_identity() const {
@@ -243,7 +247,7 @@ FnKind Expression::fn_kind() const {
 
 std::optional<Rational> Expression::try_rational() const {
   if (node_ == nullptr || node_->type != NodeType::Rational) return std::nullopt;
-  return node_->rational;
+  return node_->value.to_rational();
 }
 
 std::optional<Identifier> Expression::try_symbol_identity() const {
@@ -262,7 +266,9 @@ std::optional<FnKind> Expression::try_fn_kind() const {
 // A fonte do valor é o MESMO campo que numeric_payload() lê — nenhuma segunda verdade aritmética.
 std::optional<double> Expression::try_numeric_payload() const {
   if (node_ == nullptr || node_->type != NodeType::Numeric) return std::nullopt;
-  return node_->numeric_payload;
+  /* [F6] MESMA porta do irmão (to_double do campo único): paridade bit-a-bit do [B2] preservada —
+   * round-trip Rational/double dentro do variant não altera bits de double. */
+  return node_->value.to_double();
 }
 
 std::vector<Expression> Expression::args() const {
@@ -337,7 +343,7 @@ Expression approximate(Numeric value) {
   auto node = new_node(NodeType::Numeric);
   // O double viaja como Rational de bits? Não: guardamos o valor em campo próprio para que a
   // fronteira permaneça visível no tipo do nó (é "numeric", nunca "rational").
-  node->numeric_payload = value.value();
+  node->value = NumericValue(value.value());   // ctor implícito double → MachineReal
   return Expression(adopt(std::move(node)));
 }
 
@@ -374,26 +380,26 @@ Expression complex_imaginary_part(const Expression& value) {
 
 Expression number(long long value) {
   auto node = new_node(NodeType::Rational);
-  node->rational = Rational(value);
+  node->value = NumericValue(Rational(value));
   return Expression(adopt(std::move(node)));
 }
 
 Expression rational(long long numerator, long long denominator) {
   auto node = new_node(NodeType::Rational);
-  node->rational = Rational(numerator, denominator);
+  node->value = NumericValue(Rational(numerator, denominator));
   return Expression(adopt(std::move(node)));
 }
 
 // Coeficientes arbitrários (D7): mesma construção, corpo vindo de Integer.
 Expression number(const Integer& value) {
   auto node = new_node(NodeType::Rational);
-  node->rational = Rational(value);
+  node->value = NumericValue(Rational(value));
   return Expression(adopt(std::move(node)));
 }
 
 Expression rational(const Integer& numerator, const Integer& denominator) {
   auto node = new_node(NodeType::Rational);
-  node->rational = Rational(numerator, denominator);
+  node->value = NumericValue(Rational(numerator, denominator));
   return Expression(adopt(std::move(node)));
 }
 

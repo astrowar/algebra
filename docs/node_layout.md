@@ -47,9 +47,16 @@ union { Rational rational; Identifier symbol_id; FnPayload fn_payload;
 
 ## Fora deste lote (registrado, decisão pendente)
 
+**[F6] EXECUTADO**: a união do `Node` guarda agora UM campo numérico — `NumericValue` servindo
+`NodeType::Rational` E `NodeType::Numeric`. Orçamento re-medido: **96 → 104 B** (+8 = índice do
+`std::variant<Rational,double>`), pin `[CONTRACT-NODE-BUDGET]` atualizado com o histórico
+192→96→104. Troco recebido: dois formatos de número viraram um; o switch de ciclo de vida perdeu
+um caso; a AST fala a mesma língua da facade (`numeric_facade.hpp` foi extraído sem dependência
+da AST para quebrar o include cycle). Cópia/movimento/destruição do NumericValue são do variant —
+código manual diminuiu. Verificação: biblioteca 13/13 + adaptador 11/11 + estresse 21 tipos × 10k.
+
 - **Opção 2 (fast-path SSO em `Integer`)**: `Rational` 64→~16 B eliminaria as alocações heap dos
-  limbs de literais pequenos → nó total ~72 B e menos碎片amento. Toca o fundinho `Integer`; exige
-  medição própria no ledger.
+  limbs de literais pequenos e derrubaria o Node de volta para ~56–72 B MESMO com o variant.
 - **Opção 3 (interning/hash-cons of literais/símbolos)**: complementar — árvores típicas param de
   realocar as mesmas constantes. Muda identidade de ponteiro (nova capacidade, não regressão).
 - Arena/índices: NÃO revisitado — recusa estrutural do size_ledger (ROM-12/PAS-4) permanece válida.
