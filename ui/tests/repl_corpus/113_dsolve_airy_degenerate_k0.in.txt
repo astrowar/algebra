@@ -1,0 +1,2 @@
+dsolve(D(y,x,2)==0,y)
+dsolve(D(y,x,2)+0*x*y==0,y)

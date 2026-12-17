@@ -1671,6 +1671,31 @@ DeqClassification classify_deq_equation(const Expression& eq, const Expression& 
         out.note = "special-ode";
         return out;
       }
+      /* AIRY-PARAMETRICO (roadmap passo 4 — aprovação do dono): P ≡ K·x com K SIMBÓLICO constante
+       * em x PROVADA por derivação (mesma técnica do detector ParametricCoefficients; as formas
+       * literais ±x já foram capturadas acima pela rota Airy). Rotula SOMENTE: a publicação continua
+       * gateada pela prova de resíduo da lib sobre os coeficientes ORIGINAIS, e a condição
+       * nonzero(K) append-only viaja com ela. Mundo aproximado fica FORA por construção (promotion
+       * proibida — esses casos seguem a recusa antiga). */
+      const auto c0_scaling_rat = full_simplify(c0).try_rational();
+      const bool scaling_symbolic =
+          !c0.try_rational().has_value() && !c0_scaling_rat.has_value();
+      if (scaling_symbolic && !deq_contains_approximation(c0)) {
+        // P/x: se a derivada é PROVADAMENTE nula, P é proporcional a x com fator constante em x.
+        const Expression scaling_ratio =
+            expand(make_mul({monic, make_pow(variable, number(-1))}));
+        const Expression scaling_derivative =
+            full_simplify(differentiate(scaling_ratio, variable));
+        const auto scaling_zero = scaling_derivative.try_rational();
+        if (scaling_zero.has_value() && scaling_zero->is_zero()) {
+          out.ok = true;
+          out.kind = OdeClass::SpecialODE;
+          out.order = max_order;
+          out.coeffs.assign(coeff_by_order.begin(), coeff_by_order.end());
+          out.note = "airy-parametric";
+          return out;
+        }
+      }
       /* PARAMÉTRICO: P constante em x PROVADA por derivação (derivada identicamente nula ⇔
        * constante no domínio conectado — mesma técnica da detecção Cauchy-Euler acima); simbólico
        * (não racional) e sem ilhas aproximadas Numeric/Extended (promotion proibida — esses casos

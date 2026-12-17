@@ -516,10 +516,11 @@ somente após verificação de resíduo pelo oráculo da casa.
   RÓTULO honesto: <hermite-eigenfunction> declara que o objeto é o MEMBRO AUTOVALORADO (família
   uniparamétrica), NÃO o espaço-solução completo — a segunda solução não é polinomial e sua
   ausência nunca é fingida. PASS.
-- **101_dsolve_param_dependente_x** — [QUÂNTICO-1D/NEGATIVO] y″+k·x·y=0: coeficiente DEPENDENTE
-  de x não é parâmetro livre — permanece a recusa nomeada <coefficient_unsupported_form> (não
-  confundir com o modo paramétrico; o detector exige constância PROVADA por derivação).
-  no-gt (recusa não tem correspondente WL). PASS.
+- **101_dsolve_param_dependente_x** — [QUÂNTICO-1D/NEGATIVO → SUPERADO PELO PASSO 4 DO ROADMAP;
+  ver entrada completa junto aos casos 112–114 no fim deste índice] y″+k·x·y=0:
+  coeficiente DEPENDENTE de x continua NÃO sendo parâmetro livre do modo paramétrico; porém a
+  camada Airy da classe SpecialODE passou a cobrir a forma Q=K·x com K simbólico (aprovação do
+  dono, roadmap passo 4) — o golden foi substituído pela digitação aprovada com justificativa. PASS.
 - **102_desig_gt_afim** — [DESIG-FASE1→REGRABADO DESIG-REPL/PROVA] gramática infix + auto-redução
   afim: `2*k+1 > 0` REDUZ para **`k > -1/2`** (MESMO valor do GT Wolfram medido: Reduce[2k+1>0,
   k,Reals]). Apresentação na disciplina do dono: a condição `2 > 0` foi DECIDIDA internamente pela
@@ -574,6 +575,32 @@ somente após verificação de resíduo pelo oráculo da casa.
   facade exigiria reabrir numeric_from_expression (recusa pineada [F1/rollout]) ou criar uma
   segunda verdade de avaliação; [ADIADO] documentado com gatilho de reabertura em
   docs/transcendentes_digitados.md §4. no-gt (recusa sem correspondente WL — convenção INDEX).
+- **101_dsolve_param_dependente_x** — [QUÂNTICO-1D/NEGATIVO → SUPERADO PELO PASSO 4 DO ROADMAP]
+  y″+k·x·y=0: o golden histórico pinava a recusa `<coefficient_unsupported_form>`. A aprovação
+  explícita do dono (docs/arbitragem_rodada_consolidacao.md, roadmap passo 4: "Airy scaling
+  paramétrico APROVAR") generalize a camada Airy da classe SpecialODE para Q=K·x com K simbólico:
+  a MESMA entrada agora publica `<airy-parametric>` + nonzero(k) append-only (ver caso 112,
+  byte-idêntica). O conteúdo original do pin NEGATIVO sobrevive na lib: o modo
+  ParametricCoefficients CONTINUA recusando coeficiente dependente de x (pin em
+  tests/quantico_1d_test.cpp). Golden substituído pela digitação aprovada com esta justificativa
+  (mesmo padrão do corpus 69 na frente transcendentes). PASS.
+- **112_dsolve_airy_param_k** — [AIRY-PARAMETRICO/passo 4] y″+k·x·y=0 ⇒
+  `C₁·AiryAi(−k^(1/3)x)+C₂·AiryBi(−k^(1/3)x)` + `nonzero(k)` append-only (condicionante (a) do
+  dono). GT medido no oráculo local: `AiryAi[-((k*x)/(-k)^(2/3))]` — λ_GT=−k/(−k)^(2/3) e
+  λ_casa=−k^(1/3) são raízes de λ³=−k: MESMA EDO, mesma disciplina documentada do corpus 96.
+  Prova: resíduo auditado por substituição com identidade D²Ai=u·Ai reusada (porta vigente).
+  PASS.
+- **113_dsolve_airy_degenerate_k0** — [AIRY-PARAMETRICO/passo 4, condicionante (b)] PIN DO
+  DEGENERADO: k=0 cai no CAS SEPARADO, jamais na rota paramétrica. Medido:
+  `dsolve(D(y,x,2)==0,y)` → `<direct> C1 + C2 * x` (GT: C[1]+x·C[2] ✓); `+0*x*y==0` dobra para
+  racional ANTES da detecção e segue `<constcoef>` (exp(0)=1 ⇒ família linear; GT concorda).
+  Guard dupla pineada na lib: K provadamente nulo faz a camada Airy DECLINAR (ausência honesta).
+  PASS.
+- **114_dsolve_airy_param_neg** — [AIRY-PARAMETRICO/passo 4] sinal negativo: y″−k·x·y=0 ⇒
+  `C₁·AiryAi(−(−k)^(1/3)x)+C₂·AiryBi(−(−k)^(1/3)x)` + `nonzero(-k)`. GT medido:
+  `AiryAi[k^(1/3)*x]` — [−(−k)^(1/3)]³=k=λ_GT³: MESMA EDO; ramo principal documentado em
+  docs/quantico_1d.md §PASSO 4 (condicionante (c): escolha canônica, nunca ambiguidade
+  silenciosa). PASS.
 
 ## Resumo da análise IA (caso → veredicto)
 

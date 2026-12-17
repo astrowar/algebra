@@ -310,11 +310,132 @@ void suite_quantico_hermite() {
   });
 }
 
+// ---------------- PASSO 4 DO ROADMAP: ESCALAMENTO AIRY PARAMÉTRICO ----------------
+// y''+k·x·y=0 ⇒ y = C₁·Ai(−k^(1/3)x) + C₂·Bi(−k^(1/3)x) com três condicionantes amarrados pelo
+// dono (docs/arbitragem_rodada_consolidacao.md): (a) nonzero(k) append-only publicado;
+// (b) k=0 cai no CAS SEPARADO y''=0 (a rota paramétrica jamais engole o degenerado);
+// (c) ramos da potência fracionária preservados honestamente (raiz principal documentada).
+void suite_quantico_airy_parametric() {
+  run([] {
+    // [CONTRACT] y''+k·x·y=0 publica a família paramétrica escalada, PROVADA por resíduo.
+    // GT Wolfram medido: AiryAi[-((k x)/(-k)^(2/3))] — NOTACAO DIFERENTE para uma raiz de λ³=−k;
+    // a casa publica a raiz canônica −k^(1/3) (ramo principal documentado); ambos resolvem a MESMA EDO.
+    OdeSpec spec;
+    spec.kind = OdeClass::SpecialODE;
+    spec.order = 2;
+    spec.coeffs = {make_mul({K(), X()}), number(0), number(1)};
+    const SymbolicOdeResult r = ode_solve_exact(spec);
+    check(r.failure == FailureKind::None && !r.family.is_null(),
+          "[CONTRACT] y''+k*x*y publica familia Airy escalada sem recusa");
+    check(r.residual_verified,
+          "[CONTRACT] residuo da EDO ORIGINAL provado zero (porta unica da casa)");
+    check(r.constants.size() == 2u, "[CONTRACT] duas constantes arbitrarias frescas");
+    if (r.constants.size() != 2u) return;   // RED: sem constantes publicadas nada a comparar
+    const Expression arg = make_mul({number(-1), make_pow(K(), rational(1, 3)), X()});
+    const Expression expected = make_add({
+        make_mul({c_symbol(r, 0), airy_function(SpecialFunction::AiryAi, arg)}),
+        make_mul({c_symbol(r, 1), airy_function(SpecialFunction::AiryBi, arg)})});
+    check(expr_equal(expected, r.family),
+          "[CONTRACT] familia ≡ C#1·AiryAi(-k^(1/3)·x)+C#2·AiryBi(-k^(1/3)·x) (forma canônica da casa)");
+    // Condicionante (a) do dono: nonzero(k) APPEND-ONLY viaja com o resultado.
+    check(r.conditions.has_nonzero(K()),
+          "[CONTRACT] condicao append-only nonzero(k): base colapsaria se k=0");
+    check(r.status == SolveStatus::Generic,
+          "[CONTRACT] completude nunca alegada (default conservador Generic)");
+    if (!r.family.is_null())
+      check_dump(r.family,
+                 "add(mul(C#1,AiryAi(mul(-1,pow(k,1/3),x))),mul(C#2,AiryBi(mul(-1,pow(k,1/3),x))))",
+                 "[CHARACTERIZATION] spelling canonico da familia escalada (simbolo k)");
+  });
+
+  run([] {
+    // [CONTRACT] Identidade da cadeia (requisito do dono): a derivação dupla de Ai(−k^(1/3)x)
+    // canoniciza para −k·x·Ai(−k^(1/3)x) USANDO a identidade DECLARADA D²Ai=u·Ai já auditada —
+    // REUSO DO PORTÃO DE RESÍDUO VIGENTE: a única porta pública que prova a cancelação é a própria
+    // publicação da EDO (residual_verified ⇔ d²+y·k·x fecha a zero no auditório da classe).
+    // Medido (tmp probe desta missão): o simplify da casa NÃO funde potências separadas por átomo
+    // opaco em soma crua (emperra em mul(-1,k^(1/3),k^(2/3),Ai,x)) — o fechamento vive no auditor
+    // com a dobra de cadeia de potências local; pinar o canonicalizador cru duplicaria verdade.
+    OdeSpec spec;
+    spec.kind = OdeClass::SpecialODE;
+    spec.order = 2;
+    spec.coeffs = {make_mul({K(), X()}), number(0), number(1)};
+    const SymbolicOdeResult r = ode_solve_exact(spec);
+    check(r.residual_verified,
+          "[CONTRACT] D²[Ai(-k^(1/3)x)] + k*x*Ai(-k^(1/3)x) ≡ 0 via o portão de resíduo vigente");
+    // Espelho independente da primeira derivative (regra da cadeia com argumento linear):
+    // D[Ai(u)] = u'·AiP(u) com u' = −k^(1/3) — estrutura medida e pinada como CHARACTERIZATION.
+    const Expression arg = make_mul({number(-1), make_pow(K(), rational(1, 3)), X()});
+    const Expression ai = airy_function(SpecialFunction::AiryAi, arg);
+    const Expression d1 = special_derivative(ai, X());
+    check(!d1.is_null(), "[CONTRACT] primeira derivada existe (regras declaradas do descritor)");
+    check_dump(d1, "mul(-1,pow(k,1/3),AiryAiPrime(mul(-1,pow(k,1/3),x)))",
+               "[CHARACTERIZATION] spelling da primeira derivada da cadeia escalada");
+    const Expression d2 = special_derivative(d1, X());
+    check(!d2.is_null(), "[CONTRACT] derivação dupla existe (composição D²Ai=u·Ai)");
+    check_dump(d2, "add(mul(-1,pow(k,1/3),mul(pow(pow(k,1/3),2),"
+                   "AiryAi(mul(-1,pow(k,1/3),x)),x)))",
+               "[CHARACTERIZATION] spelling da derivação dupla antes do auditório");
+  });
+
+  run([] {
+    // [CONTRACT] SINAL NEGATIVO: y''−k·x·y=0 ⇒ coeficiente K=−k; argumento −(−k)^(1/3)·x e
+    // condição nonzero(−k). GT Wolfram medido: AiryAi[k^(1/3)x] — mesma equação, outra raiz de λ³=k.
+    OdeSpec spec;
+    spec.kind = OdeClass::SpecialODE;
+    spec.order = 2;
+    const Expression neg_k = make_mul({number(-1), K()});
+    spec.coeffs = {make_mul({neg_k, X()}), number(0), number(1)};
+    const SymbolicOdeResult r = ode_solve_exact(spec);
+    check(r.failure == FailureKind::None && r.residual_verified,
+          "[CONTRACT] y''-k*x*y fecha com prova de resíduo (sinal negativo)");
+    if (r.constants.size() != 2u) return;   // RED: sem constantes publicadas nada a comparar
+    const Expression arg = make_mul({number(-1), make_pow(neg_k, rational(1, 3)), X()});
+    const Expression expected = make_add({
+        make_mul({c_symbol(r, 0), airy_function(SpecialFunction::AiryAi, arg)}),
+        make_mul({c_symbol(r, 1), airy_function(SpecialFunction::AiryBi, arg)})});
+    check(expr_equal(expected, r.family),
+          "[CONTRACT] familia ≡ C#1·AiryAi(-(-k)^(1/3)·x)+C#2·AiryBi(-(-k)^(1/3)·x)");
+    check(r.conditions.has_nonzero(neg_k),
+          "[CONTRACT] condicao append-only nonzero(-k) viaja com o resultado");
+  });
+
+  run([] {
+    // [CONTRACT] CONDICIONANTE (b) DO DONO — caso degenerado k=0: a rota paramétrica NÃO pode
+    // engolir o degenerado. Coeficiente PROVADAMENTE nulo ⇒ ausência tipada aqui na camada SpecialODE;
+    // o CAS separado y''=0 ⇒ C₁+C₂·x vive na rota DirectIntegrate (pin de corpus dedicado).
+    OdeSpec spec;
+    spec.kind = OdeClass::SpecialODE;
+    spec.order = 2;
+    spec.coeffs = {number(0), number(0), number(1)};
+    const SymbolicOdeResult r = ode_solve_exact(spec);
+    check(r.family.is_null(),
+          "[CONTRACT] k=0 degenerado NÃO vira familia Airy (ausencia honesta na camada paramétrica)");
+    // Segunda escrita do mesmo degenerado: k·0 canonicaliza a zero — mesma ausência.
+    spec.coeffs = {make_mul({K(), number(0)}), number(0), number(1)};
+    check(ode_solve_exact(spec).family.is_null(),
+          "[CONTRACT] coeficiente k*0 (provadamente nulo) também NÃO entra na rota paramétrica");
+  });
+
+  run([] {
+    // NEGATIVO: K dependente de x está FORA da classe paramétrica (a cadeia do resíduo assume
+    // argumento linear em x): recusa nomeada, jamais família espúria.
+    OdeSpec spec;
+    spec.kind = OdeClass::SpecialODE;
+    spec.order = 2;
+    spec.coeffs = {make_mul({X(), make_add({X(), symbol("a")})}), number(0), number(1)};
+    const SymbolicOdeResult r = ode_solve_exact(spec);
+    check(r.family.is_null() && r.failure != FailureKind::None,
+          "[CONTRACT] K contendo x recusa nomeada (fora da classe paramétrica Airy)");
+  });
+}
+
 int symmath_suite_quantico_1d() {
   std::cout << "SymMath — quântico-1d (paramétrico + Airy + Hermite)\n";
   scenario("quantico_parametric_k_squared", suite_quantico_parametric_k_squared);
   scenario("quantico_parametric_free_functions", suite_quantico_parametric_free_functions);
   scenario("quantico_airy", suite_quantico_airy);
+  scenario("quantico_airy_parametric", suite_quantico_airy_parametric);
   scenario("quantico_hermite", suite_quantico_hermite);
   return report("quântico-1d valida coeficiente paramétrico e funções especiais de EDO");
 }

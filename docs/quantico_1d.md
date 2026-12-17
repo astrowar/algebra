@@ -128,3 +128,79 @@ INVESTIGAÇÃO (não implementado — regra anti-bloqueio do dono):
 - ui/build-adapter: 114/114 verdes (103 anteriores + 11 casos corpus novos 91–101).
 - tools/check_internal_strings.sh: verde após as mudanças.
 - GT Wolfram: oráculo RESPONDED nesta corrida — todos os .gt.txt gerados (nenhum GT-SKIPPED).
+## ROADMAP PASSO 4 — ESCALAMENTO AIRY PARAMÉTRICO (aprovação do dono, rodada de consolidação)
+
+Fórmula fixada pelo dono (docs/arbitragem_rodada_consolidacao.md):
+
+```
+y'' + k·x·y = 0   ⇒   y = C₁·Ai(−k^(1/3)·x) + C₂·Bi(−k^(1/3)·x)      com k ≠ 0
+```
+
+Generalização da camada Airy (`solve_airy_layer` em src/solver/ode_special.cpp) sobre o machinery
+existente: leitura Laurent já lia coeficientes em Q(átomos); a camada passou a aceitar Q = K·x com
+K simbólico não-unitário (formas literais ±x preservam o caminho anterior BYTE-A-BYTE — goldens
+95/96 intactos). Label novo no classificador da borda: `<airy-parametric>` (detecção por derivação:
+P/x tem derivada PROVADAMENTE nula em x ⇔ P ≡ K·x com K constante; mesma técnica dos detectores
+vizinhos — rotula só, publica somente mediante prova).
+
+### Os três condicionantes amarrados (requisitos do dono)
+
+- **(a) k≠0 obrigatório**: `nonzero(K)` viaja APPEND-ONLY em `result.conditions` (machinery
+  `Assumptions` existente; espelho do padrão nonzero(c) da rota ParametricCoefficients). Motivo
+  matemático: K=0 colapsaria o argumento (Ai/Bi deixariam ser base independente).
+- **(b) k=0 cai no CAS SEPARADO**: a rota paramétrica NÃO engole o degenerado. Dupla garantia:
+  (i) na borda, `0*x*y` dobra para racional ANTES da detecção — a forma degenerada segue as rotas
+  antigas (medido: `dsolve(D(y,x,2)==0,y)` → `<direct> C1 + C2 * x`;
+  `dsolve(D(y,x,2)+0*x*y==0,y)` → `<constcoef> exp(0 * x) * C1 + exp(0 * x) * C2 * x`, que é a
+  família linear C₁+C₂·x escrita na forma exp do CAS de coeficientes constantes);
+  (ii) na lib, K PROVADAMENTE nulo faz a camada DECLINAR (pin dedicado em
+  tests/quantico_1d_test.cpp: ausência honesta, jamais família Ai(0·x)).
+- **(c) ramos da potência fracionária — escolha de ramo CANÔNICA documentada**: a casa publica
+  λ = −K^(1/3) com `pow(K, 1/3)` como nó EXATO e AVALIAÇÃO NUNCA executada — isto é, a RAIZ
+  PRINCIPAL da potência complexa (convenção canônica; nenhuma ambiguidade silenciosa). Qualquer
+  das três raízes de λ³ = −K resolve a EDO (o resíduo é provado para a raiz publicada), então a
+  escolha do ramo principal seleciona UM elemento válido da base sem perda de verdade. Para K real
+  positivo coincide com a raiz real usual; para K negativo (ex.: sinal trocado da equação) a raiz
+  principal é complexa — o par {Ai,Bi} avaliado nela continua sendo base do espaço-solução.
+
+### Prova por substituição (porta de resíduo vigente, reusada)
+
+A derivação dupla de Ai(−K^(1/3)x) usa as regras DECLARADAS do descritor (composição D²Ai=u·Ai) e
+deve canonicalizar para −K·x·Ai(...). Dois emperramentos foram medidos e corrigidos DENTRO do
+auditório da camada Airy (nenhuma mudança no portão shared):
+
+1. o `expand`/`distribute_sum` deixava um ADD-de-termo-único vivo como fator opaco dentro do
+   produto (medido: d²[Ai(−k^(1/3)x)] chegava embrulhado) — resolvido com uma segunda passada
+   distributiva local que descasca add(t) ≡ t e trata mudança de forma de fator como soma visível;
+2. o simplify da casa NÃO funde potências separadas por átomo opaco em soma (emperra em
+   mul(-1,k^(1/3),k^(2/3),AiryAi(..),x)) — resolvido com a dobra de cadeia de potências local
+   (R1: pow(pow(b,e₁),e₂) ⇒ pow(b,e₁·e₂) com expoentes racionais exatos; R2: fusão de fatores de
+   MESMA base com ≥1 expoente fracionário). Mesma família de identidades que o próprio simplify já
+   publica sem hipótese (medido: pow(pow(k,1/3),3) → k). Sem prova fechando ⇒ ResourceLimit honesto.
+
+### Matriz medida nesta missão (oráculo Wolfram RESPONDU — corpus 112/113/114)
+
+| entrada | estado | saída REAL medida | GT Wolfram | veredito |
+|---|---|---|---|---|
+| `dsolve(D(y,x,2)+k*x*y==0,y)` | FECHADO | `[exato] <airy-parametric> AiryAi(-k^(1/3) * x) * C1 + AiryBi(-k^(1/3) * x) * C2` + `nonzero(k)` | `AiryAi[-((k*x)/(-k)^(2/3))]...` | MESMA EDO: λ_casa=−k^(1/3) e λ_GT=−k/(−k)^(2/3) são raízes de λ³=−k — mesmo padrão documentado do corpus 96 |
+| `dsolve(D(y,x,2)-k*x*y==0,y)` | FECHADO | `[exato] <airy-parametric> AiryAi(-(-1 * k)^(1/3) * x) * C1 + ...` + `nonzero(-k)` | `AiryAi[k^(1/3)*x]...` | idem: [−(−k)^(1/3)]³=k=λ_GT³ |
+| `dsolve(D(y,x,2)==0,y)` | INTACTO | `[exato] <direct> C1 + C2 * x` | `C[1] + x*C[2]` ✓ | pin dedicado do degenerado (b) |
+| `dsolve(D(y,x,2)+0*x*y==0,y)` | INTACTO | `[exato] <constcoef> exp(0 * x) * C1 + exp(0 * x) * C2 * x` | `C[1] + x*C[2]` | CAS separado; exp(0)=1 ⇒ família linear; NUNCA <airy-parametric> |
+| `dsolve(D(y,x,2)±x*y==0,y)` | REGRESSÃO byte-a-byte | goldens 95/96 inalterados | — | formas literais ±1 seguem o caminho antigo |
+| `dsolve(D(y,x,2)+2*x*y==0,y)` | RECUSA (escopo) | `<coefficient_unsupported_form>` | — | detector de borda exige K SIMBÓLICO (disciplina do detector vizinho); K racional ≠ ±1 reachable via API direta da lib COM prova — fora do escopo aprovado |
+| `dsolve(D(y,x,2)+x^2*y==0,y)` | RECUSA preservada | `<coefficient_unsupported_form>` | — | P=x²·x não é proporcional a x com fator constante (derivação reprova) |
+
+Nota histórica: a linha negativa do ITEM 1 acima (`dsolve(D(y,x,2)+k*x*y==0,y)` → recusa) foi
+SUPERADA por aprovação explícita do dono neste passo (roadmap 4); o modo ParametricCoefficients
+CONTINUA recusando coeficiente dependente de x (pin de lib preservado — o caso agora vive na
+classe SpecialODE/Airy, não no modo paramétrico de coeficientes constantes). O golden do corpus
+101 foi substituído pela digitação aprovada com justificativa no INDEX (mesmo padrão do corpus 69
+na frente transcendentes).
+
+### Contagens de gate (medidas)
+
+- `symmath_math_quantico`: 61 verificações, 0 falhas (+18 pins novos; RED-first medido antes da
+  implementação: 5 falhas nominais nos casos k-symbol/sinal-negativo/identidade).
+- ctest raiz: 21/21 verdes. ui/build-adapter ctest: 127/127 verdes (124 anteriores + corpus
+  112/113/114; expect do 101 atualizado com justificativa).
+- tools/check_internal_strings.sh: verde. contract_core: 17 suítes / 1.400 verificações, 0 falhas.

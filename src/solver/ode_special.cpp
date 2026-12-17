@@ -25,6 +25,7 @@
 
 #include <algorithm>
 #include <climits>
+#include <functional>
 #include <map>
 #include <optional>
 #include <string_view>
@@ -846,6 +847,18 @@ void collect_special_ids(const Expression& expression, std::vector<Identifier>& 
   for (const Expression& argument : expression.args()) collect_special_ids(argument, out);
 }
 
+// O nó menciona a identidade-símbolo alvo em qualquer profundidade? Guard da classe paramétrica:
+// K dependente de x está FORA (a cadeia do resíduo deriva potências de K como constantes).
+bool mentions_identity(const Expression& node, const Expression& target) {
+  if (!node || !target) return false;
+  const auto own = node.try_symbol_identity();
+  const auto wanted = target.try_symbol_identity();
+  if (own && wanted && *own == *wanted) return true;
+  for (const Expression& argument : node.args())
+    if (mentions_identity(argument, target)) return true;
+  return false;
+}
+
 std::vector<std::pair<Identifier, Expression>> special_constants(
     const std::vector<Expression>& scope, unsigned long long count) {
   std::vector<Identifier> taken;
@@ -917,6 +930,81 @@ bool contains_airy_node(const Expression& node) {
   return false;
 }
 
+// ===== Dobra de cadeia de potências no auditório (roadmap passo 4 — escala paramétrica) =====
+// REWRITES (identidades de potências da MESMA família que o simplify da casa já publica sem
+// hipótese — medido em probe desta missão: pow(pow(k,1/3),3) canonicaliza para k):
+//   R1: pow(pow(b,e₁),e₂) ⇒ pow(b, e₁·e₂)  com expoentes racionais EXATOS (aritmética Integer);
+//   R2: fatores com MESMA base e ao menos um expoente fracionário fundem somando expoentes
+//       (k^(1/3)·k^(2/3) ⇒ k); soma 0 ⇒ unidade podada; soma 1 ⇒ base.
+// Por que existe: o simplify da casa NÃO funde potências separadas por átomo opaco em soma
+// (medido: emperra em mul(-1,k^(1/3),k^(2/3),AiryAi(..),x)); sem a dobra o balde do resíduo de
+// y''+k·x·y=0 não fecha e a publicação morre em ResourceLimit honesto — capacidade real,
+// portão intacto. CONSERVADOR: expoente não-racional ou orçamento estourado ⇒ monômio preservado
+// íntegro; a prova final continua sendo proof_zero (igualdade estrutural a zero).
+Expression flatten_nested_power(const Expression& factor) {
+  if (factor.type() != NodeType::Pow) return factor;
+  const Expression base = ast_arg_at(factor, 0);
+  if (base.type() != NodeType::Pow) return factor;
+  const auto inner_exponent = ast_arg_at(base, 1).try_rational();
+  const auto outer_exponent = ast_arg_at(factor, 1).try_rational();
+  if (!inner_exponent || !outer_exponent) return factor;
+  const Integer numerator = inner_exponent->numerator() * outer_exponent->numerator();
+  const Integer denominator = inner_exponent->denominator() * outer_exponent->denominator();
+  return make_pow(ast_arg_at(base, 0), rational(numerator, denominator));
+}
+
+// Dobra R1+R2 sobre somas/produtos; demais nós passam inteiros. Budget determinístico: estouro
+// devolve o original (ausência de capacidade de prova ≠ palpite — lei da casa).
+Expression fold_power_expression(const Expression& expression, unsigned& budget) {
+  if (--budget == 0) return expression;
+  if (expression.type() == NodeType::Add) {
+    std::vector<Expression> terms;
+    for (const Expression& term : expression.args())
+      terms.push_back(fold_power_expression(term, budget));
+    return make_add(terms);
+  }
+  if (expression.type() != NodeType::Mul)
+    return flatten_nested_power(expression);
+  std::vector<Expression> factors;
+  flatten_mul_factors(expression, factors);   // achata Muls aninhados e poda a unidade
+  for (Expression& factor : factors) factor = flatten_nested_power(factor);
+  // Grupos de mesma base com ≥2 membros de expoente racional; só mexe se algum expoente é
+  // FRACIONÁRIO (grupos puramente inteiros ficam intactos: forma vigente não muda).
+  std::vector<bool> consumed(factors.size(), false);
+  std::vector<Expression> kept;
+  for (std::size_t i = 0; i < factors.size(); ++i) {
+    if (consumed[i]) continue;
+    if (factors[i].type() != NodeType::Pow) { kept.push_back(factors[i]); continue; }
+    const auto exponent_i = ast_arg_at(factors[i], 1).try_rational();
+    if (!exponent_i) { kept.push_back(factors[i]); continue; }
+    const Expression base = ast_arg_at(factors[i], 0);
+    Rational sum = *exponent_i;
+    bool fractional = exponent_i->denominator() != Integer{1};
+    std::size_t members = 1;
+    for (std::size_t j = i + 1; j < factors.size(); ++j) {
+      if (consumed[j] || factors[j].type() != NodeType::Pow) continue;
+      if (!expr_equal(base, ast_arg_at(factors[j], 0))) continue;
+      const auto exponent_j = ast_arg_at(factors[j], 1).try_rational();
+      if (!exponent_j) continue;
+      sum = rational_plus(sum, *exponent_j);
+      fractional = fractional || exponent_j->denominator() != Integer{1};
+      consumed[j] = true;
+      ++members;
+    }
+    if (members < 2 || !fractional) {
+      kept.push_back(factors[i]);
+      continue;
+    }
+    if (sum.is_zero()) continue;   // expoentes cancejam: fator unitário podado
+    if (sum == Rational{1}) {
+      kept.push_back(base);
+    } else {
+      kept.push_back(make_pow(base, number_of_rational(sum)));
+    }
+  }
+  return kept.empty() ? number(1) : make_mul(kept);
+}
+
 bool airy_residual_proven(const Expression& family, const OdeSpec& spec,
                           const Expression& variable) {
   const Expression first = special_derivative(family, variable);
@@ -941,6 +1029,53 @@ bool airy_residual_proven(const Expression& family, const OdeSpec& spec,
   const Expression expanded = expand(make_add(residual_terms));
   distribute_sum(expanded.is_null() ? make_add(residual_terms) : expanded, terms, ctx);
   if (!ctx.ok) return false;
+  /* SEGUNDA PASSADA DISTRIBUTIVA (passo 4): distribute_sum preserva o produto INTACTO quando
+   * cada fator expande para UM termo — mas um fator ADD de termo único (add(mul(...)))
+   * sobrevive como nó opaco com átomo Airy dentro (medido: d²[Ai(−k^(1/3)x)] chega embrulhado
+   * mesmo após o expand da casa). Redistribuir os termos coletados é axioma do anel (sem nova
+   * matemática): add(t) ≡ t é descascado e qualquer MUDANÇA DE FORMA de fator conta como soma
+   * visível (o contador de tamanho sozinho não detecta o add unitário). Estouro ⇒ ausência. */
+  {
+    std::function<void(const Expression&, std::vector<Expression>&, DistributeCtx&)> redistribute;
+    redistribute = [&](const Expression& expression, std::vector<Expression>& terms,
+                       DistributeCtx& ctx) {
+      if (!ctx.ok) return;
+      if (expression.type() == NodeType::Add) {
+        const auto args = expression.args();
+        if (args.size() == 1u) { redistribute(args[0], terms, ctx); return; }   // add(t) ≡ t
+        for (const Expression& term : args) redistribute(term, terms, ctx);
+        return;
+      }
+      if (expression.type() != NodeType::Mul) { terms.push_back(expression); return; }
+      std::vector<std::vector<Expression>> factor_terms;
+      bool single_term_each = true;
+      for (const Expression& factor : expression.args()) {
+        std::vector<Expression> expanded;
+        redistribute(factor, expanded, ctx);
+        if (expanded.size() != 1u || !expr_equal(expanded[0], factor))
+          single_term_each = false;
+        factor_terms.push_back(std::move(expanded));
+        if (!ctx.ok) return;
+      }
+      if (single_term_each) { terms.push_back(expression); return; }
+      std::vector<Expression> partial{number(1)};
+      for (const auto& factor : factor_terms) {
+        std::vector<Expression> merged;
+        for (const Expression& prefix : partial)
+          for (const Expression& choice : factor) {
+            merged.push_back(make_mul({prefix, choice}));
+            if (++ctx.spent > AUDIT_BUDGET) { ctx.ok = false; return; }
+          }
+        partial.swap(merged);
+      }
+      for (const Expression& product : partial) terms.push_back(product);
+    };
+    std::vector<Expression> redistributed;
+    DistributeCtx ctx2;
+    for (const Expression& term : terms) redistribute(term, redistributed, ctx2);
+    if (!ctx2.ok) return false;
+    terms.swap(redistributed);
+  }
   std::map<AiryBucketKey, std::vector<Expression>, AiryBucketKeyLess> buckets;
   std::vector<Expression> strays;
   for (const Expression& term : terms) {
@@ -962,14 +1097,23 @@ bool airy_residual_proven(const Expression& family, const OdeSpec& spec,
     for (const auto& atom : atoms)
       buckets[AiryBucketKey{atom.first, ast_arg_at(atom.second, 0)}].push_back(plain_product);
   }
+  /* Prova de zero do balde: primeiro o portão VIGENTE (proof_zero puro — comportamento histórico
+   * intacto); segunda chance com a dobra de cadeia de potências (passo 4): necessária quando o
+   * coeficiente carrega potências fracionárias de parâmetro simbólico separadas por átomos
+   * opacos. A dobra só ADICIONA capacidade de prova; nenhuma prova existente depende dela. */
+  auto coefficient_is_zero = [](const Expression& coefficient) {
+    if (proof_zero(coefficient, Assumptions())) return true;
+    unsigned budget = LAURENT_BUDGET;
+    return proof_zero(fold_power_expression(coefficient, budget), Assumptions());
+  };
   for (const auto& entry : buckets) {
     Expression total = entry.second[0];
     for (std::size_t i = 1; i < entry.second.size(); ++i)
       total = make_add({total, entry.second[i]});
-    if (!proof_zero(total, Assumptions())) return false;
+    if (!coefficient_is_zero(total)) return false;
   }
   for (const Expression& stray : strays)
-    if (!proof_zero(stray, Assumptions())) return false;
+    if (!coefficient_is_zero(stray)) return false;
   
   return true;
 }
@@ -1022,6 +1166,13 @@ Expression assemble_family(const MatchProposal& proposal, const OdeSpec& spec,
 
 // Camada AIRY sem PARÂMETRO (aridade 1). devolve shape_matched para o chamador decidir entre
 // publicar/recusa-airy e o contrato anterior (InvalidArgument fora da forma).
+// ROADMAP PASSO 4 (escala paramétrica aprovada pelo dono): além das formas literais ±x, aceita
+//   y'' + K·x·y = 0  ⇒  y = C₁·AiryAi(−K^(1/3)·x) + C₂·AiryBi(−K^(1/3)·x)   com K simbólico.
+// Os três condicionantes amarrados na arbitragem:
+//   (a) nonzero(K) publicado append-only em conditions (a base colapsaria se K=0);
+//   (b) K PROVADAMENTE nulo nunca entra aqui — o degenerado pertence ao CAS separado y''=0;
+//   (c) ramos da potência fracionária preservados honestamente: pow(K,1/3) permanece como nó
+//       EXATO da raiz canônica (principal), jamais avaliado nem promovido (docs/quantico_1d.md).
 SymbolicOdeResult solve_airy_layer(const OdeSpec& spec, bool* shape_matched) {
   *shape_matched = false;
   SymbolicOdeResult result;
@@ -1031,22 +1182,43 @@ SymbolicOdeResult solve_airy_layer(const OdeSpec& spec, bool* shape_matched) {
   if (!spec.qx.is_null() || spec.coeffs.size() != 3u || !monic_system(spec, variable, p_map, q_map))
     return result;                                   // forma fora ⇒ chamador mantém contrato antigo
   if (!p_map.empty() || q_map.size() != 1u || !q_map.count(1)) return result;
-  const auto slope = rational_coefficient(q_map.at(1));   // Q = s·x com s ∈ ℚ
-  if (!slope || (*slope != Rational{1} && *slope != Rational{-1, 1})) return result;
+  const Expression slope_expr = q_map.at(1);         // Q = K·x lido por Laurent (K ∈ Q(átomos))
+  const auto slope = rational_coefficient(slope_expr);
+  const bool literal_unit =
+      slope.has_value() && (*slope == Rational{1} || *slope == Rational{-1, 1});
+  Expression argument;
+  Expression slope_used;   // K limpo para a condição nonzero(...) da rota paramétrica
+  if (literal_unit) {
+    /* s=−1 (y''−xy=0): argumento x. s=+1 (y''+xy=0): argumento −x — as soluções de y''+xy=0 são
+     * Ai(−x)/Bi(−x) (cadeia: D²[Ai(−x)] = −x·Ai(−x) ✓, provado abaixo pelo verificador). */
+    argument = slope->is_negative() ? variable : make_mul({number(-1), variable});
+  } else {
+    // Condicionante (b): o degenerado NUNCA é engolido pela rota paramétrica — ausência honesta.
+    if (coefficient_is_provably_zero(slope_expr)) return result;
+    // Limpeza de spelling do leitor Laurent: a monização carrega cascas de unidade (medido:
+    // mul(1,mul(1,k))) — identidades do anel, não matemática nova; canonicalização pura.
+    const Expression cleaned = full_simplify(slope_expr);
+    slope_used = cleaned.is_null() ? slope_expr : cleaned;
+    // Classe exige K independente de x: a cadeia do resíduo deriva potências de K como constantes.
+    if (mentions_identity(slope_used, variable)) return result;
+    // λ = −K^(1/3): qualquer raiz de λ³=−K resolve a EDO; a casa escolhe a raiz PRINCIPAL e a
+    // documentação fixa a escolha (condicionante (c)) — nenhuma ambiguidade silenciosa.
+    argument = make_mul(
+        {number(-1), pow(slope_used, number_of_rational(Rational(1, 3))), variable});
+  }
   *shape_matched = true;
-  /* s=−1 (y''−xy=0): argumento x. s=+1 (y''+xy=0): argumento −x — as soluções de y''+xy=0 são
-   * Ai(−x)/Bi(−x) (cadeia: D²[Ai(−x)] = −x·Ai(−x) ✓, provado abaixo pelo verificador). */
-  const Expression argument =
-      slope->is_negative() ? variable : make_mul({number(-1), variable});
   const auto constants = special_constants(spec.coeffs, 2);
   std::vector<Expression> terms{
       make_mul({constants[0].second, airy_function(SpecialFunction::AiryAi, argument)}),
       make_mul({constants[1].second, airy_function(SpecialFunction::AiryBi, argument)})};
   result.family = make_add(terms);
   for (const auto& constant : constants) result.constants.push_back(constant.first);
+  if (!literal_unit)
+    result.conditions = Assumptions().with(nonzero(slope_used));   // condicionante (a): append-only
   if (!airy_residual_proven(result.family, spec, variable)) {
     result.family = Expression();                    // sem prova: nada publicado
     result.constants.clear();
+    result.conditions = Assumptions();
     result.failure = FailureKind::ResourceLimit;
     return result;
   }
