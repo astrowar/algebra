@@ -1800,6 +1800,46 @@ std::optional<Expression> reciprocal_denominator_of(const Expression& e,
   return reciprocal->denominator;
 }
 
+/* [DI-INTEG/E] Owner ruling: "em caso de duvida, veja como o Mathematica resolve". WL fecha as
+ * integrais que aqui recusavam porque as bordas dejavam logs de argumentos NEGATIVOS (medido:
+ * Integrate[1/(x-2),{x,0,1}] = -Log[2]; Integrate[x/(x^2-4),{x,0,1}] = -(1/2)Log[4/3]; …): usa o
+ * antiderivante real ln|g|. Este helper reescreve cada log(de CONSTANTE RACIONAL negativa) como
+ * log(|constante|) — dobra racional exata, nada de estimativa. LICANÇÁVEL apenas onde a FTC é
+ * soundness-safe: chamador exige integrando RECÍPROCO REAL (split_reciprocal) + ausência de símbolo
+ * livre + gate de polos já pasado (nenhum zero da base no fechado ⇒ integrando contínuo ali ⇒ F e a
+ * primitiva ln|·|-based diferem por constante local, e a diferença F(b)-F(a) é invariante).
+ * Fail-closed: o resultado continua submetido a is_closed_form; qualquer log restante fora do
+ * domínio mantém a recusa nomeada anterior. Nós Fn NÃO-Log com filhos alterados voltam INTACTOS
+ * (rebuild genérico não carrega identidade de função) — ausência antes de afirmação. */
+Expression abs_wrapped_log_args(const Expression& node, bool& changed) {
+  if (node.is_null()) return node;
+  const std::vector<Expression> old_args = node.args();   // args() devolve POR VALOR (lição pinada)
+  if (old_args.empty()) return node;
+  std::vector<Expression> new_args;
+  new_args.reserve(old_args.size());
+  bool child_changed = false;
+  for (std::size_t i = 0; i < old_args.size(); ++i) {
+    Expression wrapped = abs_wrapped_log_args(old_args[i], child_changed);
+    new_args.push_back(std::move(wrapped));
+  }
+  changed = changed || child_changed;
+  if (node.type() == NodeType::Fn && node.fn_kind() == FnKind::Log && new_args.size() == 1u) {
+    if (const auto folded_arg = fold_exact(new_args[0]).try_rational()) {
+      if (folded_arg->is_negative()) {
+        /* (-1)·(negativo) dobra em racional positivo EXATO pela camada canônica compartilhada. */
+        const Expression flipped = fold_exact(make_mul({number(-1), new_args[0]}));
+        changed = true;
+        return make_fn(FnKind::Log, {flipped});
+      }
+    }
+    return node;
+  }
+  if (!child_changed) return node;
+  if (node.type() == NodeType::Fn)
+    return node;                      // identidade de função fora do alcance deste rebuild: intacta
+  return rebuild(node.type(), new_args);
+}
+
 }  // namespace
 
 /* [DEFNAMED] Literal unico por causa: quem formata presentation consome desta funcao, entao nao
@@ -2527,6 +2567,24 @@ IntegrationResult integrate_definite(const Expression& expression, const Iterate
    * Quando tudo ja e numerico e ainda assim is_closed_form falhou (medido: log(x^2-9) em [0,2], cujo
    * integrando e complexo em toda a faixa), nao ha parametro para conditionar — o valor definido real
    * la simplesmente nao existe, e a recusa nomeada continua sendo a resposta correta. */
+  /* [DI-INTEG/E] Empate com o Mathematica (decisão do dono): valor numérico ainda não certificável
+   * apenas por logs de argumento negativo nas bordas — polo PROVADAMENTE fora do fechado — fecha por
+   * ln|g| exatamente como Integrate[] do WL (testemunhas: -Log[2], -ArcTanh[1/2], -(1/6)Log[5/2]).
+   * Integrando precisa ser RECÍPROCO REAL: log(x²-9) em [0,2] tem valor COMPLEXO no WL (medido)
+   * e permanece recusa nomeada. Falha em qualquer gate => comportamento anterior intacto. */
+  if (!contains_free_symbol(closed_value) && split_reciprocal(expression, &run.assumptions)) {
+    bool rewritten = false;
+    const Expression abs_value = abs_wrapped_log_args(closed_value, rewritten);
+    if (rewritten && calc_detail::is_closed_form(abs_value)) {
+      IntegrationResult result;
+      result.status = IntegrationStatus::Closed;
+      result.value = abs_value;
+      TRACE_STEP("integration/def_abs", expression, abs_value,
+                 "DI-INTEG/E: logs de constantes negativas reescritos por ln|.| sob integrando "
+                 "recíproco real sem polo no fechado — mesma resolução do WL (owner ruling)");
+      return result;
+    }
+  }
   if (!contains_free_symbol(closed_value)) {
     TRACE_STEP("integration/def_eval_refused", expression, Expression(),
                "DEFNAMED: F(b)-F(a) numerico nao certificavel em R (integrando fora do dominio real)");

@@ -86,6 +86,35 @@ fix (9 failing checks initially, guards green), full ctest green after: host **1
 - **Complex-domain default keeps refusing parametric quadratics** while the adapter path (Real)
   resolves them: gating by declared domain is intentional design, left intact.
 
+## Follow-up round — owner ruling: "em caso de duvida, veja como o Mathematica resolve"
+
+Every ambiguous honest-absence case was re-asked to local WolframScript (`tmp/di_integ/witness2.wls`):
+
+| Case | WL canonical resolution | Engine decision |
+|---|---|---|
+| ∫₀¹dx/(x−2) | `-Log[2]` (abs-aware log) | **FIX-E landed**: Closed via ln\|g\| rewrite; value `log(1)−log(2)` ≡ −ln2 ✓ |
+| ∫₋₁¹1/(x²−4)dx | `-ArcTanh[1/2]` ≡ −½ln3 | Closed; `(¼)(ln1−ln3)−(¼)(ln3−ln1)` ✓ numeric identical |
+| ∫₀¹1/(x²−4)dx | `-½·ArcTanh[1/2]` ≡ −¼ln3 | Closed ✓ |
+| ∫₀¹x/(x²−4)dx | `-½Log[4/3]` | Closed `(½)(ln3−ln4)` ✓ |
+| ∫₁²1/(x²−9)dx | `-⅙Log[5/2]` | Closed `(⅙)(ln1−ln5+ln4−ln2)` ✓ |
+| ∫₋₁₀⁻⁵1/(x²−4)dx | `Log[14/9]/4` | Closed `¼(ln7−ln3+ln8−ln12)` ✓ |
+| log(x²−9) on [0,2] | **complex** `−4+2iπ+6artanh(2/3)+Log[25]` | stays named refusal (guard pin) — the integrand is NOT real there |
+| ∫₁^∞ dx/x | Integrate returns **unevaluated** (no declared value) | engine's honest absence MATCHES Mathematica — no change needed |
+
+**FIX-E (tie-break rule)** — in `integrate_definite`, when the FTC value fails certification only
+because of logs of negative rational constants at the bounds, each such `log(t<0)` is rewritten as
+`log(|t|)` (exact rational fold through the shared canonical layer) and re-submitted to
+`is_closed_form`. Guarded fail-closed: integrand must be a REAL RECIPROCAL (`split_reciprocal`),
+no free symbols, and the pole gate has already proven no base zero in the closed interval — so F and
+the real antiderivative ln|g| differ by a locally constant term and F(b)−F(a) is invariant. Non-Log
+Fn nodes are never rebuilt (function identity out of scope → untouched). Soundness walls untouched:
+proven interior poles still publish Divergent before any primitive search.
+
+RED-first: pins `diint_wl_tiebreak_log_abs_fecha` + `diint_wl_tiebreak_guardas` failed before the
+fix (3 checks), green after; suite now 82 checks. Re-validation: ctest host **13/13**, embed
+**13/13**; battery 110/110 exit 0 with no crash; embed size deltas vs previous round:
+`libsymmath.a` +1,936 bytes, shipped exes **+0 bytes**.
+
 ## Validation & size
 
 - Probe battery final run: 110/110 cases classified CORRECT or HONEST-ABSENCE; exit 0; no crash, no

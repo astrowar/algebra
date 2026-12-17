@@ -660,6 +660,38 @@ void test_diint_detector_parametrico_estavel() {
         "DI-INTEG D: 64 chamadas consecutivas com positive(q) devolvem SEMPRE "
         "quadratic_rule_absent — varredura do detector sem ponteiros pendurados (UAF corrigido)");
 }
+// [DI-INTEG/E] Decisao do dono: "em caso de duvida, veja como o Mathematica resolve". Onde a casa
+// recusava (log de argumento negativo nas bordas) e o WL publica valor real exato via logs
+// abs-conscientes, a FTC fecha por ln|g| — valida porque o gate de polos ja PROVOU que nenhum zero
+// da base vive no fechado (integrandi continuo la; F e a primitiva ln|.-based diferem por constante
+// local). Testemunhas WL medidas: Integrate[1/(x-2),{x,0,1}]=-Log[2];
+// Integrate[1/(x^2-4),{x,-1,1}]=-ArcTanh[1/2]=-ln(3)/2; Integrate[x/(x^2-4),{x,0,1}]=-(1/2)Log[4/3];
+// Integrate[1/(x^2-9),{x,1,2}]=-(1/6)Log[5/2].
+void test_diint_wl_tiebreak_log_abs_fecha() {
+  const IntegrationResult a06 = definite(N(1) / (X() - N(2)), N(0), N(1));
+  check(status_is(a06, IntegrationStatus::Closed) && a06.resolved(),
+        "DI-INTEG E: ∫₀¹ 1/(x−2) dx fecha Closed como o WL (−Log 2) — polo x=2 fora do fechado");
+  const IntegrationResult i11 = definite(N(1) / (X()*X() - N(4)), N(-1), N(1));
+  check(status_is(i11, IntegrationStatus::Closed) && i11.resolved(),
+        "DI-INTEG E: ∫₋₁¹ 1/(x²−4) dx fecha (WL −ArcTanh[1/2] ≡ −ln3/2) — polos ±2 fora de [−1,1]");
+  const IntegrationResult i14 = definite(N(1) / (X()*X() - N(9)), N(1), N(2));
+  check(status_is(i14, IntegrationStatus::Closed) && i14.resolved(),
+        "DI-INTEG E: ∫₁² 1/(x²−9) dx fecha (WL −(1/6)Log[5/2]) — polos ±3 fora de [1,2]");
+}
+
+// Guardas da regra E: (i) integrando NÃO-recíproco (log(x²−9)) continua recusado — o WL ali devolve
+// valor COMPLEXO (−4+2iπ+…), logo publicar por abs seria fabricar realidade; (ii) paredes de
+// divergência intactas.
+void test_diint_wl_tiebreak_guardas() {
+  const IntegrationResult f05 = definite(log(add({X()*X(), mul({N(-1), N(9)})})), N(0), N(2));
+  check(!f05.resolved() && f05.refusal == DefiniteRefusal::ClosedFormNotCertified,
+        "DI-INTEG E guarda: log(x^2-9) em [0,2] segue recusa nomeada — integrando complexo na faixa "
+        "(WL medido: valor com parte imaginária) nao vira Closed via abs");
+  const IntegrationResult wall = definite(N(1) / (X()*X() - N(4)), N(-3), N(3));
+  check(status_is(wall, IntegrationStatus::Divergent) && !wall.resolved(),
+        "DI-INTEG E guarda: polo interno genuíno em [−3,3] continua Divergent — abs nao abre a parede");
+}
+
 static int symmath_suite_calculus_pole_audit() {
   std::cout << "SymMath " << symmath_version() << " — auditoria de polos em integral definida\n";
   scenario("polo_interno_diverge", test_polo_interno_diverge);
@@ -708,6 +740,8 @@ static int symmath_suite_calculus_pole_audit() {
   scenario("diint_nonzero_declared_names_sign_undetermined",
            test_diint_nonzero_declared_names_sign_undetermined);
   scenario("diint_detector_parametrico_estavel", test_diint_detector_parametrico_estavel);
+  scenario("diint_wl_tiebreak_log_abs_fecha", test_diint_wl_tiebreak_log_abs_fecha);
+  scenario("diint_wl_tiebreak_guardas", test_diint_wl_tiebreak_guardas);
   return report("auditoria de polos em integral definida valida");
 }
 
