@@ -526,6 +526,43 @@ static unsigned prec_of(pk_kind k) {
 
 static void emit_node(const pk_arena* a, unsigned idx, unsigned req, sm_buf* out, unsigned depth);
 
+/* ---- guardas de ROUND-TRIP ([BUG-1] tmp/repl_bug_report.md) ----------------------
+ *
+ * O formatador canonico publica racionais como TOKEN UNICO ('2/5'), mas a gramatica de ENTRADA
+ * (parser.c) le '/' como operador binario associativo a ESQUERDA e o NUM nunca leva barra. Logo,
+ * um token '2/5' solto dentro de uma potencia e reparseado com OUTRA arvore: medido,
+ * '2/5^1/2' virava ((2/5)^1)/2 = 1/5 (simplify(2/5^1/2) publicava 2*10^(-1) no proprio REPL).
+ * Regra: todo operando de ^ (base e expoente) e todo denominador de / cujo folha-span numerico
+ * contem '/' (ou comeca com '-', no caso da base — '-3^x' se le -(3^x)) ganha parentesis.
+ * Grupos explicitos sao atravessados: '(2/5)' na origem continua exigindo a guarda. */
+static unsigned unwrap_group(const pk_arena* a, unsigned idx) {
+  while (a->nodes[idx].kind == PK_GROUP) {
+    idx = kid_at(a, idx, 0);
+  }
+  return idx;
+}
+
+/* true se o folha numerico em idx (atraves GRUPO) tem span que COMECA com o caractere dado. */
+static bool leaf_num_begins_with(const pk_arena* a, unsigned idx, char c) {
+  const pk_node* nd = &a->nodes[unwrap_group(a, idx)];
+  return nd->kind == PK_NUM && nd->len > 0u && a->src[(size_t)nd->off] == c;
+}
+
+/* true se o span do folha numerico em idx (atraves GRUPO) contem '/'. */
+static bool leaf_num_has_slash(const pk_arena* a, unsigned idx) {
+  const pk_node* nd = &a->nodes[unwrap_group(a, idx)];
+  unsigned short i;
+  if (nd->kind != PK_NUM) {
+    return false;
+  }
+  for (i = 0; i < nd->len; i++) {
+    if (a->src[(size_t)nd->off + i] == '/') {
+      return true;
+    }
+  }
+  return false;
+}
+
 static void emit_span(const pk_arena* a, unsigned idx, sm_buf* out) {
   unsigned i;
   unsigned short off = a->nodes[idx].off;
@@ -731,17 +768,34 @@ static void emit_node(const pk_arena* a, unsigned idx, unsigned req, sm_buf* out
     case PK_DIV: {
       emit_node(a, kid_at(a, idx, 0), PP_MUL, out, depth + 1u);
       sm_buf_ch(out, '/');
+      /* [ROUNDTRIP-DEN] Denominador numerico com '/' ganha grupo: 'a/2/5' se le (a/2)/5,
+       * nao a/(2/5). Sinal negativo dispensa grupo ('a/-2' liga o '-' ao unary no lugar certo). */
+      if (leaf_num_has_slash(a, kid_at(a, idx, 1))) {
+        sm_buf_ch(out, '(');
+        emit_node(a, kid_at(a, idx, 1), KID_MUL, out, depth + 1u);
+        sm_buf_ch(out, ')');
+        break;
+      }
       emit_node(a, kid_at(a, idx, 1), KID_MUL, out, depth + 1u);
       break;
     }
     case PK_POW: {
+      unsigned base = kid_at(a, idx, 0);
       unsigned expo = kid_at(a, idx, 1); /* [MSVC-W4] tipo explicito: indices sao unsigned internos */
-      emit_node(a, kid_at(a, idx, 0), PP_ATOM, out, depth + 1u);
+      /* [POW-BASE/ROUNDTRIP] Base numerica COM '/' ou COMECANDO com '-' ganha parenteses:
+       * '2/5^1/2' reparseia como ((2/5)^1)/2 e '-3^x' como -(3^x) — ambos trocam o valor. */
+      if (leaf_num_has_slash(a, base) || leaf_num_begins_with(a, base, '-')) {
+        sm_buf_ch(out, '(');
+        emit_node(a, base, PP_ATOM, out, depth + 1u);
+        sm_buf_ch(out, ')');
+      } else {
+        emit_node(a, base, PP_ATOM, out, depth + 1u);
+      }
       sm_buf_ch(out, '^');
-      /* [POW-SIGN] Expoente COMECO com '-' ganha parenteses: 'cos(x)^-2' se le ambiguo na tela
-       * ((cos x)^-2 ou cos(x^-2)?). Parentesis deixam a leitura unica sem alterar valor. */
-      if (a->nodes[expo].kind == PK_NUM && a->nodes[expo].len > 0u &&
-          a->src[a->nodes[expo].off] == '-') {
+      /* [POW-SIGN][ROUNDTRIP-EXP] Expoente que COMECA com '-' ou CONTEM '/' ganha parenteses:
+       * 'cos(x)^-2' se le ambiguo na tela e 'x^1/2' reparseia como (x^1)/2. Parentesis deixam
+       * a leitura unica sem alterar valor. */
+      if (leaf_num_begins_with(a, expo, '-') || leaf_num_has_slash(a, expo)) {
         sm_buf_ch(out, '(');
         emit_node(a, expo, PP_POW, out, depth + 1u);
         sm_buf_ch(out, ')');

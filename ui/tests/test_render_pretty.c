@@ -219,6 +219,23 @@ static void test_no_numeric_literal_disappears(void) {
   }
 }
 
+/* [REGRESSAO-ROUNDTRIP/BUG-1] Operando de potencia e denominador com '/' ou sinal perdem a
+ * atomizacao: sem parentesis, '2/5^1/2' reparseia na gramática de ENTRADA como ((2/5)^1)/2 = 1/5
+ * (medições em tmp/repl_bug_report.md). Goldens fixados DEPOIS do fix com o teste de propriedade
+ * ui/tests/test_roundtrip_pretty.cpp provando o round-trip caso a caso. */
+static void test_roundtrip_parentheses(void) {
+  golden("pow(2/5,1/2)", "(2/5)^(1/2)");                 /* caso raiz do BUG-1 */
+  golden("cos(mul(pow(2/5,1/2),x))", "cos((2/5)^(1/2) * x)");
+  golden("mul(C1,cos(mul(pow(2/5,1/2),x)))", "C1 * cos((2/5)^(1/2) * x)");
+  golden("pow(2,1/2)", "2^(1/2)");                      /* expoente fracionario */
+  golden("pow(x,1/2)", "x^(1/2)");
+  golden("pow(1/2,x)", "(1/2)^x");                      /* base fracionaria */
+  golden("pow(-1/3,x)", "(-1/3)^x");                    /* base negativa fracionaria */
+  golden("pow(-3,x)", "(-3)^x");                        /* base negativa inteira: '-3^x' = -(3^x) */
+  golden("div(a,2/5)", "a/(2/5)");                      /* denominador fracionario */
+  golden("div(a,-2)", "a/-2");                          /* sinal no denominador ja se liga certo */
+}
+
 int main(void) {
   HT_RUN(test_infix_goldens);
   HT_RUN(test_associative_flattening);
@@ -226,6 +243,7 @@ int main(void) {
   HT_RUN(test_negative_product_becomes_subtraction);
   HT_RUN(test_negative_coefficients_survive);
   HT_RUN(test_fractional_negative_coefficients);
+  HT_RUN(test_roundtrip_parentheses);
   HT_RUN(test_fallback_is_verbatim);
   HT_RUN(test_buffer_contract);
   HT_RUN(test_no_numeric_literal_disappears);
