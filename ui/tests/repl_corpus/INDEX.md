@@ -158,10 +158,16 @@ somente após verificação de resíduo pelo oráculo da casa.
 - **35_dsolve_oscilatorio** — y″+4y=0 ⇒ raízes ±2i ⇒ y=C₁cos2x+C₂sin2x. GT idêntica. PASS.
 - **36_dsolve_hiperbolico** — y″−4y=0 ⇒ raízes ±2 ⇒ y=C₁e^(−2x)+C₂e^(2x). GT igual. PASS.
 - **37_dsolve_freq_irracional** — y″+(2/5)y=0 ⇒ frequência √(2/5). Árvore CERTA
-  (canonical: pow(2/5,1/2), bate com Sqrt[2/5] do GT) mas o pretty imprime `2/5^1/2`,
-  que reparseia como 1/5 — round-trip quebrado. **BUG-1** registrado em
-  tmp/repl_bug_report.md; expect mantém o capturado atual (golden reflete o binário até
-  a correção ser decidida — RED protege a mudança futura). PASS-matemática + BUG apresentação.
+  (canonical: pow(2/5,1/2), bate com Sqrt[2/5] do GT) e agora a face pretty tambem:
+  expect ALTERADO pós-fix do BUG-1 — `cos(2/5^1/2 * x)` virou `cos((2/5)^(1/2) * x)`.
+  Justificativa: sob a gramática de ENTRADA o token '2/5' nao é atomo ('/' é operador
+  binário left-assoc), logo `2/5^1/2` reparseia como ((2/5)^1)/2 = 1/5 (medições do
+  relatório: simplify(2/5^1/2)→2*10^(-1)); com parentesis no operando de ^ a saida
+  round-trips — provado por teste de propriedade (ui/tests/test_roundtrip_pretty.cpp:
+  format→pretty→reparse deve dar arvore EQUIVALENTE) e medido no proprio REPL
+  (numv(cos((2/5)^(1/2))) → ~0.806578 = cos(√(2/5)) ✓). REGRA: todo operando de ^
+  (base/expoente) cujo folha-span numerico contém '/' ou começa com '-' ganha
+  parentesis; denominador de / com '/' tambem. PASS.
 - **38_dsolve_direct_classe** — classe direct: y″=x ⇒ integrar duas vezes ⇒ y=x³/6+C₁+C₂x.
   GT idêntico. PASS.
 - **39_dsolve_linear_classe** — y′+(2/x)y=x²: fator integrante x², (x²y)′=x⁴ ⇒

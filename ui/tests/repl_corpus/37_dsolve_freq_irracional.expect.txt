@@ -1,1 +1,1 @@
-dsolve(D(y,x,2)+0.4*y==0,y)[exato] <constcoef> cos(2/5^1/2 * x) * C1 + sin(2/5^1/2 * x) * C2
+dsolve(D(y,x,2)+0.4*y==0,y)[exato] <constcoef> cos((2/5)^(1/2) * x) * C1 + sin((2/5)^(1/2) * x) * C2
