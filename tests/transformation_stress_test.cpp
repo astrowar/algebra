@@ -391,10 +391,176 @@ void tstress_scales() {
   // linearidade k∈Q cobre o eixo e o k≈double permanece fronteira caracterizada (sem segunda verdade).
 }
 
+// ---------------------------------------------------------------------------
+// EIXO COMPLEXOS — payloads ~i / complex_number transitando por transformações
+// (transport Q(i)): substitute+simplify/complex_expand, payload im dentro de args de D/∫,
+// recusas nomeadas onde Gaussian ainda não é suportado. Medido nas sondas tmp/tstress/
+// probe_complex.cpp, probe_c2.cpp, probe_c3.cpp e probe_c4.cpp. A fachada exata Q(i)
+// (gaussian_value/gaussian_mul) já tem pins próprios em tests/gaussian_foundation_test.cpp —
+// aqui o foco é o TRANSPORTE THROUGH das transformações, não a aritmética da fachada.
+// GT WolframScript: C05=(2I)x, C06=x³/3+I·x³/3, C07=(1+I)x, C0T1=-I·E^(Ix) (gt_out.txt).
+// ---------------------------------------------------------------------------
+void tstress_complex() {
+  // ---- OK: transporte fechado pelos portões vigentes ----
+  group("tstress_complex_ok");
+  {
+    // Âncora da família real que JA fecha: int 1/(x²+1) = arctan(x)+C com prova pelo oráculo.
+    const IntegrationResult r = ig("1/(x^2+1)");
+    check(r.resolved() && r.status == IntegrationStatus::Closed,
+          "C-ok-01 int 1/(x^2+1): Closed (âncora da família real)");
+    check(residuo_provado(ex("1/(x^2+1)"), r.value),
+          "C-ok-01b int 1/(x^2+1): prova d/dx(F)-f==0");
+  }
+  {
+    // TRANSPORTE de substituição por valor complexo: x→(1+2i) em x²−3x+2.
+    // GT aritmético (batido à mão; WM avalia direto): (1+2i)²−3(1+2i)+2 = −4−2i — o portão
+    // `complex_expand` dobra EXATAMENTE em Q(i); `simplify` sozinho preserva a árvore sem perda
+    // (ausência honesta de regra de fold ali — documentado, não é bug: o portão dono existe).
+    const Expression sub_i =
+        substitute(ex("x^2-3*x+2"), {{Xv, complex_number(number(1), number(2))}});
+    const Expression dobrado = complex_expand(sub_i);
+    check(is_complex_number(dobrado) && format(dobrado) == "-4-2i",
+          "C-ok-02 transport x->1+2i: complex_expand dobra para -4-2i exato em Q(i)");
+    check(expr_equal(simplify(sub_i), sub_i),
+          "C-ok-02b simplify preserva o valor complexo sem perder informação (portão de fold é outro)");
+  }
+  {
+    // Payload ~i DENTRO dos args de transformação: D[i·x²] = 2·i·x (constant("i") como coeficiente
+    // literal funciona na regra da cadeia — medido J3: mul(i,mul(2,x))).
+    check(provada_equivalente(differentiate(make_mul({constant("i"), make_pow(Xv, number(2))}), Xv),
+                              make_mul({number(2), constant("i"), Xv})),
+          "C-ok-03 D[ix^2]==2ix (payload constante i atravessa differentiate)");
+  }
+  {
+    // idem sobre exponencial imaginária construída com a constante VERDADEIRA i
+    // (imaginary_unit()): D[e^{ix}] = i·e^{ix} (medido M1/M3 probe_c6.cpp). Nota de construção:
+    // make_mul NÃO ordena operandos (contrato do nó cru), então o GT vai na ordem que o
+    // normalizador mantém após differentiate: mul(exp(..), i).
+    const Expression e_true = exp(make_mul({constant("i"), Xv}));
+    check(expr_equal(differentiate(e_true, Xv), make_mul({e_true, constant("i")})),
+          "C-ok-04 D[exp(ix)]==i exp(ix) (constante i verdadeira, igualdade estrutural pós-normalização)");
+  }
+  {
+    // Escalar por constante i dentro de simplify: i + 2i = 3i (medido G3: mul(3,i)).
+    check(provada_equivalente(simplify(make_add({constant("i"), make_mul({number(2), constant("i")})})),
+                              make_mul({number(3), constant("i")})),
+          "C-ok-05 simplify(i+2i)==3i (escala global sobre constante imaginária)");
+  }
+  {
+    // Fold i²=−1 PELO PORTÃO DONO: complex_expand(i·i) = −1 (medido J1). O rules engine de
+    // simplify não aplica a identidade sozinha (deixa mul(i,i)); o caminho canônico existe e dobra.
+    check(format(complex_expand(make_mul({constant("i"), constant("i")}))) == "-1",
+          "C-ok-06 complex_expand(i*i)=='-1' — identidade i²=-1 disponível no portão canônico");
+  }
+  {
+    // Constante gaussiana como COEFICIENTE sobre x: ∫√i dx trata √i como constante em x —
+    // válido como família de primitivas (medido J5/J5b: resíduo canônico zero).
+    const IntegrationResult r = ig("sqrt(i)");
+    check(r.resolved() && r.status == IntegrationStatus::Closed,
+          "C-ok-07 int sqrt(i): Closed (coeficiente constante em x)");
+    check(residuo_canon(ex("sqrt(i)"), r.value),
+          "C-ok-07b int sqrt(i): prova d/dx(F)-f==0 canônica");
+  }
+  {
+    // Ausência honesta em função transcendental de argumento complexo: sin(i) permanece INERTE
+    // (não inventa fold nem descartou a im — contrato de ausência != palpite).
+    const Expression si = substitute(ex("sin(x)"), {{Xv, constant("i")}});
+    check(format(si) == "sin(i)", "C-ok-08 subst x->i em sin(x): forma inerte 'sin(i)' preservada");
+    check(!simplify(si).try_rational().has_value(),
+          "C-ok-08b sin(i) não colapsa silenciosamente (ausência honesta)");
+  }
+  {
+    // [C-pin-01] Hazard de REPRESENTAÇÃO pinado: symbol("i") e constant("i") IMPRIMEM iguais ('i')
+    // mas são nós distintos — expr_equal é FALSE entre eles (medido M3/M4). Quem escreve casos via
+    // DSL de teste ('i' vira SYMBOL) vs API pública (imaginary_unit() vira Constant) precisa saber:
+    // compararação estrutural atravessa as duas portas só se os lados usarem a MESMA origem.
+    check(!expr_equal(symbol("i"), constant("i")) && format(symbol("i")) == format(constant("i")),
+          "C-pin-01 symbol('i') vs constant('i'): impressão idêntica, structuralmente DISTINTOS — "
+          "hazard de representação documentado (casos de teste devem amarrar a origem do átomo)");
+  }
+  {
+    // Números gaussianos nas bordas numéricas do transporte: n_value_complex publica par
+    // RIGOROSO com erro ZERO (exato em Q(i), sem promoção silenciosa).
+    const ComplexApproximation ci = n_value_complex(constant("i"), 12);
+    check(ci.re.exact() && ci.im.exact() && ci.re.value.is_zero() && ci.im.value == Rational(1),
+          "C-ok-09 n_value_complex(i): re=0/im=1 RIGOROSOS exactos (BoundKind Rigorous, error 0)");
+    const ComplexApproximation c34 = n_value_complex(complex_number(number(3), number(4)), 12);
+    check(c34.re.exact() && c34.im.exact() && c34.re.value == Rational(3) && c34.im.value == Rational(4),
+          "C-ok-09b n_value_complex(3+4i): par exato sem aproximação");
+  }
+  {
+    // Bordas algébricas de transporte: conjugado e módulo de literais Q(i).
+    check(format(complex_conjugate(complex_number(number(1), number(2)))) == "1-2i",
+          "C-ok-10 complex_conjugate(1+2i)=='1-2i'");
+    check(format(complex_abs(complex_number(number(3), number(4)))) == "5",
+          "C-ok-10b complex_abs(3+4i)=='5' (quadrado perfeito exato)");
+  }
+
+  // ---- BUG-STRESS (pins de caracterização VERDES): nó ComplexNumber envenena transformações ----
+  // Achado mais interessante do eixo (assimetria medida): TUDO passa pela porta Constant Node
+  // (constant("i")) — D[i·x]=i, ∫2i·x= i·x²+C — e RECUSA pela porta ComplexNumber Node
+  // (complex_number(re,im)), mesmo quando im=0 e o nó imprime como racional simples.
+  // Sites medidos: F7/G4 (diff), C5/F10/G6 (int), H4-H12 (veneno mesmo pré-colapsado via simplify).
+  group("tstress_complex_bug");
+  {
+    // [BUG-STRESS-05] D[(1+i)·x] devolve NULL enquanto D[i·x]=i fecha.
+    // GT WM (C05 análogo linear): (1+i). Assimetria frontal entre as duas portas de coeficiente.
+    // Variante composta também medida (G4): D[x²+(1+i)x] = null — um único nó gaussiano na soma
+    // contamina o polinômio inteiro.
+    check(differentiate(make_mul({complex_number(number(1), number(1)), Xv}), Xv).is_null(),
+          "[BUG-STRESS-05] D[(1+i)x]: recusa ATUAL (null) documentada — deveria ser (1+i); "
+          "assimetria vs D[ix]=i que FECHA");
+    check(differentiate(make_add({make_pow(Xv, number(2)),
+                                 make_mul({complex_number(number(1), number(1)), Xv})}), Xv).is_null(),
+          "[BUG-STRESS-05b] D[x²+(1+i)x]: null também (variante composta do mesmo sítio)");
+  }
+  {
+    // [BUG-STRESS-06] ∫(1+i)x² dx → Unevaluated/NotSupported.
+    // GT WM (C06): x³/3 + I·x³/3. Assimetria: ∫i·x fecha (C4 medido: (1/2)i·x²+C).
+    const IntegrationResult r = integrate(make_mul({complex_number(number(1), number(1)),
+                                                   make_pow(Xv, number(2))}), Xv);
+    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
+              r.failure == FailureKind::NotSupported,
+          "[BUG-STRESS-06] int (1+i)x^2: recusa ATUAL documentada — deveria fechar (1+i)x^3/3 "
+          "(GT Wolfram C06); assimetria vs int i·x que FECHA");
+  }
+  {
+    // [BUG-STRESS-07] ∫(1+i) dx (constante gaussiana) → recusa.
+    // GT WM (C07): (1+I)·x. Assimetria: ∫i = i·x fecha (C6 medido).
+    const IntegrationResult r = integrate(complex_number(number(1), number(1)), Xv);
+    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
+              r.failure == FailureKind::NotSupported,
+          "[BUG-STRESS-07] int (1+i): recusa ATUAL documentada — deveria fechar (1+i)x+C "
+          "(GT Wolfram C07); assimetria vs int i = ix que FECHA");
+  }
+  {
+    // [BUG-STRESS-08] Lacuna REP01 nas transformações: complex_number(2,0) COLAPSA na Apresentação
+    // (format '2') e em simplify/n_evaluate, mas ENVENENA ∫/D mesmo com im=0 — e o pré-colapso
+    // via simplify NÃO destrava (medido H10-H12: display dobra, int/diff seguem recusando).
+    // Sem workaround público hoje: a normalização REP01 vive nos portões de display/avaliação,
+    // não nos consumidores de transformação.
+    const Expression cn20 = complex_number(number(2), number(0));
+    check(is_complex_number(cn20) && format(cn20) == "2",
+          "[BUG-STRESS-08] cn(2,0) imprime '2' (colapso REP01 só de apresentação)");
+    check(integrate(make_mul({cn20, Xv}), Xv).status == IntegrationStatus::Unevaluated &&
+              differentiate(make_mul({cn20, make_pow(Xv, number(2))}), Xv).is_null(),
+          "[BUG-STRESS-08b] cn(2,0)·x^n envenena int/diff MESMO colapsável (im=0) e MESMO "
+          "pré-colapsado via simplify — recusa/null atuais documentados (H4/H8/H11/H12)");
+  }
+
+  // ---- TODO-STRESS (fora do escopo legítimo hoje; comentados, jamais assertados) ----
+  // [TODO-STRESS-02] int exp(i·x) dx (rota Euler): GT WM = -I·E^(Ix) (medido C0T1). Recusa atual
+  // Unevaluated/NotSupported é honesta (ausência != palpite): exige trajetóriaComplexa/rotas
+  // gaussianas no motor de integrais, fora do escopo arbitrado (docs/analise_complex_como_valor.md
+  // §P3 — contornos/resíduos pendentes de arbitragem do dono). Caracterizado aqui pela medição
+  // da sonda (C7b): status Unevaluated + failure NotSupported, SEM canal tipado próprio ainda.
+}
+
 int symmath_suite_transformation_stress() {
   run(tstress_linear);
   run(tstress_scales);
-  return report("TRANSFORMATION STRESS (linear+escalas) OK");
+  run(tstress_complex);
+  return report("TRANSFORMATION STRESS (linear+escalas+complexos) OK");
 }
 
 SYM_MATH_REGISTER("transformation_stress", "calculus", symmath_suite_transformation_stress)
