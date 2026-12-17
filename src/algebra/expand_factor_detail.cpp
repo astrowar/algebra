@@ -520,9 +520,9 @@ void recurse_factor(const CanonPoly& poly, CanonBudget& budget, ScanWorkAccount&
   pieces->push_back({poly, 1});   // irredutível sobre Q dentro deste escopo: forma honesta
 }
 
-std::vector<FactorPiece> merge_multiplicities(std::vector<FactorPiece> pieces) {
+std::vector<FactorPiece> merge_multiplicities(const std::vector<FactorPiece>& pieces) {   // [CONSTREF] só lê
   std::vector<FactorPiece> merged;
-  for (FactorPiece& piece : pieces) {
+  for (const FactorPiece& piece : pieces) {
     bool seen = false;
     for (FactorPiece& existing : merged)
       if (existing.poly == piece.poly) { existing.exponent += piece.exponent; seen = true; break; }

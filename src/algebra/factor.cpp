@@ -18,7 +18,7 @@ namespace symmath {
 namespace {
 
 // Monta o produto final: conteúdo (quando != 1) vezes os fatores primitivos.
-Expression assemble(std::vector<Expression> factors) {
+Expression assemble(const std::vector<Expression>& factors) {   // [CONSTREF] só lê os fatores
   if (factors.empty()) return number(1);
   if (factors.size() == 1) return factors[0];
   return make_mul(factors);
