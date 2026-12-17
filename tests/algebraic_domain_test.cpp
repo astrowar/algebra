@@ -73,6 +73,45 @@ void scenario_ida_e_volta_ast() {
         "[F4] to_expression() volta à AST na forma radical canônica idêntica à entrada");
 }
 
+void scenario_ordem_total() {
+  // [F4/follow-up] Ordenação TOTAL entre algébricos distintos, SEM epsilon: disjuntos decidem na
+  // hora; sobrepostos refinam por bisseção exata. √2≈1.414 < ∛5≈1.710 e < √3≈1.732.
+  // Nomes locais com 'w_' colidem visualmente com os HELPERS de mesma raiz — expressão explícita.
+  const auto sqrt2_w = algebraic_from_expression(make_pow(rational(2, 1), rational(1, 2))).value;
+  const auto cbrt5_w = algebraic_from_expression(make_pow(rational(5, 1), rational(1, 3))).value;
+  const auto sqrt3_w = algebraic_from_expression(make_pow(rational(3, 1), rational(1, 2))).value;
+  check(sqrt2_w && cbrt5_w && sqrt3_w, "[F4/ordem] premissa: três testemunhos construídos");
+  if (!sqrt2_w || !cbrt5_w || !sqrt3_w) return;
+
+  const auto less = algebraic_compare(*sqrt2_w, *cbrt5_w);
+  check(less.status == AlgebraicComparisonStatus::Decided &&
+            less.order.has_value() && *less.order == AlgebraicOrder::Less,
+        "[F4/ordem] √2 < ∛5 DECIDIDO (refinamento por sinal de p(mid), sem aproximação)");
+
+  const auto greater = algebraic_compare(*cbrt5_w, *sqrt2_w);
+  check(greater.status == AlgebraicComparisonStatus::Decided &&
+            greater.order.has_value() && *greater.order == AlgebraicOrder::Greater,
+        "[F4/ordem] antisimetria: ∛5 > √2 espelha o veredicto");
+
+  const auto fourth = algebraic_from_expression(fourth_of_4()).value;
+  check(fourth.has_value(), "[F4/ordem] premissa: 4^(1/4) reconhecido (deflato para √2)");
+  if (!fourth) return;
+  const auto equal_case = algebraic_compare(*sqrt2_w, *fourth);
+  check(equal_case.status == AlgebraicComparisonStatus::Decided &&
+            equal_case.order.has_value() && *equal_case.order == AlgebraicOrder::Equal,
+        "[F4/ordem] mesmo número (deflate idêntico) decide EQUAL estruturalmente");
+
+  const auto sqrt2_vs_3 = algebraic_compare(*sqrt2_w, *sqrt3_w);
+  check(sqrt2_vs_3.status == AlgebraicComparisonStatus::Decided &&
+            sqrt2_vs_3.order.has_value() && *sqrt2_vs_3.order == AlgebraicOrder::Less,
+        "[F4/ordem] √2 < √3 DECIDIDO — mesmo polinômio-tipo, radicandos distintos");
+
+  // Determinismo: comparar duas vezes dá o MESMO veredicto (função pura das entradas).
+  const auto repeat = algebraic_compare(*sqrt2_w, *cbrt5_w);
+  check(repeat.order == less.order && repeat.status == less.status,
+        "[F4/ordem] comparação é função pura: repetição dá veredicto idêntico");
+}
+
 }  // namespace
 
 static int symmath_suite_algebraic_domain() {
@@ -81,6 +120,7 @@ static int symmath_suite_algebraic_domain() {
   scenario("testemunho_deterministico", scenario_testemunho_deterministico);
   scenario("recusas_nomeadas", scenario_recusas_nomeadas);
   scenario("ida_e_volta_ast", scenario_ida_e_volta_ast);
+  scenario("ordem_total", scenario_ordem_total);
   return report("algebraic-domain valida o domínio F4");
 }
 

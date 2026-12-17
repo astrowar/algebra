@@ -2,9 +2,12 @@
 //
 // Método: busca por padrão (compass search) determinística — varredura coordenada com aceitação
 // gulosa de melhoras e semi-passos até resolução minima. Encontra mínimos LOCAIS; o escopo vem no
-// resultado (OptimizationScope::Local). NUNCA há BoundKind::Rigorous aqui: otimalidade não se prova
-// por amostragem, logo o valor sai com cota Unknown (o número é conhecido, o erro não) e a
-// completude global jamais é alegada (GlobalAttempt fica reservado a quem tiver estratégia real).
+// resultado (OptimizationScope::Local). ROTULAÇÃO [follow-up medido]: o valor sai com
+// BoundKind::ESTIMATED — a semântica de Approximation.error é RAIO EM TORNO DO VALOR
+// (|verdadeiro−value|≤error) e decimal_unit(digits) É esse raio de resolução, igual aos witness de
+// roots.cpp; junto viaja o aviso ConvergenceNotVerified como DADO. NUNCA há BoundKind::Rigorous
+// aqui (otimalidade/global não se provam por amostragem — mantém-se vetado); o rotulamento anterior
+// Unknown era excessivo e deixava o contrato NumericalResult tratar tout como ausência.
 // GAP declarado: restrições (constraints) não consumidas — enviá-las devolve ausência estruturada,
 // pois ignorá-las em silêncio produziria um "mínimo" fora do domínio viável.
 #include "symmath/numeric/optimize.hpp"
@@ -155,7 +158,7 @@ std::optional<SearchState> run_pattern_search(const Expression& objective,
 }
 
 ComplexApproximation coordinate_witness(const Rational& value, long long digits) {
-  const Approximation re{value, decimal_unit(digits), BoundKind::Unknown};
+  const Approximation re{value, decimal_unit(digits), BoundKind::Estimated};   // raio de resolução, dado declarado
   const Approximation im{Rational(0), Rational(0), BoundKind::Rigorous};
   return ComplexApproximation{re, im};
 }
@@ -164,10 +167,12 @@ OptimizationResult assemble_result(const SearchState& state, bool converged) {
   OptimizationResult result;
   const long long digits = value_digits(state.options);
   const auto value = rational_of_double(state.best, digits);
-  result.value = value ? Approximation{*value, decimal_unit(digits), BoundKind::Unknown}
+  result.value = value ? Approximation{*value, decimal_unit(digits), BoundKind::Estimated}
                        : Approximation{};
+  // Estimativa SEM prova: o aviso viaja como DADO (§princípio 4), nunca silêncio nem impressão.
   for (std::size_t i = 0; i < state.point.size(); ++i)
     result.point.push_back(coordinate_witness(state.point[i], digits));
+  if (converged) result.warnings.push_back(NumericWarning::ConvergenceNotVerified);
   result.scope = OptimizationScope::Local;
   result.status = converged ? NumericStatus::Converged : NumericStatus::EvaluationLimit;
   result.failure = converged ? FailureKind::None : FailureKind::ResourceLimit;

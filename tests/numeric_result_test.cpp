@@ -96,17 +96,22 @@ void scenario_rollout_faces() {
   check((integral.value.trustworthy() ? unificado.value.has_value() : !unificado.value.has_value()),
         "[F2/rollout] confiabilidade do witness vira presença tipada — nunca valor mudo");
 
-  // Otimização: mínimo local de x² partindo de 1. Medido: a face reporta status Converged mas
-  // BoundKind UNKNOWN (sem rastreio) — o contrato RESPONDE a isso: sem valor confiável não há
-  // afirmação de sucesso, MESMO com status Converged da fonte (princípio 4 em ação).
+  // Otimização: mínimo local de x² partindo de 1. [follow-up EXECUTADO] a face agora rotula
+  // Estimated (raio de resolução declarado) + aviso ConvergenceNotVerified como DADO — o contrato
+  // NumericalResult passa a TRANSPORTAR o mínimo convergido em vez de tratá-lo como ausência.
   const OptimizationResult minimo = find_minimum(make_mul({X(), X()}),
                                                  std::vector<StartPoint>{StartPoint{X(), number(1)}});
   const NumericalResult otimo = result_from_optimization(minimo);
   check(otimo.method == NumericalMethod::PatternSearch,
         "[F2/rollout] otimização declara PatternSearch (o método REAL da face)");
-  if (minimo.status == NumericStatus::Converged && !minimo.value.trustworthy())
-    check(!otimo.converged() && !otimo.value.has_value(),
-          "[F2/rollout] status Converged SEM rastreio NÃO publica valor nem afirma convergência");
+  if (minimo.status == NumericStatus::Converged)
+    check(otimo.value.has_value() && otimo.converged(),
+          "[follow-up] mínimo convergido com Estimated transporta valor confiável via contrato");
+  bool aviso_de_estimativa = false;
+  for (const NumericWarning& aviso : minimo.warnings)
+    aviso_de_estimativa |= (aviso == NumericWarning::ConvergenceNotVerified);
+  check(!minimo.value.trustworthy() || aviso_de_estimativa,
+        "[follow-up] estimativa sem prova viaja com ConvergenceNotVerified — nunca silêncio");
 
   // Soma: convergence_verified=false vira aviso DADO automático na ponte.
   NSumResult soma_nao_verificada;

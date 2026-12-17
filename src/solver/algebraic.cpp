@@ -175,4 +175,58 @@ bool algebraic_numbers_equal(const AlgebraicNumber& left, const AlgebraicNumber&
   return left.equals(right);
 }
 
+const char* algebraic_order_name(AlgebraicOrder order) {
+  switch (order) {
+    case AlgebraicOrder::Less: return "less";
+    case AlgebraicOrder::Equal: return "equal";
+    case AlgebraicOrder::Greater: return "greater";
+  }
+  return "?";
+}
+
+void AlgebraicNumber::refine_by_sign(const std::vector<Integer>& poly) {
+  // p(mid)<0 ⇒ raiz no lado direito (polinômio cresce através da raiz positiva canônica), senão
+  // esquerdo. Determinístico — mesma entrada, mesmo testemunho intermediário.
+  const Rational middle =
+      canon_rat_div(canon_rat_add(lower_, upper_), Rational{2}).value_or(Rational{});
+  if (evaluate_at(poly, middle).is_negative()) lower_ = middle;
+  else upper_ = middle;
+}
+
+AlgebraicCompareResult algebraic_compare(const AlgebraicNumber& left, const AlgebraicNumber& right) {
+  AlgebraicCompareResult result;
+  if (left.equals(right)) {
+    result.status = AlgebraicComparisonStatus::Decided;
+    result.order = AlgebraicOrder::Equal;
+    return result;
+  }
+  // Testemunhos de trabalho: cópias mutáveis dos intervalos para refinamento.
+  AlgebraicNumber working_left = left;
+  AlgebraicNumber working_right = right;
+  constexpr int kSeparationBudget = 512;   //分辨率 2^-512 do width inicial: largo demais para duvidar
+  for (int step = 0; step < kSeparationBudget; ++step) {
+    // Disjuntos com ordem estrita ⇒ as raízes presas herdam a ordem dos extremos (sem epsilon).
+    if (working_left.upper_ < working_right.lower_) {
+      result.status = AlgebraicComparisonStatus::Decided;
+      result.order = AlgebraicOrder::Less;
+      return result;
+    }
+    if (working_right.upper_ < working_left.lower_) {
+      result.status = AlgebraicComparisonStatus::Decided;
+      result.order = AlgebraicOrder::Greater;
+      return result;
+    }
+    // Sobrepostos: encolhe o MAIS LARGO (garantia de separação entre raízes distintas). Largura por
+    // produto cruzado exato: u−l comparado via差 canonical — usa canon_rat_mul por denominadores.
+    const Rational left_width = canon_rat_add(working_left.upper_, canon_rat_neg(working_left.lower_));
+    const Rational right_width = canon_rat_add(working_right.upper_, canon_rat_neg(working_right.lower_));
+    if (right_width < left_width) working_right.refine_by_sign(right.polynomial_);
+    else working_left.refine_by_sign(left.polynomial_);
+  }
+  // Orçamento esgotado sem separação PROVADA: AUSÊNCIA nomeada — ordem é decisão, não palpite.
+  result.status = AlgebraicComparisonStatus::BudgetExhausted;
+  result.order.reset();
+  return result;
+}
+
 }  // namespace symmath

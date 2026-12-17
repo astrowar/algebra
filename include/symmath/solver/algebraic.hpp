@@ -33,6 +33,7 @@ SYMMATH_API const char* algebraic_refusal_name(AlgebraicRefusal refusal);
  * conteúdo gcd=1 e líder positivo; isolamento [lower,upper] com troca de sinal PROVADA nos dois
  * extremos (bisseção determinística de profundidade fixa — mesma entrada, mesmo testemunho). */
 struct AlgebraicFromExpression;   // adiantamento: amigo abaixo
+struct AlgebraicCompareResult;    // adiantamento: amigo abaixo
 
 class AlgebraicNumber {
  public:
@@ -51,6 +52,13 @@ class AlgebraicNumber {
  private:
   // Amizade cirúrgica: apenas o fabricante escreve nos campos do testemunho bem-formado.
   friend AlgebraicFromExpression algebraic_from_expression(const Expression& expression);
+  friend AlgebraicCompareResult algebraic_compare(const AlgebraicNumber& left,
+                                                  const AlgebraicNumber& right);
+
+  // Refinamento de UM passo por sinal de p(mid): membro privado porque mexe nos campos do próprio
+  // testemunho; chamador legítimo é algebraic_compare (amigo acima). Determinístico.
+  void refine_by_sign(const std::vector<Integer>& poly);
+
   std::vector<Integer> polynomial_;   // ascendente; vazio = ausente
   Rational lower_, upper_;
 };
@@ -59,6 +67,23 @@ struct AlgebraicFromExpression {
   std::optional<AlgebraicNumber> value;
   AlgebraicRefusal refusal = AlgebraicRefusal::NaoRadicalPuro;
 };
+
+/* ORDENAÇÃO TOTAL entre algébricos distintos ([F4/follow-up]): intervalos disjuntos decidem na
+ * hora (raízes presas em extremos ordenados); sobrepostos REFINAM por bisseção EXATA — p(mid) dá
+ * o lado da raiz sem epsilon — sempre encolhendo o MAIS LARGO primeiro (garantia de separação para
+ * raízes distintas). Orçamento esgotado é AUSÊNCIA nomeada, nunca palpite de ordem. */
+enum class AlgebraicOrder { Less, Equal, Greater };
+
+enum class AlgebraicComparisonStatus { Decided, BudgetExhausted };
+
+struct AlgebraicCompareResult {
+  AlgebraicComparisonStatus status = AlgebraicComparisonStatus::BudgetExhausted;
+  std::optional<AlgebraicOrder> order;   // presente somente quando status == Decided
+};
+
+SYMMATH_API const char* algebraic_order_name(AlgebraicOrder order);   // diagnostico
+SYMMATH_API AlgebraicCompareResult algebraic_compare(const AlgebraicNumber& left,
+                                                     const AlgebraicNumber& right);
 
 // Reconhece pow(q, 1/n) com q∈Q>0, n inteiro ≥2; DEFLA完美 potências (4^(1/4)→√2) para que
 // geradores diferentes do MESMO número chegue ao MESMO testemunho. Qualquer outra forma é recusa
