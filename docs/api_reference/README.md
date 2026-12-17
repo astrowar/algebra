@@ -46,6 +46,17 @@ Cada módulo público tem um doc próprio aqui; este índice é a entrada.
    (`NumericValue`, `NumericalResult`); payload congelado (`Integer`, `Rational`, `Numeric`,
    witnesses legados) é detalhe de armazenamento.
 
+## Marcação de superfície (`core/api.hpp` + umbrela `symmath/symmath.hpp`)
+
+- `SYMMATH_API` marca declaração como superfície pública consumida pelo usuário (contrato estável);
+  em build estático/header-only expande para NADA (zero custo). A marca vive no header, não na prosa:
+  `grep -rn 'SYMMATH_API' include/` responde "o que é contrato público". `SYMMATH_STUB` separa o que
+  entra na superfície mas o motor ainda devolve a própria entrada (registros diagnósticos — ver
+  [engine.md](engine.md) §status).
+- O umbrella `symmath/symmath.hpp` agrega core/algebra/calculus/engine/linalg + value/roots/integrate/
+  sum/optimize/ode/ode_advanced/solver numeric+solve/status — mas NÃO inclui numeric_core, interval,
+  failure_matrix, trap, solver/algebraic e solver/ode_exact (ver auditoria transversal acima).
+
 ## Auditoria transversal (surpresas globais)
 
 - **O guarda-chuva `symmath/symmath.hpp` NÃO inclui tudo**: ficam fora `core/numeric_core.hpp`
