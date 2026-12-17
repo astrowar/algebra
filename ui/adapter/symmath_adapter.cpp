@@ -634,26 +634,42 @@ bool deq_rational_is_square(const Rational& value) {
  * um único filho volta a ser ele mesmo (nada de lista de tamanho um). */
 Expression deq_drop_zero_terms(const Expression& e) {
   if (e.is_null()) return e;
-  if (e.type() != NodeType::Add) {
-    std::vector<Expression> rebuilt;
-    bool changed = false;
-    for (const auto& arg : e.args()) {
-      const Expression child = deq_drop_zero_terms(arg);
-      if (!child.is_null() && !expr_equal(child, arg)) changed = true;
-      rebuilt.push_back(child.is_null() ? arg : child);
-    }
-    if (!changed || rebuilt.empty()) return e;
-    /* reconstruir preservando o TIPO do nó: Mul continua produto, Add continua soma */
-    if (e.type() == NodeType::Mul) return make_mul(rebuilt);
-    return make_fn(FnKind::None, rebuilt);   /* inalcançável: só Add/Mul chegam aqui nesta borda */
-  }
-  std::vector<Expression> keep;
+  /* [DSOLVE-ZERO/CABECA] Medido: y''−2y=0 publicava add(mul(<fn-sem-cabecalho>,C1),...) — esta poda
+   * recursiva RECONSTRUÍA todo nó não-Add com make_fn(FnKind::None), apagando o cabeçalho do exp()
+   * dentro de mul(C#k, exp(...)) (o comentário antigo dizia "inalcançável"; o ramo Mul torna o caso
+   * REAL assim que qualquer descendente muda). Agora cada tipo se reconstrói pelo próprio construtor;
+   * tipos exóticos voltam INTACTOS (poda incompleta é segura; cabeça perdida não é). */
+  std::vector<Expression> rebuilt;
+  bool changed = false;
   for (const auto& arg : e.args()) {
     const Expression child = deq_drop_zero_terms(arg);
-    if (child.is_null()) continue;
-    const auto rat = expand(child).try_rational();
+    if (!child.is_null() && !expr_equal(child, arg)) changed = true;
+    rebuilt.push_back(child.is_null() ? arg : child);
+  }
+  switch (e.type()) {
+    case NodeType::Mul:
+      if (!changed || rebuilt.empty()) return e;
+      return make_mul(rebuilt);
+    case NodeType::Pow:
+      if (!changed || rebuilt.size() != 2u) return e;
+      return make_pow(rebuilt[0], rebuilt[1]);
+    case NodeType::Fn:
+      if (!changed) return e;
+      if (is_custom_function(e)) return custom_function(custom_function_name(e), rebuilt);
+      return make_fn(e.fn_kind(), rebuilt);
+    case NodeType::List:
+      if (!changed) return e;
+      return list(rebuilt);
+    case NodeType::Add:
+      break;   /* poda de parcelas nulas abaixo */
+    default:
+      return e;   /* Derivative/Hold/etc.: intacto — ausência de poda é seguro */
+  }
+  std::vector<Expression> keep;
+  for (const auto& arg : rebuilt) {
+    const auto rat = expand(arg).try_rational();
     if (rat && rat->is_zero()) continue;   /* parcela nula: identidade removível */
-    keep.push_back(child);
+    keep.push_back(arg);
   }
   if (keep.empty()) return number(0);
   /* Normalizar depois de podar: refazer a soma manualmente deixa aninhamento que a gramática da linha

@@ -257,10 +257,27 @@ dsolve(D(y,x,2)-2*y==0,y)     → [exato] exp(-1 * 2^1/2 * x) * C1 + exp(2^1/2 *
 dsolve(D(y,x,2)+4*y==0,y)     → [exato] sin(2*x)*C2 + cos(2*x)*C1                        ✔ inalterado
 dsolve(D(y,x,2)+2*y==0,y)     → parcial ... <trig_residual_unproved>                     ✔ causa verdadeirа
 ```
-O caso Δ>0 fecha porque as exponenciais com `pow(Δ,1/2)` canonicizam no resíduo. O par conjugado (Δ<0) exige
-cos/sin de argumento radical — a construção existe, mas o provador de resíduo não fecha `pow(√k)²=k` sobre
-funções trigonométricas; ligar o provador de radicais do módulo calculus ao resíduo foi tentado e NÃO fechou,
-logo a recusa permanece com nome preciso em vez de publicação não verificada. Segue registrado como follow-up.
+O caso Δ>0 fecha porque as exponenciais com `pow(Δ,1/2)` canonicizam no resíduo.
+
+**Atualização (EDO-2A/DEN)**: o par conjugado (Δ<0) também FECHA. O bloqueio registrado abaixo era
+sintoma de um defeito de construção, não falta de provador: `inv_2a = 1/(2a)` era montado como
+`(den·2)/num` em vez de `den/(num·2)` — para a=1 devolvia 2 onde deveria ser 1/2, então β (e α=−b/2a)
+saía escalado por 4 e o resíduo do par conjugado nunca provava. Como a casa só publica sob prova,
+a tentativa direta falhava silenciosamente e a recusa caía no caminho genérico; os pins de veredicto
+não viam nada porque o resultado final continuava correto nos casos de raiz racional. Correções:
+`inv_2a` exato, β/shift num radical só (`√(−Δ/(2a²))`, apresentação limpa sem `pow(8,1/2)·1/2`),
+desistência para o genérico quando `|Δ|/(2a²)` tem raiz racional (casos limpos mantêm a forma antiga),
+expoente sem parcela nula `add(0,…)` quando b=0, e a poda da borda reconstruindo cada tipo pelo seu
+próprio construtor (antes apagava cabeçalhos de função — `<fn-sem-cabecalho>` medido em y''−2y=0).
+Pins trocados de RECUSA para FECHAMENTO (`test_regressions_c45`, suite `ode_families`):
+
+```
+dsolve(D(y,x,2)+0.4*y==0,y)   → [exato] sin(2/5^1/2 * x)*C2 + cos(2/5^1/2 * x)*C1   ✔ fechado
+dsolve(D(y,x,2)+0.1*y==0,y)   → [exato] … pow(1/10,1/2) …                          ✔ fechado
+```
+
+Lição registrada: pin de VEREDICTO sozinho não vê defeito de caminho interno quando uma rota de
+recuo mascara o resultado — o novo pin compara a FAMÍLIA canônica com prova de resíduo.
 
 Duas correções estruturais vieram junto: `spec.qx` zero normalizado para AUSÊNCIA (a biblioteca escolhe
 homogênea/não-homogênea por `is_null()`, não por valor — antes `y''+2y=0` ia para variação de parâmetros),

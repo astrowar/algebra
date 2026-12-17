@@ -709,6 +709,7 @@ void push_pair_chain(std::vector<Expression>& basis, const Expression& real_part
 // A PROVA continua a única desta casa: Σ p_k·y^(k) sobre a família tem de canonicalizar em zero
 // (constant_coeffs_residual_proven). Sem prova, nada é publicado — a ausência nomeada permanece.
 Rational make_neg_rational(const Rational& value);   /* definida mais abaixo: −value em Racional */
+Rational afour_safe_reciprocal(const Rational& value); /* definida mais abaixo: recíproco de 4a² */
 
 std::optional<Rational> local_rational_square_root(const Rational& value) {
   if (!value.numerator().fits_long_long() || !value.denominator().fits_long_long()) return std::nullopt;
@@ -748,15 +749,32 @@ bool second_order_direct_basis(const OdeSpec& spec, const Expression& variable,
   /* Δ ≥ 0 com √Δ racional: o caminho genérico já publica raízes racionais — deixar lá. */
   if (!disc.is_negative() && local_rational_square_root(disc)) return false;
 
-  const Rational inv_2a = Rational(a->denominator().to_long_long() * 2,
-                                   a->numerator().to_long_long());   /* 1/(2a) */
+  /* [EDO-2A/DEN] Medido com SYM_DIAG: esta linha construía (den·2)/num onde 1/(2a) é den/(num·2):
+   * para a=1 devolvia 2 em vez de 1/2 — beta (e √Δ/(2a)) saía escalado por 4, beta² por 16, e o
+   * resíduo do par conjugado NUNCA fechava (o traço mostrava -16·pow(√k)²). Casos de raiz racional
+   * publicavam mesmo assim via caminho genérico, mascarando o defeito na tentativa direta. */
+  const Rational inv_2a = Rational(a->denominator().to_long_long(),
+                                   a->numerator().to_long_long() * 2);   /* 1/(2a) */
   const Expression alpha = expression_of_rational(rational_product(make_neg_rational(*b), inv_2a));
-  const Expression angle_coefficient_inv = expression_of_rational(inv_2a);
+
+  /* [EDO-2A/FORMA] Medido: beta e shift saíam como √Δ·(1/2a) — dois fatores que a apresentação não
+   * canoniza (y''+4y publicava cos(16^1/2 · 1/2 · x) onde a rota genérica dizia cos(2x)). O mesmo
+   * número cabe num radical só: √Δ/(2a) = √(Δ/(2a²)) para a>0; trocar o sinal de β não altera a base
+   * (cos é par, sin vira −sin, C livre absorve). Quando Δ/(2a²) tem raiz RACIONAL o caminho genérico
+   * publica limpo — devolver false mantém aquilo intacto. */
+  const Rational four_a_squared = rational_product(rational_product(four, *a), *a);   /* 4a² */
+  const Rational inv_4a_squared(afour_safe_reciprocal(four_a_squared));
+  const Rational disc_over_4a_squared = rational_product(disc, inv_4a_squared);
+  /* Magnitude do radicando de β/shift: |Δ|/(2a)². Checar o lado ERRADO deixava y''+4y=0 publicar
+   * cos(pow(4,1/2)·x) em vez de cair no genérico limpo (medido antes desta linha). */
+  const Rational radicand = disc.is_negative() ? make_neg_rational(disc_over_4a_squared)
+                                               : disc_over_4a_squared;
+  if (local_rational_square_root(radicand)) return false;
 
   if (disc.is_negative()) {
-    /* Δ < 0: par conjugado → cos/sin de β = √(−Δ)/(2a); exponencial só quando α ≠ 0. */
-    const Expression neg_disc = expression_of_rational(make_neg_rational(disc));
-    const Expression beta = mul({make_pow(neg_disc, rational(1, 2)), angle_coefficient_inv});
+    /* Δ < 0: par conjugado → cos/sin de β = √(−Δ/(2a)²); exponencial só quando α ≠ 0. */
+    const Expression beta = make_pow(expression_of_rational(make_neg_rational(disc_over_4a_squared)),
+                                     rational(1, 2));
     const Expression angle = scaled_variable(beta, variable);
     Expression cos_term = make_fn(FnKind::Cos, {angle});
     Expression sin_term = make_fn(FnKind::Sin, {angle});
@@ -771,13 +789,30 @@ bool second_order_direct_basis(const OdeSpec& spec, const Expression& variable,
     return true;
   }
 
-  /* Δ > 0 irracional: duas exponenciais com raízes simbólicas (−b ± √Δ)/(2a). */
-  const Expression root = make_pow(expression_of_rational(disc), rational(1, 2));
-  const Expression minus_b_over_2a = expression_of_rational(rational_product(make_neg_rational(*b), inv_2a));
-  const Expression shift = mul({root, angle_coefficient_inv});           /* √Δ/(2a) */
-  basis_out->push_back(exp(make_add({minus_b_over_2a, scaled_variable(shift, variable)})));
-  basis_out->push_back(exp(make_add({minus_b_over_2a, make_mul({number(-1), scaled_variable(shift, variable)})})));
+  /* Δ > 0 irracional: duas exponenciais com raízes simbólicas (−b ± √Δ/(2a)) num radical só. */
+  const Expression shift_base = make_pow(expression_of_rational(disc_over_4a_squared), rational(1, 2));
+  const Rational minus_b_over_2a_value = rational_product(make_neg_rational(*b), inv_2a);
+  const Expression shift = scaled_variable(shift_base, variable);
+  /* [EDO-2A/PODA] b=0 deixa −b/(2a)=0 no expoente: parcela nula numa soma — identidade removível,
+   * mas sem poda ela vazava como add(0, …) na família publicada (medido em y''−2y=0). */
+  const auto mb_value = minus_b_over_2a_value;
+  std::vector<Expression> pos_terms, neg_terms;
+  if (!(mb_value.is_zero())) {
+    const Expression constant_term = expression_of_rational(minus_b_over_2a_value);
+    pos_terms.push_back(constant_term);
+    neg_terms.push_back(constant_term);
+  }
+  pos_terms.push_back(shift);
+  neg_terms.push_back(make_mul({number(-1), shift}));
+  basis_out->push_back(exp(make_add(pos_terms)));
+  basis_out->push_back(exp(make_add(neg_terms)));
   return true;
+}
+
+/* Recíproco de 4a² em Racional: Rational(num, den) normaliza sinais; a=0 já foi recusado acima. */
+Rational afour_safe_reciprocal(const Rational& value) {
+  return Rational(static_cast<long long>(value.denominator().to_long_long()),
+                  static_cast<long long>(value.numerator().to_long_long()));
 }
 
 Rational make_neg_rational(const Rational& value) {

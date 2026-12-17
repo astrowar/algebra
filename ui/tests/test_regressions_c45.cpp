@@ -547,16 +547,18 @@ int main() {
     HT_CHECK(strstr(deq.text, "cos(") != nullptr);
     HT_CHECK(strstr(deq.text, "*0)") == nullptr);         /* parcelas nulas podadas na borda */
 
-    /* Frequência irracional (√(2/5), √(1/10)): o núcleo declara ResourceLimit e a borda dá NOME ao motivo.
-     * O veredicto continua recusa — apresentação nuncapromete mais do que a prova cobre. */
+    /* Frequência irracional FECHA desde a correção EDO-2A/DEN: o par conjugado publicava recusa
+     * <trig_residual_unproved> porque 1/(2a) saía como (den·2)/num — beta escalado por 4, o resíduo
+     * nunca provava e a tentativa direta era invisível atrás do caminho genérico. Este pin agora exige
+     * o FECHAMENTO com frequência radical exata (√(2/5), sem aproximação decimal). */
     /* Raiz irracional REAL resolve hoje: y''-2y=0 publica exponenciais com pow(2,1/2) — a construção direta
-     * de segunda ordem e o resíduo fecha. O par conjugado (Δ<0) ainda recusa, mas por causa VERDADEIRA:
-     * cos/sin de argumento radical não canoniza no provador de resíduo (falta prova, não construção). */
+     * de segunda ordem e o resíduo fecha. O par conjugado (Δ<0) também fecha (EDO-2A/DEN corrigido). */
     HT_CHECK(invoke_list(SYM_OP_DEQ, {"D(y,x,2)-2*y==0", "y"}, &deq) == SYM_OP_OK);
     HT_CHECK(strstr(deq.text, "pow(2,1/2)") != nullptr);        /* raiz simbólica publicada, sem aproximação */
 
-    HT_CHECK(invoke_list(SYM_OP_DEQ, {"D(y,x,2)+0.4*y==0", "y"}, &deq) == SYM_OP_RESOURCE_LIMIT);
-    HT_CHECK_STR(deq.qualifier, "trig_residual_unproved");
+    HT_CHECK(invoke_list(SYM_OP_DEQ, {"D(y,x,2)+0.4*y==0", "y"}, &deq) == SYM_OP_OK);
+    HT_CHECK(strstr(deq.text, "cos(") != nullptr);
+    HT_CHECK(strstr(deq.text, "pow(2/5,1/2)") != nullptr);   /* √(2/5) simbólica, exata (forma canônica) */
     HT_CHECK(std::strlen(deq.qualifier) + 1u <= SYM_UI_MAX_QUAL);
 
     /* Ordem dos coeficientes é CRESCENTE por derivada (p_k multiplica y^(k)); verificado contra a própria

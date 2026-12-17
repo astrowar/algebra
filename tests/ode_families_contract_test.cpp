@@ -14,6 +14,7 @@
 
 #include <symmath/solver/ode_families.hpp>
 #include <symmath/solver/ode_exact.hpp>
+#include <symmath/core/format.hpp>
 
 #include <algorithm>
 #include <string>
@@ -383,6 +384,94 @@ void suite_ode_families_non_regression() {
     check(result.residual_verified && result.constants.size() == 2,
           "[CONTRACT-SOLV-006.4] y''+y=0 continua com base de duas constantes verificada");
     check(!result.family.is_null(), "[CONTRACT-SOLV-006.4] familia homogênea presente");
+  });
+
+  /* [CONTRACT-SOLV-006.4/RADICAL] Par conjugado com raiz IRROACIONAL fecha pela construção direta
+   * (arbitragem do dono: √Δ irracional não é condição de falha). Este pin exige o FECHAMENTO — não
+   * basta o veredicto: antes da correção EDO-2A/DEN, 1/(2a) saía como (den·2)/num e beta ficava
+   * escalado por 4; a tentativa direta nunca provava e a recusa caía no caminho genérico, então um
+   * pin de veredicto sozinho NUNCA viu o defeito. Aqui a família é a identidade esperada, exata. */
+  run([] {
+    OdeSpec spec;
+    spec.kind = OdeClass::ConstantCoefficients;
+    spec.order = 2;
+    spec.coeffs = {rational(2, 5), number(0), number(1)};   // y'' + (2/5)y = 0
+    const SymbolicOdeResult result = ode_solve_exact(spec);
+    check(result.failure == FailureKind::None && result.residual_verified,
+          "[CONTRACT-SOLV-006.4/RADICAL] y''+(2/5)y=0 fecha com prova de resíduo");
+    if (result.constants.size() != 2u || result.family.is_null()) {
+      check(false, "[CONTRACT-SOLV-006.4/RADICAL] família ausente ou constantes incompletas");
+      return;
+    }
+    const Expression beta = pow(rational(2, 5), rational(1, 2));   // √(2/5)
+    const Expression expected = make_add({
+        make_mul({symbol(result.constants[0]), make_fn(FnKind::Cos, {make_mul({beta, X()})})}),
+        make_mul({symbol(result.constants[1]), make_fn(FnKind::Sin, {make_mul({beta, X()})})})});
+    check(expr_equal(full_simplify(result.family), full_simplify(expected)),
+          "[CONTRACT-SOLV-006.4/RADICAL] família é C1·cos(√(2/5)x)+C2·sin(√(2/5)x)");
+  });
+
+  run([] {
+    OdeSpec spec;
+    spec.kind = OdeClass::ConstantCoefficients;
+    spec.order = 2;
+    spec.coeffs = {number(2), number(0), number(1)};   // y'' + 2y = 0 → β=√2
+    const SymbolicOdeResult result = ode_solve_exact(spec);
+    check(result.failure == FailureKind::None && result.residual_verified,
+          "[CONTRACT-SOLV-006.4/RADICAL] y''+2y=0 fecha com prova de resíduo");
+    if (result.constants.size() != 2u || result.family.is_null()) {
+      check(false, "[CONTRACT-SOLV-006.4/RADICAL] família ausente ou constantes incompletas");
+      return;
+    }
+    const Expression sqrt2 = pow(number(2), rational(1, 2));
+    const Expression expected = make_add({
+        make_mul({symbol(result.constants[0]), make_fn(FnKind::Cos, {make_mul({sqrt2, X()})})}),
+        make_mul({symbol(result.constants[1]), make_fn(FnKind::Sin, {make_mul({sqrt2, X()})})})});
+    check(expr_equal(full_simplify(result.family), full_simplify(expected)),
+          "[CONTRACT-SOLV-006.4/RADICAL] família é C1·cos(√2 x)+C2·sin(√2 x)");
+  });
+
+  run([] {
+    // Envelope REAL (b≠0): y''+y'+y=0 → α=−1/2, β=√3/2; família e^{−x/2}(C1cos+ C2sen).
+    // É ESTE caso que pega o defeito EDO-2A/DEN em inv_2a: com (den·2)/num, α saía −2 em vez de
+    // −1/2 e o envelope não fechava o resíduo (medido com o bug revertido: este bloco falha).
+    OdeSpec spec;
+    spec.kind = OdeClass::ConstantCoefficients;
+    spec.order = 2;
+    spec.coeffs = {number(1), number(1), number(1)};   // y'' + y' + y = 0
+    const SymbolicOdeResult result = ode_solve_exact(spec);
+    check(result.failure == FailureKind::None && result.residual_verified,
+          "[CONTRACT-SOLV-006.4/RADICAL] y''+y'+y=0 fecha com prova de resíduo");
+    if (result.constants.size() != 2u || result.family.is_null()) {
+      check(false, "[CONTRACT-SOLV-006.4/RADICAL] família ausente ou constantes incompletas");
+      return;
+    }
+    const Expression alpha = make_mul({rational(-1, 2), X()});
+    const Expression envelope = exp(alpha);
+    /* β sai canonicamente como √(−Δ/(2a)²) = √(3/4) — MATOMATICAMENTE √3/2, mas a comparação é
+     * ESTRUTURAL (expr_equal), então o pin casa a forma canônica da casa, não uma forma equivalente. */
+    const Expression beta = pow(rational(3, 4), rational(1, 2));
+    const Expression expected = make_add({
+        make_mul({make_mul({envelope, symbol(result.constants[0])}),
+                  make_fn(FnKind::Cos, {make_mul({beta, X()})})}),
+        make_mul({make_mul({envelope, symbol(result.constants[1])}),
+                  make_fn(FnKind::Sin, {make_mul({beta, X()})})})});
+    check(expr_equal(full_simplify(result.family), full_simplify(expected)),
+          "[CONTRACT-SOLV-006.4/RADICAL] família é e^(−x/2)(C1·cos(√(3/4)x)+C2·sin(√(3/4)x))");
+  });
+
+  run([] {
+    // Δ>0 irracional: exponenciais com raízes (−b±√Δ)/(2a) simbólicas — sem zero vazado no expoente.
+    OdeSpec spec;
+    spec.kind = OdeClass::ConstantCoefficients;
+    spec.order = 2;
+    spec.coeffs = {number(-2), number(0), number(1)};   // y'' − 2y = 0 → r=±√2
+    const SymbolicOdeResult result = ode_solve_exact(spec);
+    check(result.failure == FailureKind::None && result.residual_verified,
+          "[CONTRACT-SOLV-006.4/RADICAL] y''−2y=0 fecha com prova de resíduo");
+    const std::string dumped = format(result.family);
+    check(dumped.find("add(0") == std::string::npos,
+          "[CONTRACT-SOLV-006.4/RADICAL] expoente sem parcela nula add(0,...)");
   });
 
   run([] {
