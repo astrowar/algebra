@@ -539,7 +539,15 @@ std::optional<Expression> monomial_ratio_scale(const MonoKey& left_key, const Ra
       // [ALLOC-R1] CanonAtoms segue chave-por-string: resolve o texto do AtomId.
       const auto atom = atoms.find(atom_key_text(entry.first));
       if (entry.second == 0 || atom == atoms.end()) continue;
-      factors.push_back(make_pow(atom->second, number(sign * entry.second)));
+      /* [BUG-INT grupo 6] FIX de conversão: entry.second é uint32 e `sign * entry.second` promovia
+       * a UNSIGNED — com sign=-1 dava wrap-around (−1·1u = 4294967295) e publicava um nó
+       * pow(a,4294967295) não-diferenciável que o oráculo rejeitava (medido via trace build:
+       * toda escala paramétrica simbólica morria aqui — jacobiana a⁻¹ das linhas log-ratio/composite).
+       * Aritmética em long long ANTES do number(): expoente −1 correto. */
+      factors.push_back(
+          make_pow(atom->second,
+                   number(static_cast<long long>(sign) *
+                          static_cast<long long>(entry.second))));
     }
   }
   const Expression scale = calc_detail::fold_exact(make_mul(factors));
@@ -996,6 +1004,8 @@ std::optional<Expression> row_atan_general(const Expression& e, const Expression
 
 // Dispatcher da linha atan: a perna NUMÉRICA (discriminante positivo racional) mantém precedência
 // byte-idêntica; a perna simbólica só sai sob o gate declarado do chamador (DEC-29).
+std::optional<Expression> row_atan_declared_square(const Expression& e, const Expression& x,
+                                                  const IntegRun& options);
 std::optional<Expression> row_atan(const Expression& e, const Expression& x,
                                    const IntegRun& options) {
   if (const auto numeric = row_atan_numeric(e, x)) return numeric;
@@ -1007,7 +1017,40 @@ std::optional<Expression> row_atan(const Expression& e, const Expression& x,
   if (const auto log_row = row_log_difference(e, x, options)) return log_row;
   /* [BUG-INT/campanha grupo 1] Discriminante geral irredutível: última perna do dispatcher —
    * preservando byte-idênticos todos os saimentos existentes das pernas anteriores. */
-  return row_atan_general(e, x);
+  if (const auto general = row_atan_general(e, x)) return general;
+  /* [BUG-INT/campanha grupo 6] SOMA-DE-QUADRADOS paramétrica por ASSUNÇÕES: mesma forma do
+   * DEC-29 (A·u²+b² com b simbólico livre de x), porém o gate vem do canal de hipoteses
+   * (positive(b) declarado) em vez do gate options-domain — o contrato DEC-29 permanecce intacto
+   * na perna antiga (precedência byte-idêntica). MEDIDO antes (tmp/bugint/g6_probe: confirma=1).
+   * Com o sinal POSITIVO declarado o ramo atan é o válido (negativo cairia em log/artanh — outra
+   * família); sem declaração nada sai (ausência nomeada anterior preservada). */
+  return row_atan_declared_square(e, x, options);
+}
+
+/* [BUG-INT/campanha grupo 6] Variante DEC-29 sob o canal de ASSUNÇÕES: ver chamada acima. Leitor
+ * estrutural reutiliza read_symbolic_square_den (mesma leitura canônica — sem segunda verdade). */
+std::optional<Expression> row_atan_declared_square(const Expression& e, const Expression& x,
+                                                  const IntegRun& options) {
+  const auto reciprocal = split_reciprocal(e);
+  if (!reciprocal) return std::nullopt;
+  const auto den = read_symbolic_square_den(reciprocal->denominator, x);
+  if (!den) return std::nullopt;
+  if (!options.assumptions.has_positive(den->square)) return std::nullopt;
+  Expression numerator = number(1);
+  for (const Expression& factor : reciprocal->numerators) {
+    if (!calc_detail::free_of(factor, x)) return std::nullopt;
+    numerator = calc_detail::fold_exact(make_mul({numerator, factor}));
+  }
+  const Rational scale_divisor = one_over(canon_rat_mul(den->slope, den->root_lead));
+  const Expression inverse_square = make_pow(den->square, number(-1));
+  const Expression inner = calc_detail::fold_exact(
+      make_mul({canon_rat_expr(den->root_lead), inverse_square, den->affine}));
+  Expression primitive =
+      calc_detail::scale_by(canon_rat_expr(scale_divisor), make_fn(FnKind::ArcTan, {inner}));
+  primitive = calc_detail::fold_exact(make_mul({primitive, inverse_square, numerator}));
+  TRACE_STEP("integrate/row_atan_declared_square", e, primitive,
+             "BUG-INT grupo 6: A·u²+b² com positive(b) no canal de hipoteses → N·atan(k·u/b)/(k·m·b)");
+  return primitive;
 }
 
 /* [SQ-CIRCLE] Quarto-de-círculo clássico: ∫√(1−x²) dx = (x·√(1−x²) + arcsin x)/2.
@@ -1437,20 +1480,161 @@ std::optional<Expression> row_param_quadratic(const Expression& e, const Express
  * Fail-closed: base não-racional (paramétrica par003 é outra linha/outra fatia), base ≤ 0 ou = 1
  * (ln a = 0 — divisão indevida), expoente não-afim ou de inclinação nula. Sem gate de domínio:
  * a prova d/dx(F)=f passa no oráculo no topo (verified_primitive) — nunca confiança própria. */
-std::optional<Expression> row_pow_base_a(const Expression& e, const Expression& x) {
+std::optional<Expression> row_pow_base_a(const Expression& e, const Expression& x,
+                                         const IntegRun& options) {
   if (e.type() != NodeType::Pow || ast_arg_count(e) != 2) return std::nullopt;
-  const auto base = ast_arg_at(e, 0).try_rational();
-  if (!base || base->is_zero() || base->is_negative() || *base == Rational{1})
-    return std::nullopt;                       // a > 0 racional e a ≠ 1: ln(a) real e não-nulo
+  const Expression base = ast_arg_at(e, 0);
+  const auto base_rat = base.try_rational();
+  if (base_rat) {
+    if (base_rat->is_zero() || base_rat->is_negative() || *base_rat == Rational{1})
+      return std::nullopt;                   // a > 0 racional e a ≠ 1: ln(a) real e não-nulo
+  } else {
+    /* [BUG-INT grupo 6] Base SIMBÓLICA livre de x: sai somente com positive(a) DECLARADO no canal
+     * de hipoteses (mesma disciplina dos gates paramétricos da casa — par003). Sem declaração a
+     * ausência nomeada anterior permanece intacta. */
+    if (base.type() != NodeType::Symbol || !calc_detail::free_of(base, x))
+      return std::nullopt;
+    if (!options.assumptions.has_positive(base)) return std::nullopt;
+  }
   const Expression exponent = ast_arg_at(e, 1);
   const auto affine = calc_detail::affine_shape(exponent, x);
   if (!affine || affine->slope.is_zero()) return std::nullopt;   // expoente afim com m ≠ 0
   const Expression denominator = calc_detail::fold_exact(
-      make_mul({canon_rat_expr(affine->slope), make_fn(FnKind::Log, {ast_arg_at(e, 0)})}));
+      make_mul({canon_rat_expr(affine->slope), make_fn(FnKind::Log, {base})}));
   const Expression primitive = calc_detail::fold_exact(
       make_mul({e, make_pow(denominator, rational(-1, 1))}));
   TRACE_STEP("integrate/row_pow_base_a", e, primitive,
-             "BUG-INT grupo 2: a^(mx+b) → a^(mx+b)/(m·ln a) (G&R 2.31x); oráculo confirma no topo");
+             "BUG-INT grupo 2/6: a^(mx+b) → a^(mx+b)/(m·ln a) (G&R 2.31x); oráculo confirma no topo");
+  return primitive;
+}
+
+/* [BUG-INT/campanha grupo 6] Jacobiana PARAMÉTRICA para as Fn inteiras do catálogo: ∫K(m·x+b)dx =
+ * K-primitiva/m quando m é constante LIVRE DE X (simbólica ok). MEDIDO antes (tmp/bugint/
+ * g6_probe): as três candidatas confirmam=1 pelo oráculo. A linha só roda quando elementary_
+ * primitive falha (argumentos não-afins-racionais) — saídas existentes byte-idênticas. Fatia:
+ * Sin→−cos(u), Cos→sin(u), Exp→exp(u); Log/Tan e demais seguem a recusa anterior.
+ * Zero-simbólico improvável; o oráculo confirma ou rejeita toda proposta no topo. */
+std::optional<Expression> row_fn_param_linear(const Expression& e, const Expression& x) {
+  if (e.type() != NodeType::Fn || ast_arg_count(e) != 1) return std::nullopt;
+  const auto kind = e.fn_kind();
+  if (kind != FnKind::Sin && kind != FnKind::Cos && kind != FnKind::Exp)
+    return std::nullopt;
+  const Expression u = ast_arg_at(e, 0);
+  if (calc_detail::free_of(u, x)) return std::nullopt;          // sem dependência em x: fora
+  const auto jac = differentiate(u, x);
+  if (jac.is_null() || !calc_detail::free_of(jac, x)) return std::nullopt;   // jacobiana constante
+  Expression body;
+  if (kind == FnKind::Sin)
+    body = calc_detail::fold_exact(make_mul({number(-1), make_fn(FnKind::Cos, {u})}));
+  else if (kind == FnKind::Cos)
+    body = make_fn(FnKind::Sin, {u});
+  else
+    body = make_fn(FnKind::Exp, {u});
+  const Expression primitive =
+      calc_detail::fold_exact(make_mul({body, make_pow(jac, rational(-1, 1))}));
+  TRACE_STEP("integrate/row_fn_param_linear", e, primitive,
+             "BUG-INT grupo 6: K(m·x+b) → K-primitiva/m sob jacobiana simbólica constante");
+  return primitive;
+}
+
+/* [BUG-INT/campanha grupo 6] Regra da potência PARAMÉTRICA afim: ∫(m·x+b)^n dx =
+ * (m·x+b)^(n+1)/((n+1)·m) para n ≠ −1 (o caso n=−1 é família log — fora desta fatia).
+ * MEDIDO antes (tmp/bugint/g6_probe): (ax+b)^2 e (ax+b)^(1/2) confirmam=1. Registrada DEPOIS de
+ * row_pow_parametric/row_pow_base_a na ordem do dispatcher — todos os saimentos pré-existentes
+ * permanecem byte-idênticos. Exige u-dependente-em-x com jacobiana CONSTANTE (livre de x,
+ * possivelmente simbólica); bases puramente racionais caem nas linhas anteriores. */
+std::optional<Expression> row_pow_param_affine(const Expression& e, const Expression& x) {
+  if (e.type() != NodeType::Pow || ast_arg_count(e) != 2) return std::nullopt;
+  const Expression u = ast_arg_at(e, 0);
+  const auto n = ast_arg_at(e, 1).try_rational();
+  if (!n || *n == Rational{-1}) return std::nullopt;             // n=-1: família log (outra linha)
+  if (calc_detail::free_of(u, x)) return std::nullopt;           // u constante: regra de potência pura
+  const auto jac = differentiate(u, x);
+  if (jac.is_null() || !calc_detail::free_of(jac, x)) return std::nullopt;   // jacobiana constante
+  const Rational raised_power = canon_rat_add(*n, Rational{1});
+  const Expression raised = make_pow(u, canon_rat_expr(raised_power));
+  const Expression denominator = calc_detail::fold_exact(
+      make_mul({canon_rat_expr(raised_power), jac}));
+  const Expression primitive =
+      calc_detail::fold_exact(make_mul({raised, make_pow(denominator, rational(-1, 1))}));
+  TRACE_STEP("integrate/row_pow_param_affine", e, primitive,
+             "BUG-INT grupo 6: (m·x+b)^n → (m·x+b)^(n+1)/((n+1)·m) sob jacobiana paramétrica");
+  return primitive;
+}
+
+/* [BUG-INT/campanha grupo 6] Recíprocas de radicais lineares (G&R 2.2xx), duas fatias MÔNICAS
+ * fail-closed (precedente SQ-CIRCLE para slices monônicos):
+ *   A) arcsec (G&R 2.27x): 1/(x·√(x²−1)) → atan(√(x²−1)) — base EXATAMENTE x²−1 mônica;
+ *   B) G&R 2.263: 1/(x·√(x+c)) → (1/r)·log((s−r)/(s+r)), s=√(x+c), c=r² QUADRADO-PERFEITO
+ *      racional positivo (r via detail::exact_sqrt — raiz irracional segue ausência honesta).
+ * Ambas MEDIDAS antes (tmp/bugint/g6_probe: confirma=1). Coeficiente racional constante dobra a
+ * escala; o oráculo confirma toda proposta no topo. Forma normalizada medida: as entradas chegam
+ * como pow(Mul{x, pow(v,±1/2)}, -1) — o leitor abaixo olha ESSA forma. */
+std::optional<Expression> row_sqrt_reciprocal_linear(const Expression& e, const Expression& x) {
+  if (e.type() != NodeType::Pow || ast_arg_count(e) != 2) return std::nullopt;
+  const auto power = ast_arg_at(e, 1).try_rational();
+  if (!power || *power != Rational{-1}) return std::nullopt;
+  std::vector<Expression> factors;
+  canon_flatten(ast_arg_at(e, 0), NodeType::Mul, factors);
+  bool have_x = false;
+  std::optional<Rational> head;
+  Expression radical;
+  for (const Expression& factor : factors) {
+    if (factor.type() == NodeType::Symbol && expr_equal(factor, x)) {
+      if (have_x) return std::nullopt;
+      have_x = true;
+      continue;
+    }
+    if (const auto literal = factor.try_rational()) {
+      head = head ? std::optional<Rational>{canon_rat_mul(*head, *literal)} : *literal;
+      continue;
+    }
+    if (factor.type() == NodeType::Pow && ast_arg_count(factor) == 2) {
+      const auto p = ast_arg_at(factor, 1).try_rational();
+      if (p && *p == Rational{1, 2}) {
+        if (!radical.is_null()) return std::nullopt;
+        radical = factor;
+        continue;
+      }
+    }
+    return std::nullopt;
+  }
+  if (!have_x || radical.is_null()) return std::nullopt;
+  const Expression root = radical;
+  const auto dense = solver_detail::univariate_coeffs(ast_arg_at(radical, 0), x, Assumptions{});
+  if (!dense) return std::nullopt;
+  Expression primitive;
+  if (dense->size() == 3u && (*dense)[2] == Rational{1} && (*dense)[1].is_zero() &&
+      (*dense)[0] == Rational{-1}) {
+    // Fatia A (arcsec mônico): base ≡ x²−1 exato.
+    primitive = make_fn(FnKind::ArcTan, {root});
+  } else if (dense->size() == 2u && (*dense)[1] == Rational{1} &&
+             (*dense)[0].sign() > 0) {
+    // Fatia B (G&R 2.263): base ≡ x+c mônico-linear com c>0 quadrado-perfeito EXATO.
+    const auto r = detail::exact_sqrt((*dense)[0]);
+    if (!r || r->is_zero()) return std::nullopt;
+    const Expression minus = calc_detail::fold_exact(
+        make_add({root, make_mul({number(-1), canon_rat_expr(*r)})}));
+    const Expression plus = calc_detail::fold_exact(
+        make_add({root, canon_rat_expr(*r)}));
+    Rational scale;
+    if (head) {
+      const auto quotient = canon_rat_div(*head, *r);
+      if (!quotient) return std::nullopt;
+      scale = *quotient;
+    } else {
+      const auto quotient = canon_rat_div(Rational{1}, *r);
+      if (!quotient) return std::nullopt;
+      scale = *quotient;
+    }
+    primitive = calc_detail::scale_by(canon_rat_expr(scale),
+                                      make_fn(FnKind::Log, {calc_detail::fold_exact(minus / plus)}));
+  } else {
+    return std::nullopt;
+  }
+  if (head && dense->size() == 3u) primitive = calc_detail::scale_by(canon_rat_expr(*head), primitive);
+  TRACE_STEP("integrate/row_sqrt_reciprocal_linear", e, primitive,
+             "BUG-INT grupo 6: fatia arcsec 2.27x / log 2.263 mônica; oráculo confirma no topo");
   return primitive;
 }
 
@@ -1501,7 +1685,9 @@ std::optional<Expression> integrate_node(const Expression& e_in, const Expressio
       if (const auto coth = row_coth_log(e)) return coth;                 // [BUG-INT grupo 4] ∫coth=log(sinh)
       if (const auto power = row_power(e, x)) return power;
       if (const auto param = row_pow_parametric(e, x)) return param;      // [SHC-098] afim-paramétrico
-      if (const auto base_a = row_pow_base_a(e, x)) return base_a;        // [BUG-INT grupo 2] a^(mx+b)
+      if (const auto base_a = row_pow_base_a(e, x, options)) return base_a;  // [BUG-INT grupo 2/6] a^(mx+b)
+      if (const auto par_affine = row_pow_param_affine(e, x)) return par_affine;  // [BUG-INT grupo 6] (mx+b)^n
+      if (const auto sqrt_recip = row_sqrt_reciprocal_linear(e, x)) return sqrt_recip;   // [BUG-INT grupo 6]
       if (const auto circle = row_sqrt_circle(e, x, options)) return circle;   // [SQ-CIRCLE] √(p−x²) mônico
       if (const auto expanded = row_expand_fallback(e, x, depth, trail, options)) return expanded;
       return row_identity_candidate(e, x, depth, trail, options);
@@ -1515,6 +1701,9 @@ std::optional<Expression> integrate_node(const Expression& e_in, const Expressio
       if (args.size() != 1) return std::nullopt;
       const auto body = elementary_primitive(e.fn_kind(), args[0]);
       if (!body) {
+        /* [BUG-INT grupo 6] antes da ausência: jacobiana paramétrica simbólica (sin/cos/exp de
+         * m·x+b com m livre de x) — MEDIDO antes (tmp/bugint/g6_probe). Saídas existentes intactas. */
+        if (const auto prm = row_fn_param_linear(e, x)) return prm;
         if (const auto alone = ibp_alone_row(e, x, depth, trail, options)) return alone;
         return row_expand_fallback(e, x, depth, trail, options);
       }

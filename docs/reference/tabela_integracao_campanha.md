@@ -26,8 +26,8 @@
 
 | Balde | Quantidade | Destino no teste final |
 |---|---|---|
-| PASS | 236 | pin de status Closed/resolvido (matriz abaixo = registro completo; 220 originais + 16 corrigidos nos GRUPOS 1+2+3+4+5 dos BUG-INT) |
-| BUG-INT-nn | 50 | pin de caracterização `[BUG-INT-nn]` da recusa atual (66 originais − 16 resolvidos nos GRUPOS 1+2+3+4+5) |
+| PASS | 245 | pin de status Closed/resolvido (matriz abaixo = registro completo; 220 originais + 25 corrigidos nos GRUPOS 1–6 dos BUG-INT) |
+| BUG-INT-nn | 41 | pin de caracterização `[BUG-INT-nn]` da recusa atual (66 originais − 25 resolvidos nos GRUPOS 1–6) |
 | TODO-INT-nn | 18 | comentário explicativo (fora do escopo legítimo hoje) |
 | **Total** | **304** | suíte `integration_campaign` verde (295 checks assertados) |
 
@@ -288,7 +288,7 @@ final); TODO-INT-nn = fora do escopo (comentado). GT = saída normalizada do Wol
 | mix027 | `sin(x)*exp(3*x)` | PASS | `-1/10*(E^(3*x)*(Cos[x] - 3*Sin[x]))` | `add(add(mul(1/3,sin(x),exp(mul(3,x))),add(mul(-1/10,exp(mul(3,x)),cos(x)),mul(-1/30,sin(x),exp(mul(3,x))))),C)` | verificado: d/dx(F)-f==0 (canonico/numerico independente) |
 | rad001 | `sqrt(x+1)/x` | BUG-INT-41 | `2*Sqrt[1 + x] - 2*ArcTanh[Sqrt[1 + x]]` | `null` | forma artanh de G&R 2.26x (sqrt(ax+b) sobre x) |
 | rad002 | `x^2/sqrt(x+1)` | PASS | `(2*Sqrt[1 + x]*(8 - 4*x + 3*x^2))/15` | `add(add(mul(2,pow(x,2),pow(add(1,x),1/2)),mul(-1,add(mul(8/5,pow(add(1,x),5/2)),mul(-8/3,pow(add(1,x),3/2))))),C)` | verificado: d/dx(F)-f==0 (canonico/numerico independente) |
-| rad003 | `1/(x*sqrt(x+1))` | BUG-INT-42 | `-2*ArcTanh[Sqrt[1 + x]]` | `null` | forma artanh de G&R 2.26x (sqrt(ax+b) sobre x) |
+| rad003 | `1/(x*sqrt(x+1))` | **PASS** (corrigido: era BUG-INT-42, GRUPO 6) | `-2*ArcTanh[Sqrt[1 + x]]` | `add(log(mul(add(-1,pow(add(1,x),1/2)),pow(add(1,pow(add(1,x),1/2)),-1))),C)` | CORRIGIDO: fatia log mônica de G| rad003 | `1/(x*sqrt(x+1))` | BUG-INT-42 | `-2*ArcTanh[Sqrt[1 + x]]` | `null` | forma artanh de G&R 2.26x (sqrt(ax+b) sobre x) |R 2.263 (r=(√c exato); raiz irracional segue ausência honesta); resíduo provado. Antes: `null` |
 | rad004 | `x/sqrt(2*x+1)` | PASS | `((-1 + x)*Sqrt[1 + 2*x])/3` | `add(add(mul(1/6,pow(add(1,mul(2,x)),3/2)),mul(-1/2,pow(add(1,mul(2,x)),1/2))),C)` | verificado: d/dx(F)-f==0 (canonico/numerico independente) |
 | rad005 | `x^2/sqrt(2*x+1)` | PASS | `(Sqrt[1 + 2*x]*(2 - 2*x + 3*x^2))/15` | `add(add(mul(pow(x,2),pow(add(1,mul(2,x)),1/2)),mul(-1,add(mul(1/5,pow(add(1,mul(2,x)),5/2)),mul(-1/3,pow(add(1,mul(2,x)),3/2))))),C)` | verificado: d/dx(F)-f==0 (canonico/numerico independente) |
 | rad006 | `sqrt(x)/sqrt(x+1)` | BUG-INT-43 | `(Sqrt[x/(1 + x)]*(Sqrt[x]*(1 + x) - Sqrt[1 + x]*ArcSinh[Sqrt[x]]))/Sqrt[x]` | `null` | produto de radicais lineares — G&R 2.2xx |
@@ -303,7 +303,7 @@ final); TODO-INT-nn = fora do escopo (comentado). GT = saída normalizada do Wol
 | rad015 | `x^2/sqrt(4-x^2)` | BUG-INT-47 | `-1/2*(x*Sqrt[4 - x^2]) + 2*ArcSin[x/2]` | `null` | x^2/sqrt(a^2-x^2) — reducao |
 | rad016 | `x*sqrt(9-x^2)` | PASS | `-1/3*(9 - x^2)^(3/2)` | `add(mul(-1/3,pow(add(9,mul(-1,pow(x,2))),3/2)),C)` | verificado: d/dx(F)-f==0 (canonico/numerico independente) |
 | rad017 | `1/(x^2*sqrt(x^2-1))` | BUG-INT-48 | `Sqrt[-1 + x^2]/x` | `null` | 1/(x^2 sqrt(x^2-1)) = sqrt(x^2-1)/x — simples! |
-| rad018 | `1/(x*sqrt(x^2-1))` | BUG-INT-49 | `ArcTan[Sqrt[-1 + x^2]]` | `null` | 1/(x sqrt(x^2-1)) — forma arcsec/artanh |
+| rad018 | `1/(x*sqrt(x^2-1))` | **PASS** (corrigido: era BUG-INT-49, GRUPO 6) | `ArcTan[Sqrt[-1 + x^2]]` | `add(arctan(pow(add(pow(x,2),mul(-1,1)),1/2)),C)` | CORRIGIDO: fatia arcsec MÔNICA de G| rad018 | `1/(x*sqrt(x^2-1))` | BUG-INT-49 | `ArcTan[Sqrt[-1 + x^2]]` | `null` | 1/(x sqrt(x^2-1)) — forma arcsec/artanh |R 2.27x (precedente SQ-CIRCLE para slices monônicos); resíduo provado. Antes: `null` |
 | rad019 | `sqrt(2*x)*sqrt(x+3)` | BUG-INT-50 | `(Sqrt[x]*Sqrt[3 + x]*(3 + 2*x) - 9*ArcSinh[Sqrt[x]/Sqrt[3]])/(2*Sqrt[2])` | `null` | produto de radicais lineares — G&R 2.2xx |
 | rad020 | `(2*x+3)/sqrt(x+1)` | PASS | `(2*Sqrt[1 + x]*(5 + 2*x))/3` | `add(add(mul(4/3,pow(add(1,x),3/2)),mul(2,pow(add(1,x),1/2))),C)` | verificado: d/dx(F)-f==0 (canonico/numerico independente) |
 | rad021 | `sqrt(x+1)*(x+2)` | PASS | `(2*(1 + x)^(3/2)*(8 + 3*x))/15` | `add(add(mul(2/5,pow(add(1,x),5/2)),mul(2/3,pow(add(1,x),3/2))),C)` | verificado: d/dx(F)-f==0 (canonico/numerico independente) |
@@ -351,13 +351,13 @@ final); TODO-INT-nn = fora do escopo (comentado). GT = saída normalizada do Wol
 | nel014 | `1/sqrt(x^3-1)` | TODO-INT-16 | `(x*Sqrt[1 - x^3]*Hypergeometric2F1[1/3, 1/2, 4/3, x^3])/Sqrt[-1 + x^3]` | `null` | GT = Hypergeometric2F1: hipergeometrica — fora do catalogo |
 | nel015 | `x/sqrt(1-x^3)` | TODO-INT-17 | `(x^2*Hypergeometric2F1[1/2, 2/3, 5/3, x^3])/2` | `null` | GT = Hypergeometric2F1: hipergeometrica — fora do catalogo |
 | nel016 | `pow(x,x)` | TODO-INT-18 | `Integrate[x^x, x]` | `null` | x^x: fora do catalogo elementar da lib (sem fabrica/parser) e sem primitiva elementar |
-| par001 | `1/(x^2+a^2)` | BUG-INT-58 | `ArcTan[x/a]/a` | `null` | parametrico: recusa TIPADA quadratic_rule_absent com a>0 declarado |
+| par001 | `1/(x^2+a^2)` | **PASS** (corrigido: era BUG-INT-58, GRUPO 6) | `ArcTan[x/a]/a` | `add(mul(arctan(mul(pow(a,-1),x)),pow(a,-1)),C)` | CORRIGIDO sob a>0 DECLARADO: row_atan_declared_square (gate pelo canal de hipoteses; contrato DEC-29 intacto); resíduo provado. Antes: recusa tipada quadratic_rule_absent |
 | par002 | `1/(x^2-a^2)` | PASS | `-(ArcTanh[x/a]/a)` | `add(add(mul(pow(mul(2,a),-1),log(add(x,mul(-1,a)))),mul(pow(mul(-2,a),-1),log(add(x,a)))),C)` | verificado: d/dx(F)-f==0 (canonico/numerico independente) |
-| par003 | `pow(a,x)` | BUG-INT-59 | `a^x/Log[a]` | `null` | parametrico sob hipoteses a>0/x real — linha de regra ausente |
-| par004 | `exp(a*x)` | BUG-INT-60 | `E^(a*x)/a` | `null` | parametrico sob hipoteses a>0/x real — linha de regra ausente |
-| par005 | `(a*x+b)^2` | BUG-INT-61 | `(b + a*x)^3/(3*a)` | `null` | parametrico sob hipoteses a>0/x real — linha de regra ausente |
+| par003 | `pow(a,x)` | **PASS** (corrigido: era BUG-INT-59, GRUPO 6) | `a^x/Log[a]` | `add(mul(pow(a,x),pow(log(a),-1)),C)` | CORRIGIDO sob a>0 declarado: row_pow_base_a generalizada à base simbólica positivamente declarada; resíduo provado. Antes: recusa | 
+| par004 | `exp(a*x)` | **PASS** (corrigido: era BUG-INT-60, GRUPO 6) | `E^(a*x)/a` | `add(mul(pow(a,-1),exp(mul(a,x))),C)` | CORRIGIDO: FIX do wrap-around uint32 em monomial_ratio_scale (expoente −1 virava pow(a,4294967295) não-diferenciável — medido via trace build) destravou a jacobiana paramétrica das linhas vigentes; resíduo provado. Antes: recusa | 
+| par005 | `(a*x+b)^2` | **PASS** (corrigido: era BUG-INT-61, GRUPO 6) | `(b + a*x)^3/(3*a)` | `add(mul(1/3,pow(a,-1),pow(add(mul(a,x),b),3)),C)` | CORRIGIDO: mesmo FIX uint32 (row_pow_parametric SHC-098 agora confirmável); forma idêntica ao GT. Antes: recusa | 
 | par006 | `1/sqrt(a^2-x^2)` | BUG-INT-62 | `ArcTan[x/Sqrt[a^2 - x^2]]` | `null` | parametrico: recusa TIPADA quadratic_rule_absent com a>0 declarado |
-| par007 | `pow(a*x+b,1/2)` | BUG-INT-63 | `(2*(b + a*x)^(3/2))/(3*a)` | `null` | parametrico sob hipoteses a>0/x real — linha de regra ausente |
+| par007 | `pow(a*x+b,1/2)` | **PASS** (corrigido: era BUG-INT-63, GRUPO 6) | `(2*(b + a*x)^(3/2))/(3*a)` | `add(mul(2/3,pow(a,-1),pow(add(mul(a,x),b),3/2)),C)` | CORRIGIDO: mesmo FIX uint32 (u-sub paramétrica confirmável); forma equivalente exata ao GT. Antes: recusa | 
 | par008 | `x*exp(a*x)` | BUG-INT-64 | `(E^(a*x)*(-1 + a*x))/a^2` | `null` | parametrico sob hipoteses a>0/x real — linha de regra ausente |
-| par009 | `1/(a^2+x^2)` | BUG-INT-65 | `ArcTan[x/a]/a` | `null` | parametrico: recusa TIPADA quadratic_rule_absent com a>0 declarado |
-| par010 | `sin(a*x)` | BUG-INT-66 | `-(Cos[a*x]/a)` | `null` | parametrico sob hipoteses a>0/x real — linha de regra ausente |
+| par009 | `1/(a^2+x^2)` | **PASS** (corrigido: era BUG-INT-65, GRUPO 6) | `ArcTan[x/a]/a` | `add(mul(arctan(mul(pow(a,-1),x)),pow(a,-1)),C)` | CORRIGIDO sob a>0 declarado: row_atan_declared_square; resíduo provado. Antes: recusa tipada quadratic_rule_absent | 
+| par010 | `sin(a*x)` | **PASS** (corrigido: era BUG-INT-66, GRUPO 6) | `-(Cos[a*x]/a)` | `add(mul(-1,pow(a,-1),cos(mul(a,x))),C)` | CORRIGIDO: FIX uint32 → jacobiana paramétrica (mesma rota de par004); resíduo provado. Antes: recusa | 

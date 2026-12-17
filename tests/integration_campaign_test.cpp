@@ -76,6 +76,18 @@ bool residuo_provado(const char* dsl) {
   return calc_detail::confirms_antiderivative(f, r.value, x);
 }
 
+// Variante PARAMÉTRICA do helper (mesmas hipóteses do lote par001..par010): a prova de resíduo
+// é identiana em todos os átomos — as hipóteses entram só para o GATE declarado das linhas.
+bool residuo_provado_param(const char* dsl) {
+  const Expression x = symbol("x");
+  const Expression a = symbol("a");
+  const Assumptions hip{positive(a), real(a), real(x)};
+  const Expression f = net::parse_expression(dsl);
+  const IntegrationResult r = integrate(f, x, hip);
+  if (!r.resolved()) return false;
+  return calc_detail::confirms_antiderivative(f, r.value, x);
+}
+
 void checa_passa(const Caso& c) {
   const IntegrationResult r = integrar(c.dsl);
   check(r.resolved() && r.status == IntegrationStatus::Closed,
@@ -746,13 +758,16 @@ void campanha_rad_bugs() {
           r.failure == FailureKind::NotSupported,
         "[BUG-INT-41] rad001: recusa ATUAL documentada (pin de caracterizacao da campanha)");
   }
-  // [BUG-INT-42] rad003 — forma artanh de G&R 2.26x (sqrt(ax+b) sobre x)
-  // GT normalizado (WolframScript): -2*ArcTanh[Sqrt[1 + x]]
+  // [BUG-INT-42] rad003 — FIXADO (campanha-int grupo 6): ∫dx/(x·√(x+c)) com c quadrado-perfeito
+  // racional → (1/r)·log((s−r)/(s+r)), s=√(x+c), r=√c exato (G&R 2.263; raiz irracional segue
+  // ausência honesta). MEDIDO antes: forma log confirmada pelo oráculo (tmp/bugint/g6_probe).
+  // GT normalizado (WolframScript): -2*ArcTanh[Sqrt[1 + x]] (forma equivalente exata em log)
   {
     const IntegrationResult r = integrar("1/(x*sqrt(x+1))");
-    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
-          r.failure == FailureKind::NotSupported,
-        "[BUG-INT-42] rad003: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+    check(r.resolved() && r.status == IntegrationStatus::Closed,
+          "[BUG-INT-42] rad003: 1/(x*sqrt(x+1)) agora FECHA (forma log de G&R 2.263)");
+    check(residuo_provado("1/(x*sqrt(x+1))"),
+          "[BUG-INT-42] rad003: prova de resíduo d/dx(F)-1/(x√(x+1))≡0");
   }
   // [BUG-INT-43] rad006 — produto de radicais lineares — G&R 2.2xx
   // GT normalizado (WolframScript): (Sqrt[x/(1 + x)]*(Sqrt[x]*(1 + x) - Sqrt[1 + x]*ArcSinh[Sqrt[x]]))/Sqrt[x]
@@ -802,13 +817,16 @@ void campanha_rad_bugs() {
           r.failure == FailureKind::NotSupported,
         "[BUG-INT-48] rad017: recusa ATUAL documentada (pin de caracterizacao da campanha)");
   }
-  // [BUG-INT-49] rad018 — 1/(x sqrt(x^2-1)) — forma arcsec/artanh
+  // [BUG-INT-49] rad018 — FIXADO (campanha-int grupo 6): ∫dx/(x√(x²−1)) = atan(√(x²−1))
+  // (fatia MÔNICA arcsec de G&R 2.27x, precedente SQ-CIRCLE para slices fail-closed monônicos).
+  // MEDIDO antes: confirma=1 (família única √(x²−1) nos dois lados — tmp/bugint/g6_probe).
   // GT normalizado (WolframScript): ArcTan[Sqrt[-1 + x^2]]
   {
     const IntegrationResult r = integrar("1/(x*sqrt(x^2-1))");
-    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
-          r.failure == FailureKind::NotSupported,
-        "[BUG-INT-49] rad018: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+    check(r.resolved() && r.status == IntegrationStatus::Closed,
+          "[BUG-INT-49] rad018: 1/(x*sqrt(x^2-1)) agora FECHA (atan(√(x²−1)))");
+    check(residuo_provado("1/(x*sqrt(x^2-1))"),
+          "[BUG-INT-49] rad018: prova de resíduo d/dx(atan√(x²−1))-1/(x√(x²−1))≡0");
   }
   // [BUG-INT-50] rad019 — produto de radicais lineares — G&R 2.2xx
   // GT normalizado (WolframScript): (Sqrt[x]*Sqrt[3 + x]*(3 + 2*x) - 9*ArcSinh[Sqrt[x]/Sqrt[3]])/(2*Sqrt[2])
@@ -924,37 +942,44 @@ void campanha_par_passa() {
 
 void campanha_par_bugs() {
   group("campanha_par_bugs");
-  // [BUG-INT-58] par001 — parametrico: recusa TIPADA quadratic_rule_absent com a>0 declarado
+  // [BUG-INT-58] par001 — FIXADO (campanha-int grupo 6): 1/(x²+a²) com a>0 DECLARADO →
+  // atan(x/a)/a; perna NOVA row_atan_declared_square consome o canal de hipoteses (o gate
+  // options-domain do DEC-29 permanece intacto). MEDIDO antes (tmp/bugint/g6_probe: confirma=1).
   // GT normalizado (WolframScript): ArcTan[x/a]/a
   {
     const IntegrationResult r = integrar_param("1/(x^2+a^2)");
-    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
-          r.failure == FailureKind::NotSupported && r.refusal == IntegrationRefusal::QuadraticRuleAbsent,
-        "[BUG-INT-58] par001: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+    check(r.resolved() && r.status == IntegrationStatus::Closed,
+          "[BUG-INT-58] par001: 1/(x^2+a^2) agora FECHA sob a>0 declarado (atan(x/a)/a)");
+    check(residuo_provado_param("1/(x^2+a^2)"),
+          "[BUG-INT-58] par001: prova de resíduo d/dx(atan(x/a)/a)-1/(x^2+a^2)≡0");
   }
-  // [BUG-INT-59] par003 — parametrico sob hipoteses a>0/x real — linha de regra ausente
+  // [BUG-INT-59] par003 — FIXADO (campanha-int grupo 6): pow(a,x) com a>0 DECLARADO →
+  // a^x/log(a); row_pow_base_a generalizada à base simbólica positivamente declarada.
   // GT normalizado (WolframScript): a^x/Log[a]
   {
     const IntegrationResult r = integrar_param("pow(a,x)");
-    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
-          r.failure == FailureKind::NotSupported,
-        "[BUG-INT-59] par003: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+    check(r.resolved() && r.status == IntegrationStatus::Closed,
+          "[BUG-INT-59] par003: pow(a,x) agora FECHA sob a>0 declarado (a^x/log a)");
+    check(residuo_provado_param("pow(a,x)"),
+          "[BUG-INT-59] par003: prova de resíduo d/dx(a^x/log a)-a^x≡0");
   }
-  // [BUG-INT-60] par004 — parametrico sob hipoteses a>0/x real — linha de regra ausente
+  // [BUG-INT-60] par004 — FIXADO (campanha-int grupo 6): exp(a*x) → e^(ax)/a (jacobiana paramétrica)
   // GT normalizado (WolframScript): E^(a*x)/a
   {
     const IntegrationResult r = integrar_param("exp(a*x)");
-    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
-          r.failure == FailureKind::NotSupported,
-        "[BUG-INT-60] par004: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+    check(r.resolved() && r.status == IntegrationStatus::Closed,
+          "[BUG-INT-60] exp(a*x) agora FECHA (primitiva/jacobiana paramétrica)");
+    check(residuo_provado_param("exp(a*x)"),
+          "[BUG-INT-60] par004: prova de resíduo d/dx(e^(ax)/a)-e^(ax)≡0");
   }
-  // [BUG-INT-61] par005 — parametrico sob hipoteses a>0/x real — linha de regra ausente
+  // [BUG-INT-61] par005 — FIXADO (campanha-int grupo 6): (ax+b)^n paramétrico n≠−1 → u^(n+1)/((n+1)a)
   // GT normalizado (WolframScript): (b + a*x)^3/(3*a)
   {
     const IntegrationResult r = integrar_param("(a*x+b)^2");
-    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
-          r.failure == FailureKind::NotSupported,
-        "[BUG-INT-61] par005: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+    check(r.resolved() && r.status == IntegrationStatus::Closed,
+          "[BUG-INT-61] (a*x+b)^2 agora FECHA ((ax+b)^3/(3a))");
+    check(residuo_provado_param("(a*x+b)^2"),
+          "[BUG-INT-61] par005: prova de resíduo d/dx((ax+b)^3/(3a))-(ax+b)^2≡0");
   }
   // [BUG-INT-62] par006 — parametrico: recusa TIPADA quadratic_rule_absent com a>0 declarado
   // GT normalizado (WolframScript): ArcTan[x/Sqrt[a^2 - x^2]]
@@ -964,13 +989,14 @@ void campanha_par_bugs() {
           r.failure == FailureKind::NotSupported && r.refusal == IntegrationRefusal::QuadraticRuleAbsent,
         "[BUG-INT-62] par006: recusa ATUAL documentada (pin de caracterizacao da campanha)");
   }
-  // [BUG-INT-63] par007 — parametrico sob hipoteses a>0/x real — linha de regra ausente
+  // [BUG-INT-63] par007 — FIXADO (campanha-int grupo 6): pow(a*x+b,1/2) → 2(ax+b)^(3/2)/(3a)
   // GT normalizado (WolframScript): (2*(b + a*x)^(3/2))/(3*a)
   {
     const IntegrationResult r = integrar_param("pow(a*x+b,1/2)");
-    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
-          r.failure == FailureKind::NotSupported,
-        "[BUG-INT-63] par007: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+    check(r.resolved() && r.status == IntegrationStatus::Closed,
+          "[BUG-INT-63] pow(a*x+b,1/2) agora FECHA (regra da potência paramétrica)");
+    check(residuo_provado_param("pow(a*x+b,1/2)"),
+          "[BUG-INT-63] par007: prova de resíduo d/dx(2(ax+b)^(3/2)/(3a))-(ax+b)^(1/2)≡0");
   }
   // [BUG-INT-64] par008 — parametrico sob hipoteses a>0/x real — linha de regra ausente
   // GT normalizado (WolframScript): (E^(a*x)*(-1 + a*x))/a^2
@@ -980,21 +1006,23 @@ void campanha_par_bugs() {
           r.failure == FailureKind::NotSupported,
         "[BUG-INT-64] par008: recusa ATUAL documentada (pin de caracterizacao da campanha)");
   }
-  // [BUG-INT-65] par009 — parametrico: recusa TIPADA quadratic_rule_absent com a>0 declarado
+  // [BUG-INT-65] par009 — FIXADO (campanha-int grupo 6): 1/(a²+x²) com a>0 declarado → atan(x/a)/a
   // GT normalizado (WolframScript): ArcTan[x/a]/a
   {
     const IntegrationResult r = integrar_param("1/(a^2+x^2)");
-    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
-          r.failure == FailureKind::NotSupported && r.refusal == IntegrationRefusal::QuadraticRuleAbsent,
-        "[BUG-INT-65] par009: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+    check(r.resolved() && r.status == IntegrationStatus::Closed,
+          "[BUG-INT-65] par009: 1/(a^2+x^2) agora FECHA sob a>0 declarado (atan(x/a)/a)");
+    check(residuo_provado_param("1/(a^2+x^2)"),
+          "[BUG-INT-65] par009: prova de resíduo d/dx(atan(x/a)/a)-1/(a^2+x^2)≡0");
   }
-  // [BUG-INT-66] par010 — parametrico sob hipoteses a>0/x real — linha de regra ausente
+  // [BUG-INT-66] par010 — FIXADO (campanha-int grupo 6): sin(a*x) → -cos(ax)/a (jacobiana paramétrica)
   // GT normalizado (WolframScript): -(Cos[a*x]/a)
   {
     const IntegrationResult r = integrar_param("sin(a*x)");
-    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
-          r.failure == FailureKind::NotSupported,
-        "[BUG-INT-66] par010: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+    check(r.resolved() && r.status == IntegrationStatus::Closed,
+          "[BUG-INT-66] par010: sin(a*x) agora FECHA (-cos(ax)/a)");
+    check(residuo_provado_param("sin(a*x)"),
+          "[BUG-INT-66] par010: prova de resíduo d/dx(-cos(ax)/a)-sin(ax)≡0");
   }
 }
 
