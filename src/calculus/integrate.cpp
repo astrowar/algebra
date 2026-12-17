@@ -1639,6 +1639,7 @@ bool quadratic_reciprocal_with_parameter(const Expression& e, const Expression& 
   if (den.is_null()) return false;
 
   /* coleta simbolos estrangeiros e detecta o termo quadratico na variavel */
+  /* coleta simbolos estrangeiros e detecta o termo quadratico na variavel */
   std::vector<const Expression*> stack;
   Expression foreign;
   unsigned degree = 0;
@@ -2046,11 +2047,19 @@ RootPlacementKind quadratic_placement(const DensePoly& desc, const Rational& lo,
   const Rational radius_square = canon_rat_neg(minimum);        // s^2, strictly positive
   const Rational lower_span = rat_diff(vertex, lo);             // xv - lo
   const Rational upper_span = rat_diff(hi, vertex);             // hi - xv
+  /* [DI-INTEG/BUG-A] Membership of v±s em [lo,hi] é comparação de s contra os MESMES spans, e
+   * sqrt_less_or_equal / sqrt_greater_or_equal já possuem a lógica de bound negativo (s <= t<0 é
+   * impossível; s >= t<0 é automático). As ternárias removidas pulavam a comparação exatamente onde
+   * ela importa: intervalo INTEIRAMENTE à direita das duas raízes (lo > xv) tomava `true` para
+   * larger_root_inside sem checar s >= lo-xv — ∫₃⁴ 1/(x²−4) dx saía Divergent sobre integrando
+   * contínuo (WL medido: Log[5/3]/4). Sem as ternárias a comparação exata volta; todo veredicto
+   * que os helpers já decidiam certo permanece igual (bordas-zero e troca-de-sinal saem antes,
+   * em root_placement_verdict; biseção/deflação de grau>=3 não passa por aqui). */
   const bool smaller_root_inside =
       sqrt_less_or_equal(radius_square, lower_span) &&
-      (upper_span.is_negative() ? false : sqrt_greater_or_equal(radius_square, canon_rat_neg(upper_span)));
+      sqrt_greater_or_equal(radius_square, canon_rat_neg(upper_span));
   const bool larger_root_inside =
-      (lower_span.is_negative() ? true : sqrt_greater_or_equal(radius_square, canon_rat_neg(lower_span))) &&
+      sqrt_greater_or_equal(radius_square, canon_rat_neg(lower_span)) &&
       sqrt_less_or_equal(radius_square, upper_span);
   return (smaller_root_inside || larger_root_inside) ? RootPlacementKind::InsideOrOnEdge
                                                      : RootPlacementKind::OutsideOrNone;
@@ -2398,6 +2407,7 @@ IntegrationResult integrate_definite(const Expression& expression, const Iterate
    * forma racional ao analisador e a recusa passa a vir do sitio correto (polo interno, abaixo). */
   const Expression lower_bound = fold_exact(range.lower);
   const Expression upper_bound = fold_exact(range.upper);
+
   const auto lower = lower_bound.try_rational();
   const auto upper = upper_bound.try_rational();
   if (!lower || !upper)

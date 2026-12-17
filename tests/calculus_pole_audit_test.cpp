@@ -538,6 +538,60 @@ void test_defnamed_borda_negativa_dobra() {
         "integral de x dx em [-1,1] e Closed: borda negativa dobra em racional apos fold do gate");
   check(value_equals_rational(r, 0, 1), "integral de x dx em [-1,1] = 0 EXATO (racional estrutural)");
 }
+
+// =================================================================================================
+// [DI-INTEG] bateria do dono (docs/bugfix_di_integ.md): tres familias de defeitos medidas com probe
+// independente + testemunha WolframScript local. Cada pin abaixo era RED antes do fix correspondente.
+// =================================================================================================
+
+// BUG-A (root placement): o intervalo [3,4] vive INTEGRAMENTE A DIREITA das duas raizes de x^2-4
+// (+-2): f(3)=5>0 e f(4)=12>0, nenhum polo no fechado, a integral CONVERGE para (1/4)·log(5/3)
+// (WL medido: Integrate[1/(x^2-4),{x,3,4}] = Log[5/3]/4). O veredicto antigo comparava 's vs
+// vertex-lo' com a condensicao invertida e publicava Divergent FALSO — afirmao sobre convergencia
+// que a aritmetica refuta. Jamais Divergent onde nao ha polo provado.
+void test_diint_intervalo_a_direita_das_raizes_nao_diverge() {
+  const IntegrationResult r = definite(N(1) / (X()*X() - N(4)), N(3), N(4));
+  check(!status_is(r, IntegrationStatus::Divergent),
+        "DI-INTEG A: ∫₃⁴ 1/(x²−4) dx NÃO pode ser Divergent — raízes ±2 estão FORA de [3,4]");
+  check(status_is(r, IntegrationStatus::Closed) && r.resolved(),
+        "DI-INTEG A: o mesmo intervalo fecha Closed (valor (1/4)·log(5/3) = WL medido) — "
+        "completude restaurada sem abrir somidade");
+  /* Sob o opt-in PV o mesmo fato vale: sem polo PROVADO nao existe nada principalizar — o rotulo
+   * PrincipalValueOnly aqui seria mentira (medido antes do fix: valor certo sob rotulo errado). */
+  IntegrateOptions pv;
+  pv.principal_value = true;
+  const IntegrationResult r_pv =
+      integrate_definite(N(1) / (X()*X() - N(4)), IteratedRange{X(), N(3), N(4)}, Assumptions{}, pv);
+  check(status_is(r_pv, IntegrationStatus::Closed),
+        "DI-INTEG A: sob PV opt-in sem polo provado o rotulo continua Closed, nao PrincipalValueOnly");
+}
+
+// BUG-A familia deslocada: x^2-4x+3 = (x-1)(x-3), vertex 2; [4,5] fica a direita de ambas as
+// raizes (f(4)=5>0, f(5)=8>0). WL medido: Log[3/2]/2. Mesma parede de sonoridade ao contrario:
+// Divergent falso e uma AFIRMACAO falsa sobre a integral.
+void test_diint_quadratica_deslocada_a_direita_nao_diverge() {
+  const Expression shifted = add({X()*X(), mul({N(-4), X()}), N(3)});
+  const IntegrationResult r = definite(N(1) / shifted, N(4), N(5));
+  check(!status_is(r, IntegrationStatus::Divergent),
+        "DI-INTEG A': (x-1)(x-3) em [4,5] nao tem polo no fechado — Divergent falso proibido");
+  check(status_is(r, IntegrationStatus::Closed) && r.resolved(),
+        "DI-INTEG A': a mesma integral fecha Closed (convergencia prova-se pela continuidade)");
+}
+
+// Guardas de correlacao: o conserto do BUG-A nao pode achatar os polos GENUINOS vizinhos.
+// Mao: [2,3] poe na borda x=2 (diverge); [-3,-1/2] troca de sinal entre extremidades (polo -2
+// interno via TVI, diverge).
+void test_diint_polos_genuinos_vizinhos_continuam_divergentes() {
+  const IntegrationResult edge = definite(N(1) / (X()*X() - N(4)), N(2), N(3));
+  check(status_is(edge, IntegrationStatus::Divergent),
+        "DI-INTEG guard: polo NA borda x=2 em [2,3] continua Divergent");
+  const IntegrationResult flip = definite(N(1) / (X()*X() - N(4)), N(-3), rational(-1, 2));
+  check(status_is(flip, IntegrationStatus::Divergent),
+        "DI-INTEG guard: troca de sinal (polo -2 interno) em [-3,-1/2] continua Divergent");
+}
+
+
+
 static int symmath_suite_calculus_pole_audit() {
   std::cout << "SymMath " << symmath_version() << " — auditoria de polos em integral definida\n";
   scenario("polo_interno_diverge", test_polo_interno_diverge);
@@ -575,6 +629,12 @@ static int symmath_suite_calculus_pole_audit() {
            test_oad104_pv_reciprocal_cos_family_capacity_refusal);
     scenario("defnamed_causas_distintas", test_defnamed_causas_distintas);
     scenario("defnamed_borda_negativa_dobra", test_defnamed_borda_negativa_dobra);
+  scenario("diint_intervalo_a_direita_das_raizes_nao_diverge",
+           test_diint_intervalo_a_direita_das_raizes_nao_diverge);
+  scenario("diint_quadratica_deslocada_a_direita_nao_diverge",
+           test_diint_quadratica_deslocada_a_direita_nao_diverge);
+  scenario("diint_polos_genuinos_vizinhos_continuam_divergentes",
+           test_diint_polos_genuinos_vizinhos_continuam_divergentes);
   return report("auditoria de polos em integral definida valida");
 }
 
