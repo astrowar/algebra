@@ -1,6 +1,6 @@
+// [FACADE — dono canônico de número operável] ver docs/api_map.md.
+// integer/Rational/Numeric são [PAYLOAD]: comece AQUI para cálculo/promoção com recusas nomeadas.
 // numeric_core.hpp — facade NUMERIC_CORE da especificação do dono (dez/2026): uma única face de
-// [FACADE — dono canônico de número operável] ver docs/api_map.md: Integer/Rational/Numeric
-// são [PAYLOAD]; comece AQUI para cálculo/promoção com recusas nomeadas.
 // valor numérico com domínios NATIVOS e promoção explícita. Arbitragens registradas em
 // docs/numeric_architecture_adaptation.md:
 //   * SEM BigInt nesta camada: inteiros são `long long`; o mundo exato-grande continua na API
