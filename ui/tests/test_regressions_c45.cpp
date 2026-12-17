@@ -566,6 +566,37 @@ int main() {
     HT_CHECK(invoke_list(SYM_OP_DEQ, {"D(y,x,2)+3*D(y,x,1)+2*y==0", "y"}, &deq) == SYM_OP_OK);
     HT_CHECK(strstr(deq.text, "exp(mul(-2,x)") != nullptr);
     HT_CHECK(strstr(deq.text, "exp(mul(-1,x)") != nullptr);
+
+    /* [DSOLVE/RAT-INT] Varredura inteira vs fracionária (pedido do dono após EDO-2A/DEN): a MESMA EDO
+     * escrita com coeficiente INTEIRO, DECIMAL ou FRACAO tem de produzir familias IDENTICAS — 0.4 é
+     * EXATO nesta casa (1/4 no denominador), então não há semântica paralela entre as formas. Os três
+     * pares abaixo cobrem par conjugado irracional (EDO-2A), raiz real irracional e envelope b≠0; mais
+     * separable/linear/exact nas faces estruturadas. Forma canônica: comparar o texto cru. */
+    sm_result rat_int{};
+    HT_CHECK(invoke_list(SYM_OP_DEQ, {"D(y,x,2)+4*y==0", "y"}, &rat_int) == SYM_OP_OK);
+    const std::string int_form = rat_int.text;
+    HT_CHECK(invoke_list(SYM_OP_DEQ, {"D(y,x,2)+4.0*y==0", "y"}, &rat_int) == SYM_OP_OK);
+    HT_CHECK(std::string(rat_int.text) == int_form);              /* 4 ≡ 4.0 */
+    HT_CHECK(invoke_list(SYM_OP_DEQ, {"D(y,x,2)+8/2*y==0", "y"}, &rat_int) == SYM_OP_OK);
+    HT_CHECK(std::string(rat_int.text) == int_form);              /* 4 ≡ 8/2 */
+    HT_CHECK(invoke_list(SYM_OP_DEQ, {"D(y,x,2)-2*y==0", "y"}, &rat_int) == SYM_OP_OK);
+    const std::string irr_real_int = rat_int.text;
+    HT_CHECK(invoke_list(SYM_OP_DEQ, {"D(y,x,2)-2.0*y==0", "y"}, &rat_int) == SYM_OP_OK);
+    HT_CHECK(std::string(rat_int.text) == irr_real_int);          /* raiz real irracional estável */
+    HT_CHECK(invoke_list(SYM_OP_DEQ, {"D(y,x,2)+D(y,x,1)+y==0", "y"}, &rat_int) == SYM_OP_OK);
+    const std::string damped_int = rat_int.text;
+    HT_CHECK(invoke_list(SYM_OP_DEQ, {"D(y,x,2)+2/2*D(y,x,1)+y==0", "y"}, &rat_int) == SYM_OP_OK);
+    HT_CHECK(std::string(rat_int.text) == damped_int);            /* envelope b≠0: 1 ≡ 2/2 */
+    HT_CHECK(invoke_list(SYM_OP_DEQ, {"separable", "2*x", "y"}, &rat_int) == SYM_OP_OK);
+    const std::string sep_int = rat_int.text;
+    HT_CHECK(invoke_list(SYM_OP_DEQ, {"separable", "4/2*x", "y"}, &rat_int) == SYM_OP_OK);
+    HT_CHECK(std::string(rat_int.text) == sep_int);
+    HT_CHECK(invoke_list(SYM_OP_DEQ, {"linear", "2", "x"}, &rat_int) == SYM_OP_OK);
+    const std::string lin_int = rat_int.text;
+    HT_CHECK(invoke_list(SYM_OP_DEQ, {"linear", "4/2", "x"}, &rat_int) == SYM_OP_OK);
+    HT_CHECK(std::string(rat_int.text) == lin_int);
+    HT_CHECK(invoke_list(SYM_OP_DEQ, {"exact", "4*x", "4/2*y"}, &rat_int) == SYM_OP_OK);
+    HT_CHECK(strstr(rat_int.text, "mul(2,pow(x,2))") != nullptr);  /* 4x dx + 2y dy → 2x²+y² */
   }
   {
     /* Borda negativa dobra em racional apos o fold do gate: antes caía em recusa com nome errado. */

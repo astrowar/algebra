@@ -284,6 +284,15 @@ dsolve(D(y,x,2)+0.1*y==0,y)   → [exato] … pow(1/10,1/2) …                 
 Lição registrada: pin de VEREDICTO sozinho não vê defeito de caminho interno quando uma rota de
 recuo mascara o resultado — o novo pin compara a FAMÍLIA canônica com prova de resíduo.
 
+**Varredura inteira vs fracionária nas demais famílias** (pedido do dono após EDO-2A/DEN): a mesma EDO
+escrita com coeficiente INTEIRO, DECIMAL ou FRACAO produz familias IDENTICAS (pin DSOLVE/RAT-INT em
+`test_regressions_c45`): `+4*y` ≡ `+4.0*y` ≡ `+8/2*y`; `-2` ≡ `-2.0` (raiz real irracional); envelope
+b≠0 com `1` ≡ `2/2`; `separable 2*x` ≡ `4/2*x`; `linear 2` ≡ `4/2`; `exact 4x,4/2y` = `4x dx+2y dy` →
+2x²+y². Decimal é EXATO na casa (0.4 = 2/5), logo não existe semântica paralela entre as formas — e a
+aritmética das faces estruturadas (integrante, primitivas, potencial) confirmou-se simétrica. Permanecem
+recusas FUNCIONAIS honestas, não assimetrias racionais: `bernoulli` (capacidade ausente) e `constcoef`
+de ordem ≥3 com raízes irracionais (construção direta é segunda ordem; recusa nomeada).
+
 Duas correções estruturais vieram junto: `spec.qx` zero normalizado para AUSÊNCIA (a biblioteca escolhe
 homogênea/não-homogênea por `is_null()`, não por valor — antes `y''+2y=0` ia para variação de parâmetros),
 e o diagnóstico distingue hoje `trig_residual_unproved` de `real_root_residual_unproved`.
