@@ -93,7 +93,8 @@ void test_binary32_simulada_recusa_o_que_binary64_aceitava() {
 
 void test_set_get_consulta_unique() {
   PrecisionGuard guard;
-  const MachinePrecision custom{32, 8, 10, 0.0};
+  MachinePrecision custom = machine_precision_from_ieee(32, 8);   // formato declarado pelo embedder
+  custom.decimal_digits = 10;                                     // dígitos explícitos da config
   set_machine_precision(custom);
   check(machine_precision().mantissa_bits == 32 && machine_precision().exponent_bits == 8,
         "set/get: config global única reflete o declarado pelo embedder");
