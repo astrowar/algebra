@@ -567,18 +567,30 @@ set_tests_properties(math_ode_families PROPERTIES FAIL_REGULAR_EXPRESSION "HA FA
 # Sem esta linha o novo binario ficaria fora do build do gate paralelo `check`.
 add_dependencies(check symmath_math_ode_families)
 
+# --- Familias-alvo do catalogo EDO (EDO-010): CauchyEuler / Clairaut / Riccati / Autonomous +
+# recusas nomeadas Lagrange/OrderReduction/GreenFunction + desdobramento exp(log) na rota linear.
+# MESMA receita append-only do bloco acima (runner LOCAL + TU autorregistrado + add_test obrigatorio).
+# Pins RED-FIRST escritos antes da implementação; matriz familia→estado em docs/odo_familias.md.
+add_executable(symmath_math_ode_target_families
+  tests/runner_math_ode_target_families.cpp   # entry-point LOCAL da familia
+  tests/ode_target_families_test.cpp)
+target_link_libraries(symmath_math_ode_target_families PRIVATE symmath)
+add_test(NAME math_ode_target_families COMMAND symmath_math_ode_target_families ode_target_families)
+set_tests_properties(math_ode_target_families PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
+add_dependencies(check symmath_math_ode_target_families)
+
 # [SIZE-MISSION] Os dois alvos de família acima são declarados DEPOIS dos blocos de gc-sections/
 # strip centrais, então recebem as mesmas opções aqui (antes ficavam sem .stripped e sem
 # --gc-sections no link; cobertura agora é completa para todo executável do perfil).
 if(SYMMATH_EMBEDDED_FLAGS)
-  foreach(target IN ITEMS symmath_math_ode_advanced symmath_math_ode_families)
+  foreach(target IN ITEMS symmath_math_ode_advanced symmath_math_ode_families symmath_math_ode_target_families)
     if(TARGET ${target})
       target_link_options(${target} PRIVATE "-Wl,--gc-sections")
     endif()
   endforeach()
 endif()
 if(SYMMATH_EMBEDDED_PROFILE AND STRIP_TOOL)
-  foreach(target IN ITEMS symmath_math_ode_advanced symmath_math_ode_families)
+  foreach(target IN ITEMS symmath_math_ode_advanced symmath_math_ode_families symmath_math_ode_target_families)
     if(TARGET ${target})
       add_custom_command(TARGET ${target} POST_BUILD
                          COMMAND ${STRIP_TOOL} --strip-all "$<TARGET_FILE:${target}>"

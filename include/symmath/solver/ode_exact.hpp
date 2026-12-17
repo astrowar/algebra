@@ -33,9 +33,18 @@ enum class OdeClass {
   Separable,              // y' = f(x)·g(y)                                   (EDO-006.2)
   FirstOrderLinear,       // y' + p(x)·y = q(x) — fator integrante            (EDO-006.3)
   ConstantCoefficients,   // soma p_k·y^(k) = q(x), p_k ∈ Q                   (EDO-006.4/.5/.6)
-  SpecialODE              // Σ c_k(x)·y^(k) = 0 casada com função especial DEFINIDA por EDO (EDO-008):
+  SpecialODE,             // Σ c_k(x)·y^(k) = 0 casada com função especial DEFINIDA por EDO (EDO-008):
                           //   coeffs[] passa a ser função c_k(x) (Expression arbitrário, não R);
                           //   `parameter` carrega a ordem da família (ex.: ν de Bessel); homogênea.
+                          //
+                          // FAMÍLIAS-ALVO DO CATÁLOGO (EDO-010 — ver docs/odo_familias.md):
+  CauchyEuler,            // Σ a_k·x^k·y^(k) = 0, a_k ∈ Q — equação INDICIAL via y=x^r (EDO-010)
+  Clairaut,               // y = x·p + f(p), p=y' — família geral y=C·x+f(C#1) (EDO-010)
+  Riccati,                // y' = q0+q1·y+q2·y² COM solução particular verificada (EDO-010)
+  Autonomous,             // y' = g(y) — Separable com fator-x unitário (EDO-010)
+  Lagrange,               // y = x·φ(p)+ψ(p) — paramétrica: SEM face publicada ainda (recusa nomeada)
+  OrderReduction,         // F(y,y',y'')=0 sem y explícita — redução p(y): SEM face (recusa nomeada)
+  GreenFunction           // kernel resolvente/Delta: SEM face publicada ainda (recusa nomeada)
 };
 
 SYMMATH_API const char* ode_class_name(OdeClass kind);   // diagnostico
@@ -56,6 +65,10 @@ struct OdeSpec {
   Expression unknown;              // simbolo dependente (nulo => symbol("y"))
   Expression parameter;            // EDO-008 (SpecialODE): parâmetro da família (ordem ν de Bessel).
                                    // Ignorado pelas demais classes; obrigatório em SpecialODE.
+  Expression particular;           // EDO-010 (Riccati): solução PARTICULAR yp(x) da própria Riccati,
+                                   // verificada por substituição ANTES de reduzir z=y−yp, w=1/z para
+                                   // FirstOrderLinear (ausência honesta se o resíduo não fechar).
+                                   // Ignorado pelas demais classes.
 };
 
 // Resultado da family-general. Quando `implicit_form` é true, `family` é cond_equal(G_y, F_x+C):

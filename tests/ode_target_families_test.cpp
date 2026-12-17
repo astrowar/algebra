@@ -1,0 +1,467 @@
+// Contrato das FAMÍLIAS-ALVO do catálogo EDO (EDO-010) — include/symmath/solver/ode_exact.hpp.
+//
+// Cobertura: CauchyEuler (equação indicial), Clairaut (família geral), Riccati (com solução
+// particular verificada), Autonomous (roteamento via Separable), recusas nomeadas de classes sem
+// face publicada (Lagrange / OrderReduction / GreenFunction) e a correção do integrando e^{log}
+// na rota FirstOrderLinear (fecha LFO05–07/14 do corpus do oráculo tmp/ode_oracle).
+//
+// DISCIPLINA DA CASA (mesma dos pins OAF/SOLV): cada família publicada ASSERE o objeto
+// matemático canônico E residual_verified; ausência é canal nomeado (InvalidArgument = entrada
+// fora do domínio; NotSupported = forma/classe fora; ResourceLimit = "não provei"). Matriz
+// família→estado documentada em docs/odo_familias.md.
+//
+// Rotulagem DIR-2: [CONTRACT] = promessa ao usuário; [CHARACTERIZATION] = retrato medido hoje.
+#include "harness.hpp"
+
+#include <symmath/solver/ode_exact.hpp>
+#include <symmath/core/format.hpp>
+#include <symmath/algebra/simplify.hpp>
+
+namespace symmath::testing {
+namespace {
+
+Expression X() { return symbol("x"); }
+Expression Y() { return symbol("y"); }
+
+// Igualdade MATEMÁTICA entre duas árvores via o próprio motor da casa: a diferença tem de
+// canonicalizar em zero. Mais forte que comparação estrutural e estável contra reordenamento.
+bool same_family(const Expression& left, const Expression& right) {
+  const Expression difference = full_simplify(make_add({left, make_mul({number(-1), right})}));
+  return !difference.is_null() && expr_equal(difference, number(0));
+}
+
+// ------------------------------------------------------------ EDO-010 Cauchy-Euler
+void suite_ode_target_cauchy_euler() {
+  run([] {
+    // [CONTRACT] Raiz DUPLA ρ=2 (x²y''−3xy'+4y=0, indicial r²−4r+4): base x²·{1, log x}.
+    // Referência Mathematica (corpus do irmão, CE com raiz dupla): y = x²·(C1 + C2·log x).
+    OdeSpec spec;
+    spec.kind = OdeClass::CauchyEuler;
+    spec.order = 2;
+    spec.coeffs = {number(4), number(-3), number(1)};   // 4 − 3x·y' + x²·y'' = 0
+    const SymbolicOdeResult result = ode_solve_exact(spec);
+    check(result.failure == FailureKind::None, "[CONTRACT] CE raiz dupla publica sem recusa");
+    check(result.residual_verified, "[CONTRACT] Σ a_k·x^k·D^k(família) ≡ 0 (substituição provada)");
+    if (result.constants.size() != 2 || result.family.is_null()) {
+      check(false, "[CONTRACT] família ausente ou constantes incompletas");
+      return;
+    }
+    const Expression c1 = symbol(result.constants[0]);
+    const Expression c2 = symbol(result.constants[1]);
+    const Expression log_x = make_fn(FnKind::Log, {X()});
+    const Expression expected =
+        make_add({make_mul({c1, make_pow(X(), number(2))}),
+                  make_mul({c2, make_mul({make_pow(X(), number(2)), log_x})})});
+    check(same_family(result.family, expected),
+          "[CONTRACT] família é C1·x² + C2·x²·log(x) (raiz dupla da indicial)");
+    check(result.conditions.has_positive(X()),
+          "[CONTRACT] domínio x>0 viaja com o resultado (log/pow precisam de ramo)");
+  });
+
+  run([] {
+    // [CONTRACT] Raízes REAIS distintas (CE02 x²y''−2y=0, indicial r²−r−2=(r−2)(r+1)): base x², 1/x.
+    // Referências: MM CE02 => C1·x² + C2/x; CE01 x²y''+3xy'+y=0 => (C1+C2 log x)/x (dupla ρ=−1).
+    OdeSpec spec;
+    spec.kind = OdeClass::CauchyEuler;
+    spec.order = 2;
+    spec.coeffs = {number(-2), number(0), number(1)};
+    const SymbolicOdeResult result = ode_solve_exact(spec);
+    check(result.failure == FailureKind::None && result.residual_verified,
+          "[CONTRACT] CE raízes reais distintas publica com prova de resíduo");
+    if (result.constants.size() != 2 || result.family.is_null()) {
+      check(false, "[CONTRACT] família ausente");
+      return;
+    }
+    const Expression expected_a =
+        make_add({make_mul({symbol(result.constants[0]), make_pow(X(), number(2))}),
+                  make_mul({symbol(result.constants[1]), make_pow(X(), number(-1))})});
+    /* Ordem das constantes vem da ordem das raízes do solve() (determinística; medida hoje:
+     * add(C#1·x^(−1), C#2·x²)). O pin assere o PAR de bases {x², 1/x} nos DOIS roteamentos
+     * possíveis — objeto matemático canônico, não spelling. */
+    const Expression expected_b =
+        make_add({make_mul({symbol(result.constants[1]), make_pow(X(), number(2))}),
+                  make_mul({symbol(result.constants[0]), make_pow(X(), number(-1))})});
+    check(same_family(result.family, expected_a) || same_family(result.family, expected_b),
+          "[CONTRACT] família é C1·x² + C2·x^(−1)");
+  });
+
+  run([] {
+    // [CONTRACT] Raiz dupla COMposta (CE01 x²y''+3xy'+y=0, indicial (r+1)²): base x⁻¹·{1, log x}.
+    // Referências: MM CE01 => (C1 + C2·log x)/x.
+    OdeSpec spec;
+    spec.kind = OdeClass::CauchyEuler;
+    spec.order = 2;
+    spec.coeffs = {number(1), number(3), number(1)};
+    const SymbolicOdeResult result = ode_solve_exact(spec);
+    check(result.failure == FailureKind::None && result.residual_verified,
+          "[CONTRACT] CE01 (dupla ρ=−1) publica com prova");
+    if (result.constants.size() != 2 || result.family.is_null()) {
+      check(false, "[CONTRACT] família ausente");
+      return;
+    }
+    const Expression inv_x = make_pow(X(), number(-1));
+    const Expression expected =
+        make_add({make_mul({symbol(result.constants[0]), inv_x}),
+                  make_mul({symbol(result.constants[1]),
+                            make_mul({inv_x, make_fn(FnKind::Log, {X()})})})});
+    check(same_family(result.family, expected), "[CONTRACT] família é (C1 + C2·log x)/x");
+  });
+
+  run([] {
+    // [CONTRACT] Par COMPLEXO ±i (CE03 x²y''+xy'+y=0, indicial r²+1): base cos(log x), sin(log x).
+    OdeSpec spec;
+    spec.kind = OdeClass::CauchyEuler;
+    spec.order = 2;
+    spec.coeffs = {number(1), number(1), number(1)};
+    const SymbolicOdeResult result = ode_solve_exact(spec);
+    check(result.failure == FailureKind::None && result.residual_verified,
+          "[CONTRACT] CE par complexo ±i publica com prova");
+    if (result.constants.size() != 2 || result.family.is_null()) {
+      check(false, "[CONTRACT] família ausente");
+      return;
+    }
+    const Expression log_x = make_fn(FnKind::Log, {X()});
+    const Expression expected =
+        make_add({make_mul({symbol(result.constants[0]), make_fn(FnKind::Cos, {log_x})}),
+                  make_mul({symbol(result.constants[1]), make_fn(FnKind::Sin, {log_x})})});
+    check(same_family(result.family, expected),
+          "[CONTRACT] família é C1·cos(log x) + C2·sin(log x)");
+  });
+
+  run([] {
+    // [CONTRACT] Forcante qx presente está FORA da fatia homogênea publicada: recusa nomeada
+    // (ausência != palpite; a rota de variação para Euler fica registrada como follow-up).
+    OdeSpec spec;
+    spec.kind = OdeClass::CauchyEuler;
+    spec.order = 2;
+    spec.coeffs = {number(1), number(3), number(1)};
+    spec.qx = X();   // CE11-like: x²y''+3xy'+y=2x
+    const SymbolicOdeResult result = ode_solve_exact(spec);
+    check(result.failure == FailureKind::NotSupported,
+          "[CONTRACT] CE com forcante recusa NotSupported (fatia homogênea apenas)");
+    check(result.family.is_null(), "[CONTRACT] recusa não carrega família");
+  });
+
+  run([] {
+    // [CONTRACT] Par COMPLEXO 1±2i com ENVELOPE x^1 (ref. irmão EXTRA1:
+    // x²y''−xy'+5y=0 ⇒ indicial r²−2r+5, raízes 1±2i ⇒ y=x·(C1·cos(2ln x)+C2·sin(2ln x))).
+    OdeSpec spec;
+    spec.kind = OdeClass::CauchyEuler;
+    spec.order = 2;
+    spec.coeffs = {number(5), number(-1), number(1)};
+    const SymbolicOdeResult result = ode_solve_exact(spec);
+    check(result.failure == FailureKind::None && result.residual_verified,
+          "[CONTRACT] CE par complexo 1±2i publica com prova (envelope x^α ≠ 1)");
+    check(result.constants.size() == 2 && !result.family.is_null(),
+          "[CONTRACT] base completa com duas constantes");
+  });
+
+  run([] {
+    // [CONTRACT] Raizes IMRACIONAIS ±i√5/2 (ref. irmão EXTRA2): só o portão matemático
+    // (publicação + resíduo provado); a comparação estrutural não é pinada aqui porque a
+    // espelling de √5/2 é artefato de normalização (lição SOLV-006.4/RADICAL).
+    OdeSpec spec;
+    spec.kind = OdeClass::CauchyEuler;
+    spec.order = 2;
+    spec.coeffs = {rational(5, 4), number(1), number(1)};
+    const SymbolicOdeResult result = ode_solve_exact(spec);
+    check(result.failure == FailureKind::None && result.residual_verified,
+          "[CONTRACT] CE raizes irracionais ±i√5/2 publica com prova de resíduo");
+  });
+
+  run([] {
+    // [CONTRACT] Entrada inválida: líder nulo / coeficiente não-racional ⇒ InvalidArgument
+    // (mesmo validador dos coeficientes racionais da classe ConstantCoefficients).
+    OdeSpec null_lead;
+    null_lead.kind = OdeClass::CauchyEuler;
+    null_lead.order = 2;
+    null_lead.coeffs = {number(1), number(0), number(0)};
+    check(ode_solve_exact(null_lead).failure == FailureKind::InvalidArgument,
+          "[CONTRACT] CE líder nulo recusa InvalidArgument");
+    OdeSpec irrational;
+    irrational.kind = OdeClass::CauchyEuler;
+    irrational.order = 2;
+    irrational.coeffs = {constant("pi"), number(0), number(1)};
+    check(ode_solve_exact(irrational).failure == FailureKind::InvalidArgument,
+          "[CONTRACT] CE coeficiente não-racional recusa InvalidArgument");
+  });
+}
+
+// ------------------------------------------------------------------- EDO-010 Clairaut
+void suite_ode_target_clairaut() {
+  run([] {
+    // [CONTRACT] CLA01 y = x·y' + y'² (f(p)=p²): família GERAL y = C·x + C² com residuo provado.
+    // Referência Mathematica (CLA01): y = C·(x + C) — mesma reta-a-reta (reescrita da constante).
+    OdeSpec spec;
+    spec.kind = OdeClass::Clairaut;
+    spec.fx = make_pow(symbol("p"), number(2));   // f(p) sobre símbolo auxiliar p
+    const SymbolicOdeResult result = ode_solve_exact(spec);
+    check(result.failure == FailureKind::None, "[CONTRACT] CLA01 publica sem recusa");
+    check(result.residual_verified,
+          "[CONTRACT] residuo y − x·y' − f(y') ≡ 0 (y'=C constante fecha estruturalmente)");
+    check(!result.implicit_form, "[CONTRACT] Clairaut geral é atribuição EXPLÍCITA (não implícita)");
+    if (result.constants.size() != 1 || result.family.is_null()) {
+      check(false, "[CONTRACT] família ausente ou constante incompleta");
+      return;
+    }
+    const Expression c = symbol(result.constants[0]);
+    const Expression expected =
+        make_add({make_mul({c, X()}), make_pow(c, number(2))});
+    check(same_family(result.family, expected), "[CONTRACT] família é y = C·x + C²");
+  });
+
+  run([] {
+    // [CONTRACT] CLA04 y = x·y' + e^{y'} (f(p)=e^p): família y = C·x + e^C — f ARBITRÁRIA entra
+    // por substituição estrutural; a prova não depende de forma nenhuma de f.
+    OdeSpec spec;
+    spec.kind = OdeClass::Clairaut;
+    spec.fx = exp(symbol("p"));
+    const SymbolicOdeResult result = ode_solve_exact(spec);
+    check(result.failure == FailureKind::None && result.residual_verified,
+          "[CONTRACT] CLA04 f=e^p publica com prova (f任意 vale)") ;
+    if (result.constants.size() != 1 || result.family.is_null()) {
+      check(false, "[CONTRACT] família ausente");
+      return;
+    }
+    const Expression c = symbol(result.constants[0]);
+    const Expression expected = make_add({make_mul({c, X()}), exp(c)});
+    check(same_family(result.family, expected), "[CONTRACT] família é y = C·x + e^C");
+  });
+
+  run([] {
+    // [CONTRACT] f(p) ausente ⇒ InvalidArgument (campo obrigatório da classe).
+    OdeSpec spec;
+    spec.kind = OdeClass::Clairaut;
+    const SymbolicOdeResult result = ode_solve_exact(spec);
+    check(result.failure == FailureKind::InvalidArgument,
+          "[CONTRACT] Clairaut sem f(p) recusa InvalidArgument");
+    check(result.family.is_null(), "[CONTRACT] recusa não carrega família");
+  });
+
+  run([] {
+    // [CHARACTERIZATION] Envelope SINGULAR (−x²/4 em CLA01) NÃO é publicado: a eliminação
+    // paramétrica x+f'(p)=0 ainda não tem face — gap declarado, jamais inventado.
+    OdeSpec spec;
+    spec.kind = OdeClass::Clairaut;
+    spec.fx = make_pow(symbol("p"), number(2));
+    const SymbolicOdeResult result = ode_solve_exact(spec);
+    check(result.singular.empty(),
+          "[CHARACTERIZATION] envelope singular omitido honestamente (gap declarado no doc)");
+  });
+}
+
+// -------------------------------------------------------------------- EDO-010 Riccati
+void suite_ode_target_riccati() {
+  run([] {
+    // [CONTRACT] Riccati SEM solução particular declarada: não há redução fechada elementar
+    // geral — recusa nomeada (RIC01/02/05/08 do corpus exigem tan/Bessel: fora da classe).
+    OdeSpec spec;
+    spec.kind = OdeClass::Riccati;
+    spec.coeffs = {number(1), number(0), number(1)};   // y' = 1 + y²
+    const SymbolicOdeResult result = ode_solve_exact(spec);
+    check(result.failure == FailureKind::NotSupported,
+          "[CONTRACT] Riccati sem yp recusa NotSupported (rota exige particular verificada)");
+    check(result.family.is_null(), "[CONTRACT] recusa não carrega família");
+  });
+
+  run([] {
+    // [CONTRACT] Solução particular NÃO-provada (yp=0 em y'=1+y² dá resíduo −1≠0): o hint é
+    // auditado por substituição ANTES da redução — sem prova, ausência ResourceLimit.
+    OdeSpec spec;
+    spec.kind = OdeClass::Riccati;
+    spec.coeffs = {number(1), number(0), number(1)};
+    spec.particular = number(0);
+    const SymbolicOdeResult result = ode_solve_exact(spec);
+    check(result.failure == FailureKind::ResourceLimit,
+          "[CONTRACT] yp não-verificada recusa ResourceLimit ('não provei'), nunca chute");
+    check(result.family.is_null(), "[CONTRACT] recusa de prova não publica família");
+  });
+
+  run([] {
+    // [CONTRACT] RIC03 y' = 2y²/x² − 1 COM yp=x (verificável: 1 = 2−1): a redução z=y−x,
+    // w=1/z cai em FirstOrderLinear (A=2/x ⇒ fator integrante e^{2log x}) e a família publicada
+    // precisa de residuo provado. Referência Mathematica (irmão, RIC03):
+    // y = x·(−1 + 3/(1+2·e^{3C₁}·x³))/2 — mesma curva, constante renomeada.
+    OdeSpec spec;
+    spec.kind = OdeClass::Riccati;
+    spec.coeffs = {number(-1), number(0), make_mul({number(2), make_pow(X(), number(-2))})};
+    spec.particular = X();
+    const SymbolicOdeResult result = ode_solve_exact(spec);
+    check(result.failure == FailureKind::None,
+          "[CONTRACT] RIC03 com yp=x verifica o hint e publica");
+    check(result.residual_verified && !result.family.is_null(),
+          "[CONTRACT] residuo y' − q0 − q1·y − q2·y² ≡ 0 sobre a família reduzida");
+  });
+
+  run([] {
+    // [CONTRACT] EXTRAX1 (ref. irmão): y' = 1+x²−2xy+y² com yp=x mata o termo linear
+    // (A = q1+2q2·yp = 0) e sobra w' = −q2 ⇒ w = C−x; família EXPLÍCITA esperada:
+    // y = x + 1/(C−x) (MM: x + (−x+C[1])^(−1)) — teste limpo sem log/exp.
+    OdeSpec spec;
+    spec.kind = OdeClass::Riccati;
+    spec.coeffs = {make_add({number(1), make_pow(X(), number(2))}),
+                   make_mul({number(-2), X()}), number(1)};
+    spec.particular = X();
+    const SymbolicOdeResult result = ode_solve_exact(spec);
+    check(result.failure == FailureKind::None && result.residual_verified,
+          "[CONTRACT] EXTRAX1 Riccati Redutível publica com prova");
+    if (result.constants.size() != 1 || result.family.is_null()) {
+      check(false, "[CONTRACT] família ausente");
+      return;
+    }
+    const Expression expected = X() + number(1) / (symbol(result.constants[0]) - X());
+    check(same_family(result.family, expected),
+          "[CONTRACT] família é y = x + 1/(C−x) (ref. MM: x + (−x+C₁)⁻¹)");
+  });
+
+  run([] {
+    // [CONTRACT] Campos ausentes: coeffs ≠ {q0,q1,q2} ⇒ InvalidArgument (forma fora do domínio).
+    OdeSpec short_spec;
+    short_spec.kind = OdeClass::Riccati;
+    short_spec.coeffs = {number(1), number(0)};
+    short_spec.particular = X();
+    check(ode_solve_exact(short_spec).failure == FailureKind::InvalidArgument,
+          "[CONTRACT] Riccati com menos de 3 coeficientes recusa InvalidArgument");
+  });
+}
+
+// ------------------------------------------------------------------ EDO-010 Autonomous
+void suite_ode_target_autonomous() {
+  run([] {
+    // [CONTRACT] AUT02 y' = y²+1: roteia para Separable com fator-x unitário ⇒ relação
+    // IMPLÍCITA arctan(y) = x + C#1 com as DUAS primitivas provadas (dG/dy≡1/g, dF/dx≡f).
+    // Referência Mathematica (AUT02): 2·ArcTan[e^{x+C}] — equivalente à forma implícita.
+    OdeSpec spec;
+    spec.kind = OdeClass::Autonomous;
+    spec.gy = make_add({make_pow(Y(), number(2)), number(1)});
+    const SymbolicOdeResult result = ode_solve_exact(spec);
+    check(result.failure == FailureKind::None, "[CONTRACT] AUT02 publica sem recusa");
+    check(result.residual_verified && result.implicit_form,
+          "[CONTRACT] relação implícita com provas das primitivas do núcleo");
+    if (result.constants.size() != 1) {
+      check(false, "[CONTRACT] exatamente uma constante esperada");
+      return;
+    }
+    const Expression expected =
+        cond_equal(make_fn(FnKind::ArcTan, {Y()}), make_add({X(), symbol(result.constants[0])}));
+    check(expr_equal(full_simplify(result.family), full_simplify(expected)),
+          "[CONTRACT] família é arctan(y) = x + C#1");
+  });
+
+  run([] {
+    // [CONTRACT] g(y) ausente ⇒ InvalidArgument.
+    OdeSpec spec;
+    spec.kind = OdeClass::Autonomous;
+    check(ode_solve_exact(spec).failure == FailureKind::InvalidArgument,
+          "[CONTRACT] Autonomous sem g(y) recusa InvalidArgument");
+  });
+
+  run([] {
+    // [CHARACTERIZATION] Fronteira medida (corpus AUT03): ∫dy/sin(y) NÃO fecha no oráculo de
+    // primitivas — a ausência ESPELHA o integrador (nunca valor chutado). Gap declarado.
+    OdeSpec spec;
+    spec.kind = OdeClass::Autonomous;
+    spec.gy = make_fn(FnKind::Sin, {Y()});
+    const SymbolicOdeResult result = ode_solve_exact(spec);
+    check(is_failure(result.failure), "[CHARACTERIZATION] y'=sin(y) espelha ausência do oráculo");
+    check(result.family.is_null(), "[CHARACTERIZATION] ausência não carrega família");
+  });
+}
+
+// ------------------------------------------------------------- recusas NOMEADAS de classe
+void suite_ode_target_named_refusals() {
+  run([] {
+    // [CONTRACT] Classes sem face publicada devolvem recusa NOMEADA (canal NotSupported + nome
+    // estável da classe via ode_class_name) — ausência identificável, nunca silêncio/fallback.
+    struct Case { OdeClass kind; const char* name; };
+    const Case cases[] = {
+        {OdeClass::Lagrange, "lagrange"},
+        {OdeClass::OrderReduction, "order-reduction"},
+        {OdeClass::GreenFunction, "green-function"}};
+    for (const Case& item : cases) {
+      OdeSpec spec;
+      spec.kind = item.kind;
+      const SymbolicOdeResult result = ode_solve_exact(spec);
+      check(result.failure == FailureKind::NotSupported,
+            std::string("[CONTRACT] classe ") + item.name + " sem face recusa NotSupported");
+      check(result.family.is_null(),
+            std::string("[CONTRACT] recusa de ") + item.name + " não carrega família");
+      check(std::string(ode_class_name(item.kind)) == item.name,
+            std::string("[CONTRACT] ode_class_name(") + item.name + ") literal estável");
+    }
+  });
+
+  run([] {
+    // [CONTRACT] Literais novos das classes implementadas (superficie pública de diagnostico).
+    check(std::string(ode_class_name(OdeClass::CauchyEuler)) == "cauchy-euler",
+          "[CONTRACT] ode_class_name(cauchy-euler) estável");
+    check(std::string(ode_class_name(OdeClass::Clairaut)) == "clairaut",
+          "[CONTRACT] ode_class_name(clairaut) estável");
+    check(std::string(ode_class_name(OdeClass::Riccati)) == "riccati",
+          "[CONTRACT] ode_class_name(riccati) estável");
+    check(std::string(ode_class_name(OdeClass::Autonomous)) == "autonomous",
+          "[CONTRACT] ode_class_name(autonomous) estável");
+  });
+}
+
+// ---------------------------------------- PIN DE NÃO-REGRESSÃO + correção e^{log} da rota linear
+void suite_ode_target_non_regression() {
+  run([] {
+    // [CONTRACT-SOLV-006.3/LFO] LFO05 y' − y/x = x (corpus do oráculo): o integrando do fator
+    // integrante e^{−log x}·x precisa DESDOBRAR (exp/log exatos em expoente inteiro) para o
+    // oráculo fechar. Família esperada: y = x·(x + C) — referência MM: x·(x + C[1]).
+    OdeSpec spec;
+    spec.kind = OdeClass::FirstOrderLinear;
+    spec.px = number(-1) / X();
+    spec.qx = X();
+    const SymbolicOdeResult result = ode_solve_exact(spec);
+    check(result.failure == FailureKind::None,
+          "[CONTRACT-SOLV-006.3/LFO] y'−y/x=x publica (desdobramento exp∘log na rota linear)");
+    if (result.family.is_null() || result.constants.empty()) {
+      check(false, "[CONTRACT-SOLV-006.3/LFO] família ausente");
+      return;
+    }
+    const Expression expected =
+        make_add({make_mul({symbol(result.constants[0]), X()}), make_pow(X(), number(2))});
+    check(same_family(result.family, expected),
+          "[CONTRACT-SOLV-006.3/LFO] família é y = C·x + x² (= x·(x+C), ref. MM)");
+  });
+
+  run([] {
+    // [CONTRACT-SOLV-006.3] y'+y=x segue resolvido por fator integrante (núcleo intocado).
+    OdeSpec spec;
+    spec.kind = OdeClass::FirstOrderLinear;
+    spec.px = number(1);
+    spec.qx = X();
+    const SymbolicOdeResult result = ode_solve_exact(spec);
+    check(result.residual_verified && result.failure == FailureKind::None,
+          "[CONTRACT-SOLV-006.3] y'+y=x continua resolvido");
+  });
+
+  run([] {
+    // [CONTRACT-SOLV-006.4] y''+y=0 segue pela equação característica (Euler novo não toca o núcleo).
+    OdeSpec spec;
+    spec.kind = OdeClass::ConstantCoefficients;
+    spec.order = 2;
+    spec.coeffs = {number(1), number(0), number(1)};
+    const SymbolicOdeResult result = ode_solve_exact(spec);
+    check(result.residual_verified && result.constants.size() == 2,
+          "[CONTRACT-SOLV-006.4] y''+y=0 continua verificado");
+  });
+}
+
+}  // namespace
+}  // namespace symmath::testing
+
+int symmath_suite_ode_target_families() {
+  using namespace symmath::testing;
+  scenario("ode_target/cauchy_euler", suite_ode_target_cauchy_euler);
+  scenario("ode_target/clairaut", suite_ode_target_clairaut);
+  scenario("ode_target/riccati", suite_ode_target_riccati);
+  scenario("ode_target/autonomous", suite_ode_target_autonomous);
+  scenario("ode_target/named_refusals", suite_ode_target_named_refusals);
+  scenario("ode_target/non_regression", suite_ode_target_non_regression);
+  return report("OK suites ode_target_families");
+}
+
+SYM_MATH_REGISTER("ode_target_families", "ode_target_families", symmath_suite_ode_target_families)

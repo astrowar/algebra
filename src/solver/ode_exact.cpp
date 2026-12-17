@@ -30,6 +30,8 @@
 
 #include "solver/ode_special.hpp"              // EDO-008: cascate de funções especiais definidas por EDO
 
+#include <cstdio>
+#include <cstdlib>
 #include <map>
 #include "internal/small_sort.hpp"
 
@@ -43,6 +45,13 @@ const char* ode_class_name(OdeClass kind) {
     case OdeClass::FirstOrderLinear: return "first-order-linear";
     case OdeClass::ConstantCoefficients: return "constant-coefficients";
     case OdeClass::SpecialODE: return "special-ode";
+    case OdeClass::CauchyEuler: return "cauchy-euler";      // EDO-010
+    case OdeClass::Clairaut: return "clairaut";             // EDO-010
+    case OdeClass::Riccati: return "riccati";               // EDO-010
+    case OdeClass::Autonomous: return "autonomous";         // EDO-010
+    case OdeClass::Lagrange: return "lagrange";             // EDO-010: sem face (recusa nomeada)
+    case OdeClass::OrderReduction: return "order-reduction";  // EDO-010: sem face (recusa nomeada)
+    case OdeClass::GreenFunction: return "green-function";  // EDO-010: sem face (recusa nomeada)
   }
   return "?";
 }
@@ -121,6 +130,7 @@ bool exponent_map_less(const ExponentMap& left, const ExponentMap& right) {
 struct FactorKey {
   std::vector<Expression> plain;   // fatores-átomo fora de exp/racional/pow racional
   ExponentMap exps;                // contribuições canônicas dos argumentos de exp
+  ExponentMap powers;              // [EDO-010] expoentes INTEIROS por base arbitrária: b^m·b^n=b^{m+n}
   ExponentMap radicals;            // potências racionais de bases racionais positivas
   bool operator<(const FactorKey& other) const {
     FactorKeyOrder order;
@@ -128,7 +138,9 @@ struct FactorKey {
     if (order(other.plain, plain)) return false;
     if (exponent_map_less(exps, other.exps)) return true;
     if (exponent_map_less(other.exps, exps)) return false;
-    return exponent_map_less(radicals, other.radicals);
+    if (exponent_map_less(powers, other.powers)) return true;      // [EDO-010] chaves distintas
+    if (exponent_map_less(other.powers, powers)) return false;     // por expoente-inteiro ≠
+    return exponent_map_less(radicals, other.radicals);            // precisam ser ORDER-distintas
   }
 };
 
@@ -164,6 +176,7 @@ struct Monomial {
   Rational coefficient{1};
   std::vector<Expression> plain;
   ExponentMap exps;
+  ExponentMap powers;   // [EDO-010] expoentes inteiros por base (símbolos conta como base^1)
   ExponentMap radicals;
 };
 
@@ -223,6 +236,45 @@ void factorize_factor(const Expression& factor, Monomial& monomial, unsigned& bu
   if (factor.type() == NodeType::Pow && factorize_rational_power(factor, monomial.coefficient,
                                                                  monomial.radicals))
     return;
+  /* [EDO-010/POWERS] Expoente INTEIRO sobre base ARBITRÁRIA: b^m·b^n = b^{m+n} é identadamente
+   * verdade para inteiros m,n (produto iterado; negativo incluído, base≠0 — condição que o domínio
+   * da EDO já carrega). Sem isto x²·x^(−3) e x^(−1) ficavam átominos DISTINTOS e resíduos como
+   * os de Cauchy-Euler (raízes distintas: C₂/x) não fechavam a prova — medido na missão EDO-010.
+   * ADITIVO na prova: só amplia a capacidade de canonicalizar; publicação continua gateada pelo
+   * residuo zero. */
+  if (factor.type() == NodeType::Pow) {
+    const auto power = ast_arg_at(factor, 1).try_rational();
+    if (power && power->denominator() == Integer{1}) {
+      /* Torre de potências INTEIRAS dobra na mesma chave de base (medido: full_simplify deixava
+       * 4x·(x²)⁻¹ spelling não-aplacado; sem o fold, pow(pow(x,2),−1) e pow(x,k) teriam chaves
+       * DISTINTAS e o resíduo da rota linear Riccati/LFO não fechava).
+       * (b^m)^n = b^{mn} para inteiros é identidade exata (produto iterado). */
+      Expression base = ast_arg_at(factor, 0);
+      Rational merged_exponent = *power;
+      while (base.type() == NodeType::Pow) {
+        const auto inner_power = ast_arg_at(base, 1).try_rational();
+        if (!inner_power || inner_power->denominator() != Integer{1}) break;
+        merged_exponent = rational_product(merged_exponent, *inner_power);
+        base = ast_arg_at(base, 0);
+      }
+      const std::vector<Expression> key{base};
+      const Rational merged = rational_sum(monomial.powers.count(key) ? monomial.powers[key]
+                                                                      : Rational{0},
+                                           merged_exponent);
+      if (merged.is_zero()) monomial.powers.erase(key);   // expoente nulo some do monômio
+      else monomial.powers[key] = merged;
+      return;
+    }
+  }
+  /* Símbolo puro entra como base^1: alinha "x" com pow(x,k) no MESMO acumulador (senão
+   * x·x^(−1)≠1 e D(x)=1·x vazaria como átomo distinto de x¹). */
+  if (factor.try_symbol_identity()) {
+    monomial.powers[{factor}] = rational_sum(monomial.powers.count({factor})
+                                                 ? monomial.powers[{factor}]
+                                                 : Rational{0},
+                                             Rational{1});
+    return;
+  }
   monomial.plain.push_back(factor);
 }
 
@@ -249,6 +301,8 @@ bool expand_monomials(const Expression& expression, std::vector<Monomial>& out,
           internal::small_sort(product.plain.begin(), product.plain.end(), AtomOrder{});
           product.exps = left.exps;
           merge_exponent_maps(product.exps, right.exps);
+          product.powers = left.powers;
+          merge_exponent_maps(product.powers, right.powers);
           product.radicals = left.radicals;
           merge_exponent_maps(product.radicals, right.radicals);
           merged.push_back(product);
@@ -290,10 +344,12 @@ void accumulate_exponent(const Expression& argument, ExponentMap& exponents) {
     return;
   }
   for (const Monomial& monomial : terms) {
-    if (!monomial.plain.empty() || !monomial.exps.empty() || !monomial.radicals.empty()) {
+    if (!monomial.plain.empty() || !monomial.exps.empty() || !monomial.powers.empty() ||
+        !monomial.radicals.empty()) {
       FactorKey key;
       key.plain = monomial.plain;
       key.exps = monomial.exps;
+      key.powers = monomial.powers;
       key.radicals = monomial.radicals;
       exponents[key.plain] = rational_sum(exponents[key.plain], monomial.coefficient);
       continue;
@@ -311,8 +367,9 @@ bool combined_coefficients_vanish(const Expression& residual) {
   for (Monomial& monomial : monomials) {
     fold_integral_radicals(monomial);
     prune_zero_exponents(monomial.exps);
+    prune_zero_exponents(monomial.powers);
     prune_zero_exponents(monomial.radicals);
-    const FactorKey key{monomial.plain, monomial.exps, monomial.radicals};
+    const FactorKey key{monomial.plain, monomial.exps, monomial.powers, monomial.radicals};
     accumulated[key] = rational_sum(accumulated[key], monomial.coefficient);
   }
   for (const auto& entry : accumulated)
@@ -587,14 +644,120 @@ bool linear_residual_proven(const Expression& family, const OdeSpec& spec,
 
 // Primitivas do fator integrante: I=∫p e J=∫q·e^{I}; espelha a ausência do oráculo quando
 // qualquer lado não fecha (false ⇒ chamador publica ausencia tipada, nunca palpite).
+// [EDO-010/LFO] CADEIA DE CANDIDATOS do integrando de J (medido no corpus do irmão:
+// LFO05–07/14 y'+p·y=q com p∝1/x recusavam porque o oráculo NÃO sabe e^{−log x}=1/x):
+//   1. integrando cru (rota pré-EDO-010 byte-idêntica);
+//   2. integrando DESDOBRADO: exp(Σ c_k·log u_k) → Π u_k^{c_k} para c_k INTEIRO.
+// A reescrita é estrutural e exata (exp(log z)=z vale para todo z≠0 no ramo principal; expoente
+// inteiro não tem ambiguidade de ramo) — e jamais publica sozinha: o portão final continua sendo
+// o residuo da família contra a EDO ORIGINAL (linear_residual_proven).
+std::optional<Expression> unfold_single_exp(const Expression& exp_node) {
+  if (exp_node.type() != NodeType::Fn || exp_node.fn_kind() != FnKind::Exp ||
+      ast_arg_count(exp_node) != 1)
+    return std::nullopt;
+  /* Coleta RECURSIVA dos fatores do termo: Mul aninhado (medido: I=∫(−1/x) saía como
+   * mul(−1,mul(−1,log x)) e o achatamento de UM nível deixava o log invisível → recusa). */
+  struct Collector {
+    static void run(const Expression& piece, Rational& coefficient,
+                    std::vector<Expression>& factors) {
+      if (piece.type() == NodeType::Mul) {
+        for (const Expression& inner : piece.args()) run(inner, coefficient, factors);
+        return;
+      }
+      if (auto value = piece.try_rational()) {
+        coefficient = canon_rat_mul(coefficient, *value);
+        return;
+      }
+      factors.push_back(piece);
+    }
+  };
+  std::vector<Expression> terms;
+  flatten_sum(ast_arg_at(exp_node, 0), terms);
+  bool saw_log = false;
+  std::vector<Expression> factors;
+  for (const Expression& term : terms) {
+    std::vector<Expression> term_factors;
+    Rational term_coefficient{1};
+    Collector::run(term, term_coefficient, term_factors);
+    if (term_factors.empty()) return std::nullopt;   // parcela racional pura: conservador, fora
+    for (Expression& factor : term_factors) {
+      const bool is_log = factor.type() == NodeType::Fn && factor.fn_kind() == FnKind::Log &&
+                          ast_arg_count(factor) == 1;
+      if (!is_log) continue;                         // exige ≥1 log por parcela (prova visual)
+      saw_log = true;
+      // Expoente INTEIRO apenas: fração sobre base possivelmente negativa teria ambiguidade.
+      if (term_coefficient.denominator() != Integer{1}) return std::nullopt;
+      factors.push_back(make_pow(is_log ? factor.args()[0] : factor,
+                                 expression_of_rational(term_coefficient)));
+    }
+    /* O coeficiente racional da parcela É o expoente aplicado aos fatores (exp(c·u₁ᵃu₂ᵇ)=u₁^{ca}u₂^{cb});
+     * nada adicional a foldar. Parcela puramente racional já devolveu nullopt acima. */
+  }
+  if (!saw_log) return std::nullopt;                 // sem log nenhum: nada a desdobrar
+  return make_mul(factors);
+}
+
+// Reescrita recursiva LOCAL: aplica unfold_single_exp a todo nó Exp da árvore; devolve a entrada
+// intacta quando nada casou (o chamador compara estruturalmente para decidir candidatura).
+Expression unfold_exp_of_logs(const Expression& expression) {
+  if (expression.is_null()) return expression;
+  switch (expression.type()) {
+    case NodeType::Add:
+    case NodeType::Mul: {
+      std::vector<Expression> arguments;
+      bool changed = false;
+      for (const Expression& argument : expression.args()) {
+        const Expression rewritten = unfold_exp_of_logs(argument);
+        changed |= !expr_equal(rewritten, argument);
+        arguments.push_back(rewritten);
+      }
+      if (!changed) return expression;
+      return rebuild(expression.type(), arguments);
+    }
+    case NodeType::Pow: {
+      const Expression base = unfold_exp_of_logs(ast_arg_at(expression, 0));
+      const Expression exponent = unfold_exp_of_logs(ast_arg_at(expression, 1));
+      if (expr_equal(base, ast_arg_at(expression, 0)) &&
+          expr_equal(exponent, ast_arg_at(expression, 1)))
+        return expression;
+      return rebuild(NodeType::Pow, {base, exponent});
+    }
+    case NodeType::Fn: {
+      if (expression.fn_kind() == FnKind::Exp && ast_arg_count(expression) == 1) {
+        if (auto unfolded = unfold_single_exp(expression)) return *unfolded;
+        const Expression argument = unfold_exp_of_logs(ast_arg_at(expression, 0));
+        if (expr_equal(argument, ast_arg_at(expression, 0))) return expression;
+        return make_fn(FnKind::Exp, {argument});
+      }
+      std::vector<Expression> arguments;
+      bool changed = false;
+      for (const Expression& argument : expression.args()) {
+        const Expression rewritten = unfold_exp_of_logs(argument);
+        changed |= !expr_equal(rewritten, argument);
+        arguments.push_back(rewritten);
+      }
+      return changed ? rebuild(expression.type(), arguments) : expression;
+    }
+    default:
+      return expression;
+  }
+}
+
 bool integrating_primitives(const OdeSpec& spec, const Expression& variable,
                             IntegrationResult& i_integral, IntegrationResult& j_integral) {
   IntegrateOptions options;
   options.constants = ConstantPolicy::None;
   i_integral = integrate(spec.px, variable, Assumptions{}, options);
   if (!integrable_step(i_integral)) return false;
-  j_integral = integrate(exp(i_integral.value) * spec.qx, variable, Assumptions{}, options);
-  return integrable_step(j_integral);
+  const Expression raw_integrand = make_mul({exp(i_integral.value), spec.qx});
+  std::vector<Expression> candidates{raw_integrand};
+  const Expression unfolded = unfold_exp_of_logs(raw_integrand);
+  if (!expr_equal(unfolded, raw_integrand)) candidates.push_back(unfolded);
+  for (const Expression& candidate : candidates) {
+    j_integral = integrate(candidate, variable, Assumptions{}, options);
+    if (integrable_step(j_integral)) return true;
+  }
+  return false;
 }
 
 SymbolicOdeResult solve_first_order_linear(const OdeSpec& spec, const Expression& variable) {
@@ -610,7 +773,7 @@ SymbolicOdeResult solve_first_order_linear(const OdeSpec& spec, const Expression
     if (result.failure == FailureKind::None) result.failure = FailureKind::NotSupported;
     return result;
   }
-  if (!residual_is_zero(differentiate(i_integral.value, variable) - spec.px)) {
+  if (!(residual_is_zero(differentiate(i_integral.value, variable) - spec.px))) {
     result.failure = FailureKind::ResourceLimit;
     return result;
   }
@@ -618,10 +781,23 @@ SymbolicOdeResult solve_first_order_linear(const OdeSpec& spec, const Expression
   result.family = make_mul({exp(-i_integral.value),
                             make_add({constants[0].second, j_integral.value})});
   result.constants.push_back(constants[0].first);
+  /* [EDO-010/LFO/PRESENTAÇÃO] Cadena de provas na ordem certa (medido: RIC03 e LFO05 recusavam
+   * porque a apresentação DESDOBRADA só era tentada DEPOIS da prova crua já reprovada — ordem
+   * invertida). A forma crua é tentada primeiro (comportamento pré-EDO-010 byte-idêntico nos casos
+   * que já publicavam); se NÃO fecha, a forma desdobrada exp(Σ c·log u)→Π u^c é provada como
+   * SEGUNDA chance antes da recusa. Nenhuma forma publica sem residuo zero próprio. */
+  const Expression presented = unfold_exp_of_logs(result.family);
+  const bool presented_distinct = !expr_equal(presented, result.family);
   if (!linear_residual_proven(result.family, spec, variable)) {
-    result.family = Expression();
-    result.failure = FailureKind::ResourceLimit;   // sem prova, sem publicação
-    return result;
+    if (presented_distinct && linear_residual_proven(presented, spec, variable)) {
+      result.family = presented;   // mesma matemática, spelling que o oráculo canonicaliza
+    } else {
+      result.family = Expression();
+      result.failure = FailureKind::ResourceLimit;   // sem prova, sem publicação
+      return result;
+    }
+  } else if (presented_distinct && linear_residual_proven(presented, spec, variable)) {
+    result.family = presented;   // limpeza cosmética sob prova já fechada
   }
   result.conditions = conjunction(i_integral.conditions, j_integral.conditions);
   result.residual_verified = true;
@@ -1283,38 +1459,6 @@ SymbolicOdeResult solve_reduced_first_order(const OdeSpec& spec, const Expressio
   return solve_first_order_linear(reduced, variable);
 }
 
-// Deteccao automatica (Unspecified): so a forma inequivoca desta fase — rhs puro em x.
-OdeClass detect_class(const OdeSpec& spec) {
-  if (!spec.fx.is_null() && spec.gy.is_null() && spec.px.is_null() && spec.qx.is_null() &&
-      spec.coeffs.empty())
-    return OdeClass::DirectIntegrate;
-  return OdeClass::Unspecified;
-}
-
-}  // namespace
-
-SymbolicOdeResult ode_solve_exact(const OdeSpec& spec) {
-  SymbolicOdeResult result;
-  const Expression variable = spec.variable ? spec.variable : symbol("x");
-  OdeClass kind = spec.kind == OdeClass::Unspecified ? detect_class(spec) : spec.kind;
-  if (kind == OdeClass::DirectIntegrate) {
-    if (spec.order < 1 || spec.fx.is_null()) {
-      result.failure = FailureKind::InvalidArgument;
-      return result;
-    }
-    return solve_direct_integrate(spec, variable);
-  }
-  if (kind == OdeClass::Separable) return solve_separable(spec, variable);
-  if (kind == OdeClass::FirstOrderLinear) return solve_first_order_linear(spec, variable);
-  if (kind == OdeClass::SpecialODE) return special::solve_special_ode(spec);
-  if (kind == OdeClass::ConstantCoefficients)
-    return spec.qx.is_null() ? solve_constant_coefficients(spec, variable)
-                             : solve_nonhomogeneous(spec, variable);
-  result.failure = FailureKind::NotSupported;   // classe da fase .6 ainda nao landeada
-  return result;
-}
-
-
 // ===== FASE .5 — problema de valor inicial =====
 // Dobra de SUBSTÂNCIA de constantes exata: exp(2·0)→1 exige fold de subárvores puramente
 // racionais (a casa não colapsa mul(2,0) nem exp(0) sozinha — medido na fase). Só o que o
@@ -1377,6 +1521,301 @@ std::optional<Rational> rational_node_value(const Expression& expression) {
   }
   return std::nullopt;
 }
+
+// ===== EDO-010 — FAMÍLIAS-ALVO DO CATÁLOGO (CauchyEuler / Clairaut / Riccati / Autonomous) =====
+
+// Mesma arquitetura do núcleo: família só com RESIDUO PROVADO por substituição na EDO original;
+// toda outra saída é ausência tipada. Referências Mathematica no corpus tmp/ode_oracle/
+// (casos CE*/CLA*/RIC*/AUT* + confirmacões do irmão em conf_cases.txt). Matriz documentada
+// em docs/odo_familias.md.
+
+// --- Cauchy-Euler Σ a_k·x^k·y^(k)=0, a_k∈Q, homogêneo --------------------------------------
+// Rota canônica: y=x^r ⇒ D^k y = r(r−1)…(r−k+1)·x^{r−k} ⇒ polinômio INDICIAL F(r)=Σ a_k·(r)_k.
+// Raízes via solve() da casa (só conjunto COMPLETE), multiplicidade PROVADA por substituição nas
+// derivadas de F; base real canônica:
+//   * raiz real ρ, mult. m  →  x^ρ·(log x)^j, j<m;
+//   * par complexo α±βi     →  x^α·cos(β ln x), x^α·sin(β ln x), × (ln x)^j.
+// Prova final: Σ a_k·x^k·D^k(família) ≡ 0. Domínio x>0 viaja com o resultado (log/pow).
+Expression euler_indicial(const OdeSpec& spec, const Expression& symbol_r) {
+  std::vector<Expression> terms;
+  for (std::size_t k = 0; k < spec.coeffs.size(); ++k) {
+    Expression factor = spec.coeffs[k];
+    if (k >= 1) factor = make_mul({factor, symbol_r});                    // primeiro fator: r
+    for (long long t = 1; t < static_cast<long long>(k); ++t)
+      factor = make_mul({factor, symbol_r - rational(t, 1)});            // (r−t), t=1..k−1
+    terms.push_back(factor);
+  }
+  return make_add(terms);
+}
+
+void push_euler_real_chain(std::vector<Expression>& basis, const Expression& root,
+                           long long multiplicity, const Expression& variable) {
+  const Expression power_term = make_pow(variable, root);
+  const Expression log_x = make_fn(FnKind::Log, {variable});
+  for (long long j = 0; j < multiplicity; ++j)
+    basis.push_back(j == 0 ? power_term : make_mul({power_term, pow(log_x, j)}));
+}
+
+void push_euler_pair_chain(std::vector<Expression>& basis, const Expression& real_part,
+                           const Expression& imag_part, long long multiplicity,
+                           const Expression& variable) {
+  auto alpha_value = real_part.try_rational();
+  const bool skip_envelope = alpha_value && alpha_value->is_zero();   // x⁰≡1: envelope omitido
+  const Expression envelope = skip_envelope ? Expression() : make_pow(variable, real_part);
+  const Expression log_x = make_fn(FnKind::Log, {variable});
+  const Expression angle = scaled_variable(imag_part, log_x);          // β·ln x
+  for (long long j = 0; j < multiplicity; ++j) {
+    const Expression log_power = j == 0 ? Expression() : pow(log_x, j);
+    for (FnKind kind : {FnKind::Cos, FnKind::Sin}) {
+      Expression term = make_fn(kind, {angle});
+      if (log_power) term = make_mul({log_power, term});
+      if (envelope) term = make_mul({envelope, term});
+      basis.push_back(term);
+    }
+  }
+}
+
+// Classificação das raízes da indicial em cadeias Euler (espelha characteristic_basis do núcleo:
+// consome pares conjugados PROVADOS; raiz órfã ou estrutura incompleta ⇒ false = ausência).
+bool euler_characteristic_basis(const Expression& polynomial, const SolutionSet& roots,
+                                const Expression& symbol_r, long long degree,
+                                const Expression& variable, std::vector<Expression>& basis) {
+  std::vector<bool> consumed(roots.solutions.size(), false);
+  for (std::size_t i = 0; i < roots.solutions.size(); ++i) {
+    if (consumed[i]) continue;
+    if (roots.solutions[i].size() != 1) return false;
+    const Expression root = roots.solutions[i][0].to;
+    long long multiplicity = root_multiplicity(polynomial, symbol_r, root, degree + 1);
+    /* [EDO-010/MULT] Fallback por CONTAGEM: quando a substituição não canonicaliza o resíduo
+     * (medido em raízes COMPLEXAS com radical — (i√5/2)² exige dobra que o normalizador atual
+     * não faz), aceitamos multiplicidade 1 SOMENTE se o solve() COMPLETE listou exatamente
+     * `degree` raízes distintas — argumento cardinal do próprio contrato de completude da casa
+     * (polinômio de grau n tem no máximo n raízes; n distintas listadas ⇒ todas simples). */
+    if (multiplicity == 0 &&
+        static_cast<long long>(roots.solutions.size()) == degree)
+      multiplicity = 1;
+    if (multiplicity == 0) return false;
+    consumed[i] = true;
+    if (!is_complex_number(root)) {
+      push_euler_real_chain(basis, root, multiplicity, variable);
+      continue;
+    }
+    bool paired = false;
+    for (std::size_t j = i + 1; j < roots.solutions.size(); ++j) {
+      if (consumed[j]) continue;
+      const Expression candidate = roots.solutions[j][0].to;
+      const bool conjugates =
+          is_complex_number(candidate) &&
+          expr_equal(full_simplify(complex_real_part(candidate)),
+                     full_simplify(complex_real_part(root))) &&
+          residual_is_zero(full_simplify(complex_imaginary_part(candidate) +
+                                         complex_imaginary_part(root)));
+      if (conjugates) {
+        consumed[j] = true;
+        paired = true;
+        push_euler_pair_chain(basis, complex_real_part(root), complex_imaginary_part(root),
+                              multiplicity, variable);
+        break;
+      }
+    }
+    if (!paired) return false;
+  }
+  return true;
+}
+
+SymbolicOdeResult solve_cauchy_euler(const OdeSpec& spec, const Expression& variable) {
+  SymbolicOdeResult result;
+  // Reuso do validador dos coeficientes racionais do núcleo (líder ≠ 0, grau consistente).
+  const FailureKind input_failure = constant_coeffs_input_failure(spec);
+  if (input_failure != FailureKind::None) { result.failure = input_failure; return result; }
+  if (!spec.qx.is_null()) {
+    result.failure = FailureKind::NotSupported;   // fatia NÃO-homogênea segue fora (follow-up)
+    return result;
+  }
+  const Expression symbol_r = symbol("r");
+  const Expression indicial = euler_indicial(spec, symbol_r);
+  SolutionSet roots;
+  if (!resolve_characteristic_roots(indicial, symbol_r, roots)) {
+    result.failure = roots.failure != FailureKind::None ? roots.failure : FailureKind::NotSupported;
+    return result;
+  }
+  std::vector<Expression> basis;
+  if (!euler_characteristic_basis(indicial, roots, symbol_r, spec.order, variable, basis) ||
+      basis.size() != spec.coeffs.size() - 1u) {
+    result.failure = FailureKind::ResourceLimit;   // estrutura de raízes não provada
+    return result;
+  }
+  result.family = assemble_constant_family(spec, basis, result.constants);
+  // Prova final: Σ a_k·x^k·D^k(família) tem de canonicalizar em zero.
+  std::vector<Expression> residual_terms;
+  for (std::size_t k = 0; k < spec.coeffs.size(); ++k)
+    residual_terms.push_back(make_mul({spec.coeffs[k],
+        make_mul({pow(variable, static_cast<long long>(k)),
+                  nth_derivative(result.family, variable, static_cast<long long>(k))})}));
+  if (!residual_is_zero(make_add(residual_terms))) {
+    result.family = Expression();
+    result.failure = FailureKind::ResourceLimit;
+    return result;
+  }
+  result.conditions = Assumptions{}.with(positive(variable));   // x>0: ramo de log/pow
+  result.residual_verified = true;
+  result.status = SolveStatus::Generic;
+  return result;
+}
+
+// --- Clairaut y = x·p + f(p), p=y' ----------------------------------------------------------
+// Família GERAL y = C·x + f(C): como a família é AFIM em x, y'=C e o resíduo
+// y − x·y' − f(y') fecha ESTRUTURALMENTE para QUALQUER f(p) (medido na sonda da missão).
+// O envelope SINGULAR (eliminação paramétrica x+f'(p)=0) segue SEM face — gap declarado, nunca
+// fabricado (precedente DSolve: omissão honesta > lista decorativa).
+SymbolicOdeResult solve_clairaut(const OdeSpec& spec, const Expression& variable) {
+  SymbolicOdeResult result;
+  if (spec.fx.is_null()) { result.failure = FailureKind::InvalidArgument; return result; }
+  const Expression slope_symbol = symbol("p");
+  auto constants = fresh_constants({spec.fx}, 1);
+  const Expression c = constants[0].second;
+  result.family = make_add({make_mul({c, variable}), substitute(spec.fx, {{slope_symbol, c}})});
+  result.constants.push_back(constants[0].first);
+  const Expression slope = differentiate(result.family, variable);
+  const Expression residual = make_add({result.family,
+      make_mul({number(-1), make_mul({variable, slope})}),
+      make_mul({number(-1), substitute(spec.fx, {{slope_symbol, slope}})})});
+  if (!residual_is_zero(residual)) {
+    result.family = Expression();
+    result.failure = FailureKind::ResourceLimit;
+    return result;
+  }
+  result.status = SolveStatus::Generic;
+  result.residual_verified = true;
+  return result;
+}
+
+// --- Riccati y' = q0 + q1·y + q2·y² COM solução particular yp -------------------------------
+// Redução canônica: z=y−yp ⇒ z'=(q1+2q2·yp)·z + q2·z²; w=1/z ⇒ w'+(q1+2q2·yp)·w = −q2,
+// que É FirstOrderLinear do núcleo (prova herdada). O hint yp é AUDITADO por substituição na
+// EDO ORIGINAL antes da redução — sem prova do hint, ResourceLimit, jamais chute.
+SymbolicOdeResult solve_riccati(const OdeSpec& spec, const Expression& variable) {
+  SymbolicOdeResult result;
+  if (spec.coeffs.size() != 3u) { result.failure = FailureKind::InvalidArgument; return result; }
+  if (spec.particular.is_null()) {
+    result.failure = FailureKind::NotSupported;   // Riccati genérico vai a Bessel/Airy: fora da classe
+    return result;
+  }
+  const Expression& q0 = spec.coeffs[0];
+  const Expression& q1 = spec.coeffs[1];
+  const Expression& q2 = spec.coeffs[2];
+  const Expression yp = spec.particular;
+  auto riccati_residual_of = [&](const Expression& candidate) {
+    return make_add({differentiate(candidate, variable),
+                     make_mul({number(-1),
+                               make_add({q0,
+                                         make_add({make_mul({q1, candidate}),
+                                                   make_mul({q2, make_mul({candidate, candidate})})})})})});
+  };
+  if (!residual_is_zero(riccati_residual_of(yp))) {
+    result.failure = FailureKind::ResourceLimit;   // "yp não provei": ausência honesta
+    return result;
+  }
+  OdeSpec reduced;
+  reduced.variable = spec.variable;
+  reduced.kind = OdeClass::FirstOrderLinear;
+  /* Componentes CANONIZADOS antes de entregar ao núcleo: px/qx crus saíam com spelling não-aplacado
+   * (add(0,...), mul(-1,1)) e o oráculo de primitivas recusava o que era polinômio óbvio (medido:
+   * EXTRAX1 px=add(−2x,2·(1·x)) devolvia NotSupported). full_simplify é identidade PROVADA pela
+   * casa; nulo ⇒ volta a forma crua (nunca inventar árvore). */
+  const Expression px_raw = make_add({q1, make_mul({number(2), make_mul({q2, yp})})});
+  const Expression qx_raw = make_mul({number(-1), q2});
+  const Expression px_clean = full_simplify(px_raw);
+  const Expression qx_clean = full_simplify(qx_raw);
+  reduced.px = px_clean.is_null() ? px_raw : px_clean;
+  reduced.qx = qx_clean.is_null() ? qx_raw : qx_clean;
+  const SymbolicOdeResult w_result = solve_first_order_linear(reduced, variable);
+  if (w_result.failure != FailureKind::None || w_result.family.is_null()) {
+    result.failure = w_result.failure != FailureKind::None ? w_result.failure
+                                                           : FailureKind::NotSupported;
+    return result;
+  }
+  result.family = make_add({yp, number(1) / w_result.family});
+  result.constants = w_result.constants;
+  if (!residual_is_zero(riccati_residual_of(result.family))) {
+    result.family = Expression();
+    result.failure = FailureKind::ResourceLimit;   // apresentação aninhada que não canonicaliza
+    return result;
+  }
+  result.conditions = w_result.conditions;
+  /* Apresentação CANÔNICA com prova própria: limpa spellings como e^{−0}·(C−x) herdados da redução
+   * (medido em EXTRAX1). Só entra se o residuo provar zero de novo na forma nova. */
+  const Expression simplified = full_simplify(result.family);
+  if (!simplified.is_null() && !expr_equal(simplified, result.family) &&
+      residual_is_zero(riccati_residual_of(simplified)))
+    result.family = simplified;
+  /* Dobra e^0=1 / produtos r colapsados (mesma dobra exata da fase IVP, reutilizada): medido em
+   * EXTRAX1, e^{−∫0} sobrevivia dentro do pow negativo. Gate: residuo de novo ZERO. */
+  const Expression folded = fold_rational_constants(result.family);
+  if (!expr_equal(folded, result.family) && residual_is_zero(riccati_residual_of(folded)))
+    result.family = folded;
+  result.residual_verified = true;
+  result.status = SolveStatus::Generic;
+  return result;
+}
+
+// --- Autônoma y' = g(y): roteamento DIRECTO para Separable com fator-x unitário --------------
+// A prova são as primitivas do núcleo (dG/dy≡1/g e dF/dx≡f); nenhuma matemática nova entra aqui.
+SymbolicOdeResult solve_autonomous(const OdeSpec& spec, const Expression& variable) {
+  SymbolicOdeResult result;
+  if (spec.gy.is_null()) { result.failure = FailureKind::InvalidArgument; return result; }
+  OdeSpec separated;
+  separated.variable = spec.variable;
+  separated.unknown = spec.unknown;
+  separated.kind = OdeClass::Separable;
+  separated.fx = number(1);
+  separated.gy = spec.gy;
+  return solve_separable(separated, variable);
+}
+
+// Deteccao automatica (Unspecified): so a forma inequivoca desta fase — rhs puro em x.
+OdeClass detect_class(const OdeSpec& spec) {
+  if (!spec.fx.is_null() && spec.gy.is_null() && spec.px.is_null() && spec.qx.is_null() &&
+      spec.coeffs.empty())
+    return OdeClass::DirectIntegrate;
+  return OdeClass::Unspecified;
+}
+
+}  // namespace
+
+SymbolicOdeResult ode_solve_exact(const OdeSpec& spec) {
+  SymbolicOdeResult result;
+  const Expression variable = spec.variable ? spec.variable : symbol("x");
+  OdeClass kind = spec.kind == OdeClass::Unspecified ? detect_class(spec) : spec.kind;
+  if (kind == OdeClass::DirectIntegrate) {
+    if (spec.order < 1 || spec.fx.is_null()) {
+      result.failure = FailureKind::InvalidArgument;
+      return result;
+    }
+    return solve_direct_integrate(spec, variable);
+  }
+  if (kind == OdeClass::Separable) return solve_separable(spec, variable);
+  if (kind == OdeClass::FirstOrderLinear) return solve_first_order_linear(spec, variable);
+  if (kind == OdeClass::SpecialODE) return special::solve_special_ode(spec);
+  if (kind == OdeClass::CauchyEuler) return solve_cauchy_euler(spec, variable);
+  if (kind == OdeClass::Clairaut) return solve_clairaut(spec, variable);
+  if (kind == OdeClass::Riccati) return solve_riccati(spec, variable);
+  if (kind == OdeClass::Autonomous) return solve_autonomous(spec, variable);
+  if (kind == OdeClass::Lagrange || kind == OdeClass::OrderReduction ||
+      kind == OdeClass::GreenFunction) {
+    // [EDO-010] RECUSA NOMEADA: classes do catálogo sem face publicada (Lagrange é paramétrica,
+    // OrderReduction exige a subst. p(y), GreenFunction exige kernel/Delta — limites documentados
+    // em docs/odo_familias.md). Ausência identificável pelo nome estável da classe, nunca fallback.
+    result.failure = FailureKind::NotSupported;
+    return result;
+  }
+  if (kind == OdeClass::ConstantCoefficients)
+    return spec.qx.is_null() ? solve_constant_coefficients(spec, variable)
+                             : solve_nonhomogeneous(spec, variable);
+  result.failure = FailureKind::NotSupported;   // classe da fase .6 ainda nao landeada
+  return result;
+}
+
 
 // Equações do sistema: D^ord(family)(point) − value == 0, com constantes como unknowns.
 bool initial_value_equations(const SymbolicOdeResult& general,
