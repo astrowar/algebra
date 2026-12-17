@@ -139,3 +139,22 @@ test_regressions_c45; biblioteca 14/14 + adaptador 11/11.
 Escada restante (decisão pendente): coeficiente MachineReal (~payload) só via rota ENGINE rotulada
 (NumericalResult/BoundKind::Estimated), nunca canal [exato]; √π permanece recusa nomeada — π
 transcendente ⇒ √π NÃO algébrico, a equação muda de classe.
+
+## 6. Injeção Numeric×solve — MEDIDO e pinado (pergunta do dono)
+
+"O que acontece se um Numeric de uma solução for injetado em algo que esperava Rational?"
+Medição completa (suite `solver_numeric_injection`, alvo `math_solver` reativado, âncora R3):
+
+- **Canais estruturais ACEITAM onde a matemática vale para qualquer domínio**: sin(~2·x)=0 publica
+  família COMPLETA x=π·k/~2 sob `integer(k)+nonzero(~2)` (a completude dos zeros é estrutural);
+  linear ~0.5 publica -1/~0.5; quadrática com ~ publica as duas raízes composicionais. O payload
+  viaja DENTRO da publicação com rótulo ~ visível — nada corrompe, nada silencia.
+- **Portões de decisão seguem exigindo Q** (classificação/resíduo/prova de raiz) — recusa nomeada.
+- **[GAP characterizado]**: assimetria de condições — a família de zeros emite nonzero(slope), mas
+  as rotas linear/quadrática NÃO emitem Nonzero quando o pivô é nó Numeric (o gate procura apenas
+  Symbol). Pin fixa o estado atual; correção registrada como follow-up.
+- **Ciclo fechado medido**: payload → recognize_racional (frações contínuas) → representante
+  normalizado → canal exato resolve (-2). Reconhecer não promove a [exato].
+
+Veredicto final para a pergunta do dono: injeção NÃO corrompe — cada canal decide seu papel
+(recusa nomeada / propagação rotulada / aceitação estrutural com obrigação declarada).

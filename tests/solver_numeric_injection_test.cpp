@@ -1,0 +1,100 @@
+// solver_numeric_injection — [F-implementação] injeção de payloads da ilha Numeric (~D29) nas faces
+// de solve(). Medido antes de pinar (relato do dono: "o que acontece se um Numeric for injetado
+// onde se esperava Rational?"): o canal EXATO aceita estruturalmente onde a matemática vale para
+// QUALQUER domínio de coeficiente, e recusa por nome onde o PROCEDIMENTO DE DECISÃO exige Q.
+#include "harness.hpp"
+
+#include <symmath/core/expression.hpp>
+#include <symmath/core/failure.hpp>
+#include <symmath/core/format.hpp>
+#include <symmath/solver/solve.hpp>
+
+using namespace symmath;
+using namespace symmath::testing;
+
+namespace {
+
+Expression number_from_rational(const Rational& value);
+
+Expression X() { return symbol("x"); }
+Expression approx(double value) { return approximate(Numeric{value}); }
+
+std::string dump_solution(const SolutionSet& set) {
+  if (set.solutions.empty()) return "<sem-solucao>";
+  char buf[1024];
+  format_into(set.solutions.front()[0].to, buf, sizeof(buf));
+  return std::string(buf);
+}
+
+void scenario_canais_estruturais_aceitam() {
+  // Zeros de sin: sin(a·x)=0 ⇔ a·x=kπ vale PARA TODO a≠0 — completude estrutural independente do
+  // domínio do coeficiente; a obrigação de não-degenerescência VIAJA na condição (medido).
+  const Expression trig_eq = cond_equal(make_fn(FnKind::Sin, {make_mul({approx(2.0), X()})}), number(0));
+  const SolutionSet trig = solve({trig_eq}, {X()});
+  check(trig.status == SolveStatus::Complete && !trig.solutions.empty(),
+        "[inject] sin(~2·x)=0 publica família COMPLETA — a validade é estrutural, não aritmética");
+  check(dump_solution(trig).find("~2") != std::string::npos,
+        "[inject] o payload ~ viaja DENTRO da família publicada (rotulo ~ visível no formato)");
+  bool zero_obrigacao = format(trig.conditions).find("nonzero(") != std::string::npos;
+  check(zero_obrigacao,
+        "[inject] nonzero(~slope) acompanha a publicação — obrigação de não-degenerescência declarada");
+
+  // Linear: inversão de corpo vale sobre qualquer coeficiente ≠ 0 (medido: -1/~0.5 completo).
+  const Expression linear_eq =
+      cond_equal(make_add({make_mul({approx(0.5), X()}), number(1)}), number(0));
+  const SolutionSet linear = solve({linear_eq}, {X()});
+  check(linear.status == SolveStatus::Complete && dump_solution(linear).find("~0.5") != std::string::npos,
+        "[inject] equação linear com ~ publica inversão estrutural (canal exato NÃO corrompe)");
+
+  // Quadrática com ~: a fórmula de Bhaskara é composicional — raízes saem em forma radical com o
+  // payload dentro (medido: par ± com ~2 no discriminante).
+  const Expression quad_eq =
+      cond_equal(make_add({make_mul({approx(2.0), make_pow(X(), number(2))}), number(-2)}), number(0));
+  const SolutionSet quad = solve({quad_eq}, {X()});
+  check(quad.solutions.size() == 2,
+        "[inject] quadrática com ~ publica AS DUAS raízes da fórmula composicional");
+}
+
+void scenario_assimetria_de_condicoes_characterizada() {
+  // [CHARACTERIZATION→GAP NOMEADO] Medido: a família de ZEROS emite nonzero(slope) mas as rotas
+  // linear/quadrática publicam sem condição quando o pivô é nó Numeric — o gate de emissão procura
+  // apenas Symbol (sld05_has_symbol). Matematicamente a inversão exige pivô≠0: follow-up registrado
+  // (emitir Nonzero também para pivôs aproximados); este pin fixa o estado atual.
+  const Expression linear_eq =
+      cond_equal(make_add({make_mul({approx(0.5), X()}), number(1)}), number(0));
+  const SolutionSet linear = solve({linear_eq}, {X()});
+  check(format(linear.conditions).empty(),
+        "[inject-gap] rota linear NÃO emite nonzero(~pivô) hoje — characterização do asymmetria");
+}
+
+void scenario_reconhecer_de_volta_funciona() {
+  // O CICLO completo medido: payload → reconhecer-racional (frações contínuas) → representante
+  // exato → canal exato resolve normalmente. Reconhecer NÃO-promove a [exato]: quem consome
+  // continua decidindo o rótulo (semântica estimada do recognize_racional).
+  const auto recognized = recognize_rational(0.5, 1e-12, 100);
+  check(recognized.representative.has_value() && *recognized.representative == Rational(1, 2),
+        "[inject] recognize_racional devolve 1/2 normalizado para o payload 0.5");
+  if (!recognized.representative) return;
+  const Expression restored =
+      cond_equal(make_add({make_mul({number_from_rational(*recognized.representative), X()}), number(1)}),
+                 number(0));
+  const SolutionSet solved = solve({restored}, {X()});
+  check(solved.status == SolveStatus::Complete && dump_solution(solved) == "-2",
+        "[inject] representante reconhecido entra no canal exato e resolve (-2)");
+}
+
+Expression number_from_rational(const Rational& value) {
+  return rational(value.numerator().to_long_long(), value.denominator().to_long_long());
+}
+
+}  // namespace
+
+static int symmath_suite_solver_numeric_injection() {
+  std::cout << "SymMath — SOLVER × NUMERIC-INJECTION (canais estruturais vs portões de decisão)\n";
+  scenario("canais_estruturais_aceitam", scenario_canais_estruturais_aceitam);
+  scenario("assimetria_de_condicoes", scenario_assimetria_de_condicoes_characterizada);
+  scenario("reconhecer_de_volta_funciona", scenario_reconhecer_de_volta_funciona);
+  return report("solver-numeric-injection valida a fronteira medida");
+}
+
+SYM_MATH_REGISTER("solver_numeric_injection", "solver", symmath_suite_solver_numeric_injection)

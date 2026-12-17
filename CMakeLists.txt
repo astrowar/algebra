@@ -313,6 +313,15 @@ set_tests_properties(contract_core PROPERTIES
                      FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
 add_dependencies(check ${SYMMATH_MODULE_TEST_TARGETS})
 
+# Família solver — REATIVADA pela fatia de injeção Numeric×solve. Alvo ctest histórico `math_solver`
+# é âncora R3; suítes solver_* futuras entram neste mesmo add_executable (regra das famílias).
+add_executable(symmath_math_solver
+  tests/runner_math_solver.cpp            # entry-point LOCAL da família (regra do runner_math_algebra)
+  tests/solver_numeric_injection_test.cpp)   # [inject] canais estruturais vs portões de decisão
+target_link_libraries(symmath_math_solver PRIVATE symmath)
+add_test(NAME math_solver COMMAND symmath_math_solver solver)
+set_tests_properties(math_solver PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
+
 # Família algebra — REATIVADA pela fatia F4 (domínio AlgebraicNumber). O alvo ctest histórico
 # `math_algebra` é âncora R3; as demais suítes algebra_* seguem na fila de reescrita e entram NESTE
 # mesmo add_executable quando forem readicionadas (mesma regra da família calculus).
