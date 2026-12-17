@@ -349,11 +349,12 @@ int main() {
       HT_CHECK(!derived.is_null());
       HT_CHECK(symmath::calc_integ::radical_forms_equal(derived, integrand, x_sym, budget));
     }
-    /* Sinal NEGATIVO declarado: outra família (log/artanh) — a recusa diz isso em vez de prometer atan */
+    /* Sinal NEGATIVO declarado: esta linha passou a RESOLVER pela família log (peça 2b). O pin antigo
+     * fixava a recusa <negative_parameter_branch>; o facto mudou por decisão registrada, então o pin
+     * acompanha o comportamento medido em vez de perpetuar a ausência. */
     sm_result negative_quad{};
-    HT_CHECK(invoke_list(SYM_OP_INTEGRATE, {"1/(x*x+a)", "x", "a<0"}, &negative_quad) ==
-             SYM_OP_NOT_SUPPORTED);
-    HT_CHECK_STR(negative_quad.qualifier, "negative_parameter_branch");
+    HT_CHECK(invoke_list(SYM_OP_INTEGRATE, {"1/(x*x+a)", "x", "a<0"}, &negative_quad) == SYM_OP_OK);
+    HT_CHECK(strstr(negative_quad.text, "log") != nullptr);   /* log, não atan: sinal decide a forma */
     /* Coeficientes generalizados: N/(A·u²+p) com A=9 (k=3), u=2x+1 (m=2), N=5 */
     sm_result scaled_quad{};
     HT_CHECK(invoke_list(SYM_OP_INTEGRATE, {"5/(9*(2*x+1)^2+a)", "x", "a>0"}, &scaled_quad) ==
@@ -381,6 +382,47 @@ int main() {
     HT_CHECK(invoke_list(SYM_OP_INTEGRATE, {"1/(x*x+b^2)", "x", "1", "2", "b!=0"}, &signless_den) ==
              SYM_OP_OK);
     HT_CHECK(strstr(signless_den.conditions, "dominio_real_nao_provedo") != nullptr);
+
+    /* [QUAD-PARAM/2b] Família LOG: u²-q com q>0 DECLARADO publica a primitiva logarítmica em vez de
+     * recusar. Medido antes: recusava com quadratic_sign_undetermined/rule_absent conforme o sinal. */
+    sm_result log_form{};
+    HT_CHECK(invoke_list(SYM_OP_INTEGRATE, {"1/(x*x-q)", "x", "q>0"}, &log_form) == SYM_OP_OK);
+    HT_CHECK(strstr(log_form.text, "log") != nullptr);          /* família log, não atan */
+    HT_CHECK(strstr(log_form.text, "pow(q,-1/2)") != nullptr);  /* raiz expressa como potência canônica */
+    {
+      /* Prova independente da publicação: d/dx[(1/(2√q))(log(x-√q)-log(x+√q))] ≡ 1/(x²-q). */
+      const symmath::Expression xv = symmath::symbol("x");
+      const symmath::Expression qv = symmath::symbol("q");
+      const symmath::Expression root = symmath::make_pow(qv, symmath::rational(1, 2));
+      const symmath::Expression body = symmath::make_add({
+          symmath::make_fn(symmath::FnKind::Log, {symmath::make_add({xv, symmath::make_mul({symmath::number(-1), root})})}),
+          symmath::make_mul({symmath::number(-1),
+                             symmath::make_fn(symmath::FnKind::Log, {symmath::make_add({xv, root})})})});
+      const symmath::Expression candidate =
+          symmath::make_mul({symmath::rational(1, 2), symmath::make_pow(qv, symmath::rational(-1, 2)), body});
+      const symmath::Expression derived = symmath::differentiate(candidate, xv);
+      const symmath::Expression target =
+          symmath::make_pow(symmath::make_add({symmath::make_mul({xv, xv}),
+                                               symmath::make_mul({symmath::number(-1), qv})}),
+                            symmath::rational(-1, 1));
+      symmath::CanonBudget budget{4096};
+      HT_CHECK(!derived.is_null());
+      HT_CHECK(symmath::calc_integ::radical_forms_equal(derived, target, xv, budget));
+    }
+    /* Forma B: usuário escreve u²+a e declara a NEGATIVO — mesma família, sem exigir que ele reescreva. */
+    sm_result neg_form{};
+    HT_CHECK(invoke_list(SYM_OP_INTEGRATE, {"1/(x*x+a)", "x", "a<0"}, &neg_form) == SYM_OP_OK);
+    HT_CHECK(strstr(neg_form.text, "log") != nullptr);
+    /* Sem declaração de sinal: permanece recusa nomeada (as duas famílias trocam de forma pelo sinal). */
+    sm_result unsigned_den{};
+    HT_CHECK(invoke_list(SYM_OP_INTEGRATE, {"1/(x*x-q)", "x"}, &unsigned_den) == SYM_OP_NOT_SUPPORTED);
+    HT_CHECK_STR(unsigned_den.qualifier, "quadratic_sign_undetermined");
+    /* Rótulo forte exige domínio real CERTIFICADO: em [0,1] com q=4 os argumentos dos logs são
+     * negativos, então a definida continua recusa nomeada — nada de valor inventado por conveniência. */
+    sm_result log_interval{};
+    HT_CHECK(invoke_list(SYM_OP_INTEGRATE, {"1/(x*x-4)", "x", "0", "1"}, &log_interval) ==
+             SYM_OP_NOT_SUPPORTED);
+    HT_CHECK_STR(log_interval.qualifier, "closed_form_not_certified");
 
     /* Face definida alinha-se à indefinida: hipóteses/domínio do chamador agora chegam à busca */
     /* Antes desta linha DEF-REAL esta chamada publicava <formal_substitution> com "dominio_real_nao

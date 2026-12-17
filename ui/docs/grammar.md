@@ -165,7 +165,27 @@ assume b != 0; intg(1/(x*x+b^2),x,1,2)   ← só nonzero(b): o denominador PODE 
 Controle numérico independente: `intg(1/(x*x+9),x,1,2)` publica `1/3 * arctan(2/3) - 1/3 * arctan(1/3)`
 = 0.08875068…, exatamente a substituição a = 9 na forma simbólica acima (comparado fora do motor).
 
-Pendência registrada: p < 0 continua sem linha (`negative_parameter_branch`) — pertence à família
+### Peça 2b entregue: a família logarítmica para u² − q
+
+Com o sinal DECLARADO, o denominador quadrático resolve nas duas famílias — atan quando o termo livre é
+positivo, log quando é negativo. Medido antes de escrever a linha: o provador de radicais prova
+d/dx[(1/(2√q))·(log(u−√q) − log(u+√q))] ≡ 1/(u²−q), bruto e pós-expand, então a proposta passa pelo
+mesmo oráculo das demais linhas.
+
+```
+assume q > 0 ; intg(1/(x*x-q),x)   → [exato] 1/2 * q^(-1/2) * (log(x - q^1/2) - log(x + q^1/2)) + C
+assume a < 0 ; intg(1/(x*x+a),x)   → [exato] ... log(x - (-1*a)^1/2) - log(x + (-1*a)^1/2) ... + C
+assume q > 0 ; intg(5/(x*x-q),x)   → [exato] 5/2 * q^(-1/2) * (...) + C      (numerador constante escala)
+intg(1/(x*x-q),x)                  → recusado <quadratic_sign_undetermined>   (sem declaração: não chuta)
+```
+
+Duas formas de entrada, porque as duas são naturais: `u² − q` com `positive(q)` e `u² + a` com `a < 0`.
+Coeficiente não-mônico fica FORA desta fatia (ausência nomeada permanece).
+
+Honestidade de rótulo mantida: em [0,1] com q=4 os argumentos dos logs são negativos, logo
+`intg(1/(x*x-4),x,0,1)` continua recusando `<closed_form_not_certified>` — a engine não usa valor absoluto
+dentro do log e não inventa continuação complexa. Controle externo independente: a primitiva numérica
+`(1/4)(ln|x−2| − ln|x+2|)` dá F(1)−F(0) = −0.27465307… , coerente com a forma publicada na indefinida. — pertence à família
 log/artanh, e publicar atan ali seria afirmação falsa.
 
 ## NÃO suportado (registrado, não adivinhado)

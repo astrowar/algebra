@@ -667,6 +667,12 @@ std::optional<Expression> row_atan_symbolic(const Expression& e, const Expressio
   return primitive;
 }
 
+/* Escala padrão da família log: 1/(2√q) escrita como produto de rationais e potência, para que a
+ * comparação canônica receba uma única forma (sem duplicar literais em dois sítios). */
+Expression canonical_half_inverse_root(const Expression& q) {
+  return make_mul({rational(1, 2), make_pow(q, rational(-1, 2))});
+}
+
 // --- [QUAD-PARAM/2a] Discriminante com RADICAL: den ≡ A·u² + p, p LIVRE de x epositivo -----------
 // DEC-29 cobre A·u²+b² quando o parâmetro JÁ aparece ao quadrado (b), dispensando radical. Esta linha
 // generaliza para p sem forma de quadrado: ∫N/(A·u²+p)dx = N·atan(√A·u/√p)/(√A·m·√p), com u afim de
@@ -746,6 +752,103 @@ std::optional<Expression> row_atan_radical(const Expression& e, const Expression
   return primitive;
 }
 
+/* [QUAD-PARAM/2b] Familia LOG para denominador da forma u² − q com q POSITIVO declarado:
+ *   ∫dx/(u²−q) = (1/(2√q))·(log(u−√q) − log(u+√q))
+ * MEDIDO antes de escrever a linha: o provador de radicais prova esta identidade (bruta e pós-expand),
+ * então a proposta é confirmada pelo mesmo oráculo das outras linhas — nenhuma segunda verdade.
+ *
+ * Duas formas de entrada, ambas exigindo DECLARE explicitamente o sinal:
+ *   u² − q  com positive(q)      (o usuario escreve o menos e declara o parametro positivo)
+ *   u² + p  com p declarado < 0  (o usuario escreve o mais e declara o parametro negativo)
+ * Sem declaracao de sinal nada sai: as duas familias (atan e log) trocam de forma conforme o sinal, e
+ * escolher por palpite publicaria a errada. Coeficiente nao-mônico fica FORA desta fatia (ausência
+ * nomeada permanece), registrado em ui/docs/grammar.md. */
+bool assumption_declares_negative(const Expression& expr, const Assumptions& assumptions) {
+  const Expression zero = number(0);
+  for (const Assumption& item : assumptions.items()) {
+    if (item.kind != PredicateKind::Less) continue;
+    if (!item.lhs.is_null() && expr_equal(item.lhs, expr) && !item.rhs.is_null() &&
+        expr_equal(item.rhs, zero)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+struct LogDifferenceDen {
+  Expression base;    /* u afim/quadrático ao quadrado (coeficiente 1 nesta fatia) */
+  Expression root_base;  /* q > 0 conhecido: a raiz é sqrt(q) */
+};
+
+std::optional<LogDifferenceDen> read_log_difference_den(const Expression& den, const Expression& x,
+                                                        const Assumptions& assumptions) {
+  if (den.type() != NodeType::Add || ast_arg_count(den) != 2) return std::nullopt;
+  const auto& terms = den.args();
+  for (int slot = 0; slot < 2; ++slot) {
+    auto quad = quadratic_term_shape(terms[slot]);
+    if (!quad) quad = squared_mul_term(terms[slot]);
+    if (!quad) continue;
+    if (quad->second != Rational{1}) return std::nullopt;      /* coeficiente ≠ 1: fora da fatia */
+    const auto affine = calc_detail::affine_shape(quad->first, x);
+    if (!affine || affine->slope.is_zero()) continue;          /* base precisa ser afim não-constante */
+    const auto& other = terms[1 - slot];
+    if (other.try_rational()) return std::nullopt;              /* numeral: rotas antigas cobrem */
+    if (!calc_detail::free_of(other, x)) return std::nullopt;
+    /* Forma A: u² − q, onde o outro termo é MUL{−1, q} com q POSITIVO declarado. Medido: a primeira
+     * versão comparava um fator com o nó inteiro (expr_equal(factors[1], other)) e nunca casava, então
+     * 'assume q > 0' + intg(1/(x*x-q),x) recusava sem razão. */
+    if (other.type() == NodeType::Mul) {
+      std::vector<Expression> factors;
+      canon_flatten(other, NodeType::Mul, factors);
+      if (factors.size() == 2u) {
+        for (int slot2 = 0; slot2 < 2; ++slot2) {
+          const auto coeff = factors[slot2].try_rational();
+          const Expression q = factors[1 - slot2];
+          if (!coeff || *coeff != Rational{-1}) continue;
+          if (q.try_rational()) continue;                     /* numeral: rotas antigas cobrem */
+          if (!assumptions.has_positive(q)) continue;
+          return LogDifferenceDen{quad->first, q};
+        }
+      }
+    }
+    /* forma B: u² + p  com p declarado MENOR que zero → q = −p (positivo por declaração) */
+    if (assumption_declares_negative(other, assumptions)) {
+      return LogDifferenceDen{quad->first, calc_detail::fold_exact(make_mul({number(-1), other}))};
+    }
+    return std::nullopt;
+  }
+  return std::nullopt;
+}
+
+std::optional<Expression> row_log_difference(const Expression& e, const Expression& x,
+                                             const IntegRun& options) {
+  if (options.opts.domain != AntiderivativeDomain::Real) return std::nullopt;
+  const auto reciprocal = split_reciprocal(e, &options.assumptions);
+  if (!reciprocal) return std::nullopt;
+  const auto den = read_log_difference_den(reciprocal->denominator, x, options.assumptions);
+  if (!den) return std::nullopt;
+  Expression numerator = number(1);
+  for (const Expression& factor : reciprocal->numerators) {
+    if (!calc_detail::free_of(factor, x)) return std::nullopt;
+    numerator = calc_detail::fold_exact(make_mul({numerator, factor}));
+  }
+  const Expression root = make_pow(den->root_base, rational(1, 2));
+  const Expression scale = canonical_half_inverse_root(den->root_base);
+  const Expression minus_root =
+      calc_detail::fold_exact(make_add({den->base, make_mul({number(-1), root})}));
+  const Expression plus_root = calc_detail::fold_exact(make_add({den->base, root}));
+  const Expression body = calc_detail::fold_exact(
+      make_add({make_fn(FnKind::Log, {minus_root}),
+                make_mul({number(-1), make_fn(FnKind::Log, {plus_root})})}));
+  Expression primitive = scale_by(scale, body);
+  primitive = calc_detail::fold_exact(make_mul({primitive, numerator}));
+  TRACE_STEP("integrate/row_log_difference", e, primitive,
+             "QUAD-PARAM/2b: u²-q com q>0 DECLARADO → (1/(2√q))·(log(u-√q)-log(u+√q)); confirmação "
+             "pelo oráculo (provador de radicais). Sem declaração de sinal a linha não sai.");
+  return primitive;
+}
+
+
 // Dispatcher da linha atan: a perna NUMÉRICA (discriminante positivo racional) mantém precedência
 // byte-idêntica; a perna simbólica só sai sob o gate declarado do chamador (DEC-29).
 std::optional<Expression> row_atan(const Expression& e, const Expression& x,
@@ -754,7 +857,9 @@ std::optional<Expression> row_atan(const Expression& e, const Expression& x,
   if (const auto symbolic = row_atan_symbolic(e, x, options)) return symbolic;
   /* [QUAD-PARAM/2a] Última perna: paramêtro sob raiz, exigindo positive(p) declarado. Fica DEPOIS das
    * duas anteriores para manter byte-idênticos todos os resultados que já saíam por elas. */
-  return row_atan_radical(e, x, options);
+  if (const auto atan_row = row_atan_radical(e, x, options)) return atan_row;
+  /* [QUAD-PARAM/2b] Irmã logarítmica: u²-q com q>0 declarado. Só depois de todas as pernas anteriores. */
+  return row_log_difference(e, x, options);
 }
 
 // --- NÍVEL L4: substituição direta genérica u-sub f(g(x))·g′(x) --------------------------
