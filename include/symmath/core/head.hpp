@@ -25,7 +25,11 @@ class Head {
   // Definicao associada a um simbolo (f[x_] := ..., Plus, Pi).
   SYMMATH_API static Head symbolic(Identifier symbol);
   // Termo funcional arbitrario (outro expression usado como cabeca).
-  SYMMATH_API static Head functional(Expression term);
+  // [CONSTREF] const& em vez de por-valor: os unicos consumidores (head() em head.cpp)
+  // passam lvalue, entao o corpo copia direto para term_ — a copia+movimento do parametro
+  // anterior (par atomico de refcount em shared_ptr) desaparece. Rvalues continuavam moveis,
+  // mas nenhum chamador existe fora do TU; assinatura publicas permanece source-compatible.
+  SYMMATH_API static Head functional(const Expression& term);
 
   SYMMATH_API HeadKind kind() const { return kind_; }
   SYMMATH_API NodeType structural_type() const;      // NodeType::Rational quando nao for estrutural

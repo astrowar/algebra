@@ -19,10 +19,10 @@ Head Head::symbolic(Identifier symbol) {
   return head;
 }
 
-Head Head::functional(Expression term) {
+Head Head::functional(const Expression& term) {
   Head head;
   head.kind_ = HeadKind::Functional;
-  head.term_ = std::move(term);
+  head.term_ = term;   // [CONSTREF] copia unica direta no membro (antes: param + move)
   return head;
 }
 
