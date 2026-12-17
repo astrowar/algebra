@@ -255,6 +255,18 @@ capturado atual até a correção ser decidida).
   nem perde o nome. Fronteiras medidas: numv(1/3) mantém qualificador VAZIO (causa outra —
   corpus 33 intacto); numv(2*pi) herda o nome (constante dentro da árvore);
   numv(exp(1)) continua publicando ~2.718282 (rota própria de n_evaluate). no-gt.
+- **106_numv_i_gaussiano** — [P1-a/Lote-2] numv(i)/numv(3+4*i)/numv((1+i)^2) passam a PUBLICAR
+  `[exato]` via trajetória GAUSSIANA em Q(i) (face irmã n_value_complex, re/im Rigorous erro
+  zero; condição `metodo:trajetoria_exata_qi`). GT medido: N[I,6]=1.`6.*I, N[3+4I,6]=
+  3.`5.9…+4.`6.0…*I, (1+I)²=2*I — a casa fecha EXATO onde o oráculo dá aproximação decimal
+  (mais forte que o GT, coerente com a disciplina exato≠aproximado). ROUND-TRIP medido:
+  '3 + 4 * i' impresso é REPARSIADO idêntico pelo parser (tmp/probe_roundtrip.txt). Fronteiras
+  preservadas bit-a-bit: numv(1/2) segue RECUSADO (rota antiga de racionais intocado — corpus
+  33), numv(pi)/numv((-1)^(1/2)) seguem recusa/ausência nomeada (branch semantics fora do lote).
+  Nota [BORDA-COMANDO]: a recusa 'find_root_start_not_rational' NÃO tem caso corpus porque a
+  gramática do REPL expõe find_root por INTERVALO (bisseção, sem start complexo construível);
+  a recusa vive na face da lib e está pinada em tests/gaussian_foundation_test.cpp (lote0).
+  PASS.
 - **70_roots_quadratica_complexa** — roots(x²+1,x): sem raiz REAL, corpo COMPLETO publica as
   duas raízes complexas exatas ±i (expect final após [BUG-2/MUL-NEG] do dono: entrada top-level
   '-1 * i' agora dobra para '-i'; gate req≤PP_ADD preserva fatores internos/expoentes).

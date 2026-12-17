@@ -9,6 +9,7 @@
 
 #include "num_detail.hpp"
 #include "internal/trace.hpp"
+#include "symmath/core/constants.hpp"
 #include "symmath/core/trap.hpp"
 
 namespace symmath {
@@ -73,6 +74,29 @@ Approximation n_value(const Expression& expression, long long digits, const Assu
              exact ? "trajetoria exata em Q (Rigorous)" : "ausencia honesta: fora da aritmetica exata");
   if (!exact) return absent();   // pi, sqrt(2), transcendentes em pontos racionais: ausência honesta
   return Approximation{*exact, Rational(0), BoundKind::Rigorous};
+}
+
+ComplexApproximation n_value_complex(const Expression& expression, long long digits,
+                                     const Assumptions&) {
+  if (digits <= 0) reject("n_value_complex: dígitos deve ser positivo");
+  // Caminho REAL primeiro: idêntico ao n_value (goldens bit-a-bit para trajetórias em Q).
+  const auto real = expression.is_null() ? std::nullopt : exact_trajectory(expression);
+  if (real)
+    return ComplexApproximation{Approximation{*real, Rational(0), BoundKind::Rigorous},
+                                Approximation{Rational(0), Rational(0), BoundKind::Rigorous}};
+  // [P1-a] Trajetória gaussiana: só LITERAIS puros em Q(i) fecham (num_detail::eval_gauss sobre
+  // a dona única gaussian_*); qualquer outra forma é AUSÊNCIA honesta — jamais aproximação
+  // silenciosa nem descarte da parte imaginária (D29/[B2]; ausent ≠ palpite).
+  const auto gauss = num_detail::eval_gauss(expression);
+  TRACE_STEP("numeric/gauss_evaluation", expression,
+             gauss ? Expression(complex_number(internal::trace_expression(gauss->real_part()),
+                                               internal::trace_expression(gauss->imaginary_part())))
+                   : Expression(),
+             gauss ? "trajetoria exata em Q(i) (Rigorous erro 0)"
+                   : "ausencia honesta: fora da aritmetica exata em Q(i)");
+  if (!gauss) return ComplexApproximation{};   // ausência estruturada: Unknown por construção
+  return ComplexApproximation{Approximation{gauss->real_part(), Rational(0), BoundKind::Rigorous},
+                              Approximation{gauss->imaginary_part(), Rational(0), BoundKind::Rigorous}};
 }
 
 }  // namespace symmath

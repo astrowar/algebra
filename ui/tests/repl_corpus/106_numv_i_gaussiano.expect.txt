@@ -1,0 +1,9 @@
+numv(i)[exato] i
+condicoes:
+metodo:trajetoria_exata_qi
+numv(3+4*i)[exato] 3 + 4 * i
+condicoes:
+metodo:trajetoria_exata_qi
+numv((1+i)^2)[exato] 2 * i
+condicoes:
+metodo:trajetoria_exata_qi

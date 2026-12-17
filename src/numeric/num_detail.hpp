@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "symmath/core/expression.hpp"
+#include "symmath/core/gaussian_value.hpp"   // [P1-a] trajetória Q(i): dona única do par
 #include "symmath/core/identifier.hpp"
 #include "symmath/core/rational_value.hpp"
 
@@ -75,6 +76,14 @@ std::optional<Expression> equation_as_function(const Expression& entry);
 // Identificadores dos nós Symbol DISTINTOS da árvore (percorrido pré-ordem determinístico,
 // sem duplicatas). Vazio = nenhuma variável livre visível (constantes não são Symbol).
 std::vector<Identifier> free_symbol_ids(const Expression& expression);
+
+// [P1-a] Trajetória GAUSSIANA EXATA: reconhece apenas LITERAIS puros em Q(i) — constant("i"),
+// racionais, Complex com partes achatáveis e combinações Add/Mul/Pow-inteiro até profundidade 8
+// (mesma política de reconhecimento do lit_of_depth de algebra/complex.cpp; símbolos livres,
+// transcendententes e formas fora ficam FORA => nullopt, ausência honesta).
+// A ARITMÉTICA é a dona única (core/gaussian_value.hpp sobre internal/gauss_detail.hpp —
+// canon_rat_*): nada de segunda verdade aqui. Consumido por numeric/value.cpp (n_value_complex).
+std::optional<GaussianValue> eval_gauss(const Expression& expression);
 
 }  // namespace num_detail
 }  // namespace symmath

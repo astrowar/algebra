@@ -2016,6 +2016,22 @@ sm_status op_numeric(const char* const* argv, int argc, sm_result* out) {
   try {
     Expression val = n_evaluate(e);
     out->n_entries = 1;
+    /* [P1-a/Lote-2] Trajetória GAUSSIANA genuína: quando o motor real está ausente E a face irmã
+     * n_value_complex fecha em Q(i) com parte imaginária NÃO-ZERO, publica o par exato (re/im
+     * Rigorous erro zero). Racionais puros seguem pela rota ANTIGA (goldens bit-a-bit: o caso do
+     * corpus 33 continua recusando); sem prova segue a ausência tipada de antes — nunca aproximação
+     * silenciosa (ausência != palpite). */
+    auto gauss = n_value_complex(e, 16);
+    const bool gauss_genuino =
+        gauss.re.trustworthy() && gauss.im.trustworthy() && !gauss.im.value.is_zero();
+    if (gauss_genuino) {
+      Expression pub = complex_point_expr(gauss);
+      if (!expr_to_text(pub, out, &too_big)) return SYM_OP_RESOURCE_LIMIT;
+      out->exact = gauss.re.exact() && gauss.im.exact();   // rótulo honesto: Rigorous+erro zero em ambos
+      out->approximate = false;
+      copy_capped("metodo:trajetoria_exata_qi", out->conditions, sizeof(out->conditions), NULL_BOOL());
+      return SYM_OP_OK;
+    }
     if (val.is_null()) {
       return SYM_OP_ABSENT;
     }

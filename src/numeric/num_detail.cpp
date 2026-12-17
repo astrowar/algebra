@@ -8,6 +8,7 @@
 
 #include "internal/poly_canon.hpp"
 #include "internal/fn_catalog.hpp"
+#include "symmath/core/constants.hpp"   // [P1-a] is_constant_named(value, "i")
 
 namespace symmath {
 namespace num_detail {
@@ -297,6 +298,80 @@ std::vector<Identifier> free_symbol_ids(const Expression& expression) {
   std::vector<Identifier> ids;
   collect_symbols(expression, ids);
   return ids;
+}
+
+// ===== [P1-a] Trajetória gaussiana exata em Q(i) ==========================================
+namespace {
+
+// Parte real achatada: átomo racional OU Complex com im literal zero (coerção REP01/CMP07 —
+// mesma política do flat_real de algebra/complex.cpp; a ARITMÉTICA não é duplicada aqui,
+// só o reconhecimento léxico de LITERAIS puros).
+std::optional<Rational> gauss_flat_real(const Expression& value) {
+  if (value.type() == NodeType::Rational) return value.rational_value();
+  if (!is_complex_number(value)) return std::nullopt;
+  const auto parts = value.args();
+  const auto im = gauss_flat_real(parts[1]);
+  if (im && im->is_zero()) return gauss_flat_real(parts[0]);
+  return std::nullopt;
+}
+
+// Reconhecimento recursivo de literais puros em Q(i), profundidade máxima 8 (espelha
+// lit_of_depth de complex.cpp: determinismo e orçamento estrutural idênticos).
+std::optional<GaussianValue> gauss_lit(const Expression& value, int depth) {
+  if (is_constant_named(value, "i")) return gaussian_value(Rational{}, Rational{1});
+  if (value.type() == NodeType::Rational)
+    return gaussian_value(value.rational_value(), Rational{});
+  if (depth >= 8) return std::nullopt;
+  if (value.type() == NodeType::Add) {
+    const auto terms = value.args();
+    if (terms.empty()) return std::nullopt;
+    std::optional<GaussianValue> acc;
+    for (const Expression& term : terms) {
+      const auto part = gauss_lit(term, depth + 1);
+      if (!part) return std::nullopt;
+      acc = acc ? std::optional<GaussianValue>{gaussian_add(*acc, *part)} : part;
+    }
+    return acc;
+  }
+  if (value.type() == NodeType::Mul) {
+    const auto factors = value.args();
+    if (factors.empty()) return std::nullopt;
+    std::optional<GaussianValue> acc{gaussian_value(Rational{1}, Rational{})};
+    for (const Expression& factor : factors) {
+      const auto part = gauss_lit(factor, depth + 1);
+      if (!part) return std::nullopt;
+      acc = gaussian_mul(*acc, *part);
+    }
+    return acc;
+  }
+  if (value.type() == NodeType::Pow) {
+    const auto parts = value.args();
+    if (parts.size() != 2) return std::nullopt;
+    const auto base = gauss_lit(parts[0], depth + 1);
+    const auto exponent = parts[1].try_rational();
+    if (!base || !exponent || !exponent->is_integer()) return std::nullopt;
+    const Integer& count = exponent->numerator();
+    if (!count.fits_long_long()) return std::nullopt;
+    const long long k = count.to_long_long();
+    if (k < -4096 || k > 4096) return std::nullopt;   // mesmo teto determinístico de complex.cpp
+    if (k >= 0) return gaussian_pow(*base, static_cast<unsigned long long>(k));
+    const auto powered = gaussian_pow(*base, static_cast<unsigned long long>(-k));
+    if (!powered) return std::nullopt;                 // base zero com expoente negativo: ausência
+    return gaussian_div(gaussian_value(Rational{1}, Rational{}), *powered);
+  }
+  if (!is_complex_number(value)) return std::nullopt;
+  const auto parts = value.args();
+  const auto re = gauss_flat_real(parts[0]);
+  const auto im = gauss_flat_real(parts[1]);
+  if (!re || !im) return std::nullopt;
+  return gaussian_value(*re, *im);
+}
+
+}  // namespace
+
+std::optional<GaussianValue> eval_gauss(const Expression& expression) {
+  if (expression.is_null()) return std::nullopt;
+  return gauss_lit(expression, 0);
 }
 
 std::optional<Rational> rational_of_double(double value, long long digits) {
