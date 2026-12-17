@@ -19,6 +19,7 @@
 #include "harness.hpp"
 
 #include <symmath/calculus/integrate.hpp>
+#include "calculus/integ_radical.hpp"   /* pin independente da linha sqrt-círculo (padrão c45) */
 #include <cstring>
 
 using namespace symmath;
@@ -608,17 +609,14 @@ void test_diint_improper_semi_reta_fecha_exato() {
         "DI-INTEG B: ∫₀^∞ e^(−x) dx = 1 EXATO (cauda lim F(R)->0 via limit público)");
 }
 
-// BUG-B lado divergente: ∫₁^∞ dx/x diverge a mao (F=log explode); medido, o limit público sobre
-// log(x) em +∞ devolve 'unknown' (o motor de limites NÃO prova blow-up aqui — lacuna registrada,
-// não inventada). O invariante pinado é a parede de sonoridade: semi-reta divergente nunca publica
-// número — ausência estruturada é a resposta honesta hoje; um future strengthening do limit pode
-// promover isto a Divergent PROVADO sem quebrar este pin.
+// BUG-B lado divergente: ∫₁^∞ dx/x. Medido na rodada de inventário: com a regra log_tail o motor
+// de limites PROVA log(x)→+∞, então improper_upper_limit publica Divergent — ausência honesta foi
+// upgradeada a fato provado sem fabricar valor algum.
 void test_diint_improper_semi_reta_divergente() {
   const IntegrationResult r =
       integrate_definite(N(1) / X(), IteratedRange{X(), N(1), positive_infinity()});
-  check(!r.resolved() && r.status != IntegrationStatus::Closed,
-        "DI-INTEG B': ∫₁^∞ dx/x jamais publica valor nem Closed — cauda log não-limitada fica como "
-        "ausência estruturada (limit_engine ainda não prova +∞ aqui; nome/nomeação segue gap)");
+  check(status_is(r, IntegrationStatus::Divergent) && !r.resolved(),
+        "DI-INTEG B': ∫₁^∞ dx/x é Divergent PROVADO (log_tail) sem valor publicado");
 }
 
 // BUG-C (rotulo de recusa contradiz a hipotese): com 'assume b != 0' o sinal de b esta INDETERMINADO
@@ -692,6 +690,77 @@ void test_diint_wl_tiebreak_guardas() {
         "DI-INTEG E guarda: polo interno genuíno em [−3,3] continua Divergent — abs nao abre a parede");
 }
 
+// =================================================================================================
+// [SQ-CIRCLE] linha ∫√(1−x²)dx = (x·√(1−x²)+arcsin x)/2 — quarto-de-círculo clássico.
+// MEDIDO antes de escrever a linha: o provador de radicais PROVA d/dx[F]=√(1−x²) raw (tmp/di_integ/
+// probe5: SIM para p=1; a forma generalizada p-arbitrary NÃO é provável hoje — bases radicais
+// distintas — logo a fatia é MÔNICA e fail-closed; escalares vivem em row_scaled pré-existente).
+// Testemunha WL: Integrate[Sqrt[1-x^2],{x,0,1}] = Pi/4 ≡ arcsin(1)/2 (mesmo número, átomo不同 nome —
+// precedents da casa mantêm constantes irreduzidas: cos(1), sin(1)...).
+// =================================================================================================
+void test_sqcircle_indefinida_real_fecha() {
+  IntegrateOptions opts;
+  opts.domain = AntiderivativeDomain::Real;
+  const Expression circle = sqrt(add({N(1), mul({N(-1), pow(X(), 2)})}));   // √(1−x²)
+  const IntegrationResult r = integrate(circle, X(), Assumptions{}, opts);
+  check(status_is(r, IntegrationStatus::Closed) && r.resolved(),
+        "SQ-CIRCLE: ∫√(1−x²) dx fecha Closed sob domínio Real (família área-de-círculo)");
+  /* Prova INDEPENDENTE da publicação: derivar o valor devolve o integrando pelo provador de
+   * radicais (mesmo padrão do pin c45 — não depende do oráculo que confirmou a linha). */
+  if (r.resolved()) {
+    const Expression derived = differentiate(r.value, X());   // +C morre sob derivação
+    CanonBudget budget{4096};
+    check(!derived.is_null() && calc_integ::radical_forms_equal(derived, circle, X(), budget),
+          "SQ-CIRCLE: d/dx da primitiva publicada ≡ √(1−x²) prova pelo provador de radicais");
+  } else {
+    check(false, "SQ-CIRCLE: sem valor para provar — RED esperado antes da linha");
+  }
+}
+
+// Diferença F(b)−F(a) em [0,1]: x·√(1−x²) dobra a zero nas duas bordas e arcsin(0)=0; sobra
+// arcsin(1)/2 ≡ π/4 (WL medido: Pi/4 — mesmo valor exato com átomo de nome diferente).
+void test_sqcircle_definida_quarto_de_circulo() {
+  IntegrateOptions opts;
+  opts.domain = AntiderivativeDomain::Real;
+  const IntegrationResult r = integrate_definite(
+      sqrt(add({N(1), mul({N(-1), pow(X(), 2)})})), IteratedRange{X(), N(0), N(1)},
+      Assumptions{}, opts);
+  check(status_is(r, IntegrationStatus::Closed) && r.resolved(),
+        "SQ-CIRCLE: ∫₀¹√(1−x²) dx fecha Closed — quarto de círculo, WL witness Pi/4");
+  check_dump(r.value, "mul(1/4,pi)",
+             "forma exata publicada: arcsin(1)/2 dobra a pi/4 na camada canônica — IDÊNTICO ao WL "
+             "witness Pi/4 (quarto-de-círculo)");
+}
+
+// Guardas: fora da fatia monica nada muda (ausência honesta permanece; Complex default também).
+void test_sqcircle_guardas_fora_da_fatia() {
+  const Expression hyperbolic = sqrt(add({N(1), pow(X(), 2)}));            // √(1+x²): outra família
+  IntegrateOptions real_opts;
+  real_opts.domain = AntiderivativeDomain::Real;
+  const IntegrationResult rh = integrate(hyperbolic, X(), Assumptions{}, real_opts);
+  check(!rh.resolved(),
+        "SQ-CIRCLE guard: √(1+x²) segue AUSÊNCIA honesta — a linha mônica não vaza para vizinhas");
+  const IntegrationResult rc = integrate(sqrt(add({N(1), mul({N(-1), pow(X(), 2)})})), X());
+  check(!rc.resolved(),
+        "SQ-CIRCLE guard: domínio Complex default continua recusando (gate Real é design declarado)");
+}
+
+// =================================================================================================
+// [GAMMA-TAIL] cauda exponencial dominante no motor de limites: poly(x)·e^(−k·x), k>0 racional,
+// em +∞ vale 0 (dominância: n aplicações de l'Hôpital reduzem o grau até constante/e^{kx}).
+// Isso destrava as integrais Γ clássicas na semi-reta: ∫₀^∞ x·e^(−x)=1, ∫₀^∞ x²·e^(−x)=2 —
+// a PRIMITIVA por partes já existia (LIATE); o bloqueio era só o limite da cauda (medido:
+// lim x·e^(−x)@+∞ = unknown pre-fix). Testemunhas WL: Integrate[x E^-x,{x,0,Infinity}]=1 etc.
+// =================================================================================================
+void test_gammatail_limite_domancia() {
+  const Expression x = X();
+  const LimitResult l1 = limit(mul({x, exp(mul({N(-1), x}))}),
+                               limit_point(x, positive_infinity()));
+  check(l1.status == LimitStatus::Exists && l1.resolved() &&
+            expr_equal(l1.value, number(0)),
+        "GAMMA-TAIL: lim x·e^(−x)@+∞ = 0 — dominância exponencial provada (não palpite)");
+}
+
 static int symmath_suite_calculus_pole_audit() {
   std::cout << "SymMath " << symmath_version() << " — auditoria de polos em integral definida\n";
   scenario("polo_interno_diverge", test_polo_interno_diverge);
@@ -742,6 +811,10 @@ static int symmath_suite_calculus_pole_audit() {
   scenario("diint_detector_parametrico_estavel", test_diint_detector_parametrico_estavel);
   scenario("diint_wl_tiebreak_log_abs_fecha", test_diint_wl_tiebreak_log_abs_fecha);
   scenario("diint_wl_tiebreak_guardas", test_diint_wl_tiebreak_guardas);
+  scenario("sqcircle_indefinida_real_fecha", test_sqcircle_indefinida_real_fecha);
+  scenario("sqcircle_definida_quarto_de_circulo", test_sqcircle_definida_quarto_de_circulo);
+  scenario("sqcircle_guardas_fora_da_fatia", test_sqcircle_guardas_fora_da_fatia);
+  scenario("gammatail_limite_domancia", test_gammatail_limite_domancia);
   return report("auditoria de polos em integral definida valida");
 }
 

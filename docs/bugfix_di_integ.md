@@ -115,6 +115,34 @@ fix (3 checks), green after; suite now 82 checks. Re-validation: ctest host **13
 **13/13**; battery 110/110 exit 0 with no crash; embed size deltas vs previous round:
 `libsymmath.a` +1,936 bytes, shipped exes **+0 bytes**.
 
+## Follow-up round 2 — famous-integral inventory + two capability gaps closed
+
+An inventory pass over classic definite integrals (`tmp/di_integ/probe3.cpp` + `witness3.wls`)
+confirmed the published values against WL digit-by-digit and corrected one attribution from round 1:
+the Γ-family antiderivative **already existed** (LIATE integration by parts publishes
+∫x·e^(−x)dx = −e^(−x)(x+1); finite intervals close today, e.g. ∫₀¹x·e^(−x)dx = 1−2/e = WL). The
+half-line blocker was only the LIMIT engine (`lim x·e^(−x)@+∞ = unknown`). Two rows landed:
+
+1. **SQ-CIRCLE** — `row_sqrt_circle`: ∫√(1−x²)dx = (x·√(1−x²)+arcsin x)/2 under domain Real.
+   Measurement first: the radical prover PROVES this identity raw (probe5: SIM for the monic form;
+   the p-generalized arcsin(x/√p) shape is NOT provable today — distinct radical bases — so the row
+   is monic and fail-closed: exact p−x² base, positive rational constant term, zero linear term;
+   scalar multiples already flow through the pre-existing row_scaled). Definite payoff:
+   ∫₀¹√(1−x²)dx publishes `mul(1/4,pi)` — IDENTICAL to the WL witness Pi/4 (the canonical layer
+   folds arcsin(1)→π/2). Guard pins keep √(1+x²) and the Complex default as honest absence.
+2. **GAMMA-TAIL / log_tail** — limit engine: `exponential_tail` now accepts polynomial factors
+   (dominance: n l'Hôpital steps reduce any polynomial against e^{|a|x}; Add-decomposition covers
+   integration-by-parts results like −x·e^(−x)−e^(−x)) and a new `log_tail` proves
+   log(a·x+b)→+∞ for growing affine arguments at +∞. Consequences, all measured:
+   ∫₀^∞ x·e^(−x)dx = 1 and ∫₀^∞ x²·e^(−x)dx = 2 now Closed (= WL 1 and 2); and the round-1 gap
+   D02 upgrades from honest absence to **proven Divergent** (∫₁^∞ dx/x), pin strengthened
+   accordingly. No previously-resolved case changes: both rules only convert prior Unknowns.
+
+Still open after this round (measured, named): Gaussian ∫₀^∞e^(−x²)=√π/2 (no erf line), Dirichlet
+∫₀^∞sin(x)/x=π/2 (non-elementary method), ∫₀¹e^(√x)dx=2 (u-sub √x class), symbolic bounds (e).
+Validation: suite 89 checks green; ctest host 13/13 + embed 13/13; full battery 78+32+22 cases exit
+0; embed deltas: libsymmath.a +5,552 bytes, shipped exes **+0 bytes**.
+
 ## Validation & size
 
 - Probe battery final run: 110/110 cases classified CORRECT or HONEST-ABSENCE; exit 0; no crash, no

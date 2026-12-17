@@ -954,8 +954,47 @@ PointResult finite_limit(const Expression& expression, const Expression& variabl
 // [DEF-INF] cauda exponencial fechada: f = c·e^{a·x+b} com u afim em x (a ≠ 0). Em ±∞ o expoente
 // diverge; e^t → 0 quando t→−∞, → +∞ quando t→+∞. Arg NÃO-affim (e^{−x²}) cai fora — ausência
 // honesta preservada; o coeficiente literal c só inverte o sinal do infinito.
+// Fator POLINOMIAL em var (coeficientes racionais): aceita Symbol da variável, racionais e
+// somas/produtos/potências INTEIRAS NÃO-NEGATIVAS desses átomos. Qualquer outra forma (Fn,
+// expoente fraco/negativo, símbolos estrangeiros) cai fora — ausência antes de afirmação.
+bool polynomial_factor(const Expression& expression, const Expression& variable) {
+  if (expression.is_null()) return false;
+  if (expr_equal(expression, variable)) return true;
+  if (expression.type() == NodeType::Numeric) return true;
+  if (expression.try_rational()) return true;
+  if (expression.type() == NodeType::Add || expression.type() == NodeType::Mul) {
+    const std::vector<Expression> children = expression.args();   // args() POR VALOR (lição pinada)
+    for (const auto& child : children)
+      if (!polynomial_factor(child, variable)) return false;
+    return !children.empty();
+  }
+  if (expression.type() == NodeType::Pow && ast_arg_count(expression) == 2u) {
+    const auto power = ast_arg_at(expression, 1).try_rational();
+    if (!power || !power->is_integer()) return false;
+    const auto exponent = *power;
+    if (exponent.is_negative()) return false;
+    return polynomial_factor(ast_arg_at(expression, 0), variable);
+  }
+  return false;
+}
+
 std::optional<Expression> exponential_tail(const Expression& expression, const Expression& variable,
                                            ExtendedKind kind) {
+  /* [GAMMA-TAIL] soma de caudas: primitivas por partes chegam como ADD de termos dominados
+     ((−x−1)e^{−x} = −x·e^{−x} − e^{−x}); cada termo vale 0 ⇒ a soma vale 0. Qualquer termo fora
+     da classe ou com cauda não-nula devolve ausência — somas mistas 0/±∞ exigem análise de sinal
+     que não existe nesta fatia (fail-closed). */
+  if (expression.type() == NodeType::Add) {
+    const std::vector<Expression> terms = expression.args();
+    if (terms.empty()) return std::nullopt;
+    for (const auto& term : terms) {
+      const auto part = exponential_tail(term, variable, kind);
+      if (!part) return std::nullopt;
+      const auto value = part->try_rational();
+      if (!value || !value->is_zero()) return std::nullopt;
+    }
+    return number(0);
+  }
   std::vector<Expression> factors;
   canon_flatten(expression, NodeType::Mul, factors);
   if (factors.empty()) factors.push_back(expression);
@@ -964,6 +1003,11 @@ std::optional<Expression> exponential_tail(const Expression& expression, const E
   for (const Expression& factor : factors) {
     const auto literal = factor.try_rational();
     if (literal) { scale = canon_rat_mul(scale, *literal); continue; }
+    /* [GAMMA-TAIL] fator polinomial aceito na classe: e^{ax} domina TODO polinômio em ±∞
+     * (n aplicações de l'Hôpital reduzem o grau até constante/e^{|a|x}). Antes estes shapes
+     * caíam em Unknown (split_rat rejeita átomos Fn); nenhum caso já RESOLVIDO muda — a regra
+     * só converte ausências em fatos provados. */
+    if (polynomial_factor(factor, variable)) continue;
     if (tail || factor.type() != NodeType::Fn || factor.fn_kind() != FnKind::Exp ||
         ast_arg_count(factor) != 1)
       return std::nullopt;
@@ -1020,6 +1064,34 @@ std::optional<Expression> arctan_tail(const Expression& expression, const Expres
   return combine_coefficients(std::move(terms));
 }
 
+// [DI-INTEG/gap-D02] c·log(a·x+b) com argumento AFIM crescendo em +∞ diverge para +∞ (log não
+// limitado — fato elementar, sem claim assintótico novo). Argumento decrescente/zero cai fora do
+// domínio real ou para 0⁻: AUSÊNCIA honesta. Fecha a lacuna registrada no ledger: com esta regra,
+// ∫₁^∞ dx/x passa de ausência a Divergent PROVADO (improper_upper_limit já trata tail estendida).
+std::optional<Expression> log_tail(const Expression& expression, const Expression& variable,
+                                   ExtendedKind kind) {
+  if (kind != ExtendedKind::PosInfinity) return std::nullopt;   // fatia mínima registrada
+  std::vector<Expression> factors;
+  canon_flatten(expression, NodeType::Mul, factors);
+  if (factors.empty()) factors.push_back(expression);
+  Rational scale(1);
+  const Expression* tail = nullptr;
+  for (const Expression& factor : factors) {
+    const auto literal = factor.try_rational();
+    if (literal) { scale = canon_rat_mul(scale, *literal); continue; }
+    if (tail || factor.type() != NodeType::Fn || factor.fn_kind() != FnKind::Log ||
+        ast_arg_count(factor) != 1)
+      return std::nullopt;
+    tail = &factor;
+  }
+  if (!tail) return std::nullopt;
+  const auto shape = calc_detail::affine_shape(tail->args()[0], variable);
+  if (!shape || shape->slope.is_zero()) return std::nullopt;
+  if (scale.is_zero()) return number(0);                        // c=0: log vira nulo
+  if (shape->slope.sign() > 0) return positive_infinity();      // argumento → +∞: log → +∞
+  return std::nullopt;                                          // argumento → −∞: domínio real
+}
+
 PointResult infinite_limit(const Expression& expression, const Expression& variable,
                            ExtendedKind kind, CanonBudget& budget) {
   PointResult result;
@@ -1041,6 +1113,13 @@ PointResult infinite_limit(const Expression& expression, const Expression& varia
     result.value = *arcto;
     TRACE_STEP("limit/arctan_tail", expression, *arcto,
                "cauda arctan: c·arctan(a.x+b) em +-inf vale c·(+/-pi/2) (ramo principal Real)");
+    return result;
+  }
+  if (const auto lgrow = log_tail(expression, variable, kind)) {
+    result.status = LimitStatus::Exists;
+    result.value = *lgrow;
+    TRACE_STEP("limit/log_tail", expression, *lgrow,
+               "cauda log: c·log(a.x+b) com argumento afim crescente em +inf diverge para +inf");
     return result;
   }
   auto parts = split_rat(expression, variable, budget);

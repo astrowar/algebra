@@ -862,6 +862,35 @@ std::optional<Expression> row_atan(const Expression& e, const Expression& x,
   return row_log_difference(e, x, options);
 }
 
+/* [SQ-CIRCLE] Quarto-de-círculo clássico: ∫√(1−x²) dx = (x·√(1−x²) + arcsin x)/2.
+ * MEDIDO antes de escrever a linha (tmp/di_integ/probe5): o provador de radicais PROVA
+ * d/dx[F] == √(1−x²) para esta forma; a generalização p-arbitrary (raiz embutida em arcsin(x/√p))
+ * NÃO é provável hoje — bases radicais distintas — logo a fatia é MÔNICA e fail-closed:
+ * só sae quando o denominador-base é EXATAMENTE p − x² com p racional positivo E termo linear zero.
+ * Escalares c·√(1−x²) já são cobertos pela linha row_scaled pré-existente. Gate: domínio Real
+ * (mesma disciplina das linhas radicais — branches de arcsen em C ficam fora desta fatia).
+ * A proposta é confirmada pelo oráculo no topo (verified_primitive) — nunca confiança própria. */
+std::optional<Expression> row_sqrt_circle(const Expression& e, const Expression& x,
+                                          const IntegRun& options) {
+  if (options.opts.domain != AntiderivativeDomain::Real) return std::nullopt;
+  if (e.type() != NodeType::Pow || ast_arg_count(e) != 2) return std::nullopt;
+  const auto power = ast_arg_at(e, 1).try_rational();
+  if (!power || *power != Rational{1, 2}) return std::nullopt;
+  const Expression base = ast_arg_at(e, 0);
+  const auto dense = solver_detail::univariate_coeffs(base, x, Assumptions{});
+  if (!dense || dense->size() != 3u) return std::nullopt;          // precisa ser grau 2 puro
+  if ((*dense)[0].sign() <= 0) return std::nullopt;                // p > 0 racional EXATO
+  if (!(*dense)[1].is_zero()) return std::nullopt;                 // termo linear: fora da fatia
+  if (!(*dense)[2].is_negative() || (*dense)[2] != Rational{-1})   // lead −1 mônico exato
+    return std::nullopt;
+  const Expression sq = make_pow(base, rational(1, 2));            // √(p−x²) sobre a base original
+  Expression primitive = fold_exact(make_mul({rational(1, 2),
+      fold_exact(make_add({make_mul({x, sq}), make_fn(FnKind::ArcSin, {x})}))}));
+  TRACE_STEP("integrate/sq_circle", e, primitive,
+             "SQ-CIRCLE: √(1−x²) → (x·√(1−x²)+arcsin x)/2; oráculo confirma no topo");
+  return primitive;
+}
+
 // --- NÍVEL L4: substituição direta genérica u-sub f(g(x))·g′(x) --------------------------
 // Estratégia (docs/TODO.md §INT nível 4): TESTE DE FORMA estrutural, sem exigir
 // simplificação prévia. Um fator do produto é um NÚCLEO tabelado K(g) (Fn elementar ou Pow de
@@ -1276,6 +1305,7 @@ std::optional<Expression> integrate_node(const Expression& e_in, const Expressio
       if (const auto sech = row_sech_squared(e)) return sech;             // [DEC-06=B] ∫cosh^{−2}=tanh
       if (const auto power = row_power(e, x)) return power;
       if (const auto param = row_pow_parametric(e, x)) return param;      // [SHC-098] afim-paramétrico
+      if (const auto circle = row_sqrt_circle(e, x, options)) return circle;   // [SQ-CIRCLE] √(p−x²) mônico
       if (const auto expanded = row_expand_fallback(e, x, depth, trail, options)) return expanded;
       return row_identity_candidate(e, x, depth, trail, options);
     case NodeType::Symbol:   // ∫x dx = x²/2; símbolo outro já caiu em free_of acima
