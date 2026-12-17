@@ -246,13 +246,13 @@ void test_depth_abort_largura_e_shallow() {
 // [F6] Orçamento RE-MEDIDO: 96 → 104 (+8 = índice do std::variant<Rational,double>). A troco:
 // UM campo numérico na união serve Rational E Numeric (dois formatos viraram um), o switch de
 // ciclo de vida perdeu um caso, e a AST passou a falar a MESMA língua de número da facade.
-// [SSO-LIMBS] Orçamento RE-MEDIDO: 104 → 88 — Integer 32→24 (2 limbs inline ≤64 bits + sinal no
+// [INLINE-LIMBS] Orçamento RE-MEDIDO: 104 → 88 — Integer 32→24 (2 limbs inline ≤64 bits + sinal no
 // meta-word) derruba Rational 64→48; além dos bytes, literais pequenos param de alocar heap.
 static void test_node_budget_union() {
   check(sizeof(Node) <= 88,
-        "[CONTRACT-NODE-BUDGET] sizeof(Node) ≤ 88 B (NODE-UNION+F6+SSO; histórico: 192→96→104→88)");
+        "[CONTRACT-NODE-BUDGET] sizeof(Node) ≤ 88 B (NODE-UNION+F6+INLINE; histórico: 192→96→104→88)");
   check(sizeof(Integer) == 24 && sizeof(Rational) == 48,
-        "[CONTRACT-INTEGER-SSO] Integer=24B / Rational=48B (limbs inline ≤64 bits + sinal no meta-word)");
+        "[CONTRACT-INTEGER-INLINE] Integer=24B / Rational=48B (limbs inline ≤64 bits + sinal no meta-word)");
   // Payloads ativos continuam legíveis pelos accessors públicos (contrato D29 intacto).
   const Expression half = rational(1, 2);
   check(half.type() == NodeType::Rational && half.rational_value().denominator().to_long_long() == 2,

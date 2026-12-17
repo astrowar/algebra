@@ -1,4 +1,4 @@
-# Memória embarcada — ledger medido do SSO-LIMBS e orçamento ESP32
+# Memória embarcada — ledger medido do INLINE-LIMBS e orçamento ESP32
 
 Data: dez/2026 · Branch: v2 · Commits relacionados: `08728e9` (SSO+fix), `003add0` (pin de regressão)
 
@@ -10,7 +10,7 @@ deste documento são MEDIDOS (sondas com override global de `operator new/delete
 de bytes vivos, pico delta por workload isolado) — artefatos brutos em `tmp/peak_memory_report.md`,
 `tmp/memory_sso_report.md`, `tmp/diag_hang_report.md`.
 
-## O que é o SSO-LIMBS (`08728e9`)
+## O que é o INLINE-LIMBS (`08728e9`)
 
 `Integer` carregava `std::vector<uint32>` (24 B de ponteiros) para CADA literal; toda constante
 pequena pagava heap. Agora até **2 limbs (≤64 bits)** vivem inline e o bit de sinal mora no
@@ -39,7 +39,7 @@ pin de regressão em `tests/core_numbers_test.cpp` (`sso_dispatch_por_propriedad
 
 ## Pico por workload (perfil exceções ≡ perfil embarcado; as flags mudam só canal de erro/EH)
 
-| Workload | Baseline f6ec54e | Atual (SSO) | Δ |
+| Workload | Baseline f6ec54e | Atual (INLINE) | Δ |
 |---|---:|---:|---:|
 | Construir polinômio grau 3 | 2 472 B | 2 144 B | −13% |
 | EDO y''+(2/5)y=0 | 17 574 B | 15 550 B | −12% |

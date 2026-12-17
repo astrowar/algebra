@@ -55,7 +55,7 @@ um caso; a AST fala a mesma língua da facade (`numeric_facade.hpp` foi extraíd
 da AST para quebrar o include cycle). Cópia/movimento/destruição do NumericValue são do variant —
 código manual diminuiu. Verificação: biblioteca 13/13 + adaptador 11/11 + estresse 21 tipos × 10k.
 
-- **Opção 2 (fast-path SSO em `Integer`)**: `Rational` 64→~16 B eliminaria as alocações heap dos
+- **Opção 2 (fast-path de limbs inline em `Integer`)**: `Rational` 64→~16 B eliminaria as alocações heap dos
   limbs de literais pequenos e derrubaria o Node de volta para ~56–72 B MESMO com o variant.
 - **Opção 3 (interning/hash-cons of literais/símbolos)**: complementar — árvores típicas param de
   realocar as mesmas constantes. Muda identidade de ponteiro (nova capacidade, não regressão).

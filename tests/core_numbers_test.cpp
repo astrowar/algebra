@@ -241,23 +241,23 @@ void test_recognize_rational() {
 
 }  // namespace
 
-// [SSO-DISPACHO-POR-PROPIEDAD] RED do bug de cópia que travava o load dos binários de teste:
+// [INLINE-DISPACHO-POR-PROPIEDAD] RED do bug de cópia que travava o load dos binários de teste:
 // estado legítimo size≤2 COM dados no heap (cresceu p/ 3+ words e trim devolveu a ≤2). Copiar por
 // size() lia o inline {0,0} e descartava o valor em silêncio — 4294967296+1 virava 0 e gcd entrava
 // em loop (kPiLo de integ_detail.cpp era o gatilho pré-main). O dispatch é pela PROPRIEDADE:
 // heap_words_ != nullptr. Fuzz de ~50 mil pares validou a correção com __int128 como oráculo.
-void test_sso_dispatch_por_propriedade() {
+void test_inline_limbs_dispatch_por_propriedade() {
   const Integer grown = Integer::from_decimal("4294967297");   // 2^32+1: viveu no heap, trim não remove
   const Integer copied(grown);                                  // copy-ctor tem de manter os limbs heap
   check(copied == grown && copied.to_decimal() == "4294967297",
-        "[CONTRACT-INTEGER-SSO-COPY] cópia preserva valor que cresceu no heap e foi_trimado");
+        "[CONTRACT-INTEGER-INLINE-COPY] cópia preserva valor que cresceu no heap e foi_trimado");
   Integer assigned;
   assigned = grown;                                             // copy-assign idem
-  check(assigned == grown, "[CONTRACT-INTEGER-SSO-COPY] atribuição preserva heap-trimado");
+  check(assigned == grown, "[CONTRACT-INTEGER-INLINE-COPY] atribuição preserva heap-trimado");
   check((grown + Integer::from_decimal("1")) == Integer::from_decimal("4294967298"),
-        "[CONTRACT-INTEGER-SSO-COPY] aritmética pós-trim sem corrupção silenciosa");
+        "[CONTRACT-INTEGER-INLINE-COPY] aritmética pós-trim sem corrupção silenciosa");
   check(gcd(Integer(3141592653589793LL), Integer(1000000000000000LL)) == Integer(1LL),
-        "[CONTRACT-INTEGER-SSO-COPY] gcd do gatilho real (kPiLo) fecha em 1 — sem laço infinito");
+        "[CONTRACT-INTEGER-INLINE-COPY] gcd do gatilho real (kPiLo) fecha em 1 — sem laço infinito");
 }
 
 static int symmath_suite_core_numbers() {
@@ -265,7 +265,7 @@ static int symmath_suite_core_numbers() {
   scenario("integer_aritmetica", test_integer_aritmetica);
   scenario("integer_divisao", test_integer_divisao);
   scenario("integer_ordem", test_integer_ordem);
-  scenario("sso_dispatch_por_propriedade", test_sso_dispatch_por_propriedade);
+  scenario("inline_limbs_dispatch_por_propriedade", test_inline_limbs_dispatch_por_propriedade);
   scenario("racional_normalizacao", test_racional_normalizacao);
   scenario("numeric_aproximado", test_numeric_aproximado);
   scenario("ponte_com_ast", test_ponte_com_ast);

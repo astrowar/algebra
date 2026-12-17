@@ -13,7 +13,7 @@
 
 namespace symmath {
 
-// ===== [SSO-LIMBS] implementação do armazenamento de magnitude =========================
+// ===== [INLINE-LIMBS] implementação do armazenamento de magnitude =========================
 // Contratos idênticos ao vector anterior: at() LANÇA std::out_of_range fora do bound; resize só
 // crese (encolher trunca); contagem acima de 2^31−1 limbs é RECUSA nomeada (trap), nunca wrap.
 Limbs::Limbs(std::size_t count, std::uint32_t fill) { resize(count, fill); }
@@ -26,7 +26,7 @@ void Limbs::discard_heap() {
 }
 
 void Limbs::grow_to(std::size_t count) {
-  if (count > kSizeMask) reject("integer/Limbs: contagem de words acima do contrato SSO");
+  if (count > kSizeMask) reject("integer/Limbs: contagem de words acima do contrato dos limbs inline");
   if (count <= kInlineCapacity) return;             // cabe inline
   std::uint32_t* replacement = new std::uint32_t[count]();
   const std::size_t carried = size();
@@ -37,7 +37,7 @@ void Limbs::grow_to(std::size_t count) {
 
 Limbs::Limbs(const Limbs& other) : meta_(other.meta_) {
   const std::size_t count = other.size();
-  // [SSO-LIMBS/FIX-HANG] O dono dos dados é decidido pela PROPRIEDADE (heap_words_), não pelo
+  // [INLINE-LIMBS/FIX-HANG] O dono dos dados é decidido pela PROPRIEDADE (heap_words_), não pelo
   // tamanho: grow_to aloca heap quando o tamanho REQUERIDO passa de 2 e trim()/pop_back() podem
   // devolver o size a ≤2 mantendo os dados NO heap — despachar por size() aqui copiava os
   // inline_words_ zerados e silenciava o valor (gcd de kPiLo entrava em loop no init estático).
@@ -68,7 +68,7 @@ Limbs& Limbs::operator=(const Limbs& other) {
   // Constrói o substituto ANTES de libertar o buffer antigo — auto-atribuição e aliases seguros.
   const std::size_t count = other.size();
   std::uint32_t* fresh = nullptr;
-  // [SSO-LIMBS/FIX-HANG] Idem ao copia-construtor: propriedade decide o ramo, não o tamanho.
+  // [INLINE-LIMBS/FIX-HANG] Idem ao copia-construtor: propriedade decide o ramo, não o tamanho.
   if (other.heap_words_ != nullptr) {
     fresh = new std::uint32_t[count]();
     for (std::size_t index = 0; index < count; ++index) fresh[index] = other.data()[index];

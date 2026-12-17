@@ -27,7 +27,7 @@
 
 namespace symmath {
 
-/* [SSO-LIMBS] Arbitragem do dono (dez/2026, Option 2 da fila NODE-UNION): medido antes, Integer
+/* [INLINE-LIMBS] Arbitragem do dono (dez/2026, Option 2 da fila NODE-UNION): medido antes, Integer
  * carregava std::vector<uint32> (24B de ponteiros) PARA CADA literal — toda constante pequena
  * pagava alocação heap. Agora: até 2 LIMBS (≤64 bits não-sinalizados, exatamente o domínio de
  * fits_long_long) vivem INLINE, zero heap; acima disso, buffer heap explícito com o MESMO
@@ -105,7 +105,7 @@ class Integer {
 
   // --- consultas -------------------------------------------------------------
   SYMMATH_API bool is_zero() const { return magnitude_.empty(); }
-  // [SSO-LIMBS] predicado keepsama nome/semântica; o sinal vive no meta-word dos Limbs.
+  // [INLINE-LIMBS] predicado keepsama nome/semântica; o sinal vive no meta-word dos Limbs.
   SYMMATH_API bool is_negative() const { return magnitude_.is_negative(); }
   SYMMATH_API int sign() const;                          // -1, 0, +1
   SYMMATH_API std::size_t limbs() const { return magnitude_.size(); }        // palavras de 32 bits
@@ -149,7 +149,7 @@ class Integer {
   void shift_left_bits(int count);           // idem
   friend std::size_t hash_integer(const Integer& value) noexcept;
 
-  Limbs magnitude_;    // [SSO-LIMBS] palavras little-endian + sinal no meta-word; vazio == zero
+  Limbs magnitude_;    // [INLINE-LIMBS] palavras little-endian + sinal no meta-word; vazio == zero
 };
 
 // Impressão decimal (borda textual). Única forma de converter em string.
