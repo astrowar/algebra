@@ -363,6 +363,17 @@ void collect_symbol_leaves(const Expression& node, std::vector<Expression>& out)
   for (const Expression& child : node.args()) collect_symbol_leaves(child, out);
 }
 
+/* [FOLLOW-UP/nonzero-pivô] Payload da ilha (~D29) também PODE ser zero — double opaco não prova
+ * não-nulidade por aritmética como o racional prova. Onde a emissão de Nonzero(líder) dependia só
+ * de símbolos livres, um pivô APROXIMADO escapava da obrigação (assimetria medida com a família de
+ * zeros trig, que já emitia nonzero(slope)). Este colisor cobre os nós Numeric para o MESMO gate. */
+bool contains_numeric_leaf(const Expression& node) {
+  if (node.type() == NodeType::Numeric) return true;
+  for (const Expression& child : node.args())
+    if (contains_numeric_leaf(child)) return true;
+  return false;
+}
+
 // Conditions da classificacao real: cada Symbol livre dos coeficientes DEVE ser Real declarado
 // (D ≷ 0 pressoe corpo REAL) e vai publicado em real(...). Falta alguma => false (ausencia).
 bool real_coefficient_conditions(const std::vector<Expression>& coeffs,
@@ -483,7 +494,10 @@ std::optional<Assumptions> parametric_formal_conditions(const Expression& expr,
   if (!coeffs) return std::nullopt;
   std::vector<Expression> symbols;
   collect_symbol_leaves((*coeffs)[2], symbols);
-  if (symbols.empty()) return Assumptions{};   // lider sem parametros: sem valor degenerado
+  /* [FOLLOW-UP/nonzero-pivô] líder com payload ~ também carrega a obrigação Nonzero(líder):
+   * medição pinou que a rota quadrática publicava raízes com ~2 em condições VAZIAS. */
+  if (symbols.empty() && !contains_numeric_leaf((*coeffs)[2]))
+    return Assumptions{};   // lider sem parâmetros nem aproximação: sem valor degenerado pendente
   Assumptions conditions;
   return conditions.with(nonzero((*coeffs)[2]));
 }
@@ -503,7 +517,9 @@ std::optional<ParametricLinearRoot> parametric_linear_root(const Expression& exp
   result.root = (-b) / leading;
   std::vector<Expression> symbols;
   collect_symbol_leaves(leading, symbols);   // líder com símbolo livre ⇒ caso degenerado possível
-  if (!symbols.empty()) result.conditions = result.conditions.with(nonzero(leading));
+  /* [FOLLOW-UP/nonzero-pivô] ~payload também exige a obrigação: double opaco não prova ≠0. */
+  if (!symbols.empty() || contains_numeric_leaf(leading))
+    result.conditions = result.conditions.with(nonzero(leading));
   return result;
 }
 

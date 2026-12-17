@@ -150,9 +150,11 @@ Medição completa (suite `solver_numeric_injection`, alvo `math_solver` reativa
   linear ~0.5 publica -1/~0.5; quadrática com ~ publica as duas raízes composicionais. O payload
   viaja DENTRO da publicação com rótulo ~ visível — nada corrompe, nada silencia.
 - **Portões de decisão seguem exigindo Q** (classificação/resíduo/prova de raiz) — recusa nomeada.
-- **[GAP characterizado]**: assimetria de condições — a família de zeros emite nonzero(slope), mas
-  as rotas linear/quadrática NÃO emitem Nonzero quando o pivô é nó Numeric (o gate procura apenas
-  Symbol). Pin fixa o estado atual; correção registrada como follow-up.
+- **[GAP EXECUTADO]**: a assimetria de condições foi FECHADA — `contains_numeric_leaf` entrou nos
+  gates de emissão de `parametric_linear_root` e `parametric_formal_conditions`: pivô com payload ~
+  agora carrega Nonzero(líder) nas rotas linear E quadrática (double opaco não prova ≠0; o racional
+  prova por aritmética — só o aproximado precisa da obrigação). Pin CHARACTERIZATION→CONTRACT na
+  suite solver_numeric_injection; goldens de coeficientes exatos inalterados (ctest tudo verde).
 - **Ciclo fechado medido**: payload → recognize_racional (frações contínuas) → representante
   normalizado → canal exato resolve (-2). Reconhecer não promove a [exato].
 

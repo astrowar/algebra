@@ -55,16 +55,21 @@ void scenario_canais_estruturais_aceitam() {
         "[inject] quadrática com ~ publica AS DUAS raízes da fórmula composicional");
 }
 
-void scenario_assimetria_de_condicoes_characterizada() {
-  // [CHARACTERIZATION→GAP NOMEADO] Medido: a família de ZEROS emite nonzero(slope) mas as rotas
-  // linear/quadrática publicam sem condição quando o pivô é nó Numeric — o gate de emissão procura
-  // apenas Symbol (sld05_has_symbol). Matematicamente a inversão exige pivô≠0: follow-up registrado
-  // (emitir Nonzero também para pivôs aproximados); este pin fixa o estado atual.
+void scenario_obrigacao_nonzero_pivos() {
+  // [FOLLOW-UP EXECUTADO] O gap de assimetria foi FECHADO: pivôs com payload ~ agora carregam a
+  // obrigação Nonzero(líder) nas rotas linear E quadrática (antes o gate olhava apenas Symbol e as
+  // condições saíam vazias — medido e pinado como CHARACTERIZATION; ver histórico do commit).
   const Expression linear_eq =
       cond_equal(make_add({make_mul({approx(0.5), X()}), number(1)}), number(0));
   const SolutionSet linear = solve({linear_eq}, {X()});
-  check(format(linear.conditions).empty(),
-        "[inject-gap] rota linear NÃO emite nonzero(~pivô) hoje — characterização do asymmetria");
+  check(format(linear.conditions).find("nonzero(") != std::string::npos,
+        "[inject-fix] rota linear emite nonzero(~pivô) — dupla simétrica com a família de zeros");
+
+  const Expression quad_eq =
+      cond_equal(make_add({make_mul({approx(2.0), make_pow(X(), number(2))}), number(-2)}), number(0));
+  const SolutionSet quad = solve({quad_eq}, {X()});
+  check(format(quad.conditions).find("nonzero(") != std::string::npos,
+        "[inject-fix] rota quadrática formal emite nonzero(~líder) — obrigação da inversão declarada");
 }
 
 void scenario_reconhecer_de_volta_funciona() {
@@ -92,7 +97,7 @@ Expression number_from_rational(const Rational& value) {
 static int symmath_suite_solver_numeric_injection() {
   std::cout << "SymMath — SOLVER × NUMERIC-INJECTION (canais estruturais vs portões de decisão)\n";
   scenario("canais_estruturais_aceitam", scenario_canais_estruturais_aceitam);
-  scenario("assimetria_de_condicoes", scenario_assimetria_de_condicoes_characterizada);
+  scenario("obrigacao_nonzero_pivos", scenario_obrigacao_nonzero_pivos);
   scenario("reconhecer_de_volta_funciona", scenario_reconhecer_de_volta_funciona);
   return report("solver-numeric-injection valida a fronteira medida");
 }
