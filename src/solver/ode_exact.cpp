@@ -907,8 +907,14 @@ SymbolicOdeResult solve_constant_coefficients(const OdeSpec& spec, const Express
   const bool direct_built = second_order_direct_basis(spec, variable, &direct_basis);
   const bool direct = direct_built && direct_basis.size() == 2u;
   if (direct) {
-    result.family = assemble_constant_family(spec, direct_basis, result.constants);
+    /* [EDO-2A/NOMES] Constantes em vetor LOCAL: reusar result.constants acumulava duas famílias de nomes
+     * quando a tentativa direta não fechava e o caminho genérico publicava depois (medido: y''+y=0 saía
+     * com 4 constantes em vez de 2 — contrato SOLV-006.4 quebrado por efeito colateral, não por matemática).
+     * Só as constantes da família PUBLICADA chegam ao resultado. */
+    std::vector<Identifier> direct_names;
+    result.family = assemble_constant_family(spec, direct_basis, direct_names);
     if (constant_coeffs_residual_proven(spec, result.family, variable)) {
+      result.constants.swap(direct_names);
       result.residual_verified = true;
       result.status = SolveStatus::Generic;   /* mesma completude conservadora da classe (.4) */
       return result;
