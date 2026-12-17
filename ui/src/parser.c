@@ -67,7 +67,9 @@ static const char* const catalog_fns[] = {
    * FORMA-EXPRESSÃO (dispatch genérico no tradutor; CMDs seguem como açúcar). substitute entra como
    * superfície EXPRESSÃO-PRÓPRIA (não tem CMD histórico — whitelist do guard registra o porquê). */
   "simplify", "expand", "factor", "together", "apart", "cancel", "texp", "treduce", "numv",
-  "substitute"
+  "substitute",
+  /* [REPL-UNIVERSAL/fase-numerica] ilha numérica como FORMA-EXPRESSÃO (mesmas faces dos CMDs). */
+  "roots", "find_root", "n_sum", "n_product", "n_integrate", "optimize"
 };
 static const char* const catalog_consts[] = { "pi", "e", "i" };
 

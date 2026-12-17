@@ -167,6 +167,17 @@ capturado atual até a correção ser decidida).
   recusa nomeada <transcendent_not_digitized> (espelho fiel da causa já medida no corpus 69).
   GT Wolfram `N[2^(1/2)]` → 1.41421... confere dígito a dígito (convenção ~6 casas da tabela). 
   GT-SKIPPED medido. PASS.
+- **90_numera_island_aninhada** — [FASE-NUMÉRICA] a ilha numérica avaliada DENTRO de expressão
+  (linhas `0+...` = rota EXPRESSÃO pura; eq() decide a soma Rigorous): n_sum(k,k,1,4)=10 exato
+  (hand-check ✓, equivalente decide verdadeiro — soma direta é Rigorous por contrato); roots(x²−4,x)
+  → list(−2,2) (multiplicações viram REPETIÇÕES na lista — invariante 'soma das multiplicações ==
+  grau' visível na contagem); find_root witness racional IDÊNTICO ao corpus 72 (mesma prova de
+  bisseção); n_integrate(sen,x,0,1) = 22984884706593/50000000000000 ≈ 1−cos(1) = 0.45969… ✓;
+  optimize mínimo = 2 (idem corpus 79: (x−3)²+2). LIMITAÇÃO DE RÓTULO registrada: o grau de
+  confiança (BoundKind) não viaja dentro de Expression — testemunhas da ilha podem aparecer com
+  valor EXATO sem o rótulo [aproximado] desta ilha; o rótulo honesto completo vive na rota CMD
+  (pin de equivalência texto-a-texto cobre os 5 principais ops em test_universal_expr). GT Wolfram:
+  mesmas quantidades. GT-SKIPPED medido. PASS.
 
 ### solve
 

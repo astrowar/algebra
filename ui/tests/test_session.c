@@ -365,10 +365,11 @@ static void test_banner(void) {
    * [repl-universal-expr fase-calculo] com diff/intg/lim/series — as operações públicas da lib
    * ganham FORMA-EXPRESSAO (diretriz 'tudo eh expressao'); e em [SOLVAL] com solve/at (guardar a
    * saída de um solve e aplicá-la a uma função); e em [FASE-ALGEBRAICA] com as dez faces de
-   * normalização/numérica/substitute. O pin fixa o numero ATUAL;
+   * normalização/numérica/substitute); e em [FASE-NUMÉRICA] com a ilha numérica (roots/find_root/
+   * n_sum/n_product/n_integrate/optimize). O pin fixa o numero ATUAL;
    * qualquer outra adicao ao catalogo tem de atualiza-lo aqui de proposito,
    * nunca por regeneracao silenciosa. */
-  HT_CHECK(strstr(buf, "34 funcs") != NULL);
+  HT_CHECK(strstr(buf, "40 funcs") != NULL);
   HT_CHECK(strstr(buf, "3 consts") != NULL);
   HT_CHECK(strstr(buf, ":help") != NULL);
   /* overflow devolve apresentacao vazia, nunca truncamento/lixo */

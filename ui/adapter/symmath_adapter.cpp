@@ -239,7 +239,9 @@ bool conv_int_arg(const Expression& e, long lo, long* out) {
 bool is_expression_op_name(const std::string& n) {
   static const char* const kExprOps[] = {"diff", "intg", "lim", "series", "solve", "at",
                                          "simplify", "expand", "factor", "together", "apart",
-                                         "cancel", "texp", "treduce", "numv", "substitute"};
+                                         "cancel", "texp", "treduce", "numv", "substitute",
+                                         "roots", "find_root", "n_sum", "n_product",
+                                         "n_integrate", "optimize"};
   for (const char* k : kExprOps) {
     if (n == k) return true;
   }
@@ -250,6 +252,9 @@ bool is_expression_op_name(const std::string& n) {
 sm_status map_failure(FailureKind f);
 /* adiantamento: classificador π/e definido na seção numv (mesmo critério de causa tipada) */
 bool carries_symbolic_constant(const Expression& e);
+/* adiantamentos da ilha numérica (definidos na seção das portas CMD; mesmas fábricas) */
+Expression approx_to_expr(const Approximation& a);
+Expression complex_point_expr(const ComplexApproximation& c);
 
 /* [FASE-ALGEBRAICA] Aproximação dentro de CONTÊINER (add/mul em volta de ~valor) também conta para
  * o RÓTULO de apresentação: '0 + ~1.414214' não pode dizer [exato] sobre um dígito estimado.
@@ -469,6 +474,83 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
       Expression r = substitute(args[0], args[1], args[2]);
       if (r.is_null()) return conv_refuse("substitute_absent");
       *out = r;
+      return true;
+    }
+    /* [FASE-NUMERICA] ilha numérica como forma-expressão: MESMAS faces dos CMDs (numeric/*);
+     * ausência tipada continua viajando por failure_kind_name/numeric_status_name (canais da casa).
+     * Valores aproximados saem como nós Numeric (~dígitos): o rótulo [aproximado] é coberto pelo
+     * carries_approximate da rota EXPRESSÃO. Perda de apresentação registrada no progresso:
+     * roots perde o sufixo 'mult:n' (a multiplicações viram REPETIÇÕES na lista — o invariante
+     * 'soma das multiplicações == grau' fica visível na contagem); optimize perde minimo_em/escopo
+     * (só o valor; a rota CMD publica o resto nomeado). */
+    if (name == "roots") {
+      if (args.size() != 2u) return conv_refuse("roots_arity");
+      RootsResult r = n_roots(args[0], args[1]);
+      const sm_status fs = map_failure(r.failure);
+      if (fs != SYM_OP_OK) return conv_refuse(failure_kind_name(r.failure));
+      if (r.roots.empty()) return conv_refuse("roots_no_witness");
+      std::vector<Expression> items;
+      for (std::size_t k = 0; k < r.roots.size(); k++) {
+        const unsigned long mult =
+            k < r.multiplicities.size() ? r.multiplicities[k] : 1ul;
+        for (unsigned long m = 0; m < (mult > 0ul ? mult : 1ul); m++) {
+          items.push_back(complex_point_expr(r.roots[k]));
+        }
+      }
+      *out = list(items);
+      return true;
+    }
+    if (name == "find_root") {
+      /* bordas PRECISAM ser racionais (mesma prova da bisseção da casa: mudança de sinal +
+       * continuidade ⇒ cota rigorosa); borda simbólica cai em recusa nomeada idêntica ao CMD. */
+      if (args.size() != 4u) return conv_refuse("find_root_arity");
+      const auto lo = expand(args[2]).try_rational();
+      const auto hi = expand(args[3]).try_rational();
+      if (!lo.has_value() || !hi.has_value()) {
+        return conv_refuse("find_root_borders_not_rational");
+      }
+      FindRootResult r = find_root_bracketed(args[0], args[1], *lo, *hi);
+      const sm_status fs = map_failure(r.failure);
+      if (fs != SYM_OP_OK) return conv_refuse(failure_kind_name(r.failure));
+      if (r.point.empty()) return conv_refuse("find_root_no_witness");
+      *out = complex_point_expr(r.point[0]);
+      return true;
+    }
+    if (name == "n_sum" || name == "n_product") {
+      if (args.size() < 4u || args.size() > 5u) return conv_refuse((name == "n_sum") ? "n_sum_arity"
+                                                                                      : "n_product_arity");
+      Expression step = number(1);
+      if (args.size() == 5u) step = args[4];
+      NSumResult r = (name == "n_product")
+                         ? n_product(args[0], args[1], args[2], args[3], step)
+                         : n_sum(args[0], args[1], args[2], args[3], step);
+      const sm_status fs = map_failure(r.failure);
+      if (fs != SYM_OP_OK) return conv_refuse(failure_kind_name(r.failure));
+      if (!r.value.trustworthy()) {
+        /* ausência tipada do método (Zero mágico do default jamais publicado — DEC-07/F10) */
+        return conv_refuse(numeric_status_name(r.status));
+      }
+      *out = approx_to_expr(r.value);
+      return true;
+    }
+    if (name == "n_integrate") {
+      if (args.size() != 4u) return conv_refuse("n_integrate_arity");
+      NIntegrationResult r = n_integrate(args[0], {IteratedRange{args[1], args[2], args[3]}});
+      const sm_status fs = map_failure(r.failure);
+      if (fs != SYM_OP_OK) return conv_refuse(failure_kind_name(r.failure));
+      if (!r.value.trustworthy()) return conv_refuse(numeric_status_name(r.status));
+      *out = approx_to_expr(r.value);
+      return true;
+    }
+    if (name == "optimize") {
+      /* SÓ o valor viaja na forma-expressão (otimalidade não se prova por amostragem: o contrato
+       * da ilha jamais devolve Rigorous). minimo_em/escopo/avisos seguem na rota CMD nomeados. */
+      if (args.size() != 2u) return conv_refuse("optimize_arity");
+      OptimizationResult r = n_minimize(args[0], {args[1]});
+      const sm_status fs = map_failure(r.failure);
+      if (fs != SYM_OP_OK) return conv_refuse(failure_kind_name(r.failure));
+      if (!r.value.trustworthy()) return conv_refuse(numeric_status_name(r.status));
+      *out = approx_to_expr(r.value);
       return true;
     }
   } catch (...) {
@@ -2619,7 +2701,9 @@ extern "C" const char* smu_expr_op_name(unsigned i);
 namespace {
 const char* const kExportedExprOps[] = {"diff", "intg", "lim", "series", "solve", "at",
                                         "simplify", "expand", "factor", "together", "apart",
-                                        "cancel", "texp", "treduce", "numv", "substitute"};
+                                        "cancel", "texp", "treduce", "numv", "substitute",
+                                        "roots", "find_root", "n_sum", "n_product",
+                                        "n_integrate", "optimize"};
 }  // namespace
 unsigned smu_expr_op_count(void) {
   return static_cast<unsigned>(sizeof(kExportedExprOps) / sizeof(kExportedExprOps[0]));

@@ -67,11 +67,10 @@ const Exception kExceptions[] = {
      * (a lista encolhe; comando NOVO sem classificacao quebra o guard — nunca passa de moda). */
 };
 
-/* PENDENTE por fase (removido conforme cada família fecha verde — ver progresso da missão):
- * fase 2 ALGEBRAICA, fase 3 NUMÉRICA, fase 4 SOLVER. */
-const char* const kPending[] = {
-    "roots", "find_root", "n_sum", "n_product", "n_integrate",        /* fase 3 */
-    "optimize"                                                         /* fase 3 */
+/* PENDENTE por fase: lista VAZIA desde o fechamento da fase NUMÉRICA — comando NOVO sem
+ * classificação quebra o guard (nunca passa de moda). Fases futuras adicionam entradas aqui
+ * com comentário de fase e removem ao fechar verde. */
+const std::initializer_list<const char*> kPending = {
 };
 
 /* SUPERFÍCIES EXPRESSÃO-PRÓPRIAS (sem CMD histórico): a regra do dono exige toda operação pública
@@ -94,6 +93,9 @@ bool is_pending(const char* name) {
   }
   return false;
 }
+
+/* contagem viva para diagnóstico: a pendência tem de ENCOLHER a cada fase (regra da missão) */
+unsigned pending_count() { return static_cast<unsigned>(kPending.size()); }
 
 bool is_expr_only(const char* name) {
   for (const char* p : kExprOnly) {
@@ -254,6 +256,61 @@ void pin_algebra_family() {
   HT_CHECK(std::strcmp(nv.qualifier, "transcendent_not_digitized") == 0);
 }
 
+/* ---- pins da família NUMÉRICA (fase 3): ilha numérica dentro de expressão ---- */
+void pin_numeric_family() {
+  sm_result ev{};
+  /* roots como subárvore: raízes de x²−4 com multiplicidade → lista de dois valores */
+  HT_CHECK(invoke_eval("roots(x^2-4,x)", &ev));
+  printf("roots(x^2-4,x) = [%s]\n", ev.text);
+  HT_CHECK(std::strstr(ev.text, "list(") == ev.text);
+  /* n_sum Rigorous (soma direta): 1+2+3+4 = 10 exato */
+  HT_CHECK(invoke_eval("n_sum(k,k,1,4)", &ev));
+  printf("n_sum(k,k,1,4) = [%s]\n", ev.text);
+  /* find_root com bordas racionais: testemunha da bisseção é um RACIONAL exato (cota rigorosa
+   * da prova — medido idêntico ao corpus 72). LIMITAÇÃO DE RÓTULO registrada: o grau de confiança
+   * (BoundKind) não viaja dentro de Expression; o rótulo [aproximado] honesto vive na rota CMD. */
+  HT_CHECK(invoke_eval("find_root(x^2-2,x,0,3)", &ev));
+  printf("find_root = [%s]\n", ev.text);
+  HT_CHECK(std::strstr(ev.text, "9007199254740992") != nullptr); /* racional da bisseção da casa */
+  /* borda: find_root exige bordas RACIONAIS (prova da bisseção) — recusa nomeada */
+  sm_result fr{};
+  std::memset(&fr, 0, sizeof(fr));
+  const char* argv[1] = {"find_root(x^2-2,x,pi,3)"};
+  HT_CHECK(g_engine.invoke(g_engine.user, SYM_OP_EVAL, argv, 1, &fr) == SYM_OP_INVALID_ARG);
+  printf("find_root/pi qualifier=[%s]\n", fr.qualifier);
+  HT_CHECK(std::strcmp(fr.qualifier, "find_root_borders_not_rational") == 0);
+}
+
+/* ---- EQUIVALÊNCIA comando ≡ expressão aninhada (missão item 4: os 5 principais ops).
+ * A rota CMD transporta argv textual; a rota EXPRESSÃO passa pelo mesmo tradutor/núcleo.
+ * O texto publicado deve ser IDÊNTICO — açúcar de aridade fixa sobre a forma-expressão,
+ * não semântica paralela. */
+void pin_cmd_expr_equivalence_top5() {
+  struct Case {
+    sm_op op;
+    const char* argv[4];
+    int argc;
+    const char* expr_src; /* mesma chamada DENTRO de uma expressão (rota EVAL pura) */
+  };
+  const Case cases[] = {
+      {SYM_OP_DIFF, {"x^2", "x"}, 2, "diff(x^2,x)"},
+      {SYM_OP_INTEGRATE, {"x^2", "x", "0", "1"}, 4, "intg(x^2,x,0,1)"},
+      {SYM_OP_SIMPLIFY, {"(x+1)^2-x^2-2*x"}, 1, "simplify((x+1)^2-x^2-2*x)"},
+      {SYM_OP_EXPAND, {"(x+1)^3"}, 1, "expand((x+1)^3)"},
+      {SYM_OP_LIMIT, {"sin(x)/x", "x", "0"}, 3, "lim(sin(x)/x,x,0)"},
+  };
+  for (const Case& c : cases) {
+    sm_result cmd{};
+    sm_status st_cmd = g_engine.invoke(g_engine.user, c.op, c.argv, c.argc, &cmd);
+    sm_result ev{};
+    bool ok_ev = invoke_eval(c.expr_src, &ev);
+    printf("equivalencia %-20s cmd=[%s] expr=[%s]\n", c.expr_src, cmd.text, ev.text);
+    HT_CHECK(st_cmd == SYM_OP_OK);
+    HT_CHECK(ok_ev);
+    HT_CHECK(std::strcmp(cmd.text, ev.text) == 0);
+  }
+}
+
 }  // namespace
 
 int main() {
@@ -262,6 +319,8 @@ int main() {
   HT_RUN(pin_solve_nested_intg_ftc_param);
   HT_RUN(pin_calculus_family);
   HT_RUN(pin_algebra_family);
+  HT_RUN(pin_numeric_family);
+  HT_RUN(pin_cmd_expr_equivalence_top5);
   HT_RUN(pin_owner_solve_value_pipeline);
   HT_RUN(pin_owner_solve_value_bordas);
   HT_RUN(pin_named_refusal_channel);

@@ -1,0 +1,5 @@
+eq(n_sum(k,k,1,4),10)
+0+roots(x^2-4,x)
+0+find_root(x^2-2,x,0,3)
+0+n_integrate(sin(x),x,0,1)
+0+optimize(x^2-6*x+11,x)
