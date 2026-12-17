@@ -388,6 +388,60 @@ std::optional<Expression> row_sech_squared(const Expression& e) {
   return make_fn(circular ? FnKind::Tan : FnKind::Tanh, {args[0].args()[0]});
 }
 
+/* [BUG-INT/campanha grupo 3] Simetria sec²↔csc²: ∫sin(t)^{−2} dt = −cos(t)/sin(t) (cot em forma
+ * ESTRUTURAL — sem enum Cot no catálogo; sugar decimal como fez DEC-06=B para sech²). MEDIDO antes
+ * (tmp/bugint/g3_dbg): d/dx(−cos/sin) = (sin²+cos²)/sin² dobra na perna de base-de-potências do
+ * oráculo — confirmação estrutural SEM identidade pitagórica manual. Argumento arbitrario t; afim
+ * ax+b permanece ausência honesta (mesma disciplina da fila DEC-06 — sem fator de cadeia nesta fatia). */
+std::optional<Expression> row_csc_squared(const Expression& e) {
+  if (e.type() != NodeType::Pow || ast_arg_count(e) != 2) return std::nullopt;
+  const auto args = e.args();
+  if (args[0].type() != NodeType::Fn || args[0].fn_kind() != FnKind::Sin ||
+      args[0].args().size() != 1)
+    return std::nullopt;
+  const auto power = args[1].try_rational();
+  if (!power || *power != Rational{-2}) return std::nullopt;
+  const Expression t = args[0].args()[0];
+  return calc_detail::fold_exact(
+      make_mul({number(-1),
+                make_fn(FnKind::Cos, {t}) / make_fn(FnKind::Sin, {t})}));
+}
+
+/* [BUG-INT/campanha grupo 3] ∫cot² dx = −x − cot x: reconhece o QUADRADO da cot estrutural
+ * Mul{cos(t), sin(t)^{−1}} com MESMO argumento t nos dois fatores (fail-closed: qualquer outra
+ * forma cai fora). MEDIDO antes (tmp/bugint/g3_dbg): o oráculo confirma d/dx(−x − cos/sin) ≡
+ * cos²/sin² pela perna de base-de-potências (cos²→1−sin²). G&R 2.412 clássica. */
+std::optional<Expression> row_cot_squared(const Expression& e, const Expression& x) {
+  if (e.type() != NodeType::Pow || ast_arg_count(e) != 2) return std::nullopt;
+  const auto power = ast_arg_at(e, 1).try_rational();
+  if (!power || *power != Rational{2}) return std::nullopt;
+  std::vector<Expression> factors;
+  canon_flatten(ast_arg_at(e, 0), NodeType::Mul, factors);
+  if (factors.size() != 2u) return std::nullopt;
+  const auto read_cot_factor = [](const Expression& factor, std::optional<Expression>& t_cos,
+                                  std::optional<Expression>& t_sin) -> bool {
+    if (factor.type() == NodeType::Fn && factor.fn_kind() == FnKind::Cos &&
+        factor.args().size() == 1) {
+      t_cos = factor.args()[0];
+      return true;
+    }
+    if (factor.type() == NodeType::Pow && factor.args().size() == 2 &&
+        factor.args()[0].type() == NodeType::Fn && factor.args()[0].fn_kind() == FnKind::Sin &&
+        factor.args()[0].args().size() == 1) {
+      const auto p = factor.args()[1].try_rational();
+      if (p && *p == Rational{-1}) { t_sin = factor.args()[0].args()[0]; return true; }
+    }
+    return false;
+  };
+  std::optional<Expression> t_cos;
+  std::optional<Expression> t_sin;
+  if (!read_cot_factor(factors[0], t_cos, t_sin) || !read_cot_factor(factors[1], t_cos, t_sin))
+    return std::nullopt;
+  if (!t_cos || !t_sin || !expr_equal(*t_cos, *t_sin)) return std::nullopt;   // mesmo argumento
+  return calc_detail::fold_exact(
+      make_add({make_mul({number(-1), x}), make_mul({number(-1), ast_arg_at(e, 0)})}));
+}
+
 // Decomposição de um produto em numeradores + UM denominador reciprocado (Pow(q,-1)).
 struct ReciprocalShape {
   std::vector<Expression> numerators;
@@ -1426,6 +1480,8 @@ std::optional<Expression> integrate_node(const Expression& e_in, const Expressio
       if (const auto reduced = row_power_reduction(e, x, depth, trail, options)) return reduced;
       if (const auto alone = ibp_alone_row(e, x, depth, trail, options)) return alone;   // [7e] log^n etc.
       if (const auto sech = row_sech_squared(e)) return sech;             // [DEC-06=B] ∫cosh^{−2}=tanh
+      if (const auto csc2 = row_csc_squared(e)) return csc2;              // [BUG-INT grupo 3] ∫sin^{−2}=−cot
+      if (const auto cot2 = row_cot_squared(e, x)) return cot2;           // [BUG-INT grupo 3] ∫cot²=−x−cot
       if (const auto power = row_power(e, x)) return power;
       if (const auto param = row_pow_parametric(e, x)) return param;      // [SHC-098] afim-paramétrico
       if (const auto base_a = row_pow_base_a(e, x)) return base_a;        // [BUG-INT grupo 2] a^(mx+b)

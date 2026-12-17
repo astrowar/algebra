@@ -410,21 +410,25 @@ void campanha_trig_bugs() {
           r.failure == FailureKind::NotSupported,
         "[BUG-INT-17] trig015: recusa ATUAL documentada (pin de caracterizacao da campanha)");
   }
-  // [BUG-INT-18] trig018 — csc^2/cot^2 — identidade basica; sec^2 FECHA
+  // [BUG-INT-18] trig018 — FIXADO (campanha-int grupo 3): ∫csc² = −cot x em forma estrutural
+  // cos/sin (sem enum Cot no catálogo; d/dx(−cos/sin) = 1/sin² sem identidade pitagórica —
+  // provado pelo oráculo vigente MEDIDO antes, tmp/bugint/g3_dbg).
   // GT normalizado (WolframScript): -Cot[x]
   {
     const IntegrationResult r = integrar("1/sin(x)^2");
-    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
-          r.failure == FailureKind::NotSupported,
-        "[BUG-INT-18] trig018: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+    check(r.resolved() && r.status == IntegrationStatus::Closed,
+          "[BUG-INT-18] trig018: 1/sin(x)^2 agora FECHA (-cos(x)/sin(x), cot estrutural)");
+    check(residuo_provado("1/sin(x)^2"),
+          "[BUG-INT-18] trig018: prova de resíduo d/dx(-cos/sin)-1/sin^2≡0");
   }
-  // [BUG-INT-19] trig019 — csc^2/cot^2 — identidade basica; sec^2 FECHA
+  // [BUG-INT-19] trig019 — FIXADO (campanha-int grupo 3): ∫cot² = −x − cot x (forma estrutural)
   // GT normalizado (WolframScript): -x - Cot[x]
   {
     const IntegrationResult r = integrar("(cos(x)/sin(x))^2");
-    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
-          r.failure == FailureKind::NotSupported,
-        "[BUG-INT-19] trig019: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+    check(r.resolved() && r.status == IntegrationStatus::Closed,
+          "[BUG-INT-19] trig019: (cos(x)/sin(x))^2 agora FECHA (-x - cos(x)/sin(x))");
+    check(residuo_provado("(cos(x)/sin(x))^2"),
+          "[BUG-INT-19] trig019: prova de resíduo d/dx(-x-cos/sin)-(cos/sin)^2≡0");
   }
   // [BUG-INT-20] trig025 — cos^4 recusa enquanto sin^4 fecha (assimetria)
   // GT normalizado (WolframScript): (3*x)/8 + Sin[2*x]/4 + Sin[4*x]/32
