@@ -1316,3 +1316,79 @@ Interpretation: the removal is confined to the one function that owned the fallb
 every embedded image is unchanged, and section padding absorbs the small control-flow simplification, which
 is why the total stripped size stays exactly equal. This is the mechanism-level explanation of the 0 B flash
 delta reported above — the change is real code deletion inside one function, not a no-op edit.
+
+## 14. INTEGRADOR row_* — custo ROM dez/2026 (auditoria de fusão, sem edição em src/include)
+
+Auditoria ordenada pelo dono sob a restrição "o tamanho do código na ROM é um gargalo REAL"
+(alvo ESP32): cada regra viva `row_*` do integrador cobra bytes de flash e o critério de
+permanência passou a incluir custo de ROM medido. SEÇÃO APPEND-ONLY; relatório completo com
+metodologia e probes reproduzíveis em `tmp/audit_row/relatorio_auditoria_rows.md`.
+
+### 14.1 Setup de medição (reproduzível; isolado do build/ compartilhado)
+
+Perfil embed da casa (§10.1: MinSizeRel + EMBEDDED_FLAGS + PROFILE) compilado em build próprio
+`tmp/build-audit-embed` a partir de uma árvore-símbolo (`tmp/audit_row/tree`: symlinks para o
+repo; única cópia real = integrate.cpp, alvo dos patches de probe). Bytes por função via
+`nm -S --size-sort` sobre o objeto do link; cross-check por map-file de link host O3
+(`-Wl,-Map`, precedência mem-bench §8). Corpus empírico: 295 DSLs da campanha-int extraídas de
+tests/integration_campaign_test.cpp (+8 extras). Stub empirical por regra: `return std::nullopt`
+no corpo da row (stub_rows.py), rebuild isolado, diff contra baseline limpo (`out_base.txt`).
+
+Números-chave medidos:
+
+| Grandeza | Valor |
+|---|---:|
+| Código .text do TU integrate.cpp.obj (perfil embed, símbolos definidos) | **73.328 B** (175 símbolos) |
+| Símbolos row_*/alone diretos (29 símbolos de código; row_constant/row_sum inlined) | **28.912 B** (~39% do TU) |
+| integrate.cpp.obj no link host O3 (map-file) | 149.312 B `.text` — MAIOR objeto do exe (de 1.184.960 B linkados; próximo: integ_detail.cpp.obj 112.416 B) |
+| Baseline cobertura corpus | 245 casos fecham (sem/hipóteses combinadas); zero perdas silenciosas nas variantes |
+
+### 14.2 Classificação agregada das 32 rows ativas (+3 aposentadas já de custo zero)
+
+- **8 ATALHOS PUROS** — stub ⇒ 0 casos perdidos no corpus de 295 (medição direta E cumulativa):
+  row_atan_numeric (1152 B), row_atan_symbolic (1152 B), row_atan_radical (1152 B),
+  row_log_difference (1760 B), row_atan_general (1744 B), row_sqrt_circle (992 B — hoje não
+  dispara em NENHUM caso do corpus), row_fn_param_linear (880 B), row_log_ratio (352 B; participa
+  de 33 casos no trace mas todas as rotas alternativas os fecham; 5 formas mudam, equivalentes
+  até constante). Fusões cumulativas medidas: família atan 5-em-1 fora ⇒ 0 perdas; trinceta
+  circle+fnparlin+logratio fora ⇒ 0 perdas.
+- **18 ESPECIALIZAÇÕES JUSTIFICADAS** com números de cobertura (seleção): row_rational (−21 casos),
+  row_composite (−26), row_parts (−9, +21 formas), row_power_reduction (−10), row_sqrt_quadratic
+  (−7; 2288 B + helper sqrt_standard_form 1840 B), row_pow_base_a (−7: exp007-010/017/020, par003),
+  row_sech_squared (−4: trig017/018, hyp005/006), row_identity_candidate (−6),
+  row_sqrt_reciprocal_linear (−2: rad003/rad018; 2496 B = maior símbolo row individual),
+  row_atan_declared_square (limitação comprovada: sinal de 'a' simbólico indecidível pela aritmética
+  geral — canal QuadraticSignUndetermined; mantém par001/par009), row_erf_gauss (não-elementar,
+  sem alternativa geral possível), marginais ≤1 perda: param_quadratic (par002), reciprocal_split
+  (log011), pow_parametric/pow_param_affine (par007), affine_power_reduce (rat027 + 7 formas),
+  exponent_combine (3), derivative_pair (3).
+- **5 MECANISMOS-BASE** (o próprio "geral": constant/sum/scaled/power/expand_fallback) + 2
+  estruturais (dispatcher row_atan, ibp_alone_row). As 3 rows aposentadas (csc/cot/coth —
+  ARQUITETURA-INT §3) já custam ROM zero.
+
+Helpers exclusivos da família atan (recuperáveis só com a fusão da família): quadratic_term_shape
+944, scaled_quadratic_denominator 400, read_symbolic_square_den 768, squared_mul_term 224,
+read_symbolic_radical_den 688, read_log_difference_den 1120, exact_isqrt 96 (+ racional_square_root
+192 compartilhado com sqrt_quadratic). Pool compartilhado (não recuperável por remoção individual):
+split_reciprocal 832, generic_reciprocal_denominator 496, monomial_ratio_scale 448,
+proportional_scale_expr 576, elementary_primitive 320, composite_kernel/proposal 1120.
+
+### 14.3 Plano de remoção futura (fase RED própria; impacto = HIPÓTESE [MEDIR-DEPOIS])
+
+Ordenado por (casos perdidos=0 medidos × ROM recuperada máxima); nada removido nesta missão:
+
+1. Fusão atan 5-em-1 (remove numeric/symbolic/radical/log_difference/general + helpers acima;
+   mantém declared_square): perdas medidas 0; esperado ≈ 11–13 KB de código [MEDIR-DEPOIS];
+   exige re-pin de 5 goldens de FORMA (equivalência até constante verificada no corpus).
+2. Trinceta circle/fnparlin/logratio: perdas medidas 0; esperado ≈ 2,2 KB direto [MEDIR-DEPOIS].
+3. Consolidação das recíprocas (reciprocal_split + pool split_reciprocal): ganho líquido esperado
+   <1 KB [MEDIR-DEPOIS], depende do item 1.
+4. Família base-a/p-paramétrica e núcleos compostos/partciais/IBP/reduções/erf: MANTIDOS com
+   números (84+ casos; pins BUG-INT ativos) — remoção seria regressão de cobertura medida.
+
+Teto do plano zero-perda: ≈13–15 KB de código-fonte impactado no TU integrador [HIPÓTESE — bytes
+de fonte ≠ bytes de binário pós-link; lição registrada do REJECT do ROM-04 (§10.4); confirmação
+exige medição antes/depois por sonda como no §10.2].
+
+Test status desta auditoria: nenhuma mudança em src/include/tests/ui; suíte da casa intocada;
+probes e logs em tmp/audit_row/ (scripts versionados; binários/logs grandes ficam fora).
