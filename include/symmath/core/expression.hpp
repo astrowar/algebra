@@ -355,8 +355,14 @@ SYMMATH_API Expression mul(std::initializer_list<Expression> factors);
 
 // --- Operadores (constroem a AST sem simplificar) --------------------------
 
+// [CONSTREF] Unário por VALOR é intencional APENAS no operator+ : ele é um MOVE-SINK puro
+// (`return a;`) — pass-by-value casa rvalues direto no retorno sem nenhum refcount atômico;
+// const& aqui SERIA PIOR (copia onde hoje há dois steals de ponteiro). O unário '-' consome
+// o argumento dentro de make_mul({number(-1), a}): com const& o vector element copia direto
+// da origem e a cópia intermediária do parâmetro some (lvalues) ou nem se materializa
+// (rvalues) — nunca pior que o regime anterior.
 SYMMATH_API Expression operator+(Expression a);
-SYMMATH_API Expression operator-(Expression a);
+SYMMATH_API Expression operator-(const Expression& a);
 SYMMATH_API Expression operator+(const Expression& a, const Expression& b);
 SYMMATH_API Expression operator-(const Expression& a, const Expression& b);
 SYMMATH_API Expression operator*(const Expression& a, const Expression& b);

@@ -452,7 +452,7 @@ Expression mul(std::initializer_list<Expression> factors) {
 // --- Operadores -------------------------------------------------------------
 
 Expression operator+(Expression a) { return a; }
-Expression operator-(Expression a) { return mul({number(-1), a}); }
+Expression operator-(const Expression& a) { return mul({number(-1), a}); }   // [CONSTREF] sem cópia do parâmetro
 
 Expression operator+(const Expression& a, const Expression& b) { return add({a, b}); }
 Expression operator-(const Expression& a, const Expression& b) { return add({a, -b}); }
