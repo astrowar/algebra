@@ -44,6 +44,7 @@
 #include "symmath/numeric/roots.hpp"       /* [MISSÃO repl-expand item 2] n_roots/find_root_bracketed */
 #include "symmath/numeric/sum.hpp"         /* [MISSÃO repl-expand item 2] n_sum/n_product               */
 #include "symmath/numeric/integrate.hpp"   /* [MISSÃO repl-expand item 2] n_integrate                   */
+#include "symmath/numeric/optimize.hpp"    /* [MISSÃO repl-expand item 2] find/n_minimize              */
 #include "symmath/solver/ode_exact.hpp"
 #include "symmath/solver/ode_families.hpp"
 #include "symmath/solver/solve.hpp"
@@ -1740,6 +1741,62 @@ sm_status op_n_integrate(const char* const* argv, int argc, sm_result* out) {
   return SYM_OP_OK;
 }
 
+/* optimize(objetivo,var): mínimo NUMÉRICO (NMinimize da casa). Escopo é fato do resultado e
+ * viaja NOMEADO (optimization_scope_name: local|global_attempt) — a própria Wolfram declara que
+ * não garante o global, e aqui isso vira dado, não documentação. Por contrato da ilha
+ * n_minimize JAMAIS devolve BoundKind::Rigorous (otimalidade por amostragem não se prova):
+ * rótulo sempre [aproximado]; o ponto do mínimo vai nas condicoes junto do escopo. */
+sm_status op_optimize(const char* const* argv, int argc, sm_result* out) {
+  if (argc != 2) return SYM_OP_INVALID_ARG;
+  Expression obj, var;
+  sm_err_cat cat = SYM_ERR_NONE;
+  bool too_big = false;
+  if (!text_to_expr(argv[0], &obj, &cat) || !text_to_expr(argv[1], &var, &cat)) {
+    return SYM_OP_INVALID_ARG;
+  }
+  OptimizationResult r;
+  try {
+    r = n_minimize(obj, {var});
+  } catch (...) {
+    return SYM_OP_INVALID_ARG;
+  }
+  const sm_status fs = map_failure(r.failure);
+  if (fs != SYM_OP_OK) {
+    deq_refuse_qualifier(failure_kind_name(r.failure), out);
+    return fs;
+  }
+  if (!r.value.trustworthy()) {
+    copy_capped(numeric_status_name(r.status), out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+    return SYM_OP_ABSENT;
+  }
+  out->n_entries = 1;
+  Expression val = approx_to_expr(r.value);
+  if (!expr_to_text(val, out, &too_big)) {
+    return SYM_OP_RESOURCE_LIMIT;
+  }
+  out->exact = r.value.exact(); /* contratualmente falso hoje; o gate existe para rotas futuras */
+  out->approximate = !out->exact;
+  copy_capped(numeric_status_name(r.status), out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+  std::string conds = "minimo_em:";
+  if (!r.point.empty()) {
+    std::size_t need = format_into(complex_point_expr(r.point[0]), nullptr, 0);
+    std::string pt(need + 1u, '\0');
+    format_into(complex_point_expr(r.point[0]), pt.data(), pt.size());
+    pt.resize(need);
+    conds += pt;
+  } else {
+    conds += "nao_localizado";
+  }
+  conds += "\nescopo:";
+  conds += optimization_scope_name(r.scope);
+  for (const NumericWarning w : r.warnings) {
+    conds += "\naviso:";
+    conds += numeric_warning_name(w);
+  }
+  copy_capped(conds, out->conditions, sizeof(out->conditions), NULL_BOOL());
+  return SYM_OP_OK;
+}
+
 sm_status op_equivalent(const char* const* argv, int argc, sm_result* out) {
   Expression l, r;
   sm_err_cat cat = SYM_ERR_NONE;
@@ -2141,6 +2198,7 @@ sm_status dispatch(void* user, sm_op op, const char* const* argv, int argc,
     case SYM_OP_N_SUM: return op_n_series(argv, argc, out, false);
     case SYM_OP_N_PRODUCT: return op_n_series(argv, argc, out, true);
     case SYM_OP_N_INTEGRATE: return op_n_integrate(argv, argc, out);
+    case SYM_OP_OPTIMIZE: return op_optimize(argv, argc, out);
     case SYM_OP_TRIG_EXPAND: {
       try {
         Expression e;

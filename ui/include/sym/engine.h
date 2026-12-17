@@ -58,6 +58,7 @@ typedef enum {
   SYM_OP_N_SUM,         /* n_sum(termo,idx,a,b[,passo])                     NSum          */
   SYM_OP_N_PRODUCT,     /* n_product(fator,idx,a,b[,passo])                 Product       */
   SYM_OP_N_INTEGRATE,   /* n_integrate(f,var,a,b) quadratura numerica        NIntegrate    */
+  SYM_OP_OPTIMIZE,      /* optimize(f,var) minimo local de funcao real        NMinimize    */
   SYM_OP_COUNT          /* marcafim (nao usar como operacao) */
 } sm_op;
 

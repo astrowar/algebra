@@ -72,7 +72,8 @@ static const cmd_entry commands[] = {
   CMD("find_root", SYM_OP_FIND_ROOT, 4, 4),
   CMD("n_sum", SYM_OP_N_SUM, 4, 5),
   CMD("n_product", SYM_OP_N_PRODUCT, 4, 5),
-  CMD("n_integrate", SYM_OP_N_INTEGRATE, 4, 4)
+  CMD("n_integrate", SYM_OP_N_INTEGRATE, 4, 4),
+  CMD("optimize", SYM_OP_OPTIMIZE, 2, 2)
 };
 
 #define N_COMMANDS ((int)(sizeof(commands) / sizeof(commands[0])))

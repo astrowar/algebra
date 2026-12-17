@@ -1,0 +1,5 @@
+optimize(x^2-6*x+11,x)[aproximado] <converged> 2
+condicoes:
+minimo_em:3
+escopo:local
+aviso:convergence-not-verified

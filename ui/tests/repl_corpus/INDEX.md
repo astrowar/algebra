@@ -226,6 +226,12 @@ capturado atual até a correção ser decidida).
   recusa NOMEADA <not-supported>. ESPERADO: a face NUMÉRICA exige bordas numéricas (é outra
   promessa que a FTC paramétrica do intg — docs/ftc_symbolic_bounds.md); mistura de ilhas seria
   mentir sobre o rótulo de estado. no-gt (recusa sem correspondente WL). PASS.
+- **79_optimize_minimo_local** — optimize(x²−6x+11,x): mínimo numérico = 2 em x=3 ((x−3)²+2,
+  hand-check ✓). Rótulo SEMPRE [aproximado]: por contrato da ilha n_minimize jamais devolve
+  BoundKind::Rigorous — otimalidade por amostragem não se prova (a própria Wolfram declara não
+  garantir o global; aqui isso vira DADO: `escopo:local` nomeado nas condicoes junto de
+  `minimo_em:3` e do aviso convergence-not-verified). GT Wolfram `{2., {x -> 3.}}` confere.
+  PASS.
 
 ### EDOs (dsolve)
 
