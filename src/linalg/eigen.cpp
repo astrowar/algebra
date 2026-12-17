@@ -143,15 +143,19 @@ bool canonically_same(const Expression& left, const Expression& right, CanonBudg
 
 int mono_exponent(const MonoKey& mono, const AtomKey& atom) {
   for (const auto& pair : mono)
-    if (pair.first == atom) return pair.second;
+    // [ALLOC-R1] borda string<->id via tabela inversa do interner.
+    if (atom_key_text(pair.first) == atom) return static_cast<int>(pair.second);
   return 0;
 }
 
 MonoKey mono_without(const MonoKey& mono, const AtomKey& atom, int amount) {
+  // [ALLOC-R1] comparação pela borda string<->id (texto inverso); a chave reduzida preserva o id.
   MonoKey reduced;
   for (const auto& pair : mono) {
-    if (pair.first != atom) reduced.push_back(pair);
-    else if (pair.second > amount) reduced.push_back(std::pair<std::string, int>{atom, pair.second - amount});
+    if (atom_key_text(pair.first) != atom) reduced.push_back(pair);
+    else if (static_cast<long long>(pair.second) > amount)
+      reduced.emplace_back(pair.first,
+                           static_cast<std::uint32_t>(pair.second - amount));
   }
   return reduced;
 }
@@ -162,11 +166,13 @@ MonoKey mono_merge(const MonoKey& left, const MonoKey& right) {
   std::size_t i = 0;
   std::size_t j = 0;
   while (i < left.size() && j < right.size()) {
-    if (left[i].first < right[j].first) merged.push_back(left[i++]);
-    else if (right[j].first < left[i].first) merged.push_back(right[j++]);
+    // [ALLOC-R1] ordem por CONTEUDO de chave (ids sao identidade, nao ordena sozinhos).
+    if (atom_key_before(left[i].first, right[j].first)) merged.push_back(left[i++]);
+    else if (atom_key_before(right[j].first, left[i].first)) merged.push_back(right[j++]);
     else {
-      const int exponent = left[i].second + right[j].second;
-      if (exponent != 0) merged.push_back(std::pair<std::string, int>{left[i].first, exponent});
+      const long long exponent = static_cast<long long>(left[i].second) + right[j].second;
+      if (exponent != 0)
+        merged.emplace_back(left[i].first, static_cast<std::uint32_t>(exponent));
       ++i;
       ++j;
     }
@@ -189,7 +195,8 @@ std::optional<AtomKey> atom_key_of(const Expression& atom, CanonBudget& budget) 
   if (!form || !denominator_is_constant(form->den) || form->num.size() != 1) return std::nullopt;
   const auto& entry = *form->num.begin();
   if (entry.first.size() != 1 || entry.second != Rational{1}) return std::nullopt;
-  return entry.first.front().first;
+  // [ALLOC-R1] contrato deste helper continua string-chave: tabela inversa do interner.
+  return atom_key_text(entry.first.front().first);
 }
 
 bool is_half_power(const Expression& node) {

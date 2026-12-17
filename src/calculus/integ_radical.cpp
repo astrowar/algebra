@@ -130,7 +130,10 @@ MonoKey merge_mono(const MonoKey& rest, const MonoKey& extra) {
   std::size_t i = 0;
   std::size_t j = 0;
   while (i < rest.size() || j < extra.size()) {
-    if (j >= extra.size() || (i < rest.size() && rest[i].first <= extra[j].first)) {
+    // [ALLOC-R1] ordem por CONTEUDO de chave (ids so sao identidade): "rest <= extra" vale
+    // quando extra NAO vem antes de rest na ordem lexica historica.
+    if (j >= extra.size() ||
+        (i < rest.size() && !atom_key_before(extra[j].first, rest[i].first))) {
       merged.emplace_back(rest[i]);
       ++i;
     } else {
@@ -147,7 +150,9 @@ MonoKey merge_mono(const MonoKey& rest, const MonoKey& extra) {
 
 int s_degree(const MonoKey& key, const std::string& s_key) {
   for (const auto& atom : key)
-    if (atom.first == s_key) return atom.second;
+    // [ALLOC-R1] borda string<->id via tabela inversa do interner.
+    if (atom_key_text(atom.first) == s_key)
+      return static_cast<int>(atom.second);
   return 0;
 }
 
@@ -162,8 +167,11 @@ std::optional<CanonPoly> reduce_step(const CanonPoly& poly, const std::string& s
     if (degree < q) continue;
     MonoKey rest;
     for (const auto& atom : entry.first)
-      if (atom.first != s_key) rest.emplace_back(atom);
-    if (degree > q) rest.emplace_back(s_key, static_cast<int>(degree - q));   // S^{n−q} preservado
+      // [ALLOC-R1] borda string<->id via tabela inversa do interner.
+      if (atom_key_text(atom.first) != s_key) rest.emplace_back(atom);
+    // [ALLOC-R1] chave internada; expoente em largo mantem a semantica anterior.
+    if (degree > q)
+      rest.emplace_back(atom_intern(s_key), static_cast<std::uint32_t>(degree - q));
     CanonPoly reduced;
     for (const auto& piece : rel) {
       if (!canon_budget_spend(budget, 1)) return std::nullopt;

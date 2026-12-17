@@ -427,21 +427,26 @@ bool has_trig_surface(const Expression& expression) {
 // A AUSÊNCIA de uma chave num monômio vale expoente ZERO — omiti-la era o bug que fatorava
 // errado (mínimo precisa varrer o UNIVERSO de chaves contra TODOS os monômios).
 MonoKey monomial_content(const CanonPoly& poly) {
-  std::vector<std::string> keys;
+  // [ALLOC-R1] o universo de chaves agora e uma lista de AtomIds ordenada pela ordem Lexica
+  // do CONTEUDO das chaves (atom_key_less reproduz o operador< historico das strings):
+  // mesma ordem, sem construir/copiar nenhuma string.
+  std::vector<AtomId> keys;
   for (const auto& entry : poly)
     for (const auto& pair : entry.first) keys.push_back(pair.first);
-  internal::small_sort(keys.begin(), keys.end());
+  std::sort(keys.begin(), keys.end(),
+            [](AtomId left, AtomId right) { return atom_key_less(left, right); });
   keys.erase(std::unique(keys.begin(), keys.end()), keys.end());
   MonoKey gcd;
-  for (const std::string& key : keys) {
-    int minimum = INT_MAX;
+  for (const AtomId key : keys) {
+    long long minimum = INT_MAX;
     for (const auto& entry : poly) {
-      int exponent = 0;
+      long long exponent = 0;
       for (const auto& pair : entry.first)
-        if (pair.first == key) exponent = pair.second;
+        if (pair.first == key) exponent = pair.second;   // igualdade de id (univoca na tabela)
       minimum = std::min(minimum, exponent);
     }
-    if (minimum > 0) gcd.emplace_back(key, minimum);
+    if (minimum > 0)
+      gcd.emplace_back(key, static_cast<std::uint32_t>(minimum));
   }
   return gcd;
 }
@@ -453,10 +458,13 @@ CanonPoly strip_monomial(const CanonPoly& poly, const MonoKey& common) {
   for (const auto& entry : poly) {
     MonoKey rest;
     for (const auto& pair : entry.first) {
-      int removed = 0;
+      long long removed = 0;
       for (const auto& factor : common)
-        if (factor.first == pair.first) removed = factor.second;
-      if (pair.second - removed > 0) rest.emplace_back(pair.first, pair.second - removed);
+        if (factor.first == pair.first) removed = factor.second;   // [ALLOC-R1] igualdade de id
+      // Expoente em largo: conteudo e sempre minimo por chave, resto >= 0 (invariante local).
+      if (static_cast<long long>(pair.second) - removed > 0)
+        rest.emplace_back(pair.first,
+                          static_cast<std::uint32_t>(pair.second - removed));
     }
     quotient[rest] = entry.second;
   }

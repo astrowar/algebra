@@ -24,6 +24,7 @@
 #include <utility>
 #include <vector>
 
+#include "internal/atom_intern.hpp"
 #include "internal/canon_flat_map.hpp"
 
 #include "symmath/core/assumptions.hpp"
@@ -42,7 +43,35 @@ struct CanonBudget {
 // Desconta `units`; false quando o teto foi atingido (chamador deve abortar).
 bool canon_budget_spend(CanonBudget& budget, std::size_t units);
 
-using MonoKey = std::vector<std::pair<std::string, int>>;   // ordenado por chave-átomo
+// [ALLOC-R1] Monômio = vetor ordenado de (AtomId internado, expoente). As chaves-átomo deixaram
+// de ser strings dentro da chave (internamento em internal/atom_intern.hpp — política de identidade
+// e ciclo de vida documentada lá); a forma-alvo do dono {AtomId u32, expoente} vive aqui como o
+// par portador da ordem léxica histórica: toda comparação passa pelos operadores abaixo, que
+// comparam CONTEÚDO de chave via interner — iteração/ordem dos mapas dependentes IDÊNTICAS às
+// de antes (golden de formatação preservado; determinismo independente de ordem de inserção).
+using MonoEntry = std::pair<AtomId, std::uint32_t>;
+using MonoKey = std::vector<MonoEntry>;
+
+// Ordem léxica elementar idêntica à do vector<pair<string,int>> histórico: primeira diferença
+// decide (átomo por conteúdo de chave, depois expoente); prefixo mais curto vence.
+inline bool operator<(const MonoKey& left, const MonoKey& right) {
+  const std::size_t common = left.size() < right.size() ? left.size() : right.size();
+  for (std::size_t position = 0; position < common; ++position) {
+    if (left[position].first != right[position].first)
+      return atom_key_less(left[position].first, right[position].first);
+    if (left[position].second != right[position].second)
+      return left[position].second < right[position].second;
+  }
+  return left.size() < right.size();
+}
+inline bool operator==(const MonoKey& left, const MonoKey& right) {
+  if (left.size() != right.size()) return false;
+  for (std::size_t position = 0; position < left.size(); ++position)
+    if (left[position] != right[position]) return false;
+  return true;
+}
+inline bool operator!=(const MonoKey& left, const MonoKey& right) { return !(left == right); }
+inline bool operator>(const MonoKey& left, const MonoKey& right) { return right < left; }
 // [ROM-09] Armazenamento plano ordenado no lugar da árvore rubro-negra de std::map:
 // iteração em ordem léxica idêntica, chaves únicas preservadas. Ver internal/canon_flat_map.hpp.
 using CanonPoly = flat_ordered_map<MonoKey, Rational>;              // monômio -> coeficiente
@@ -170,7 +199,9 @@ canon_rat_form_difference(const CanonRatForm& left, const CanonRatForm& right,
 // src/internal/poly_canon.cpp; every translation unit that includes this header stops emitting its
 // own copy of those member bodies, which GNU ld does not fold on COFF output. Measured effect on the
 // embedded profile is recorded in docs/size_ledger.md section 12.
-extern template class std::vector<std::pair<std::string, int>>;
+// [ALLOC-R1] a forma do par-chave mudou de pair<string,int> para MonoEntry (pair<AtomId,uint32>):
+// mesma disciplina de instanciação explícita, nova forma.
+extern template class std::vector<symmath::MonoEntry>;
 extern template class std::vector<std::pair<symmath::MonoKey, symmath::Rational>>;
 extern template class symmath::flat_ordered_map<symmath::MonoKey, symmath::Rational>;
 extern template class symmath::flat_ordered_map<std::string, symmath::Expression>;

@@ -14,6 +14,7 @@
 // expand extremo) precisam PASSAR antes e depois: garantem que o ganho de memória não mudou uma
 // vírgula do resultado algébrico.
 #include <symmath/symmath.hpp>
+#include "symmath/solver/ode_exact.hpp"
 
 #include <cstdio>
 #include <cstdlib>
@@ -103,6 +104,48 @@ void pin_divmod_small_divisor() {
     if (q.remainder.is_zero()) std::abort();
   });
 }
+
+// ================= PINS DE CHURN (R1) ================================================
+// Calibração pós-R3/PRÉ-R1 (tmp/probe_r1_calib.cpp + tmp/red_r1.log): ode_lin2_once =
+// 516 956 bytes de churn; factor_grau5_x20 = 789 440 bytes. Pós-R1 medido:
+// 417 166 e 649 280 (internar as chaves derrubou storage CanonPoly/MonoKey — era 26% do
+// pior pico e 30-60% do churn segundo tmp/mem_bench_report.md; aqui o ganho real medido foi
+// -19% de churn no ODE e -18% no factor×20). Os tetos ficam ENTRE antes e depois.
+// NOTA HONESTA: a contagem de alocações quase não se move nesses workloads (o que sobra é
+// Node/shared_ptr/vector da stdlib — fora do escopo R1/R2), por isso os pins de R1 são em
+// BYTES de churn, onde o efeito do internamento é mensurável.
+unsigned long long churn_bytes_of(const char* label, unsigned long long budget, void (*body)()) {
+  const unsigned long long before = g_bytes;
+  body();
+  const unsigned long long used = g_bytes - before;
+  check(used <= budget, label);
+  if (used > budget)
+    std::printf("    [%s] bytes medidos=%llu > teto=%llu\n", label, used, budget);
+  else
+    std::printf("    [%s] bytes medidos=%llu <= teto=%llu\n", label, used, budget);
+  return used;
+}
+
+void ode_lin2_body() {
+  symmath::OdeSpec spec;
+  spec.kind = symmath::OdeClass::ConstantCoefficients;
+  spec.order = 2;
+  spec.coeffs = {symmath::rational(2, 5), symmath::number(0), symmath::number(1)};
+  const symmath::SymbolicOdeResult r = symmath::ode_solve_exact(spec);
+  if (r.family.is_null()) std::abort();
+}
+
+void factor_g5_body() {
+  const symmath::Expression x = symmath::symbol("x");
+  for (int round = 0; round < 20; ++round) {
+    const symmath::Expression f = symmath::factor(symmath::expand(symmath::pow(x - symmath::number(1), symmath::number(5))));
+    if (f.is_null()) std::abort();
+  }
+}
+
+void pin_ode_lin2_churn() { churn_bytes_of("churn/ode_lin2_familia", 470'000ull, &ode_lin2_body); }
+
+void pin_factor_g5_churn() { churn_bytes_of("churn/factor_grau5_x20", 720'000ull, &factor_g5_body); }
 
 }  // namespace
 
@@ -207,6 +250,8 @@ int main() {
   pin_to_decimal_big_pow();
   pin_gcd_big();
   pin_divmod_small_divisor();
+  pin_ode_lin2_churn();
+  pin_factor_g5_churn();
   stress_dag_compartilhado();
   stress_aninhamento_profundo();
   stress_mul_inteiros_grandes();

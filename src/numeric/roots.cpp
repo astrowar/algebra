@@ -156,8 +156,10 @@ univariate_view(const Expression& polynomial, const Expression& variable) {
   for (const auto& entry : *poly) {
     const MonoKey& mono = entry.first;
     if (mono.empty()) { coeffs[0] = entry.second; continue; }   // termo constante
-    if (mono.size() != 1 || mono[0].first != *key) return std::nullopt;   // multivariado: fora
-    coeffs[mono[0].second] = entry.second;
+    // [ALLOC-R1] borda string<->id via tabela inversa do interner.
+    if (mono.size() != 1 || atom_key_text(mono[0].first) != *key)
+      return std::nullopt;   // multivariado: fora
+    coeffs[static_cast<long long>(mono[0].second)] = entry.second;
   }
   if (coeffs.empty()) return std::nullopt;
   return std::make_pair(coeffs.rbegin()->first, coeffs);

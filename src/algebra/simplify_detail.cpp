@@ -86,13 +86,14 @@ std::optional<Expression> render_poly(const CanonPoly& poly, const AtomMap& atom
 
 bool mono_mentions(const MonoKey& mono, const std::string& atom) {
   for (const auto& entry : mono)
-    if (entry.first == atom) return true;
+    // [ALLOC-R1] borda string <-> id: compara o texto inverso do interner (mesma semantica).
+    if (atom_key_text(entry.first) == atom) return true;
   return false;
 }
 
 long long degree_in(const MonoKey& mono, const std::string& atom) {
   for (const auto& entry : mono)
-    if (entry.first == atom) return entry.second;
+    if (atom_key_text(entry.first) == atom) return entry.second;   // [ALLOC-R1] id->texto na borda
   return -1;
 }
 
@@ -108,7 +109,7 @@ std::optional<AtomMap> collect_atoms(const Expression& expr, CanonBudget& budget
 bool poly_univariate_in(const CanonPoly& poly, const std::string& atom) {
   for (const auto& [mono, coeff] : poly)
     for (const auto& [key, exp] : mono)
-      if (key != atom) return false;
+      if (atom_key_text(key) != atom) return false;   // [ALLOC-R1] borda string <-> id
   return true;
 }
 
@@ -164,7 +165,8 @@ CanonPoly monic_scale(const CanonPoly& poly) {
 std::vector<std::string> atom_keys_of(const CanonPoly& poly) {
   std::vector<std::string> keys;
   for (const auto& [mono, coeff] : poly)
-    for (const auto& [key, exp] : mono) keys.push_back(key);
+    // [ALLOC-R1] borda publica do modulo continua lista de strings-chave ordenadas lexica.
+    for (const auto& [key, exp] : mono) keys.push_back(atom_key_text(key));
   internal::small_sort(keys.begin(), keys.end());
   keys.erase(std::unique(keys.begin(), keys.end()), keys.end());
   return keys;
@@ -321,7 +323,8 @@ std::optional<LinearForm> as_linear(const CanonPoly& poly, const std::string& at
       intercept = coeff;
       continue;
     }
-    if (mono.size() != 1 || mono[0].first != atom_key || mono[0].second != 1) return std::nullopt;
+    if (mono.size() != 1 || atom_key_text(mono[0].first) != atom_key ||
+        mono[0].second != 1u) return std::nullopt;   // [ALLOC-R1] borda string <-> id
     slope = coeff;
     has_slope = true;
   }

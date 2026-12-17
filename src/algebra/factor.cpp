@@ -85,7 +85,9 @@ std::optional<std::string> variable_atom_key(const Expression& variable,
   const auto& entry = *poly->begin();
   if (entry.first.size() != 1 || entry.second != Rational(static_cast<long long>(1)))
     return std::nullopt;
-  return entry.first.front().first;
+  // [ALLOC-R1] a chave guarda AtomId; o CONTRATO deste helper continua string-chave (borda com
+  // canon_atom_key): resolve o texto pela tabela inversa do interner.
+  return atom_key_text(entry.first.front().first);
 }
 
 long long min_exponent_of(const CanonPoly& poly, const std::string& atom) {
@@ -93,7 +95,8 @@ long long min_exponent_of(const CanonPoly& poly, const std::string& atom) {
   for (const auto& entry : poly) {
     long long exponent = 0;
     for (const auto& pair : entry.first)
-      if (pair.first == atom) exponent = pair.second;
+      // [ALLOC-R1] comparação com a string-chave da borda via texto inverso (mesma semântica).
+      if (atom_key_text(pair.first) == atom) exponent = pair.second;
     if (minimum < 0 || exponent < minimum) minimum = exponent;
   }
   return minimum < 0 ? 0 : minimum;
@@ -108,8 +111,12 @@ CanonPoly strip_var_power(const CanonPoly& poly, const std::string& atom, long l
   for (const auto& entry : poly) {
     MonoKey mono;
     for (const auto& pair : entry.first) {
-      const long long exponent = pair.first == atom ? pair.second - power : pair.second;
-      if (exponent != 0) mono.emplace_back(pair.first, static_cast<int>(exponent));
+      // [ALLOC-R1] átomo agora é id; a decisão usa o texto inverso e o expoente vira u32 na chave.
+      const long long exponent =
+          atom_key_text(pair.first) == atom ? static_cast<long long>(pair.second) - power
+                                            : pair.second;
+      if (exponent != 0)
+        mono.emplace_back(pair.first, static_cast<std::uint32_t>(exponent));
     }
     rest.emplace(mono, ef::scale_coefficient(entry.second, inverse));
   }
@@ -128,7 +135,8 @@ Expression factor_terms_impl(const Expression& expression, const Expression& var
   if (!(content == Rational(static_cast<long long>(1)))) factors.push_back(content_expression(content));
   if (power > 0) {
     CanonPoly var_mono;
-    var_mono.emplace(MonoKey{{*atom, static_cast<int>(power)}}, Rational(static_cast<long long>(1)));
+    var_mono.emplace(MonoKey{{atom_intern(*atom), static_cast<std::uint32_t>(power)}},
+                     Rational(static_cast<long long>(1)));   // [ALLOC-R1] chave internada
     factors.push_back(ef::rebuild(var_mono, normalized->atoms));
   }
   const CanonPoly rest = strip_var_power(normalized->poly, *atom, power, content);

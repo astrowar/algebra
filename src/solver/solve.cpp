@@ -1280,14 +1280,16 @@ bool sld05_split_row(const CanonPoly& poly, const std::vector<std::string>& keys
     MonoKey free_part;
     int column = -1;
     for (const auto& [atom, exponent] : mono) {
-      const auto hit = std::find(keys.begin(), keys.end(), atom);
+      // [ALLOC-R1] chaves seguem strings na borda desta funcao; o monomio guarda AtomId:
+      const auto hit = std::find_if(keys.begin(), keys.end(),
+                                     [&atom](const std::string& key) { return atom_key_text(atom) == key; });
       if (hit == keys.end()) {
         free_part.push_back({atom, exponent});
         continue;
       }
       const int candidate = static_cast<int>(hit - keys.begin());
       // Expoente EXATAMENTE 1: grau maior na incógnita é NÃO-LINEAR (fatia DEC-27 é linear).
-      if (exponent != 1 || (column >= 0 && column != candidate)) return false;
+      if (exponent != 1u || (column >= 0 && column != candidate)) return false;   // [ALLOC-R1] u32
       column = candidate;
     }
     if (column < 0) sld05_accumulate(free_side, free_part, coeff);

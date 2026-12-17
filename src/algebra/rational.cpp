@@ -81,7 +81,8 @@ void note_denominator_conditions(Assumptions& conditions, const Expression& expr
 std::vector<std::string> canon_keys(const CanonPoly& poly) {
   std::vector<std::string> keys;
   for (const auto& [mono, coeff] : poly)
-    for (const auto& [key, exp] : mono) keys.push_back(key);
+    // [ALLOC-R1] a chave guarda AtomId; a borda deste helper continua strings-chave.
+    for (const auto& [key, exp] : mono) keys.push_back(atom_key_text(key));
   internal::small_sort(keys.begin(), keys.end());
   keys.erase(std::unique(keys.begin(), keys.end()), keys.end());
   return keys;

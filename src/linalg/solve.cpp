@@ -159,9 +159,11 @@ RatVec back_substitute(const RatGrid& upper, const RatVec& rhs) {
 // --- Extracao de arrays de um sistema linear (coefficient_arrays) --------------------------
 
 int find_unknown_column(const MonoKey& mono, const std::vector<std::optional<std::string>>& keys) {
-  if (mono.size() != 1 || mono[0].second != 1) return -2;   // nao-linear:expoente ou tamanho errado
+  if (mono.size() != 1 || mono[0].second != 1u)
+    return -2;   // nao-linear:expoente ou tamanho errado   // [ALLOC-R1] u32 na chave
   for (std::size_t index = 0; index < keys.size(); ++index)
-    if (keys[index] && mono[0].first == *keys[index]) return static_cast<int>(index);
+    // [ALLOC-R1] borda string<->id via tabela inversa do interner.
+    if (keys[index] && atom_key_text(mono[0].first) == *keys[index]) return static_cast<int>(index);
   return -1;   // átomo desconhecido: parametrico, fora do escopo deste extrator
 }
 

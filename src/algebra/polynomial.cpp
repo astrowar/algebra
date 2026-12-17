@@ -76,14 +76,15 @@ std::optional<MonoKey> mono_rest_for(const MonoKey& mono, const std::string& key
   long long seen = 0;
   long long exponent = -1;
   for (const auto& [atom, exp] : mono)
-    if (atom == key) {
+    // [ALLOC-R1] a borda deste contrato continua string-chave: resolve via tabela inversa.
+    if (atom_key_text(atom) == key) {
       ++seen;
       exponent = exp;
     }
   if (seen == 1 && exponent == n) {
     MonoKey rest;
     for (const auto& [atom, exp] : mono)
-      if (atom != key) rest.emplace_back(atom, exp);
+      if (atom_key_text(atom) != key) rest.emplace_back(atom, exp);   // [ALLOC-R1] id->texto
     return rest;
   }
   if (seen == 0 && n == 0) return mono;
@@ -109,7 +110,8 @@ std::optional<CanonPoly> accumulate_coefficient(const CanonPoly& poly, const std
 std::vector<std::string> sorted_variables(const CanonPoly& poly) {
   std::vector<std::string> keys;
   for (const auto& [mono, coeff] : poly)
-    for (const auto& [key, exp] : mono) keys.push_back(key);
+    // [ALLOC-R1] variaveis ordenadas por conteudo de chave (tabela inversa do interner).
+    for (const auto& [key, exp] : mono) keys.push_back(atom_key_text(key));
   internal::small_sort(keys.begin(), keys.end());
   keys.erase(std::unique(keys.begin(), keys.end()), keys.end());
   return keys;
@@ -117,7 +119,7 @@ std::vector<std::string> sorted_variables(const CanonPoly& poly) {
 
 long long exponent_of_variable(const MonoKey& mono, const std::string& key) {
   for (const auto& [atom, exp] : mono)
-    if (atom == key) return exp;
+    if (atom_key_text(atom) == key) return exp;   // [ALLOC-R1] borda string<->id
   return 0;
 }
 
@@ -206,7 +208,8 @@ std::optional<PVoly> pv_split(const CanonPoly& poly, const std::string& key, Can
     long long exponent = 0;
     MonoKey rest;
     for (const auto& [atom, exp] : mono)
-      if (atom == key) exponent = exp; else rest.emplace_back(atom, exp);
+      // [ALLOC-R1] borda string<->id via tabela inversa do interner.
+      if (atom_key_text(atom) == key) exponent = exp; else rest.emplace_back(atom, exp);
     if (exponent < 0) return std::nullopt;
     while (powers.size() <= static_cast<std::size_t>(exponent)) powers.push_back(kf_zero());
     const auto term = kf_add(powers[static_cast<std::size_t>(exponent)],
@@ -296,7 +299,8 @@ std::optional<Expression> pv_render(const PVoly& poly, const std::string& key,
   KFrac acc = kf_zero();
   for (std::size_t power = 0; power < poly.size(); ++power) {
     if (kf_is_zero(poly[power])) continue;
-    const auto mono_power = power == 0 ? MonoKey{} : MonoKey{{key, static_cast<int>(power)}};
+    const auto mono_power =
+        power == 0 ? MonoKey{} : MonoKey{{atom_intern(key), static_cast<std::uint32_t>(power)}};   // [ALLOC-R1]
     const auto term = kf_mul(poly[power], KFrac{CanonPoly{{mono_power, Rational(1)}},
                                                 kf_zero().den}, budget);
     const auto next = term ? kf_add(acc, *term, budget) : std::nullopt;
@@ -708,7 +712,8 @@ std::optional<RationalSlice> rational_slice(const Expression& expr, const Expres
     long long exponent = 0;
     bool pura = true;
     for (const auto& [atom, exp] : mono)
-      if (atom == *key) exponent = exp; else pura = false;
+      // [ALLOC-R1] borda string<->id via tabela inversa do interner.
+      if (atom_key_text(atom) == *key) exponent = exp; else pura = false;
     if (!pura || exponent < 0) return std::nullopt;   // fora de Q[v]: ausência
     while (slice.coeffs.size() <= static_cast<std::size_t>(exponent))
       slice.coeffs.push_back(Rational{});
@@ -840,7 +845,8 @@ std::optional<Expression> render_rational_poly(const std::vector<Rational>& coef
   CanonPoly poly;
   for (std::size_t power = 0; power < coeffs.size(); ++power)
     if (!coeffs[power].is_zero()) {
-      const MonoKey mono = power == 0 ? MonoKey{} : MonoKey{{key, static_cast<int>(power)}};
+      const MonoKey mono =
+          power == 0 ? MonoKey{} : MonoKey{{atom_intern(key), static_cast<std::uint32_t>(power)}};   // [ALLOC-R1]
       poly.emplace(mono, coeffs[power]);
     }
   if (poly.empty()) return number(0);

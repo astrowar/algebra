@@ -441,7 +441,8 @@ std::optional<Expression> monomial_ratio_scale(const MonoKey& left_key, const Ra
   for (const auto source : {&left_key, &right_key}) {
     const int sign = source == &left_key ? 1 : -1;
     for (const auto& entry : *source) {
-      const auto atom = atoms.find(entry.first);
+      // [ALLOC-R1] CanonAtoms segue chave-por-string: resolve o texto do AtomId.
+      const auto atom = atoms.find(atom_key_text(entry.first));
       if (entry.second == 0 || atom == atoms.end()) continue;
       factors.push_back(make_pow(atom->second, number(sign * entry.second)));
     }

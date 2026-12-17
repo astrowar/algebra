@@ -175,7 +175,9 @@ std::map<std::string, long long> distinct_atoms(const CanonPoly& poly) {
   std::map<std::string, long long> atoms;
   for (const auto& entry : poly)
     for (const auto& pair : entry.first)
-      if (pair.second > 0) atoms[pair.first] += pair.second;
+      // [ALLOC-R1] o mapa continua CHAVE-POR-STRING (a ordem léxica histórica escolhe a variável
+      // univariada); o monômio resolve o texto pela tabela inversa do interner.
+      if (pair.second > 0u) atoms[atom_key_text(pair.first)] += pair.second;
   return atoms;
 }
 
@@ -186,7 +188,7 @@ bool to_dense(const CanonPoly& poly, const std::string& atom, std::vector<Ration
   for (const auto& entry : poly) {
     long long position = 0;   // monômio constante (chave vazia) vive no índice 0
     for (const auto& pair : entry.first) {
-      if (pair.first == atom)
+      if (atom_key_text(pair.first) == atom)   // [ALLOC-R1] borda string ↔ id via texto inverso
         position = pair.second;
       else
         return false;   // multivariado: este caminho é univariado puro
@@ -205,7 +207,8 @@ CanonPoly canon_from_dense(const std::string& atom, const std::vector<Rational>&
   CanonPoly poly;
   for (std::size_t i = 0; i < coeffs.size(); ++i) {
     if (coeffs[i].is_zero()) continue;
-    poly.emplace(i == 0 ? MonoKey{} : MonoKey{{atom, static_cast<int>(i)}}, coeffs[i]);
+    poly.emplace(i == 0 ? MonoKey{} : MonoKey{{atom_intern(atom), static_cast<std::uint32_t>(i)}},
+                 coeffs[i]);   // [ALLOC-R1] chave internada
   }
   return poly;
 }
@@ -450,7 +453,7 @@ CanonPoly diff_minus(const SquarePair& sq) {
 
 CanonPoly linear_piece(const std::string& atom, long long q, long long p) {
   CanonPoly piece;   // q*x - p (forma inteira primitiva; gcd(p,q)=1 por construção dos divisores)
-  piece.emplace(MonoKey{{atom, 1}}, rr(q));
+  piece.emplace(MonoKey{{atom_intern(atom), 1u}}, rr(q));   // [ALLOC-R1] chave internada
   piece.emplace(MonoKey{}, rr(-p));
   return piece;
 }
@@ -469,7 +472,8 @@ void univariate_factor(const CanonPoly& poly, const std::string& atom, CanonBudg
   while (low < static_cast<long long>(coeffs.size()) && coeffs[static_cast<std::size_t>(low)].is_zero()) ++low;
   if (low > 0) {
     CanonPoly pure_var;
-    pure_var.emplace(MonoKey{{atom, static_cast<int>(low)}}, Rational(static_cast<long long>(1)));
+    pure_var.emplace(MonoKey{{atom_intern(atom), static_cast<std::uint32_t>(low)}},
+                     Rational(static_cast<long long>(1)));   // [ALLOC-R1] chave internada
     pieces->push_back({pure_var, 1});
     coeffs.erase(coeffs.begin(), coeffs.begin() + low);
   }

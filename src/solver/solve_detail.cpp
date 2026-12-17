@@ -536,7 +536,9 @@ std::optional<DensePoly> dense_univariate_from(const CanonPoly& poly, const std:
       coeffs[0] = canon_rat_add(coeffs[0], coeff);
       continue;
     }
-    if (mono.size() != 1 || mono[0].first != var_key) return std::nullopt;  // outro átomo: parametrico
+    // [ALLOC-R1] borda string<->id via tabela inversa do interner.
+    if (mono.size() != 1 || atom_key_text(mono[0].first) != var_key)
+      return std::nullopt;   // outro átomo: parametrico
     const long long degree = mono[0].second;
     if (degree < 0 || degree > 1024) return std::nullopt;
     coeffs.resize(static_cast<std::size_t>(degree) + 1, Rational{});

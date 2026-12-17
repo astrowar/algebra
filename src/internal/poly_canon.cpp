@@ -156,12 +156,16 @@ std::optional<std::string> atom_key(const Expression& expr, CanonBudget& budget,
 
 // --- Operações sobre monômios -------------------------------------------------
 
-MonoKey mono_single(const std::string& atom) { return MonoKey{{atom, 1}}; }
+// [ALLOC-R1] construção de monômio SINGLE átomo: a chave-átomo é INTERNADA uma única vez
+// (tabela em internal/atom_intern.hpp); a chave guarda apenas o AtomId estável.
+MonoKey mono_single(const std::string& atom) { return MonoKey{{atom_intern(atom), 1u}}; }
 
 CanonPoly poly_one() { return CanonPoly{{MonoKey{}, rat_one()}}; }
 
-bool exponent_overflow(int current, int added) {
-  const long long total = static_cast<long long>(current) + added;
+// [ALLOC-R1] expoentes agora são u32 na chave; a trava anti-soufflement permanece a MESMA
+// (soma computada em largo e comparada com kMaxMonomialExponent) — comportamento idêntico.
+bool exponent_overflow(std::uint32_t current, std::uint32_t added) {
+  const long long total = static_cast<long long>(current) + static_cast<long long>(added);
   return total > kMaxMonomialExponent;
 }
 
@@ -171,10 +175,13 @@ std::optional<MonoKey> mono_mul(const MonoKey& left, const MonoKey& right) {
   std::size_t i = 0;
   std::size_t j = 0;
   while (i < left.size() || j < right.size()) {
+    // [ALLOC-R1] ordem léxica por CONTEÚDO de chave (atom_key_before reproduz o < histórico das
+    // strings entre átomos distintos); átomos IGUAIS (mesmo id) caem sempre no ramo de fusão,
+    // somando expoentes — mesma semântica da fusão ordenada antiga.
     const bool left_only =
-        j >= right.size() || (i < left.size() && left[i].first < right[j].first);
+        j >= right.size() || (i < left.size() && atom_key_before(left[i].first, right[j].first));
     const bool right_only =
-        i >= left.size() || (j < right.size() && right[j].first < left[i].first);
+        i >= left.size() || (j < right.size() && atom_key_before(right[j].first, left[i].first));
     if (left_only) {
       merged.emplace_back(left[i].first, left[i].second);
       ++i;
@@ -183,7 +190,8 @@ std::optional<MonoKey> mono_mul(const MonoKey& left, const MonoKey& right) {
       ++j;
     } else {
       if (exponent_overflow(left[i].second, right[j].second)) return std::nullopt;
-      merged.emplace_back(left[i].first, left[i].second + right[j].second);
+      merged.emplace_back(left[i].first,
+                          static_cast<std::uint32_t>(left[i].second + right[j].second));
       ++i;
       ++j;
     }
@@ -455,7 +463,9 @@ bool mono_divides(const MonoKey& divisor, const MonoKey& dividend) {
     bool found = false;
     while (cursor < dividend.size()) {
       const auto& [candidate_atom, candidate_exp] = dividend[cursor];
-      if (!(candidate_atom < atom)) {
+      // [ALLOC-R1] "não antes" com átomos internados: ordem por conteúdo de chave (atom_key_before
+      // reproduz o < histórico); igualdade segue sendo igualdade de id (unívoca na tabela).
+      if (!atom_key_before(candidate_atom, atom)) {
         found = candidate_atom == atom && candidate_exp >= needed;
         break;
       }
@@ -471,10 +481,11 @@ MonoKey mono_quotient(const MonoKey& dividend, const MonoKey& divisor) {
   MonoKey diff;
   std::size_t cursor = 0;
   for (const auto& [atom, needed] : divisor) {
-    while (cursor < dividend.size() && dividend[cursor].first < atom) ++cursor;
+    while (cursor < dividend.size() &&
+           atom_key_before(dividend[cursor].first, atom)) ++cursor;
     // Expoente zerado não entra na chave: x^0 não é monômio (seria segunda verdade).
-    if (dividend[cursor].second - needed > 0)
-      diff.emplace_back(atom, dividend[cursor].second - needed);
+    if (static_cast<long long>(dividend[cursor].second) - needed > 0)
+      diff.emplace_back(atom, static_cast<std::uint32_t>(dividend[cursor].second - needed));
     ++cursor;
   }
   for (; cursor < dividend.size(); ++cursor) diff.push_back(dividend[cursor]);
@@ -576,10 +587,12 @@ std::optional<Expression> render_monomial(const MonoKey& mono, const Rational& c
   std::vector<Expression> factors;
   if (!coeff.is_one()) factors.push_back(canon_rat_expr(coeff));
   for (const auto& pair : mono) {
-    const auto found = atoms.find(pair.first);
+    // [ALLOC-R1] registro CanonAtoms permanece keyed por string (contrato dos consumidores);
+    // a chave do monômio resolve o texto pela tabela inversa do interner.
+    const auto found = atoms.find(atom_key_text(pair.first));
     if (found == atoms.end()) return std::nullopt;
-    factors.push_back(pair.second == 1 ? found->second
-                                       : make_pow(found->second, number(pair.second)));
+    factors.push_back(pair.second == 1u ? found->second
+                                       : make_pow(found->second, number(static_cast<long long>(pair.second))));
   }
   if (factors.empty()) return number(1);
   if (factors.size() == 1) return factors.front();
@@ -909,10 +922,65 @@ bool canon_rat_functions_equal(const Expression& left, const Expression& right,
 
 }  // namespace symmath
 
+// --- [ALLOC-R1] Interner de átomos: IMPLEMENTAÇÃO ÚNICA (declaração em internal/atom_intern.hpp;
+// política de identidade/ciclo de vida documentada lá).
+namespace symmath {
+
+AtomInterner& AtomInterner::global() {
+  static AtomInterner instance;   // ciclo de vida = processo; destruído na saída do programa
+  return instance;
+}
+
+AtomId AtomInterner::intern(std::string_view key) {
+  const std::unique_lock lock(mutex_);
+  const auto found = index_.find(std::string(key));
+  if (found != index_.end()) return found->second;
+  // ids monotônicos NUNCA reutilizados; o ponteiro para a chave mora num nó do unordered_map,
+  // que nunca se move (rehash invalida iteradores, não referências a elementos) — estável.
+  const AtomId id = static_cast<AtomId>(keys_.size());
+  const auto inserted = index_.emplace(std::string(key), id);
+  keys_.push_back(&inserted.first->first);
+  return id;
+}
+
+std::optional<AtomId> AtomInterner::find(std::string_view key) const {
+  const std::shared_lock lock(mutex_);
+  const auto found = index_.find(std::string(key));
+  if (found == index_.end()) return std::nullopt;
+  return found->second;
+}
+
+const std::string& AtomInterner::key_of(AtomId id) const {
+  const std::shared_lock lock(mutex_);
+  if (id >= keys_.size()) reject("internal/atom_intern: AtomId fora do domínio da tabela");
+  return *keys_[id];
+}
+
+bool AtomInterner::atom_less(AtomId left, AtomId right) const {
+  const std::shared_lock lock(mutex_);
+  // MESMA ordem léxica histórica: operador< de std::string sobre as chaves internadas.
+  return *keys_[left] < *keys_[right];
+}
+
+AtomId atom_intern(std::string_view key) { return AtomInterner::global().intern(key); }
+
+std::optional<AtomId> atom_id_of(std::string_view key) { return AtomInterner::global().find(key); }
+
+const std::string& atom_key_text(AtomId id) { return AtomInterner::global().key_of(id); }
+
+bool atom_key_less(AtomId left, AtomId right) { return AtomInterner::global().atom_less(left, right); }
+
+bool atom_key_before(AtomId left, AtomId right) {
+  return left != right && AtomInterner::global().atom_less(left, right);
+}
+
+}  // namespace symmath
+
+
 // [ROM-PAS-8] Explicit instantiation matching the `extern template` declared in
 // internal/poly_canon.hpp: one definition of the most duplicated internal container shape instead
 // of a copy per translation unit.
-template class std::vector<std::pair<std::string, int>>;
+template class std::vector<symmath::MonoEntry>;   // [ALLOC-R1] par-chave agora {AtomId,uint32}
 template class std::vector<std::pair<symmath::MonoKey, symmath::Rational>>;
 template class symmath::flat_ordered_map<symmath::MonoKey, symmath::Rational>;
 template class symmath::flat_ordered_map<std::string, symmath::Expression>;

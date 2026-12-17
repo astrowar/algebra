@@ -48,8 +48,9 @@ Expression shift_term(const Expression& x, const Expression& x0) {
 int degree_of_x(const MonoKey& mono, const std::string& x_key) {
   int degree = 0;
   for (const auto& atom : mono) {
-    if (atom.first != x_key) return -1;
-    degree = atom.second;
+    // [ALLOC-R1] borda string<->id via tabela inversa do interner.
+    if (atom_key_text(atom.first) != x_key) return -1;
+    degree = static_cast<int>(atom.second);
   }
   return degree;
 }

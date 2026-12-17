@@ -503,7 +503,7 @@ std::optional<RatZ> power_atom_key(const Expression& base, const Rational& expon
   const std::string key = "P:" + *base_key + "^" +
                           std::to_string(exponent.numerator().to_long_long()) + "/" +
                           std::to_string(exponent.denominator().to_long_long());
-  return RatZ{PolyZ{{MonoZ{{key, 1}}, Rational(1)}}, poly_one()};
+  return RatZ{PolyZ{{MonoZ{{atom_intern(key), 1u}}, Rational(1)}}, poly_one()};   // [ALLOC-R1] chave internada
 }
 
 std::optional<RatZ> pow_rule(const Expression& expr, CanonBudget& budget) {
@@ -532,7 +532,7 @@ std::optional<RatZ> pow_rule(const Expression& expr, CanonBudget& budget) {
   const std::string key = "P:" + *base_key + "^" +
                           std::to_string(exponent->numerator().to_long_long()) + "/" +
                           std::to_string(exponent->denominator().to_long_long());
-  return RatZ{PolyZ{{MonoZ{{key, 1}}, Rational(1)}}, poly_one()};
+  return RatZ{PolyZ{{MonoZ{{atom_intern(key), 1u}}, Rational(1)}}, poly_one()};   // [ALLOC-R1] chave internada
 }
 
 std::optional<RatZ> fold_operands(bool multiply, const Expression& expr, CanonBudget& budget) {
@@ -563,7 +563,8 @@ std::optional<RatZ> rat_of(const Expression& expr, CanonBudget& budget) {
   if (atomic) {
     const auto key = atom_key_of(expr, budget);
     if (!key) return std::nullopt;
-    return RatZ{PolyZ{{MonoZ{{*key, 1}}, Rational(1)}}, poly_one()};
+    return RatZ{PolyZ{{MonoZ{{atom_intern(*key), 1u}}, Rational(1)}},
+                poly_one()};   // [ALLOC-R1] chave internada
   }
   if (expr.type() == NodeType::Add) return fold_operands(false, expr, budget);
   if (expr.type() == NodeType::Mul) return fold_operands(true, expr, budget);

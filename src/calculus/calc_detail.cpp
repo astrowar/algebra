@@ -568,9 +568,10 @@ std::optional<AffineShape> affine_shape(const Expression& expr, const Expression
   for (const auto& entry : *poly) {
     int degree = 0;
     for (const auto& atom : entry.first) {
-      if (atom.first != *key) return std::nullopt;         // átomo estranho: não é afim em x
-      if (atom.second > 1) return std::nullopt;            // grau >= 2: não é afim
-      degree = atom.second;
+      // [ALLOC-R1] borda string<->id via tabela inversa do interner.
+      if (atom_key_text(atom.first) != *key) return std::nullopt;   // átomo estranho
+      if (atom.second > 1u) return std::nullopt;                   // grau >= 2: não é afim
+      degree = static_cast<int>(atom.second);
     }
     if (degree == 1) {
       if (seen_slope) return std::nullopt;                 // dois termos lineares: inconsistente

@@ -136,7 +136,8 @@ CanonPoly poly_zero() { return poly_const(Rational(0)); }
 
 bool single_variable(const CanonPoly& poly, const std::string& key) {
   for (const auto& [mono, coeff] : poly)
-    if (mono.size() > 1 || (!mono.empty() && mono[0].first != key)) return false;
+    // [ALLOC-R1] borda string<->id via tabela inversa do interner.
+    if (mono.size() > 1 || (!mono.empty() && atom_key_text(mono[0].first) != key)) return false;
   return true;
 }
 
@@ -146,7 +147,7 @@ std::optional<Parts> parts_of(const Expression& expression, const Expression& va
     return Parts{poly_const(expression.rational_value()), poly_one()};
   if (expression.type() == NodeType::Symbol && same_var(expression, var)) {
     CanonPoly poly;
-    poly[MonoKey{{key, 1}}] = Rational(1);
+    poly[MonoKey{{atom_intern(key), 1u}}] = Rational(1);   // [ALLOC-R1] chave internada
     return Parts{poly, poly_one()};
   }
   (void)budget;
@@ -242,7 +243,8 @@ int up_degree(const CanonPoly& poly) {
   int degree = -1;
   for (const auto& [mono, coeff] : poly)
     if (!coeff.is_zero())
-      degree = std::max(degree, mono.empty() ? 0 : mono[0].second);
+      degree = std::max(degree, mono.empty() ? 0
+                                               : static_cast<int>(mono[0].second));   // [ALLOC-R1] u32 na chave
   return degree;
 }
 
@@ -251,14 +253,16 @@ Rational leading_coefficient(const CanonPoly& poly, const std::string& key, int 
     const bool empty_mono = mono.empty();
     if (coeff.is_zero()) continue;
     if (empty_mono && degree == 0) return coeff;
-    if (mono.size() == 1 && mono[0].first == key && mono[0].second == degree) return coeff;
+    // [ALLOC-R1] borda string<->id; expoente u32 comparado em largo (mesma semantica).
+    if (mono.size() == 1 && atom_key_text(mono[0].first) == key &&
+        static_cast<long long>(mono[0].second) == degree) return coeff;
   }
   return Rational(0);
 }
 
 CanonPoly linear_factor(const std::string& key, const Rational& target) {
   CanonPoly factor;
-  factor[MonoKey{{key, 1}}] = Rational(1);
+  factor[MonoKey{{atom_intern(key), 1u}}] = Rational(1);   // [ALLOC-R1] chave internada
   const Rational constant = canon_rat_neg(target);
   if (!constant.is_zero()) factor[MonoKey{}] = constant;   // sem termo de coeficiente nulo
   return factor;

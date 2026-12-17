@@ -92,8 +92,9 @@ std::optional<NormalizedRational> normalize_pair(const Expression& numerator,
   if (pair.num.empty() && pair.den.empty()) return std::nullopt;
   for (const CanonPoly* side : {&pair.num, &pair.den})
     for (const auto& entry : *side)
+      // [ALLOC-R1] borda string<->id via tabela inversa do interner.
       if (entry.first.size() > 1 ||
-          (entry.first.size() == 1 && entry.first[0].first != *key))
+          (entry.first.size() == 1 && atom_key_text(entry.first[0].first) != *key))
         return std::nullopt;   // outro átomo: paramétrico/multi-variado — ausência honesta
   return pair;
 }
