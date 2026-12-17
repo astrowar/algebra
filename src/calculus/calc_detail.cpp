@@ -152,11 +152,11 @@ std::vector<Expression> assemble_fold(const std::vector<FoldPiece>& pieces, cons
 // monômio canônico na ordem de primeira aparição (x+x -> 2x, x²+x² -> 2x², 2x+3x -> 5x,
 // x+(x+1) -> 2x+1, x+(-x) -> 0). A fronteira assintótica está documentada em LikeFold acima:
 // resíduos O(...) e formas não-canonicalizáveis permanecem deduplicados estruturalmente.
-Expression fold_sum(std::vector<Expression> terms) {
+Expression fold_sum(const std::vector<Expression>& terms) {   // [CONSTREF] só lê os termos
   Rational sum;
   std::vector<FoldPiece> pieces;
   LikeFold fold;
-  for (Expression& term : terms) {
+  for (const Expression& term : terms) {
     const Expression folded = fold_exact(term);
     if (const auto literal = folded.try_rational()) {
       sum = canon_rat_add(sum, *literal);
@@ -254,7 +254,7 @@ bool exp_anchor_alive(const Expression& e) {
   return e.type() == NodeType::Fn && e.fn_kind() == FnKind::Exp && ast_arg_count(e) != 0;
 }
 
-std::vector<Expression> merge_exp_factors(std::vector<Expression> rest) {
+std::vector<Expression> merge_exp_factors(const std::vector<Expression>& rest) {   // [CONSTREF] só lê
   std::vector<bool> consumed(rest.size(), false);
   std::vector<Expression> out;
   bool changed = false;
@@ -284,10 +284,10 @@ std::vector<Expression> merge_exp_factors(std::vector<Expression> rest) {
   return changed ? out : rest;
 }
 
-Expression fold_product(std::vector<Expression> factors) {
+Expression fold_product(const std::vector<Expression>& factors) {   // [CONSTREF] só lê os fatores
   Rational product(1);
   std::vector<Expression> rest;
-  for (Expression& factor : factors) {
+  for (const Expression& factor : factors) {
     const Expression folded = fold_exact(factor);
     if (const auto literal = folded.try_rational()) {
       if (literal->is_zero()) return number(0);
