@@ -1,0 +1,2 @@
+sol = solve(x^2-2==0,x)[exato] list((x==-2^(1/2)),(x==2^(1/2)))
+at(x^2+1, sol)[exato] list((2^(1/2))^2 + 1,3)

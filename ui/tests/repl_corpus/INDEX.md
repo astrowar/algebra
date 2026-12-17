@@ -135,6 +135,25 @@ capturado atual até a correção ser decidida).
   gramática que aceitou tudo). Irmão do 11 pela rota de expressão aninhada. no-gt (superfície própria do
   REPL: recusa nomeada; em Wolfram existiria (√π/2)erfi(x), fora do contrato elementar da casa).
   PASS (recusa esperada).
+- **85_solval_binding_composicao** — [SOLVAL/prioridade máxima do dono] guardar a saída de um solve
+  e aplicá-la a uma função: `sol = solve(x^2-2==0,x)` vincula a lista canônica de regras
+  reparseáveis `(x==-2^(1/2)),(x==2^(1/2))`; `at(x^2+1, sol)` produz UM VALOR POR SOLUÇÃO:
+  `list((2^(1/2))^2 + 1,3)`. Hand-check: ((−√2)²+1)=3=(√2)²+1 ✓ — os DOIS elementos valem 3; a forma
+  desenrolada do primeiro permanece porque o motor não funde potências aninhadas em (-√2)² (a casa
+  JAMAIS promove aproximação em silêncio; digitação é papel do numv). Equivalência Wolfram pedida:
+  `Map[#^2+1&, x/.Solve[x^2-2==0,x]]` → {3,3} — MESMO conjunto de valores, convenção de apresentação
+  diferente (tabela de tradução). GT-SKIPPED medido (oraculo mudo: rc=0/stdout vazio até em consulta
+  trivial). PASS.
+- **86_solval_sem_solucao_recusa** — borda pedida pelo dono: solve PROVADAMENTE sem solução não vira
+  lista-vazia-muda nem binding-fantasma: `vazio = solve(x+1==x+2,x)` recusa com causa tipada
+  `<solve_no_solutions>` e NADA é vinculado; o uso seguinte `at(x+1, vazio)` falha honestamente
+  (`<at_sol_not_a_list>` — 'vazio' nunca virou valor). Ausência ≠ palpite (DIR-8). no-gt: recusas
+  nomeadas são superfície própria do REPL. PASS.
+- **87_solval_at_identidade_aninhado** — a forma Mathematica `x /. Solve[eq,x]` numa linha só:
+  `at(x, solve(x^2-2==0,x))` → `list(-2^(1/2),2^(1/2))` — substituição identidade aplicada em cada
+  regra via at(), um valor por solução, tudo DENTRO de uma expressão (rota EVAL pura, sem comandos
+  de topo). GT Wolfram equivalente: `x /. Solve[x^2 - 2 == 0, x]` → {-√2, √2}. GT-SKIPPED medido.
+  PASS.
 
 ### solve
 

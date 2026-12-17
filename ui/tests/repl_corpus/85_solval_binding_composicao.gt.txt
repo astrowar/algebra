@@ -1,0 +1,1 @@
+GT-SKIPPED: wolframscript retornou codigo 0 com stdout VAZIO para consulta trivial (oraculo mudo medido neste ambiente; timeout=90s) — caso segue validado pelo expect da casa + hand-check no INDEX.md

@@ -358,10 +358,11 @@ static void test_banner(void) {
   /* Contagem do catalogo fechado: mudou quando o dono arbitrou duas adicoes -
    * D(f,x[,n]) (derivada formal para a rota de EDO) e ln (alias de log); e novamente em
    * [repl-universal-expr fase-calculo] com diff/intg/lim/series — as operações públicas da lib
-   * ganham FORMA-EXPRESSAO (diretriz 'tudo eh expressao'). O pin fixa o numero ATUAL;
+   * ganham FORMA-EXPRESSAO (diretriz 'tudo eh expressao'); e em [SOLVAL] com solve/at (guardar a
+   * saída de um solve e aplicá-la a uma função). O pin fixa o numero ATUAL;
    * qualquer outra adicao ao catalogo tem de atualiza-lo aqui de proposito,
    * nunca por regeneracao silenciosa. */
-  HT_CHECK(strstr(buf, "22 funcs") != NULL);
+  HT_CHECK(strstr(buf, "24 funcs") != NULL);
   HT_CHECK(strstr(buf, "3 consts") != NULL);
   HT_CHECK(strstr(buf, ":help") != NULL);
   /* overflow devolve apresentacao vazia, nunca truncamento/lixo */

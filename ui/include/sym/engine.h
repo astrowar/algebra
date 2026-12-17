@@ -59,6 +59,11 @@ typedef enum {
   SYM_OP_N_PRODUCT,     /* n_product(fator,idx,a,b[,passo])                 Product       */
   SYM_OP_N_INTEGRATE,   /* n_integrate(f,var,a,b) quadratura numerica        NIntegrate    */
   SYM_OP_OPTIMIZE,      /* optimize(f,var) minimo local de funcao real        NMinimize    */
+  /* [REPL-UNIVERSAL/SOLVAL] Avaliar uma expressão EM CADA solução guardada: at(expr, sol) onde
+   * sol é a lista canônica devolvida por solve() como forma-expressão (elementos xi==valor
+   * reparseáveis). Produz um valor por solução — equivalente a 'f /@ (x /. Solve[eq,x])'.
+   * Append-only antes do marcafim: nenhum código existente foi renumerado. */
+  SYM_OP_EVAL_AT,       /* at(expr, sol) f em cada solução                    f/@(x/.sol)   */
   SYM_OP_COUNT          /* marcafim (nao usar como operacao) */
 } sm_op;
 

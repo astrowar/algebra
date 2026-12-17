@@ -237,11 +237,55 @@ bool conv_int_arg(const Expression& e, long lo, long* out) {
 /* Tabela das ops-de-expressao registradas nesta fatia; espelha o catalogo do parser.
  * A ANTI-regressao (test_universal_expr) percorre comando×catalogo×tabela e cobra paridade. */
 bool is_expression_op_name(const std::string& n) {
-  static const char* const kExprOps[] = {"diff", "intg", "lim", "series"};
+  static const char* const kExprOps[] = {"diff", "intg", "lim", "series", "solve", "at"};
   for (const char* k : kExprOps) {
     if (n == k) return true;
   }
   return false;
+}
+
+/* adiantamento: mapa de FailureKind definido mais abaixo na camada de operações */
+sm_status map_failure(FailureKind f);
+
+/* [SOLVAL] Núcleo compartilhado CMD≡expressão de at(expr, sol): aplica a expressão em CADA regra
+ * da lista de soluções (um valor por solução — semântica de ALTERNATIVAS, que é exatamente o caso
+ * de solve(eq,x); sistemas simultâneos seguem pela rota CMD com publicação rica). Cada elemento de
+ * sol precisa ser uma equação reparseável xi==valor ( nó EvEqual da própria lib — nenhum Rule novo).
+ * A substituição usa a face pública substitute(vector<Replacement>) — a MESMA que consome os elos
+ * de SolutionSet (overload da ponte SOLVE→substitute, gr-X03). Simplificação é camada de APRESENTAÇÃO
+ * (mesma disciplina de [SOLVE-SIMP]): nunca decide nada matemático. O motivo da recusa sai por
+ * ponteiro nomeado (canal qualifier DIR-8), jamais silêncio. */
+bool eval_at_core(const Expression& target, const Expression& sol,
+                  Expression* out, const char** refusal) {
+  if (!is_list(sol)) {
+    *refusal = "at_sol_not_a_list";
+    return false;
+  }
+  const std::vector<Expression> elems = sol.args();
+  if (elems.empty()) {
+    *refusal = "at_sol_empty";
+    return false;
+  }
+  std::vector<Expression> values;
+  for (const Expression& rule : elems) {
+    if (rule.is_null() || rule.type() != NodeType::Fn ||
+        rule.fn_kind() != FnKind::EvEqual || rule.args().size() != 2u) {
+      *refusal = "at_rule_not_equation";
+      return false;
+    }
+    const std::vector<Expression> sides = rule.args();
+    /* substituição por elemento via a sobrecarga vector<Replacement> (ponte SOLVE→substitute) */
+    Expression sub = substitute(
+        target, std::vector<Replacement>{Replacement{sides[0], sides[1]}});
+    if (sub.is_null()) {
+      *refusal = "at_substitute_absent";
+      return false;
+    }
+    const Expression simp = simplify(sub);
+    values.push_back(simp.is_null() ? sub : simp);
+  }
+  *out = list(values);
+  return true;
 }
 
 bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
@@ -296,6 +340,54 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
       Expression poly = normal_series(data);
       if (poly.is_null()) return conv_refuse("series_absent");
       *out = poly;
+      return true;
+    }
+    if (name == "solve") {
+      /* [SOLVAL] FORMA-EXPRESSÃO de solve: equação única → lista canônica de regras reparseáveis
+       * xi==valor ( nó EvEqual). Sistemas multi-equação e publicações ricas (status/condições/
+       * multiplicity) seguem pela rota CMD — documentado como borda no progresso da missão. */
+      if (args.size() != 2u) return conv_refuse("solve_arity");
+      std::vector<Expression> unk;
+      if (is_list(args[1])) {
+        unk.assign(args[1].args().begin(), args[1].args().end());
+      } else {
+        unk.push_back(args[1]);
+      }
+      if (unk.empty()) return conv_refuse("solve_arity");
+      SolutionSet set;
+      try {
+        set = solve({args[0]}, unk, Assumptions(), SolveOptions());
+      } catch (...) {
+        return conv_refuse("solve_trap");
+      }
+      const sm_status fs = map_failure(set.failure);
+      if (fs != SYM_OP_OK) return conv_refuse("solve_unsupported");
+      if (set.proven_empty() || set.solutions.empty()) {
+        /* ausência PROVADA ≠ lista-vazia-muda: recusa nomeada (borda registrada na missão) */
+        return conv_refuse("solve_no_solutions");
+      }
+      std::vector<Expression> rules;
+      for (const auto& assignment_set : set.solutions) {
+        if (assignment_set.size() != 1u) {
+          /* vínculo múltiplo num só nó não tem forma de equação: rota CMD publica melhor */
+          return conv_refuse("solve_multi_assign_use_cmd");
+        }
+        const Expression from_value = assignment_set[0].from;
+        const Expression to_raw = assignment_set[0].to;
+        const Expression simplified = simplify(to_raw);
+        rules.push_back(make_fn(FnKind::EvEqual, {from_value, simplified.is_null() ? to_raw : simplified}));
+      }
+      *out = list(rules);
+      return true;
+    }
+    if (name == "at") {
+      if (args.size() != 2u) return conv_refuse("at_arity");
+      const char* why = nullptr;
+      Expression result;
+      if (!eval_at_core(args[0], args[1], &result, &why)) {
+        return conv_refuse(why);
+      }
+      *out = result;
       return true;
     }
   } catch (...) {
@@ -1953,6 +2045,29 @@ sm_status op_optimize(const char* const* argv, int argc, sm_result* out) {
   return SYM_OP_OK;
 }
 
+/* [SOLVAL] Porta CMD de at(expr, sol): transporta argv textual para o MESMO núcleo
+ * eval_at_core da forma-expressão — comando ≡ expressão por construção, não por conveniência. */
+sm_status op_eval_at(const char* const* argv, int argc, sm_result* out) {
+  Expression target, sol, result;
+  sm_err_cat cat = SYM_ERR_NONE;
+  bool too_big = false;
+  if (argc != 2 || !text_to_expr(argv[0], &target, &cat) ||
+      !text_to_expr(argv[1], &sol, &cat)) {
+    return SYM_OP_INVALID_ARG;
+  }
+  const char* why = nullptr;
+  if (!eval_at_core(target, sol, &result, &why)) {
+    copy_capped(why ? why : "at_refused", out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+    return SYM_OP_INVALID_ARG;
+  }
+  out->n_entries = 1;
+  out->exact = true;
+  if (!expr_to_text(result, out, &too_big)) {
+    return SYM_OP_RESOURCE_LIMIT;
+  }
+  return SYM_OP_OK;
+}
+
 sm_status op_equivalent(const char* const* argv, int argc, sm_result* out) {
   Expression l, r;
   sm_err_cat cat = SYM_ERR_NONE;
@@ -2355,6 +2470,7 @@ sm_status dispatch(void* user, sm_op op, const char* const* argv, int argc,
     case SYM_OP_N_PRODUCT: return op_n_series(argv, argc, out, true);
     case SYM_OP_N_INTEGRATE: return op_n_integrate(argv, argc, out);
     case SYM_OP_OPTIMIZE: return op_optimize(argv, argc, out);
+    case SYM_OP_EVAL_AT: return op_eval_at(argv, argc, out);
     case SYM_OP_TRIG_EXPAND: {
       try {
         Expression e;
@@ -2417,7 +2533,7 @@ extern "C" void symmath_engine_init(sm_engine* eng) {
 extern "C" unsigned smu_expr_op_count(void);
 extern "C" const char* smu_expr_op_name(unsigned i);
 namespace {
-const char* const kExportedExprOps[] = {"diff", "intg", "lim", "series"};
+const char* const kExportedExprOps[] = {"diff", "intg", "lim", "series", "solve", "at"};
 }  // namespace
 unsigned smu_expr_op_count(void) {
   return static_cast<unsigned>(sizeof(kExportedExprOps) / sizeof(kExportedExprOps[0]));

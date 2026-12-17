@@ -1,0 +1,2 @@
+vazio = solve(x+1==x+2,x)recusado: entrada invalida para esta operacao <solve_no_solutions>
+at(x+1, vazio)recusado: entrada invalida para esta operacao <at_sol_not_a_list>

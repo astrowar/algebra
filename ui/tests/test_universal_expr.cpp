@@ -73,8 +73,7 @@ const char* const kPending[] = {
     "simplify", "expand", "factor", "together", "apart", "cancel",   /* fase 2 */
     "texp", "treduce", "numv",                                        /* fase 2 */
     "roots", "find_root", "n_sum", "n_product", "n_integrate",        /* fase 3 */
-    "optimize",                                                      /* fase 3 */
-    "solve"                                                          /* fase 4 */
+    "optimize"                                                         /* fase 3 */
 };
 
 bool is_exception(const char* name) {
@@ -165,6 +164,59 @@ void pin_named_refusal_channel() {
   HT_CHECK(std::strlen(ev.qualifier) > 0); /* causa tipada, nunca silêncio mudo */
 }
 
+/* ---- PIN do dono (prioridade máxima): guardar a saída de um solve e aplicá-la a uma função.
+ * Contrato literal: f com regras {x1→v1, x2→v2} produz [f(x1), f(x2)] — um valor por solução.
+ * Forma escolhida (preferência da casa, documentada): solve() como FORMA-EXPRESSÃO devolve lista
+ * canônica cujos elementos são equações xi==valor REPARSEÁVEIS ( nó EvEqual, sem Rule novo na lib);
+ * at(expr, sol) aplica expr em cada regra (substituição simultânea por elemento, face pública
+ * substitute da lib) e devolve lista com UM VALOR POR SOLUÇÃO. Equivale a Wolfram:
+ *   f /@ (x /. Solve[eq,x])  ≅  at(f_expr, solve(eq,x))
+ */
+void pin_owner_solve_value_pipeline() {
+  sm_result ev{};
+  /* solve como forma-expressão: lista de duas regras reparseáveis (hand-check: raízes de x²−2) */
+  HT_CHECK(invoke_eval("solve(x^2-2==0,x)", &ev));
+  printf("solve(x^2-2==0,x) = [%s]\n", ev.text);
+  /* lista canônica de regras reparseáveis: dois elementos xi==valor (hand-check: raízes de x²−2) */
+  HT_CHECK(std::strncmp(ev.text, "list(", 5) == 0);
+  {
+    int eq_count = 0;
+    const char* q = ev.text;
+    while ((q = std::strstr(q, "==")) != nullptr) { eq_count++; q += 2; }
+    HT_CHECK(eq_count == 2);
+  }
+  /* composição pedida pelo dono: f aplicada em cada solução -> um valor POR SOLUÇÃO.
+   * Valores são EXATOS (regra da casa: aproximação jamais promovida em silêncio): a forma
+   * rigorosa de (-√2)²+1 pode permanecer desenrolada — o motor não funde potências aninhadas;
+   * equivalência com {3,3} é algébrica e hand-checkável (INDEX.md justifica por caso). */
+  HT_CHECK(invoke_eval("at(x^2+1,solve(x^2-2==0,x))", &ev));
+  printf("at(x^2+1,solve(x^2-2==0,x)) = [%s]\n", ev.text);
+  HT_CHECK(std::strncmp(ev.text, "list(", 5) == 0);
+  /* rota CMD (açúcar): at(e,sol) transporta argv textual pela MESMA lógica eval_at_core */
+  sm_result cmd{};
+  const char* argv[2] = {"x^2+1", "solve(x^2-2==0,x)"};
+  HT_CHECK(g_engine.invoke(g_engine.user, SYM_OP_EVAL_AT, argv, 2, &cmd) == SYM_OP_OK);
+  printf("CMD at = [%s]\n", cmd.text);
+  HT_CHECK(std::strcmp(cmd.text, ev.text) == 0); /* comando ≡ expressão aninhada */
+}
+
+void pin_owner_solve_value_bordas() {
+  /* borda 1: solve sem solução PROVADA — recusa nomeada, jamais lista-vazia-muda nem palpite */
+  sm_result ev{};
+  std::memset(&ev, 0, sizeof(ev));
+  const char* argv1[1] = {"at(x+1,solve(x+1==x+2,x))"};
+  HT_CHECK(g_engine.invoke(g_engine.user, SYM_OP_EVAL, argv1, 1, &ev) == SYM_OP_INVALID_ARG);
+  printf("borda-sem-solucao qualifier=[%s]\n", ev.qualifier);
+  HT_CHECK(std::strcmp(ev.qualifier, "solve_no_solutions") == 0);
+  /* borda 2: at exige LISTA de regras — alvo não-lista é recusa nomeada própria */
+  sm_result ev2{};
+  std::memset(&ev2, 0, sizeof(ev2));
+  const char* argv2[1] = {"at(x+1,x)"};
+  HT_CHECK(g_engine.invoke(g_engine.user, SYM_OP_EVAL, argv2, 1, &ev2) == SYM_OP_INVALID_ARG);
+  printf("borda-alvo-nao-lista qualifier=[%s]\n", ev2.qualifier);
+  HT_CHECK(std::strcmp(ev2.qualifier, "at_sol_not_a_list") == 0);
+}
+
 }  // namespace
 
 int main() {
@@ -172,6 +224,8 @@ int main() {
   HT_RUN(guard_every_command_has_expression_form);
   HT_RUN(pin_solve_nested_intg_ftc_param);
   HT_RUN(pin_calculus_family);
+  HT_RUN(pin_owner_solve_value_pipeline);
+  HT_RUN(pin_owner_solve_value_bordas);
   HT_RUN(pin_named_refusal_channel);
   return HT_SUMMARY();
 }
