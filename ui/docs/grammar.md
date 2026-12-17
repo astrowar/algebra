@@ -67,6 +67,37 @@ Atalhos: linha = expressão ⇒ `eval`; `lhs == rhs` no nível zero ⇒ `eq(lhs,
 
 Sessão: `help version format linear|2d|pretty|canonical assume[clear] width N height N clear quit exit`.
 
+## TUDO É EXPRESSÃO (diretriz do dono — lei da casa)
+
+> "O REPL deve reconhecer TUDO como expressão e sempre avaliar uma expressão."
+
+Regra operacional (verificada mecanicamente pelo guard `test_universal_expr`, que percorre a tabela
+`SYM_OP_*`/comandos do session.c × catálogo do parser.c × tabela exportada de ops-de-expressão do
+adaptador e FALHA listando órfãos):
+
+1. **Toda operação pública é chamável DENTRO de qualquer expressão** — aninhamento livre, sem rota
+   especial no avaliador: `solve(intg(u^2,u,0,x)==9,x)`, `diff(intg(sin(u),u,0,x),x)`,
+   `at(x^2+1, sol)`, `1+simplify(...)`. O tradutor (`convert_fn`) despacha o nome da operação para
+   `eval_expression_op`, que chama a MESMA face C++ da lib que o CMD usa e devolve um `Expression`
+   real — por isso funciona em qualquer subárvore (argumentos, somas, expoentes, listas).
+2. **Comandos são AÇÚCAR de aridade fixa sobre a forma-expressão.** O contrato argv textual dos CMDs
+   permanece funcional (expects intactos); a equivalência comando ≡ expressão está pinada por
+   comparação texto-a-texto no teste para os 5 principais ops (diff/intg/simplify/expand/lim). Em uma
+   linha cujo PRIMEIRO token é `nome(`, a rotaCMD vence (por isso linhas de expressão pura começam
+   com numeral/símbolo/parêntese — ex. `0+numv(2^(1/2))`).
+3. **Recusa dentro de expressão carrega causa tipada** no canal qualifier (`intg_no_closed_form`,
+   `solve_no_solutions`, `transcendent_not_digitized`, …) — nunca mensagem-falsa de 'nome desconhecido'
+   sobre uma gramática que aceitou tudo (DIR-8: ausência ≠ palpite).
+4. **solve() como valor**: `solve(eq,x)` dentro de expressão devolve lista canônica de regras
+   reparseáveis `xi==valor`; `at(expr,sol)` aplica `expr` em cada regra — um valor por solução
+   (≅ Wolfram `f /@ (x /. Solve[eq,x])`). Binding de sessão guarda a RHS avaliada:
+   `sol = solve(x^2-2==0,x)` depois `at(x^2+1, sol)`.
+5. **[BORDAS-COMANDO] justificadas** (registro vivo em tmp/repl_universal_progress.md §3/§8):
+   `dsolve` (argv[0] é nome-de-classe cru + flags estruturadas — sem forma-expressão; o CORPO da EDO
+   já é expressão aninhável), `map`/`apply` (cabeçalhos são nomes-de-função, não valores; listas já
+   têm literal `[..]`). Sintaxe nativa cobre `eval`/`eq` (`==`)/`list` (`[..]`). Novos comandos sem
+   classificação quebram o guard — a regra não envelhece.
+
 ## Hipóteses declaradas (`assume`) — peça 1 da missao de hipóteses
 
 ```
