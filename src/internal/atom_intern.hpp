@@ -1,4 +1,14 @@
-// atom_intern.hpp — internamento de chaves-átomo da camada canônica privada (unidade INTERNAL).
+// atom_intern.hpp — PONTO ÚNICO DONO de nomes/textos da biblioteca (unidade INTERNAL).
+//
+// [POLÍTICA DE STRINGS docs/politica_strings.md] Este arquivo É o ponto central a que a política
+// se refere: toda identidade textual da lib nasce, vive e morre AQUI. O resto do motor transporta
+// apenas AtomId (u32) ou literais estáticos; std::string fora daqui só é legítimo nas BORDAS
+// declaradas (format/parse/diagnóstico — catálogo sítio-a-sítio em tmp/string_audit.md).
+// Motivo declarado do dono: sob pedido do fornecedor o backing textual deve poder virar
+// array<char,N> para alvo embarcado — com o texto confinado neste TU+header, a troca fica LOCALIZADA
+// (index_/keys_ são os únicos membros donos do ciclo de vida; consumidores não mudam nada).
+// API mínima do dono: intern/find/key_of (+ variantes de struct-key livre abaixo) — SEM lock
+// (contrato single-thread de 902a475 é inegociável); ciclo de vida = PROCESSO documentado abaixo.
 //
 // [ALLOC-R1 / plano docs/plano_alocacao.md] As chaves-átomo de MonoKey eram STRINGS construídas,
 // copiadas e destruídas a cada operação canônica (medido: storage CanonPoly/MonoKey = 26% do pior
@@ -16,6 +26,9 @@
 //     de átomos distintos por processo é limitado peloCanonBudget das operações, medido em dezenas
 //     por workload — tmp/mem_bench_report.md). Referências às chaves permanecem válidas para sempre
 //     (nós do unordered_map não se movem; vector<const string*> é append-only sob lock exclusivo).
+//     PROPOSTA registrada (não implementada — docs/politica_strings.md §F1): chave estrutural
+//     derivada direto p/ id (o registry key→expr já mapeia cada átomo), mantendo a ordem canônica
+//     byte-a-byte via atom_less; implementação somente após a memoização R5 commitar.
 //   * DETERMINISMO: a ordem canônica NÃO depende de id — toda comparação de átomos compara o CONTEÚDO
 //     das chaves (atom_key_less reproduz exatamente o operador< de std::string histórico), logo a
 //     ordenação léxica dos mapas dependentes e a formatação são IDÊNTICAS às de antes. Ids de inserção
