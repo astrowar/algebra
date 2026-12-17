@@ -932,7 +932,7 @@ AtomInterner& AtomInterner::global() {
 }
 
 AtomId AtomInterner::intern(std::string_view key) {
-  const std::unique_lock lock(mutex_);
+  // [DONO] sem lock: engine single-thread, ESP32 não paga sincronização (contrato em atom_intern.hpp).
   const auto found = index_.find(std::string(key));
   if (found != index_.end()) return found->second;
   // ids monotônicos NUNCA reutilizados; o ponteiro para a chave mora num nó do unordered_map,
@@ -944,20 +944,17 @@ AtomId AtomInterner::intern(std::string_view key) {
 }
 
 std::optional<AtomId> AtomInterner::find(std::string_view key) const {
-  const std::shared_lock lock(mutex_);
   const auto found = index_.find(std::string(key));
   if (found == index_.end()) return std::nullopt;
   return found->second;
 }
 
 const std::string& AtomInterner::key_of(AtomId id) const {
-  const std::shared_lock lock(mutex_);
   if (id >= keys_.size()) reject("internal/atom_intern: AtomId fora do domínio da tabela");
   return *keys_[id];
 }
 
 bool AtomInterner::atom_less(AtomId left, AtomId right) const {
-  const std::shared_lock lock(mutex_);
   // MESMA ordem léxica histórica: operador< de std::string sobre as chaves internadas.
   return *keys_[left] < *keys_[right];
 }

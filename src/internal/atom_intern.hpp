@@ -6,9 +6,12 @@
 // MonoKey guarda AtomId (u32) e a chave vive UMA vez nesta tabela.
 //
 // POLÍTICA DE IDENTIDADE E CICLO DE VIDA (decisão registrada na entrega R1):
-//   * INTERNING GLOBAL thread-safe (shared_mutex): leitura sob lock compartilhado, inserção sob
-//     lock exclusivo. Scratch/estado NUNCA entra na AST pública — só dentro de src/internal;
-//     nenhum símbolo daqui vaza para include/symmath (proibição do dono respeitada).
+//   * INTERNING GLOBAL SINGLE-THREAD DE PROPÓSITO (arbitragem do dono, dez/2026): o engine não é
+//     multithread e o alvo embarcado (ESP32) paga sincronização/bloqueio indevido — mutex/shared_mutex REMOVIDOS
+//     (medido antes: locks por operação canônica em caminho quente). USO CONCORRENTE É PROIBIDO por
+//     contrato: chamadas simultâneas a intern()/find() são data race — documentado, não suportado.
+//     Scratch/estado NUNCA entra na AST pública — só dentro de src/internal; nenhum símbolo daqui
+//     vaza para include/symmath (proibição do dono respeitada).
 //   * Ciclo de vida = PROCESSO: ids são monotônicos e NUNCA reutilizados; sem eviction (o conjunto
 //     de átomos distintos por processo é limitado peloCanonBudget das operações, medido em dezenas
 //     por workload — tmp/mem_bench_report.md). Referências às chaves permanecem válidas para sempre
@@ -20,8 +23,6 @@
 #pragma once
 
 #include <cstdint>
-#include <mutex>
-#include <shared_mutex>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -38,7 +39,7 @@ class AtomInterner {
  public:
   static AtomInterner& global();
 
-  // Interne `key` (insere se ausente) e devolve seu id estável. Thread-safe.
+  // Interne `key` (insere se ausente) e devolve seu id estável. Contrato: single-thread.
   AtomId intern(std::string_view key);
 
   //Lookup sem inserir: nullopt quando a chave nunca foi internada.
@@ -52,7 +53,6 @@ class AtomInterner {
   bool atom_less(AtomId left, AtomId right) const;
 
  private:
-  mutable std::shared_mutex mutex_;                    // leituras (less/find/key_of) paralelas
   std::unordered_map<std::string, AtomId> index_;
   std::vector<const std::string*> keys_;               // estável: nós do map não se movem
 };
