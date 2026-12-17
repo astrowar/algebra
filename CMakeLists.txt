@@ -610,3 +610,16 @@ if(SYMMATH_EMBEDDED_PROFILE AND STRIP_TOOL)
     endif()
   endforeach()
 endif()
+
+# --- Família quântico-1d (ordem do dono): coeficiente paramétrico + funções especiais de EDO ----
+# MESMA receita append-only dos blocos ode_* acima: runner LOCAL + TU autorregistrado (SYM_MATH_
+# REGISTER "quantico_1d") + add_test obrigatório (CTest usage é obrigatorio por decisao do dono).
+# Cobertura: rota ParametricCoefficients (coeficientes simbólicos constantes-em-x), camada Airy da
+# classe SpecialODE e autoestados de Hermite — ver docs/quantico_1d.md.
+add_executable(symmath_math_quantico
+  tests/runner_math_quantico.cpp
+  tests/quantico_1d_test.cpp)
+target_link_libraries(symmath_math_quantico PRIVATE symmath)
+add_test(NAME math_quantico COMMAND symmath_math_quantico quantico_1d)
+set_tests_properties(math_quantico PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
+add_dependencies(check symmath_math_quantico)

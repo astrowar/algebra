@@ -21,6 +21,7 @@
 #include <vector>
 
 #include "symmath/algebra/complex.hpp"          // complex_conjugate/real_part (bases reais)
+#include "symmath/algebra/expand.hpp"           // expand: apresentação canônica do polinômio de Hermite
 #include "symmath/algebra/simplify.hpp"        // full_simplify: canonico antes de provar zero
 #include "symmath/calculus/differentiate.hpp"  // differentiate(e, x, ordem)
 #include "symmath/calculus/integrate.hpp"      // oraculo de primitivas
@@ -52,6 +53,8 @@ const char* ode_class_name(OdeClass kind) {
     case OdeClass::Lagrange: return "lagrange";             // EDO-010: sem face (recusa nomeada)
     case OdeClass::OrderReduction: return "order-reduction";  // EDO-010: sem face (recusa nomeada)
     case OdeClass::GreenFunction: return "green-function";  // EDO-010: sem face (recusa nomeada)
+    case OdeClass::ParametricCoefficients: return "parametric-coefficients";   // quântico-1d ITEM 1
+    case OdeClass::HermiteEigenfunction: return "hermite-eigenfunction";       // quântico-1d ITEM 2b
   }
   return "?";
 }
@@ -1781,6 +1784,349 @@ OdeClass detect_class(const OdeSpec& spec) {
   return OdeClass::Unspecified;
 }
 
+// ===== quântico-1d (ITEM 1) — COEFICIENTE PARAMÉTRICO SIMBÓLICO na rota de coeficientes =====
+// y''+c·y=0 homogênea de segunda ordem com c SIMBÓLICO constante em x (parâmetro livre: k²,
+// sin(k), 2k+1, qV−E...). Raízes da característica r²=−c em FORMA PARAMÉTRICA:
+//   c = m²·u²   →  C₁·cos(m·u·x) + C₂·sin(m·u·x)     (condição nonzero(u))
+//   c = −m²·u²  →  C₁·e^{m·u·x} + C₂·e^{−m·u·x}      (condição nonzero(u))
+//   caso geral  →  C₁·cos(√c·x) + C₂·sin(√c·x)       (condição nonzero(c))
+// Cada proposta só publica se o RESÍDUO da equação ORIGINAL prova zero (mesmo portão da classe
+// raiz); recusa permanece tipada. A independência das duas soluções exige u≠0 / c≠0 — condição
+// append-only via Assumptions (medido: k=0 colapsaria a base para um único membro).
+// Numeric/Extended fica FORA desta rota por construção (ilhas aproximadas não são parâmetros
+// simbólicos livres; a characterization pin de tests/numeric_injection_test.cpp permanece verde).
+
+// Coleta fatores de Mul recursivamente (achatamento associativo — identidade algébrica, não decisão).
+void collect_mul_factors(const Expression& node, std::vector<Expression>& out) {
+  if (node.type() == NodeType::Mul) {
+    for (const Expression& factor : node.args()) collect_mul_factors(factor, out);
+    return;
+  }
+  out.push_back(node);
+}
+
+// Ilhas do mundo aproximado estendido vazam fora da rota paramétrica (promovção silenciosa proibida).
+bool contains_approximated_node(const Expression& node) {
+  if (!node) return false;
+  if (node.type() == NodeType::Numeric || node.type() == NodeType::Extended) return true;
+  for (const Expression& argument : node.args())
+    if (contains_approximated_node(argument)) return true;
+  return false;
+}
+
+// Leitura ESTRUTURAL de quadrado simbólico: P = g·u² com g racional e u symbolizado, livre de x
+// e de ilhas aproximadas. Qualquer outro fator ⇒ leitura negativa honesta (o caso-geral √P segue).
+struct SymbolicSquareReadout {
+  bool ok = false;
+  Rational coefficient{1};
+  Expression base;
+};
+
+SymbolicSquareReadout read_symbolic_square(const Expression& monic_coefficient,
+                                           const Expression& variable) {
+  SymbolicSquareReadout out;
+  std::vector<Expression> factors;
+  collect_mul_factors(monic_coefficient, factors);
+  bool has_squared = false;
+  Rational coefficient{1};
+  for (const Expression& factor : factors) {
+    if (auto value = factor.try_rational()) {
+      coefficient = canon_rat_mul(coefficient, *value);
+      continue;
+    }
+    if (!has_squared && factor.type() == NodeType::Pow) {
+      const auto exponent = ast_arg_at(factor, 1).try_rational();
+      if (exponent && *exponent == Rational(2, 1)) {
+        has_squared = true;
+        out.base = ast_arg_at(factor, 0);
+        continue;
+      }
+    }
+    return out;   // fator não-racional além de u²: fora desta leitura
+  }
+  if (!has_squared || contains_approximated_node(out.base)) return out;
+  // u precisa conter ao menos um símbolo (pureza paramétrica) e ser CONSTANTE em x — a mesma
+  // justificativa por derivação usada na detecção Cauchy-Euler da borda: derivada identicamente
+  // nula ⇔ função constante no domínio conectado.
+  bool has_symbol = false;
+  struct Scanner {
+    static void run(const Expression& node, bool& found) {
+      if (!node) return;
+      if (node.try_symbol_identity()) found = true;
+      for (const Expression& argument : node.args()) run(argument, found);
+    }
+  };
+  Scanner::run(out.base, has_symbol);
+  if (!has_symbol) return out;
+  if (!residual_is_zero(differentiate(out.base, variable))) return out;
+  out.coefficient = coefficient;
+  out.ok = true;
+  return out;
+}
+
+// Dobra LOCAL de potências de MESMA base estrutural: b^p·b^q → b^{p+q} (identidade exata de expoente
+// em Q; (√S)²=S é o caso p=q=1/2 sob a semântica de ramo principal da casa). Usada apenas como
+// candidato EXTRA de prova nas rotas novas — publicação continua gateada pelo resíduo zero contra
+// a equação ORIGINAL, então nenhuma capacidade nova publica matemática nova.
+Expression fold_same_base_powers(const Expression& node) {
+  if (node.is_null()) return node;
+  switch (node.type()) {
+    case NodeType::Add: {
+      std::vector<Expression> arguments;
+      for (const Expression& argument : node.args())
+        arguments.push_back(fold_same_base_powers(argument));
+      return rebuild(NodeType::Add, arguments);
+    }
+    case NodeType::Mul: {
+      std::vector<Expression> factors;
+      collect_mul_factors(node, factors);
+      Rational coefficient{1};
+      ExponentMap powers;                       // chave {base}: expoente acumulado
+      std::vector<Expression> others;
+      for (const Expression& factor : factors) {
+        if (auto value = factor.try_rational()) {
+          coefficient = canon_rat_mul(coefficient, *value);
+          continue;
+        }
+        if (factor.type() == NodeType::Pow) {
+          const auto exponent = ast_arg_at(factor, 1).try_rational();
+          if (exponent) {
+            const std::vector<Expression> key{ast_arg_at(factor, 0)};
+            powers[key] = rational_sum(powers.count(key) ? powers[key] : Rational{0}, *exponent);
+            prune_zero_exponents(powers);
+            continue;
+          }
+        }
+        others.push_back(factor);
+      }
+      std::vector<Expression> terms;
+      if (coefficient.is_zero()) {
+        if (!others.empty()) return number(0);
+        return expression_of_rational(Rational{0});
+      }
+      if (!(coefficient.is_one() && others.size() == 1 && powers.empty()))
+        terms.push_back(expression_of_rational(coefficient));
+      for (const auto& entry : powers)
+        terms.push_back(make_pow(entry.first.front(), expression_of_rational(entry.second)));
+      terms.insert(terms.end(), others.begin(), others.end());
+      if (terms.empty()) return number(1);
+      if (terms.size() == 1) return terms[0];
+      return make_mul(terms);
+    }
+    case NodeType::Pow:
+      return rebuild(NodeType::Pow,
+                     {fold_same_base_powers(ast_arg_at(node, 0)),
+                      fold_same_base_powers(ast_arg_at(node, 1))});
+    case NodeType::Fn:
+      if (node.fn_kind() == FnKind::None) return node;   // custom: identidade intocada (conservador)
+      {
+        std::vector<Expression> arguments;
+        for (const Expression& argument : node.args())
+          arguments.push_back(fold_same_base_powers(argument));
+        return make_fn(node.fn_kind(), arguments);
+      }
+    default:
+      return node;
+  }
+}
+
+// Prova de resíduo da rota paramétrica: o portão padrão da classe primeiro; a dobra de potências
+// de mesma base entra como SEGUNDA chance (forma proposta ≠ prova: o veredicto é sempre o residuo).
+bool parametric_residual_proven(const OdeSpec& spec, const Expression& family,
+                                const Expression& variable) {
+  if (constant_coeffs_residual_proven(spec, family, variable)) return true;
+  return constant_coeffs_residual_proven(spec, fold_same_base_powers(family), variable);
+}
+
+// Base paramétrica conforme a forma do coeficiente monizado; publica SOMENTE sob prova de resíduo.
+SymbolicOdeResult solve_parametric_coefficients(const OdeSpec& spec, const Expression& variable) {
+  SymbolicOdeResult result;
+  if (spec.coeffs.size() != 3u || !spec.qx.is_null()) {
+    result.failure = FailureKind::NotSupported;   // fatia HOMOGÊNEA de segunda ordem
+    return result;
+  }
+  const auto leading = rational_coefficient(spec.coeffs[2]);
+  const auto middle = rational_coefficient(spec.coeffs[1]);
+  if (!leading || leading->is_zero() || !middle || !middle->is_zero()) {
+    result.failure = FailureKind::InvalidArgument;   // entrada fora do domínio da classe
+    return result;
+  }
+  const Expression& free_coefficient = spec.coeffs[0];
+  if (contains_approximated_node(free_coefficient)) {
+    result.failure = FailureKind::NotSupported;   // mundo aproximado fora da rota paramétrica
+    return result;
+  }
+  // Constância em x PROVADA por derivação (derivada identicamente nula ⇔ constante no domínio).
+  if (!residual_is_zero(differentiate(free_coefficient, variable))) {
+    result.failure = FailureKind::InvalidArgument;   // coeficiente depende de x: não é parâmetro
+    return result;
+  }
+  /* Candidatos de spelling do coeficiente MONIZADO c/a: líder unitário usa c direto (a divisão
+   * por 1 sobreviveria como pow(1,-1) não-colapsado — ruído sintático, medido); nos demais casos
+   * o cru e o simplificado (full_simplify é identidade PROVADA pela casa; ambas descrevem o mesmo
+   * objeto-matemático e a publicação continua auditada pelo resíduo contra os coeficientes
+   * ORIGINAIS). */
+  std::vector<Expression> spellings;
+  const auto add_spelling = [&](const Expression& candidate) {
+    for (const Expression& seen : spellings)
+      if (expr_equal(seen, candidate)) return;
+    spellings.push_back(candidate);
+  };
+  if (*leading == Rational{1}) add_spelling(free_coefficient);
+  else add_spelling(make_mul({free_coefficient, make_pow(spec.coeffs[2], number(-1))}));
+  const Expression simplified = full_simplify(spellings.front());
+  if (!simplified.is_null()) add_spelling(simplified);
+  /* ORDEM DAS REGRAS: primeiro quadrado simbólico em TODOS os spellings (formas limpas), só depois
+   * o caso-geral √c — inverter publicava o radical aninhado mesmo havendo quadrado perfeito
+   * à vista (medido em y''+k²y com líder unitário). */
+  for (const Expression& monic : spellings) {
+    // Regra 1/2 — quadrado simbólico: c = g·u². g>0 quadrado PERFECTO em Q ⇒ base trig
+    // cos/sin(m·u·x); g<0 ⇒ exponencial e^{±m·u·x}. m=√|g| exato (aritmética Integer, sem palpite).
+    const SymbolicSquareReadout square = read_symbolic_square(monic, variable);
+    if (square.ok) {
+      const auto root = detail::exact_sqrt(square.coefficient.is_negative()
+                                               ? canon_rat_neg(square.coefficient)
+                                               : square.coefficient);
+      if (root && !root->is_zero()) {
+        const bool negative = square.coefficient.is_negative();
+        const Expression scale = *root == Rational{1}
+                                     ? square.base
+                                     : make_mul({expression_of_rational(*root), square.base});
+        const Expression angle = scaled_variable(scale, variable);
+        std::vector<Expression> basis;
+        if (!negative) {
+          basis.push_back(make_fn(FnKind::Cos, {angle}));
+          basis.push_back(make_fn(FnKind::Sin, {angle}));
+        } else {
+          basis.push_back(exp(angle));
+          basis.push_back(exp(make_mul({number(-1), angle})));
+        }
+        std::vector<Identifier> names;
+        SymbolicOdeResult candidate;
+        candidate.family = assemble_constant_family(spec, basis, names);
+        // Independência da base exige u≠0 (Wronskiano ∝ u / ∓2u): condição append-only.
+        candidate.conditions = Assumptions{}.with(nonzero(square.base));
+        if (parametric_residual_proven(spec, candidate.family, variable)) {
+          candidate.constants.swap(names);
+          candidate.residual_verified = true;
+          candidate.status = SolveStatus::Generic;   // mesma completude conservadora da classe raiz
+          return candidate;
+        }
+        candidate.family = Expression();             // sem prova: nada publicado, segue a cadeia
+      }
+    }
+  }
+  for (const Expression& monic : spellings) {
+    // Regra 3 — caso geral paramétrico: w=√c (radicando é o próprio coeficiente monizado:
+    // y=cos(w·x) ⇒ y''=−w²·y). Vale algébricamente para TODO c≠0 (ramo complexo incluído: a
+    // identidade é formal na casa). Independência exige c≠0 ⇒ nonzero(c) append-only.
+    const Expression radical_root = make_pow(monic, rational(1, 2));
+    const Expression angle = scaled_variable(radical_root, variable);
+    std::vector<Expression> basis{make_fn(FnKind::Cos, {angle}),
+                                  make_fn(FnKind::Sin, {angle})};
+    std::vector<Identifier> names;
+    SymbolicOdeResult candidate;
+    candidate.family = assemble_constant_family(spec, basis, names);
+    candidate.conditions = Assumptions{}.with(nonzero(monic));
+    if (parametric_residual_proven(spec, candidate.family, variable)) {
+      candidate.constants.swap(names);
+      candidate.residual_verified = true;
+      candidate.status = SolveStatus::Generic;
+      return candidate;
+    }
+  }
+  result.failure = FailureKind::ResourceLimit;   // nenhuma forma provada — ausência tipada
+  return result;
+}
+
+// ===== quântico-1d (ITEM 2b) — HERMITE/AUTOVALOR DO OSCILADOR QUÂNTICO 1D =====================
+// ψ''+(2E−x²)ψ=0 com E=n+½ tem solução Hₙ(x)·e^(−x²/2). Detecção da forma: o coeficiente
+// monizado de y tem de ser IDENTICAMENTE (2n+1)−x² (a igualdade é PROVADA por canonicalização
+// da diferença a zero — não basta casamento pontual). A família publicada é UM membro da
+// subfamília quantizada (autovalor de nível n), via RECORTÊNCIA DE HERMITE em aritmética exacta:
+//   H₀=1, H₁=2x, H_{k+1}=2x·H_k − 2k·H_{k−1}.
+// A segunda solução linearmente independente NÃO é polinomial (série não-elementar): sua ausência
+// é honesta — a classe hermite-eigenfunction rotula que o objeto publicado é o autoestados,
+// nunca o espaço-solução completo. Fora da forma (E fora de ℤ+½ ou n acima do teto):
+// recusa nomeada, jamais publicação semblante.
+constexpr long long HERMITE_EIGEN_N_MAX = 64;   // teto determinístico do grau publicado
+
+Expression hermite_polynomial(long long order, const Expression& variable) {
+  Expression result;
+  if (order <= 0) result = number(1);                // H₀ = 1
+  else {
+    Expression previous = number(1);                        // H₀
+    Expression current = make_mul({number(2), variable});   // H₁ = 2x
+    for (long long k = 1; k < order; ++k) {
+      // H_{k+1} = 2x·H_k − 2k·H_{k−1}: coeficientes INTEIROS exatos (Integer da casa).
+      const Expression next = make_add({make_mul({number(2), variable, current}),
+                                        make_mul({number(-2 * k), previous})});
+      previous = current;
+      current = next;
+    }
+    result = current;
+  }
+  /* Apresentação CANÔNICA sob prova própria: a recorrência monta árvores aninhadas (H₃ saía
+   * add(mul(2,x,...),...) não-aplacado); expand é distributividade pura do anel e o portão final
+   * continua sendo o resíduo zero contra a equação ORIGINAL — apresentação nunca publica sozinha. */
+  const Expression expanded = expand(result);
+  return expanded.is_null() ? result : expanded;
+}
+
+SymbolicOdeResult solve_hermite_eigenfunction(const OdeSpec& spec, const Expression& variable) {
+  SymbolicOdeResult result;
+  if (spec.coeffs.size() != 3u || !spec.qx.is_null()) {
+    result.failure = FailureKind::NotSupported;   // fatia HOMOGÊNEA de segunda ordem
+    return result;
+  }
+  const auto leading = rational_coefficient(spec.coeffs[2]);
+  const auto middle = rational_coefficient(spec.coeffs[1]);
+  if (!leading || leading->is_zero() || !middle || !middle->is_zero()) {
+    result.failure = FailureKind::InvalidArgument;
+    return result;
+  }
+  const Expression direct =
+      *leading == Rational{1}
+          ? spec.coeffs[0]
+          : make_mul({spec.coeffs[0], make_pow(spec.coeffs[2], number(-1))});
+  std::vector<Expression> spellings{direct};
+  const Expression simplified = full_simplify(direct);
+  if (!simplified.is_null() && !expr_equal(simplified, direct)) spellings.push_back(simplified);
+  for (const Expression& monic : spellings) {
+    // Extrai o termo constante avaliando em x=0 (ponto neutro; só PROPOSTA — a identidade é provada
+    // abaixo por canonicalização da diferença, que vale para todo x, não só no ponto).
+    const Expression at_zero = full_simplify(substitute(monic, {{variable, number(0)}}));
+    const auto constant_term = at_zero.try_rational();
+    if (!constant_term) continue;
+    // n = (A−1)/2 inteiro ∈ [0, teto]: E = n+½ tem de ser EXATO em Q (sem mundo aproximado).
+    const auto half_offset = canon_rat_div(canon_rat_add(*constant_term, Rational(-1)), Rational(2));
+    if (!half_offset || half_offset->denominator() != Integer{1}) continue;
+    const auto order_value = half_offset->numerator();
+    if (!order_value.fits_long_long()) continue;
+    const long long order_n = order_value.to_long_long();
+    if (order_n < 0 || order_n > HERMITE_EIGEN_N_MAX) continue;
+    // PROVA DA FORMA: monic ≡ (2n+1)−x² identicamente (diferença canonicaliza a zero).
+    const Expression target = make_add({number(2 * order_n + 1),
+                                        make_mul({number(-1), make_pow(variable, number(2))})});
+    const Expression difference = make_add({monic, make_mul({number(-1), target})});
+    if (!residual_is_zero(difference)) continue;
+    // Autoestados: ψ = H_n(x)·e^(−x²/2); família = C#1·ψ (um membro quantizado, rotulado pela classe).
+    const Expression envelope = exp(make_mul({rational(-1, 2), make_pow(variable, number(2))}));
+    const Expression eigenfunction = make_mul({hermite_polynomial(order_n, variable), envelope});
+    std::vector<Identifier> names;
+    SymbolicOdeResult candidate;
+    candidate.family = assemble_constant_family(spec, {eigenfunction}, names);
+    if (parametric_residual_proven(spec, candidate.family, variable)) {
+      candidate.constants.swap(names);
+      candidate.residual_verified = true;
+      candidate.status = SolveStatus::Generic;   // NÃO há completude: é subfamília autovaloração
+      return candidate;
+    }
+  }
+  result.failure = FailureKind::NotSupported;   // forma fora da classe Hermite (recusa nomeada)
+  return result;
+}
+
 }  // namespace
 
 SymbolicOdeResult ode_solve_exact(const OdeSpec& spec) {
@@ -1812,6 +2158,10 @@ SymbolicOdeResult ode_solve_exact(const OdeSpec& spec) {
   if (kind == OdeClass::ConstantCoefficients)
     return spec.qx.is_null() ? solve_constant_coefficients(spec, variable)
                              : solve_nonhomogeneous(spec, variable);
+  if (kind == OdeClass::ParametricCoefficients)
+    return solve_parametric_coefficients(spec, variable);   // quântico-1d ITEM 1
+  if (kind == OdeClass::HermiteEigenfunction)
+    return solve_hermite_eigenfunction(spec, variable);    // quântico-1d ITEM 2b
   result.failure = FailureKind::NotSupported;   // classe da fase .6 ainda nao landeada
   return result;
 }

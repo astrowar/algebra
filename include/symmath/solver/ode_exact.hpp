@@ -44,7 +44,16 @@ enum class OdeClass {
   Autonomous,             // y' = g(y) — Separable com fator-x unitário (EDO-010)
   Lagrange,               // y = x·φ(p)+ψ(p) — paramétrica: SEM face publicada ainda (recusa nomeada)
   OrderReduction,         // F(y,y',y'')=0 sem y explícita — redução p(y): SEM face (recusa nomeada)
-  GreenFunction           // kernel resolvente/Delta: SEM face publicada ainda (recusa nomeada)
+  GreenFunction,          // kernel resolvente/Delta: SEM face publicada ainda (recusa nomeada)
+  // quântico-1d (ordem do dono) — ADITIVO no fim do enumerador (valores existentes não mudam):
+  ParametricCoefficients, // y''+c·y=0 homogênea de segunda ordem com c SIMBÓLICO constante em x
+                          // (parâmetro livre, ex. k², sin(k), 2k+1): raízes da característica em
+                          // forma paramétrica; família canônica cos/sin ou exponencial conforme a
+                          // forma de c; condição nonzero(...) append-only viaja com o resultado.
+  HermiteEigenfunction    // y''+(2n+1−x²)·y=0 com n∈ℕ₀ pequeno: publica o MEMBRO AUTOVALORADO
+                          // H_n(x)·e^(−x²/2) via recorrência de Hermite (aritmética exacta).
+                          // NÃO é o espaço-solução completo: é a subfamília quantizada,
+                          // rotulada pela classe (ausência da segunda solução nunca fingida).
 };
 
 SYMMATH_API const char* ode_class_name(OdeClass kind);   // diagnostico
@@ -112,13 +121,25 @@ struct SymbolicIvResult {
 // ([ordem, argumento]) — a MESMA construção de abstract_function/custom_function, agora COM
 // propriedades. Sem o descritor o verificador de resíduo não audita nada simbolicamente:
 // a regra de derivada é o campo que faz a prova fechar.
-enum class SpecialFunction { None, BesselJ, BesselY, ModifiedBesselI, ModifiedBesselK };
+// quântico-1d (ITEM-2a) — ADITIVO no fim do enumerador: funções AIRY definidas pela EDO y''=x·y
+// (Ai) e a parceira linearmente independente Bi. Aridade 1 (sem ordem): construídas por
+// airy_function(), NUNCA por special_function().
+enum class SpecialFunction { None, BesselJ, BesselY, ModifiedBesselI, ModifiedBesselK,
+                            AiryAi, AiryBi };
 
 SYMMATH_API const char* special_function_name(SpecialFunction kind);   // diagnostico
 
 // Termo Z(ν, x): nó Fn custom com identidade registrada (gate de nomes da casa se aplica).
 SYMMATH_API Expression special_function(SpecialFunction kind, const Expression& order,
                                         const Expression& argument);
+
+// quântico-1d (ITEM-2a): fábrica das funções AIRY — nó custom de ARIDADE 1 ({argument}).
+// Aceita SOMENTE SpecialFunction::AiryAi/AiryBi; qualquer outra entrada devolve Expressão nula
+// (ausência tipada). O par {AiryAi, AiryBi} é a base canônica de y''−x·y=0; a identidade
+// D²AiryAi(u)=u·AiryAi(u) é DECLARADA como dado do descritor (mesma filosofia de EDO-008:
+// a função especial É definida pela própria EDO) e auditada estruturalmente pelo verificador.
+// Nenhum valor numérico é publicado: sem face de avaliação, ausência honesta (lei da casa).
+SYMMATH_API Expression airy_function(SpecialFunction kind, const Expression& argument);
 SYMMATH_API bool is_special_function(const Expression& expression);
 SYMMATH_API SpecialFunction special_function_kind(const Expression& expression);  // None se não é
 

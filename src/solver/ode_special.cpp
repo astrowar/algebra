@@ -73,6 +73,48 @@ int rule_index_of(SpecialFunction kind) {
   }
 }
 
+// ===== quântico-1d (ITEM-2a): tokens AIRY (ARIDADE 1, sem ordem) ===========================
+// DADO CONSTANTE da família: os nós são AiryAi(u)/AiryBi(u) e os derivados declarados
+// AiryAiPrime(u)/AiryBiPrime(u). A regra de derivação é a DECLARAÇÃO ESTRUTURAL da identidade
+// das funções Airy (mesma filosofia de EDO-008 — a função especial É definida pela própria EDO):
+//   d/dt Ai(t)       = AiP(t)
+//   d/dt AiP(t)      = t·Ai(t)        // composição: D²Ai(t) = t·Ai(t)
+// idênticas para Bi. Nenhuma valor numérico existe ou é publicado aqui (sem face de avaliação:
+// ausência honesta — lei da casa). Os tokens Prime vivem SÓ dentro do verificador: a família
+// publicada carrega apenas o par base.
+std::string_view airy_token(SpecialFunction kind) {
+  switch (kind) {
+    case SpecialFunction::AiryAi: return "AiryAi";
+    case SpecialFunction::AiryBi: return "AiryBi";
+    default: return std::string_view();
+  }
+}
+
+std::string_view airy_prime_token(SpecialFunction kind) {
+  switch (kind) {
+    case SpecialFunction::AiryAi: return "AiryAiPrime";
+    case SpecialFunction::AiryBi: return "AiryBiPrime";
+    default: return std::string_view();
+  }
+}
+
+// Índice do nó Airy: 0=Ai, 1=Bi, 2=Ai', 3=Bi'; −1 se não é nó Airy (aridade 1 obrigatória).
+int airy_node_index(const Expression& node) {
+  if (!is_custom_function(node) || ast_arg_count(node) != 1) return -1;
+  const std::string_view name = custom_function_name(node).text();
+  if (name == "AiryAi") return 0;
+  if (name == "AiryBi") return 1;
+  if (name == "AiryAiPrime") return 2;
+  if (name == "AiryBiPrime") return 3;
+  return -1;
+}
+
+SpecialFunction airy_base_kind(int index) {
+  if (index == 0) return SpecialFunction::AiryAi;
+  if (index == 1) return SpecialFunction::AiryBi;
+  return SpecialFunction::None;
+}
+
 SpecialFunction kind_at(int index) {
   switch (index) {
     case 0: return SpecialFunction::BesselJ;
@@ -220,6 +262,40 @@ Expression power_rule(const Expression& base, const Expression& exponent,
 // Nó Fn: átomos registrados usam a regra do descritor; demais formas delegam ao differentiate da
 // casa (que devolve ausência honesta para o que não conhece — inclusive specials aninhadas).
 Expression fn_derivative(const Expression& expression, const Expression& variable) {
+  // quântico-1d (ITEM-2a): regras Airy declaradas (cadeia no argumento; unidade podada como na
+  // regra de Bessel — d/dx Ai(u) com u'=1 não carrega mul(1,·)).
+  const int airy = airy_node_index(expression);
+  if (airy >= 0) {
+    /* NORMALIZAÇÃO DA CADEIA: o argumento −x chega como mul(-1,x) e a derivada interna sai como
+     * add(mul(-1,1)) não-colapsado (medido: y''+xy recusava com árvores cheias de ruído). O termo
+     * é canonicalizado por full_simplify — identidade PROVADA pela casa; nulo ⇒ mantém cru
+     * (conservador). Nenhuma matemática nova: só spelling limpo para o auditório. */
+    const Expression argument = ast_arg_at(expression, 0);
+    Expression inner_derivative = special_derivative(argument, variable);
+    if (inner_derivative.is_null()) return Expression();
+    const Expression inner_cleaned = full_simplify(inner_derivative);
+    if (!inner_cleaned.is_null()) inner_derivative = inner_cleaned;
+    const bool unit_inner = [&] {
+      const auto value = inner_derivative.try_rational();
+      return value && value->is_one();
+    }();
+    if (airy <= 1) {
+      // d/dt Ai(t) = AiP(t)  (declaração do PRIMEIRO passo de D²Ai = t·Ai)
+      const Expression derived = custom_function(
+          Identifier(airy_prime_token(airy_base_kind(airy)), Identifier::Origin::User), {argument});
+      const Expression rule_value = unit_inner ? derived : make_mul({inner_derivative, derived});
+      const Expression cleaned = full_simplify(rule_value);
+      return cleaned.is_null() ? rule_value : cleaned;
+    }
+    // d/dt AiP(t) = u·Ai(u)·u'  (SEGUNDO passo: composto com o primeiro declara D²Ai = t·Ai)
+    const Expression base = custom_function(
+        Identifier(airy_token(airy_base_kind(airy - 2)), Identifier::Origin::User), {argument});
+    const Expression identity_term = make_mul({argument, base});
+    const Expression rule_value = unit_inner ? identity_term
+                                             : make_mul({inner_derivative, identity_term});
+    const Expression cleaned = full_simplify(rule_value);
+    return cleaned.is_null() ? rule_value : cleaned;
+  }
   const int index = atom_family_index(expression);
   if (index >= 0) return atom_chain_rule(expression, index, variable);
   return differentiate(expression, variable);
@@ -447,6 +523,9 @@ MatchProposal match_parametric(const LaurentMap& p_map, const LaurentMap& q_map)
 // ===== Superfície pública (adições EDO-008 em ode_exact.hpp) =====
 
 const char* special_function_name(SpecialFunction kind) {
+  // quântico-1d (ITEM-2a): nomes Airy fora da tabela de Bessel (ARIDADE 1, sem ordem).
+  const auto airy = airy_token(kind);
+  if (!airy.empty()) return airy.data();
   const int index = rule_index_of(kind);
   static const char* names[] = {"none", "BesselJ", "BesselY", "ModifiedBesselI", "ModifiedBesselK"};
   return names[index + 1];
@@ -458,6 +537,14 @@ Expression special_function(SpecialFunction kind, const Expression& order,
   if (index < 0 || order.is_null() || argument.is_null()) return Expression();
   const Identifier name{family_token(index), Identifier::Origin::User};
   return custom_function(name, {order, argument});
+}
+
+// quântico-1d (ITEM-2a): fábrica AIRY de aridade 1 — SOMENTE AiryAi/AiryBi; demais kinds e
+// argumento nulo devolvem Expressão nula (ausência tipada, nunca palpite).
+Expression airy_function(SpecialFunction kind, const Expression& argument) {
+  const auto token = airy_token(kind);
+  if (token.empty() || argument.is_null()) return Expression();
+  return custom_function(Identifier(token, Identifier::Origin::User), {argument});
 }
 
 bool is_special_function(const Expression& expression) {
@@ -789,6 +876,104 @@ FailureKind special_input_failure(const OdeSpec& spec) {
   return FailureKind::None;
 }
 
+// ===== quântico-1d (ITEM-2a) — camada AIRY da classe SpecialODE =============================
+// Formas casadas (Laurent já lido por monic_system):
+//   y'' − x·y = 0  ⇒  C₁·AiryAi(x) + C₂·AiryBi(x)
+//   y'' + x·y = 0  ⇒  C₁·AiryAi(−x) + C₂·AiryBi(−x)
+// PROVA: o resíduo da equação ORIGINAL é derivado com as regras DECLARADAS do descritor Airy
+// (composição D²Ai(u)=u·Ai(u)) e auditado por baldes estruturais: cada termo contribui com seu
+// coeficiente no balde do átomo Airy correspondente; só publica se TODOS os baldes canonicalizam
+// a zero (proof_zero — mesma disciplina do auditor de Bessel). Sem prova ⇒ ResourceLimit.
+struct AiryBucketKey {
+  int node;
+  Expression argument;
+};
+
+struct AiryBucketKeyLess {
+  bool operator()(const AiryBucketKey& left, const AiryBucketKey& right) const {
+    if (left.node != right.node) return left.node < right.node;
+    return structural_less(left.argument, right.argument);
+  }
+};
+
+// Derivada n-ésima pela regra do descritor (nula ⇒ ausência tipada propagada).
+Expression nth_special_power(const Expression& family, const Expression& variable,
+                            long long order) {
+  Expression current = family;
+  for (long long k = 0; k < order; ++k) {
+    current = special_derivative(current, variable);
+    if (current.is_null()) return current;
+  }
+  return current;
+}
+
+// Contém átomo Airy em profundidade (factores opacos com átomos dentro vazam do auditório —
+// melhor RECUSA honesta do que.bucket errado).
+bool contains_airy_node(const Expression& node) {
+  if (!node) return false;
+  if (airy_node_index(node) >= 0) return true;
+  for (const Expression& argument : node.args())
+    if (contains_airy_node(argument)) return true;
+  return false;
+}
+
+bool airy_residual_proven(const Expression& family, const OdeSpec& spec,
+                          const Expression& variable) {
+  const Expression first = special_derivative(family, variable);
+  const Expression second = special_derivative(first, variable);
+  if (first.is_null() || second.is_null()) return false;
+  // Resíduo da equação ORIGINAL: Σ coeffs[k]·y^(k). Coeficientes PROVADAMENTE nulos são podados
+  // na construção (medido em y''+xy: o termo mul(0,y') vazava como stray com átomos internos e
+  // travava o auditório; poda é identidade do anel, não decisão nova).
+  std::vector<Expression> residual_terms;
+  for (std::size_t k = 0; k < spec.coeffs.size(); ++k) {
+    if (coefficient_is_provably_zero(spec.coeffs[k])) continue;
+    const Expression derived = nth_special_power(family, variable, static_cast<long long>(k));
+    if (derived.is_null()) return false;
+    residual_terms.push_back(make_mul({spec.coeffs[k], derived}));
+  }
+  DistributeCtx ctx;
+  std::vector<Expression> terms;
+  /* EXPANSÃO DISTRIBUTIVA PRÉVIA (identidade pura do anel): o distribute_sum local deixa somas
+   * aninhadas dentro de Mul como fatores opacos (medido em y''+xy: o termo d²[Ai(−x)] chegava
+   * embrulhado e o balde via coeficiente incompleto). expand da casa achata tudo; o laço abaixo
+   * recusa honestamente qualquer átomo que ainda sobreviver dentro de fator opaco. */
+  const Expression expanded = expand(make_add(residual_terms));
+  distribute_sum(expanded.is_null() ? make_add(residual_terms) : expanded, terms, ctx);
+  if (!ctx.ok) return false;
+  std::map<AiryBucketKey, std::vector<Expression>, AiryBucketKeyLess> buckets;
+  std::vector<Expression> strays;
+  for (const Expression& term : terms) {
+    std::vector<Expression> factors;
+    flatten_mul_factors(term, factors);
+    std::vector<Expression> plain;
+    std::vector<std::pair<int, Expression>> atoms;
+    for (const Expression& factor : factors) {
+      const int node = airy_node_index(factor);
+      if (node >= 0) atoms.push_back({node, factor});
+      else if (contains_airy_node(factor)) return false;   // átomo sob estrutura opaca: ausência
+      else plain.push_back(factor);
+    }
+    if (atoms.empty()) {
+      strays.push_back(term);   // parte sem átomo Airy também precisa ser ZERO
+      continue;
+    }
+    const Expression plain_product = plain.empty() ? number(1) : make_mul(plain);
+    for (const auto& atom : atoms)
+      buckets[AiryBucketKey{atom.first, ast_arg_at(atom.second, 0)}].push_back(plain_product);
+  }
+  for (const auto& entry : buckets) {
+    Expression total = entry.second[0];
+    for (std::size_t i = 1; i < entry.second.size(); ++i)
+      total = make_add({total, entry.second[i]});
+    if (!proof_zero(total, Assumptions())) return false;
+  }
+  for (const Expression& stray : strays)
+    if (!proof_zero(stray, Assumptions())) return false;
+  
+  return true;
+}
+
 // Moniza: exige c₂ = r·x^m (r≠0) e devolve P=p₁/p₂, Q=q₀/p₂ como Laurent escalado.
 // (Só proposta: o resíduo final é provado sobre os coeficientes ORIGINAIS.)
 bool monic_system(const OdeSpec& spec, const Expression& variable, LaurentMap& p_map,
@@ -835,8 +1020,53 @@ Expression assemble_family(const MatchProposal& proposal, const OdeSpec& spec,
   return make_add(family_terms);
 }
 
+// Camada AIRY sem PARÂMETRO (aridade 1). devolve shape_matched para o chamador decidir entre
+// publicar/recusa-airy e o contrato anterior (InvalidArgument fora da forma).
+SymbolicOdeResult solve_airy_layer(const OdeSpec& spec, bool* shape_matched) {
+  *shape_matched = false;
+  SymbolicOdeResult result;
+  const Expression variable = spec.variable ? spec.variable : symbol("x");
+  LaurentMap p_map;
+  LaurentMap q_map;
+  if (!spec.qx.is_null() || spec.coeffs.size() != 3u || !monic_system(spec, variable, p_map, q_map))
+    return result;                                   // forma fora ⇒ chamador mantém contrato antigo
+  if (!p_map.empty() || q_map.size() != 1u || !q_map.count(1)) return result;
+  const auto slope = rational_coefficient(q_map.at(1));   // Q = s·x com s ∈ ℚ
+  if (!slope || (*slope != Rational{1} && *slope != Rational{-1, 1})) return result;
+  *shape_matched = true;
+  /* s=−1 (y''−xy=0): argumento x. s=+1 (y''+xy=0): argumento −x — as soluções de y''+xy=0 são
+   * Ai(−x)/Bi(−x) (cadeia: D²[Ai(−x)] = −x·Ai(−x) ✓, provado abaixo pelo verificador). */
+  const Expression argument =
+      slope->is_negative() ? variable : make_mul({number(-1), variable});
+  const auto constants = special_constants(spec.coeffs, 2);
+  std::vector<Expression> terms{
+      make_mul({constants[0].second, airy_function(SpecialFunction::AiryAi, argument)}),
+      make_mul({constants[1].second, airy_function(SpecialFunction::AiryBi, argument)})};
+  result.family = make_add(terms);
+  for (const auto& constant : constants) result.constants.push_back(constant.first);
+  if (!airy_residual_proven(result.family, spec, variable)) {
+    result.family = Expression();                    // sem prova: nada publicado
+    result.constants.clear();
+    result.failure = FailureKind::ResourceLimit;
+    return result;
+  }
+  result.residual_verified = true;
+  result.status = SolveStatus::Generic;   // independência da base é teorema clássico não-provado máquina
+  return result;
+}
+
 SymbolicOdeResult solve_special_ode(const OdeSpec& spec) {
   SymbolicOdeResult result;
+  /* quântico-1d (ITEM-2a): entrada SEM parâmetro tenta primeiro a camada AIRY (única família
+   * de aridade 1). Fora da forma Airy o contrato anterior é preservado byte a byte:
+   * InvalidArgument por ausência de parâmetro — nenhuma capacidade existente muda de comportamento. */
+  if (spec.parameter.is_null()) {
+    bool shape_matched = false;
+    const SymbolicOdeResult airy = solve_airy_layer(spec, &shape_matched);
+    if (shape_matched || !airy.family.is_null()) return airy;
+    result.failure = FailureKind::InvalidArgument;
+    return result;
+  }
   const FailureKind gate = special_input_failure(spec);
   if (gate != FailureKind::None) { result.failure = gate; return result; }
   const Expression variable = spec.variable ? spec.variable : symbol("x");

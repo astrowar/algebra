@@ -1,0 +1,1 @@
+{{y[x] -> C[2]*Cos[x*Sqrt[Sin[k]]] + C[1]*Sin[x*Sqrt[Sin[k]]]}}

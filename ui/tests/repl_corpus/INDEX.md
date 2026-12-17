@@ -474,6 +474,41 @@ somente após verificação de resíduo pelo oráculo da casa.
   M8 medido mostra que Apply sobre escalar tem semântica própria — fora do escopo desta
   fatia, declarada em docs/list_map_apply.md §5 [ADIADO]). no-gt. PASS.
 
+- **91_dsolve_param_k2** — [QUÂNTICO-1D/ITEM 1] caso EXATO medido pelo dono: y″+k²y=0 com k
+  simbólico. Raiz da característica r²=−k² ⇒ base canônica cos(kx)/sin(kx) — IDÊNTICA ao GT
+  Wolfram `C[1]Cos[kx]+C[2]Sin[kx]`. Prova: resíduo da EDO original canonicaliza a zero (porta
+  única da casa). Condição append-only nonzero(k): k=0 colapsaria a base (Wronskiano ∝ k). PASS.
+- **92_dsolve_param_qve** — [QUÂNTICO-1D/ITEM 1] segundo caso medido pelo dono: y″−(qV−E)y=0.
+  A casa publica cos/sin(√(E−qV)·x) com nonzero(E−qV); o GT Wolfram publica e^{±√(qV−E)·x}.
+  OS ESPAÇOS COINCIDEM: span{cos,sin}(t)=span{e^t,e^{−t}} para t≠0 (identidade de Euler), então
+  ambas são bases do MESMO espaço-solução da EDO linear de 2ª ordem — divergência de spelling
+  documentada em docs/quantico_1d.md, prova é a do resíduo sobre a equação ORIGINAL. PASS.
+- **93_dsolve_param_sen_k** — [QUÂNTICO-1D/ITEM 1-requisito-do-dono] sin(k) é transcendental de
+  parâmetro livre mas CONSTANTE em x (constância PROVADA por derivação na classificação); raiz
+  paramétrica √(sin k); condição nonzero(sin(k)) (anularidade do coeficiente importa). O GT
+  Wolfram devolve exponenciais com i; mesma discussão de span do caso 92. PASS.
+- **94_dsolve_param_afim** — [QUÂNTICO-1D/ITEM 1-requisito-do-dono] composição afim (2k+1):
+  mesma disciplina; família cos/sin(√(2k+1)·x) + nonzero(1+2k). PASS.
+- **95_dsolve_airy** — [QUÂNTICO-1D/ITEM 2a] y″−xy=0: base AiryAi(x)/AiryBi(x), IDÊNTICA ao GT
+  (`AiryAi[x]C[1]+AiryBi[x]C[2]`). Prova aceita pelo dono: verificação ESTRUTURAL da identidade
+  declarada D²Ai(u)=u·Ai(u) (dados do descritor, filosofia EDO-008) auditada no resíduo da classe
+  SpecialODE. NENHUM valor numérico de Ai é publicado — sem face de avaliação, ausência honesta
+  (lei da casa). PASS.
+- **96_dsolve_airy_arg_neg** — [QUÂNTICO-1D/ITEM 2a] y″+xy=0: base Ai(−x)/Bi(−x) (cadeia:
+  D²[Ai(−x)]=−x·Ai(−x) ✓ provado). O GT usa Ai((-1)^(1/3)x): ambos resolvem a MESMA EDO —
+  forma canônica determinística da casa documentada em docs/quantico_1d.md. PASS.
+- **97..100_dsolve_hermite_nN** — [QUÂNTICO-1D/ITEM 2b] autoestados do oscilador quântico: ψ″+(2n+1−x²)ψ=0
+  (E=n+½, n=0..3) ⇒ ψ=C₁·Hₙ(x)e^(−x²/2) via RECORTÊNCIA DE HERMITE em aritmética exacta
+  (H₀=1, H₁=2x, H₂=4x²−2, H₃=8x³−12x). Expect comparado contra GT Wolfram HermiteH[n,x]Exp[-x²/2]
+  escrito à mão nos pins da lib (tests/quantico_1d_test.cpp): expansão confere termo a termo.
+  RÓTULO honesto: <hermite-eigenfunction> declara que o objeto é o MEMBRO AUTOVALORADO (família
+  uniparamétrica), NÃO o espaço-solução completo — a segunda solução não é polinomial e sua
+  ausência nunca é fingida. PASS.
+- **101_dsolve_param_dependente_x** — [QUÂNTICO-1D/NEGATIVO] y″+k·x·y=0: coeficiente DEPENDENTE
+  de x não é parâmetro livre — permanece a recusa nomeada <coefficient_unsupported_form> (não
+  confundir com o modo paramétrico; o detector exige constância PROVADA por derivação).
+  no-gt (recusa não tem correspondente WL). PASS.
+
 ## Resumo da análise IA (caso → veredicto)
 
 Todos os 63 casos: PASS (matematicamente correto e esperado), dos quais:

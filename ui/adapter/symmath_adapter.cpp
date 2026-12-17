@@ -1250,6 +1250,17 @@ struct DeqTerm {
   Expression coefficient;
 };
 
+/* Ilhas do mundo aproximado (Numeric) ou estendido (Extended): a rota paramétrica exige símbolo
+ * livre; promoção silenciosa entre mundos é proibida — este guard mantém os casos aproximados na
+ * recusa antiga nomeada. */
+bool deq_contains_approximation(const Expression& node) {
+  if (!node) return false;
+  if (node.type() == NodeType::Numeric || node.type() == NodeType::Extended) return true;
+  for (const Expression& argument : node.args())
+    if (deq_contains_approximation(argument)) return true;
+  return false;
+}
+
 /* O que a classificação devolve: classe + dados estruturados que ela consome + nota dizendo o que foi
  * visto (a recusa usa essa nota em vez de um invalid-arg mudo). */
 struct DeqClassification {
@@ -1456,6 +1467,93 @@ DeqClassification classify_deq_equation(const Expression& eq, const Expression& 
     }
   }
 
+  /* [QUÂNTICO-1D/CLASSIFICAÇÃO] Segunda ordem HOMOGÊNEA com coeficientes NÃO racionais. Três
+   * detector estruturais disjuntos (o de x-dependência separa uns dos outros por construção):
+   *   HermiteEigenfunction : P ≡ A−x² com A=2n+1, n∈[0,64] — autoestados do oscilador quântico;
+   *   SpecialODE (Airy)    : P ≡ ±x — base AiryAi/AiryBi sem parâmetro ν;
+   *   ParametricCoefficients: P constante em x PROVADA por derivação (parâmetro livre: k², sin(k),
+   *     2k+1). O mundo aproximado (Numeric/Extended) fica FORA por construção — promotion
+   *     silenciosa entre mundos é proibida; esses casos seguem a recusa antiga.
+   * Cada detector SÓ rotula: a PUBLICação continua gateada pela prova de resíduo da lib sobre os
+   * coeficientes ORIGINAIS; classificador errado vira recusa nomeada, jamais família espúria. */
+  if (homogeneous && max_order == 2 && coeff_by_order.size() >= 3u) {
+    const Expression middle = deq_fold(coeff_by_order[1]);
+    const auto middle_zero = full_simplify(middle).try_rational();
+    const auto lead_value = deq_fold(coeff_by_order[2]).try_rational();
+    const bool ok_lead = lead_value.has_value() && !lead_value->is_zero();
+    const bool ok_middle = middle_zero.has_value() && middle_zero->is_zero();
+    if (ok_lead && ok_middle) {
+      const Expression c0 = deq_fold(coeff_by_order[0]);
+      // Coeficiente monizado P = c0/a (divisão por racional ≠ 0 é exata; o resíduo final é provado
+      // sobre os coeficientes originais — isto é só proposta de classe).
+      const Expression monic = expand(make_mul({c0, make_pow(coeff_by_order[2], number(-1))}));
+      /* HERMITE: P + x² ≡ A ∈ Q ⇒ candidato A−x²; n=(A−1)/2 inteiro em [0, teto] e a identidade
+       * completa P ≡ (2n+1)−x² é REPROVADA uma única vez (canonicalização da diferença — não
+       * basta casamento pontual). */
+      const Expression hermite_a_expr = full_simplify(make_add({monic, make_pow(variable, number(2))}));
+      const auto hermite_a = hermite_a_expr.try_rational();
+      if (hermite_a.has_value()) {
+        const Integer numerator = hermite_a->numerator() - hermite_a->denominator();
+        const Integer denominator_2 = hermite_a->denominator() * Integer{2};
+        const bool divides = (numerator % denominator_2).is_zero() && numerator.fits_long_long();
+        if (divides) {
+          const long long order_n = (numerator / denominator_2).to_long_long();
+          if (order_n >= 0 && order_n <= 64) {
+            const Expression target =
+                make_add({number(2 * order_n + 1),
+                          make_mul({number(-1), make_pow(variable, number(2))})});
+            const Expression difference =
+                full_simplify(make_add({monic, make_mul({number(-1), target})}));
+            const auto zero_check = difference.try_rational();
+            if (zero_check.has_value() && zero_check->is_zero()) {
+              out.ok = true;
+              out.kind = OdeClass::HermiteEigenfunction;
+              out.order = max_order;
+              out.coeffs.assign(coeff_by_order.begin(), coeff_by_order.end());
+              out.note = "hermite-eigenfunction";
+              return out;
+            }
+          }
+        }
+      }
+      /* AIRY: P ≡ −x (y''−xy=0 ⇒ Ai(x),Bi(x)) ou P ≡ +x (y''+xy=0 ⇒ Ai(−x),Bi(−x)). Sem
+       * parâmetro ν: a lib tenta a camada Airy e, fora da forma, mantém o contrato antigo. */
+      const Expression airy_negative = full_simplify(make_add({monic, variable}));
+      const Expression airy_positive =
+          full_simplify(make_add({monic, make_mul({number(-1), variable})}));
+      const auto airy_negative_zero = airy_negative.try_rational();
+      const auto airy_positive_zero = airy_positive.try_rational();
+      const bool is_airy = (airy_negative_zero.has_value() && airy_negative_zero->is_zero()) ||
+                           (airy_positive_zero.has_value() && airy_positive_zero->is_zero());
+      if (is_airy) {
+        out.ok = true;
+        out.kind = OdeClass::SpecialODE;
+        out.order = max_order;
+        out.coeffs.assign(coeff_by_order.begin(), coeff_by_order.end());
+        out.note = "special-ode";
+        return out;
+      }
+      /* PARAMÉTRICO: P constante em x PROVADA por derivação (derivada identicamente nula ⇔
+       * constante no domínio conectado — mesma técnica da detecção Cauchy-Euler acima); simbólico
+       * (não racional) e sem ilhas aproximadas Numeric/Extended (promotion proibida — esses casos
+       * seguem a recusa antiga <coefficient_unsupported_form>). */
+      const auto c0_rational = full_simplify(c0).try_rational();
+      const bool symbolic_coefficient =
+          !c0.try_rational().has_value() && !c0_rational.has_value();
+      const Expression derivative = full_simplify(differentiate(c0, variable));
+      const auto derivative_zero = derivative.try_rational();
+      if (symbolic_coefficient && derivative_zero.has_value() && derivative_zero->is_zero() &&
+          !deq_contains_approximation(c0)) {
+        out.ok = true;
+        out.kind = OdeClass::ParametricCoefficients;
+        out.order = max_order;
+        out.coeffs.assign(coeff_by_order.begin(), coeff_by_order.end());
+        out.note = "parametric-coefficients";
+        return out;
+      }
+    }
+  }
+
   /* y' + p(x)*y = q(x): ordem máxima 1, coeficiente de y' unitário racional e p(x) não-racional. */
   bool lead_unit = false;
   Expression px;
@@ -1568,6 +1666,15 @@ sm_status deq_equation_route(const char* const* argv, int argc, sm_result* out) 
     } else if (found.kind == OdeClass::CauchyEuler) {
       /* Homogênea por construção do classificador (parcela livre ⇒ fora da detecção acima):
        * ode_rhs normaliza para AUSÊNCIA (null), que é exatamente o contrato de qx da lib. */
+      spec.order = found.order;
+      spec.coeffs.assign(found.coeffs.begin(), found.coeffs.end());
+      spec.qx = deq_nonzero_or_null(ode_rhs);
+    } else if (found.kind == OdeClass::ParametricCoefficients ||
+               found.kind == OdeClass::HermiteEigenfunction ||
+               found.kind == OdeClass::SpecialODE) {
+      /* quântico-1d: homogêneas por construção dos detectores acima (parcela livre ⇒ fora);
+       * qx normaliza para AUSÊNCIA como nas classes vizinhas. Publicação continua gateada pela
+       * prova de resíduo da lib sobre os coeficientes ORIGINAIS. */
       spec.order = found.order;
       spec.coeffs.assign(found.coeffs.begin(), found.coeffs.end());
       spec.qx = deq_nonzero_or_null(ode_rhs);

@@ -1,0 +1,3 @@
+dsolve(D(y,x,2)+sin(k)*y==0,y)[exato] <parametric-coefficients> cos(sin(k)^(1/2) * x) * C1 + sin(sin(k)^(1/2) * x) * C2
+condicoes:
+nonzero(sin(k))

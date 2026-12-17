@@ -1,0 +1,3 @@
+dsolve(D(y,x,2)-(q*V-E)*y==0,y)[exato] <parametric-coefficients> cos((-V * q + E)^(1/2) * x) * C1 + sin((-V * q + E)^(1/2) * x) * C2
+condicoes:
+nonzero(-V * q + E)

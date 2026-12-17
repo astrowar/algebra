@@ -1,0 +1,1 @@
+dsolve(D(y,x,2)+k*x*y==0,y)

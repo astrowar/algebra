@@ -1,0 +1,1 @@
+{{y[x] -> AiryAi[x]*C[1] + AiryBi[x]*C[2]}}
