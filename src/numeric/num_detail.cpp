@@ -28,7 +28,7 @@ std::optional<Rational> fn_notable_value(FnKind kind, const Rational& argument) 
   return std::nullopt;
 }
 
-std::optional<Rational> exact_power(Rational base, long long exponent) {
+std::optional<Rational> exact_power(const Rational& base, long long exponent) {
   if (exponent == 0) return Rational(1);
   if (exponent > 64 || exponent < -64) return std::nullopt;
   const bool negative_exponent = exponent < 0;

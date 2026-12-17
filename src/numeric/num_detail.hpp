@@ -55,7 +55,10 @@ std::optional<double> rational_to_double(const Rational& value);
 // Potência inteira exata |n| <= 64 de base racional (negativa exige base != 0); nullopt fora disso.
 // [SHC-046] Teto de word-size na BASE: componente com bit_length > 4096 (mesmo precedente
 // canônico de integer_root) devolve nullopt — ausência de recursos declarada, nunca bigint sem cota.
-std::optional<Rational> exact_power(Rational base, long long exponent);
+// [CONSTREF] base por const&: o corpo só LÊ a base (numerator()/denominator() já devolvem cópias
+// controladas); por valor, cada chamada com lvalue pagava uma cópia de Rational — com limbs além
+// do inline (>64 bits) isso alocava heap par por chamada nos laços quentes de eval/roots.
+std::optional<Rational> exact_power(const Rational& base, long long exponent);
 
 // Potência RACIONAL exata (b)^(m/n) com raiz EXATA de base racional: a raiz n-ésima de numerador
 // e denominador deve ser inteiro exato (base negativa só admite índice ímpar — único ramo real).
