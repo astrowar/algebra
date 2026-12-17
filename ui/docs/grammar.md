@@ -72,6 +72,10 @@ assume b != 0       ; declara 'b nao nulo'
 assume t < 1        ; relacao generica
 assume              ; lista o que esta declarado (ausencia e nomeada: "nenhuma declarada")
 assume clear        ; limpa tudo
+
+'=' NÃO é vocabulário de hipótese: fixar valor é binding (`a = 1`), e a recusa aponta isso em vez de
+repetir a lista. Medido: `a=9` + `intg(1/(x*x+a),x)` publica `1/3 * arctan(1/3 * x) + C`; enquanto
+hipóteses declaram RELAÇÕES (>, <, !=) que portas as consultam.
 ```
 
 Gramática desta fatia: `nome OP numero|nome`, com OP ∈ {`>`, `<`, `!=`}. Nada de aritmética no lado

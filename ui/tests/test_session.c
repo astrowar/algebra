@@ -632,6 +632,27 @@ static void test_assume_command(void) {
     }
     HT_CHECK(!has(&g_cap, "erro[sintaxe]"));
   }
+  /* caso 4b2: '=' NAO é vocabulário de hipótese, mas a recusa precisa APONTAR a forma correta. Medido:
+   * 'a=9' na sessao ja fixa o valor (binding) e intg(1/(x*x+a),x) passa a publicar 1/3*arctan(1/3*x)+C;
+   * repetir a lista de operadores deixaria o usuario procurando de novo. */
+  {
+    sm_engine eng_eq;
+    sm_session s_eq;
+    test_engine_init(&eng_eq);
+    s_eq = make_session(&eng_eq);
+    sm_session_run_line(&s_eq, "assume a=1");
+    HT_CHECK(has(&g_cap, "'=' fixes a value"));
+    HT_CHECK(has(&g_cap, "use 'a = 1'"));
+    HT_CHECK(s_eq.n_assume == 0u);                 /* nada declarado por uma recusa */
+    s_eq = make_session(&eng_eq);
+    sm_session_run_line(&s_eq, "assume a==1");
+    HT_CHECK(has(&g_cap, "'=' fixes a value"));
+    /* '!=' continua sendo vocabulario: o detector nao pode confundi-lo com '=' simples */
+    s_eq = make_session(&eng_eq);
+    sm_session_run_line(&s_eq, "assume b!=0");
+    HT_CHECK(!has(&g_cap, "erro[sintaxe]"));
+    HT_CHECK(s_eq.n_assume == 1u);
+  }
   /* caso 4c: o que continua rigoroso — nome invalido e texto sobrando depois da hipotese */
   {
     s = make_session(&eng);

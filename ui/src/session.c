@@ -567,6 +567,22 @@ static bool run_assume(sm_session* s, const char* rest, unsigned col) {
       }
     }
     if (found == (size_t)-1) {
+      /* [ASSUME-EQ] '=' nao é vocabulário de hipótese, mas o usuário que digita 'assume a=1' não está
+       * errado sobre a INTENÇÃO: ele quer fixar o valor. Isso ja existe na sessao como binding — medido:
+       * 'a=9' + intg(1/(x*x+a),x) publica 1/3*arctan(1/3*x)+C. Repetir a lista de operadores ali só
+       * faria o usuário procurar de novo; a recusa passa a apontar a forma correta. */
+      size_t eq = (size_t)-1;
+      for (size_t j = 0; j < total; j++) {
+        if (p[j] == '=' && (j == 0 || p[j - 1] != '!')) {
+          eq = j;
+          break;
+        }
+      }
+      if (eq != (size_t)-1) {
+        emit_err(s, SYM_ERR_SYNTAX, col,
+                 "'=' fixes a value: use 'a = 1' (binding); assume declares relations only");
+        return true;
+      }
       emit_err(s, SYM_ERR_SYNTAX, col,
                "assume expects 'nome > 0', 'nome < termo' ou 'nome != 0' (use 'assume clear')");
       return true;
