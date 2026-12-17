@@ -19,7 +19,9 @@ o usuário precisa CONHECER.
 | Papel | Dono canônico | Congelados (com papel declarado) |
 |---|---|---|
 | Número operável (cálculo/promoção) | **`NumericValue`** (`core/numeric_core.hpp` `[FACADE]`) — armazenamento por `std::variant<Rational,double>` com construtores IMPLÍCITOS (arbitragem do dono: "use recursos do C++; projeto em C++23") | `Integer`, `Rational` = `[PAYLOAD]` dos mundos exatos (usados pelo motor de prova, nunca pela face de usuário); `Numeric` = `[PAYLOAD]` do mundo aproximado na AST (ilha D29) |
-| Número dentro da AST | `Expression` (nó Racional/Numeric) — até a F6 colocar `NumericValue` na união | — |
+| Número dentro da AST | `Expression` — desde [F6] o nó guarda `NumericValue` na união (campo único) | — |
+| Intervalo numérico | **`RationalInterval`** (`core/interval.hpp` `[F5]`) — fechado em Q: composta finita de extremos, sem arredondamento; recusas nomeadas | witnesses `[lo,hi]` de roots.cpp = pares ordenados exatos, consumidores futuros |
+| Número algébrico (radicais puros) | **`AlgebraicNumber`** (`solver/algebraic.hpp` `[F4]`) — igualdade estrutural via mínimo único + testemunho determinístico | RootOf/pow simbólicos seguem como formas da AST |
 | Resultado de algoritmo numérico | **`NumericalResult`** (`numeric/result.hpp` `[RESULT]`) | `Approximation` = `[PAYLOAD]` de valor±raio dentro dele; `FindRootResult`/`RootsResult`/`NIntegrationResult`/`OptimizationResult`/`NSumResult`/`OdeSolution` = `[LEGACY-FROZEN]`, cada um com ponte registrada em result.hpp |
 
 ## Fluxo único (todas as setas já existem e estão pinadas)

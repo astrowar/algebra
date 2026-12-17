@@ -305,7 +305,8 @@ add_executable(symmath_contract_core
   tests/core_failure_matrix_test.cpp          # [B1] pins da matriz normativa de motivos (canais de recusa; tema sem dono entre alvos math_* ativos)
   tests/core_failure_channels_test.cpp        # [B4] pins das irmãs *_report (expand/polynomial_gcd/trig_factor) sobre o canal único
   tests/output_serialization_c36_test.cpp     # [cases-c36] output/serialization layer tsv ciclo-36
-  tests/numeric_injection_test.cpp)           # [NUMERIC-INJECTION] arbitragem do dono: recursos sob payloads Numeric (raízes/transcendentes)
+  tests/numeric_injection_test.cpp            # [NUMERIC-INJECTION] arbitragem do dono: recursos sob payloads Numeric (raízes/transcendentes)
+  tests/interval_arithmetic_test.cpp)         # [F5] aritmética intervalar exata: sonoridade, relations, recusas nomeadas
 target_link_libraries(symmath_contract_core PRIVATE symmath)
 add_test(NAME contract_core COMMAND symmath_contract_core core)
 set_tests_properties(contract_core PROPERTIES
@@ -538,6 +539,7 @@ add_dependencies(check symmath_math_ode_advanced)
 # das familias ja resolvidas tocadas na triagem. Ver docs/tests/ode_familias_simbolicas.md.
 target_sources(symmath PRIVATE src/solver/ode_families.cpp)
 target_sources(symmath PRIVATE src/solver/algebraic.cpp)   # [F4] domínio AlgebraicNumber
+target_sources(symmath PRIVATE src/core/interval.cpp)      # [F5] aritmética intervalar fechada em Q
 
 add_executable(symmath_math_ode_families
   tests/runner_math_ode_families.cpp         # entry-point LOCAL da familia (padrao runner_math_calculus)

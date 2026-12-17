@@ -1,0 +1,102 @@
+// interval_arithmetic — [F5] pins da aritmética intervalar EXATA (spec §7). Cada pin cobre uma
+// lei de sonoridade (resultado ⊇ conjunto verdadeiro), uma relation decidível em Q, ou uma recusa
+// nomeada. Sem epsilon em nenhum ponto: extremos racionais fecham COMPOSTOS FINITOS de extremos.
+#include "harness.hpp"
+
+#include <symmath/core/interval.hpp>
+
+using namespace symmath;
+using namespace symmath::testing;
+
+namespace {
+
+RationalInterval make_interval(long long lower_num, long long lower_den,
+                               long long upper_num, long long upper_den) {
+  auto built = RationalInterval::build(Rational(lower_num, lower_den), Rational(upper_num, upper_den));
+  check(built.has_value(), "[F5] premissa: intervalo bem-formado na fábrica");
+  return *built;
+}
+
+void scenario_sonoridade_das_operacoes() {
+  // [1,2] + [3,4] = [4,6]: menor/maior soma de extremos — monotonicidade provada em Q.
+  const RationalInterval a = make_interval(1, 1, 2, 1);
+  const RationalInterval b = make_interval(3, 1, 4, 1);
+  const RationalInterval sum = a.add(b);
+  check(sum.lower() == Rational(4) && sum.upper() == Rational(6),
+        "[F5] [1,2]+[3,4] = [4,6] exato");
+
+  // Produto CRUZANDO o sinal: [-1,2]·[3,4] — mínimo/máximo dos 4 produtos cobre todos os sinais.
+  const RationalInterval crossed = make_interval(-1, 1, 2, 1);
+  const RationalInterval product = crossed.mul(b);
+  check(product.lower() == Rational(-4) && product.upper() == Rational(8),
+        "[F5] [-1,2]·[3,4] = [-4,8] — o caso de sinal é COBERTO pelos próprios produtos");
+
+  // Frações fracionárias fecham também: [1/3,1/2]·[2,3] = [2/3,3/2].
+  const RationalInterval fractional = make_interval(1, 3, 1, 2);
+  const RationalInterval scaled = fractional.mul(make_interval(2, 1, 3, 1));
+  check(scaled.lower() == Rational(2, 3) && scaled.upper() == Rational(3, 2),
+        "[F5] produto fracionário fecha em Q sem arredondamento");
+
+  // sub ≡ add(neg): UMA verdade para a subtração.
+  const RationalInterval difference = a.sub(b);
+  check(difference.lower() == Rational(-3) && difference.upper() == Rational(-1),
+        "[F5] a−B = A+(−B): [-3,-1] via neg+add");
+
+  // pow fechado: [2,3]^3 = [8,27]; expoente negativo é AUSÊNCIA (pode abrir fora de Q).
+  const RationalInterval cube = make_interval(2, 1, 3, 1);
+  const auto powered = cube.pow(3);
+  check(powered.has_value() && powered->lower() == Rational(8) && powered->upper() == Rational(27),
+        "[F5] [2,3]^3 = [8,27] por produto fechado");
+  check(!cube.pow(-1).has_value(), "[F5] expoente negativo é ausência nomeada, não inf silencioso");
+}
+
+void scenario_divisao_e_recusas() {
+  const RationalInterval a = make_interval(1, 1, 2, 1);
+  // Dividir por intervalo COM zero é inválido por construção → ausência nomeada.
+  const RationalInterval through_zero = make_interval(-1, 1, 1, 1);
+  check(!a.div(through_zero).has_value(),
+        "[F5] divisor contendo 0 devolve ausência — jamais resultado mudo");
+  // Divisor sem zero: [1,2]/[2,4] = [1/4,1] (ordem invertida do inverso coberta pela guarda).
+  const auto quotient = a.div(make_interval(2, 1, 4, 1));
+  check(quotient.has_value() && quotient->lower() == Rational(1, 4) && quotient->upper() == Rational(1),
+        "[F5] [1,2]/[2,4] = [1/4,1] exato");
+
+  // √ só quando AMBOS os extremos são quadrados perfeitos: [4,9]→[2,3]; [2,3] recusa (√2 ∉ Q).
+  const auto perfect = make_interval(4, 1, 9, 1).sqrt();
+  check(perfect.has_value() && perfect->lower() == Rational(2) && perfect->upper() == Rational(3),
+        "[F5] √[4,9] = [2,3] — prova de quadratura perfeita via exact_sqrt");
+  check(!make_interval(2, 1, 3, 1).sqrt().has_value(),
+        "[F5] √[2,3] recusa raiz_nao_perfeita — sairia de Q, approximation vetada");
+
+  // Fábrica valida o invariante: par invertido NÃO existe mal-formado.
+  auto invalid = RationalInterval::build(Rational(2), Rational(1));
+  check(!invalid.has_value() && !interval_order_valid(Rational(2), Rational(1)),
+        "[F5] ordem inválida na fábrica é AUSÊNCIA com diagnóstico nomeado (invariante do tipo)");
+}
+
+void scenario_relations_exatas() {
+  const RationalInterval a = make_interval(1, 1, 2, 1);
+  const RationalInterval disjoint_from_a = make_interval(3, 1, 4, 1);
+  check(a.disjoint(disjoint_from_a) && !a.overlaps(disjoint_from_a),
+        "[F5] disjuntos: upper < other.lower decide SEM epsilon");
+  const auto shared = a.intersection(make_interval(2, 1, 5, 1));
+  check(shared.has_value() && shared->lower() == Rational(2) && shared->upper() == Rational(2),
+        "[F5] interseção de bordas toca no ponto exato [2,2]");
+  const auto empty = a.intersection(make_interval(3, 1, 4, 1));
+  check(!empty.has_value(), "[F5] interseção vazia é AUSÊNCIA tipada, não intervalo-mágico");
+  check(a.contains(Rational(3, 2)) && a.contains(Rational(1)) && a.contains(Rational(2)),
+        "[F5] contém ponto interno E ambas as bordas (l≤x≤u exato)");
+  check(!a.contains(Rational(5, 2)), "[F5] ponto externo é decidido por recusa de ordem estrita");
+}
+
+}  // namespace
+
+static int symmath_suite_interval_arithmetic() {
+  std::cout << "SymMath — INTERVAL ARITHMETIC (spec §7, fechado em Q)\n";
+  scenario("sonoridade_das_operacoes", scenario_sonoridade_das_operacoes);
+  scenario("divisao_e_recusas", scenario_divisao_e_recusas);
+  scenario("relations_exatas", scenario_relations_exatas);
+  return report("interval-arithmetic valida a sonoridade intervalar");
+}
+
+SYM_MATH_REGISTER("interval_arithmetic", "core", symmath_suite_interval_arithmetic)
