@@ -148,6 +148,7 @@ add_library(symmath
   src/solver/ode_exact.cpp
   src/solver/ode_special.cpp
   src/numeric/value.cpp
+  src/numeric/result.cpp
   src/numeric/roots.cpp
   src/numeric/integrate.cpp
   src/numeric/sum.cpp
@@ -332,7 +333,8 @@ add_dependencies(check ${SYMMATH_MODULE_TEST_TARGETS})
 # docs/tests/calculus.md e acrescenta arquivos a ESTE mesmo add_executable.
 add_executable(symmath_math_calculus
   tests/runner_math_calculus.cpp        # entry-point LOCAL da família (mesma regra do runner_math_algebra)
-  tests/calculus_pole_audit_test.cpp)
+  tests/calculus_pole_audit_test.cpp
+  tests/numeric_result_test.cpp)         # [F2] contrato unificado NumericalResult + pontes witness
 target_link_libraries(symmath_math_calculus PRIVATE symmath)
 add_test(NAME math_calculus COMMAND symmath_math_calculus calculus)
 set_tests_properties(math_calculus PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")

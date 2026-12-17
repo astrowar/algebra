@@ -83,6 +83,14 @@ publicações. Isso mantém todos os pins verdes.
 |---|---|---|---|
 | **F1** | Facade `NumericValue` (variant interno sobre Integer/Rational/Numeric/Extended) + tabela de promoção + `kind_of()`; ZERO mudança de Node | §8+§10 | baixo — camada nova, pins existentes验证 |
 | **F2** | Unificação `NumericalResult` (witness/status/residual num struct único) refactorizando surfaces de `src/numeric/` existentes | §11 | médio — superfície pública |
+
+**F2 ENTREGUE**: `include/symmath/numeric/result.hpp` + `src/numeric/result.cpp` + suite
+`numeric_result` (13 pins, ctest 13/13). Decisões de adaptação registradas no header: value é
+`optional<Approximation>` (ausência tipada; o raio de erro já viaja com BoundKind PROVADO dentro —
+mais do que a spec pede); status/failure REUSAM NumericStatus/FailureKind (sem enum paralelo —
+segunda verdade vetada); residual é campo novo genuíno, nunca fabricado pelas pontes; convergência
+afirmativa exige valor+status+sans-falha juntos; bridges find_root/roots são transporte puro.
+Engines passando a publicar este contrato nas próprias faces é o passo seguinte natural.
 | ~~F3~~ | ~~Módulo `ArbitraryReal`~~ — CANCELADO pelo dono: mundo aproximado = double | §3.5 | — |
 | **F4** | `Algebraic` dedicado promovendo RootOf+isolamento a domínio com compararação exata | §3.3 | alto — toca solve/classification |
 | **F5** | Aritmética intervalar com arredondamento direcionado sobre BoundedValue | §7 | médio |
