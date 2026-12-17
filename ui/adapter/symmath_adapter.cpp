@@ -1586,6 +1586,55 @@ sm_status op_roots(const char* const* argv, int argc, sm_result* out) {
   return SYM_OP_OK;
 }
 
+sm_status op_find_root(const char* const* argv, int argc, sm_result* out) {
+  /* Contrato fechado: find_root(expr, var, inferior, superior). Bordas PRECISAM ser racionais:
+   * a prova da bisseção da casa é racional (mudança de sinal nas bordas + continuidade ⇒ cota
+   * rigorosa), então borda simbólica/decimal-exótica cai no canal nomeado de entrada inválida —
+   * nunca se chuta um intervalo. Forma estilo Wolfram FindRoot[{f,x,a,b}] transportada com a
+   * aridade explícita desta porta. */
+  if (argc != 4) return SYM_OP_INVALID_ARG;
+  Expression f, var, lo_e, hi_e;
+  sm_err_cat cat = SYM_ERR_NONE;
+  bool too_big = false;
+  if (!text_to_expr(argv[0], &f, &cat) || !text_to_expr(argv[1], &var, &cat) ||
+      !text_to_expr(argv[2], &lo_e, &cat) || !text_to_expr(argv[3], &hi_e, &cat)) {
+    return SYM_OP_INVALID_ARG;
+  }
+  const auto lo = expand(lo_e).try_rational();
+  const auto hi = expand(hi_e).try_rational();
+  if (!lo.has_value() || !hi.has_value()) {
+    return SYM_OP_INVALID_ARG; /* borda nao-racional: fora do dominio da prova */
+  }
+  FindRootResult r;
+  try {
+    r = find_root_bracketed(f, var, *lo, *hi);
+  } catch (...) {
+    return SYM_OP_INVALID_ARG;
+  }
+  const sm_status fs = map_failure(r.failure);
+  if (fs != SYM_OP_OK) {
+    deq_refuse_qualifier(failure_kind_name(r.failure), out);
+    return fs;
+  }
+  if (r.point.empty()) {
+    return SYM_OP_ABSENT; /* sem testemunha: ausencia honesta, nunca zero mudo */
+  }
+  out->n_entries = 1;
+  Expression val = complex_point_expr(r.point[0]);
+  if (!expr_to_text(val, out, &too_big)) {
+    return SYM_OP_RESOURCE_LIMIT;
+  }
+  const bool exacto = point_is_exact(r.point[0]);
+  out->exact = exacto;
+  out->approximate = !exacto;
+  copy_capped(numeric_status_name(r.status), out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+  /* O MÉTODO é o porquê da confiança: bisseção racional exige sinal trocado nas bordas e devolve
+   * cota RIGOROSA — quem lê precisa saber que esta ilha veio provada (contra as demais rotas
+   * estimadas da mesma biblioteca, registradas em numeric/roots.hpp). */
+  copy_capped("metodo:bissecao_racional", out->conditions, sizeof(out->conditions), NULL_BOOL());
+  return SYM_OP_OK;
+}
+
 sm_status op_equivalent(const char* const* argv, int argc, sm_result* out) {
   Expression l, r;
   sm_err_cat cat = SYM_ERR_NONE;
@@ -1983,6 +2032,7 @@ sm_status dispatch(void* user, sm_op op, const char* const* argv, int argc,
     case SYM_OP_MAP: return op_map(argv, argc, out);
     case SYM_OP_APPLY: return op_apply(argv, argc, out);
     case SYM_OP_ROOTS: return op_roots(argv, argc, out);
+    case SYM_OP_FIND_ROOT: return op_find_root(argv, argc, out);
     case SYM_OP_TRIG_EXPAND: {
       try {
         Expression e;

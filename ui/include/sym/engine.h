@@ -54,6 +54,7 @@ typedef enum {
    * Append-only antes do marcafim: nenhum código existente foi renumerado. Recusas nomeadas
    * viajam no canal qualifier (mesma disciplina das demais portas). */
   SYM_OP_ROOTS,         /* roots(poly,var) raízes de polinômio             NSolve        */
+  SYM_OP_FIND_ROOT,     /* find_root(f,var,a,b) testemunha por bisseção      FindRoot      */
   SYM_OP_COUNT          /* marcafim (nao usar como operacao) */
 } sm_op;
 

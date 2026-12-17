@@ -1,0 +1,1 @@
+find_root(x^2-a,x,0,b)

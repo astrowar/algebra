@@ -194,6 +194,15 @@ capturado atual até a correção ser decidida).
   (par complexo conjugado + a mesma real ≈2.1478990 ✓ dígito a dígito); a casa marca
   `completude:parcial` porque NÃO prova o par complexo nesta forma — ausencia declarada > lista
   decorativa. PASS+nota (cobertura menor que Wolfram é o comportamento honesto pinado).
+- **72_find_root_bissecao** — find_root(x²−2,x,0,3): testemunha √2≈1.41421356 publicada como
+  RACIONAL exato com cota rigorosa `12738103345051545/9007199254740992` (bisseção da casa:
+  sinal trocado nas bordas + continuidade ⇒ erro 3/2^53 no denominador visível) e condição
+  `metodo:bissecao_racional` — o único resultado RIGOROSO do módulo numeric/roots.hpp. GT
+  FindRoot `{x -> 1.4142135623730951}` confere dígito a dígito. PASS.
+- **73_find_root_borda_simbolica_recusa** — find_root(x²−a,x,0,b): bordas simbólicas caem no
+  canal nomeado de entrada inválida. ESPERADO: a prova da bisseção é RACIONAL (avalia f nas
+  bordas e bisseta em Q); borda fora de Q está fora do domínio da prova — recusa nomeada,
+  jamais chute de intervalo. no-gt (recusa de contrato sem correspondente WL). PASS.
 
 ### EDOs (dsolve)
 

@@ -1,0 +1,3 @@
+find_root(x^2-2,x,0,3)[aproximado] <converged> 12738103345051545/9007199254740992
+condicoes:
+metodo:bissecao_racional
