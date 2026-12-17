@@ -316,6 +316,12 @@ std::optional<Expression> diff_core(const Expression& expression, const Expressi
   switch (expression.type()) {
     case NodeType::Rational:
     case NodeType::Constant:   // pi, e, i: constantes derivam zero
+    /* [DIFF-GENERIC] Arbitragem do dono: a derivada de uma CONSTANTE é zero independentemente do
+     * tipo numérico — o nó Numeric (ilha opt-in D29) entra no mesmo caso. Antes caía no default e
+     * devolvia ausência SILENCIOSA, quebrando a linearity de todo produto c·f(x) quando c era um
+     * payload aproximado (medido em numeric_injection). Podas por valor (zero em Mul/Add) continuam
+     * só em Rational: double não autoriza decisão de valor sem epsilon nomeado. */
+    case NodeType::Numeric:
       return number(0);
     case NodeType::Symbol:
       return same_var(expression, variable) ? number(1) : number(0);
@@ -331,7 +337,7 @@ std::optional<Expression> diff_core(const Expression& expression, const Expressi
     case NodeType::Fn:
       return diff_fn(expression, ctx);
     default:
-      return std::nullopt;   // Numeric/Lambda/Apply/Hold/Piecewise/...: ausencia honesta
+      return std::nullopt;   // Lambda/Apply/Hold/Piecewise/...: ausencia honesta
   }
 }
 

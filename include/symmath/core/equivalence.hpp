@@ -8,6 +8,15 @@
 //
 // `operator==` jamais deve executar simplificacao: isso tornaria a comparacao imprevisivel
 // e quebraria o contrato funcional.
+//
+// [NUMERIC-TYPES] Tipos numéricos ACEITOS e porquê:
+//   Rational/Integer : aceitos; leis algébricas decididas em aritmética exata (prova real).
+//   Constant (pi,e,i): aceitos onde há lei canônica da casa (cancelamentos, sinais).
+//   Numeric (ilha D29): NÃO provável por design — payload double é OPACO: ~√2·~√2 = 2 não tem
+//     prova simbólica aqui, então equivalent recusa (ausência ≠ palpite; nunca falso-positivo).
+//     Avaliação numérica de payloads vive em n_evaluate (structural.hpp), rotulada ~.
+// Motivo geral: equivalent só responde VERDADE sob prova; prova exigeexatidão, e Q é o domínio
+// exato da casa. Recusa nomeada aqui é disciplina, não limitação (pin: numeric_injection).
 #pragma once
 #include "symmath/core/api.hpp"
 

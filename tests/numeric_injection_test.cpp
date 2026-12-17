@@ -70,11 +70,17 @@ void scenario_numeric_prova_fechada() {
 
 // ---- differentiate: linearity NAO depende do coeficiente ser racional ----------------------
 void scenario_numeric_derivacao() {
-  // [CHARACTERIZATION -> GAP] Medido: differentiate devolve NULL para qualquer expressao contendo
-  // no Numeric — perda SILENCIOSA (sem canal de falha nomeado). d/dx(c·x^2)=c·2x e LINEARIDADE:
-  // nao exige avaliar c. Este pin documenta o gap ate a correcao; quando consertar, inverter.
+  // [CONTRACT] Arbitragem do dono: API generica — DIFFUSE-propagation estrutural sobre qualquer
+  // tipo de nó. d/dx(c·x²)=c·2x é LINEARIDADE e a derivada de constante é ZERO para QUALQUER
+  // constante (Numeric incluso); antes deste conserto o nó Numeric caía no default de diff_core
+  // e devolvia null silencioso (gap medido e pinado como CHARACTERIZATION em 06840aa).
   const Expression d = differentiate(make_mul({approx_sqrt2(), pow(X(), number(2))}), X());
-  check(d.is_null(), "[CHARACTERIZATION] diff(~raiz2·x^2,x) devolve null (GAP medido — silencioso)");
+  check(!d.is_null(), "[CONTRACT] diff(~raiz2·x^2,x) nao devolve mais null (API generica)");
+  check(expr_equal(full_simplify(d),
+                   full_simplify(make_mul({approx_sqrt2(), make_mul({number(2), X()})}))),
+        "[CONTRACT] diff(~raiz2·x^2,x) = ~raiz2·2x (linearity sobre payload Numeric)");
+  const Expression dc = differentiate(approx_sqrt2(), X());
+  check(expr_equal(dc, number(0)), "[CONTRACT] diff(~raiz2,x) = 0 (constante derivada, todo tipo)");
   // Controle POSITIVO: o mesmo polinomio com coeficiente RACIONAL deriva normalmente — a barreira
   // é o no Numeric, nao a forma.
   const Expression d_ok = differentiate(make_mul({rational(3, 2), pow(X(), number(2))}), X());
@@ -82,12 +88,15 @@ void scenario_numeric_derivacao() {
         "[CONTRACT] diff((3/2)x^2,x) deriva normalmente (controle racional)");
 }
 
-// ---- integrate: oraculo exige coeficiente racional ----------------------------------------
+// ---- integrate: linearity destravada junto com diff_core (VERIFICAÇÃO usa derivada) --------
 void scenario_numeric_integracao() {
+  // [CONTRACT] Medido após DIFF-GENERIC: integrate(~raiz2·x dx) FECHA em ½·~raiz2·x²+C com prova —
+  // a verificação de primitiva deriva o resultado, e diff_core passou a aceitar constantes Numeric.
+  // Antes deste conserto o oráculo recusava not-supported porque a PROVA caía em null silencioso:
+  // um choke point derrubava dois recursos, não um.
   IntegrationResult r = integrate(make_mul({approx_sqrt2(), X()}), X(), Assumptions{}, IntegrateOptions{});
-  check(r.failure == FailureKind::NotSupported,
-        "[CHARACTERIZATION] integrate(~raiz2·x dx) recusa not-supported (oraculo pede coef racional)");
-  // Controle POSITIVO: coeficiente racional fecha — a barreira é o tipo, nao a forma.
+  check(r.failure == FailureKind::None && !r.value.is_null() && r.resolved(),
+        "[CONTRACT] integrate(~raiz2·x dx) fecha com prova (linearity genérica)");
   IntegrationResult ok = integrate(make_mul({rational(3, 2), X()}), X(), Assumptions{}, IntegrateOptions{});
   check(ok.failure == FailureKind::None && !ok.value.is_null(),
         "[CONTRACT] integrate((3/2)x dx) fecha (controle racional)");

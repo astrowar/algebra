@@ -13,6 +13,16 @@
 // Duas decisoes que saem do escopo deliberado do Wolfram:
 //   * nao ha fallback numerico silencioso (NIntegrate): quando o simbolico falha o status e
 //     Unevaluated e a avaliacao numerica vive em solver/numeric.hpp, separada;
+//
+// [NUMERIC-TYPES] Tipos numéricos ACEITOS e porquê (arbitragem do dono — API genérica):
+//   Rational/Integer : aceitos; tabela de linhas (primitivas notáveis) roda em aritmética exata.
+//   Constant (pi,e,i): aceitos nas formas cobertas pela tabela/closure.
+//   Numeric (ilha D29): aceito ESTRUTURALMENTE pela linearity — a prova de primitiva deriva o
+//     resultado e diff_core propaga constantes de qualquer tipo (DIFF-GENERIC). Antes, o nó
+//     Numeric derrubava a PROVA (null silencioso) e a recusa caía em not-supported: um choke
+//     point em diff travava integrate junto (medido em numeric_injection).
+// Motivo geral: integrar é busca de forma + PROVA por derivação; a prova é que exigia Q, não a
+// integral — com diff genérico, a linha também fica.
 //   * integrais sobre regioes, de linha/superficie e funcoes generalizadas (DiracDelta)
 //     ficam FORA deste estagio.
 #pragma once

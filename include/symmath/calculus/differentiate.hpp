@@ -14,6 +14,16 @@
 //   * regras do usuário viram RewriteTable PASSADA COMO VALOR (não own-values globais);
 //   * ordem negativa não significa integral: sobrecarga rejeitada, `integrate` tem API própria;
 //   * derivada em um ponto é apenas `substitute` do resultado, sem rotina nova.
+//
+// [NUMERIC-TYPES] Tipos numéricos ACEITOS e porquê (arbitragem do dono — API genérica):
+//   Rational/Integer : aceitos; aritmética exata, podas de zero seguras.
+//   Constant (pi,e,i): aceitos; derivam ZERO como qualquer constante.
+//   Numeric (ilha D29): aceito desde DIFF-GENERIC; constante também deriva zero e a linearity
+//     propaga o payload estruturalmente (d/dx ~c·f = ~c·f'). PODAS POR VALOR dentro de Mul/Add
+//     continuam só em Rational: double não autoriza decisão de zero sem epsilon nomeado.
+//   Symbol/Nulo      : ausência honesta quando fora das regras formais cobertas.
+// Motivo geral: derivar é regra FORMAL (linearity/cadeia) — nenhum passo exige avaliar o número,
+// então specialização em Racional aqui seria gap, não disciplina (pin: numeric_injection).
 #pragma once
 #include "symmath/core/api.hpp"
 
