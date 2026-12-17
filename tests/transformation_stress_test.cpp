@@ -209,55 +209,57 @@ void tstress_linear() {
           "L-ok-13 subst x->2x+3 em exp(x): argumento afim preservado (dobra canônica)");
   }
 
-  // ---- BUG-STRESS (pin de caracterização VERDE): integrais PARAMÉTRICOS afins recusam ----
-  // Medidos na sonda tmp/tstress/probe_followup.cpp F1-F4: Unevaluated/NotSupported mesmo sob
-  // hipótese nonzero(a). GT WolframScript (tmp/tstress/gt_out.txt B01-B04) fecha todos os quatro
-  // — assimetria frontal com as versões literais que FECHAM acima (L-ok-01..04): generalizar
-  // u=ax+b de concreto para símbolo é a linha que falta. Irmãos da campanha: par003-par010 pins
-  // [BUG-INT-59..66] cobrem OUTRAS formas paramétricas (x·e^(ax), 1/(a²+x²), sin(ax)); estes
-  // casos (potência/exponencial/cosseno com DESVIO b em base afim) são território novo desta
-  // campanha. Se o irmão 'bugint-fix' generalizar a rota neste período, os pins aqui migram
-  // recusa→PASS e serão reclassificados 'OK-migrado-durante-campanha'.
+  // ---- PINAS MIGRADAS durante a campanha — recusa→PASS (coordenação com irmão 'bugint-fix') ----
+  // Origem: estes quatro casos nasceram como pins de caracterização VERDE da recusa atual
+  // ([BUG-STRESS-01..04], commit 3831a79): Unevaluated/NotSupported sob nonzero(a) enquanto as
+  // versões literais FECHAVAM. Durante a corrida do irmão, o GRUPO 6 corrigiu a rota paramétrica:
+  // causa raiz medida por ele = wrap-around uint32 em monomial_ratio_scale (src/calculus/
+  // integrate.cpp): expoente -1 simbólico virava pow(a,4294967295) não-diferenciável e matava a
+  // verificação de toda escala paramétrica; corrigido com aritmética long long antes de number().
+  // GT WolframScript (gt_out.txt B01-B04) bate com as primitivas abaixo; cada pin agora asserta
+  // Closed + prova dupla (oráculo confirms_antiderivative E canonicalização estrutural).
+  // Classificação na matriz: 'OK-migrado-durante-campanha' (informação valiosa para os dois).
   group("tstress_linear_bug");
   {
-    // [BUG-STRESS-01] int (a·x+b)^5 sob nonzero(a): GT WM=(b+ax)^6/(6a) — recusa atual pinada.
+    // [OK-MIGRADO] ex-[BUG-STRESS-01] int (a·x+b)^5 sob nonzero(a): GT WM=(b+ax)^6/(6a);
+    // medido pós-fix: (1/6)·a^(-1)·(ax+b)^6+C, prova oráculo + canônica ambas verdadeiras.
     const IntegrationResult r = ig_h("(a*x+b)^5",
         Assumptions{nonzero(symbol("a")), real(symbol("a")), real(Xv)});
-    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
-              r.failure == FailureKind::NotSupported,
-          "[BUG-STRESS-01] int (ax+b)^5 sob nonzero(a): recusa ATUAL documentada "
-          "(deveria fechar (ax+b)^6/(6a) — GT Wolfram B01)");
+    check(r.resolved() && r.status == IntegrationStatus::Closed,
+          "L-mig-01 int (ax+b)^5 sob nonzero(a): FECHA (era recusa pinada [BUG-STRESS-01])");
+    check(residuo_provado(ex("(a*x+b)^5"), r.value) && residuo_canon(ex("(a*x+b)^5"), r.value),
+          "L-mig-01b int (ax+b)^5: prova dupla d/dx(F)-f==0 (oráculo + canônica)");
   }
   {
-    // [BUG-STRESS-02] int 1/(a·x+b) sob nonzero(a): GT WM=Log[b+ax]/a — recusa atual pinada.
-    // Assimetria: a=2 literal fecha (L-ok-01); símbolo recusa.
+    // [OK-MIGRADO] ex-[BUG-STRESS-02] int 1/(a·x+b) sob nonzero(a): GT WM=Log[b+ax]/a;
+    // medido: a^(-1)·log(ax+b)+C com prova dupla.
     const IntegrationResult r = ig_h("1/(a*x+b)",
         Assumptions{nonzero(symbol("a")), real(symbol("a")), real(Xv)});
-    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
-              r.failure == FailureKind::NotSupported,
-          "[BUG-STRESS-02] int 1/(ax+b) sob nonzero(a): recusa ATUAL documentada "
-          "(deveria fechar log(ax+b)/a — GT Wolfram B02)");
+    check(r.resolved() && r.status == IntegrationStatus::Closed,
+          "L-mig-02 int 1/(ax+b) sob nonzero(a): FECHA (era recusa pinada [BUG-STRESS-02])");
+    check(residuo_provado(ex("1/(a*x+b)"), r.value) && residuo_canon(ex("1/(a*x+b)"), r.value),
+          "L-mig-02b int 1/(ax+b): prova dupla d/dx(F)-f==0");
   }
   {
-    // [BUG-STRESS-03] int exp(a·x+b) sob nonzero(a): GT WM=E^(b+ax)/a — recusa atual pinada.
-    // Assimetria: exp(3x-1) literal fecha (L-ok-03). Nota: regra base-a do irmão (grupo 2,
-    // pow(a,x)/ln a) trata A BASE variável, não a INCLINAÇÃO — formas distintas.
+    // [OK-MIGRADO] ex-[BUG-STRESS-03] int exp(a·x+b) sob nonzero(a): GT WM=E^(b+ax)/a;
+    // medido: a^(-1)·e^(ax+b)+C com prova dupla. Distinto da regra base-a do grupo 2 do irmão
+    // (pow(a,x)/ln a trata BASE variável; aqui a INCLINAÇÃO é o parâmetro).
     const IntegrationResult r = ig_h("exp(a*x+b)",
         Assumptions{nonzero(symbol("a")), real(symbol("a")), real(Xv)});
-    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
-              r.failure == FailureKind::NotSupported,
-          "[BUG-STRESS-03] int exp(ax+b) sob nonzero(a): recusa ATUAL documentada "
-          "(deveria fechar e^(ax+b)/a — GT Wolfram B03)");
+    check(r.resolved() && r.status == IntegrationStatus::Closed,
+          "L-mig-03 int exp(ax+b) sob nonzero(a): FECHA (era recusa pinada [BUG-STRESS-03])");
+    check(residuo_provado(ex("exp(a*x+b)"), r.value) && residuo_canon(ex("exp(a*x+b)"), r.value),
+          "L-mig-03b int exp(ax+b): prova dupla d/dx(F)-f==0");
   }
   {
-    // [BUG-STRESS-04] int cos(a·x+b) sob nonzero(a): GT WM=sin(b+ax)/a — recusa atual pinada.
-    // Assimetria: sin(2x+b) literal fecha (L-ok-04).
+    // [OK-MIGRADO] ex-[BUG-STRESS-04] int cos(a·x+b) sob nonzero(a): GT WM=sin(b+ax)/a;
+    // medido: a^(-1)·sin(ax+b)+C com prova dupla.
     const IntegrationResult r = ig_h("cos(a*x+b)",
         Assumptions{nonzero(symbol("a")), real(symbol("a")), real(Xv)});
-    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
-              r.failure == FailureKind::NotSupported,
-          "[BUG-STRESS-04] int cos(ax+b) sob nonzero(a): recusa ATUAL documentada "
-          "(deveria fechar sin(ax+b)/a — GT Wolfram B04)");
+    check(r.resolved() && r.status == IntegrationStatus::Closed,
+          "L-mig-04 int cos(ax+b) sob nonzero(a): FECHA (era recusa pinada [BUG-STRESS-04])");
+    check(residuo_provado(ex("cos(a*x+b)"), r.value) && residuo_canon(ex("cos(a*x+b)"), r.value),
+          "L-mig-04b int cos(ax+b): prova dupla d/dx(F)-f==0");
   }
 }
 
