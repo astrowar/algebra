@@ -311,6 +311,266 @@ void campanha_exp_bugs() {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Familia trigonometricas basicas, potencias e produtos (G&R 2.4xx).
+// ---------------------------------------------------------------------------
+void campanha_trig_passa() {
+  static const Caso casos[] = {
+    {"trig001", "sin(x)"},
+    {"trig002", "cos(x)"},
+    {"trig003", "sin(2*x)"},
+    {"trig004", "sin(3*x)"},
+    {"trig005", "sin(4*x)"},
+    {"trig006", "sin(5*x)"},
+    {"trig007", "sin(6*x)"},
+    {"trig008", "cos(2*x)"},
+    {"trig009", "cos(3*x)"},
+    {"trig010", "cos(4*x)"},
+    {"trig011", "cos(5*x)"},
+    {"trig012", "cos(6*x)"},
+    {"trig013", "tan(x)"},
+    {"trig016", "cos(x)/sin(x)"},
+    {"trig017", "1/cos(x)^2"},
+    {"trig020", "sin(x)^2"},
+    {"trig021", "cos(x)^2"},
+    {"trig022", "sin(x)^3"},
+    {"trig023", "cos(x)^3"},
+    {"trig024", "sin(x)^4"},
+    {"trig026", "sin(x)*cos(x)"},
+    {"trig027", "sin(x)^2*cos(x)"},
+    {"trig028", "cos(x)^2*sin(x)"},
+    {"trig029", "sin(x)^3*cos(x)"},
+    {"trig030", "sin(x)*cos(x)^3"},
+    {"trig031", "sin(x)^2*cos(x)^2"},
+    {"trig032", "(sin(x)/cos(x))/cos(x)"},
+    {"trig035", "sin(x)/(1+cos(x))"},
+    {"trig037", "cos(x)*cos(3*x)"},
+    {"trig038", "sin(2*x)*cos(2*x)"},
+    {"trig040", "sin(x)*sin(x+1)"},
+    {"trig041", "cos(2*x+1)"},
+    {"trig042", "sin(3*x)*cos(3*x)"},
+    {"trig046", "sin(x)^5"},
+    {"trig048", "sin(x)^6"},
+    {"trig051", "sin(x)/(1-cos(x))"},
+  };
+  group("campanha_trig_passa");
+  for (const Caso& c : casos) checa_passa(c);
+}
+
+void campanha_trig_bugs() {
+  group("campanha_trig_bugs");
+  // [BUG-INT-16] trig014 — sec/csc basicas (formulas de log classicas G&R 2.4xx)
+  // GT normalizado (WolframScript): -Log[Cos[x/2] - Sin[x/2]] + Log[Cos[x/2] + Sin[x/2]]
+  {
+    const IntegrationResult r = integrar("1/cos(x)");
+    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
+          r.failure == FailureKind::NotSupported,
+        "[BUG-INT-16] trig014: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+  }
+  // [BUG-INT-17] trig015 — sec/csc basicas (formulas de log classicas G&R 2.4xx)
+  // GT normalizado (WolframScript): -Log[Cos[x/2]] + Log[Sin[x/2]]
+  {
+    const IntegrationResult r = integrar("1/sin(x)");
+    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
+          r.failure == FailureKind::NotSupported,
+        "[BUG-INT-17] trig015: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+  }
+  // [BUG-INT-18] trig018 — csc^2/cot^2 — identidade basica; sec^2 FECHA
+  // GT normalizado (WolframScript): -Cot[x]
+  {
+    const IntegrationResult r = integrar("1/sin(x)^2");
+    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
+          r.failure == FailureKind::NotSupported,
+        "[BUG-INT-18] trig018: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+  }
+  // [BUG-INT-19] trig019 — csc^2/cot^2 — identidade basica; sec^2 FECHA
+  // GT normalizado (WolframScript): -x - Cot[x]
+  {
+    const IntegrationResult r = integrar("(cos(x)/sin(x))^2");
+    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
+          r.failure == FailureKind::NotSupported,
+        "[BUG-INT-19] trig019: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+  }
+  // [BUG-INT-20] trig025 — cos^4 recusa enquanto sin^4 fecha (assimetria)
+  // GT normalizado (WolframScript): (3*x)/8 + Sin[2*x]/4 + Sin[4*x]/32
+  {
+    const IntegrationResult r = integrar("cos(x)^4");
+    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
+          r.failure == FailureKind::NotSupported,
+        "[BUG-INT-20] trig025: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+  }
+  // [BUG-INT-21] trig033 — tan^2*sec — reducao classico
+  // GT normalizado (WolframScript): -1/2*ArcTanh[Sin[x]] + (Sec[x]*Tan[x])/2
+  {
+    const IntegrationResult r = integrar("(sin(x)/cos(x))^2/cos(x)");
+    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
+          r.failure == FailureKind::NotSupported,
+        "[BUG-INT-21] trig033: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+  }
+  // [BUG-INT-22] trig034 — 1/(sen.cos) = log(tan x) — classico
+  // GT normalizado (WolframScript): -Log[Cos[x]] + Log[Sin[x]]
+  {
+    const IntegrationResult r = integrar("1/(sin(x)*cos(x))");
+    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
+          r.failure == FailureKind::NotSupported,
+        "[BUG-INT-22] trig034: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+  }
+  // [BUG-INT-23] trig036 — produto de angles multiplos — produto-soma elementar
+  // GT normalizado (WolframScript): Sin[x]/2 - Sin[3*x]/6
+  {
+    const IntegrationResult r = integrar("sin(x)*sin(2*x)");
+    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
+          r.failure == FailureKind::NotSupported,
+        "[BUG-INT-23] trig036: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+  }
+  // [BUG-INT-24] trig039 — produto de angles multiplos — produto-soma elementar
+  // GT normalizado (WolframScript): Cos[x]/2 - Cos[3*x]/6
+  {
+    const IntegrationResult r = integrar("sin(x)*cos(2*x)");
+    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
+          r.failure == FailureKind::NotSupported,
+        "[BUG-INT-24] trig039: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+  }
+  // [BUG-INT-25] trig043 — tan^3 — reducao via sec^2-1
+  // GT normalizado (WolframScript): Log[Cos[x]] + Sec[x]^2/2
+  {
+    const IntegrationResult r = integrar("tan(x)^3");
+    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
+          r.failure == FailureKind::NotSupported,
+        "[BUG-INT-25] trig043: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+  }
+  // [BUG-INT-26] trig044 — sec^3/csc^3 — reducoes classicas (alta dificuldade)
+  // GT normalizado (WolframScript): (-Log[Cos[x/2] - Sin[x/2]] + Log[Cos[x/2] + Sin[x/2]] + Sec[x]*Tan[x])/2
+  {
+    const IntegrationResult r = integrar("(1/cos(x))^3");
+    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
+          r.failure == FailureKind::NotSupported,
+        "[BUG-INT-26] trig044: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+  }
+  // [BUG-INT-27] trig045 — sec^3/csc^3 — reducoes classicas (alta dificuldade)
+  // GT normalizado (WolframScript): -1/8*Csc[x/2]^2 - Log[Cos[x/2]]/2 + Log[Sin[x/2]]/2 + Sec[x/2]^2/8
+  {
+    const IntegrationResult r = integrar("(1/sin(x))^3");
+    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
+          r.failure == FailureKind::NotSupported,
+        "[BUG-INT-27] trig045: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+  }
+  // [BUG-INT-28] trig047 — cos^5 recusa enquanto sin^5 fecha (assimetria)
+  // GT normalizado (WolframScript): (5*Sin[x])/8 + (5*Sin[3*x])/48 + Sin[5*x]/80
+  {
+    const IntegrationResult r = integrar("cos(x)^5");
+    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
+          r.failure == FailureKind::NotSupported,
+        "[BUG-INT-28] trig047: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+  }
+  // [BUG-INT-29] trig049 — produto de angles multiplos — produto-soma elementar
+  // GT normalizado (WolframScript): Cos[x]/4 - Cos[3*x]/6 + Cos[5*x]/20
+  {
+    const IntegrationResult r = integrar("sin(x)^2*sin(3*x)");
+    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
+          r.failure == FailureKind::NotSupported,
+        "[BUG-INT-29] trig049: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+  }
+  // [BUG-INT-30] trig050 — produto de angles multiplos — produto-soma elementar
+  // GT normalizado (WolframScript): x/4 + Sin[2*x]/4 + Sin[4*x]/16
+  {
+    const IntegrationResult r = integrar("cos(x)^2*cos(2*x)");
+    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
+          r.failure == FailureKind::NotSupported,
+        "[BUG-INT-30] trig050: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+  }
+  // [BUG-INT-31] trig052 — 1/(1+sen^2) — substituicao t=tan xclassica
+  // GT normalizado (WolframScript): ArcTan[Sqrt[2]*Tan[x]]/Sqrt[2]
+  {
+    const IntegrationResult r = integrar("1/(sin(x)^2+1)");
+    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
+          r.failure == FailureKind::NotSupported,
+        "[BUG-INT-31] trig052: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Familia trigonometricas inversas e formas circulares.
+// ---------------------------------------------------------------------------
+void campanha_inv_passa() {
+  static const Caso casos[] = {
+    {"inv001", "arcsin(x)"},
+    {"inv002", "arctan(x)"},
+    {"inv003", "arccos(x)"},
+    {"inv004", "1/sqrt(1-x^2)"},
+    {"inv006", "2/sqrt(1-x^2)"},
+    {"inv007", "x/sqrt(1-x^2)"},
+    {"inv008", "x/sqrt(9-x^2)"},
+    {"inv011", "x*sqrt(1-x^2)"},
+    {"inv013", "1/sqrt(x^2+1)"},
+    {"inv014", "x/sqrt(x^2+1)"},
+    {"inv015", "x*sqrt(x^2+1)"},
+    {"inv017", "1/sqrt(x^2-1)"},
+    {"inv018", "x/sqrt(x^2-1)"},
+    {"inv019", "x*sqrt(x^2-1)"},
+    {"inv021", "x*arctan(x)"},
+    {"inv022", "x^2*arctan(x)"},
+    {"inv023", "arcsin(x)^2"},
+    {"inv025", "arctan(2*x)"},
+    {"inv026", "1/(x^2-6*x+13)"},
+    {"inv027", "arccos(3*x)"},
+  };
+  group("campanha_inv_passa");
+  for (const Caso& c : casos) checa_passa(c);
+}
+
+void campanha_inv_bugs() {
+  group("campanha_inv_bugs");
+  // [BUG-INT-32] inv005 — arcsen com escala interna (a!=1): 1/sqrt(9-x^2)
+  // GT normalizado (WolframScript): ArcSin[x/3]
+  {
+    const IntegrationResult r = integrar("1/sqrt(9-x^2)");
+    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
+          r.failure == FailureKind::NotSupported,
+        "[BUG-INT-32] inv005: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+  }
+  // [BUG-INT-33] inv009 — sqrt(a^2-x^2) direta — forma de circulo
+  // GT normalizado (WolframScript): (x*Sqrt[1 - x^2] + ArcSin[x])/2
+  {
+    const IntegrationResult r = integrar("sqrt(1-x^2)");
+    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
+          r.failure == FailureKind::NotSupported,
+        "[BUG-INT-33] inv009: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+  }
+  // [BUG-INT-34] inv010 — sqrt(a^2-x^2) direta — forma de circulo
+  // GT normalizado (WolframScript): (x*Sqrt[4 - x^2])/2 + 2*ArcSin[x/2]
+  {
+    const IntegrationResult r = integrar("sqrt(4-x^2)");
+    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
+          r.failure == FailureKind::NotSupported,
+        "[BUG-INT-34] inv010: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+  }
+  // [BUG-INT-35] inv012 — x^2/sqrt(1-x^2) — reducao clasica
+  // GT normalizado (WolframScript): -1/2*(x*Sqrt[1 - x^2]) + ArcSin[x]/2
+  {
+    const IntegrationResult r = integrar("x^2/sqrt(1-x^2)");
+    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
+          r.failure == FailureKind::NotSupported,
+        "[BUG-INT-35] inv012: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+  }
+  // [BUG-INT-36] inv016 — x^2*sqrt(x^2+1) — reducao classica
+  // GT normalizado (WolframScript): (Sqrt[1 + x^2]*(x + 2*x^3) - ArcSinh[x])/8
+  {
+    const IntegrationResult r = integrar("x^2*sqrt(x^2+1)");
+    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
+          r.failure == FailureKind::NotSupported,
+        "[BUG-INT-36] inv016: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+  }
+  // [BUG-INT-37] inv020 — x*arcsen(x) — partes classico
+  // GT normalizado (WolframScript): (x*Sqrt[1 - x^2] + (-1 + 2*x^2)*ArcSin[x])/4
+  {
+    const IntegrationResult r = integrar("x*arcsin(x)");
+    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
+          r.failure == FailureKind::NotSupported,
+        "[BUG-INT-37] inv020: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+  }
+}
+
 // Âncoras de profundidade: re-verificação por derivação estrutural (d/dx(F)-f ≡ 0),
 // uma por família coberta — contrato independente do GT externo (M1).
 void campanha_ancoras_derivacao() {
@@ -337,6 +597,10 @@ int symmath_suite_integration_campaign() {
   campanha_rat_bugs();
   campanha_exp_passa();
   campanha_exp_bugs();
+  campanha_trig_passa();
+  campanha_trig_bugs();
+  campanha_inv_passa();
+  campanha_inv_bugs();
   return 0;
 }
 
