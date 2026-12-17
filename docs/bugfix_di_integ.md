@@ -1,0 +1,96 @@
+# bugfix_di_integ — definite-integral audit battery, attribution, fixes
+
+**Scope.** Owner report: *"as integrais definidas estao muito bugadas"* (the definite integrals are
+very buggy). Mission hypothesis: regression introduced by the eight fresh commits `529bd82..3cd7d6b`
+(assume command, sign-decided labels, parametric quadratic denominators, formal substitution, named
+refusals). Method: measure first with an independent probe battery + local WolframScript witnesses,
+attribute every confirmed bug against a pre-pull worktree (`3cd2b6c`, isolated under `tmp/`, main
+tree untouched), fix RED-first, keep house invariants (honest absence / never guess, named refusals,
+exact arithmetic, DEC-35 append-only, capability repaired never removed).
+
+Artifacts: `tmp/di_integ/probe.cpp` (78 cases), `tmp/di_integ/probe2.cpp` (32 cases; Real-domain
+parametric variants + adversarial placement intervals + half-lines), witnesses in
+`tmp/di_integ/witness.wls`, raw outputs `pre_raw.txt` / `post_raw.txt` / `final_all.txt`.
+
+---
+
+## Phase 1 — battery verdicts (per family)
+
+Every case ran through the public API (`integrate` / `integrate_definite`, real headers, one process
+per case so a crash/hang localises). Verdict classes: **CORRECT** (published value matches the
+independent witness exactly, or an honest refusal where WL also refuses/diverges), **WRONG-LABEL**
+(status/label lies), **WRONG-VALUE** (published wrong number), **CRASH**, **HONEST-ABSENCE** (ok).
+
+| Family | Cases | Verdict summary |
+|---|---|---|
+| A rational poles (PV / non-PV) | A01–A10 | All CORRECT. PV semantics per policy C (declarative `PrincipalValueOnly`); values match WL (`0`, `Log[3/2]`, `-Log[2]` via `(1/2)log(1/2)-(1/2)log(2)`); divergent walls hold (two interior poles, even order under PV). A06 (∫₀¹dx/(x−2)=−log2) refuses `closed_form_not_certified` — no abs-smuggling into logs: HONEST-ABSENCE. |
+| B irrational poles | B01–B06 | Divergence walls CORRECT (±√2, ±√5 twins, quartic bisection pin). Converging cases B03/B04/B06 refuse `no_verified_primitive` (no proponent row for x²−irrational): HONEST-ABSENCE, completeness gap, pre-existing. |
+| C quartics / irreducible | C01–C04 | C02/C03 Closed exact (`pi/4`, `atan(2)+pi/4`) = WL. C01/C04 honest refusal: HONEST-ABSENCE. |
+| D improper (+∞ upper) | D01–D07, N01–N04 | **BUG-B (dead route)**: before the fix EVERY half-line died at `symbolic_bounds_not_rational` although `improper_upper_limit` existed since 9bb5c24. After fix: ∫₁^∞x⁻²=1, ∫₀^∞e^(−x)=1, ∫₁^∞1/(x²+1)=π/4 — all Closed, all matching WL. ∫₁^∞dx/x stays honest absence (limit engine returns `unknown` for log-at-+∞; recorded as gap, not fabricated into Divergent). Lower-infinite bounds unchanged (out of scope). |
+| E trig | E01–E09 | sin/cos/tan without π-lattice pole: Closed values match WL. tan on [0,2]: Divergent (DEC-55 wall, π/2 inside) ✓. 1/sin, 1/cos: no proponent row → HONEST-ABSENCE. |
+| F exp/log | F01–F05 | e−1, 2log2−1, and the edge-improper ∫₀¹ln x = −1 all Closed EXACT = WL. log(x²−9) over a complex-valued band: named `closed_form_not_certified` ✓ (WL confirms non-real). |
+| G/R parametric signs | G01–G22, R01–R15 | Under `AntiderivativeDomain::Real` (what the adapter passes) everything the eight commits claimed does land: atan-family under positive(a), log-family under q>0 / a<0, DEF-REAL Closed label with assumptions travelling in `conditions`; structures verified equal to WL general forms (`(atan(2/√a)−arccot(√a))/√a` etc.). Default Complex domain refuses without guessing — correct fail-closed. Formal-substitution publications carry `ConditionalUnchecked` + `formal_substitution` — honest labels. **BUG-C**: `b != 0` (sign genuinely undecided) was labelled `negative_parameter_branch`, naming a declaration nobody made. **BUG-D**: this whole detector ran on freed memory (see below). |
+| I/J controls & placement | I01–I15, J01–J09 | Controls green (CAL-001 wall, removability, DEF-EVAL pins, PV pins). **BUG-A**: ∫₃⁴1/(x²−4)dx published **Divergent** though both roots ±2 lie strictly LEFT of [3,4] — the integral converges to `Log[5/3]/4` (WL). Same false divergence on shifted quadratics ([4,5] of (x−1)(x−3)) and numerator variants. Genuine-pole neighbours (edge pole, sign-flip interval) stay Divergent after the fix. |
+
+Result: **zero WRONG-VALUE, zero CRASH-by-input** … except BUG-D's *nondeterministic* abort
+(`std::length_error` in `vector::reserve`, seen right after rebuilds and then stably reproducible
+on case G06), plus four WRONG-LABEL classes (false Divergent ×3 intervals + misnamed refusal).
+
+## Phase 2 — attribution against pre-pull (worktree @ 3cd2b6c)
+
+Same probe binaries recompiled against a clean worktree build of `3cd2b6c`:
+
+| Bug | Mechanism (file:line at head) | Attribution |
+|---|---|---|
+| **A** false Divergent right-of-roots | `src/calculus/integrate.cpp` `quadratic_placement()` — ternaries `(lower_span.is_negative() ? true : …)` / `(upper_span.is_negative() ? false : …)` skipped the exact comparison precisely where it bites; `sqrt_less_or_equal`/`sqrt_greater_or_equal` already own negative-bound logic | **Pre-existing** (SHC-248/DEC-FUT-01 era, d343369/3009ad7). Identical verdict pre/post-pull — NOT from the eight commits. |
+| **B** dead improper route | `integrate_definite()`: the `!lower || !upper → SymbolicBounds` gate runs BEFORE `improper_upper_limit`, so `+inf` upper never reaches DEF-INF | **Pre-existing**: born reachable in 9bb5c24, killed by the DEC-FUT-01 gate reorder (3009ad7). Not from the eight commits. |
+| **C** `nonzero(b)` labelled `negative_parameter_branch` | `classify_primitive_failure()`: chose NegativeBranch on mere `!has_positive`, i.e. any non-positive declaration including `!=` | **Introduced inside the eight-commit window** (fdfb4cb added the channel, dde483f rerouted causes). Pre-pull had no names at all, so it is new-inaccurate rather than old-worse. |
+| **D** UAF in QUAD-PARAM detector | `quadratic_reciprocal_with_parameter()`: `for (const auto& arg : node.args()) stack.push_back(&arg);` — `args()` returns the vector BY VALUE, every stored pointer dangles at end of iteration (same trap previously pinned in `audit_polynomial_base_roots`) | **Introduced by fdfb4cb — one of the eight commits.** This is the regression class matching the owner's screen: nondeterministic refusal names around `assume`/quadratic denominators and intermittent process aborts. |
+
+The eight-commit delta on behaviour itself was otherwise confined to what those commits intended:
+formal-substitution publication (G14/G17–G19 flipped refusal → `ConditionalUnchecked`), the new
+parametric rows under Real, and the new refusal literals. No silent numeric drift: all shared cases
+byte-identical pre vs post.
+
+## Phase 3 — fixes (RED-first, all in `src/calculus/integrate.cpp`)
+
+Pins live in `tests/calculus_pole_audit_test.cpp` (scenarios `diint_*`). Measured RED before each
+fix (9 failing checks initially, guards green), full ctest green after: host **13/13**, embed
+**13/13**.
+
+1. **FIX-A** (`quadratic_placement`): dropped both inverted ternaries; membership comparisons now go
+   straight through the helpers that already handle negative bounds correctly. ∫₃⁴1/(x²−4)dx is
+   Closed `(1/4)(log2 − log6 + log5) ≡ Log[5/3]/4` = WL; J02/J03/J08 analogues match WL exactly;
+   edge-pole and sign-flip guards still Divergent; under PV opt-in the same poleless interval is
+   Closed, not PrincipalValueOnly.
+2. **FIX-B** (`integrate_definite`): an upper bound that folds to `+infinity` with a rational lower
+   edge now enters the restored DEF-INF branch before the symbolic-bounds refusal; everything else
+   (ray-pole gates, public `limit()` tail, DEC-34 folding) stays inside `improper_upper_limit`
+   untouched. Restores capability removed by an earlier reorder — houses rule: repair, never delete.
+3. **FIX-C** (`classify_primitive_failure`): only an explicit `less(param, 0)` earns
+   `negative_parameter_branch`; a predicate that mentions the parameter without deciding its sign
+   (e.g. `nonzero`) yields `quadratic_sign_undetermined` — the honest fact and the actionable advice.
+4. **FIX-D** (`quadratic_reciprocal_with_parameter`): walk rewritten over a by-value worklist; no
+   pointers into temporary vectors. Stability pin: 64 consecutive calls must return the same refusal
+   name every time. Post-fix G06 deterministic across repeated runs.
+
+### Semantic decisions taken (fail-closed, owner reviews later)
+
+- **D02 (∫₁^∞ dx/x)**: stays an unnamed honest absence instead of being promoted to `Divergent`,
+  because the limit engine answers `unknown` for log at +∞; asserting proven divergence would be
+  fabricating a proof. Pin locks "never publishes a number"; a future limit-engine strengthening can
+  upgrade it without breaking the pin. Gap registered here, not hidden.
+- **FIX-C routing**: `nonzero`-style declarations map to `quadratic_sign_undetermined` (reuse of an
+  existing cause whose literal stays truthful) rather than appending a fourth enumerator — DEC-35
+  append-only respected trivially (no enumerator renamed/removed/added).
+- **Complex-domain default keeps refusing parametric quadratics** while the adapter path (Real)
+  resolves them: gating by declared domain is intentional design, left intact.
+
+## Validation & size
+
+- Probe battery final run: 110/110 cases classified CORRECT or HONEST-ABSENCE; exit 0; no crash, no
+  hang (20 s timeout per case).
+- ctest host 13/13, embed 13/13 (both profiles rebuilt from scratch state).
+- Size delta (embed profile): `libsymmath.a` 3,461,212 → 3,480,858 (**+19,646 bytes**, mostly object
+  sections of touched units); shipped consumers unchanged: `embedded_min.exe` +0,
+  `embedded_min.stripped.exe` +0 bytes.

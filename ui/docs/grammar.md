@@ -99,8 +99,8 @@ RECUSA: ela passou a nomear o que falta, distinguindo as duas situações em vez
 |---|---|---|
 | bordas simbólicas que não dobram em racional | `symbolic_bounds_not_rational` | falta redução das bordas |
 | primitiva ausente, caso desconhecido | *(sem qualifier)* | ausência de nome não vira texto inventado |
-| denominador quadrático com parâmetro, sinal nunca declarado | `quadratic_sign_undetermined` | declare o sinal (`assume a > 0`) |
-| denominador quadrático com parâmetro, sinal **negativo** declarado | `negative_parameter_branch` | pertence à família log/artanh, ainda sem linha |
+| denominador quadrático com parâmetro, sinal nunca DETERMINADO (nenhuma declaração, ou predicado que só o menciona — ex. `assume b != 0`) | `quadratic_sign_undetermined` | declare o sinal (`assume a > 0` / `assume a < 0`) |
+| denominador quadrático com parâmetro e sinal **negativo declarado** (`assume a < 0`, literalmente) | `negative_parameter_branch` | família log/artanh; sob domínio Real a linha existe (peça 2b) — este nome sai quando falta regra para ESTE formato |
 | hipótese declarada e mesmo assim sem regra | `quadratic_rule_absent` | ausência de REGRA proponente (não de verificação) |
 | substituição formal publicada | `formal_substitution` | não é recusa: expressão condicional |
 
