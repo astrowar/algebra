@@ -147,6 +147,20 @@ void pin_ode_lin2_churn() { churn_bytes_of("churn/ode_lin2_familia", 470'000ull,
 
 void pin_factor_g5_churn() { churn_bytes_of("churn/factor_grau5_x20", 720'000ull, &factor_g5_body); }
 
+// ================= PINS DE CHURN (R5 — frente A: derivação memoizada de átomos) ===========
+// Calibração tmp/r5_calib.cpp, libs construídas da MESMA árvore com/sem as mudanças de
+// src/internal/poly_canon.* (bytes determinísticos entre execuções):
+//   churn/ode_lin2_familia: antes 416 385 B / 11 138 alocs → depois 409 357 B / 10 597 alocs.
+// O tetos ficam ENTRE antes e depois (RED em HEAD, GREEN pós-R5). Nos DEMAIS workloads o efeito
+// é neutro-positivo ou levemente positivo (+0.2..0.7% de churn pelo custo da memo em operações
+// sem repetição — medido em tmp/r5_progress.md), por isso NÃO há pin novo para factor aqui:
+// pinar teto abaixo do antes seria mentira.
+void pin_r5_ode_lin2_bytes() { churn_bytes_of("churn/R5/ode_lin2_bytes", 414'000ull, &ode_lin2_body); }
+
+void pin_r5_ode_lin2_alocs() {
+  pinned("alloc/R5/ode_lin2_alocs", 11'000ull, &ode_lin2_body);
+}
+
 }  // namespace
 
 // ================= ESTRESSES COMPORTAMENTAIS (verde antes E depois) =================
@@ -252,6 +266,8 @@ int main() {
   pin_divmod_small_divisor();
   pin_ode_lin2_churn();
   pin_factor_g5_churn();
+  pin_r5_ode_lin2_bytes();
+  pin_r5_ode_lin2_alocs();
   stress_dag_compartilhado();
   stress_aninhamento_profundo();
   stress_mul_inteiros_grandes();

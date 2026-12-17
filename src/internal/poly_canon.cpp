@@ -80,85 +80,137 @@ std::optional<Rational> rat_pow_integer(const Rational& base, long long exponent
 //
 // expressao_key produz um texto INJETIVO sobre os campos semânticos do nó (não depende de
 // hash nem de float): mesma árvore => mesma chave; árvores distintas => chaves distintas.
-// Retorna "" quando o orçamento/profundidade esgota (falha explícita, nunca truncamento).
+// Falha explícita por budget/profundidade (retorna false), nunca truncamento.
+//
+// [ALLOC-R5 / FRENTE A] A derivação NÃO re-materia mais uma std::string por ocorrência: os bytes
+// são ACUMULADOS num único buffer thread_local reaproveitado entre átomos (padrão ÚNICO de buffer
+// temporário da casa — mesma disciplina do scratch de R3 em core/integer.cpp; docs/plano_alocacao.md
+// R5). O texto que vive após o internamento é a cópia do interner (ciclo de vida = processo);
+// nada transitório entra na AST pública (regra do dono).
+thread_local std::string atom_key_scratch;
 
-std::string numeric_bits_key(double value) {
+constexpr char kKeyHex[] = "0123456789abcdef";
+
+// 16 dígitos hex fixos dos bits do double — MESMO formato do antigo numeric_bits_key.
+void append_numeric_bits(double value, std::string& out) {
   std::uint64_t bits = 0;
   std::memcpy(&bits, &value, sizeof(bits));
-  static const char* hex = "0123456789abcdef";
-  std::string out(16, '0');
+  const std::size_t base = out.size();
+  out.resize(base + 16);
   for (int i = 15; i >= 0; --i) {
-    out[static_cast<std::size_t>(i)] = hex[bits & 0xF];
+    out[base + static_cast<std::size_t>(i)] = kKeyHex[bits & 0xF];
     bits >>= 4;
   }
-  return out;
 }
 
-std::string args_key(const Expression& expr, CanonBudget& budget, int depth, CanonAtoms* registry);
+bool append_args_key(const Expression& expr, CanonBudget& budget, int depth,
+                     std::string& out);
 
-std::string node_key(const Expression& expr, CanonBudget& budget, int depth,
-                     CanonAtoms* registry) {
-  if (!canon_budget_spend(budget, 1) || depth > kMaxDepth) return "";
-  std::string head = std::to_string(static_cast<int>(expr.type()));
-  if (expr.type() == NodeType::Fn) {
-    // Fn carrega DOIS discriminantes além do tipo: catálogo (enum) e identidade de usuário.
-    head += "#" + std::to_string(static_cast<int>(expr.fn_kind())) + "#" +
-            std::string(expr.node()->fn_payload.identity.text());
-  }
-  std::string key = head + "(";
-  for (const Expression& arg : expr.args()) {
-    const std::string child = args_key(arg, budget, depth + 1, registry);
-    if (child.empty()) return "";
-    key += child + ",";
-  }
-  key += ")";
-  return key;
-}
-
-std::string leaf_key(const Expression& expr) {
+// Folhas: byte stream IDÊNTICO ao antigo leaf_key (prefixo, separadores e campos na mesma ordem).
+// FALSE quando o tipo não é folha suportada (cai no caminho de node_key, como antes); nesse caso
+// NENHUM byte foi escrito.
+bool append_leaf_key(const Expression& expr, std::string& out) {
   switch (expr.type()) {
     case NodeType::Rational: {
       const Rational r = expr.rational_value();
-      return "R" + r.numerator().to_decimal() + "/" + r.denominator().to_decimal();
+      out += 'R';
+      out += r.numerator().to_decimal();
+      out += '/';
+      out += r.denominator().to_decimal();
+      return true;
     }
     case NodeType::Symbol:
     case NodeType::Constant: {
       const Identifier id = expr.symbol_identity();
-      return std::string(expr.type() == NodeType::Symbol ? "S" : "C") + "#" +
-             std::string(id.text()) + "@" + std::to_string(static_cast<int>(id.origin()));
+      out += expr.type() == NodeType::Symbol ? 'S' : 'C';
+      out += '#';
+      out.append(id.text());   // string_view direto: sem cópia transitória (antes: std::string(...))
+      out += '@';
+      out += std::to_string(static_cast<int>(id.origin()));
+      return true;
     }
     case NodeType::Numeric:
-      return "N#" + numeric_bits_key(expr.numeric_payload());
+      out += "N#";
+      append_numeric_bits(expr.numeric_payload(), out);
+      return true;
     case NodeType::Extended:
-      return "X#" + std::to_string(static_cast<int>(extended_kind_of(expr)));
+      out += "X#";
+      out += std::to_string(static_cast<int>(extended_kind_of(expr)));
+      return true;
     default:
-      return "";
+      return false;
   }
 }
 
-std::string args_key(const Expression& expr, CanonBudget& budget, int depth, CanonAtoms* registry) {
-  const std::string leaf = leaf_key(expr);
-  if (!leaf.empty()) return leaf;
-  return node_key(expr, budget, depth, registry);
+bool append_node_key(const Expression& expr, CanonBudget& budget, int depth,
+                     std::string& out) {
+  if (!canon_budget_spend(budget, 1) || depth > kMaxDepth) return false;
+  const auto type = expr.type();
+  out += std::to_string(static_cast<int>(type));
+  if (type == NodeType::Fn) {
+    // Fn carrega DOIS discriminantes além do tipo: catálogo (enum) e identidade de usuário.
+    out += '#';
+    out += std::to_string(static_cast<int>(expr.fn_kind()));
+    out += '#';
+    out.append(expr.node()->fn_payload.identity.text());
+  }
+  out += '(';
+  // [ALLOC-R5] iteração DIRETA sobre o vetor de filhos do nó: args() materializava um
+  // vector<Expression> heap por visita; embrulhar NodePtr → Expression copia só o shared_ptr.
+  for (const NodePtr& child : expr.node()->args) {
+    const Expression wrapped{child};
+    if (!append_args_key(wrapped, budget, depth + 1, out)) return false;
+    out += ',';
+  }
+  out += ')';
+  return true;
 }
 
-std::optional<std::string> atom_key(const Expression& expr, CanonBudget& budget,
-                                    CanonAtoms* registry) {
-  const auto type = expr.type();
-  if (type != NodeType::Symbol && type != NodeType::Constant && type != NodeType::Fn)
-    return std::nullopt;
-  const std::string key = args_key(expr, budget, 0, registry);
-  if (key.empty()) return std::nullopt;
-  // [extensão p3a-expand-factor] registro opcional: chave -> átomo concreto original.
-  if (registry != nullptr) registry->emplace(key, expr);
-  return key;
+bool append_args_key(const Expression& expr, CanonBudget& budget, int depth,
+                     std::string& out) {
+  if (append_leaf_key(expr, out)) return true;
+  return append_node_key(expr, budget, depth, out);
+}
+
+// [ALLOC-R5 / FRENTE A] Derivação memoizada de átomo (porta única das duas entradas antigas:
+// atom_key — gate Symbol/Constant/Fn feito pelo chamador — e opaque_atom — forma arbitrária).
+// Memo keyed pela IDENTIDADE do nó, sempre a partir de profundidade 0 (todos os sítios antigos
+// iniciavam args_key(…, 0, …)): a fronteira kMaxDepth nunca difere entre hits, logo a identidade
+// sozinha é sound. Contabilidade de budget REPLAYADA exatamente (entry.spent) — recusas por
+// esgotamento mantêm a mesma trajetória pré-R5 (política completa em poly_canon.hpp §CanonBudget).
+std::optional<AtomId> derive_atom_id(const Expression& expr, CanonBudget& budget,
+                                     CanonAtoms* registry) {
+  const void* identity = expr.node().get();
+  // Busca linear no armazenamento plano (dezenas de entradas por operação — regime medido;
+  // ver política §CanonBudget em poly_canon.hpp).
+  for (const CanonMemoEntry& entry : budget.atom_memo) {
+    if (entry.identity != identity) continue;
+    if (!canon_budget_spend(budget, entry.spent)) return std::nullopt;   // replay da contabilidade
+    if (!entry.ok) return std::nullopt;                                 // falha original reproduzida
+    // [extensão p3a-expand-factor] registro opcional: o texto canônico vive PARA SEMPRE no
+    // interner — recomponê-lo aqui seria a segunda verdade que R5 eliminou.
+    if (registry != nullptr) registry->emplace(atom_key_text(entry.id), expr);
+    return entry.id;
+  }
+  const std::size_t used_before = budget.used;
+  atom_key_scratch.clear();
+  const bool ok = append_args_key(expr, budget, 0, atom_key_scratch);
+  const std::size_t spent = budget.used - used_before;   // soma EXATA do percurso original
+  const AtomId id = ok ? atom_intern(std::string_view(atom_key_scratch)) : AtomId{};
+  // Âncora mantém o nó vivo enquanto a memo viver: o endereço jamais é reutilizado por outro nó
+  // dentro da operação (soundness contra falso-hit pós-morte).
+  budget.atom_memo.push_back(CanonMemoEntry{identity, Expression(expr.node()), id, ok, spent});
+  if (!ok) return std::nullopt;
+  if (registry != nullptr) registry->emplace(atom_key_text(id), expr);
+  return id;
 }
 
 // --- Operações sobre monômios -------------------------------------------------
 
-// [ALLOC-R1] construção de monômio SINGLE átomo: a chave-átomo é INTERNADA uma única vez
-// (tabela em internal/atom_intern.hpp); a chave guarda apenas o AtomId estável.
-MonoKey mono_single(const std::string& atom) { return MonoKey{{atom_intern(atom), 1u}}; }
+// [ALLOC-R5] monômio SINGLE átomo direto do AtomId: a construção já não passa por string — quem
+// deriva o átomo (derive_atom_id) o internou; o texto só ressurge nas bordas legítimas isoladas
+// (renderização/diagnóstico/contrato público optional<string> de canon_atom_key).
+MonoKey mono_single(AtomId atom) { return MonoKey{{atom, 1u}}; }
 
 CanonPoly poly_one() { return CanonPoly{{MonoKey{}, rat_one()}}; }
 
@@ -209,7 +261,10 @@ CanonPoly prune_zero(CanonPoly poly) {
 
 std::optional<CanonPoly> atom_poly(const Expression& expr, CanonBudget& budget,
                                    CanonAtoms* registry) {
-  const auto atom = atom_key(expr, budget, registry);
+  const auto type = expr.type();
+  if (type != NodeType::Symbol && type != NodeType::Constant && type != NodeType::Fn)
+    return std::nullopt;   // gate histórico de atom_key, preservado
+  const auto atom = derive_atom_id(expr, budget, registry);
   if (!atom) return std::nullopt;
   CanonPoly poly;
   poly.emplace(mono_single(*atom), rat_one());
@@ -516,7 +571,14 @@ std::optional<Rational> canon_rat_div(const Rational& a, const Rational& b) {
 }
 
 std::optional<std::string> canon_atom_key(const Expression& atom, CanonBudget& budget) {
-  return atom_key(atom, budget, nullptr);
+  const auto type = atom.type();
+  if (type != NodeType::Symbol && type != NodeType::Constant && type != NodeType::Fn)
+    return std::nullopt;   // gate histórico de atom_key, preservado
+  const auto id = derive_atom_id(atom, budget, nullptr);
+  if (!id) return std::nullopt;
+  // Borda string ISOLADA: contrato público optional<string> inalterado; o texto vem da tabela
+  // inversa do interner (única verdade), não de recomposição.
+  return std::string(atom_key_text(*id));
 }
 
 std::optional<std::pair<Expression, Rational>>
@@ -641,14 +703,14 @@ bool rat_is_integer_exp(const Rational& value, long long* out) {
 // Nó não-decomponível como átomo opaco: falha quando a chave estrutural esgota o budget.
 // [BUG-19/BUG-20] registry opcional: registra chave -> nó concreto (premissa da renderização
 // concreta da forma canônica; mesmo padrão do registro de canon_polynomial).
+// [ALLOC-R5] mesma porta memoizada de atom_poly: zero string transitório por ocorrência.
 std::optional<CanonPoly> opaque_atom(const Expression& expr, CanonBudget& budget,
                                      CanonAtoms* registry) {
-  const std::string key = args_key(expr, budget, 0, registry);
-  if (key.empty()) return std::nullopt;
-  if (registry != nullptr) registry->emplace(key, expr);
-  CanonPoly atom;
-  atom.emplace(mono_single(key), rat_one());
-  return atom;
+  const auto atom = derive_atom_id(expr, budget, registry);
+  if (!atom) return std::nullopt;
+  CanonPoly result;
+  result.emplace(mono_single(*atom), rat_one());
+  return result;
 }
 
 // (na/da) + (nb/db) = (na*db + nb*da) / (da*db); nulo sob esgotamento de budget.
@@ -981,3 +1043,4 @@ template class std::vector<symmath::MonoEntry>;   // [ALLOC-R1] par-chave agora 
 template class std::vector<std::pair<symmath::MonoKey, symmath::Rational>>;
 template class symmath::flat_ordered_map<symmath::MonoKey, symmath::Rational>;
 template class symmath::flat_ordered_map<std::string, symmath::Expression>;
+template class std::vector<symmath::CanonMemoEntry>;   // [ALLOC-R5] memo de derivação

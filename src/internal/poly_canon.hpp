@@ -35,9 +35,37 @@ namespace symmath {
 
 // Orçamento local de trabalho: cada operação canônica desconta unidades; esgotado, o
 // normalizador aborta com nullopt ("não sei") em vez de rodar indefinidamente.
+//
+// [ALLOC-R5 / FRENTE A] Memoização da DERIVAÇÃO de átomos DENTRO do orçamento: a chave
+// estrutural injetiva antes era RE-MATERIALIZADA como std::string por OCORRÊNCIA de átomo
+// (cadeia opaque_atom → args_key → concatenação recursiva dos filhos). Agora cada nó derivado
+// uma vez guarda seu resultado nesta tabela; reaparece-se o MESMO nó, a derivação é REPLAY.
+//   * identidade: ponteiro do Node (AST imutável); nós DISTINTOS mas estruturalmente iguais
+//     erram a memo e colidem no INTERNAMENTO (mesmo conteúdo ⇒ mesmo AtomId) — a identidade
+//     observável não depende da memo;
+//   * lifetimes: cada entrada mantém um ANCORAGEM Expression viva — o endereço nunca é reutilizado
+//     por outro nó durante a vida do orçamento (evita falso-hit pós-morte); destruição determinística
+//     junto com o próprio budget (uma operação de topo tipicamente possui UM budget);
+//   * contabilidade EXATA: `spent` grava as unidades que a primeira derivação somou em `used` e o
+//     hit as reproduz via canon_budget_spend — a trajetória de orçamento (e portanto as recusas
+//     por esgotamento) permanece a MESMA de antes da memoização;
+//   * SEM LOCK: engine single-thread, mutex proibido (902a475 — não reintroduzir).
+struct CanonMemoEntry {
+  const void* identity = nullptr;   // ponteiro do Node derivado (AST imutável)
+  Expression anchor;                // mantém o nó vivo enquanto a memo viver (endereço estável)
+  AtomId id{};                      // chave internada no interner global (válida sse ok)
+  bool ok = false;                  // false = a derivação ORIGINAL falhou (budget/profundidade)
+  std::size_t spent = 0;            // unidades somadas por `used` na derivação original — replay no hit
+};
+
 struct CanonBudget {
   std::size_t limit = 4096;
   std::size_t used = 0;
+  // [ALLOC-R5] Identidade-do-nó → derivação, em ARMAZENAMENTO PLANO (mesma disciplina do
+  // CanonPoly/CanonAtoms — internal/canon_flat_map.hpp: sem nós de heap por entrada; busca linear
+  // é o regime certo aqui, dezenas de átomos distintos por operação — medido em tmp/r5_progress.md;
+  // a variante unordered_map foi MEDIDA e regredia churn do factor em +0.9% pelo custo dos nós).
+  std::vector<CanonMemoEntry> atom_memo;
 };
 
 // Desconta `units`; false quando o teto foi atingido (chamador deve abortar).
@@ -205,3 +233,7 @@ extern template class std::vector<symmath::MonoEntry>;
 extern template class std::vector<std::pair<symmath::MonoKey, symmath::Rational>>;
 extern template class symmath::flat_ordered_map<symmath::MonoKey, symmath::Rational>;
 extern template class symmath::flat_ordered_map<std::string, symmath::Expression>;
+// [ALLOC-R5] mesma disciplina ROM-PAS-8 para a memo de derivação: os consumidores deste header
+// DESTROEM CanonBudget locais (dtor implicitamente instanciaria o vector da memo em cada TU);
+// a definição única vive em src/internal/poly_canon.cpp.
+extern template class std::vector<symmath::CanonMemoEntry>;
