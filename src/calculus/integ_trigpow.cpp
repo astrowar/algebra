@@ -66,6 +66,30 @@ std::optional<Expression> pythagorean_node(const Expression& node) {
   return std::nullopt;   // sin²/sen² já estão na base-alvo: sem reescrita
 }
 
+/* [BUG-INT/campanha grupo 4] ESPELHO da piragráfica: sen²t → 1 − cos²t e sinh²t → cosh²t − 1.
+ * A piragráfica original reescreve cos² (base-alvo par sin/cos); identidades cuja prova domina-se
+ * em COS (d/dx das recorrências U5 de ∫cosⁿ, G&R 2.512) emperravam porque cos·cos³ dobra em
+ * cos⁴ e só cos² reescreve. Tentativa ADITIVA em power_basis_equal (ordem A/B preservada; o
+ * espelho é TENTADO A MAIS): nada do que provava antes para de provar — abre apenas identidades
+ * antes não prováveis. MEDIDO antes (tmp/bugint/g4_dbg3): primitiva U5 de cos^4 confirmava 0. */
+std::optional<Expression> mirrored_pythagorean_node(const Expression& node) {
+  if (node.type() != NodeType::Pow) return std::nullopt;
+  const auto args = node.args();
+  if (args.size() != 2 || args[0].type() != NodeType::Fn || args[0].args().size() != 1)
+    return std::nullopt;
+  const auto exponent = args[1].try_rational();
+  if (!exponent || *exponent != Rational(kTwo)) return std::nullopt;
+  const Expression angle = args[0].args()[0];
+  const auto kind = args[0].fn_kind();
+  if (kind == FnKind::Sin)
+    return make_add({number(1),
+                     make_mul({number(-1),
+                              make_pow(make_fn(FnKind::Cos, {angle}), number(kTwo))})});
+  if (kind == FnKind::Sinh)
+    return make_add({make_pow(make_fn(FnKind::Cosh, {angle}), number(kTwo)), number(-1)});
+  return std::nullopt;
+}
+
 // Peel de expoente ÍMPAR k ≥ 3 nas quatro bases cobertas: f^k → f·f^{k−1} (lei de expoentes;
 // expõe o fator par à piragráfica recursivamente — base para as primitivas de potências
 // ímpares, G&R 2.511-3/2.512-3 e 2.414 ímpares).
@@ -169,6 +193,23 @@ std::optional<Expression> basis_self_rule(const Expression& node) {
   return std::nullopt;
 }
 
+/* [BUG-INT grupo 4] Variante ESPELHO da regra do nó: piragráfica espelhada (sen²/sinh²) no lugar
+ * da original — NUNCA as duas na mesma varredura (oscilam: cos²↔sen²). Peel e produto-soma são
+ * neutros quanto à base e permanecem. Tentativa aditiva: só roda quando a base original falhou. */
+std::optional<Expression> mirrored_basis_self_rule(const Expression& node) {
+  if (const auto hit = mirrored_pythagorean_node(node))
+    return calc_detail::normalize_container(*hit, mirrored_basis_self_rule);
+  if (const auto peeled = odd_peel_node(node))
+    return calc_detail::normalize_container(*peeled, mirrored_basis_self_rule);
+  if (const auto summed = product_to_sum_node(node))
+    return calc_detail::normalize_container(*summed, mirrored_basis_self_rule);
+  return std::nullopt;
+}
+
+Expression mirrored_power_basis_normalize(const Expression& node) {
+  return calc_detail::normalize_container(node, mirrored_basis_self_rule);
+}
+
 // [7d] Conversão DEFICIONAL hiperbólica (definições puras, incondicionais sob log principal):
 // sinh u=(e^u−e^{−u})/2, cosh u=(e^u+e^{−u})/2. Roda nos DOIS lados de toda comparação
 // (mesma base de átomos ⇖ álgebra RatZ fecha racionais hiperbólicos tipo cosh−sinh = e^{−x}).
@@ -234,6 +275,17 @@ bool basis_forms_equal(const Expression& left, const Expression& right, CanonBud
 // definicional hiperbólica nos dois lados — álgebra RatZ fecha racionais tipo cosh−sinh.
 bool power_basis_equal(const Expression& left, const Expression& right, CanonBudget& budget) {
   if (basis_forms_equal(left, right, budget)) return true;
+  /* [BUG-INT grupo 4] Tentativa C (espelho): provas dominadas por COS/SIN como base-alvo —
+   * d/dx das recorrências U5 de ∫cosⁿ produz cos⁴/cos⁵ que a piragráfica direta não reduzia.
+   * Aditiva: nada do que provava nas tentativas A/B para de provar (ordem preservada). */
+  {
+    const Expression mir_left =
+        calc_detail::fold_exact(expand(mirrored_power_basis_normalize(left)));
+    const Expression mir_right =
+        calc_detail::fold_exact(expand(mirrored_power_basis_normalize(right)));
+    if (expr_equal(mir_left, mir_right)) return true;
+    if (canon_rat_functions_equal(mir_left, mir_right, Assumptions{}, budget)) return true;
+  }
   const Expression def_left = hyperbolic_definition_pass(left);
   const Expression def_right = hyperbolic_definition_pass(right);
   if (expr_equal(def_left, left) && expr_equal(def_right, right)) return false;

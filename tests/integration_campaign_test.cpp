@@ -430,13 +430,16 @@ void campanha_trig_bugs() {
     check(residuo_provado("(cos(x)/sin(x))^2"),
           "[BUG-INT-19] trig019: prova de resíduo d/dx(-x-cos/sin)-(cos/sin)^2≡0");
   }
-  // [BUG-INT-20] trig025 — cos^4 recusa enquanto sin^4 fecha (assimetria)
-  // GT normalizado (WolframScript): (3*x)/8 + Sin[2*x]/4 + Sin[4*x]/32
+  // [BUG-INT-20] trig025 — FIXADO (campanha-int grupo 4): ∫cos^4 fecha pela recorrência U5;
+  // a ASSIMETRIA contra sin^4 vivia na PROVA (piragráfica só reescrevia cos²→1−sin²) — tentativa
+  // espelho sen²→1−cos² em power_basis_equal destravou a confirmação do oráculo.
+  // GT normalizado (WolframScript): (3*x)/8 + Sin[2*x]/4 + Sin[4*x]/32 (forma equivalente exata)
   {
     const IntegrationResult r = integrar("cos(x)^4");
-    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
-          r.failure == FailureKind::NotSupported,
-        "[BUG-INT-20] trig025: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+    check(r.resolved() && r.status == IntegrationStatus::Closed,
+          "[BUG-INT-20] trig025: cos(x)^4 agora FECHA (simetria com sin^4 restaurada)");
+    check(residuo_provado("cos(x)^4"),
+          "[BUG-INT-20] trig025: prova de resíduo d/dx(F)-cos^4≡0 (piragráfica espelho)");
   }
   // [BUG-INT-21] trig033 — tan^2*sec — reducao classico
   // GT normalizado (WolframScript): -1/2*ArcTanh[Sin[x]] + (Sec[x]*Tan[x])/2
@@ -494,13 +497,15 @@ void campanha_trig_bugs() {
           r.failure == FailureKind::NotSupported,
         "[BUG-INT-27] trig045: recusa ATUAL documentada (pin de caracterizacao da campanha)");
   }
-  // [BUG-INT-28] trig047 — cos^5 recusa enquanto sin^5 fecha (assimetria)
-  // GT normalizado (WolframScript): (5*Sin[x])/8 + (5*Sin[3*x])/48 + Sin[5*x]/80
+  // [BUG-INT-28] trig047 — FIXADO (campanha-int grupo 4): ∫cos^5 via U5; mesma piragráfica
+  // espelho do grupo destrava a prova (simetria com sin^5).
+  // GT normalizado (WolframScript): (5*Sin[x])/8 + (5*Sin[3*x])/48 + Sin[5*x]/80 (forma equivalente exata)
   {
     const IntegrationResult r = integrar("cos(x)^5");
-    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
-          r.failure == FailureKind::NotSupported,
-        "[BUG-INT-28] trig047: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+    check(r.resolved() && r.status == IntegrationStatus::Closed,
+          "[BUG-INT-28] trig047: cos(x)^5 agora FECHA (simetria com sin^5 restaurada)");
+    check(residuo_provado("cos(x)^5"),
+          "[BUG-INT-28] trig047: prova de resíduo d/dx(F)-cos^5≡0 (piragráfica espelho)");
   }
   // [BUG-INT-29] trig049 — produto de angles multiplos — produto-soma elementar
   // GT normalizado (WolframScript): Cos[x]/4 - Cos[3*x]/6 + Cos[5*x]/20
@@ -875,13 +880,15 @@ void campanha_hyp_passa() {
 
 void campanha_hyp_bugs() {
   group("campanha_hyp_bugs");
-  // [BUG-INT-55] hyp004 — coth = log(sinh x) — basica
+  // [BUG-INT-55] hyp004 — FIXADO (campanha-int grupo 4): ∫coth = log(sinh x); linha row_coth_log
+  // (MEDIDO antes: confirma=1 sem tocar provas — tmp/bugint/g4_probe2).
   // GT normalizado (WolframScript): Log[Sinh[x]]
   {
     const IntegrationResult r = integrar("1/tanh(x)");
-    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
-          r.failure == FailureKind::NotSupported,
-        "[BUG-INT-55] hyp004: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+    check(r.resolved() && r.status == IntegrationStatus::Closed,
+          "[BUG-INT-55] hyp004: 1/tanh(x) agora FECHA (log(sinh))");
+    check(residuo_provado("1/tanh(x)"),
+          "[BUG-INT-55] hyp004: prova de resíduo d/dx(log sinh)-1/tanh≡0");
   }
   // [BUG-INT-56] hyp014 — sech — forma 2*arctan(tanh(x/2)) classica
   // GT normalizado (WolframScript): 2*ArcTan[Tanh[x/2]]

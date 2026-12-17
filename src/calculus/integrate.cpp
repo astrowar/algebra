@@ -442,6 +442,22 @@ std::optional<Expression> row_cot_squared(const Expression& e, const Expression&
       make_add({make_mul({number(-1), x}), make_mul({number(-1), ast_arg_at(e, 0)})}));
 }
 
+/* [BUG-INT/campanha grupo 4] ∫coth dx = log(sinh x) (G&R 2.513 básica; MEDIDO antes —
+ * tmp/bugint/g4_probe2: confirma=1 sem mexer em provas). Recíproco de Tanh como açúcar Pow;
+ * d/dx log(sinh t) = cosh(t)·sinh(t)^{-1} = coth(t) dobra na derivação pública. Argumento
+ * arbitrario t; afim ax+b segue a disciplina da fila DEC-06 (sem fator de cadeia nesta fatia).
+ * Convenção log da casa: ramo principal (valendo onde sinh > 0), mesma de integrar 1/x. */
+std::optional<Expression> row_coth_log(const Expression& e) {
+  if (e.type() != NodeType::Pow || ast_arg_count(e) != 2) return std::nullopt;
+  const auto args = e.args();
+  if (args[0].type() != NodeType::Fn || args[0].fn_kind() != FnKind::Tanh ||
+      args[0].args().size() != 1)
+    return std::nullopt;
+  const auto power = args[1].try_rational();
+  if (!power || *power != Rational{-1}) return std::nullopt;
+  return make_fn(FnKind::Log, {make_fn(FnKind::Sinh, {args[0].args()[0]})});
+}
+
 // Decomposição de um produto em numeradores + UM denominador reciprocado (Pow(q,-1)).
 struct ReciprocalShape {
   std::vector<Expression> numerators;
@@ -1482,6 +1498,7 @@ std::optional<Expression> integrate_node(const Expression& e_in, const Expressio
       if (const auto sech = row_sech_squared(e)) return sech;             // [DEC-06=B] ∫cosh^{−2}=tanh
       if (const auto csc2 = row_csc_squared(e)) return csc2;              // [BUG-INT grupo 3] ∫sin^{−2}=−cot
       if (const auto cot2 = row_cot_squared(e, x)) return cot2;           // [BUG-INT grupo 3] ∫cot²=−x−cot
+      if (const auto coth = row_coth_log(e)) return coth;                 // [BUG-INT grupo 4] ∫coth=log(sinh)
       if (const auto power = row_power(e, x)) return power;
       if (const auto param = row_pow_parametric(e, x)) return param;      // [SHC-098] afim-paramétrico
       if (const auto base_a = row_pow_base_a(e, x)) return base_a;        // [BUG-INT grupo 2] a^(mx+b)

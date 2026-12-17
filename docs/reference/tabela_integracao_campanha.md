@@ -26,8 +26,8 @@
 
 | Balde | Quantidade | Destino no teste final |
 |---|---|---|
-| PASS | 232 | pin de status Closed/resolvido (matriz abaixo = registro completo; 220 originais + 12 corrigidos nos GRUPOS 1+2+3 dos BUG-INT) |
-| BUG-INT-nn | 54 | pin de caracterização `[BUG-INT-nn]` da recusa atual (66 originais − 12 resolvidos nos GRUPOS 1+2+3) |
+| PASS | 235 | pin de status Closed/resolvido (matriz abaixo = registro completo; 220 originais + 15 corrigidos nos GRUPOS 1+2+3+4 dos BUG-INT) |
+| BUG-INT-nn | 51 | pin de caracterização `[BUG-INT-nn]` da recusa atual (66 originais − 15 resolvidos nos GRUPOS 1+2+3+4) |
 | TODO-INT-nn | 18 | comentário explicativo (fora do escopo legítimo hoje) |
 | **Total** | **304** | suíte `integration_campaign` verde (295 checks assertados) |
 
@@ -186,7 +186,7 @@ final); TODO-INT-nn = fora do escopo (comentado). GT = saída normalizada do Wol
 | trig022 | `sin(x)^3` | PASS | `(-3*Cos[x])/4 + Cos[3*x]/12` | `add(add(mul(-1/3,pow(sin(x),2),cos(x)),mul(-2/3,cos(x))),C)` | verificado: d/dx(F)-f==0 (canonico/numerico independente) |
 | trig023 | `cos(x)^3` | PASS | `(3*Sin[x])/4 + Sin[3*x]/12` | `add(add(mul(1/3,sin(x),pow(cos(x),2)),mul(2/3,sin(x))),C)` | verificado: d/dx(F)-f==0 (canonico/numerico independente) |
 | trig024 | `sin(x)^4` | PASS | `(3*x)/8 - Sin[2*x]/4 + Sin[4*x]/32` | `add(add(mul(-1/4,pow(sin(x),3),cos(x)),add(mul(-3/8,sin(x),cos(x)),mul(3/8,x))),C)` | verificado: d/dx(F)-f==0 (canonico/numerico independente) |
-| trig025 | `cos(x)^4` | BUG-INT-20 | `(3*x)/8 + Sin[2*x]/4 + Sin[4*x]/32` | `null` | cos^4 recusa enquanto sin^4 fecha (assimetria) |
+| trig025 | `cos(x)^4` | **PASS** (corrigido: era BUG-INT-20, GRUPO 4) | `(3*x)/8 + Sin[2*x]/4 + Sin[4*x]/32` | `add(add(mul(1/4,sin(x),pow(cos(x),3)),add(mul(3/8,sin(x),cos(x)),mul(3/8,x))),C)` | CORRIGIDO: recorrência U5 já propunha; a prova emperrava na piragráfica (só cos²→1−sin²) — tentativa espelho sen²→1−cos² em power_basis_equal (aditiva); forma equivalente exata ao GT. Antes: `null` |
 | trig026 | `sin(x)*cos(x)` | PASS | `-1/2*Cos[x]^2` | `add(mul(1/2,pow(sin(x),2)),C)` | verificado: d/dx(F)-f==0 (canonico/numerico independente) |
 | trig027 | `sin(x)^2*cos(x)` | PASS | `Sin[x]^3/3` | `add(mul(1/3,pow(sin(x),3)),C)` | verificado: d/dx(F)-f==0 (canonico/numerico independente) |
 | trig028 | `cos(x)^2*sin(x)` | PASS | `-1/3*Cos[x]^3` | `add(mul(-1/3,pow(cos(x),3)),C)` | verificado: d/dx(F)-f==0 (canonico/numerico independente) |
@@ -208,7 +208,7 @@ final); TODO-INT-nn = fora do escopo (comentado). GT = saída normalizada do Wol
 | trig044 | `(1/cos(x))^3` | BUG-INT-26 | `(-Log[Cos[x/2] - Sin[x/2]] + Log[Cos[x/2] + Sin[x/2]] + Sec[x]*Tan[x])/2` | `null` | sec^3/csc^3 — reducoes classicas (alta dificuldade) |
 | trig045 | `(1/sin(x))^3` | BUG-INT-27 | `-1/8*Csc[x/2]^2 - Log[Cos[x/2]]/2 + Log[Sin[x/2]]/2 + Sec[x/2]^2/8` | `null` | sec^3/csc^3 — reducoes classicas (alta dificuldade) |
 | trig046 | `sin(x)^5` | PASS | `(-5*Cos[x])/8 + (5*Cos[3*x])/48 - Cos[5*x]/80` | `add(add(mul(-1/5,pow(sin(x),4),cos(x)),add(mul(-4/15,pow(sin(x),2),cos(x)),mul(-8/15,cos(x)))),C)` | verificado: d/dx(F)-f==0 (canonico/numerico independente) |
-| trig047 | `cos(x)^5` | BUG-INT-28 | `(5*Sin[x])/8 + (5*Sin[3*x])/48 + Sin[5*x]/80` | `null` | cos^5 recusa enquanto sin^5 fecha (assimetria) |
+| trig047 | `cos(x)^5` | **PASS** (corrigido: era BUG-INT-28, GRUPO 4) | `(5*Sin[x])/8 + (5*Sin[3*x])/48 + Sin[5*x]/80` | `add(add(mul(1/5,sin(x),pow(cos(x),4)),add(mul(4/15,sin(x),pow(cos(x),2)),mul(8/15,sin(x)))),C)` | CORRIGIDO: U5 + piragráfica espelho (simetria com sin^5); forma equivalente exata ao GT. Antes: `null` |
 | trig048 | `sin(x)^6` | PASS | `(5*x)/16 - (15*Sin[2*x])/64 + (3*Sin[4*x])/64 - Sin[6*x]/192` | `add(add(mul(-1/6,pow(sin(x),5),cos(x)),add(mul(-5/24,pow(sin(x),3),cos(x)),mul(-5/16,sin(x),cos(x)),mul(5/16,x))),C)` | verificado: d/dx(F)-f==0 (canonico/numerico independente) |
 | trig049 | `sin(x)^2*sin(3*x)` | BUG-INT-29 | `Cos[x]/4 - Cos[3*x]/6 + Cos[5*x]/20` | `null` | produto de angles multiplos — produto-soma elementar |
 | trig050 | `cos(x)^2*cos(2*x)` | BUG-INT-30 | `x/4 + Sin[2*x]/4 + Sin[4*x]/16` | `null` | produto de angles multiplos — produto-soma elementar |
@@ -316,7 +316,7 @@ final); TODO-INT-nn = fora do escopo (comentado). GT = saída normalizada do Wol
 | hyp001 | `sinh(x)` | PASS | `Cosh[x]` | `add(cosh(x),C)` | verificado: d/dx(F)-f==0 (canonico/numerico independente) |
 | hyp002 | `cosh(x)` | PASS | `Sinh[x]` | `add(sinh(x),C)` | verificado: d/dx(F)-f==0 (canonico/numerico independente) |
 | hyp003 | `tanh(x)` | PASS | `Log[Cosh[x]]` | `add(log(cosh(x)),C)` | verificado: d/dx(F)-f==0 (canonico/numerico independente) |
-| hyp004 | `1/tanh(x)` | BUG-INT-55 | `Log[Sinh[x]]` | `null` | coth = log(sinh x) — basica |
+| hyp004 | `1/tanh(x)` | **PASS** (corrigido: era BUG-INT-55, GRUPO 4) | `Log[Sinh[x]]` | `add(log(sinh(x)),C)` | CORRIGIDO: row_coth_log (∫coth = log sinh, G&R 2.513); resíduo provado. Antes: `null` |
 | hyp005 | `1/cosh(x)^2` | PASS | `Tanh[x]` | `add(tanh(x),C)` | verificado: d/dx(F)-f==0 (canonico/numerico independente) |
 | hyp006 | `tanh(x)^2` | PASS | `x - Tanh[x]` | `add(add(x,mul(-1,tanh(x))),C)` | verificado: d/dx(F)-f==0 (canonico/numerico independente) |
 | hyp007 | `cosh(x)^2` | PASS | `x/2 + Sinh[2*x]/4` | `add(add(mul(1/2,sinh(x),cosh(x)),mul(1/2,x)),C)` | verificado: d/dx(F)-f==0 (canonico/numerico independente) |
