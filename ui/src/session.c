@@ -60,7 +60,12 @@ static const cmd_entry commands[] = {
   CMD("eq", SYM_OP_EQUIVALENT, 2, 2),
   CMD("solve", SYM_OP_SOLVE, 2, 4),
   /* [DSOLVE] classe + dados estruturados; o adaptador valida argc por classe e recusa nomeado. */
-  CMD("dsolve", SYM_OP_DEQ, 2, 6)
+  CMD("dsolve", SYM_OP_DEQ, 2, 6),
+  /* [MAP/APPLY] combinadores sobre listas; aridade maxima acompanha o teto do parser
+   * (SHC-175: 16 itens por lista) — a sessao so transporta, quem decide e o adaptador. */
+  CMD("list", SYM_OP_LIST, 1, 16),
+  CMD("map", SYM_OP_MAP, 2, 2),
+  CMD("apply", SYM_OP_APPLY, 2, 2)
 };
 
 #define N_COMMANDS ((int)(sizeof(commands) / sizeof(commands[0])))
@@ -1407,6 +1412,7 @@ static bool run_session_cmd(sm_session* s, const char* line) {
                "  calculo:    diff(f,x[,n]) intg(f,x[,a,b]) lim(f,x,a) "
                "series(f,x,a,n)\n"
                "  equacoes:   eq(l,r) solve(eq,x) solve([eq1,..],[x,y])\n"
+               "  listas:     list(a,b,..) map(f,[e1,..]) apply(g,[a1,..])  (docs/list_map_apply.md)\n"
                "  edo:        dsolve(D(y,x,2)+y==0, y)    ou por classe: direct f,n |\n"
                "              linear p,q | constcoef [p0..],q | exact M,N | homog F(v) |\n"
                "              bernoulli P,Q,n   (classe fora do vocabulario: recusa lista)\n"

@@ -1,0 +1,1 @@
+map(sin,[1,4,9])[exato] list(sin(1),sin(4),sin(9))

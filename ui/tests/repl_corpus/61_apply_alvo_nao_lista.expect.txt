@@ -1,0 +1,1 @@
+apply(g,3)recusado: entrada invalida para esta operacao <apply_fn_target_not_a_list>

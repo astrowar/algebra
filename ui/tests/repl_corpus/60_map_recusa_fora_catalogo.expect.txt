@@ -1,0 +1,1 @@
+map(banana,[1,2])recusado: entrada invalida para esta operacao <map_head_not_in_catalog>

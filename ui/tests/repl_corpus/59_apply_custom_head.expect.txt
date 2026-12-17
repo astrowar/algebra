@@ -1,0 +1,1 @@
+apply(f,[a,b,c])[exato] f(a,b,c)

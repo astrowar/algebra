@@ -49,6 +49,8 @@ dado fixo de entrada; nenhum relógio/aleatoriedade nas faces testadas).
 | soma em ordem crescente | Mathematica imprime em ordem decrescente | MESMO polinômio, só apresentação |
 | `solve(...)` lista `1) x=a` | `Solve[...]` devolve `{{x -> a}, ...}` | conjunto vs tuplas |
 | `series(f,x,a,n)` | `Normal[Series[f,{x,a,n-1}]]` | a casa trunca em grau ≤ n−1 (medido: n=3 → até x²) |
+| `list(a,b,..)` / `map(f,[..])` | `List[..]` / `Map[f,..]` | sequência ORDENADA; dump da casa usa `list(...)` no lugar de `{...}` (docs/list_map_apply.md) |
+| `apply(g,[a,b,..])` | `Apply[g,{..}]` | troca de cabeça; `f(a,b,c)` ≡ `f[a,b,c]` |
 | numv `~2.718282` | `N[E,7]` | a casa publica ~6 casas decimais; comparação manual dígito a dígito |
 | família implícita `==(lhs,rhs)` | ramos explícitos `DSolve` | equivalência algébrica justificada por caso |
 | recusas nomeadas / erros de sintaxe / comandos de sessão | — | casos `no-gt` (justificativa por caso abaixo) |
@@ -237,11 +239,37 @@ somente após verificação de resíduo pelo oráculo da casa.
   (`nao processado`) NUNCA é avaliada — semântica de saída honrosa, sem processar código
   pós-quit. no-gt. PASS.
 
+### Listas: map/apply (docs/list_map_apply.md; medição do oráculo em tmp/map_apply_probe.wl)
+
+- **57_list_literal** — `list(1,2,3)` publica o nó List da biblioteca com a ordem LITERAL
+  dos elementos ([exato]: cada elemento é um valor exato; nada é dobrado nem reordenado).
+  GT `List[1,2,3]` → `{1, 2, 3}` — MESMA sequência ordenada, só notação de impressão
+  (tabela de tradução acima). PASS.
+- **58_map_sin_inteiros** — `map(sin,[1,4,9])` aplica `sin` ELEMENTO A ELEMENTO na ordem
+  literal (M1 medido: `Map[f,{a,b,c}]={f[a],f[b],f[c]}`). O Mathematica deixa `Sin[k]`
+  RESIDUAL em Map de nível 1 (não dobra senos inteiros em raízes) e a casa faz o mesmo:
+  `list(sin(1),sin(4),sin(9))`. Semântica idêntica; só o dump difere (`list(...)` vs `{...}`).
+  Cabeça fora do catálogo confirmado seria recusa (porta fechada) — aqui `sin` é do catálogo.
+  PASS.
+- **59_apply_custom_head** — `apply(f,[a,b,c])` é TROCA DE CABEÇA (M3 medido):
+  `Apply[f,{a,b,c}]` → `f[a,b,c]`, e a casa publica `f(a,b,c)` via `custom_function`
+  (identidade viaja como Identifier no nó, nunca texto solto — política de strings).
+  Diferente de map (que atua nos ELEMENTOS): apply passa os elementos como ARGUMENTOS.
+  PASS.
+- **60_map_recusa_fora_catalogo** — `map(banana,[1,2])`: nome fora do catálogo confirmado é
+  RECUSA NOMEADA `<map_head_not_in_catalog>` (entrada inválida), não símbolo inventado —
+  mesma disciplina do parser fechado (cf. 49/50). Ausência ≠ palpite. no-gt (recusa não tem
+  correspondente WL). PASS.
+- **61_apply_alvo_nao_lista** — `apply(g,3)`: alvo não-List cai na porta nomeada
+  `<apply_fn_target_not_a_list>` (literal canônico normatizado em core/failure_matrix.hpp;
+  M8 medido mostra que Apply sobre escalar tem semântica própria — fora do escopo desta
+  fatia, declarada em docs/list_map_apply.md §5 [ADIADO]). no-gt. PASS.
+
 ## Resumo da análise IA (caso → veredicto)
 
-Todos os 56 casos: PASS (matematicamente correto e esperado), dos quais:
+Todos os 61 casos: PASS (matematicamente correto e esperado), dos quais:
 - 3 com bug de APRESENTAÇÃO/DIAGNÓSTICO registrado em tmp/repl_bug_report.md sem alterar
   veredicto matemático: 37 (BUG-1 ambiguidade pretty), 39/43+solve-paramétrico (BUG-2 dump
   canógico), 45 (BUG-3 qualifier truncado);
-- 15 casos no-gt com justificativa registrada acima (recusas nomeadas 11/33/44/45/46,
+- 17 casos no-gt com justificativa registrada acima (recusas nomeadas 11/33/44/45/46/60/61,
   erros/bordas de sintaxe e sessão 48–56, contrato de apresentação 03).

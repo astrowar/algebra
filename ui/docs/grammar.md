@@ -59,6 +59,9 @@ pelo MESMO parser antes de chegar ao motor.
 | `apart(e[,x])` | 1–2 | apart |
 | `eq(l,r)` | 2 | equivalent |
 | `solve(eq,x)` / `solve([eq1,..],[x,y])` | 2 | solve (Complete default; argumentos extras recusados com motivo — [SHC-222]) |
+| `list(a,b,..)` | 1–16 | nó List da biblioteca (ordem literal preservada) |
+| `map(f,[e1,..])` | 2 | Map sobre ELEMENTOS de lista (`f` do catálogo confirmado; fora ⇒ `map_head_not_in_catalog`) |
+| `apply(g,[a1,..])` | 2 | troca de cabeça: catálogo valida aridade por espécie; identificador-as vira custom_function (alvo não-List ⇒ `apply_fn_target_not_a_list`) — docs/list_map_apply.md |
 
 Atalhos: linha = expressão ⇒ `eval`; `lhs == rhs` no nível zero ⇒ `eq(lhs,rhs)`.
 

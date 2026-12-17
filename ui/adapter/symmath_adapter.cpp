@@ -40,6 +40,7 @@
 #include "symmath/core/expression.hpp"
 #include "symmath/core/format.hpp"
 #include "symmath/core/failure.hpp"
+#include "symmath/engine/composition.hpp"  /* [MAP/APPLY] map_list/try_map_list + recusas nomeadas */
 #include "symmath/solver/ode_exact.hpp"
 #include "symmath/solver/ode_families.hpp"
 #include "symmath/solver/solve.hpp"
@@ -1577,6 +1578,122 @@ sm_status op_solve(const char* const* argv, int argc, sm_result* out) {
   return SYM_OP_OK;
 }
 
+/* [MAP/APPLY] Resolve o nome de funcao da cabeca no catalogo CONFIRMADO, seguindo as MESMAS
+ * regras de convert_fn ('ln' e alias de 'log'). Nome fora do catalogo => FnKind::None: a porta
+ * e nomeada pelo chamador (ausencia != palpite; parser de nomes fechados continua unico). */
+FnKind map_head_kind(const char* name) {
+  FnKind kind = fn_kind_of(std::string_view(name));
+  if (kind == FnKind::None && std::strcmp(name, "ln") == 0) {
+    kind = FnKind::Log;
+  }
+  return kind;
+}
+
+/* list(a,b,..): cada elemento vira expressao pelo parser do nucleo; o no List e montado pela
+ * fabrica da biblioteca (ordem literal = ordem dos argumentos; determinismo preservado). */
+sm_status op_list(const char* const* argv, int argc, sm_result* out) {
+  if (argc < 1) {
+    return SYM_OP_INVALID_ARG;
+  }
+  std::vector<Expression> items;
+  sm_err_cat cat = SYM_ERR_NONE;
+  bool too_big = false;
+  for (int i = 0; i < argc; i++) {
+    Expression e;
+    if (!text_to_expr(argv[i], &e, &cat)) {
+      return SYM_OP_INVALID_ARG;
+    }
+    items.push_back(e);
+  }
+  Expression seq = list(items);
+  out->n_entries = 1;
+  out->exact = true;
+  if (!expr_to_text(seq, out, &too_big)) {
+    return SYM_OP_RESOURCE_LIMIT;
+  }
+  return SYM_OP_OK;
+}
+
+/* map(f,[e1,..]): Map sobre os ELEMENTOS (M1 medido no oraculo: {f[a],f[b],f[c]}). A funcao
+ * e uma do catalogo confirmado aplicada por elemento; recusas nomeadas atravessam pelo canal
+ * try_map_list da biblioteca (qualifier carrega o literal canonico — paridade integrate/intg). */
+sm_status op_map(const char* const* argv, int argc, sm_result* out) {
+  if (argc != 2) {
+    return SYM_OP_INVALID_ARG;
+  }
+  const FnKind kind = map_head_kind(argv[0]);
+  if (kind == FnKind::None) {
+    /* cabeca fora do catalogo confirmado: recusa NOMEADA propria da borda (o vocabulário
+     * canonico da lib nao tem motivo 'head': aqui a porta e a tabela de nomes da sessao). */
+    copy_capped("map_head_not_in_catalog", out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+    return SYM_OP_INVALID_ARG;
+  }
+  Expression seq;
+  sm_err_cat cat = SYM_ERR_NONE;
+  bool too_big = false;
+  if (!text_to_expr(argv[1], &seq, &cat)) {
+    return SYM_OP_INVALID_ARG;
+  }
+  std::vector<Expression> results;
+  FrontierReport report;
+  try {
+    ExprFunction f = [kind](const Expression& e) { return make_fn(kind, {e}); };
+    if (!try_map_list(f, seq, results, report)) {
+      if (report.reason != NULL) {
+        copy_capped(report.reason, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+      }
+      return map_failure(report.failure);
+    }
+  } catch (...) {
+    return SYM_OP_INVALID_ARG; /* aridade/etc. validado pelo nuclea: trap = entrada invalida */
+  }
+  out->n_entries = 1;
+  out->exact = true;
+  if (!expr_to_text(list(results), out, &too_big)) {
+    return SYM_OP_RESOURCE_LIMIT;
+  }
+  return SYM_OP_OK;
+}
+
+/* apply(g,[a1,..]): TROCA DE CABECA (M3 medido: f[a,b,c]). Alvo precisa ser List — a porta
+ * espelha o literal canonico da biblioteca (apply_fn_target_not_a_list). Cabeca do catalogo
+ * respeita a aridade validada pelo nuclea (make_fn); identificador-as vira custom_function —
+ * identidade viaja no no, colisoes com o catalogo seguem recusadas pelo gate da fabrica. */
+sm_status op_apply(const char* const* argv, int argc, sm_result* out) {
+  if (argc != 2) {
+    return SYM_OP_INVALID_ARG;
+  }
+  Expression args;
+  sm_err_cat cat = SYM_ERR_NONE;
+  bool too_big = false;
+  if (!text_to_expr(argv[1], &args, &cat) || !is_list(args)) {
+    copy_capped("apply_fn_target_not_a_list", out->qualifier, sizeof(out->qualifier),
+                NULL_BOOL());
+    return SYM_OP_INVALID_ARG;
+  }
+  const std::vector<Expression> elems = args.args();
+  try {
+    Expression applied;
+    const FnKind kind = map_head_kind(argv[0]);
+    if (kind != FnKind::None) {
+      applied = make_fn(kind, elems); /* aridade POR ESPECIE validada pelo nuclea */
+    } else {
+      applied = custom_function(Identifier(argv[0]), elems);
+    }
+    if (applied.is_null()) {
+      return SYM_OP_ABSENT;
+    }
+    out->n_entries = 1;
+    out->exact = true;
+    if (!expr_to_text(applied, out, &too_big)) {
+      return SYM_OP_RESOURCE_LIMIT;
+    }
+  } catch (...) {
+    return SYM_OP_INVALID_ARG; /* colisão de nome / aridade: recusa nomeada da fabrica */
+  }
+  return SYM_OP_OK;
+}
+
 sm_status dispatch(void* user, sm_op op, const char* const* argv, int argc,
                    sm_result* out) {
   (void)user;
@@ -1668,6 +1785,9 @@ sm_status dispatch(void* user, sm_op op, const char* const* argv, int argc,
     case SYM_OP_EQUIVALENT: return op_equivalent(argv, argc, out);
     case SYM_OP_SOLVE: return op_solve(argv, argc, out);
     case SYM_OP_DEQ: return op_deq(argv, argc, out);
+    case SYM_OP_LIST: return op_list(argv, argc, out);
+    case SYM_OP_MAP: return op_map(argv, argc, out);
+    case SYM_OP_APPLY: return op_apply(argv, argc, out);
     case SYM_OP_TRIG_EXPAND: {
       try {
         Expression e;

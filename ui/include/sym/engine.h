@@ -44,6 +44,12 @@ typedef enum {
    * os dados estruturados dessa classe — mesma disciplina de ode_families.hpp ("ausência declarada >
    * chute de dispatch"). Append-only no fim da enumeração, antes do marcafim. */
   SYM_OP_DEQ,           /* dsolve(classe, dados...)                     resolvers EDO  */
+  /* [MAP/APPLY] Combinadores funcionais sobre listas (docs/list_map_apply.md; medição do
+   * oráculo Wolfram 12.3 em tmp/map_apply_probe.wl). Append-only antes do marcafim: nenhum
+   * código existente foi renumerado. Recusas nomeadas viajam no canal qualifier. */
+  SYM_OP_LIST,          /* list(a,b,...) -> nó List da lib               sequencias    */
+  SYM_OP_MAP,           /* map(f,[e1,..]) aplica f elemento a elemento   Map[f,list]   */
+  SYM_OP_APPLY,         /* apply(g,[a1,..]) troca a cabeça               Apply[g,list] */
   SYM_OP_COUNT          /* marcafim (nao usar como operacao) */
 } sm_op;
 
