@@ -571,6 +571,98 @@ void campanha_inv_bugs() {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Familia logaritmos.
+// ---------------------------------------------------------------------------
+void campanha_log_passa() {
+  static const Caso casos[] = {
+    {"log001", "log(x)"},
+    {"log002", "log(2*x)"},
+    {"log003", "log(x+1)"},
+    {"log004", "log(3*x+2)"},
+    {"log005", "log(x)/x"},
+    {"log006", "log(x)^2/x"},
+    {"log007", "log(x)^3/x"},
+    {"log008", "log(x)^2"},
+    {"log009", "x*log(x)"},
+    {"log010", "x^2*log(x)"},
+    {"log011", "1/(x*log(x))"},
+    {"log012", "log(x^2)"},
+    {"log014", "log(1+x)"},
+  };
+  group("campanha_log_passa");
+  for (const Caso& c : casos) checa_passa(c);
+}
+
+void campanha_log_bugs() {
+  group("campanha_log_bugs");
+  // [BUG-INT-38] log013 — x*log(x^2) — linearidade/fold de coeficiente
+  // GT normalizado (WolframScript): -1/2*x^2 + (x^2*Log[x^2])/2
+  {
+    const IntegrationResult r = integrar("x*log(x^2)");
+    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
+          r.failure == FailureKind::NotSupported,
+        "[BUG-INT-38] log013: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+  }
+  // [BUG-INT-39] log015 — log(x)/x^n — partes classico
+  // GT normalizado (WolframScript): -x^(-1) - Log[x]/x
+  {
+    const IntegrationResult r = integrar("log(x)/x^2");
+    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
+          r.failure == FailureKind::NotSupported,
+        "[BUG-INT-39] log015: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+  }
+  // [BUG-INT-40] log016 — log(x)/x^n — partes classico
+  // GT normalizado (WolframScript): -1/4*1/x^2 - Log[x]/(2*x^2)
+  {
+    const IntegrationResult r = integrar("log(x)/x^3");
+    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
+          r.failure == FailureKind::NotSupported,
+        "[BUG-INT-40] log016: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Familia mistas por partes (x e^x, x sen x, e^x sen x...).
+// ---------------------------------------------------------------------------
+void campanha_mix_passa() {
+  static const Caso casos[] = {
+    {"mix001", "x*exp(x)"},
+    {"mix002", "x*exp(-x)"},
+    {"mix003", "x^2*exp(x)"},
+    {"mix004", "x*exp(2*x)"},
+    {"mix005", "x*exp(-3*x)"},
+    {"mix006", "x*sin(x)"},
+    {"mix007", "x*cos(x)"},
+    {"mix008", "x^2*sin(x)"},
+    {"mix009", "x^2*cos(x)"},
+    {"mix010", "exp(x)*sin(x)"},
+    {"mix011", "exp(x)*cos(x)"},
+    {"mix012", "exp(2*x)*sin(3*x)"},
+    {"mix013", "exp(-x)*sin(x)"},
+    {"mix014", "exp(-x)*cos(x)"},
+    {"mix015", "x^2*exp(-x)"},
+    {"mix016", "x*sin(2*x)"},
+    {"mix017", "x*cos(3*x)"},
+    {"mix018", "x^3*exp(x)"},
+    {"mix019", "x*sin(x)*cos(x)"},
+    {"mix020", "exp(x)*(sin(x)+cos(x))"},
+    {"mix021", "(x+1)*exp(x)"},
+    {"mix022", "x^2*exp(2*x)"},
+    {"mix023", "sin(2*x)*exp(x)"},
+    {"mix024", "cos(x)*exp(-2*x)"},
+    {"mix025", "x*cos(2*x)"},
+    {"mix026", "x^2*exp(-2*x)"},
+    {"mix027", "sin(x)*exp(3*x)"},
+  };
+  group("campanha_mix_passa");
+  for (const Caso& c : casos) checa_passa(c);
+}
+
+void campanha_mix_bugs() {
+  group("campanha_mix_bugs");
+}
+
 // Âncoras de profundidade: re-verificação por derivação estrutural (d/dx(F)-f ≡ 0),
 // uma por família coberta — contrato independente do GT externo (M1).
 void campanha_ancoras_derivacao() {
@@ -601,6 +693,10 @@ int symmath_suite_integration_campaign() {
   campanha_trig_bugs();
   campanha_inv_passa();
   campanha_inv_bugs();
+  campanha_log_passa();
+  campanha_log_bugs();
+  campanha_mix_passa();
+  campanha_mix_bugs();
   return 0;
 }
 
