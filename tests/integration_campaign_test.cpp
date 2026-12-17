@@ -40,6 +40,14 @@ IntegrationResult integrar(const char* dsl) {
   return integrate(net::parse_expression(dsl), symbol("x"));
 }
 
+// Variante PARAMÉTRICA da campanha: hipoteses canonicas do lote par001..par010
+// (a real e positiva; x real) — sem elas a recusa de quadráticos cai em outro canal tipado
+// (QuadraticSignUndetermined), medido na sonda tmp/campaign/parprobe.cpp.
+IntegrationResult integrar_param(const char* dsl) {
+  const Assumptions hip = Assumptions{positive(symbol("a")), real(symbol("a")), real(symbol("x"))};
+  return integrate(net::parse_expression(dsl), symbol("x"), hip);
+}
+
 // PIN DE PROFUNDIDADE (M1): nos casos ancora, a primitiva fechada é re-verificada por
 // derivação estrutural: d/dx(F) - f canoniciza a ZERO (sem tocar oraculo externo).
 bool residuo_zero_estrutural(const char* dsl) {
@@ -663,6 +671,289 @@ void campanha_mix_bugs() {
   group("campanha_mix_bugs");
 }
 
+// ---------------------------------------------------------------------------
+// Familia radicais sqrt(ax+b), sqrt(a^2-x^2) etc. (G&R 2.2xx).
+// ---------------------------------------------------------------------------
+void campanha_rad_passa() {
+  static const Caso casos[] = {
+    {"rad002", "x^2/sqrt(x+1)"},
+    {"rad004", "x/sqrt(2*x+1)"},
+    {"rad005", "x^2/sqrt(2*x+1)"},
+    {"rad010", "1/sqrt(x^2+4)"},
+    {"rad011", "x*sqrt(4+x^2)"},
+    {"rad012", "x/sqrt(x^2-4)"},
+    {"rad013", "x*sqrt(x^2-4)"},
+    {"rad014", "(x+1)/sqrt(x^2-1)"},
+    {"rad016", "x*sqrt(9-x^2)"},
+    {"rad020", "(2*x+3)/sqrt(x+1)"},
+    {"rad021", "sqrt(x+1)*(x+2)"},
+    {"rad023", "x*sqrt(1-x)"},
+    {"rad024", "1/sqrt(2*x+3)"},
+  };
+  group("campanha_rad_passa");
+  for (const Caso& c : casos) checa_passa(c);
+}
+
+void campanha_rad_bugs() {
+  group("campanha_rad_bugs");
+  // [BUG-INT-41] rad001 — forma artanh de G&R 2.26x (sqrt(ax+b) sobre x)
+  // GT normalizado (WolframScript): 2*Sqrt[1 + x] - 2*ArcTanh[Sqrt[1 + x]]
+  {
+    const IntegrationResult r = integrar("sqrt(x+1)/x");
+    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
+          r.failure == FailureKind::NotSupported,
+        "[BUG-INT-41] rad001: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+  }
+  // [BUG-INT-42] rad003 — forma artanh de G&R 2.26x (sqrt(ax+b) sobre x)
+  // GT normalizado (WolframScript): -2*ArcTanh[Sqrt[1 + x]]
+  {
+    const IntegrationResult r = integrar("1/(x*sqrt(x+1))");
+    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
+          r.failure == FailureKind::NotSupported,
+        "[BUG-INT-42] rad003: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+  }
+  // [BUG-INT-43] rad006 — produto de radicais lineares — G&R 2.2xx
+  // GT normalizado (WolframScript): (Sqrt[x/(1 + x)]*(Sqrt[x]*(1 + x) - Sqrt[1 + x]*ArcSinh[Sqrt[x]]))/Sqrt[x]
+  {
+    const IntegrationResult r = integrar("sqrt(x)/sqrt(x+1)");
+    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
+          r.failure == FailureKind::NotSupported,
+        "[BUG-INT-43] rad006: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+  }
+  // [BUG-INT-44] rad007 — sqrt(a+x^2) direta — G&R 2.26x
+  // GT normalizado (WolframScript): (x*Sqrt[1 + x^2] + ArcSinh[x])/2
+  {
+    const IntegrationResult r = integrar("sqrt(1+x^2)");
+    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
+          r.failure == FailureKind::NotSupported,
+        "[BUG-INT-44] rad007: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+  }
+  // [BUG-INT-45] rad008 — sqrt(x^2-a^2) com forma log — G&R 2.26x
+  // GT normalizado (WolframScript): (x*Sqrt[-1 + x^2])/2 - Log[x + Sqrt[-1 + x^2]]/2
+  {
+    const IntegrationResult r = integrar("sqrt(x^2-1)");
+    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
+          r.failure == FailureKind::NotSupported,
+        "[BUG-INT-45] rad008: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+  }
+  // [BUG-INT-46] rad009 — sqrt(a+x^2) direta — G&R 2.26x
+  // GT normalizado (WolframScript): (x*Sqrt[4 + x^2])/2 + 2*ArcSinh[x/2]
+  {
+    const IntegrationResult r = integrar("sqrt(4+x^2)");
+    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
+          r.failure == FailureKind::NotSupported,
+        "[BUG-INT-46] rad009: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+  }
+  // [BUG-INT-47] rad015 — x^2/sqrt(a^2-x^2) — reducao
+  // GT normalizado (WolframScript): -1/2*(x*Sqrt[4 - x^2]) + 2*ArcSin[x/2]
+  {
+    const IntegrationResult r = integrar("x^2/sqrt(4-x^2)");
+    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
+          r.failure == FailureKind::NotSupported,
+        "[BUG-INT-47] rad015: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+  }
+  // [BUG-INT-48] rad017 — 1/(x^2 sqrt(x^2-1)) = sqrt(x^2-1)/x — simples!
+  // GT normalizado (WolframScript): Sqrt[-1 + x^2]/x
+  {
+    const IntegrationResult r = integrar("1/(x^2*sqrt(x^2-1))");
+    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
+          r.failure == FailureKind::NotSupported,
+        "[BUG-INT-48] rad017: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+  }
+  // [BUG-INT-49] rad018 — 1/(x sqrt(x^2-1)) — forma arcsec/artanh
+  // GT normalizado (WolframScript): ArcTan[Sqrt[-1 + x^2]]
+  {
+    const IntegrationResult r = integrar("1/(x*sqrt(x^2-1))");
+    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
+          r.failure == FailureKind::NotSupported,
+        "[BUG-INT-49] rad018: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+  }
+  // [BUG-INT-50] rad019 — produto de radicais lineares — G&R 2.2xx
+  // GT normalizado (WolframScript): (Sqrt[x]*Sqrt[3 + x]*(3 + 2*x) - 9*ArcSinh[Sqrt[x]/Sqrt[3]])/(2*Sqrt[2])
+  {
+    const IntegrationResult r = integrar("sqrt(2*x)*sqrt(x+3)");
+    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
+          r.failure == FailureKind::NotSupported,
+        "[BUG-INT-50] rad019: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+  }
+  // [BUG-INT-51] rad022 — x^3/sqrt(x^2+1) — substitucao direta (u=x^2+1)
+  // GT normalizado (WolframScript): ((-2 + x^2)*Sqrt[1 + x^2])/3
+  {
+    const IntegrationResult r = integrar("x^3/sqrt(x^2+1)");
+    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
+          r.failure == FailureKind::NotSupported,
+        "[BUG-INT-51] rad022: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+  }
+  // [BUG-INT-52] rad025 — produto de radicais lineares — G&R 2.2xx
+  // GT normalizado (WolframScript): ((10 + 9*x + 2*x^2)/Sqrt[(2 + x)/(3 + x)] - ArcSinh[Sqrt[2 + x]])/4
+  {
+    const IntegrationResult r = integrar("pow(x+2,1/2)*pow(x+3,1/2)");
+    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
+          r.failure == FailureKind::NotSupported,
+        "[BUG-INT-52] rad025: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+  }
+  // [BUG-INT-53] rad026 — produto de radicais lineares — G&R 2.2xx
+  // GT normalizado (WolframScript): (Sqrt[-((-1 + x)*x)]*(-1 + 2*x) - ArcSin[Sqrt[1 - x]])/4
+  {
+    const IntegrationResult r = integrar("sqrt(x)*sqrt(1-x)");
+    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
+          r.failure == FailureKind::NotSupported,
+        "[BUG-INT-53] rad026: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+  }
+  // [BUG-INT-54] rad027 — x^2*sqrt(x^2-1) — reducao
+  // GT normalizado (WolframScript): (x*Sqrt[-1 + x^2]*(-1 + 2*x^2) - Log[x + Sqrt[-1 + x^2]])/8
+  {
+    const IntegrationResult r = integrar("x^2*sqrt(x^2-1)");
+    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
+          r.failure == FailureKind::NotSupported,
+        "[BUG-INT-54] rad027: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Familia hiperbolicas.
+// ---------------------------------------------------------------------------
+void campanha_hyp_passa() {
+  static const Caso casos[] = {
+    {"hyp001", "sinh(x)"},
+    {"hyp002", "cosh(x)"},
+    {"hyp003", "tanh(x)"},
+    {"hyp005", "1/cosh(x)^2"},
+    {"hyp006", "tanh(x)^2"},
+    {"hyp007", "cosh(x)^2"},
+    {"hyp008", "sinh(x)^2"},
+    {"hyp009", "sinh(x)*cosh(x)"},
+    {"hyp010", "sinh(x)^2*cosh(x)"},
+    {"hyp011", "cosh(x)^2*sinh(x)"},
+    {"hyp012", "sinh(2*x)"},
+    {"hyp013", "cosh(3*x)"},
+    {"hyp016", "x*sinh(x)"},
+    {"hyp017", "x*cosh(x)"},
+    {"hyp018", "exp(x)*sinh(x)"},
+    {"hyp019", "exp(x)*cosh(x)"},
+    {"hyp020", "sinh(x)^4"},
+    {"hyp021", "tanh(x)/cosh(x)^2"},
+    {"hyp022", "cosh(x)^3"},
+  };
+  group("campanha_hyp_passa");
+  for (const Caso& c : casos) checa_passa(c);
+}
+
+void campanha_hyp_bugs() {
+  group("campanha_hyp_bugs");
+  // [BUG-INT-55] hyp004 — coth = log(sinh x) — basica
+  // GT normalizado (WolframScript): Log[Sinh[x]]
+  {
+    const IntegrationResult r = integrar("1/tanh(x)");
+    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
+          r.failure == FailureKind::NotSupported,
+        "[BUG-INT-55] hyp004: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+  }
+  // [BUG-INT-56] hyp014 — sech — forma 2*arctan(tanh(x/2)) classica
+  // GT normalizado (WolframScript): 2*ArcTan[Tanh[x/2]]
+  {
+    const IntegrationResult r = integrar("1/cosh(x)");
+    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
+          r.failure == FailureKind::NotSupported,
+        "[BUG-INT-56] hyp014: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+  }
+  // [BUG-INT-57] hyp015 — tanh^3 — reducao via sech^2
+  // GT normalizado (WolframScript): Log[Cosh[x]] + Sech[x]^2/2
+  {
+    const IntegrationResult r = integrar("tanh(x)^3");
+    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
+          r.failure == FailureKind::NotSupported,
+        "[BUG-INT-57] hyp015: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Familia parametricas com hipoteses a>0.
+// ---------------------------------------------------------------------------
+void campanha_par_passa() {
+  static const Caso casos[] = {
+    {"par002", "1/(x^2-a^2)"},
+  };
+  group("campanha_par_passa");
+  for (const Caso& c : casos) checa_passa(c);
+}
+
+void campanha_par_bugs() {
+  group("campanha_par_bugs");
+  // [BUG-INT-58] par001 — parametrico: recusa TIPADA quadratic_rule_absent com a>0 declarado
+  // GT normalizado (WolframScript): ArcTan[x/a]/a
+  {
+    const IntegrationResult r = integrar_param("1/(x^2+a^2)");
+    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
+          r.failure == FailureKind::NotSupported && r.refusal == IntegrationRefusal::QuadraticRuleAbsent,
+        "[BUG-INT-58] par001: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+  }
+  // [BUG-INT-59] par003 — parametrico sob hipoteses a>0/x real — linha de regra ausente
+  // GT normalizado (WolframScript): a^x/Log[a]
+  {
+    const IntegrationResult r = integrar_param("pow(a,x)");
+    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
+          r.failure == FailureKind::NotSupported,
+        "[BUG-INT-59] par003: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+  }
+  // [BUG-INT-60] par004 — parametrico sob hipoteses a>0/x real — linha de regra ausente
+  // GT normalizado (WolframScript): E^(a*x)/a
+  {
+    const IntegrationResult r = integrar_param("exp(a*x)");
+    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
+          r.failure == FailureKind::NotSupported,
+        "[BUG-INT-60] par004: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+  }
+  // [BUG-INT-61] par005 — parametrico sob hipoteses a>0/x real — linha de regra ausente
+  // GT normalizado (WolframScript): (b + a*x)^3/(3*a)
+  {
+    const IntegrationResult r = integrar_param("(a*x+b)^2");
+    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
+          r.failure == FailureKind::NotSupported,
+        "[BUG-INT-61] par005: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+  }
+  // [BUG-INT-62] par006 — parametrico: recusa TIPADA quadratic_rule_absent com a>0 declarado
+  // GT normalizado (WolframScript): ArcTan[x/Sqrt[a^2 - x^2]]
+  {
+    const IntegrationResult r = integrar_param("1/sqrt(a^2-x^2)");
+    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
+          r.failure == FailureKind::NotSupported && r.refusal == IntegrationRefusal::QuadraticRuleAbsent,
+        "[BUG-INT-62] par006: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+  }
+  // [BUG-INT-63] par007 — parametrico sob hipoteses a>0/x real — linha de regra ausente
+  // GT normalizado (WolframScript): (2*(b + a*x)^(3/2))/(3*a)
+  {
+    const IntegrationResult r = integrar_param("pow(a*x+b,1/2)");
+    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
+          r.failure == FailureKind::NotSupported,
+        "[BUG-INT-63] par007: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+  }
+  // [BUG-INT-64] par008 — parametrico sob hipoteses a>0/x real — linha de regra ausente
+  // GT normalizado (WolframScript): (E^(a*x)*(-1 + a*x))/a^2
+  {
+    const IntegrationResult r = integrar_param("x*exp(a*x)");
+    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
+          r.failure == FailureKind::NotSupported,
+        "[BUG-INT-64] par008: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+  }
+  // [BUG-INT-65] par009 — parametrico: recusa TIPADA quadratic_rule_absent com a>0 declarado
+  // GT normalizado (WolframScript): ArcTan[x/a]/a
+  {
+    const IntegrationResult r = integrar_param("1/(a^2+x^2)");
+    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
+          r.failure == FailureKind::NotSupported && r.refusal == IntegrationRefusal::QuadraticRuleAbsent,
+        "[BUG-INT-65] par009: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+  }
+  // [BUG-INT-66] par010 — parametrico sob hipoteses a>0/x real — linha de regra ausente
+  // GT normalizado (WolframScript): -(Cos[a*x]/a)
+  {
+    const IntegrationResult r = integrar_param("sin(a*x)");
+    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
+          r.failure == FailureKind::NotSupported,
+        "[BUG-INT-66] par010: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+  }
+}
+
 // Âncoras de profundidade: re-verificação por derivação estrutural (d/dx(F)-f ≡ 0),
 // uma por família coberta — contrato independente do GT externo (M1).
 void campanha_ancoras_derivacao() {
@@ -697,6 +988,12 @@ int symmath_suite_integration_campaign() {
   campanha_log_bugs();
   campanha_mix_passa();
   campanha_mix_bugs();
+  campanha_rad_passa();
+  campanha_rad_bugs();
+  campanha_hyp_passa();
+  campanha_hyp_bugs();
+  campanha_par_passa();
+  campanha_par_bugs();
   return 0;
 }
 
