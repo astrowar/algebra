@@ -2270,6 +2270,14 @@ sm_status op_diff(const char* const* argv, int argc, sm_result* out) {
     char* endp = NULL;
     order = strtol(argv[2], &endp, 10);
     if (endp == argv[2] || *endp != '\0' || order < 1) {
+      /* [UIW/G1] PARIDADE CMD≡expressão do literal já público da forma-expressão
+       * (diff_order_not_positive_int): 'diff(x,x,x)' caía CRU aqui (recusa SEM qualifier —
+       * audit §6 mediu esta classe; pin characterize 330_pin_sprint0_diff_xxx), enquanto
+       * eval(diff(x,x,x)) já publicava o nome. A causa tipada vive na BORDA (a lib não expõe
+       * canal próprio para argumento-de-ordem não-inteiro — pedido registrado no anti-bloqueio
+       * tmp/uiW_progress.md); o literal é o MESMO das duas portas, append-only ≤ MAX_QUAL(64). */
+      copy_capped("diff_order_not_positive_int", out->qualifier, sizeof(out->qualifier),
+                  NULL_BOOL());
       return SYM_OP_INVALID_ARG;
     }
   }

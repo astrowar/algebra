@@ -1664,6 +1664,9 @@ centralizado dos literais):
 Pins dos 5 literais SPRINT-0 NA PORTA (characterization-first, pedido de lib registrado ao coordenador):
 - **330_pin_sprint0_diff_xxx** — `diff(x,x,x)` continua caindo CRU (recusa SEM qualifier — medido
   pós-cfff4da+57f929e). Pedido-de-lib/borda: literal canônico nesta face (o audit §6 mediu esta classe).
+  Nota onda uiW (ui-wave-fecho): RE-PIN legitimo — a porta CMD agora publica o MESMO literal da
+  forma-expressão (`<diff_order_not_positive_int>`); pedido-de-lib de canal tipado na lib permanece
+  registrado em tmp/uiW_progress.md.
 - **331_pin_sprint0_dsolve_argc** — argc errado de dsolve cai no gate de ARIDADE da sessão
   (`erro[aridade] ... wrong number of arguments`) — mensagem estável da camada C99; o literal de classe
   da lib só seria alcançado com argc≥2 (porta different). Characterization pinado.

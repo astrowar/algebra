@@ -260,6 +260,7 @@ RECUSA: ela passou a nomear o que falta, distinguindo as duas situações em vez
 | denominador quadrático com parâmetro e sinal **negativo declarado** (`assume a < 0`, literalmente) | `negative_parameter_branch` | família log/artanh; sob domínio Real a linha existe (peça 2b) — este nome sai quando falta regra para ESTE formato |
 | hipótese declarada e mesmo assim sem regra | `quadratic_rule_absent` | ausência de REGRA proponente (não de verificação) |
 | substituição formal publicada | `formal_substitution` | não é recusa: expressão condicional |
+| argumento-de-ordem de `diff` não é inteiro positivo (`diff(x,x,x)`, `diff(f,x,y)`) | `diff_order_not_positive_int` | paridade CMD≡expressão ([UIW/G1]): as duas portas publicam o MESMO literal; characterization cru anterior pinado em 330 foi re-pinado legitimamente. Pedido-de-lib registrado: canal tipado na lib para esta causa (hoje vive só na borda) |
 
 Dois incidentes medidos dentro desta classe, ambos corrigidos: devolver `mentioned` no lugar de
 "detectado" fazia a recusa SEM hipótese cair sem nome — justamente o caso que mais precisa dele; e o
