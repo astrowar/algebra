@@ -5,7 +5,7 @@ y = function(x); D(D(D(y,x),x),x)declared: y = function(x)
 y = function(x); D(k*D(y,x),x)declared: y = function(x)
 [exato] k * derivative(y,list(2))
 y = function(x); D(sin(y)*x,x)declared: y = function(x)
-[exato] sin(y)
+[exato] cos(y) * derivative(y,list(1)) * x + sin(y)
 y = function(x); D(y+x,x)declared: y = function(x)
 [exato] derivative(y,list(1)) + 1
 z = function(w); D(z,w)declared: z = function(w)

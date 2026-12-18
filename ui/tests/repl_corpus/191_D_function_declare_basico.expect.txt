@@ -2,5 +2,5 @@ y = function(x)declared: y = function(x)
 :varsbindings de sessao:
 y = function(x)
 dsolve(D(y(x),x)+1==0,y)[exato] <direct> -x + C1
-diff(y(x)*x,x)[exato] x * derivative(y,list(1))
+diff(y(x)*x,x)[exato] derivative(y,list(1)) * x + y
 eq(y(x),y)[exato] <decidido> verdadeiro

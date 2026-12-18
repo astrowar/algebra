@@ -1334,3 +1334,42 @@ Decisão registrada: manter o dump até o nó carregar a variável (mesma missã
 da regra do produto — proposta ao dono junto). Sem golden presentation alterado por causa disso.
 
 Suite ui completa 205/205 verde pós-inversões; guard strings OK. Push NÃO autorizado.
+
+## Lote F2 rewiring — differentiate COM hypothesis explícita via lib (diff-operation F1 ac554bb)
+
+Coordenação fechada com o agente da diretriz 'differentiate é uma operação': F1 landeado na lib
+(átomos Derivative estruturais + PredicateKind::FunctionOf append-only + differentiate_with_reason
+com literal 'derivative_chain_undetermined') → REWIRING do adapter/session no meu território:
+
+- Canal SYM_OP_DECLARE_FN contrato APPEND-ONLY retrocompatível: argc==2 passa (nome, variável);
+  argc==1 segue declarando sem variável (hosts antigos). Session envia a variável já extraída por
+  decl_function_var; rebind a valor/clear seguem remoção '!'+nome. BUG capturado e corrigido no
+  caminho: redeclaração ATUALIZA a variável do registro ('y=function(t); y=function(x)' move o
+  par — sem isso a hypothesis vigente ficava obsoleta).
+- Gates (três, paridade do guard): símbolo/expressão envolvendo declarado(s) monta Assumptions
+  {function_of(sym,var)} EXPLÍCITO por chamada e usa differentiate_with_reason repetido por ordem
+  (padrão pinado do grupo diff_op_ausencia_nomeada da lib). Ausência tipada sai pelo literal da
+  lib quando disponível. Expressões SEM declarações seguem byte-idêntico ao pré-F2 (cos·sin etc.).
+- formal_differentiation_extend vira fallback restrito a declarações ANTIGAS sem variável no
+  registro; declarações COM variável têm a lib como autoridade (medição: mismatch deixou de ser
+  mascarado pelo fallback local).
+- Semântica medida registrada (opção ao dono, sem mudança unilateral): declaração em OUTRA
+  variável dá a verdade da derivada parcial — 'y=function(t); diff(y,x)' publica '[exato] 0'
+  (∂y/∂x=0 com independência assumida pela declaration). Alternativa (recusa nomeada tipo
+  function_declared_for_other_variable) fica ARBITRAGEM DO DONO pendente.
+
+Veredictos pós-fix (drift único mapeado após cmake RECONFIGURE — armadilha do GLOB registrada):
+- 191: 'diff(y(x)*x,x)' → 'derivative(y,list(1)) * x + y' (Leibniz COMPLETA substitui a construção
+  parcial que omitia '+y'). PASS (correção matemática real).
+- 199: cadeias/tripla/com-coef SEGUEM idênticas (lib produz os mesmos nós — confirmação cruzada
+  entre as duas implementações); 'D(sin(y)*x,x)' passa de CAS-conservador 'sin(y)' para a cadeia
+  completa 'cos(y)*y'*x + sin(y)' (a missão motor proposta ao dono REALMENTOU — regra do produto
+  agora vem da lib, não de construção local). PASS.
+- 200 characterization→invertido: Leibniz completa nos produtos ('D(sin(x)*D(y,x),x)' →
+  'cos(x)*y' + 'sin(x)*y'''), mismatch e rebind medidos. PASS.
+- Nota operacional futura (auto-golpe documentado): corpus novos exigem `cmake ..` ANTES do ctest
+  (file(GLOB) só é lido em configure-time) — os pins 199/200 ficaram fora da contagem até esta
+  reconfiguração; ninguém foi enganado pelo suite verde, mas o registro fica para nunca repetir.
+
+Contagens deste fecho: ctest ui/build-adapter 207/207 verde; ctest RAIZ 26/26 verde (lib+F1+rewiring
+juntos); guard strings OK. Push NÃO autorizado.

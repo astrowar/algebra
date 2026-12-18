@@ -1438,19 +1438,56 @@ static void set_last_result(sm_session* s, const char* eff) {
  * SYM_OP_DECLARE_FN em engine.h): o registro de declarados permite aos gates de D computado
  * expor o nó FORMAL para função declarada em vez de recusa/zero (medição do dono: caso
  * 'y=function(x); D(y,x)'). Recusa do canal vira erro NOMEADO — nunca estado parcial silencioso. */
-static bool notify_declare(sm_session* s, const char* nm, unsigned len, bool remove) {
+/* [DECL-FIRST/F2] Contrato append-only do canal: DECLARAR leva (nome[, variável]) —
+ * argc==2 com a variável declarada habilita o Assumptions EXPLÍCITO {function_of(sym,var)}
+ * nos gates (propagação nominal, nunca estado mudo na lib — combinado com diff-operation).
+ * argc==1 sem variável segue válido (hosts antigos); REMOÇÃO mantém '!' + nome. */
+static bool notify_declare(sm_session* s, const char* nm, unsigned len,
+                           const char* var, unsigned vlen, bool remove) {
   char arg[SYM_UI_MAX_NAME + 2u];
   unsigned i = 0u;
   if (len + 2u > sizeof(arg)) {
     emit_err(s, SYM_ERR_SIZE, 0, "declared function name too long");
     return false;
   }
-  if (remove) arg[i++] = '!';
-  {
-    unsigned t;
-    for (t = 0u; t < len; t++) arg[i++] = nm[t];
+  if (remove || var == NULL) {
+    /* remoção ou declaração sem variável (hosts antigos): buffer único basta */
+    if (remove) arg[i++] = '!';
+    {
+      unsigned t;
+      for (t = 0u; t < len; t++) arg[i++] = nm[t];
+    }
+    arg[i] = '\0';
+  } else if (vlen != 0u && vlen + 1u <= SYM_UI_MAX_NAME) {
+    /* argc==2: nome e variável viajam SEPARADOS (contract F2) */
+    {
+      unsigned t;
+      for (t = 0u; t < len; t++) arg[i++] = nm[t];
+    }
+    arg[i] = '\0';
+    {
+      static char var_arg[SYM_UI_MAX_NAME + 1u];
+      unsigned t;
+      for (t = 0u; t < vlen; t++) var_arg[t] = var[t];
+      var_arg[vlen] = '\0';
+      const char* argv2[2];
+      sm_result res;
+      sm_status st;
+      argv2[0] = arg;
+      argv2[1] = var_arg;
+      {
+        unsigned zi;
+        for (zi = 0u; zi < sizeof(sm_result); zi++) ((char*)&res)[zi] = 0;
+      }
+      st = s->engine->invoke(s->engine->user, SYM_OP_DECLARE_FN, argv2, 2, &res);
+      if (st != SYM_OP_OK) {
+        emit_err(s, SYM_ERR_SYNTAX, 0,
+                 "engine refused the function declaration channel");
+        return false;
+      }
+      return true;
+    }
   }
-  arg[i] = '\0';
   {
     const char* argv1[1];
     sm_result res;
@@ -1555,7 +1592,8 @@ static bool try_assign(sm_session* s, const char* p, unsigned len, sm_status* ou
     char dvar[SYM_UI_MAX_NAME];
     if (decl_function_var(p + rs, dvar, sizeof(dvar))) {
       /* [DECL-FIRST] o motor sabe primeiro: gravação só depois do canal confirmar */
-      if (!notify_declare(s, p, name_end, false)) {
+      if (!notify_declare(s, p, name_end, dvar,
+                        (unsigned)sm_strlen(dvar), false)) {
         *out = SYM_OP_ABORTED;
         return true;
       }
@@ -1669,7 +1707,7 @@ static bool try_assign(sm_session* s, const char* p, unsigned len, sm_status* ou
   /* [DECL-FIRST] substituir declaração por valor DESREGISTRA no motor (registro coerente
    * com a sessão — sem entrada fantasma nos gates de D). */
   if (slot->kind == 1u &&
-      !notify_declare(s, p, name_end, true)) {
+      !notify_declare(s, p, name_end, NULL, 0u, true)) {
     *out = SYM_OP_ABORTED;
     return true;
   }
@@ -2016,7 +2054,7 @@ static bool run_session_cmd(sm_session* s, const char* line) {
       for (ci = 0; ci < (int)s->n_vars; ci++) {
         if (s->vars[ci].kind == 1u) {
           if (!notify_declare(s, s->vars[ci].name,
-                              (unsigned)sm_strlen(s->vars[ci].name), true)) {
+                              (unsigned)sm_strlen(s->vars[ci].name), NULL, 0u, true)) {
             return true;
           }
         }

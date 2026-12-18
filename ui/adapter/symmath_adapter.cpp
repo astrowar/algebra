@@ -19,6 +19,7 @@
 #include <climits>
 #include <cstdlib>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -235,8 +236,14 @@ bool g_derivative_computed_mode = false;
  * Capacidade fixa (alvo embarcado: sem heap novo; identificador ≤31 como a própria lib). Estado
  * por processo único — mesmo modelo documentado em g_conv_outcome/text_to_expr. */
 const char* g_declared_functions[64];
+/* [DECL-FIRST/F2] a VARIÁVEL declarada viaja pelo canal (argc==2, contrato combinado com
+ * diff-operation): os gates montam Assumptions EXPLÍCITO {function_of(sym,var)} por chamada —
+ * propagação nominal, nunca estado mudo dentro da lib. Entradas antigas argc==1 ficam com
+ * var nula e seguem servidas pelo caminho de construção local (compat retroativa). */
+const char* g_declared_vars[64];
 unsigned g_n_declared_functions = 0u;
 static char g_declared_storage[64][32];
+static char g_declared_var_storage[64][32];
 
 static bool name_span_eq(const char* a, unsigned la, const char* b) {
   if (la != (unsigned)strlen(b)) return false;
@@ -249,6 +256,11 @@ static bool name_span_eq(const char* a, unsigned la, const char* b) {
 /* protótipo: definição na seção das portas de EDO (usa deq_collect_factors/deq_fold). */
 bool formal_differentiation_extend(const Expression& e, long long extra,
                                    const Expression& variable, Expression* out);
+
+/* [DECL-FIRST/F2] protótipo: definição na seção das portas de EDO (usa o registro acima). */
+bool declared_hypothesized_diff(const Expression& e, const Expression& variable,
+                                long long order, Expression* out, const char** reason,
+                                bool* var_covered);
 
 bool declared_function_name(const Expression& e) {
   if (e.is_null() || e.type() != NodeType::Symbol) return false;
@@ -272,8 +284,15 @@ static bool valid_decl_name(const char* nm, unsigned len) {
 }
 
 sm_status op_declare_fn(const char* const* argv, int argc, sm_result* out) {
-  if (argc != 1 || argv == nullptr || argv[0] == nullptr) {
+  if (argc < 1 || argc > 2 || argv == nullptr || argv[0] == nullptr) {
     copy_capped("declare_arity", out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+    return SYM_OP_INVALID_ARG;
+  }
+  /* [DECL-FIRST/F2] contract append-only: argc==2 leva (nome, variável) para o Assumptions
+   * explícito dos gates; argc==1 segue declarando sem variável (hosts antigos). */
+  const char* declared_var_text = (argc == 2) ? argv[1] : nullptr;
+  if (argc == 2 && (declared_var_text == nullptr || !valid_decl_name(declared_var_text, (unsigned)strlen(declared_var_text)))) {
+    copy_capped("declare_var_invalid", out->qualifier, sizeof(out->qualifier), NULL_BOOL());
     return SYM_OP_INVALID_ARG;
   }
   {
@@ -300,7 +319,16 @@ sm_status op_declare_fn(const char* const* argv, int argc, sm_result* out) {
     }
     for (unsigned k = 0u; k < g_n_declared_functions; k++) {
       if (name_span_eq(argv[0], len, g_declared_functions[k])) {
-        return SYM_OP_OK; /* redeclaração: idempotente por construção */
+        /* [DECL-FIRST/F2] redeclaração ATUALIZA a variável quando traz uma nova (medido:
+         * 'y=function(t); y=function(x)' precisa mover o par — hypothesis FunctionOf da
+         * segunda declaração é a vigente). Sem variável no argv: mantém o existente. */
+        if (declared_var_text != nullptr) {
+          unsigned vl = (unsigned)strlen(declared_var_text);
+          for (unsigned t = 0u; t < vl; t++) g_declared_var_storage[k][t] = declared_var_text[t];
+          g_declared_var_storage[k][vl] = '\0';
+          g_declared_vars[k] = g_declared_var_storage[k];
+        }
+        return SYM_OP_OK;
       }
     }
     if (g_n_declared_functions >= 64u) {
@@ -312,6 +340,14 @@ sm_status op_declare_fn(const char* const* argv, int argc, sm_result* out) {
       unsigned t;
       for (t = 0u; t < len; t++) g_declared_storage[g_n_declared_functions][t] = argv[0][t];
       g_declared_storage[g_n_declared_functions][len] = '\0';
+      if (declared_var_text != nullptr) {
+        unsigned vl = (unsigned)strlen(declared_var_text);
+        for (t = 0u; t < vl; t++) g_declared_var_storage[g_n_declared_functions][t] = declared_var_text[t];
+        g_declared_var_storage[g_n_declared_functions][vl] = '\0';
+        g_declared_vars[g_n_declared_functions] = g_declared_var_storage[g_n_declared_functions];
+      } else {
+        g_declared_vars[g_n_declared_functions] = nullptr;
+      }
     }
     g_declared_functions[g_n_declared_functions] = g_declared_storage[g_n_declared_functions];
     g_n_declared_functions++;
@@ -450,25 +486,61 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
        * tem resposta honesta que não é nem zero nem ausência — expõe o nó FORMAL
        * derivative(func,{ordem}) (mesma apresentação canônica do expand formal). */
       if (args[0].type() == NodeType::Symbol) {
+        /* [DECL-FIRST/F2] símbolo declarado COM variável registrada segue pela via lib: a
+         * derivation é decidida pela hypothesis FunctionOf(sym,var) — medido: declaração em
+         * OUTRA variável devolve a verdade matemática da derivada parcial (0), nunca o nó
+         * local cego à variável. Sem variável no registro (hosts antigos): nó local legítimo. */
         if (declared_function_name(args[0])) {
+          const char* rsn1 = nullptr;
+          bool cov1 = false;
+          Expression ext1;
+          if (declared_hypothesized_diff(args[0], args[1], order, &ext1, &rsn1, &cov1) && cov1) {
+            *out = ext1;
+            return true;
+          }
+          if (cov1) {
+            if (rsn1 != nullptr) return conv_refuse(rsn1);
+            return conv_refuse("differentiate_absent");
+          }
           *out = derivative_term(args[0], {order});
           return true;
         }
         return conv_refuse("function_status_undeclared");
       }
-      /* [DECL-FIRST/cadeia] cadeias SOMENTE sobre símbolos declarados montam nó FORMAL
-       * (paridade com os outros dois gates; lote 199 do dono). */
+      /* [DECL-FIRST/F2] via lib com hypotheses EXPLÍCITAS (Leibniz completa — substitui a
+       * construção parcial anterior); construção local segue como fallback apenas para
+       * declarações antigas sem variável no registro (compat retroativa). */
       {
+        const char* rsn = nullptr;
+        bool covered = false;
         Expression ext;
-        if (formal_differentiation_extend(args[0], order, args[1], &ext)) {
+        if (declared_hypothesized_diff(args[0], args[1], order, &ext, &rsn, &covered)) {
           *out = ext;
           return true;
         }
+        /* construction local serve SÓ declarações antigas sem variável no registro; quando a
+         * declaração TRAZ variável a lib é a autoridade — ausência tipada dela é a resposta
+         * (medido: mismatch y=function(t)/d/dx deixa de ser mascarado pelo fallback). */
+        if (!covered && formal_differentiation_extend(args[0], order, args[1], &ext)) {
+          *out = ext;
+          return true;
+        }
+        if (rsn != nullptr) {
+          /* tentativa COM hypotheses já deu ausência tipada: o literal da lib é a causa */
+          return conv_refuse(rsn);
+        }
+        /* caminho SEM declarações envolvidas: cálculo real atual (byte-idêntico ao pré-F2) */
+        {
+          const char* r2 = nullptr;
+          Expression r = differentiate_with_reason(args[0], args[1], Assumptions{}, &r2);
+          if (r.is_null()) {
+            if (r2 != nullptr) return conv_refuse(r2);
+            return conv_refuse("differentiate_absent");
+          }
+          *out = r;
+          return true;
+        }
       }
-      Expression r = differentiate(args[0], args[1], order);
-      if (r.is_null()) return conv_refuse("differentiate_absent");
-      *out = r;
-      return true;
     }
     if (name == "intg") {
       /* MESMA politica do CMD intg: dominio Real declarado por este chamador ([QUAD-PARAM/2a]). */
@@ -970,6 +1042,18 @@ bool convert_fn(const sm_parse_ctx& pc, const sm_node& nd, Expression* out) {
        * [DECL-FIRST/declare] símbolo DECLARADO na sessão ⇒ nó FORMAL derivative(func,{ordem}). */
       if (func.type() == NodeType::Symbol) {
         if (declared_function_name(func)) {
+          /* [DECL-FIRST/F2] mesmo critério do gate anterior: via lib quando há variável. */
+          const char* rsn1 = nullptr;
+          bool cov1 = false;
+          Expression ext1;
+          if (declared_hypothesized_diff(func, variable, order, &ext1, &rsn1, &cov1) && cov1) {
+            *out = ext1;
+            return true;
+          }
+          if (cov1) {
+            if (rsn1 != nullptr) return conv_refuse(rsn1);
+            return conv_refuse("differentiate_absent");
+          }
           *out = derivative_term(func, {order});
           return true;
         }
@@ -979,20 +1063,28 @@ bool convert_fn(const sm_parse_ctx& pc, const sm_node& nd, Expression* out) {
         *out = func;
         return true;
       }
-      /* [DECL-FIRST/cadeia] constrói formal quando a expressão é cadeia/combinação linear
-       * SOBRE símbolos declarados (lote 199: D(D(y,x),x) não pode chamar a lib para algo que
-       * é construção estrutural — d/dx de átomo Derivative devolve NULL por contrato da lib). */
+      /* [DECL-FIRST/F2] via lib com hypotheses EXPLÍCITAS (Leibniz completa — substitui a
+       * construção parcial do lote 199; paridade com os outros dois gates); construction
+       * local segue só p/ declarações antigas sem variável (compat retroativa). */
       {
+        const char* rsn = nullptr;
+        bool covered = false;
         Expression ext;
-        if (formal_differentiation_extend(func, order, variable, &ext)) {
+        if (declared_hypothesized_diff(func, variable, order, &ext, &rsn, &covered)) {
           *out = ext;
           return true;
         }
+        /* ver gate anterior: extend só para declarações antigas sem variável. */
+        if (!covered && formal_differentiation_extend(func, order, variable, &ext)) {
+          *out = ext;
+          return true;
+        }
+        if (rsn != nullptr) return conv_refuse(rsn);
+        Expression r = differentiate(func, variable, order);
+        if (r.is_null()) return conv_refuse("differentiate_absent");
+        *out = r;
+        return true;
       }
-      Expression r = differentiate(func, variable, order);
-      if (r.is_null()) return conv_refuse("differentiate_absent");
-      *out = r;
-      return true;
     }
     *out = derivative_term(func, {order});
     return true;
@@ -1364,6 +1456,22 @@ sm_status op_diff(const char* const* argv, int argc, sm_result* out) {
      * estrutura verdadeira a publicar, não ausência). */
     if (f.type() == NodeType::Symbol) {
       if (declared_function_name(f)) {
+        /* [DECL-FIRST/F2] símbolo declarado COM variável segue pela via lib (decisão vem da
+         * hypothesis FunctionOf — paridade dos gates); sem variável: nó local legítimo. */
+        const char* rsn1 = nullptr;
+        bool cov1 = false;
+        Expression ext1;
+        if (declared_hypothesized_diff(f, x, order, &ext1, &rsn1, &cov1) && cov1) {
+          if (!expr_to_text(ext1, out, &too_big)) return SYM_OP_RESOURCE_LIMIT;
+          out->exact = true; /* resultado da lib sob FunctionOf */
+          out->n_entries = 1;
+          return SYM_OP_OK;
+        }
+        if (cov1) {
+          copy_capped(rsn1 != nullptr ? rsn1 : "differentiate_absent",
+                      out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+          return SYM_OP_NOT_SUPPORTED;
+        }
         Expression formal = derivative_term(f, {order});
         if (!expr_to_text(formal, out, &too_big)) {
           return SYM_OP_RESOURCE_LIMIT; /* overflow já nomeado em expr_to_text (canal TEXTCAP) */
@@ -1376,14 +1484,27 @@ sm_status op_diff(const char* const* argv, int argc, sm_result* out) {
                   NULL_BOOL());
       return SYM_OP_NOT_SUPPORTED;
     }
-    /* [DECL-FIRST/cadeia] paridade dos três gates: cadeia sobre declarado monta nó formal. */
+    /* [DECL-FIRST/F2] paridade dos três gates: via lib com hypotheses explícitas;construction
+       * local só p/ declarações antigas sem variável (compat retroativa). */
     {
+      const char* rsn = nullptr;
+      bool covered = false;
       Expression ext;
-      if (formal_differentiation_extend(f, order, x, &ext)) {
+      if (declared_hypothesized_diff(f, x, order, &ext, &rsn, &covered)) {
+        if (!expr_to_text(ext, out, &too_big)) return SYM_OP_RESOURCE_LIMIT;
+        out->exact = true; /* resultado da lib sob FunctionOf: resíduo-provado pela face */
+        out->n_entries = 1;
+        return SYM_OP_OK;
+      }
+      if (!covered && formal_differentiation_extend(f, order, x, &ext)) {
         if (!expr_to_text(ext, out, &too_big)) return SYM_OP_RESOURCE_LIMIT;
         out->exact = true; /* ESTRUTURA exata por construção */
         out->n_entries = 1;
         return SYM_OP_OK;
+      }
+      if (rsn != nullptr) {
+        copy_capped(rsn, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+        return SYM_OP_NOT_SUPPORTED;
       }
     }
     result = differentiate(f, x, order);
@@ -1967,6 +2088,45 @@ static bool declared_chain_peel(const Expression& node, Expression* head, long l
   }
   *head = cur;
   *orders_sum = total;
+  return true;
+}
+
+/* [DECL-FIRST/F2] derivação da rota avaliada COM hypotheses explícitas: monta
+ * Assumptions {function_of(sym,var)} por símbolo declarado que aparece em 'e' (par nome→
+ * variável do canal SYM_OP_DECLARE_FN argc==2 — combinado com diff-operation F1 ac554bb) e
+ * chama differentiate_with_reason N vezes (ordem repetida — padrão pinado no grupo
+ * diff_op_ausencia_nomeada da lib). Expressões SEM símbolo declarado não montam hypothesis:
+ * seguem o cálculo real ATUAL byte-idêntico (cos(x) etc. intactos). Ausência tipada sai pelo
+ * literal normativo da lib quando disponível ('derivative_chain_undetermined'), senão pelo
+ * local histórico 'differentiate_absent' — append-only dos dois lados. Retorna false quando
+ * não há caminho: o chamador decide recusa/fallback. */
+bool declared_hypothesized_diff(const Expression& e, const Expression& variable,
+                                long long order, Expression* out, const char** reason,
+                                bool* var_covered) {
+  Assumptions hyps;
+  bool any_declared = false;
+  bool covered = false;
+  for (unsigned k = 0u; k < g_n_declared_functions; k++) {
+    if (!contains_symbol_of(e, symbol(g_declared_functions[k]))) continue;
+    any_declared = true;
+    if (g_declared_vars[k] != nullptr) {
+      covered = true;
+      hyps = hyps.with(function_of(symbol(g_declared_functions[k]), symbol(g_declared_vars[k])));
+    }
+  }
+  if (var_covered != nullptr) *var_covered = covered;
+  if (!any_declared || order < 1) return false; /* sem declarado: caminho atual intacto */
+  Expression cur = e;
+  for (long long i = 0; i < order; i++) {
+    const char* r = nullptr;
+    Expression step = differentiate_with_reason(cur, variable, hyps, &r);
+    if (step.is_null()) {
+      if (reason != nullptr) *reason = r;
+      return false;
+    }
+    cur = full_simplify(step);
+  }
+  *out = cur;
   return true;
 }
 
