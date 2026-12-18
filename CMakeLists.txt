@@ -677,6 +677,19 @@ add_test(NAME math_ndsolve_parity COMMAND symmath_math_ndsolve_parity ndsolve_pa
 set_tests_properties(math_ndsolve_parity PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
 add_dependencies(check symmath_math_ndsolve_parity)
 
+# --- [SISTEMAS-NL] Sistemas não-lineares de 2 incógnitas fechados por MECANISMOS gerais
+# (substituição-linear + lift-paridade; src/solver/systems_nl_detail.*). Mesma receita
+# append-only: runner LOCAL + TU autorregistrado + add_test obrigatório. Goldens A..H com GT
+# derivado E reprovado via wolframscript antes de pinar; recusa residual mantém o literal
+# nonlinear_system_out_of_slice para fora do slice.
+add_executable(symmath_sistemas_nl
+  tests/runner_sistemas_nl.cpp              # entry-point LOCAL da família
+  tests/sistemas_nl_test.cpp)               # goldens A..H + witnesses + recusas/determinismo/limites
+target_link_libraries(symmath_sistemas_nl PRIVATE symmath)
+add_test(NAME sistemas_nl COMMAND symmath_sistemas_nl sistemas_nl)
+set_tests_properties(sistemas_nl PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
+add_dependencies(check symmath_sistemas_nl)
+
 # [SIZE-MISSION] Os dois alvos de família acima são declarados DEPOIS dos blocos de gc-sections/
 # strip centrais, então recebem as mesmas opções aqui (antes ficavam sem .stripped e sem
 # --gc-sections no link; cobertura agora é completa para todo executável do perfil).
