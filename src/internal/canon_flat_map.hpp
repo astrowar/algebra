@@ -30,8 +30,18 @@
 namespace symmath {
 
 // Sorted flat associative container over std::vector, interface-compatible with the subset of
-// std::map used by the canonical polynomial layer.
-template<class Key, class Value>
+// std::map used across src/. Arbitragem do dono (dez/2026): "substitua o map por um vector de
+// pair e uma api de busca e insercao" — TODOS os std::map da biblioteca migram para cá (a camada
+// canônica já vivia aqui desde [ROM-09]); std::map fica vedado em src/ como forma de dados.
+// Comparador: padrão = operador< da chave (ordem idêntica à do std::map que substitui); sítios
+// com ordem própria passam um functor sem estado (AtomKeyLess/FactorKeyOrder...). A iteração
+// preserva a MESMA ordem determinística da árvore rubro-negra equivalente (goldens byte-a-byte).
+struct flat_key_less {
+  template <class K>
+  bool operator()(const K& left, const K& right) const { return left < right; }
+};
+
+template <class Key, class Value, class Compare = flat_key_less>
 class flat_ordered_map {
  public:
   using key_type = Key;
@@ -185,8 +195,8 @@ class flat_ordered_map {
     const std::size_t n = left.items_.size() < right.items_.size() ? left.items_.size()
                                                                   : right.items_.size();
     for (std::size_t i = 0; i < n; ++i) {
-      if (left.items_[i].first < right.items_[i].first) return true;
-      if (right.items_[i].first < left.items_[i].first) return false;
+      if (left.comparator_(left.items_[i].first, right.items_[i].first)) return true;
+      if (right.comparator_(right.items_[i].first, left.items_[i].first)) return false;
     }
     return left.items_.size() < right.items_.size();
   }
@@ -212,9 +222,10 @@ class flat_ordered_map {
     return position < items_.size() && !key_less_(items_[position].first, key) && !key_less_(key, items_[position].first);
   }
 
-  static bool key_less_(const Key& left, const Key& right) { return left < right; }
+  bool key_less_(const Key& left, const Key& right) const noexcept { return comparator_(left, right); }
 
   std::vector<value_type> items_;
+  Compare comparator_;   // functor sem estado nos sítios atuais: custo zero além de sizeof vazio
 };
 
 }  // namespace symmath
