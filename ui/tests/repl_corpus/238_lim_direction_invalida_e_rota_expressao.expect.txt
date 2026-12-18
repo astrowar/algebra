@@ -1,0 +1,2 @@
+lim(1/x,x,0,2)recusado: entrada invalida para esta operacao <limit_direction_invalid>
+eval(lim(1/x,x,0,1))[exato] +infinity

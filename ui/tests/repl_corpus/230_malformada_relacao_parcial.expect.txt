@@ -1,0 +1,2 @@
+solve(x^2-4>,x)erro[sintaxe] coluna 13: unexpected token
+x<erro[sintaxe] coluna 3: unexpected token

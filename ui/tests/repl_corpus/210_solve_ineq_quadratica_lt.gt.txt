@@ -1,0 +1,1 @@
+Inequality[-2, Less, x, Less, 2]

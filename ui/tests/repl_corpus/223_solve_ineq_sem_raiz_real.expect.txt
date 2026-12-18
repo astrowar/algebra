@@ -1,0 +1,6 @@
+solve(x^2+1>0,x)[exato] <complete> list(and(>(x,-infinity),<(x,+infinity)))
+condicoes:
+metodo:amostragem_exata_entre_criticos;criticos:enumeracao_completa_do_solver
+solve(x^2+1<0,x)[exato] <complete> sem solucoes (conjunto vazio provado)
+condicoes:
+metodo:amostragem_exata_entre_criticos;criticos:enumeracao_completa_do_solver

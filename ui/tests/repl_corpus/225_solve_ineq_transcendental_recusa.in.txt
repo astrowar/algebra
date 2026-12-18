@@ -1,0 +1,1 @@
+solve(sin(x)>0,x)

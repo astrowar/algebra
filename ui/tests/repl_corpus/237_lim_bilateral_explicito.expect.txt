@@ -1,0 +1,2 @@
+lim(x^2,x,2,0)[exato] <exists> 4
+lim(1/x,x,0,0)ausente: o motor nao produziu resultado matematico <does-not-exist>

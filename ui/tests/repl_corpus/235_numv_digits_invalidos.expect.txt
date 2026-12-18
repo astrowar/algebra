@@ -1,0 +1,2 @@
+numv(pi,0)recusado: entrada invalida para esta operacao <numv_digits_invalid>
+numv(pi,-3)recusado: entrada invalida para esta operacao <numv_digits_invalid>

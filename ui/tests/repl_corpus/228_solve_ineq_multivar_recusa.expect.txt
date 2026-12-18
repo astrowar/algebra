@@ -1,0 +1,2 @@
+solve(x*y>0,[x,y])recusado: operacao nao suportada pelo motor <solve_needs_single_variable>
+solve(x>0,y)recusado: operacao nao suportada pelo motor <variable_not_in_relation>

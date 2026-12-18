@@ -1,0 +1,3 @@
+
+Reduce::nsmet: This system cannot be solved with the methods available to Reduce.
+Reduce[Sin[x] > 0, x]

@@ -1,0 +1,1 @@
+solve([x^2-4>0,x>1],[x])recusado: operacao nao suportada pelo motor <inequality_system_unsupported>
