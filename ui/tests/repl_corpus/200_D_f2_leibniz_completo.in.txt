@@ -1,0 +1,6 @@
+y = function(x); D(sin(x)*D(y,x),x)
+y = function(x); D(x*D(y,x),x)
+y = function(x); diff(y*x,x)
+y = function(t); D(y,x)
+y = function(x); D(sin(y)*x,x)
+z = function(w); z = 3; D(z,w)

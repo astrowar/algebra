@@ -1,0 +1,13 @@
+y = function(x); D(sin(x)*D(y,x),x)declared: y = function(x)
+[exato] sin(x) * derivative(y,list(2))
+y = function(x); D(x*D(y,x),x)declared: y = function(x)
+[exato] x * derivative(y,list(2))
+y = function(x); diff(y*x,x)declared: y = function(x)
+[exato] x * derivative(y,list(1))
+y = function(t); D(y,x)declared: y = function(t)
+[exato] derivative(y,list(1))
+y = function(x); D(sin(y)*x,x)declared: y = function(x)
+[exato] sin(y)
+z = function(w); z = 3; D(z,w)declared: z = function(w)
+[exato] 3
+[exato] 0
