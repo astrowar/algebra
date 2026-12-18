@@ -221,12 +221,15 @@ RationalShapeReport analyze_rational(const Expression& numerator,
     }
   }
 
-  // --- Completude da enumeração dos zeros reais de q1 ----------------------------------
-  if (scan.aborted) {
+  // --- Completude da enumeração dos zeros reais: usa o FACTOR RESIDUAL do scan sobre
+  // q ORIGINAL (não o grau de q1: cancelamentos não deixam_zeros_para_contar) ------------
+  const Dense residual = scan.residual.value_or(Dense{});
+  if (scan.aborted || residual.size() >= 4) {
     report.real_root_completeness = RealRootCompleteness::ResidualOutOfScanScope;
-  } else if (q1.size() <= 1) {
+  } else if (residual.size() <= 1) {
+    // Split racional completo: todo zero de q_orig foi enumerado e deflado.
     report.real_root_completeness = RealRootCompleteness::CompleteRationalSplit;
-  } else if (q1.size() == 3) {
+  } else if (residual.size() == 3) {
     // Quadrático residual SEM raiz racional: discriminante EXATO decide (sem double).
     const Rational disc = rat_sub(canon_rat_mul(q1[1], q1[1]),
                                         canon_rat_mul(canon_rat_mul(q1[0], q1[2]), Rational(4LL)));

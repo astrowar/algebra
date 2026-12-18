@@ -65,6 +65,9 @@ static int symmath_suite_calculus_rational_shape() {
     check(!r.horizontal_asymptote.is_null() && format(r.horizontal_asymptote) == "1",
           "horizontal y=1 (lider 1/1)");
     check(r.slant_present == false, "sem obliqua quando h horizontal");
+    // Completude: q_orig = (x+1)(x-2) fatorou completamente em racionais — TODO zero listado.
+    check(r.real_root_completeness == RealRootCompleteness::CompleteRationalSplit,
+          "Ex 11.13: split racional completo (residuo do scan eh constante)");
   });
 
   scenario("ex_11_9_polos_com_lados_certificados", [&] {
@@ -114,6 +117,8 @@ static int symmath_suite_calculus_rational_shape() {
     check(r.poles.size() == 1u && format(r.poles[0].location) == "1", "polo x=1");
     // resto da divisao = 2 => resto/q nunca vale 0: SEM cruzamento (provado, nao presumido).
     check(r.crossings.empty(), "resto constante != 0 => nenhuma cruzamento da assintota");
+    check(r.real_root_completeness == RealRootCompleteness::CompleteRationalSplit,
+          "Ex 11.22: x-1 linear com raiz enumerada => split completo");
   });
 
   scenario("ex_11_19_assintota_cruzada_anti_ingenuidade", [&] {
