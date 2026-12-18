@@ -83,7 +83,10 @@ static const cmd_entry commands[] = {
   CMD("find_root", SYM_OP_FIND_ROOT, 4, 4),
   CMD("n_sum", SYM_OP_N_SUM, 4, 5),
   CMD("n_product", SYM_OP_N_PRODUCT, 4, 5),
-  CMD("n_integrate", SYM_OP_N_INTEGRATE, 4, 4),
+  /* [UIW/G3] aridade 2..9: a forma LEGADA plana exige EXATAMENTE 4 (validada no adaptador);
+   * o modo RANGES-LISTA entrega f + até 8 listas (teto de dimensões declarado pela lib).
+   * A sessão só transporta; quem valida é o adaptador (mesma disciplina de dsolve). */
+  CMD("n_integrate", SYM_OP_N_INTEGRATE, 2, 9),
   CMD("optimize", SYM_OP_OPTIMIZE, 2, 2),
   /* [SOLVAL] at(expr,sol): aplicar expressão em cada solução guardada (solve devolve lista de
    * regras reparseáveis). A sessão só transporta; o adaptador decide (mesma disciplina do resto). */

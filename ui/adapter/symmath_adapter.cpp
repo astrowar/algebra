@@ -1353,6 +1353,36 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
       return true;
     }
     if (name == "n_integrate") {
+      /* [UIW/G3] MULTIDIMENSÃO como forma-expressão: intg ranges-lista R1 ([v,lo,hi], ≥1 —
+       * SEM o formato de pares R2 aqui: a porta numérica só declara listas completas na lib,
+       * convenção WL NIntegrate). Fubini adaptativo-aninhado é da lib; a borda publica valor±cota
+       * rotulado e as recusas tipadas. Forma malformada ⇒ literal append-only da borda.
+       * [UIW/G3/BORDAS] dobras numéricas nas BORDAS (precedente UI-R1/FOLD): '-1'/'0-1' chegam
+       * como AST não-reduzida (mul(-1,1)/add) e a porta numérica exige racional canônico — a lib
+       * INTEGRA [-1,1] corretamente (medido em probe), então a redução é apresentação, não decisão;
+       * fold_if_pure_numeric só dobra sem símbolo livre (bordas dependentes pi/x intactas). */
+      if (args.size() >= 2u && is_list(args[1]) && args[1].args().size() == 3u) {
+        std::vector<IteratedRange> ranges;
+        for (std::size_t k = 1u; k < args.size(); k++) {
+          if (!is_list(args[k]) || args[k].args().size() != 3u) {
+            return conv_refuse("n_integrate_range_shape_invalid");
+          }
+          const std::vector<Expression> items = args[k].args(); /* cópia nomeada: lição FIX-UAF */
+          ranges.push_back(
+              IteratedRange{items[0], fold_if_pure_numeric(items[1]), fold_if_pure_numeric(items[2])});
+        }
+        NIntegrationResult r;
+        try {
+          r = n_integrate(args[0], ranges);
+        } catch (...) {
+          return conv_refuse("n_integrate_range_shape_invalid");
+        }
+        const sm_status fs = map_failure(r.failure);
+        if (fs != SYM_OP_OK) return conv_refuse(failure_kind_name(r.failure));
+        if (!r.value.trustworthy()) return conv_refuse(numeric_status_name(r.status));
+        *out = approx_to_expr(r.value);
+        return true;
+      }
       if (args.size() != 4u) return conv_refuse("n_integrate_arity");
       NIntegrationResult r = n_integrate(args[0], {IteratedRange{args[1], args[2], args[3]}});
       const sm_status fs = map_failure(r.failure);
@@ -4708,17 +4738,52 @@ sm_status op_n_series(const char* const* argv, int argc, sm_result* out, bool is
  * SEMPRE [aproximado], jamais [exato]; avisos (singularidade interior etc.) viram condicoes
  * nomeadas — dados da lib, nunca texto silencioso. */
 sm_status op_n_integrate(const char* const* argv, int argc, sm_result* out) {
-  if (argc != 4) return SYM_OP_INVALID_ARG;
+  /* [UIW/G3] CONTRATO DE ARIDADE desta porta (documentado e fechado):
+   *   4 -> n_integrate(f,var,lo,hi)                  forma plana LEGADA (byte-a-byte intacta)
+   *   k -> n_integrate(f,[v1,l1,h1],...,[vk,lk,hk])  RANGES-LISTA (R1; k-1 faixas, Fubini da lib)
+   * Forma malformada no modo ranges ⇒ <n_integrate_range_shape_invalid>. O gate de aridade da
+   * sessão entrega 2..9 (f + até 8 faixas = teto declarado pela lib); quem valida é a porta. */
+  bool list_mode = argc >= 2 && argv[1][0] == '[';
+  if (!list_mode && argc != 4) return SYM_OP_INVALID_ARG;
+  if (list_mode && (argc < 2 || argc > 9)) return SYM_OP_INVALID_ARG;
   Expression f, var, lo, hi;
   sm_err_cat cat = SYM_ERR_NONE;
   bool too_big = false;
-  if (!text_to_expr(argv[0], &f, &cat) || !text_to_expr(argv[1], &var, &cat) ||
-      !text_to_expr(argv[2], &lo, &cat) || !text_to_expr(argv[3], &hi, &cat)) {
-    return SYM_OP_INVALID_ARG;
-  }
   NIntegrationResult r;
   try {
-    r = n_integrate(f, {IteratedRange{var, lo, hi}});
+    if (list_mode) {
+      std::vector<IteratedRange> ranges;
+      for (int i = 1; i < argc; i++) {
+        Expression a;
+        if (!text_to_expr(argv[i], &a, &cat) || !is_list(a) || a.args().size() != 3u) {
+          copy_capped("n_integrate_range_shape_invalid", out->qualifier, sizeof(out->qualifier),
+                      NULL_BOOL());
+          return SYM_OP_INVALID_ARG;
+        }
+        const std::vector<Expression> items = a.args(); /* cópia nomeada: lição FIX-UAF */
+        /* [UIW/G3/BORDAS] mesma dobra de bordas da forma-expressão (paridade CMD≡expr): bordas
+         * puramente numéricas viram racionais canônicos; dependentes/símbolos intactos. */
+        ranges.push_back(IteratedRange{items[0], fold_if_pure_numeric(items[1]),
+                                       fold_if_pure_numeric(items[2])});
+      }
+      if (!text_to_expr(argv[0], &f, &cat)) {
+        copy_capped("n_integrate_range_shape_invalid", out->qualifier, sizeof(out->qualifier),
+                    NULL_BOOL());
+        return SYM_OP_INVALID_ARG;
+      }
+      r = n_integrate(f, ranges);
+    } else {
+      if (!text_to_expr(argv[0], &f, &cat) || !text_to_expr(argv[1], &var, &cat) ||
+          !text_to_expr(argv[2], &lo, &cat) || !text_to_expr(argv[3], &hi, &cat)) {
+        return SYM_OP_INVALID_ARG;
+      }
+      /* [UIW/G3/BORDAS] paridade com o modo ranges: bordas numéricas dobradas antes da porta
+       * (entradas que antes recusavam agora resolvem; goldens existentes byte-a-byte — nenhum usa
+       * borda não-reduzida, medição pós-fiação). */
+      lo = fold_if_pure_numeric(lo);
+      hi = fold_if_pure_numeric(hi);
+      r = n_integrate(f, {IteratedRange{var, lo, hi}});
+    }
   } catch (...) {
     return SYM_OP_INVALID_ARG;
   }
@@ -4741,6 +4806,13 @@ sm_status op_n_integrate(const char* const* argv, int argc, sm_result* out) {
   out->approximate = !out->exact;
   copy_capped(numeric_status_name(r.status), out->qualifier, sizeof(out->qualifier), NULL_BOOL());
   std::string conds;
+  /* [UIW/G3] WITNESS DA ORIGEM (molde OdeSolution.origin de n_ode / transcendental_digits): todo
+   * caminho de n_integrate é AMOSTRAGEM — a origem viaja como DADO visível ('origem:...'), nunca
+   * silêncio. Só no modo RANGES-LISTA: a forma plana legada mantém seus goldens byte-a-byte. */
+  if (list_mode) {
+    conds += "origem:";
+    conds += numeric_origin_name(r.origin);
+  }
   for (const NumericWarning w : r.warnings) {
     if (!conds.empty()) conds += "\n";
     conds += "aviso:";
