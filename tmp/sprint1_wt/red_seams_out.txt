@@ -1,0 +1,3 @@
+seam differentiate(x^2*y,x) = mul(mul(2,x),y)
+seam derive_vector complete=1 n=2
+seam mixed_partial_of head=derivative

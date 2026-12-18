@@ -1,0 +1,4 @@
+MIN-H@0: {{2, 0}, {0, 2}} eig={2, 2}
+MAX-H@0: {{-2, 0}, {0, -2}} eig={-2, -2}
+GRAD-POLY: {2*x*y, x^2}
+SCALARCURL2: 0

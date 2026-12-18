@@ -1,0 +1,16 @@
+LAPLACE-H: 2 + 6*x*y
+
+SetDelayed::write: Tag Times in hex (x_) is Protected.
+MIN-EIG: {2, 0}
+MAX-EIG: {-2, -2}
+DEGEN-EIG@0: {0, 0}
+DEGEN2-EIG@0: {0, 0}
+SADDLE-EIG: {-1, 1}
+CP(-1,-1): val=4 eig={-6, -6}
+CP(-1,1): val=0 eig={-6, 6}
+CP(1,-1): val=0 eig={-6, 6}
+CP(1,1): val=-4 eig={6, 6}
+EX67 f_xy(0,0) (d/dy depois d/dx): -1
+EX67 f_yx(0,0) (d/dx depois d/dy): 1
+GRAD-POLY: grad_poly
+CP-SIMPLE: {{x -> -1/2, y -> 0}}

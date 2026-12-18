@@ -1,0 +1,1 @@
+gradient complete=1 | jacobian complete=1 | hessian=verified_symmetric | divergence ok=1 | curl ok=1 | scalar_curl nulo=0 | critical=strict_min

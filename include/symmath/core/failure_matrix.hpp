@@ -267,14 +267,18 @@ inline constexpr FailureMatrixEntry kFailureMatrix[] = {
 
     // --- calculus: CANAL TIPADO, sem literal (enums + *_status_name) ------------------------
     {FailureFamily::Calculus, FailureKind::None, nullptr,
-     "integrate/limit/series: IntegrationStatus/LimitStatus/SeriesSumStatus + *_name(); "
-     "IntegrationRefusal tipado incl. iter_range_inverted em faixas iteradas [SPRINT-0]"},
+     "integrate/limit/series/vector_ops: IntegrationStatus/LimitStatus/SeriesSumStatus + *_name(); "
+     "IntegrationRefusal tipado incl. iter_range_inverted em faixas iteradas [SPRINT-0]; "
+     "vector_ops: HessianCertainty/CriticalPointClass + hessian_certainty_name()/"
+     "critical_point_class_name()"},
     {FailureFamily::Calculus, FailureKind::InvalidArgument, nullptr,
      "differentiate: DerivativeVector::blocked_at + FailureKind; integrate: ranges vazios"},
     {FailureFamily::Calculus, FailureKind::NotSupported, nullptr,
      "integrate: Unevaluated honesto; series: RefusedDivergent/RefusedOutOfFamily; integrate: named "
      "refusal on pole placement, budget exhaustion, PV beyond rational-Q coverage "
-     "[SHC-248][DEC-FUT-01][OAD-103][OAD-104]"},
+     "[SHC-248][DEC-FUT-01][OAD-103][OAD-104]; vector_ops: componente de gradiente/jacobiana/"
+     "hessiana/divergence/curl fora das regras formais de derivacao bloqueia o canal por kind "
+     "(contrato DerivativeVectorResult) sem literal novo — pin OAD-103 mantido"},
     {FailureFamily::Calculus, FailureKind::ResourceLimit, nullptr,
      "series/truncate_to_order: corte por ordem orcada reportado por FailureKind"},
     // --- calculus/[DIFF-OP] ausência nomeada do átomo Derivative (canal ADITIVO -------------
@@ -351,6 +355,25 @@ inline constexpr FailureMatrixEntry kFailureMatrix[] = {
     // tem partes fora do reticulado Q(i) (não-gaussiano-racional); a ausência diz POR QUÊ.
     {FailureFamily::Numeric, FailureKind::NotSupported, "non_gaussian_root_pair",
      "n_roots"},
+
+    // --- calculus/vector_ops: SPRINT-1 N1/N2/N10 (docs/design/api_propostas_calculo.md) --------
+    // Literais bornidos pelo modulo vector_ops.hpp/.cpp (gradiente/jacobiana/hessiana,
+    // divergence/curl/scalar_curl_2d, classify_critical_point). Append-only no fim das linhas
+    // calculus: renumerar migraria consumidores dos literais publicados (DEC-35).
+    //   * InvalidArgument: entrada estruturalmente fora do dominio da operacao (campo nao é
+    //     List/escalar coberto, vars vazias, curl fora de 3 dims, campo != vars) — mesmo par
+    //     family×kind precedentado por 'derivative_chain_undetermined' (a trava [OAD-103] sobre
+    //     Calculus/NotSupported PERMANECE INTACTA: ausencia de componente segue canal tipado);
+    //   * None + 'hessian_symmetry_unchecked': marcador estrutural de ReportedUnverified —
+    //     parada legitima nao é erro (precedente fixed_point_structural_cycle).
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, "vector_field_not_a_list",
+     "gradient, jacobian, divergence, curl"},
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, "vector_ops_empty_vars",
+     "gradient, jacobian, hessian, divergence, curl"},
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, "curl_needs_3_vars", "curl"},
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, "vector_field_length_mismatch",
+     "divergence"},
+    {FailureFamily::Calculus, FailureKind::None, "hessian_symmetry_unchecked", "hessian"},
 };
 
 /// Nome da família para diagnostico (devolve "?" para valor fora de faixa — nunca string nula).

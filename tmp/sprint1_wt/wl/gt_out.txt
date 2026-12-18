@@ -1,0 +1,17 @@
+GRAD: {2*x*y + y*Cos[x*y], x^2 + x*Cos[x*y]}
+JAC: {{2*x*y, x^2}, {y^2, 2*x*y}}
+HESS: {{6*x*y, 3*x^2}, {3*x^2, 2}}
+DIV-F1: 2
+CURL-F1: {0, 0, 0}
+DIV-ROT: 0
+CURL-ROT: {0, 0, 2*w}
+DIV-R3: 3
+SCALAR-CURL: 0
+LAPLACE-H: 2 + 6*x*y
+CRIT-PTS: {{x -> -1, y -> -1}, {x -> 1, y -> -1}, {x -> -1, y -> 1}, {x -> 1, y -> 1}}
+SADDLE-EIG: {-1, 1}
+DEGEN-EIG@0: Eigenvalues[Hessian[0, {{0, 0}}]]
+DEGEN2-EIG@0: Eigenvalues[Hessian[0, {{0, 0}}]]
+MIN-EIG: Eigenvalues[Hessian[0, {{0, 0}}]]
+MAX-EIG: Eigenvalues[Hessian[0, {{0, 0}}]]
+EX67 fxy@0: 1

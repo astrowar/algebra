@@ -1,0 +1,346 @@
+// calculus_vector_ops — SPRINT-1 do roadmap REPL (docs/design/repl_roadmap.md): N1
+// gradient/jacobian/hessian, N2 divergence/curl/scalar_curl_2d, N10 classify_critical_point
+// (specs executáveis em docs/design/api_propostas_calculo.md).
+//
+// WHY THIS FILE EXISTS: pins RED-first medidos ANTES do fix (tmp/sprint1_wt/red_PROBE_*.err.txt:
+// os sete nomes NÃO declarados na HEAD b6b11fe) contra GT Wolfram 1.6 AQUECIDO
+// (tmp/sprint1_wt/wl/gt_out*.txt — Grad/D/Curl/Div/eigs/pontos críticos medidos via wolframscript).
+// Goldens byte-a-byte do formato canônico da casa (format()) conforme medido em
+// tmp/sprint1_wt/golden_out.txt — a composição estrutural sem-canonicalização é a nota MAT-NOTA
+// da casa (normalização continua papel do poly_canon/expand a jusante).
+#include "harness.hpp"
+
+#include <symmath/calculus/vector_ops.hpp>
+#include <symmath/core/failure_matrix.hpp>   // norma: todo literal publicado vive na matriz
+#include <symmath/linalg/matrix.hpp>
+
+#include <string>
+#include <vector>
+
+using namespace symmath;
+using namespace symmath::testing;
+
+namespace {
+
+Expression X() { return symbol("x"); }
+Expression Y() { return symbol("y"); }
+Expression Z() { return symbol("z"); }
+Expression W() { return symbol("w"); }
+
+Expression L2(Expression a, Expression b) { return list({a, b}); }
+std::vector<Expression> V3(Expression a, Expression b, Expression c) { return {a, b, c}; }
+
+bool lit_eq(const char* reason, const char* expected) {
+  return reason != nullptr && std::string(reason) == expected;
+}
+
+static int symmath_suite_calculus_vector_ops() {
+
+  scenario("assinatura_publica_guard", [] {
+  // Critério 3 da fase (guard de assinatura pública — a face REPL/test_universal_expr fica com
+  // o coordenador: ui/ é território de outros agentes). Este guard cobra EXISTÊNCIA e arity das
+  // oito portas públicas + dois nomes de diagnostico: se alguém renomear/mover, o TU não compila.
+  const Expression x = X(), y = Y();
+  GradientResult g = gradient(make_pow(x, number(2)), {diff_var(x)});
+  JacobianResult j = jacobian(L2(make_pow(x, number(2)), y), {diff_var(x), diff_var(y)});
+  HessianResult h = hessian(make_pow(x, number(2)), {diff_var(x), diff_var(y)});
+  VectorFieldOutcome d = divergence(list(V3(x, y, make_pow(x, number(2)))),
+                                    {diff_var(x), diff_var(y), diff_var(Z())});
+  VectorFieldOutcome c = curl(list(V3(make_mul({number(-1), W(), Y()}), make_mul({W(), x}), number(0))),
+                              {diff_var(x), diff_var(y), diff_var(Z())});
+  Expression s = scalar_curl_2d(make_pow(x, number(2)), make_pow(y, number(3)), x, y);
+  CriticalPointReport cp = classify_critical_point(make_add({make_pow(x, number(2)), make_pow(y, number(2))}),
+                                                   Vector{number(0), number(0)},
+                                                   {diff_var(x), diff_var(y)});
+  (void)s;
+  check(g.complete() && j.complete() && d.ok() && c.ok() && !cp.value_at_point.is_null(),
+        "as oito portas públicas respondem com canais completos nas assinaturas da spec");
+  check(std::string(hessian_certainty_name(h.certainty)) == "verified_symmetric",
+        "hessian_certainty_name publica 'verified_symmetric' (nome ASCII estável)");
+  check(std::string(critical_point_class_name(cp.klass)) == "strict_min",
+        "critical_point_class_name publica 'strict_min' para x^2+y^2@0");
+  });
+
+  scenario("n1_gradient_golden_wolfram", [] {
+  // GT WL medido (gt_out.txt): Grad[x^2*y+Sin[x*y],{x,y}] = {2*x*y + y*Cos[x*y], x^2 + x*Cos[x*y]}
+  const Expression x = X(), y = Y();
+  const Expression f = make_add({make_mul({make_pow(x, number(2)), y}),
+                                 make_fn(FnKind::Sin, {make_mul({x, y})})});
+  GradientResult r = gradient(f, {diff_var(x), diff_var(y)});
+  check(r.complete() && r.components.size() == 2, "grad(f,[x,y]) completo com 2 componentes");
+  // golden byte-a-byte do formato canônico da casa (medido golden_out.txt):
+  check(format(r.components[0]) == "add(mul(mul(2,x),y),mul(cos(mul(x,y)),y))",
+        "golden ∂x: add(mul(mul(2,x),y),mul(cos(mul(x,y)),y)) ≡ WL 2*x*y + y*Cos[x*y]");
+  check(format(r.components[1]) == "add(pow(x,2),mul(cos(mul(x,y)),x))",
+        "golden ∂y: add(pow(x,2),mul(cos(mul(x,y)),x)) ≡ WL x^2 + x*Cos[x*y]");
+  // quadruplicidade-style: diferença contra D(f,x)/D(f,y) montados À MÃO ≡ 0 por componente
+  const Expression manual_x = differentiate(f, x);
+  const Expression manual_y = differentiate(f, y);
+  check(equivalent(r.components[0], manual_x),
+        "∂x coincide com differentiate(f,x) construído à mão (costura pura, nada reinventado)");
+  check(equivalent(r.components[1], manual_y), "∂y coincide com differentiate(f,y) à mão");
+  });
+
+  scenario("n1_jacobian_golden_wolfram", [] {
+  // GT WL medido: D[{x^2*y, x*y^2}, {{x,y}}] = {{2xy, x^2}, {y^2, 2xy}}
+  const Expression x = X(), y = Y();
+  JacobianResult r = jacobian(L2(make_mul({make_pow(x, number(2)), y}), make_mul({x, make_pow(y, number(2))})),
+                              {diff_var(x), diff_var(y)});
+  check(r.complete() && r.jacobian.rows() == 2 && r.jacobian.cols() == 2, "jacobian 2×2 completo");
+  check(format(r.jacobian.at(1, 1)) == "mul(mul(2,x),y)", "J[1,1]=2xy (golden canônico)");
+  check(format(r.jacobian.at(1, 2)) == "pow(x,2)", "J[1,2]=x² (golden canônico)");
+  check(format(r.jacobian.at(2, 1)) == "pow(y,2)", "J[2,1]=y² (golden canônico)");
+  check(format(r.jacobian.at(2, 2)) == "mul(x,mul(2,y))", "J[2,2]=2xy (golden canônico)");
+  // campo ESCALAR único ⇒ linha única (convenção declarada no header)
+  JacobianResult one = jacobian(make_mul({make_pow(x, number(2)), y}), {diff_var(x), diff_var(y)});
+  check(one.complete() && one.jacobian.rows() == 1 && one.jacobian.cols() == 2,
+        "campo escalar vira Jacobian 1×n (convenção 1×n do header)");
+  });
+
+  scenario("n1_hessian_ex_6_1_e_laplace", [] {
+  // GT WL medido: h=x³y+y² ⇒ H=[[6xy,3x²],[3x²,2]]; Laplace Tr[H]=2+6xy (gt_out_b.txt)
+  const Expression x = X(), y = Y();
+  const Expression h = make_add({make_mul({make_pow(x, number(3)), y}), make_pow(y, number(2))});
+  HessianResult r = hessian(h, {diff_var(x), diff_var(y)});
+  check(r.failure == FailureKind::None, "hessiana sem falha");
+  check(r.certainty == HessianCertainty::VerifiedSymmetric,
+        "Ex 6.1: simetria PROVADA (Schwarz visível) ⇒ VerifiedSymmetric");
+  check(r.reason == nullptr, "VerifiedSymmetric não carrega motivo de dúvida");
+  check(format(r.hessian.at(1, 1)) == "mul(mul(3,mul(2,x)),y)", "H[1,1]=6xy (golden canônico)");
+  check(format(r.hessian.at(1, 2)) == "mul(3,pow(x,2))", "H[1,2]=3x² (golden canônico)");
+  check(format(r.hessian.at(2, 2)) == "2", "H[2,2]=2 exato (golden canônico)");
+  // Laplace por composicao declaration-free: Tr(H) = H11+H22 ≡ 2+6xy (GT WL LAPLACE-H)
+  const Expression laplace = make_add({r.hessian.at(1, 1), r.hessian.at(2, 2)});
+  check(equivalent(expand(laplace), expand(make_add({number(2), make_mul({number(6), x, y})}))),
+        "Tr(hessian(h)) ≡ 2+6xy — bate com GT Wolfram Laplace-Tr[h]=2+6*x*y");
+  });
+
+  scenario("n1_schwarz_ex_6_7_pin_negativo", [] {
+  // Pin NEGATIVO de simetria (N2 cap 6 / Thm Schwarz): g=xy(x²−y²)/(x²+y²).
+  // GT WL medido (gt_out_b.txt): f_xy(0,0)=−1 e f_yx(0,0)=+1 (limites) — a assimetria existe
+  // NA ORIGEM; symbolicamente as mistas são formas racionais distintas que equivalent() NÃO prova
+  // idênticas ⇒ ReportedUnverified com as duas apresentadas (jamais simetrização silenciosa).
+  const Expression x = X(), y = Y();
+  const Expression g = make_mul({x, y,
+      make_add({make_pow(x, number(2)), make_mul({number(-1), make_pow(y, number(2))})}),
+      make_pow(make_add({make_pow(x, number(2)), make_pow(y, number(2))}), number(-1))});
+  HessianResult r = hessian(g, {diff_var(x), diff_var(y)});
+  check(r.failure == FailureKind::None, "Ex 6.7: hessiana calculada sem falha estrutural");
+  check(r.certainty == HessianCertainty::ReportedUnverified,
+        "Ex 6.7: ReportedUnverified — a prova de simetria FALHA honestamente");
+  check(lit_eq(r.reason, "hessian_symmetry_unchecked"),
+        "marcador literal 'hessian_symmetry_unchecked' (FailureKind None: parada legítima)");
+  check(r.hessian.rows() == 2 && r.hessian.at(1, 2) && r.hessian.at(2, 1),
+        "as DUAS mistas legítimas são publicadas (apresentadas, nunca silenciadas)");
+  check(!equivalent(expand(r.hessian.at(1, 2)), expand(r.hessian.at(2, 1))),
+        "f_xy e f_yx NÃO provadas idênticas (o motor não falseia prova — medição gt_out B)");
+  });
+
+  scenario("n2_divergence_curl_goldens_wolfram", [] {
+  // GT WL medidos (gt_out.txt): Div[{yz,xz+2y,xy},{x,y,z}]=2; Curl[{-wy,wx,0}]={0,0,2w};
+  // Div[{x,y,z},{x,y,z}]=3; Curl F1={0,0,0}.
+  const Expression x = X(), y = Y(), z = Z(), w = W();
+  const Expression f1 = list(V3(make_mul({y, z}),
+                                make_add({make_mul({x, z}), make_mul({number(2), y})}),
+                                make_mul({x, y})));
+  VectorFieldOutcome dv = divergence(f1, {diff_var(x), diff_var(y), diff_var(z)});
+  check(dv.ok() && dv.value.size() == 1, "div F1 responde escalar-em-lista-de-1");
+  check(format(dv.value[0]) == "add(add(0,2),0)",
+        "golden div F1 = add(add(0,2),0) ≡ 2 (forma composicional MAT-NOTA)");
+  check(equivalent(expand(dv.value[0]), number(2)), "div F1 ≡ 2 PROVADO (GT Wolfram Div=2)");
+  // PIN DUPLO fechado≠solenoidal (Ex 12.29): MESMO campo tem curl={0,0,0} E div=2.
+  VectorFieldOutcome cv = curl(f1, {diff_var(x), diff_var(y), diff_var(z)});
+  check(cv.ok() && cv.value.size() == 3, "curl F1 responde 3 componentes");
+  bool closed = true;
+  for (const Expression& comp : cv.value)
+    closed = closed && equivalent(expand(comp), number(0));
+  check(closed, "PIN fechado≠solenoidal: curl F1 = {0,0,0} PROVADO…");
+  check(equivalent(expand(dv.value[0]), number(2)), "…E div F1 = 2 ≠ 0 no MESMO campo (anti-regressão 'curl zero ⇒ tudo zero')");
+  // rotação rígida Ex 15.3: curl=(0,0,2w), div=0
+  const Expression rot = list(V3(make_mul({number(-1), w, y}), make_mul({w, x}), number(0)));
+  VectorFieldOutcome cr = curl(rot, {diff_var(x), diff_var(y), diff_var(z)});
+  check(cr.ok(), "curl da rotação sem falha");
+  check(equivalent(expand(cr.value[0]), number(0)) && equivalent(expand(cr.value[1]), number(0)),
+        "rotacao: primeiros dois componentes ≡ 0 PROVADO");
+  check(format(cr.value[2]) == "add(w,mul(-1,mul(-1,w)))",
+        "golden terceiro componente = add(w,mul(-1,mul(-1,w))) (composição honesta)");
+  check(equivalent(expand(cr.value[2]), make_mul({number(2), w})),
+        "rotacao: terceiro ≡ 2*w PROVADO (GT Wolfram {0,0,2*w} Ex 15.3)");
+  VectorFieldOutcome dr = divergence(rot, {diff_var(x), diff_var(y), diff_var(z)});
+  check(dr.ok() && equivalent(expand(dr.value[0]), number(0)), "rotacao: div ≡ 0 PROVADO (GT Div=0)");
+  // Ex 15.4: div do campo posição = 3
+  VectorFieldOutcome d3 = divergence(list(V3(x, y, z)), {diff_var(x), diff_var(y), diff_var(z)});
+  check(d3.ok() && format(d3.value[0]) == "add(add(1,1),1)" && equivalent(expand(d3.value[0]), number(3)),
+        "Ex 15.4: div(x,y,z) = 3 exato (golden add(add(1,1),1) ≡ GT Wolfram 3)");
+  // pré-Green: scalar_curl_2d(p,q,x,y) = ∂ₓq − ∂ᵧp
+  Expression sc = scalar_curl_2d(make_pow(y, number(2)), make_pow(x, number(3)), x, y);
+  check(!sc.is_null() && equivalent(expand(sc), expand(make_add({make_mul({number(3), make_pow(x, number(2))}),
+                                                                 make_mul({number(-2), y})}))),
+        "scalar_curl_2d(y²,x³) ≡ 3x²−2y PROVADO (definição pré-Green cap 13)");
+  Expression sc0 = scalar_curl_2d(make_pow(x, number(2)), make_pow(y, number(3)), x, y);
+  check(!sc0.is_null() && equivalent(expand(sc0), number(0)),
+        "scalar_curl_2d(x²,y³) ≡ 0 (campo gradiente — GT Wolfram 0 medido gt_out_c.txt)");
+  });
+
+  scenario("n10_classify_ex_7_3_e_trio_degenerado", [] {
+  // GT WL medido (gt_out_b.txt): f=x³−3x+y³−3y tem pontos (-1,-1)eig{-6,-6} val 4,
+  // (1,1)eig{6,6} val -4, selas em (±1,∓1) val 0.
+  const Expression x = X(), y = Y();
+  const Expression f = make_add({make_pow(x, number(3)), make_mul({number(-3), x}),
+                                 make_pow(y, number(3)), make_mul({number(-3), y})});
+  const Vector pt_mm{number(-1), number(-1)};
+  CriticalPointReport rmm = classify_critical_point(f, pt_mm, {diff_var(x), diff_var(y)});
+  check(rmm.klass == CriticalPointClass::StrictMax,
+        "Ex 7.3 (-1,-1): strict_max (eigs WL {-6,-6} negativa-definida)");
+  check(rmm.value_at_point == number(4), "Ex 7.3 (-1,-1): valor f(p)=4 exato (gabarito)");
+  check(format(rmm.hessian_at_point.at(1, 1)) == "-6" && format(rmm.hessian_at_point.at(2, 2)) == "-6",
+        "Ex 7.3 (-1,-1): Hessiana diagonal (-6,-6) publicada (auditoria pública)");
+  CriticalPointReport rpp = classify_critical_point(f, Vector{number(1), number(1)},
+                                                    {diff_var(x), diff_var(y)});
+  check(rpp.klass == CriticalPointClass::StrictMin && rpp.value_at_point == number(-4),
+        "Ex 7.3 (1,1): strict_min com valor −4 exato (GT WL eig {6,6}, val −4)");
+  for (const Vector& saddle : {Vector{number(1), number(-1)}, Vector{number(-1), number(1)}}) {
+    CriticalPointReport rs = classify_critical_point(f, saddle, {diff_var(x), diff_var(y)});
+    check(rs.klass == CriticalPointClass::Saddle && rs.value_at_point == number(0),
+          "Ex 7.3 ponto misto: saddle com valor 0 (GT WL eig {-6,6}/{6,-6})");
+  }
+  // TRIO degenerado (Thm 7.9 parte 4): H=0 nos três, comportamentos diferentes — o veredito
+  // honesto é DEGENERATE para os três (o teste quadrático NÃO classifica).
+  const Vector origin{number(0), number(0)};
+  const Expression p4x = make_pow(x, number(4)), p4y = make_pow(y, number(4));
+  struct Trio { Expression f; const char* why; };
+  const Trio trio[] = {
+    {make_add({p4x, p4y}), "x⁴+y⁴ (minimo estrito real, H=0)"},
+    {make_mul({number(-1), make_add({p4x, p4y})}), "−x⁴−y⁴ (maximo estrito real, H=0)"},
+    {make_add({p4x, make_mul({number(-1), p4y})}), "x⁴−y⁴ (sela real, H=0)"},
+  };
+  for (const Trio& t : trio) {
+    CriticalPointReport rq = classify_critical_point(t.f, origin, {diff_var(x), diff_var(y)});
+    check(rq.klass == CriticalPointClass::Degenerate,
+          std::string("trio degenerado @0: ") + t.why + " ⇒ Degenerate (H=0 decide NADA)");
+  }
+  // sela clássica xy@0 (H=[[0,1],[1,0]], GT WL eig {-1,1}); min/max quadráticos.
+  CriticalPointReport rs = classify_critical_point(make_mul({x, y}), origin,
+                                                   {diff_var(x), diff_var(y)});
+  check(rs.klass == CriticalPointClass::Saddle, "xy@0: saddle (GT WL eig {-1,1})");
+  CriticalPointReport rquad = classify_critical_point(
+      make_add({make_pow(x, number(2)), make_pow(y, number(2))}), origin,
+      {diff_var(x), diff_var(y)});
+  check(rquad.klass == CriticalPointClass::StrictMin, "x²+y²@0: strict_min (GT eig {2,2})");
+  CriticalPointReport rmax = classify_critical_point(
+      make_add({make_mul({number(-1), make_pow(x, number(2))}),
+                make_mul({number(-1), make_pow(y, number(2))})}), origin,
+      {diff_var(x), diff_var(y)});
+  check(rmax.klass == CriticalPointClass::StrictMax, "−x²−y²@0: strict_max (GT eig {-2,-2})");
+  // ponto NÃO-crítico recusado nomeadamente (nunca classifica H de grad≠0)
+  CriticalPointReport rnc = classify_critical_point(make_add({make_pow(x, number(2)), y}), origin,
+                                                    {diff_var(x), diff_var(y)});
+  check(rnc.klass == CriticalPointClass::NotACriticalPoint,
+        "x²+y@(0,0): not_a_critical_point (∇f(0)=(0,1)≠0 decidido em Q exato)");
+  });
+
+  scenario("n10_polo_origem_honestidade", [] {
+  // Ex 6.7 NO PONTO: o numerador simbólico contém pow(0,-1) — n_evaluate NÃO reduz; ausência de
+  // decisão vira Unverified, jamais "não é crítico" (o ponto TRUE é crítico). Medições:
+  // micro_out.txt (CP67@0=unverified val_null=1 Hrows=2) e RED deste caminho no probe.
+  const Expression x = X(), y = Y();
+  const Expression g = make_mul({x, y,
+      make_add({make_pow(x, number(2)), make_mul({number(-1), make_pow(y, number(2))})}),
+      make_pow(make_add({make_pow(x, number(2)), make_pow(y, number(2))}), number(-1))});
+  CriticalPointReport r = classify_critical_point(g, Vector{number(0), number(0)},
+                                                  {diff_var(x), diff_var(y)});
+  check(r.klass == CriticalPointClass::Unverified,
+        "polo na origem: Unverified — ausente de decisão ≠ classificação errada");
+  check(r.value_at_point.is_null(), "valor f(0,0) não-reducível permanece AUSÊNCIA nomeada (nulo)");
+  check(r.hessian_at_point.rows() == 2, "Hessiana no ponto publicada (2×2) mesmo sob Unverified");
+  });
+
+  scenario("recusas_canonicas_append_only", [] {
+  // Critério 8: cada recusa carrega o LITERAL canônico da failure_matrix (família Calculus).
+  const Expression x = X(), y = Y(), z = Z();
+  VectorFieldOutcome not_list = divergence(x, {diff_var(x)});
+  check(not_list.failure == FailureKind::InvalidArgument &&
+            lit_eq(not_list.reason, "vector_field_not_a_list"),
+        "divergence(escalar) ⇒ invalid-argument 'vector_field_not_a_list'");
+  VectorFieldOutcome two_vars = curl(list({number(1), number(2)}), {diff_var(x), diff_var(y)});
+  check(two_vars.failure == FailureKind::InvalidArgument && lit_eq(two_vars.reason, "curl_needs_3_vars"),
+        "curl em 2 variáveis ⇒ 'curl_needs_3_vars' (dimensão é CONTRATO, não palpite WL)");
+  VectorFieldOutcome short_field = curl(list({x, y, z}), {});
+  check(short_field.failure == FailureKind::InvalidArgument &&
+            lit_eq(short_field.reason, "vector_ops_empty_vars"),
+        "curl vars vazias ⇒ 'vector_ops_empty_vars'");
+  VectorFieldOutcome mismatch = divergence(list({x, y}), {diff_var(x), diff_var(y), diff_var(z)});
+  check(mismatch.failure == FailureKind::InvalidArgument &&
+            lit_eq(mismatch.reason, "vector_field_length_mismatch"),
+        "|field|≠|vars| ⇒ 'vector_field_length_mismatch'");
+  GradientResult grad_list = gradient(list({x, y}), {diff_var(x)});
+  check(grad_list.failure == FailureKind::InvalidArgument &&
+            lit_eq(grad_list.reason, "vector_field_not_a_list"),
+        "gradient(List) ⇒ 'vector_field_not_a_list' (gradiente é de ESCALAR)");
+  HessianResult empty = hessian(x, {});
+  check(empty.failure == FailureKind::InvalidArgument && lit_eq(empty.reason, "vector_ops_empty_vars"),
+        "hessian vars vazias ⇒ 'vector_ops_empty_vars'");
+  // dimensão do ponto ≠ vars: política dot/matmul/cross — reject nomeado (trap sob NO_EXCEPTIONS)
+  EXPECT_REJECT(classify_critical_point(make_pow(x, number(2)), Vector{number(0), number(1)},
+                                        {diff_var(x)}),
+                "classify com |point|≠|vars| é reject (mesma política de cross/dot)");
+  // TODO literal publicado está NA NORMA (core/failure_matrix.hpp é o espelho único)
+  const char* literals[] = {"vector_field_not_a_list", "vector_ops_empty_vars", "curl_needs_3_vars",
+                            "vector_field_length_mismatch", "hessian_symmetry_unchecked"};
+  bool all_normed = true;
+  for (const char* lit : literals) all_normed = all_normed && failure_matrix_lookup(lit) != nullptr;
+  check(all_normed, "todo literal do módulo vector_ops está tabulado na failure_matrix (critério 8)");
+  });
+
+  scenario("dominio_e_ausencia_honesta", [] {
+  // Critério 7: domínio/condições preservados — formas fora das regras formais de derivação
+  // BLOQUEIAM o canal com índice + motivo (contrato DerivativeVectorResult), nunca placeholder.
+  const Expression x = X(), y = Y();
+  const Expression u = custom_function(Identifier{"u"}, {x, y});
+  GradientResult gu = gradient(u, {diff_var(x)});
+  check(!gu.complete() && gu.blocked_at == 0 && gu.failure == FailureKind::NotSupported &&
+            gu.reason == nullptr,
+        "função do usuário sem definição ⇒ blocked_at=0 + canal tipado NotSupported (sem literal: OAD-103)");
+  // Critério 6: exatidão preservada quando exata — coeficiente racional permanece EXATO (Q)
+  const Expression fr = make_mul({rational(3, 2), make_pow(x, number(2)), y});
+  GradientResult gr = gradient(fr, {diff_var(x), diff_var(y)});
+  check(gr.complete() && format(gr.components[0]) == "mul(3/2,mul(2,x),y)" &&
+            format(gr.components[1]) == "mul(3/2,pow(x,2))",
+        "(3/2)x²y: gradiente saí EM Q EXATO (sem decimal — D29/T02)");
+  // ordem>1 em DiffVar vira componente de segunda ordem natural (spec N1.3)
+  GradientResult go = gradient(make_mul({make_pow(x, number(3)), y}),
+                               {diff_var(x, number(2)), diff_var(y)});
+  check(go.complete() && format(go.components[0]) == "mul(mul(3,mul(2,x)),y)",
+        "DiffVar{x,2} ⇒ componente ∂²/∂x² = 6xy exato (ordem como parâmetro da costura)");
+  });
+
+  scenario("determinismo_e_largura", [] {
+  // Critérios 9/10: determinística entre execuções + trabalho limitado pelas máquinas vigentes
+  // (nenhum laço próprio ignora orçamento; a costura delega tudo a differentiate/determinant).
+  const Expression x = X(), y = Y();
+  const Expression fr = make_mul({rational(3, 2), make_pow(x, number(2)), y});
+  GradientResult g1 = gradient(fr, {diff_var(x), diff_var(y)});
+  GradientResult g2 = gradient(fr, {diff_var(x), diff_var(y)});
+  bool same = g1.components.size() == g2.components.size();
+  for (std::size_t i = 0; i < g1.components.size() && same; ++i)
+    same = (format(g1.components[i]) == format(g2.components[i]));
+  check(same, "duas chamadas idênticas ⇒ mesmo formato byte-a-byte (determinismo C1)");
+  // estresse de largura: 64 variáveis dinâmicas pela porta vector<> concluem completas
+  std::vector<DiffVar> many;
+  std::vector<Expression> terms;
+  for (int i = 0; i < 64; ++i) {
+    Expression t = symbol(("t" + std::to_string(i)).c_str());
+    many.push_back(diff_var(t));
+    terms.push_back(make_pow(t, number(2)));
+  }
+  GradientResult wide = gradient(make_add(std::move(terms)), many);
+  check(wide.complete() && wide.components.size() == 64,
+        "gradiente 64-var conclusor (porta vector<>): trabalho O(n) delegado às máquinas vigentes");
+  });
+
+  return report("operacoes vetoriais multivariadas (N1/N2/N10) validadas contra GT Wolfram");
+}
+
+}  // namespace
+
+SYM_MATH_REGISTER("calculus_vector_ops", "calculus", symmath_suite_calculus_vector_ops)
