@@ -972,22 +972,49 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
       if (args.size() != 2u) return conv_refuse("solve_arity");
       std::vector<Expression> unk;
       if (is_list(args[1])) {
-        unk.assign(args[1].args().begin(), args[1].args().end());
+        /* [FIX-UAF] args() devolve TEMPORÁRIO: iterators sobre ele danglingavam antes da cópia
+         * (medido: 'eval(solve([..],[x,y]))' SEGFAULTAVA com n=1108 elementos fantasma — o mesmo
+         * padrão já registrado no classificador transcendental de op_solve). Cópia nomeada primeiro. */
+        const std::vector<Expression> unk_elems = args[1].args();
+        unk.assign(unk_elems.begin(), unk_elems.end());
       } else {
         unk.push_back(args[1]);
       }
       if (unk.empty()) return conv_refuse("solve_arity");
+      /* Desempacotamento de LISTA de equações MESMO padrão do op_solve (CMD): antes esta rota
+       * passava o nó List INTEIRO como um único membro de {eqs} — medição pós-fiação:
+       * 'eval(solve([x*y==1,...],[x,y]))' saía <solve_unsupported> enquanto o CMD nomeava
+       * <nonlinear_system_out_of_slice>. Paridade comando≡expressão exige a MESMA forma.
+       * Cópia nomeada antes dos iterators (lição FIX-UAF abaixo). */
+      std::vector<Expression> eqs;
+      if (is_list(args[0])) {
+        const std::vector<Expression> items = args[0].args();
+        eqs.assign(items.begin(), items.end());
+      } else {
+        eqs.push_back(args[0]);
+      }
       /* [DESIG-REPL/INEQ-FACE] paridade CMD≡expressão: mesma core da face de desigualdades
-       * (gap nº6). Uniões publicam como List de átomos/conjunções reparseáveis; vazio-provado
-       * segue a recusa histórica da rota (solve_no_solutions — precedência SOLVAL pinada). */
+       * (gap nº6) E MESMAS regras de gate do op_solve: relação pura única → engine; sistema com
+       * relações puras → recusa nomeada própria; sistema MIXTO [eq,ineq] → motor histórico. */
       {
-        InequalityConstraint probe;
-        if (constraint_from_expression(args[0], &probe) &&
-            probe.relation != Relation::Equal) {
+        bool saw_pure_relation = false;
+        bool saw_equation_or_other = false;
+        Expression relation_node;
+        for (const Expression& eq : eqs) {
+          InequalityConstraint probe;
+          if (constraint_from_expression(eq, &probe) && probe.relation != Relation::Equal) {
+            saw_pure_relation = true;
+            relation_node = eq;
+          } else {
+            saw_equation_or_other = true;
+          }
+        }
+        if (saw_pure_relation && !saw_equation_or_other) {
+          if (eqs.size() != 1u) return conv_refuse("inequality_system_unsupported");
           if (unk.size() != 1u) return conv_refuse("solve_needs_single_variable");
           InequalitySolution solution;
           const char* why = nullptr;
-          if (!solve_inequality_core(args[0], unk[0], &solution, &why)) {
+          if (!solve_inequality_core(relation_node, unk[0], &solution, &why)) {
             return conv_refuse(why);
           }
           if (solution.empty_proven) return conv_refuse("solve_no_solutions");
@@ -997,12 +1024,19 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
       }
       SolutionSet set;
       try {
-        set = solve({args[0]}, unk, Assumptions(), SolveOptions());
+        set = solve(eqs, unk, Assumptions(), SolveOptions());
       } catch (...) {
         return conv_refuse("solve_trap");
       }
       const sm_status fs = map_failure(set.failure);
-      if (fs != SYM_OP_OK) return conv_refuse("solve_unsupported");
+      if (fs != SYM_OP_OK) {
+        /* [SPRINT-0/RECUSAS-CRUAS fiada] paridade CMD≡expressão: causa tipada da lib
+         * (SolutionSet.refusal, append-only) vence o palpite local. */
+        if (set.refusal != SolveRefusal::None) {
+          return conv_refuse(solve_refusal_name(set.refusal));
+        }
+        return conv_refuse("solve_unsupported");
+      }
       if (set.proven_empty() || set.solutions.empty()) {
         /* ausência PROVADA ≠ lista-vazia-muda: recusa nomeada (borda registrada na missão) */
         return conv_refuse("solve_no_solutions");
@@ -4531,6 +4565,15 @@ sm_status op_solve(const char* const* argv, int argc, sm_result* out) {
   {
     sm_status fs = map_failure(set.failure);
     if (fs != SYM_OP_OK) {
+      /* [SPRINT-0/RECUSAS-CRUAS fiada] o núcleo agora NOMEIA sua recusa estruturada
+       * (SolutionSet.refusal, canal tipado append-only): o literal canônico da lib vale mais que
+       * o palpite local de 'transcendental' e é publicado quando existe. Medido antes da fiação:
+       * 'solve([x*y==1,x+y==3],[x,y])' caía CRUO ('entrada invalida', audit §6.2/b7). */
+      if (set.refusal != SolveRefusal::None) {
+        copy_capped(solve_refusal_name(set.refusal), out->qualifier, sizeof(out->qualifier),
+                    NULL_BOOL());
+        return fs;
+      }
       /* [SOLVE-NAMED] Recusa genérica ganhando causa quando a FORMA explica o motivo: equação com função
        * transcendental fora das regras algébricas fecha em NotSupported sem dizer nada. Diagnóstico é
        * feito sobre o input (presença de Log/Exp/arco-trig/etc.), nunca sobre resultado inventado. */
