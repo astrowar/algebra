@@ -68,6 +68,9 @@ static const cmd_entry commands[] = {
   /* [DESIG-REPL/b1-audit] argc 1..2: segundo slot OPCIONAL = dígitos solicitados
    * (numv(pi,50)); validação/arredondamento honesto vivem no adaptador (lib pronta). */
   CMD("numv", SYM_OP_NUMERIC, 1, 2),
+  /* [SPEC-A4/LN-ALIAS] alias LONGO append-only de numv (repl_evolution_spec sec.5-alt-1): a forma
+   * canônica permanece numv; 'numeric' chama a MESMA porta com o MESMO contrato de aridade. */
+  CMD("numeric", SYM_OP_NUMERIC, 1, 2),
   CMD("eq", SYM_OP_EQUIVALENT, 2, 2),
   CMD("solve", SYM_OP_SOLVE, 2, 4),
   /* [DSOLVE] classe + dados estruturados; o adaptador valida argc por classe e recusa nomeado. */
@@ -764,6 +767,12 @@ static bool run_assume(sm_session* s, const char* rest, unsigned col) {
  * no catálogo de funções). Medido: exigir gramática de expressão aqui fazia toda chamada de dsolve
  * morrer com 'nome-desconhecido' na coluna 1. Identificador puro segue direto ao motor, que é quem
  * decide o que um nome significa; texto com operador continua passando pela gramática. */
+static bool is_bare_identifier(const char* text); /* protótipo adiantado */
+/* [SPEC-A4/§5-alt-1] protótipo adiantado: a recusa nomeada de 'N(...)'/'N[...]' é chamada tanto
+ * pela pre-verificação de argumentos quanto pela validação da linha avulsa. */
+static bool reject_numeric_form(sm_session* s, const char* text, unsigned len,
+                                unsigned base_col);
+
 static bool is_bare_identifier(const char* text) {
   unsigned i = 0;
   char c;
@@ -782,6 +791,10 @@ static bool is_bare_identifier(const char* text) {
 static bool preflight_argument(sm_session* s, const char* text, unsigned col) {
   if (is_bare_identifier(text)) {
     return true;   /* referência de nome: decisão fica com o motor */
+  }
+  /* [SPEC-A4/§5-alt-1] mesma recusa nomeada da linha avulsa dentro de argumentos de comando. */
+  if (reject_numeric_form(s, text, (unsigned)sm_strlen(text), col)) {
+    return false;
   }
   /* O contrato de sm_parse reinicia o contexto a cada chamada: nada aqui precisa ser zerado à mão
    * (e esta camada nao inclui <string.h>, por decisão de portabilidade registrada). */
@@ -993,10 +1006,41 @@ static sm_status run_call(sm_session* s, const cmd_entry* ce, const char* line,
  * (conservador: erro de sintaxe nunca chega ao motor). */
 static bool reserved_name(const char* nm, unsigned len); /* protótipo: definida na seção de bindings */
 static bool close_to_catalog(const char* nm, unsigned len); /* [DECL-FIRST] palpite-preservação */
+static const sm_binding* find_var(const sm_session* s, const char* nm, unsigned len);
+
+/* [SPEC-A4/§5-alt-1] Recusa NOMEADA orientativa da forma WL 'N(...)'/‘N[...]': a casa NÃO copia o
+ * built-in protegido 'N' (colisão com o espaço de nombres simples + política de catálogo FECHADO);
+ * a forma canônica é numv (laudo superior: método+erro_acotado). Guidance medível em vez de erro mudo.
+ * BINDING declarado de 'N' tem precedência (a sessão manda no próprio vocabulário). Devolve true
+ * quando emitiu a recusa (o chamador aborta a linha). */
+static bool reject_numeric_form(sm_session* s, const char* text, unsigned len,
+                                unsigned base_col) {
+  unsigned i;
+  for (i = 0; i < len; i++) {
+    if (text[i] != 'N') continue;
+    if (i > 0u && ident_cont((unsigned char)text[i - 1u])) continue; /* nome maior: não é 'N' */
+    unsigned j = i + 1u;
+    if (j < len && ident_cont((unsigned char)text[j])) continue;     /* ex.: 'Num(' */
+    if (j >= len || (text[j] != '(' && text[j] != '[')) continue;
+    if (find_var(s, "N", 1) != NULL) return false;                   /* declarado: a sessão manda */
+    emit_err(s, SYM_ERR_UNKNOWN_NAME, base_col + i,
+             "use_numv_for_numeric: 'N(...)'/'N[...]' nao eh superficie da casa — use "
+             "numv(expr[,digitos]) (ex.: numv(pi,50)); a forma canonica e numv "
+             "(repl_evolution_spec sec.5-alt-1)");
+    return true;
+  }
+  return false;
+}
 
 static bool validate_expr(sm_session* s, const char* text) {
   unsigned len = (unsigned)sm_strlen(text);
   unsigned i = 0;
+  /* [SPEC-A4/§5-alt-1] 'N(...)'/'N[...]' sai NOMEADO aqui antes de qualquer rota: sem esta porta,
+   * 'N[pi]' virava produto implícito 'N * list(pi)' (medido) — silêncio matemático onde a spec
+   * pediu guidance ('use numv(pi,50)'). */
+  if (reject_numeric_form(s, text, len, 0u)) {
+    return false;
+  }
   /* [DECL-FIRST/recusa-nomeada] aplicação NÃO-declarada com forma identificável
    * (IDENT '(' IDENT ')' — argumento um único identificador, parêntese IMEDIATO ao nome para
    * não sequestrar produto implícito 'f (t)') ganha mensagem ACIONÁVEL apontando o canal de
@@ -1945,7 +1989,8 @@ static bool run_session_cmd(sm_session* s, const char* line) {
                "coth sech csch erf floor sign   |   operador: D(f,x[,n]) derivada formal\n"
                "analise: analyze_rational(f,x) assintotas/buracos | recurrence([c..],[a0..][,[c,s]])\n"
                "constantes: pi e i (simbolos; o motor decide valores)\n"
-               "sessao: help version format linear|2d|pretty|canonical width N height N clear "
+               "sessao: help version format linear|2d|pretty|canonical|standard(=linear) "
+               "precision N|off width N height N clear "
                "quit exit vars hist banner\n");
     s->io.puts(s->io.user,
                "formas com dois-pontos: :help :vars :hist :clear :quit ... "
@@ -2109,7 +2154,10 @@ static bool run_session_cmd(sm_session* s, const char* line) {
   }
   if (cmd_prefix(line, "format", &hit)) {
     tcol = (unsigned)(hit.tail - line);
-    if (sm_streq(hit.tail, "linear")) {
+    if (sm_streq(hit.tail, "linear") || sm_streq(hit.tail, "standard")) {
+      /* [SPEC-A3/§5-alt-3] 'standard' é alias EXPLÍCITO um-para-um de 'linear' (o formato
+       * estándar determinístico re-parseável); 'pretty' permanece o bonito default — NUNCA
+       * muitos-para-um silencioso. Mesma política documentada em ui/docs/grammar.md. */
       s->ropts.mode = SYM_FMT_LINEAR;
     } else if (sm_streq(hit.tail, "2d")) {
       s->ropts.mode = SYM_FMT_2D;
@@ -2121,8 +2169,50 @@ static bool run_session_cmd(sm_session* s, const char* line) {
       s->ropts.pretty = false;
     } else {
       emit_err(s, SYM_ERR_SYNTAX, tcol,
-               "format expects 'linear', '2d', 'pretty' or 'canonical'");
+               "format expects 'linear', '2d', 'pretty', 'canonical' or 'standard' (alias de linear)");
     }
+    return true;
+  }
+  /* [SPEC-A4/§5-alt-2] Setting de precisão da sessão: NUNCA mudo. A configuração é confirmada na
+   * tela e cada saída numv subsequente rotula a procedência ('fonte:session') — a procedência vira
+   * dado visível, preservando auditoria e goldens auto-contidos (§5-alt-2 do autor da spec).
+   * Sem <string.h>/<stdio.h> nesta camada (política de portabilidade do núcleo): zero à mão +
+   * sm_buf para o eco do inteiro. */
+  if (cmd_prefix(line, "precision", &hit)) {
+    tcol = (unsigned)(hit.tail - line);
+    const char* rest = skip_ws(hit.tail);
+    sm_result res;
+    {
+      char* zero_at = (char*)&res;
+      size_t z;
+      for (z = 0; z < sizeof(res); z++) {
+        zero_at[z] = '\0';
+      }
+    }
+    if (sm_streq(rest, "off")) {
+      const char* off_argv[1] = {"off"};
+      s->engine->invoke(s->engine->user, SYM_OP_SET_PRECISION, off_argv, 1, &res);
+      s->io.puts(s->io.user, "precision: off (volta a precisao de trabalho da maquina)\n");
+      return true;
+    }
+    long v = 0;
+    if (!parse_uint_arg(rest, 1000000, &v)) {
+      emit_err(s, SYM_ERR_SYNTAX, tcol, "precision expects integer 1..1000000 or 'off'");
+      return true;
+    }
+    char spec[32];
+    sm_buf b;
+    sm_buf_init(&b, spec, sizeof(spec));
+    sm_buf_int(&b, v);
+    if (!sm_buf_ok(&b)) {
+      emit_err(s, SYM_ERR_SIZE, tcol, "precision digits exceed internal buffer");
+      return true;
+    }
+    const char* arg_argv[1] = {spec};
+    s->engine->invoke(s->engine->user, SYM_OP_SET_PRECISION, arg_argv, 1, &res);
+    s->io.puts(s->io.user, "precision: solicitada=");
+    s->io.puts(s->io.user, spec);
+    s->io.puts(s->io.user, " (numv sem digitos explícitos passa a usar este valor, rotulado fonte:session)\n");
     return true;
   }
   if (cmd_prefix(line, "width", &hit)) {

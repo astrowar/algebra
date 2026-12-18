@@ -249,6 +249,12 @@ unsigned g_n_declared_functions = 0u;
 static char g_declared_storage[64][32];
 static char g_declared_var_storage[64][32];
 
+/* [SPEC-A4/§5-alt-2] Setting de precisão da sessão ('precision N'): 0 = desligado (default —
+ * precisa de trabalho da máquina). Quando ligado, numv SEM dígitos explícitos usa este valor e
+ * rotula 'fonte:session'; dígitos explícitos vencem e rotulam 'fonte:explicita'. Estado de
+ * processo único (mesmo modelo documentado de g_conv e g_declared). */
+long long g_precision_setting_digits = 0;
+
 static bool name_span_eq(const char* a, unsigned la, const char* b) {
   if (la != (unsigned)strlen(b)) return false;
   for (unsigned t = 0u; t < la; t++) {
@@ -429,7 +435,9 @@ bool conv_ranges_from_call_args(const std::vector<Expression>& range_args,
 bool is_expression_op_name(const std::string& n) {
   static const char* const kExprOps[] = {"diff", "intg", "lim", "series", "solve", "at",
                                          "simplify", "expand", "factor", "together", "apart",
-                                         "cancel", "texp", "treduce", "numv", "substitute",
+                                         "cancel", "texp", "treduce", "numv",
+                                         /* [SPEC-A4/LN-ALIAS] alias longo append-only de numv */
+                                         "numeric", "substitute",
                                          "roots", "find_root", "n_sum", "n_product",
                                          "n_integrate", "optimize",
                                          /* [SPRINT-1/F1] geometria de vetores (lista literal [a,b,c]) */
@@ -1238,16 +1246,23 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
       *out = r;
       return true;
     }
-    if (name == "numv") {
+    if (name == "numv" || name == "numeric") {
       /* espelho fiel do op_numeric: só publica o que o motor AVALIOU numericamente; a ausência
        * mantém as causas tipadas já medidas (transcendentais x não-digitizável). O flag de
        * apresentação [aproximado] não viaja dentro de expressão — os dígitos '~' vivem no próprio
        * valor formatado pela ilha Numeric. [NUMV-DISTRIB] compostas com π/e fecham agora pela rota
-       * recursiva estrutural DENTRO da expressão ('1+numv(pi)' dobra para 1+~π). */
+       * recursiva estrutural DENTRO da expressão ('1+numv(pi)' dobra para 1+~π).
+       * [SPEC-A4/LN-ALIAS] 'numeric' é alias LONGO append-only desta MESMA porta (numv canônico). */
       if (args.size() != 1u && args.size() != 2u) return conv_refuse("numv_arity");
       /* [DESIG-REPL/b1-audit] paridade CMD≡expressão: 2º slot OPCIONAL de dígitos
        * solicitados (mesma validação/rotulagem do op_numeric). */
       long long requested_digits = static_cast<long long>(machine_precision().decimal_digits);
+      /* [SPEC-A4/§5-alt-2] o setting da sessão vale quando não há dígitos explícitos na chamada
+       * (a ROTULAGEM fonte:session|explicita vive no laudo da rota CMD — expression-truth não
+       * carrega conditions; paridade de VALOR mantida entre as duas portas). */
+      if (g_precision_setting_digits > 0) {
+        requested_digits = g_precision_setting_digits;
+      }
       if (args.size() == 2u) {
         /* dobra-first pela MESMA disciplina do slot de direção do lim (presentation-fold) */
         const Expression digits_node = simplify(args[1]);
@@ -4391,11 +4406,21 @@ sm_status op_numeric(const char* const* argv, int argc, sm_result* out) {
   /* [DESIG-REPL/b1-audit] argc 1..2: segundo slot OPCIONAL = dígitos SOLICITADOS
    * (numv(pi,50)); a lib sempre rotulou solicitada-vs-efetiva, então pedir mais do que a
    * máquina representa é honestidade, não erro. <=0/não-inteiro vira recusa nomeada própria
-   * da borda (espelho do InvalidDigitsRequest da lib). */
+   * da borda (espelho do InvalidDigitsRequest da lib).
+   * [SPEC-A4/LN-ALIAS] esta porta serve ALSO 'numeric(e[,N])' — o alias LONGO append-only;
+   * numv permanece a forma canônica documentada (mesma porta, mesmo contrato). */
   if (argc < 1 || argc > 2) {
     return SYM_OP_INVALID_ARG;
   }
   long long requested_digits = static_cast<long long>(machine_precision().decimal_digits);
+  /* [SPEC-A4/§5-alt-2] procedência VISÍVEL: dígitos explícitos vencem (fonte:explicita); sem
+   * eles, o setting da sessão ('precision N') vale e é rotulado (fonte:session) — nunca silêncio;
+   * sem nenhum dos dois, o laudo mantém o formato histórico (precisão de trabalho da máquina). */
+  const char* digits_fonte = nullptr;
+  if (g_precision_setting_digits > 0) {
+    requested_digits = g_precision_setting_digits;
+    digits_fonte = "session";
+  }
   if (argc == 2) {
     char* endp = NULL;
     long long digits = strtoll(argv[1], &endp, 10);
@@ -4404,6 +4429,7 @@ sm_status op_numeric(const char* const* argv, int argc, sm_result* out) {
       return SYM_OP_INVALID_ARG;
     }
     requested_digits = digits;
+    digits_fonte = "explicita";
   }
   if (!text_to_expr(argv[0], &e, &cat)) {
     return SYM_OP_INVALID_ARG;
@@ -4443,8 +4469,14 @@ sm_status op_numeric(const char* const* argv, int argc, sm_result* out) {
       if (dig.available) {
         Expression pub = approximate(Numeric{dig.value});
         char line_prec[96];
-        std::snprintf(line_prec, sizeof(line_prec), "precisao:solicitada=%lld;efetiva=%lld",
-                      dig.requested_digits, dig.effective_digits);
+        if (digits_fonte != nullptr) {
+          std::snprintf(line_prec, sizeof(line_prec),
+                        "precisao:solicitada=%lld;fonte:%s;efetiva=%lld",
+                        dig.requested_digits, digits_fonte, dig.effective_digits);
+        } else {
+          std::snprintf(line_prec, sizeof(line_prec), "precisao:solicitada=%lld;efetiva=%lld",
+                        dig.requested_digits, dig.effective_digits);
+        }
         char line_err[96];
         std::snprintf(line_err, sizeof(line_err), "erro_acotado:max=%.1e", dig.achieved_error);
         const std::string conds = std::string("metodo:") + dig.method + "\n" + line_prec +
@@ -4470,8 +4502,14 @@ sm_status op_numeric(const char* const* argv, int argc, sm_result* out) {
       if (rec.available && rec.origin == NumericOrigin::MachineApproximation) {
         Expression pub = approximate(Numeric{rec.value.to_double().value_or(0.0)});
         char line_prec[96];
-        std::snprintf(line_prec, sizeof(line_prec), "precisao:solicitada=%lld;efetiva=%lld",
-                      rec.requested_digits, rec.effective_digits);
+        if (digits_fonte != nullptr) {
+          std::snprintf(line_prec, sizeof(line_prec),
+                        "precisao:solicitada=%lld;fonte:%s;efetiva=%lld",
+                        rec.requested_digits, digits_fonte, rec.effective_digits);
+        } else {
+          std::snprintf(line_prec, sizeof(line_prec), "precisao:solicitada=%lld;efetiva=%lld",
+                        rec.requested_digits, rec.effective_digits);
+        }
         char line_err[96];
         std::snprintf(line_err, sizeof(line_err), "erro_acotado:max=%.1e", rec.absolute_error_bound);
         const std::string conds = std::string("metodo:") + rec.method + "\n" + line_prec +
@@ -5606,6 +5644,23 @@ sm_status dispatch(void* user, sm_op op, const char* const* argv, int argc,
     }
     case SYM_OP_DECLARE_FN:
       return op_declare_fn(argv, argc, out); /* [DECL-FIRST] registro de declarações */
+    case SYM_OP_SET_PRECISION: {
+      /* [SPEC-A4/§5-alt-2] Setting de precisão da sessão (molde do transporte SYM_OP_DECLARE_FN:
+       * a sessão notifica, o motor guarda). 'off' limpa; inteiro >=1 configura. A validação dura
+       * é da borda numv (que rotula fonte:session|explicita); aqui só se guardava o dado. */
+      if (argc != 1) return SYM_OP_INVALID_ARG;
+      if (strcmp(argv[0], "off") == 0) {
+        g_precision_setting_digits = 0;
+        return SYM_OP_OK;
+      }
+      char* endp = NULL;
+      const long long digits = strtoll(argv[0], &endp, 10);
+      if (endp == argv[0] || *endp != '\0' || digits < 1) {
+        return SYM_OP_INVALID_ARG;
+      }
+      g_precision_setting_digits = digits;
+      return SYM_OP_OK;
+    }
     default:
       return SYM_OP_NOT_SUPPORTED; /* operacao fora do contrato: nunca palpite */
   }
@@ -5628,7 +5683,9 @@ extern "C" const char* smu_expr_op_name(unsigned i);
 namespace {
 const char* const kExportedExprOps[] = {"diff", "intg", "lim", "series", "solve", "at",
                                         "simplify", "expand", "factor", "together", "apart",
-                                        "cancel", "texp", "treduce", "numv", "substitute",
+                                        "cancel", "texp", "treduce", "numv",
+                                        /* [SPEC-A4/LN-ALIAS] alias longo append-only de numv */
+                                        "numeric", "substitute",
                                         "roots", "find_root", "n_sum", "n_product",
                                         "n_integrate", "optimize"};
 }  // namespace

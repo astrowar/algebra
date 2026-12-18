@@ -524,6 +524,35 @@ Resultados implícitos (`==(...)`) saem em forma canônica porque a gramática d
 isso é limitação registrada, não erro silencioso. Condições e soluções singulares perdidas por divisão
 viajam no canal de condições.
 
+## Adoções da SPEC — `docs/design/repl_evolution_spec.md` §5 (onda uiW/ui-wave-fecho)
+
+Bloco de decisões para auditoria futura: cada adição cita a recomendação do autor da spec que a
+originou. Estado base: 30f0142; medições em `tmp/uiW_progress.md` e probes `tmp/uiW_probe*`.
+
+- **[SPEC-A3/§5-alt-3] `:format standard` = alias EXPLÍCITO um-para-um de `linear`.** Motivo do
+  autor: mapear `standard`→`pretty` criaria dois nomes pro mesmo formato e uma colisão muitos-para-um
+  silenciosa. Implementado como MESMA branch de `linear` em session.c (zero semântica nova);
+  `pretty` permanece o bonito default; a mensagem de erro de `:format` lista os cinco nomes.
+- **[SPEC-A4/§5-alt-1] alias LONGO `numeric(e[,N])` mantendo `numv` canônico.** O autor discorda de
+  aceitar `N[...]`: colide com o espaço de nombres simples, enfraquece o catálogo FECHADO e copia o
+  problema de namespace da WL. Implementação: `numeric` entra no catálogo/parser, na tabela de comandos
+  e nas tabelas de ops-de-expressão com a MESMA porta de `numv` (padrão [LN-ALIAS] append-only,
+  precedentes coth/sech/csch). `N(...)` e `N[...]` viram RECUSA NOMEADA orientativa
+  (`use_numv_for_numeric`, guidance "use numv(pi,50)") nas duas rotas de entrada (linha avulsa e
+  argumentos de comando); binding declarado de `N` tem precedência (a sessão manda no próprio
+  vocabulário). Bônus characterizado: `N[pi]` antes parseava como produto implícito `N * list(pi)`.
+- **[SPEC-A4/§5-alt-2] procedência VISÍVEL do setting de precisão — `:precision N | off`.** O autor
+  discorda do ":precision mudo" (setting que silently altera numv subsequente): a configuração agora
+  (i) imprime confirmação na tela e (ii) cada laudo numv subsequente carrega a fonte —
+  `precisao:solicitada=N;fonte:session;efetiva=M` quando os dígitos vêm do setting e
+  `...;fonte:explicita;...` quando vem do slot explícito (que sempre vence). Sem setting e sem slot,
+  o laudo histórico permanece byte-a-byte (precisão de trabalho da máquina — neutrality registrada).
+  Transporte: op NOVO append-only `SYM_OP_SET_PRECISION` (molde do `SYM_OP_DECLARE_FN`; a sessão
+  notifica, o motor guarda — nenhum campo novo em `sm_engine`). Re-pins legítimos: goldens 233/234
+  (dígitos explícitos passaram a rotular `fonte:explicita`).
+- **[UIW/G1–G3] faces E6/n_integrate/diff** documentadas nas seções próprias (tabela de comandos e
+  tabela de causas nomeadas acima) — mesma disciplina de rastreabilidade.
+
 ## NÃO suportado (registrado, não adivinhado)
 - `a := expr` (atribuição) e definição de funções abstratas — erro de sintaxe claro;
   destravar exigiria expor `engine/definitions.hpp` na interface do motor.

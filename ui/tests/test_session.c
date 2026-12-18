@@ -378,10 +378,12 @@ static void test_banner(void) {
    * e em [UI-R1/MULTIVAR] com grad/jac/hess/divergence/curl/scalar_curl/
    * classify_critical_point (faces REPL das 8 portas do SPRINT-1 lib — vector_ops.hpp;
    * atualização PROPOSITAIS deste lote: 58→65 funcs; sem CMDs novos).
+   * e em [UIW/G4] com 'numeric' — alias LONGO append-only de numv (repl_evolution_spec
+   * §5-alt-1, padrão [LN-ALIAS]); atualização PROPOSITAIS deste lote: 65→66 funcs.
    * O pin fixa o numero ATUAL;
    * qualquer outra adicao ao catalogo tem de atualiza-lo aqui de proposito,
    * nunca por regeneracao silenciosa. */
-  HT_CHECK(strstr(buf, "65 funcs") != NULL);
+  HT_CHECK(strstr(buf, "66 funcs") != NULL);
   HT_CHECK(strstr(buf, "3 consts") != NULL);
   HT_CHECK(strstr(buf, ":help") != NULL);
   /* overflow devolve apresentacao vazia, nunca truncamento/lixo */

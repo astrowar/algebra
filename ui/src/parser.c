@@ -72,6 +72,11 @@ static const char* const catalog_fns[] = {
    * FORMA-EXPRESSÃO (dispatch genérico no tradutor; CMDs seguem como açúcar). substitute entra como
    * superfície EXPRESSÃO-PRÓPRIA (não tem CMD histórico — whitelist do guard registra o porquê). */
   "simplify", "expand", "factor", "together", "apart", "cancel", "texp", "treduce", "numv",
+  /* [SPEC-A4/LN-ALIAS] alias LONGO de numv (docs/design/repl_evolution_spec.md §5-alt-1): a forma
+   * OFICIAL permanece numv (canônica, laudo superior ao da WL); 'numeric' é o alias longo append-only
+   * no padrão [LN-ALIAS] — mesmo alvo, zero semântica nova. 'N[…]' NÃO entra: recusa NOMEADA
+   * orientativa na sessão ('use_numv_for_numeric') evita colisão com nombres simples. */
+  "numeric",
   "substitute",
   /* [REPL-UNIVERSAL/fase-numerica] ilha numérica como FORMA-EXPRESSÃO (mesmas faces dos CMDs). */
   "roots", "find_root", "n_sum", "n_product", "n_integrate", "optimize",
