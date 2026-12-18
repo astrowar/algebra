@@ -44,6 +44,13 @@ std::optional<Rational> eval_exact(const Expression& expr, const Expression& var
 std::optional<double> sample_double(const Expression& expr, const Expression& var,
                                     const Rational& point);
 
+// [SPRINT-2/L2] Amostragem com coordenas PARCIALMENTE vinculadas: cada par resolve um símbolo do
+// integrando que NÃO é a variável corrente (integração iterada: coordenadas externas já amostradas
+// alimentam o painel interno). Sem bindings o caminho é idêntico ao de sample_double.
+std::optional<double> sample_double_with(const Expression& expr, const Expression& var,
+                                         const Rational& point,
+                                         const std::vector<std::pair<Expression, Rational>>& bindings);
+
 // Representante RACIONAL de um double com `digits` casas decimais (teto DERIVADO da config de
 // precisão da máquina — binary64: teto 15 dígitos/magnitude 1e12; docs/machine_precision.md).
 // O denominador 10^digits mantém a perda de precisão VISÍVEL (D7) em vez de silenciosa. nullopt

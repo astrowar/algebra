@@ -503,32 +503,45 @@ std::optional<DigitizedBounds> constant_bounds(const IteratedRange& range, long 
 
 }  // namespace
 
+// [SPRINT-2/L2] Forward declaration da fatia multidimensional (definição mais abaixo com
+// linkage interno; chamada a partir das duas portas públicas).
+namespace {
+NIntegrationResult n_integrate_ndim(const Expression& integrand,
+                                    const std::function<Numeric(const std::vector<Numeric>&)>* black_box,
+                                    const std::vector<IteratedRange>& ranges,
+                                    const NIntegrateOptions& options);
+}  // namespace
+
 NIntegrationResult n_integrate(const Expression& integrand, const std::vector<IteratedRange>& ranges,
                               const NIntegrateOptions& options) {
   // Um range de bordas constantes; breakpoints enviados exigem particionamento ainda não implementado.
-  if (ranges.size() != 1 || !options.breakpoints.empty()) return NIntegrationResult{};
-  const auto bounds = constant_bounds(ranges.front(), effective_digits(options));
-  if (!bounds) return NIntegrationResult{};
-  // Caminho-exato aditivo (precedente-casa 'zero exato verificável por substituição direta'): o
-  // integrando LITERALMENTE-zero converge a 0 sem amostragem — preserva a face legítima ∫0 contra
-  // o guard-de-massa SHC-176, que degrada apenas quadraturas SEM evidência-positive-de-forma.
-  const auto exact_zero = integrand.try_rational();
-  if (exact_zero && exact_zero->is_zero()) {
-    NIntegrationResult result;
-    result.status = NumericStatus::Converged;
-    result.value = assemble_value(0.0, 0.0, effective_digits(options));
-    result.failure = FailureKind::None;
+  if (ranges.size() == 1 && options.breakpoints.empty()) {
+    const auto bounds = constant_bounds(ranges.front(), effective_digits(options));
+    if (!bounds) return NIntegrationResult{};
+    // Caminho-exato aditivo (precedente-casa 'zero exato verificável por substituição direta'): o
+    // integrando LITERALMENTE-zero converge a 0 sem amostragem — preserva a face legítima ∫0 contra
+    // o guard-de-massa SHC-176, que degrada apenas quadraturas SEM evidência-positive-de-forma.
+    const auto exact_zero = integrand.try_rational();
+    if (exact_zero && exact_zero->is_zero()) {
+      NIntegrationResult result;
+      result.status = NumericStatus::Converged;
+      result.value = assemble_value(0.0, 0.0, effective_digits(options));
+      result.failure = FailureKind::None;
+      return result;
+    }
+    const ExprProbe probe{&integrand, &ranges.front().variable};
+    NIntegrationResult result = integrate_kernel(Sampler{&expr_probe, &probe}, bounds->lo,
+                            bounds->hi, options, /*expr_face=*/true,
+                            bounds->lo_shift, bounds->hi_shift);
+    /* [SPRINT-0/DEF-1] rótulo COMO DADO: a fronteira foi digitalizada (pi/e) — o consumidor vê
+     * BoundaryDigitized em warnings e nunca confunde com intervalo de bordas racionais exatas. */
+    if (bounds->transcendental)
+      result.warnings.push_back(NumericWarning::BoundaryDigitized);
     return result;
   }
-  const ExprProbe probe{&integrand, &ranges.front().variable};
-  NIntegrationResult result = integrate_kernel(Sampler{&expr_probe, &probe}, bounds->lo,
-                          bounds->hi, options, /*expr_face=*/true,
-                          bounds->lo_shift, bounds->hi_shift);
-  /* [SPRINT-0/DEF-1] rótulo COMO DADO: a fronteira foi digitalizada (pi/e) — o consumidor vê
-   * BoundaryDigitized em warnings e nunca confunde com intervalo de bordas racionais exatas. */
-  if (bounds->transcendental)
-    result.warnings.push_back(NumericWarning::BoundaryDigitized);
-  return result;
+  /* [SPRINT-2/L2] MULTIDIMENSÃO (ranges.size() != 1): porta generalizada por quadratura adaptativa
+   * aninhada; o caminho 1D acima permanece BYTE-A-BYTE idêntico ao vigente (mesmo código). */
+  return n_integrate_ndim(integrand, nullptr, ranges, options);
 }
 
 namespace {
@@ -541,23 +554,376 @@ std::optional<double> bb_probe(const void* ctx, const Rational& x) {
   if (!point) return std::nullopt;
   return (*p->fn)({Numeric{*point}}).value();
 }
+
+// Forward declarations da fatia [SPRINT-2/L2] (definições no bloco multidimensional abaixo):
+// expressional passa o integrando; caixa-preta passa o callback do chamador (null um dos dois).
+NIntegrationResult n_integrate_ndim(const Expression& integrand,
+                                    const std::function<Numeric(const std::vector<Numeric>&)>* black_box,
+                                    const std::vector<IteratedRange>& ranges,
+                                    const NIntegrateOptions& options);
 }  // namespace
 
 NIntegrationResult n_integrate_black_box(
     const std::function<Numeric(const std::vector<Numeric>&)>& sample_fn,
     const std::vector<IteratedRange>& ranges, const NIntegrateOptions& options) {
-  if (ranges.size() != 1 || !options.breakpoints.empty()) return NIntegrationResult{};
-  const auto bounds = constant_bounds(ranges.front(), effective_digits(options));
-  if (!bounds) return NIntegrationResult{};
-  // Mesma trajetória do wrapper anterior: ponto -> double, nulo se não amostrável, .value() senão.
-  const auto probe = BbProbe{&sample_fn};
-  NIntegrationResult result = integrate_kernel(Sampler{&bb_probe, &probe}, bounds->lo,
-                          bounds->hi, options, /*expr_face=*/false,
-                          bounds->lo_shift, bounds->hi_shift);
-  if (bounds->transcendental)
+  if (ranges.size() == 1 && options.breakpoints.empty()) {
+    const auto bounds = constant_bounds(ranges.front(), effective_digits(options));
+    if (!bounds) return NIntegrationResult{};
+    // Mesma trajetória do wrapper anterior: ponto -> double, nulo se não amostrável, .value() senão.
+    const auto probe = BbProbe{&sample_fn};
+    NIntegrationResult result = integrate_kernel(Sampler{&bb_probe, &probe}, bounds->lo,
+                            bounds->hi, options, /*expr_face=*/false,
+                            bounds->lo_shift, bounds->hi_shift);
+    if (bounds->transcendental)
+      result.warnings.push_back(NumericWarning::BoundaryDigitized);
+    return result;
+  }
+  /* [SPRINT-2/L2] MULTIDIMENSIONAL: o callback recebe o PONTO COMPLETO (todas as coordenadas já
+   * vinculadas), como a assinatura publica — mesma disciplina do dispatch expressional acima. */
+  return n_integrate_ndim(Expression(), &sample_fn, ranges, options);
+}
+
+/* [SPRINT-2/L2] ---- n_integrate MULTIDIMENSIONAL: quadratura adaptativa ANINHADA por dimensão ----
+ *
+ * MÉTODO (decisão D-S2L-2 em tmp/sprint2lib_progress.md): Fubini-consistente — cada dimensão roda
+ * seu próprio Simpson adaptativo sobre faixas já vinculadas; o painel externo de uma dimensão usa
+ * como amostra o valor da integral INTERNA computada nas coordenadas parciais. PRODUTO TENSORIAL
+ * de grade foi REJEITADO de propósito: ele não expressa faixas dependentes ({y∈[0,x]}), exatamente
+ * o caso que a porta simbólica já cobre — a face numérica precisa cobrir o MESMO domínio.
+ * Custo multipera com a profundidade; o budget max_evaluations é GLOBAL entre níveis (esgotado =>
+ * ausência honesta, jamais convergência fingida) e o teto declarado de dimensões é
+ * MAX_ITERATED_DIMS (profundidade de pilha × custo produtivo fora do orçamento implícito).
+ *
+ * REUSO sem segunda verdade: painéis = QuadKernel/refine/integrate_kernel vigentes; bordas
+ * Constantes passam pelo MESMO digitize_bound do caminho 1D (witness δ na cota); bordas
+ * dependentes são avaliadas EXATAMENTE em Q pelas coordenadas já amostradas (canon_rat_add/mul e
+ * exact_power — a mesma base aritmética do módulo); classificação pela tabela classify() vigente.
+ * Limitações declaradas (não-silenciosas): bordas compostas transcendentes (pi·x) e formas Fn em
+ * borda ficam fora (ausência estruturada); o guard-de-massa SHC-176 segue valendo no caminho 1D /
+ * nível mais interno conforme a face — níveis intermediários mantêm o comportamento corrente do
+ * núcleo (registrado em tmp/sprint2lib_progress.md).
+ */
+namespace {
+
+// Teto declarado de dimensões iteradas: acima disso a ausência é estrutural, nunca estouro de pilha
+// ou de orçamento por surpresa.
+constexpr std::size_t MAX_ITERATED_DIMS = 8;
+
+// Causalidade da parada: alegação matemática (Diverged/Singularity) prevalece sobre recurso.
+int halt_rank(Halt halt) {
+  switch (halt) {
+    case Halt::Ok: return 0;
+    case Halt::Budget: return 1;
+    case Halt::Depth: return 2;
+    case Halt::Singularity: return 3;
+    case Halt::Diverged: return 4;
+  }
+  return 0;
+}
+Halt worse_halt(Halt a, Halt b) { return halt_rank(b) > halt_rank(a) ? b : a; }
+Halt status_to_halt(NumericStatus status) {
+  switch (status) {
+    case NumericStatus::Diverged: return Halt::Diverged;
+    case NumericStatus::NonIntegrableSingularity: return Halt::Singularity;
+    case NumericStatus::RecursionLimit: return Halt::Depth;
+    default: return Halt::Budget;   // EvaluationLimit/GoalNotReached/NotConverged: subclasse de recurso
+  }
+}
+
+bool expr_refs_var(const Expression& expression, const Expression& var) {
+  if (expression.is_null() || var.is_null()) return false;
+  if (expr_equal(expression, var)) return true;
+  for (const Expression& arg : expression.args())
+    if (expr_refs_var(arg, var)) return true;
+  return false;
+}
+
+// Uma borda classificada ANTES da corrida:
+//   constant  — valor independente de coordenadas (racional exato ou pi/e digitalizado com witness);
+//   dependent — expressão sobre variáveis EXTERIORES já vinculadas, avaliada exatamente em Q.
+struct BoundSlot {
+  bool constant = false;
+  Rational value;                 // classe constant
+  double shift = 0.0;             // testemunha de digitalização (0 no caminho exato)
+  Expression dependent;           // classe dependent: árvore avaliada em tempo de execução
+};
+
+struct PreparedRange {
+  BoundSlot lo;
+  BoundSlot hi;
+};
+
+// Classificação de UMA faixa. O veredito é enum explícito porque as causas apontam ações distintas:
+//   BindingImpossible — referencia a própria variável ou uma interna (input INVÁLIDO, espelho da
+//                        validação simbólica IterRangeInverted/DuplicateRangeVariable);
+//   ShapeGap          — classe suportada inexistente (borda composta pi·x, Fn em borda…): ausência
+//                        de capacidade, não entrada inválida.
+enum class PrepVerdict { Ok, BindingImpossible, ShapeGap };
+
+// A forma de borda dependente aceita nesta fatia é ARITMÉTICA RACIONAL COMPOSICIONAL: nós
+// Symbol/Rational/Add/Mul/Pow-inteiro (espelho do avaliador abaixo). Fora disso (Fn, Constant
+// composta como pi·x…) a ausência é de capacidade, declarada no header.
+bool bound_is_rational_shape(const Expression& edge) {
+  switch (edge.type()) {
+    case NodeType::Symbol:
+    case NodeType::Rational:
+    case NodeType::Add:
+    case NodeType::Mul:
+      return true;
+    case NodeType::Pow: {
+      const std::vector<Expression> args = edge.args();
+      return args.size() == 2 && bound_is_rational_shape(args[0]);
+    }
+    default:
+      return false;
+  }
+}
+
+PrepVerdict prepare_range(const IteratedRange& range, const std::vector<IteratedRange>& ranges,
+                          std::size_t depth, long long digits, PreparedRange& out) {
+  // Binding impossível PRIMEIRO (antes até da digitalização): ordem/escopo inválido é input ruim.
+  for (std::size_t j = depth; j < ranges.size(); ++j) {
+    if (expr_refs_var(range.lower, ranges[j].variable) ||
+        expr_refs_var(range.upper, ranges[j].variable))
+      return PrepVerdict::BindingImpossible;
+  }
+  // Classificação POR BORDA: constante pura (racional ou pi/e digitalizado com witness) vence; a
+  // verificação de forma racional-composicional vale SOMENTE para a classe dependent — bordas já
+  // digitalizadas não passam por ela (medido: pi em borda caía em ShapeGap indevido).
+  auto classify_edge = [&](const Expression& edge, BoundSlot& slot) -> PrepVerdict {
+    bool transcendental = false;
+    if (const auto value = digitize_bound(edge, digits, &transcendental)) {
+      slot = BoundSlot{true, value->first, value->second, Expression()};
+      return PrepVerdict::Ok;
+    }
+    if (!bound_is_rational_shape(edge)) return PrepVerdict::ShapeGap;
+    slot = BoundSlot{false, Rational(), 0.0, edge};
+    return PrepVerdict::Ok;
+  };
+  if (const PrepVerdict lo_verdict = classify_edge(range.lower, out.lo);
+      lo_verdict != PrepVerdict::Ok)
+    return lo_verdict;
+  return classify_edge(range.upper, out.hi);
+}
+
+// Avaliação EXATA de borda dependente nas coordenadas já vinculadas: só aritmética racional
+// determinística (Add/Mul/Pow-inteiro). Símbolo fora das coordenadas / forma fora da classe
+// ⇒ nullopt: AUSÊNCIA honesta, gap declarado no header.
+std::optional<Rational> eval_dependent_bound(const Expression& bound,
+                                             const std::vector<IteratedRange>& ranges,
+                                             std::size_t depth,
+                                             const std::vector<Rational>& coords) {
+  if (bound.is_null()) return std::nullopt;
+  switch (bound.type()) {
+    case NodeType::Rational:
+      return bound.try_rational();
+    case NodeType::Symbol:
+      for (std::size_t i = 0; i < depth && i < coords.size(); ++i)
+        if (expr_equal(bound, ranges[i].variable)) return coords[i];
+      return std::nullopt;
+    case NodeType::Add: {
+      std::optional<Rational> acc;
+      for (const Expression& arg : bound.args()) {
+        const auto value = eval_dependent_bound(arg, ranges, depth, coords);
+        if (!value) return std::nullopt;
+        acc = acc ? std::optional<Rational>(canon_rat_add(*acc, *value)) : value;
+      }
+      return acc;
+    }
+    case NodeType::Mul: {
+      std::optional<Rational> acc(Rational(1));
+      for (const Expression& arg : bound.args()) {
+        const auto value = eval_dependent_bound(arg, ranges, depth, coords);
+        if (!value) return std::nullopt;
+        acc = canon_rat_mul(*acc, *value);
+      }
+      return acc;
+    }
+    case NodeType::Pow: {
+      const std::vector<Expression> args = bound.args();
+      if (args.size() != 2) return std::nullopt;
+      const auto base = eval_dependent_bound(args[0], ranges, depth, coords);
+      const auto exponent = eval_dependent_bound(args[1], ranges, depth, coords);
+      if (!base || !exponent || !exponent->is_integer()) return std::nullopt;
+      if (!exponent->numerator().fits_long_long()) return std::nullopt;
+      return num_detail::exact_power(*base, exponent->numerator().to_long_long());
+    }
+    default:
+      return std::nullopt;
+  }
+}
+
+// Estado compartilhado da corrida N-dimensional: coordenadas já vinculadas, contador GLOBAL de
+// amostras, causa mais severa e cota acumulada dos níveis internos (sticky: falha interna propaga).
+struct MultiState {
+  const std::vector<IteratedRange>* ranges;
+  const std::vector<PreparedRange>* prepared;
+  const NIntegrateOptions* options;
+  const Expression* integrand;       // face expressional (nula na caixa-preta)
+  const BbProbe* black_box;          // face caixa-preta (nula na expressional)
+  std::vector<Rational> coords;      // UMA coordenada por dimensão (preenchida progressivamente)
+  long long spent = 0;               // orçamento global compartilhado entre TODAS as dimensões
+  Halt halt = Halt::Ok;              // causa mais severa observada em qualquer nível
+  double inner_err = 0.0;            // Σ cotas Estimated de TODOS os níveis (witness agregado)
+  bool digitized = false;            // alguma borda Constant foi digitalizada (pi/e)
+  bool shape_gap = false;            // geometria/classe fora da fatia: ausência estruturada {}
+};
+
+// Amostra da dimensão mais INTERNA: integrando/caixa-preta avaliados no PONTO COMPLETO — as
+// coordenadas EXTERNAS já vinculadas entram como bindings (a trajetória compartilhada de amostragem
+// as resolve; símbolo não vinculado permanece ausência honesta, como em toda a família numérica).
+std::optional<double> sample_point(const MultiState& state) {
+  const Rational& x = state.coords.back();
+  if (state.integrand) {
+    std::vector<std::pair<Expression, Rational>> bindings;
+    bindings.reserve(state.coords.size() - 1);
+    for (std::size_t i = 0; i + 1 < state.coords.size(); ++i)
+      bindings.emplace_back((*state.ranges)[i].variable, state.coords[i]);
+    return num_detail::sample_double_with(*state.integrand, state.ranges->back().variable, x,
+                                          bindings);
+  }
+  std::vector<Numeric> point;
+  point.reserve(state.coords.size());
+  for (const Rational& coord : state.coords) {
+    const auto as_double = num_detail::rational_to_double(coord);
+    if (!as_double) return std::nullopt;
+    point.push_back(Numeric{*as_double});
+  }
+  return (*state.black_box->fn)(point).value();
+}
+
+struct LevelArg {
+  MultiState* state;
+  std::size_t depth;
+};
+
+std::optional<double> run_dimension(MultiState& state, std::size_t depth);
+
+// Callback de UM nível: vincula a coordenada v e desce (dimensão interna) ou amostra (mais interna).
+std::optional<double> level_sample(const void* arg, const Rational& v) {
+  const auto* level = static_cast<const LevelArg*>(arg);
+  level->state->coords[level->depth] = v;
+  if (level->depth + 1 == level->state->ranges->size()) return sample_point(*level->state);
+  return run_dimension(*level->state, level->depth + 1);
+}
+
+// Resolução de um slot para a execução: valor racional + testemunha (nullopt = fora da classe).
+std::optional<std::pair<Rational, double>> resolve_slot(const BoundSlot& slot,
+                                    const std::vector<IteratedRange>& ranges,
+                                    std::size_t depth, const std::vector<Rational>& coords) {
+  if (slot.constant) return std::make_pair(slot.value, slot.shift);
+  const auto value = eval_dependent_bound(slot.dependent, ranges, depth, coords);
+  if (!value) return std::nullopt;
+  return std::make_pair(*value, 0.0);   // avaliação EXATA em Q: testemunha zero
+}
+
+// Executa a quadratura 1D da dimensão `depth` sobre as faixas já vinculadas e devolve o valor
+// estimado ao painel externo (ou nullopt com state.halt/shape_gap preenchidos — ausência propagada).
+std::optional<double> run_dimension(MultiState& state, std::size_t depth) {
+  const std::vector<IteratedRange>& ranges = *state.ranges;
+  const PreparedRange& prep = (*state.prepared)[depth];
+  const auto lo_slot = resolve_slot(prep.lo, ranges, depth, state.coords);
+  const auto hi_slot = resolve_slot(prep.hi, ranges, depth, state.coords);
+  if (!lo_slot || !hi_slot) { state.shape_gap = true; return std::nullopt; }
+  if (!(lo_slot->first < hi_slot->first)) {
+    // lower == upper: contribuição EXATA zero, sem amostrar; lower > upper é geometria invertida
+    // fora da fatia (declaração honesta, não orientação assinada como no caminho simbólico).
+    if (lo_slot->first == hi_slot->first) return 0.0;
+    state.shape_gap = true;
+    return std::nullopt;
+  }
+  const long long remaining = state.options->limits.max_evaluations - state.spent;
+  if (remaining <= 0) { state.halt = worse_halt(state.halt, Halt::Budget); return std::nullopt; }
+  const LevelArg arg{&state, depth};
+  NIntegrationResult inner =
+      integrate_kernel(Sampler{&level_sample, &arg}, lo_slot->first, hi_slot->first,
+                       *state.options, /*expr_face=*/false, lo_slot->second, hi_slot->second);
+  state.spent += inner.evaluations;
+  if (prep.lo.shift != 0.0 || prep.hi.shift != 0.0) state.digitized = true;
+  if (inner.status == NumericStatus::Converged && inner.value.trustworthy()) {
+    const auto value_d = num_detail::rational_to_double(inner.value.value);
+    const auto error_d = num_detail::rational_to_double(inner.value.error);
+    if (!value_d) { state.halt = worse_halt(state.halt, Halt::Budget); return std::nullopt; }
+    state.inner_err += error_d.value_or(0.0);   // cota deste nível entra no witness agregado
+    return *value_d;
+  }
+  /* CAUSA PRECISA TEM PRIORIDADE: quando um nível interno abortou primeiro, o estado já carrega a
+   * causa real (ex.: Budget do orçamento global); o kernel externo pode ter encostado em falha de
+   * amostra NO ponto abortado e classificado Diverged/Singularity por posição (mark_failure não
+   * sabe POR QUE o callback devolveu nulo). Medido: budget-esgotado no nível y saía como Diverged
+   * — alegação matemática FALSA. Sticky: merge só quando ninguém falou antes. */
+  if (state.halt == Halt::Ok)
+    state.halt = worse_halt(state.halt, status_to_halt(inner.status));
+  return std::nullopt;
+}
+
+NIntegrationResult n_integrate_ndim(const Expression& integrand,
+                                    const std::function<Numeric(const std::vector<Numeric>&)>* black_box,
+                                    const std::vector<IteratedRange>& ranges,
+                                    const NIntegrateOptions& options) {
+  NIntegrationResult none;   // ausência padrão da família: NotConverged + NotSupported
+  if (ranges.size() < 2 || ranges.size() > MAX_ITERATED_DIMS) return none;
+  if (!options.breakpoints.empty()) return none;   // particionamento ainda não implementado (vigente)
+  // Entradas INVÁLIDAS primeiro (canal InvalidArgument, dados — sem literal novo, política strings):
+  // variável duplicada é binding impossível; espelho da recusa simbólica DuplicateRangeVariable.
+  for (std::size_t k = 0; k < ranges.size(); ++k)
+    for (std::size_t j = k + 1; j < ranges.size(); ++j)
+      if (expr_equal(ranges[k].variable, ranges[j].variable)) {
+        NIntegrationResult invalid;
+        invalid.failure = FailureKind::InvalidArgument;
+        return invalid;
+      }
+  // Caminho-exato aditivo (espelho do 1D): integrando LITERALMENTE-zero converge a 0 sem amostrar.
+  const auto exact_zero = integrand.try_rational();
+  if (exact_zero && exact_zero->is_zero()) {
+    NIntegrationResult result;
+    result.status = NumericStatus::Converged;
+    result.value = assemble_value(0.0, 0.0, effective_digits(options));
+    result.failure = FailureKind::None;
+    return result;
+  }
+  std::vector<PreparedRange> prepared;
+  prepared.reserve(ranges.size());
+  for (std::size_t k = 0; k < ranges.size(); ++k) {
+    PreparedRange range_prep;
+    const PrepVerdict verdict = prepare_range(ranges[k], ranges, k, effective_digits(options), range_prep);
+    if (verdict == PrepVerdict::BindingImpossible) {
+      NIntegrationResult invalid;
+      invalid.failure = FailureKind::InvalidArgument;
+      return invalid;
+    }
+    if (verdict != PrepVerdict::Ok) return none;   // ShapeGap: ausência de capacidade declarada
+    prepared.push_back(range_prep);
+  }
+  const BbProbe bb_probe_ctx{black_box};
+  MultiState state;
+  state.ranges = &ranges;
+  state.prepared = &prepared;
+  state.options = &options;
+  state.integrand = black_box ? nullptr : &integrand;
+  state.black_box = black_box ? &bb_probe_ctx : nullptr;
+  state.coords.assign(ranges.size(), Rational());
+  const std::optional<double> acc = run_dimension(state, 0);
+  if (state.shape_gap && !acc) return none;   // geometria/classe fora da fatia: ausência {}
+  NIntegrationResult result;
+  if (acc) {
+    result.status = NumericStatus::Converged;
+    // Cota Estimada agregada: Σ cotas de TODOS os níveis (inclui testemunhas de digitalização e a
+    // unidade decimal de cada nível) — monótona conservadora, nunca otimista.
+    result.value = assemble_value(*acc, state.inner_err, effective_digits(options));
+    result.failure = FailureKind::None;
+  } else {
+    QuadKernel carrier;
+    carrier.halt = state.halt;
+    classify(result, carrier, options);
+  }
+  if (state.digitized)
     result.warnings.push_back(NumericWarning::BoundaryDigitized);
+  result.evaluations = state.spent;
   return result;
 }
+
+}  // namespace
 
 ComplexApproximation n_integrate_contour(const Expression&, const Expression&,
                                         const std::vector<Expression>&, const NIntegrateOptions&) {

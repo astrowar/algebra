@@ -245,48 +245,74 @@ double double_sum(double a, double b) { return a + b; }
 double double_product(double a, double b) { return a * b; }
 
 std::optional<double> sample_node(const Expression& expr, const Expression& var,
-                                  const Rational& point);
+                                  const Rational& point,
+                                  const std::vector<std::pair<Expression, Rational>>* bindings = nullptr);
+
+/* [SPRINT-2/L2] Símbolos parcialmente vinculados: na integração ITERADA as coordenadas externas já
+ * amostradas resolvem símbolos do integrando (x·y com y=no painel: x vem das bindings). Mesma
+ * trajetória de sample_node — nada novo de aritmética — só a folha Symbol consulta bindings quando
+ * não é a variável corrente. Sem bindings o comportamento é BYTE-A-BYTE idêntico ao vigente
+ * (símbolo livre ⇒ nullopt, ausência honesta preservada para as faces antigas). */
+std::optional<double> bound_value_of(const Expression& expr,
+                                     const std::vector<std::pair<Expression, Rational>>& bindings) {
+  for (const auto& binding : bindings)
+    if (expr_equal(expr, binding.first)) return rational_double(binding.second);
+  return std::nullopt;
+}
 
 std::optional<double> sample_fn(const Expression& expr, const Expression& var,
-                                const Rational& point) {
+                                const Rational& point,
+                                const std::vector<std::pair<Expression, Rational>>* bindings) {
   const auto args = expr.args();
   if (expr.type() != NodeType::Fn || args.size() != 1 ||
       !expr.node()->fn_payload.identity.empty()) return std::nullopt;
-  const auto inner = sample_node(args[0], var, point);
+  const auto inner = sample_node(args[0], var, point, bindings);
   if (!inner) return std::nullopt;
   return fn_double(expr.fn_kind(), *inner);
 }
 
 std::optional<double> sample_pow(const Expression& expr, const Expression& var,
-                                 const Rational& point) {
+                                 const Rational& point,
+                                 const std::vector<std::pair<Expression, Rational>>* bindings) {
   const auto args = expr.args();
   if (args.size() != 2) return std::nullopt;
-  const auto base = sample_node(args[0], var, point);
-  const auto exponent = sample_node(args[1], var, point);
+  const auto base = sample_node(args[0], var, point, bindings);
+  const auto exponent = sample_node(args[1], var, point, bindings);
   if (!base || !exponent) return std::nullopt;
   return std::pow(*base, *exponent);   // inf/NaN de polos chegam como SINAL ao chamador
 }
 
 std::optional<double> sample_node(const Expression& expr, const Expression& var,
-                                  const Rational& point) {
+                                  const Rational& point,
+                                  const std::vector<std::pair<Expression, Rational>>* bindings) {
   if (expr.is_null()) return std::nullopt;
   switch (expr.type()) {
     case NodeType::Numeric: return expr.numeric_payload();
     case NodeType::Add: {
       const auto args = expr.args();
       if (args.empty()) return std::nullopt;
-      return combine(args, var, point, sample_node, double_sum);
+      return combine(args, var, point,
+                     [&](const Expression& arg, const Expression& v, const Rational& p) {
+                       return sample_node(arg, v, p, bindings);
+                     },
+                     double_sum);
     }
     case NodeType::Mul: {
       const auto args = expr.args();
       if (args.empty()) return std::nullopt;
-      return combine(args, var, point, sample_node, double_product);
+      return combine(args, var, point,
+                     [&](const Expression& arg, const Expression& v, const Rational& p) {
+                       return sample_node(arg, v, p, bindings);
+                     },
+                     double_product);
     }
-    case NodeType::Pow: return sample_pow(expr, var, point);
-    case NodeType::Fn: return sample_fn(expr, var, point);
+    case NodeType::Pow: return sample_pow(expr, var, point, bindings);
+    case NodeType::Fn: return sample_fn(expr, var, point, bindings);
     case NodeType::Rational: return rational_double(expr.rational_value());
     case NodeType::Symbol:
-      return same_var(expr, var) ? std::optional<double>(rational_double(point)) : std::nullopt;
+      if (same_var(expr, var)) return std::optional<double>(rational_double(point));
+      if (bindings) return bound_value_of(expr, *bindings);
+      return std::nullopt;
     default: return std::nullopt;
   }
 }
@@ -309,6 +335,12 @@ std::optional<Rational> eval_exact(const Expression& expr, const Expression& var
 std::optional<double> sample_double(const Expression& expr, const Expression& var,
                                     const Rational& point) {
   return sample_node(expr, var, point);
+}
+
+std::optional<double> sample_double_with(const Expression& expr, const Expression& var,
+                                         const Rational& point,
+                                         const std::vector<std::pair<Expression, Rational>>& bindings) {
+  return sample_node(expr, var, point, &bindings);
 }
 
 std::optional<Expression> equation_as_function(const Expression& entry) {
