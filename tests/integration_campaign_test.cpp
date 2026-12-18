@@ -1082,8 +1082,45 @@ void campanha_ancoras_derivacao() {
   // sqrt(pi)/sqrt(pi)=1, prova numérica na campanha (host stdlib), não estrutural.
 }
 
+/* [EXEC-fusao-row/RED] Pins de caracterização da fusão das row_* (plano §14.3 do ledger,
+ * ordenado pelo dono: passos 1️⃣+2️⃣). Estes pins documentam o ESTADO INTERMEDIÁRIO DESEJADO:
+ * FALHAM antes da remoção física (a via específica ainda publica a forma antiga) e passam depois
+ * (closure_antiderivative/mecanismos gerais assumem). Cada re-pin foi PROVADO equivalente até
+ * constante ANTES de ser pinado — dupla prova em tmp/exec_row/equiv_probe.cpp (D(P_new−P_old)≡0
+ * estrutural E confirms_antiderivative das duas formas para o mesmo f): nada silencioso.
+ * Cobertura de FECHAMENTO dos mesmos casos permanece nos pins antigos (rat bugs, ancoras).
+ * Os pins da trinceta (passo 2️⃣) entram na fase RED própria do passo 2 (snapshot em
+ * tmp/exec_row/step2_pins_snippet.cpp até lá). */
+void campanha_fusao_row_repin()
+{
+  group("campanha_fusao_row_repin");
+  // Primitiva canônica do caso (Expressão nula quando não fecha — o dump então falha alto).
+  const auto primitiva = [](const char* dsl) {
+    const IntegrationResult r = integrar(dsl);
+    return (r.resolved() && r.status == IntegrationStatus::Closed) ? r.value : Expression{};
+  };
+  // --- passo 1: família atan 5-em-1 (formas novas medidas na variante atanfuse da auditoria) ---
+  check_dump(primitiva("1/(x^2+x+1)"),
+             "add(mul(2,pow(3,-1/2),arctan(mul(2,pow(3,-1/2),add(1/2,x)))),C)",
+             "fusao-atan/rat017: forma pós-fusão (equivalente-até-constante provado: D(diff)=0 + dupla confirmação do oráculo)");
+  check_dump(primitiva("1/(2*x^2-x+3)"),
+             "add(mul(2,pow(23,-1/2),arctan(mul(4,pow(23,-1/2),add(-1/4,x)))),C)",
+             "fusao-atan/rat019: forma pós-fusão (equivalente-até-constante provado)");
+  check_dump(primitiva("1/(3*x^2+6*x+10)"),
+             "add(mul(2,pow(84,-1/2),arctan(mul(6,pow(84,-1/2),add(1,x)))),C)",
+             "fusao-atan/rat020: forma pós-fusão (equivalente-até-constante provado)");
+  check_dump(primitiva("1/(x^2+2*x+5)"),
+             "add(mul(1/2,arctan(mul(1/2,add(1,x)))),C)",
+             "fusao-atan/rat018: forma pós-fusão (equivalente-até-constante provado)");
+  check_dump(primitiva("1/(x^2-6*x+13)"),
+             "add(mul(1/2,arctan(mul(1/2,add(-3,x)))),C)",
+             "fusao-atan/inv026: forma pós-fusão (equivalente-até-constante provado)");
+
+}
+
 int symmath_suite_integration_campaign() {
   campanha_ancoras_derivacao();
+  campanha_fusao_row_repin();
   campanha_pol_passa();
   campanha_pol_bugs();
   campanha_rat_passa();

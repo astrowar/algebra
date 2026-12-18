@@ -1392,3 +1392,57 @@ exige medição antes/depois por sonda como no §10.2].
 
 Test status desta auditoria: nenhuma mudança em src/include/tests/ui; suíte da casa intocada;
 probes e logs em tmp/audit_row/ (scripts versionados; binários/logs grandes ficam fora).
+
+### 14.4 EXECUÇÃO dez/2026 — passos 1️⃣ e 2️⃣ removidos com medição antes/depois (APÊNDICE)
+
+Execução ordenada pelo dono após a auditoria §14.3. Metodologia da casa cumprida por passo:
+baseline de corpus byte-a-byte → RED próprio medido (pins que falham ANTES da remoção, log em
+tmp/exec_row/red_step1.log; equivalência até constante PROVADA par a par antes de cada re-pin —
+dupla prova D(P_new−P_old)=0 estrutural + confirms_antiderivative das duas formas, sonda
+versionada tmp/exec_row/equiv_probe.cpp, saída equiv_proof.txt) → remoção física → varredura
+pós (zero perdas = critério não-negociável) → suítes completas verdes → medição ROM no perfil
+embed da casa (§10.1) em build PRÓPRIO tmp/build-rom-exec (build/ compartilhado intocado para a
+medição). Receita app_cs original NÃO está mais disponível (tmp/size-cs foi limpo); o proxy pós-link
+medido é o executável DA ÁRVORE demo_integral_quadrature.stripped.exe (mesma receita embed, link real).
+
+**PASSO 1 — família atan: REMOVIDAS apenas row_atan_numeric + row_atan_general (+helper exclusivo
+scaled_quadratic_denominator/ScaledQuadratic). REVERTIDAS COM PERDA REAL MEDIDA: row_atan_symbolic
+(DEC-29), row_atan_radical (QUAD-PARAM/2a) e row_log_difference (QUAD-PARAM/2b)** — motivo: os
+goldens da casa pinam formas que o corpus de 295 NÃO cobre (parser guarda x² como u·n; canal REPL
+com AntiderivativeDomain::Real difere da chamada direta da sonda): ui/tests/repl_corpus/
+47_assume_positiva_arctan.expect.txt e ui/tests/test_regressions_c45.cpp exige(m)
+intg(1/(x*x+a),x)[a>0]→arctan(a^{-1/2}x)·a^{-1/2}, 1/(x*x−q)[q>0]→família log, e a FTC definida
+1/(x*x+b²)[b≠0]→recusa condicional dominio_real_nao_provedo (rota DEC-29). Descoberta metodológica
+registrada: varredura só-de-corpus NÃO detecta estas perdas — as suítes completas sim (lição para
+fusões futuras: rodar ctest raiz+ui antes de commitar cada remoção individual).
+Mantidas também declared_square (limitação de sinal simbólico comprovada) e dispatcher row_atan
+enxuto (symbolic→radical→logdiff→declsq, precedência intacta).
+
+Re-pin de goldens (passo 1): NENHUM golden existente mudou — a casa não possui pins byte-a-byte dos
+formatos afetados (campanha-int pina FECHAMENTO + prova de resíduo, ambos seguem verdes). Os 5
+re-pins são PINS NOVOS de caracterização (grupo campanha_fusao_row_repin em integration_campaign_test.cpp)
+documentando a forma pós-fusão; cada um justificado pela prova de equivalência até constante acima:
+rat017 1/(x²+x+1), rat019 1/(2x²−x+3), rat020 3x²+6x+10, rat018 x²+2x+5, inv026 x²−6x+13 — formas
+via closure_antiderivative substituem as pernas removidas (argumentos algebraicamente iguais, D(diff)=0).
+
+Corpus pós-passo-1: 295/295 fecham (zero perdas) + corpus-extra x*x-family (4 casos, zero perdas);
+formas-mudadas = exatamente as 5 re-pinadas (+1 extra equivalente 1/(x*x+2*x+3)).
+Suítes: root ctest 25/25 · ui/build-sym 25/25 · ui/build-adapter 131/131 · guard de strings OK.
+
+ROM medido (perfil embed MinSizeRel+EMBEDDED_FLAGS+PROFILE, build tmp/build-rom-exec; fonte E
+binário pós-link reportados separadamente — lição ROM-04):
+
+| Grandeza | Antes (865939a) | Depois passo 1 | Δ |
+|---|---:|---:|---:|
+| integrate.cpp.obj seções .text* (objdump) | 72.896 B | 69.408 B | **−3.488 B** |
+| código por símbolo do TU (nm -S, contagem COFF dupla da auditoria) | 146.224 B | 139.248 B | −6.976 B (=2×Δ único) |
+| demo_integral_quadrature.stripped.exe (proxy pós-link app-style) | 417.294 B | 413.710 B | **−3.584 B** |
+| embedded_min.stripped.exe (consumer sem integração; gc-sections) | 76.814 B | 76.814 B | 0 B |
+
+Hipóteses [MEDIR-DEPOIS] do §14.3 CONFIRMADAS PARCIALMENTE: a fusão "5-em-1" rendeu −3,5 KB de
+objeto / −3,6 KB pós-link em vez dos ≈11–13 KB hipetizados — a diferença é exatamente o terço
+revertido (symbolic/radical/logdiff permanecem por perda medida) + helpers que a fusão pretendia
+recuperar e que continuam vivos por compartilhamento (read_symbolic_square_den serve declared_square;
+quadratic_term_shape/rational_square_root/exact_isqrt servem sqrt_quadratic; squared_mul_term serve
+as pernas revertidas). Bytes de código-fonte ≠ bytes pós-link novamente confirmado no sentido
+CONSERVADOR (fonte previa economia maior que o realizado).

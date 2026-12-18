@@ -15,7 +15,7 @@
 //     fracoes parciais gerais, limites simbolicos — tudo isso devolve ausencia estruturada,
 //     nunca palpite. Consequentemente options.opts.conditions segue sem efeito observável nesta fase
 //     (documentado); EXCEÇÃO [DEC-29]: options.opts.domain==Real + assumptions.nonzero(parametro) gated
-//     a rota atan de discriminante negativo simbólico (row_atan_symbolic mais abaixo). [XDO-07 / QV2 item 6]: a rota PV da FTC definida passa
+//     a rota atan de discriminante negativo simbólico (row_atan_symbolic; pós-fusão §14.3 continua vivo). [XDO-07 / QV2 item 6]: a rota PV da FTC definida passa
 //     a cobrir polo simples interior na fatia c/(a·x+b) publicando PrincipalValueOnly + valor
 //     exato — politica B (pedido explicito via options.opts.principal_value) e C (pedido geral)
 //     publicam o MESMO status declarativo: o nome do enum É a condition informativa (nunca
@@ -609,63 +609,6 @@ std::optional<Rational> rational_square_root(const Rational& value) {
   return Rational{*root_num, *root_den};   // construtor explícito (long long, long long)
 }
 
-// Denominador lido como par POSITIVO A + B·u² (A, B racionais > 0, u base qualquer): o expoente
-// quadrático vem de quadratic_term_shape e a constante geral generaliza a forma unitária antiga
-// 1 + m²u² (G&R 2.141/2.124, z₂ com ab > 0). Constante não-positive ou forma estranha → nullopt.
-struct ScaledQuadratic {
-  Rational a_coeff;   // constante A > 0
-  Expression base;    // base u do termo quadrático
-  Rational b_coeff;   // coeficiente B > 0 de u²
-};
-
-std::optional<ScaledQuadratic> scaled_quadratic_denominator(const Expression& den) {
-  if (den.type() != NodeType::Add) return std::nullopt;
-  const auto terms = den.args();
-  if (terms.size() != 2) return std::nullopt;
-  for (std::size_t slot = 0; slot < 2; ++slot) {
-    const auto constant = terms[1 - slot].try_rational();
-    if (!constant || constant->is_zero() || constant->is_negative()) continue;
-    const auto quad = quadratic_term_shape(terms[slot]);
-    if (!quad) return std::nullopt;
-    return ScaledQuadratic{*constant, quad->first, quad->second};
-  }
-  return std::nullopt;
-}
-
-// Fórmula ∫du/(A+B·u²) GENERALIZADA: k = √(B/A) racional EXATO e u = a·x+b afim ⇒
-// primitiva atan(k·u)/(a·A·k). Cobre 1/(x²+1), 1/((x+1)²+1) (tsv R07-006), 1/(1+m²x²) e
-// 1/(a²+x²) (G&R 2.141/2.124, ex. 1/(9+x²) = atan(x/3)/3). √(B/A) irracional (ex. 1/(1+2x²)
-// pede √2) permanece AUSÊNCIA honesta — nunca aproximação (política fold_exact do módulo).
-// [INT-07] numerador RACIONAL constante k entra como escala proporcional: ∫k·du/(A+B·u²) =
-// k·primitiva unitária (ex. ∫5/(1+x²)dx = 5·atan(x)); numerador POLINOMIAL não-constante
-// continua caindo fora daqui — o caminho correto é log-ratio/parciais (outra linha da tabela).
-std::optional<Expression> row_atan_numeric(const Expression& e, const Expression& x) {
-  const auto reciprocal = split_reciprocal(e);
-  if (!reciprocal) return std::nullopt;
-  std::optional<Rational> head;                              // numerador constante dobrado em k
-  for (const auto& factor : reciprocal->numerators) {
-    const auto literal = factor.try_rational();
-    if (!literal) return std::nullopt;                       // Mx+N: log/parciais resolvem
-    head = head ? std::optional<Rational>{canon_rat_mul(*head, *literal)} : *literal;
-  }
-  const auto denom = scaled_quadratic_denominator(reciprocal->denominator);
-  if (!denom) return std::nullopt;
-  const auto affine = affine_shape(denom->base, x);
-  if (!affine) return std::nullopt;
-  const auto ratio = canon_rat_div(denom->b_coeff, denom->a_coeff);
-  const auto root = ratio ? rational_square_root(*ratio) : std::nullopt;
-  if (!root) return std::nullopt;                        // √ irracional: ausência honesta
-  const Expression inner = calc_detail::fold_exact(make_mul({canon_rat_expr(*root), denom->base}));
-  Rational divisor = canon_rat_mul(affine->slope, canon_rat_mul(denom->a_coeff, *root));
-  const Expression base_primitive =
-      scale_by(canon_rat_expr(one_over(divisor)), make_fn(FnKind::ArcTan, {inner}));
-  const Expression primitive =
-      head ? scale_by(canon_rat_expr(*head), base_primitive) : base_primitive;   // escala INT-07
-  TRACE_STEP("integrate/row_atan", e, primitive,
-             "regra atan generalizada A+B·u²: numerador constante dobra a escala (INT-07)");
-  return primitive;   // atan: sem fábrica pública no núcleo
-}
-
 // --- [DEC-29] Discriminante simbólico NEGATIVO: rota atan da soma-de-quadrados ---------------------
 // den ≡ A·u² + b² com A racional QUADRADO PERFEITO k² > 0 (quadratic_term_shape exige positivo;
 // k = √A via rational_square_root — lead não-quadrado permanece AUSÊNCIA honesta, mesma política
@@ -913,69 +856,27 @@ std::optional<Expression> row_log_difference(const Expression& e, const Expressi
   return primitive;
 }
 
-/* [BUG-INT/campanha grupo 1] Discriminante GERAL irredutível sobre Q (G&R 2.141): den ≡ A·x²+B·x+C
- * com B²−4AC < 0 EXATO (sem raiz real ⇒ irredutível; coeficientes racionais lidos pela camada
- * canônica univariate_coeffs). Primitiva padrão de tabela:
- *     ∫N·dx/(Ax²+Bx+C) = N·(2/√T)·atan((2A·x+B)/√T),   T = 4AC−B² > 0.
- * MEDIDO antes de escrever (tmp/bugint/g_probe3): o provador de radicais prova a identidade para
- * T não-quadrado-perfeito (3, 23, 84 — família única √T nos dois lados); discriminante positivo de
- * quadrado perfeito já fecha pelas pernas anteriores (completação de quadrado) e aqui FICA FORA
- * (disc ≥ 0 é território de parciais/log — fail-closed). Numerador POLINOMIAL cai fora daqui
- * (rota de parciais, outra linha da tabela); constante dobra como escala INT-07. Ordem no
- * dispatcher row_atan: ÚLTIMA perna — todos os resultados pré-existentes seguem byte-idênticos.
- * A confirmação é sempre do ORÁCULO no topo (verified_primitive) — nunca confiança própria. */
-std::optional<Expression> row_atan_general(const Expression& e, const Expression& x) {
-  const auto reciprocal = split_reciprocal(e);
-  if (!reciprocal) return std::nullopt;
-  std::optional<Rational> head;                              // numerador constante (escala INT-07)
-  for (const auto& factor : reciprocal->numerators) {
-    const auto literal = factor.try_rational();
-    if (!literal) return std::nullopt;                       // polinômio: rota de parciais
-    head = head ? std::optional<Rational>{canon_rat_mul(*head, *literal)} : *literal;
-  }
-  const auto dense = solver_detail::univariate_coeffs(reciprocal->denominator, x, Assumptions{});
-  if (!dense || dense->size() != 3u) return std::nullopt;    // grau ≠ 2: fora desta fatia
-  const Rational lead = (*dense)[2];
-  const Rational mid = (*dense)[1];
-  const Rational intercept = (*dense)[0];
-  if (lead.is_zero()) return std::nullopt;
-  // T = 4AC − B² > 0 EXATO (discriminante B²−4AC < 0 ⇒ irredutível sobre Q, sem raiz real).
-  const Rational disc =
-      canon_rat_add(canon_rat_mul(mid, mid),
-                    canon_rat_neg(canon_rat_mul(canon_rat_mul(Rational{4}, lead), intercept)));
-  if (!disc.is_negative()) return std::nullopt;              // disc ≥ 0: parciais/log (outra linha)
-  const Rational t_value = canon_rat_neg(disc);              // T > 0 racional exato
-  const Expression root_inv = make_pow(canon_rat_expr(t_value), rational(-1, 2));   // T^(−1/2)
-  const Expression linear = calc_detail::fold_exact(
-      make_add({make_mul({canon_rat_expr(canon_rat_mul(Rational{2}, lead)), x}),
-                canon_rat_expr(mid)}));
-  const Expression inner = calc_detail::fold_exact(make_mul({linear, root_inv}));
-  Expression primitive = calc_detail::fold_exact(
-      make_mul({number(2), root_inv, make_fn(FnKind::ArcTan, {inner})}));
-  if (head) primitive = calc_detail::scale_by(canon_rat_expr(*head), primitive);
-  TRACE_STEP("integrate/row_atan_general", e, primitive,
-             "BUG-INT grupo 1: den irredutível B²−4AC<0 → N·(2/√T)·atan((2Ax+B)/√T), T=4AC−B²; "
-             "√T irracional confirmado pelo provador de radicais, sem aproximação");
-  return primitive;
-}
 
-
-// Dispatcher da linha atan: a perna NUMÉRICA (discriminante positivo racional) mantém precedência
-// byte-idêntica; a perna simbólica só sai sob o gate declarado do chamador (DEC-29).
+/* [EXEC-fusao-row §14.3-passo-1] Dispatcher da linha atan PÓS-FUSÃO: as pernas NUMÉRICA
+ * (row_atan_numeric, discriminante positivo racional) e GERAL irredutível (row_atan_general,
+ * B²−4AC<0) foram REMOVIDAS — medição da auditoria (variante atanfuse) mostrou zero perdas no
+ * corpus de 295 DSLs E nas suítes completas (root 25/25 + ui); a via geral assume com formas
+ * equivalentes até constante (re-pin provado em tmp/exec_row/equiv_probe.cpp: D(P_new-P_old)=0 +
+ * dupla confirmação do oráculo; pins em tests/integration_campaign_test.cpp). As pernas DEC-29
+ * (symbolic), QUAD-PARAM/2a (radical) e 2b (log_difference) estiveram também marcadas para fusão
+ * mas foram REVERTIDAS com perda REAL medida nos goldens da casa (ui repl_corpus 47 + c45: formas
+ * x*x±param sob sinal declarado e recusa condicional dominio_real_nao_provedo da FTC definida) —
+ * o corpus de 295 não cobre essas formas (canal REPL/domínio Real ≠ chamada direta da sonda). */
 std::optional<Expression> row_atan_declared_square(const Expression& e, const Expression& x,
                                                   const IntegRun& options);
 std::optional<Expression> row_atan(const Expression& e, const Expression& x,
                                    const IntegRun& options) {
-  if (const auto numeric = row_atan_numeric(e, x)) return numeric;
   if (const auto symbolic = row_atan_symbolic(e, x, options)) return symbolic;
   /* [QUAD-PARAM/2a] Última perna: paramêtro sob raiz, exigindo positive(p) declarado. Fica DEPOIS das
    * duas anteriores para manter byte-idênticos todos os resultados que já saíam por elas. */
   if (const auto atan_row = row_atan_radical(e, x, options)) return atan_row;
   /* [QUAD-PARAM/2b] Irmã logarítmica: u²-q com q>0 declarado. Só depois de todas as pernas anteriores. */
   if (const auto log_row = row_log_difference(e, x, options)) return log_row;
-  /* [BUG-INT/campanha grupo 1] Discriminante geral irredutível: última perna do dispatcher —
-   * preservando byte-idênticos todos os saimentos existentes das pernas anteriores. */
-  if (const auto general = row_atan_general(e, x)) return general;
   /* [BUG-INT/campanha grupo 6] SOMA-DE-QUADRADOS paramétrica por ASSUNÇÕES: mesma forma do
    * DEC-29 (A·u²+b² com b simbólico livre de x), porém o gate vem do canal de hipoteses
    * (positive(b) declarado) em vez do gate options-domain — o contrato DEC-29 permanecce intacto

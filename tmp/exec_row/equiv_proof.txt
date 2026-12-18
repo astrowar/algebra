@@ -1,0 +1,12 @@
+repin-rat017   1/(x^2+x+1)      EQUIVALENTES-ATE-CONSTANTE  [D(diff)=0:1/1 conf_old=1 conf_new=1]
+repin-rat019   1/(2*x^2-x+3)    EQUIVALENTES-ATE-CONSTANTE  [D(diff)=0:1/1 conf_old=1 conf_new=1]
+repin-rat020   1/(3*x^2+6*x+10) EQUIVALENTES-ATE-CONSTANTE  [D(diff)=0:1/1 conf_old=1 conf_new=1]
+repin-rat018   1/(x^2+2*x+5)    EQUIVALENTES-ATE-CONSTANTE  [D(diff)=0:1/1 conf_old=1 conf_new=1]
+repin-inv026   1/(x^2-6*x+13)   EQUIVALENTES-ATE-CONSTANTE  [D(diff)=0:1/1 conf_old=1 conf_new=1]
+repin-rat004   1/(2*x+1)        EQUIVALENTES-ATE-CONSTANTE  [D(diff)=0:1/1 conf_old=1 conf_new=1]
+repin-rat005   1/(3*x-2)        EQUIVALENTES-ATE-CONSTANTE  [D(diff)=0:1/1 conf_old=1 conf_new=1]
+repin-rat045   2*x/(x^2-9)      EQUIVALENTES-ATE-CONSTANTE  [D(diff)=0:1/1 conf_old=1 conf_new=1]
+repin-log004   log(3*x+2)       EQUIVALENTES-ATE-CONSTANTE  [D(diff)=0:1/1 conf_old=1 conf_new=1]
+repin-rat038   x^2/(x^3+1)      EQUIVALENTES-ATE-CONSTANTE  [D(diff)=0:1/1 conf_old=1 conf_new=1]
+
+TODOS OS PARES EQUIVALENTES-ATE-CONSTANTE (0 falha(s))
