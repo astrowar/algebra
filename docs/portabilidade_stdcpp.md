@@ -107,7 +107,11 @@ Aceitação: ctest raiz verde, goldens byte-idênticos, churn medido ANTES/DEPOI
 (mesmo protocolo de `docs/plano_alocacao.md`). Ganho imediato: sem F0, nenhum FREESTANDING linka;
 com F0, o MiniCRT deixa de precisar shim de `operator new`/delete. `[MEDIR-DEPOIS]` tempo/churn.
 
-**F1 — contêineres próprios** (mata `_Hash_bytes`, `_Prime_rehash`, `_Rb_tree`, `tree.o`).
+**F1 — contêineres propios** (mata `_Hash_bytes`, `_Prime_rehash`, `_Rb_tree`, `tree.o`).
+STATUS ATUALIZADO (arbitragem do dono, dez/2026): F1b EXECUTADO pela via flat_ordered_map
+(vector ordenado de pairs + busca binária/inserção — não red-black intrusivo; ordem idêntica,
+_Rb_tree zero no link) e MANTIDO pelo dono apesar dos custos medidos (+1.024B pós-link tour,
+roots +7% churn/+15,6% tempo — ledger §17). F1a pendente: open-addressing no AtomInterner.
 F1a: open-addressing no AtomInterner (capacidade potência de 2, probe linear, chave u32 internada;
 `atom_key_less` continua comparando CONTEÚDO — ordem canônica intacta por contrato já documentado
 no header). F1b: red-black mínimo para os `std::map` com iteradores ordenados (preservar ordem de

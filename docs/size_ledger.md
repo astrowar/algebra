@@ -1677,7 +1677,14 @@ em toda a superfície; a reativação futura exige o caminho "TODOS" (§16.6) co
 mínima primeiro. históricos da §15 (tabelas, lições ROM-04, extern-template §15.5) permanecem
 como registro de medição.
 
-## 17. std::map/set → contêiner da casa (vector ordenado de pairs) — EXECUTADO e MEDIDO dez/2026
+## 17. std::map/set → contêiner da casa (vector ordenado de pairs) — EXECUTADO e MANTIDO dez/2026
+
+**ARBITRAGEM DO DONO (dez/2026): MANTER a remoção do map.** Decisão registrada sobre o trade-off
+medido (§17.1): tour.stripped +1.024 B pós-link e roots +7% churn/+15,6% tempo ACEITOS como preço
+da eliminação integral da máquina _Rb_tree do link (archive 200→0, exe embed 102→0) — ganho de
+portabilidade prevalece sobre os +1 KB na política flash-prime desta rodada. As otimizações
+candidatas listadas em §17 permanecem como hipótese [MEDIR-DEPOIS] para afiar roots sem reabrir
+a decisão estrutural.
 
 Arbitragem do dono: *"substitua o map por um vector de pair e uma api de busca e inserção"*.
 Executada sobre o contêiner já existente da casa (`src/internal/canon_flat_map.hpp`, usado pela camada
