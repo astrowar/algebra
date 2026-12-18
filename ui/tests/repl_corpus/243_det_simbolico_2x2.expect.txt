@@ -1,0 +1,1 @@
+det([[a,b],[c,d]])[exato] -b * c + a * d

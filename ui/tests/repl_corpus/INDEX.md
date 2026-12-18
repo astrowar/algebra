@@ -1373,3 +1373,54 @@ Veredictos pós-fix (drift único mapeado após cmake RECONFIGURE — armadilha 
 
 Contagens deste fecho: ctest ui/build-adapter 207/207 verde; ctest RAIZ 26/26 verde (lib+F1+rewiring
 juntos); guard strings OK. Push NÃO autorizado.
+
+## Lote UI-FACEMAT (241–253) — núcleo matricial REPL (gap nº7 do repl_gap_audit.md §5, linhas a1–a3)
+
+Faces Expressão-própria `det/dot/matmul/inverse/transpose` sobre os literais já existentes: vetor =
+lista plana `[a,b,..]`; matriz = nested-list retangular `[[..],[..]]` (parseiam desde sempre — medido).
+A interpretação de nested-list como MATRIZ é DECLARADA por estas cinco faces; a leitura genérica sem tag
+permanece ambígua por projeto (BUG-07 da lib: solução-de-solver vs matriz têm a mesma forma estrutural).
+SPIKE anterior à implementação (`tmp/uiB_spike/spike_bridge.cpp`, lib READ-ONLY): nó Matrix(r,c,dados)
+construível pelo consumidor e lido de volta pela borda pública → ZERO pedido-de-lib. Dimensões validadas
+NA borda (require_square/from_rows da lib trapam em irregular — medido antes do fix dos guards).
+Pins mecânicos: test_universal_expr `pin_linalg_matrix_core_family`; catálogo 52→57 funcs (bump
+proposital em test_session, precedent 50→52); gramática: ui/docs/grammar.md §Núcleo matricial.
+GTs Wolfram gerados com wolframscript aquecido (regen por chamada, 60s timeout cada).
+
+- **241_det_2x2_inteiro** — `det([[1,2],[3,4]])` → `-2`. Bareiss exato em Q-aritmética (sem fração
+  intermediária — solve.hpp ROAD). GT `Det[{{1,2},{3,4}}]` = -2. PASS.
+- **242_det_3x3_singular** — det 3×3 singular → `0`: zero EXATO é valor provado, não ausência.
+  GT `Det[{{1,2,3},{4,5,6},{7,8,9}}]` = 0. PASS.
+- **243_det_simbolico_2x2** — `det([[a,b],[c,d]])` → `-b * c + a * d`: rota cofator-canônica sobre
+  CanonPoly (ROAD-007, teto dim≤3 declarado), composição ESTRUTURAL sem fold (política da casa).
+  GT `-(b*c)+a*d` — MESMO polinômio, só apresentação. PASS.
+- **244_det_racional_e_triangular** — `det([[2,1],[1,3/2]])` → `2` (racionais fecham exatos);
+  triangular 4×4 → `1` (Bareiss NÃO tem o teto de dimensão da rota simbólica — inteiros arbitrários).
+  GT 2 e 1. PASS.
+- **245_dot_plano_fold** — `dot([1,2],[3,4])` → `1 * 3 + 2 * 4` (composição pura; fold é papel do
+  simplify — política 03_eval_estrutura); `simplify(dot(...))` → `11`; `dot([x,y],[x,y])` →
+  `x * x + y * y`. GT `Dot[{1,2},{3,4}]`=11 CONFIRMADO (nota: o audit §5 wrote "→10" sem medir —
+  o oráculo externo diz 11; registro anti-presunção fica no corpus). PASS.
+- **246_matmul_2x2** — produto simbólico geral `list(list(a*e+b*g,...),...)` ≅ WL matrix multiply;
+  permutação `[[1,2],[3,4]].[[0,1],[1,0]]` troca colunas → `list(list(2,1),list(4,3))`. GT idem. PASS.
+- **247_inverse_2x2_roundtrip** — `inverse([[1,2],[3,4]])` → racionais exatos `{{-2,1},{3/2,-1/2}}`;
+  roundtrip CONTRACTUAL pinado: `simplify(matmul(A,inverse(A)))` → I exato. GT `Inverse[...]` e
+  produto com I. PASS.
+- **248_transpose_dupla** — transpose simples + involução `transpose(transpose(A))==A` pinada.
+  GT idem. PASS.
+- **249_binding_matriz_sessao** — binding preguiçoso (`A = [[1,2],[3,4]]`) atravessa as faces:
+  `det(A)` → `-2`, `matmul(A,A)` → `{{7,10},{15,22}}`. GT via `A=...; Det[A]; A.A`. PASS.
+- **250_aninhamento_livre** — diretriz 'tudo é expressão': `det(matmul(A,B))+0` → `-2 + 0`
+  (estrutura preservada), `simplify(det(...)+2)` → `0` (fold explícito). GT idem. PASS.
+- **251_det_simbolico_3x3_diagonal** — cofatores na TEXA dim 3: `x*y*z` composition. GT `x*y*z`. PASS.
+- **252_malformada_dimensoes** — recusas nomeadas da borda: lista rasante `<matrix_row_not_a_list>`,
+  larguras desiguais `<matrix_rows_not_uniform>`, não-quadrada `<det_requires_square>` /
+  `<inverse_requires_square>`. no-gt justificado: Wolfram chamaria com args inválidos (erro de Called) —
+  a casa publica causa tipada snake_case estável (append-only). PASS (comunidade paridade §6.3 do audit).
+- **253_malformada_singular_cond** — singularidade EXATA é PROVA: `<matrix_singular_proved>` (Wolfram
+  publicaria `Inverse[{{1,2},{2,4}}]` com Infinity em silêncio — o silêncio que a política proíbe);
+  pivô simbólico não-decidido `<inverse_conditions_unverified>` (precedente project_onto_pivot_unverified);
+  `<dot_dim_mismatch>` / `<dot_element_not_scalar>` para vetores malformados. no-gt justificado por caso. PASS.
+
+Contagens deste fecho: ctest ui 220/220 verde (207 anteriores + 13 casos novos); guard
+test_universal_expr com família nova pinada; GTs 13/13 do oráculo externo (nenhum GT-SKIPPED).

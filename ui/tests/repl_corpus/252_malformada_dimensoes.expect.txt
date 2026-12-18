@@ -1,0 +1,4 @@
+det([1,2])recusado: entrada invalida para esta operacao <matrix_row_not_a_list>
+det([[1,2],[3]])recusado: entrada invalida para esta operacao <matrix_rows_not_uniform>
+det([[1,2],[3,4],[5,6],[7,8]])recusado: entrada invalida para esta operacao <det_requires_square>
+inverse([[1,2,3],[4,5,6]])recusado: entrada invalida para esta operacao <inverse_requires_square>

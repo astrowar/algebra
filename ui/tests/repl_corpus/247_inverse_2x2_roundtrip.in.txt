@@ -1,0 +1,2 @@
+inverse([[1,2],[3,4]])
+simplify(matmul([[1,2],[3,4]],inverse([[1,2],[3,4]])))
