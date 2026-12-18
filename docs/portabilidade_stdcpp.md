@@ -204,3 +204,12 @@ decisão do dono F2b/R2 (§5) e re-medição NO_EXCEPTIONS isolada se F0 mudar o
 `port_audit_scan.sh` (varredura reproduzível), `port_audit_undef*.txt` (símbolos classificados),
 `port_tour_dyn.stripped.exe` / `port_tour_static.stripped.exe` (probe de link estático),
 `port_map_static.txt` (mapa de link com membros puxados do libstdc++.a).
+## 7. Decisão do dono (dez/2026): MiniCRT NÃO adotado — uso revertido
+
+O experimento freestanding com MiniCRT (seções/apêndice anteriores, dados preservados como
+medição histórica) foi DESADO pelo dono: nenhum artefato MiniCRT é usado ou referenciado pelo
+produto — clones e sondas removidos de tmp/. O plano permanece o da §3 (F0 funil SymAlloc → F1
+mapas próprios → F2b small-vector sob decisão), sem depender de CRT externo: o caminho de link
+minimalista futuro consumirá o F0 diretamente. Lições que sobrevivem como dado medido (e não como
+diretriz): extrair objetos reais do runtime em vez de reimplementar; shim manual custa ~3 KB;
+startup próprio precisa percorrer lista de ctors.
