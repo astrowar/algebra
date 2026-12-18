@@ -690,3 +690,34 @@ Cada cenário imprime suas descrições de check em pt-BR (M4/R6); o resumo fina
 pelo harness — contagem manual é proibida. Para entender por que um pin existe, procure seu ID
 (DEC-nn, BUG-nn, SER-*, SHC-*, SR-nn, G&R nnnn) no comentário acima do bloco: os comentários-regra deste
 domínio são a documentação primária e este guia os sintetiza sem alterar nenhum valor.
+---
+
+## tests/calculus_diff_adversarial_test.cpp — [DAS-001] bateria adversarial do operador D
+
+Suíte da spec integral do dono (SYM_MATH_REGISTER `calculus_diff_adversarial`, append-only no alvo
+`symmath_math_calculus`). Organização §11 adaptada: CONVENTIONS §7 (um diretório) prevalece sobre os
+subdiretórios por subfamília; as famílias da spec vivem como grupos `das_<familia>` (nomes preservados).
+Critérios §12 quadruplicidade por caso: AST canônica (§12(1)); estrutura pinada como characterization
+(§12(3)); veredito por `equivalent()` público / `simplify(diff)==0` / `rational_equivalent` (domínio
+PUBLICADO) / witness numérico stdlib em pontos determinísticos válidos (§12(4)) — nunca comparação
+textual pura. Esperado sempre reprovado por OUTRO meio antes de pinar (M1): aritmética à mão + oráculo
+Wolfram (`tmp/das_gt.wl`) + stdlib do host. 289 verificações verdes no aterrissamento.
+
+### INDEX de decisões e achados (campanha DAS-001)
+
+| Marcador | Veredito | Resumo medido |
+|---|---|---|
+| **SPEC DO DONO §9e** | **ERRO DE SPEC** | `D(x²y″+3xy′+5y, x, 2)` tem coeficiente de y″ = **13** (2+6+5), NÃO 10. Reprova manual E Wolfram (`tmp/das_gt.wl` linha 12) concordam; pin estrutural fecha com 13. |
+| Checklist #5 | confirmado | `D(x²·D(y,x,2),x,2)=2y″+4xy‴+x²y⁗` (rederivado + Wolfram linha 5) |
+| Checklist #6/#9 | escolhidos de §7 | #6=`D(eˣ·e^(−x),x)=0` (vale em todo ℝ); #9=`D(x/x,x)=0|{x≠0}` (carrega restrição) |
+| Checklist #8 | DERIVADO | placeholder reconstruído como `D(y·D(y,x),x)=(y′)²+y·y″` [§4]; Wolfram linha 8 confirma |
+| Checklist #1–#4,#7,#10 | OK | estrutura exata/equivalence; #10 byte-idêntico ao par simétrico {y,x} |
+| **[BUG-DAS-01]** | DEVERIA-E-NÃO (characterização verde) | potências degeneradas opacas na canon pública: `make_pow(x,0)` não dobra; `simplify(x^0)=pow(x,0)`; `equivalent(x^0,1)=false`; porém `rational_equivalent(5x^0,5)=true`. Ausência honesta (nunca palpite), mas §12(3)/(4) esbarra quando a ENTRADA contém `x^0` literal. |
+| **[BUG-DAS-02]** | DEVERIA-E-NÃO (characterização verde) | saída de D não dobra aritmética degenerada: `D(x−x)=add(1,−1)`; `D(sin,4)=(−1)(−1)sin`; coef 12=3·4 por fator; eˣ·e^(−x) não colapsa. Determinística; expand/simplify/expand fecham. |
+| **[TODO-DAS-01]** | GAP catalogado | famílias `cot/sec/csc/coth/sech/csch/asinh/atanh/acosh` ausentes do catálogo/parser (recusa nomeada); recíprocos cobertos via potências (`D(1/tan)≡−csc²` PROVADO); asinh via composta log∘√ + witness. |
+| **[TODO-DAS-02]** | GAP catalogado | parser sem declaração `function(x,y)`; lib cobre y=y(x) via `FunctionOf(y,x)` — §5 implícita implementada por esse canal. |
+| **[TODO-DAS-03]** | medição de recusas | `equivalent()` NÃO prova: √-formas, potências negativas (`−1/x²`), `(2x)²~4x²` sob inversão, `ln(eˣ)~x`, composta asinh, `x·x^(−1)`. Veredito cai em simplify/rational_equivalent/witness (por caso documentado). |
+| **[TODO-DAS-04]** | GAP menor | `parse_exponent` recusa expoente simbólico NU (`x^x`); workaround `x^(x)` produz o mesmo AST. |
+| domínio x/x | caracterização | casa PRESERVA a divisão (não cancela pré-D, ≠ Wolfram Simplify incondicional); `rational_equivalent` prova ≡0 com `nonzero(x)` publicada; `domain_restrictions` reporta polo; witness só em x≠0. |
+| propriedade §10 | provadas | linearidade/produto (equivalent EXATO), quociente (canal racional c/ Nonzero(q) publicada), cadeia polinomial, ordem composta D^n∘D^m (estrutural), Clairaut aleatório (byte-idêntico) + witnesses Horner/stdlib. Gerador mt19937 seed 20260213, termos canônicos (evita BUG-DAS-01). |
+| resultado geral | SEM bug silencioso | ZERO derivado matematicamente errado encontrado em §1..§9; único erro matemático é na própria spec (§9e acima). |

@@ -652,6 +652,159 @@ void suite_das_inverse() {
                  [](double) { return true; });
 }
 
+// §9 difíceis: x^x, tripla-cadeia, Leibniz pesado com átomos declarados (+ erro da SPEC do dono)
+void suite_das_hard() {
+  group("das_hard_cases");
+  // §9a (checklist #3): D(x^x)=x^x(ln x+1) — rota logarítmica u^v(v'ln u+v u'/u).
+  // [TODO-DAS-04]: a DSL recusa expoente NU 'x^x'; 'x^(x)' passa (mesmo AST pow(x,x)).
+  EXPECT_REJECT(parse_expression("x^x"),
+                "[TODO-DAS-04] parse_exponent recusa expoente simbólico nu ('x^x')");
+  check(parse_expression("x^(x)") == make_pow(xv, xv),
+        "[TODO-DAS-04] workaround: 'x^(x)' produz o MESMO AST canônico pow(x,x)");
+  const Expression dxx = dx(parse_expression("x^(x)"));
+  check(format(dxx) == "mul(pow(x,x),add(log(x),mul(x,pow(x,-1))))",
+        "§9a characterization: forma logarítmica pinada (x·x^(−1) NÃO dobrado; domínio x>0 implícito)");
+  check(simp_zero(dxx - mul({pow(xv, xv), add({parse_expression("log(x)"), number(1)})})),
+        "CHECKLIST#3 OK: D(x^x,x)=x^x(ln x+1) fechado por simplify (Wolfram linha 3 confirma)");
+  numeric_witness("D(x^x)", dxx,
+                 [](double t) { return std::pow(t, t) * (std::log(t) + 1.0); },
+                 [](double t) { return t > 0.0; });   // domínio real: x>0
+  // §9c: D(x²eˣsin x)=eˣ[(2x+x²)sin x+x²cos x] — triple product + cadeia (Wolfram linha 16)
+  const Expression dhc = dx(parse_expression("x^2*exp(x)*sin(x)"));
+  check(equivalent(dhc, parse_expression("exp(x)*((2*x+x^2)*sin(x)+x^2*cos(x))")),
+        "§9c OK: D(x²eˣsin x)=eˣ[(2x+x²)sin x+x²cos x] provado");
+  numeric_witness("D(x^2 e^x sin x)", dhc,
+                 [](double t) {
+                   return std::exp(t) * ((2.0 * t + t * t) * std::sin(t) + t * t * std::cos(t));
+                 },
+                 [](double) { return true; });
+  // §9d: ordem interna invertida sin(y·x) fecha MESMA estrutura de Leibniz (canon ordena)
+  // characterização: o canon NÃO reordena parcelas de Add quando há átomo Derivative —
+  // sin(y·x) fecha MESMOS termos de Leibniz porém em ordem de contribuição espelhada (§5c vs aqui).
+  check(format(differentiate(parse_expression("sin(y*x)"), xv, hyp_y_x)) ==
+            "mul(cos(mul(y,x)),add(mul(derivative(y,list(1)),x),y))",
+        "§9d characterization: sin(y·x)=cos(xy)·(y′·x+y) — MESMOS termos de §5c, ordem espelhada");
+  // §9e: D(x²y″+3xy′+5y, x, 2) — AQUI A SPEC DO DONO ERRRA: coef. de y″ é 13 (não 10!).
+  // Reprova manual: x²y″⇒2y″; 3xy′⇒6y″(+3xy‴); 5y⇒5y″. Total y″: 2+6+5=13.
+  // GT Wolfram (tmp/das_gt.wl linha 12): 13·Derivative[2][y]+7x·Derivative[3][y]+x²·Derivative[4][y].
+  const Expression nine_e = apply_hyp_n(make_add({make_mul({make_pow(xv, number(2)), ddy}),
+                                                  make_mul({make_mul({number(3), xv}), dy}),
+                                                  make_mul({number(5), yv})}), 2);
+  check(format(nine_e) ==
+            "add(add(add(mul(2,derivative(y,list(2))),mul(mul(2,x),derivative(y,list(3)))),"
+            "add(mul(mul(2,x),derivative(y,list(3))),mul(pow(x,2),derivative(y,list(4))))),"
+            "add(mul(3,derivative(y,list(2))),add(mul(3,derivative(y,list(2))),"
+            "mul(mul(3,x),derivative(y,list(3))))),mul(5,derivative(y,list(2))))",
+        "§9e characterization: parcelas completas pinadas (coef y″=2+3+3+5=13; y‴=2+2+3=7; y⁗=1)");
+}
+
+// §10 PROPRIEDADES (property-based): gerador pequeno determinístico + julgamento simbólico exato
+void suite_das_properties() {
+  group("das_property_based");
+  PolyFactory factory;
+  for (int trial = 0; trial < 4; ++trial) {
+    const std::vector<long long> cp = factory.coefs(3);
+    const std::vector<long long> cq = factory.coefs(3);
+    const long long a = factory.coefs(1)[0];   // escalar aleatório pequeno (mesmo stream)
+    const Expression p = factory.poly(cp), q = factory.poly(cq);
+    const Expression A = number(a);
+    const std::string tag = "T" + std::to_string(trial);
+    // Linearidade D(af+bq)=aDf+bDg — provada pela canon polinomial (equaldade EXATA, sem epsilon)
+    check(equivalent(dx(make_add({make_mul({A, p}), q})),
+                     make_add({make_mul({A, dx(p)}), dx(q)})),
+          tag + ": linearidade D(ap+bq)=aDp+bDq PROVADA");
+    // Produto (fg)'=f'g+fg'
+    check(equivalent(dx(make_mul({p, q})),
+                     make_add({make_mul({dx(p), q}), make_mul({p, dx(q)})})),
+          tag + ": produto (pq)'=p'q+pq' PROVADO");
+    // Quociente (p/q)'=(p'q−pq')/q² — exige o canal RACIONAL (equivalent público não prova frações)
+    const auto quot = rational_equivalent(
+        dx(make_mul({p, pow(q, number(-1))})),
+        make_mul({make_add({make_mul({dx(p), q}),
+                            make_mul({number(-1), make_mul({p, dx(q)})})}),
+                  pow(q, number(-2))}));
+    check(quot.has_value() && quot->conditions.has_nonzero(q),
+          tag + ": quociente PROVADO c/ domínio Nonzero(q) publicado");
+    // Cadeia polinomial: D(q(p(x)))=q'(p(x))·p'(x)
+    check(equivalent(dx(substitute(q, xv, p)),
+                     make_mul({substitute(dx(q), xv, p), dx(p)})),
+          tag + ": cadeia D(q∘p)=q'(p)p' PROVADA");
+    // Ordem composta D^n(D^m f)=D^{n+m} f — igualdade ESTRUTURAL byte-a-byte
+    const long long m = 1 + static_cast<long long>(trial % 3);
+    const long long n = 1 + static_cast<long long>((trial + 1) % 3);
+    check(differentiate(differentiate(p, xv, m), xv, n) ==
+              differentiate(p, xv, m + n),
+          tag + ": ordem composta D^" + std::to_string(n) + "(D^" + std::to_string(m) +
+              " p)=D^" + std::to_string(m + n) + " p (estrutural)");
+    // Complemento numérico (host Horner independente) p/ linearidade e produto
+    for (double t : {2.5, -1.5, 0.75}) {
+      const double dp = PolyFactory::horner(factory.derived_coefs(cp), t);
+      const double dq = PolyFactory::horner(factory.derived_coefs(cq), t);
+      const double lin_got = eval_at(dx(make_add({make_mul({A, p}), q})), t);
+      check(std::fabs(lin_got - (a * dp + dq)) < tol_numeric,
+            tag + ": witness linearidade em t=" + std::to_string(t));
+      const double prod_got = eval_at(dx(make_mul({p, q})), t);
+      check(std::fabs(prod_got - (dp * PolyFactory::horner(cq, t)
+                                  + PolyFactory::horner(cp, t) * dq)) < tol_numeric,
+            tag + ": witness produto em t=" + std::to_string(t));
+    }
+  }
+  // Simetria de mistas em polinômio 2-variável aleatório (Clairaut): f_xy=f_yx estrutural
+  const long long c_xy = factory.coefs(2)[0], c_xx = factory.coefs(2)[0];
+  const Expression f2 = make_add({make_mul({number(c_xy), xv, yv}),
+                                  make_mul({number(c_xx), make_pow(xv, number(2))}),
+                                  make_mul({number(c_xy), make_pow(yv, number(2))})});
+  check(differentiate(f2, {diff_var(xv), diff_var(yv)}) ==
+            differentiate(f2, {diff_var(yv), diff_var(xv)}),
+        "§10 Clairaut aleatório: f_xy==f_yx byte-idêntico em mistura x·y+x²+y²");
+  // Cadeia TRANSCENDENTAL (fora do canon polinomial): D(sin(p)) witnessado numericamente
+  const std::vector<long long> cs = factory.coefs(3);
+  const Expression inner = factory.poly(cs);
+  const Expression dsin = dx(make_fn(FnKind::Sin, {inner}));
+  for (double t : {1.25, -2.5}) {
+    const double want = std::cos(PolyFactory::horner(cs, t)) *
+                        PolyFactory::horner(factory.derived_coefs(cs), t);
+    check(std::fabs(eval_at(dsin, t) - want) < tol_numeric,
+          "§10 cadeia transcendental: D(sin(p))=cos(p)p' witnessado em t=" + std::to_string(t));
+  }
+}
+
+// CHECKLIST-10: veredicto consolidado por caso (re-afirmação compacta; pins completos nas seções)
+void suite_das_checklist() {
+  group("das_checklist_owner");
+  check(format(differentiate(make_mul({make_pow(xv, number(2)), dy}), xv, hyp_y_x)) ==
+            "add(mul(mul(2,x),derivative(y,list(1))),mul(pow(x,2),derivative(y,list(2))))",
+        "CHECKLIST#1 OK: D(x²·D(y,x),x)=2xy′+x²y″");
+  check(equivalent(dx(parse_expression("sin(x^2)")),
+                   make_mul({parse_expression("2*x"), parse_expression("cos(x^2)")})),
+        "CHECKLIST#2 OK: D(sin(x²),x)=2x·cos(x²)");
+  check(simp_zero(dx(parse_expression("x^(x)")) -
+                  mul({pow(xv, xv), add({parse_expression("log(x)"), number(1)})})),
+        "CHECKLIST#3 OK: D(x^x,x)=x^x(ln x+1)");
+  check(format(differentiate(make_fn(FnKind::Sin, {yv}), xv, hyp_y_x)) ==
+            "mul(cos(y),derivative(y,list(1)))",
+        "CHECKLIST#4 OK: D(sin y,x)=cos(y)·y′");
+  check(format(apply_hyp_n(make_mul({make_pow(xv, number(2)), ddy}), 2)) ==
+            "add(add(mul(2,derivative(y,list(2))),mul(mul(2,x),derivative(y,list(3)))),"
+            "add(mul(mul(2,x),derivative(y,list(3))),mul(pow(x,2),derivative(y,list(4)))))",
+        "CHECKLIST#5 OK: D(x²·D(y,x,2),x,2)=2y″+4xy‴+x²y⁗ (Wolfram linha 5)") ;
+  check(equivalent(dx(make_mul({exp(xv), exp(make_mul({number(-1), xv}))})), number(0)),
+        "CHECKLIST#6 OK: D(eˣ·e^(−x),x)=0");
+  check(equivalent(dx(parse_expression("log(x^2+1)")), parse_expression("2*x/(x^2+1)")),
+        "CHECKLIST#7 OK: D(ln(x²+1),x)=2x/(x²+1)");
+  check(format(differentiate(make_mul({yv, dy}), xv, hyp_y_x)) ==
+            "add(mul(derivative(y,list(1)),derivative(y,list(1))),mul(y,derivative(y,list(2))))",
+        "CHECKLIST#8 OK (reconstruído): D(y·D(y,x),x)=(y′)²+y·y″");
+  const auto nine = rational_equivalent(dx(parse_expression("x/x")), number(0));
+  check(nine.has_value() && nine->conditions.has_nonzero(xv),
+        "CHECKLIST#9 OK|domínio: D(x/x,x)=0 sob nonzero(x) PROVADO (characterização §7a)");
+  check(differentiate(parse_expression("x^2*y^3"), {diff_var(xv), diff_var(yv)}) ==
+            differentiate(parse_expression("x^2*y^3"), {diff_var(yv), diff_var(xv)}) &&
+            format(differentiate(parse_expression("x^2*y^3"), {diff_var(xv), diff_var(yv)})) ==
+                "mul(mul(2,x),mul(3,pow(y,2)))",
+        "CHECKLIST#10 OK: D(x²y³,x,y)=6xy² (simétrico byte-a-byte)");
+}
+
 }  // namespace
 
 int symmath_suite_calculus_diff_adversarial() {
@@ -669,6 +822,9 @@ int symmath_suite_calculus_diff_adversarial() {
   suite_das_trig();
   suite_das_hyperbolic();
   suite_das_inverse();
+  suite_das_hard();
+  suite_das_properties();
+  suite_das_checklist();
   return failures();
 }
 
