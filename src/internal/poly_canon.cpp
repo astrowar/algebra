@@ -282,9 +282,7 @@ std::optional<CanonPoly> atom_poly(const Expression& expr, CanonBudget& budget,
   return poly;
 }
 
-// Fatia F2b: contêiner genérico (somente range-for) — aceita std::vector e o SBO interno.
-template <class Terms>
-std::optional<CanonPoly> sum_poly(const Terms& terms,
+std::optional<CanonPoly> sum_poly(const std::vector<Expression>& terms,
                                   const Assumptions& assumptions, CanonBudget& budget,
                                   CanonAtoms* registry) {
   CanonPoly acc;
@@ -296,9 +294,7 @@ std::optional<CanonPoly> sum_poly(const Terms& terms,
   return acc;
 }
 
-// Fatia F2b: contêiner genérico (somente range-for) — aceita std::vector e o SBO interno.
-template <class Factors>
-std::optional<CanonPoly> product_poly(const Factors& factors,
+std::optional<CanonPoly> product_poly(const std::vector<Expression>& factors,
                                       const Assumptions& assumptions, CanonBudget& budget,
                                       CanonAtoms* registry) {
   CanonPoly acc = poly_one();
@@ -463,12 +459,12 @@ std::optional<CanonPoly> canon_polynomial(const Expression& expr, const Assumpti
     case NodeType::Fn:
       return atom_poly(expr, budget, registry);
     case NodeType::Add: {
-      symmath::internal::small_vector<Expression, 4> terms;   // F2b: SBO no achatamento quente
+      std::vector<Expression> terms;
       canon_flatten(expr, NodeType::Add, terms);
       return sum_poly(terms, assumptions, budget, registry);
     }
     case NodeType::Mul: {
-      symmath::internal::small_vector<Expression, 4> factors;   // F2b: SBO no achatamento quente
+      std::vector<Expression> factors;
       canon_flatten(expr, NodeType::Mul, factors);
       return product_poly(factors, assumptions, budget, registry);
     }
@@ -792,7 +788,7 @@ std::optional<CanonRatForm> rat_of_product(const std::vector<Expression>& factor
 // convenções de ramo podem divergir entre fatores (raiz real ímpar × principal), exatamente a
 // regra pré-ratificada da fusão de torres BUG-20 (expoente fracionário exige positive(base)).
 struct PowGroup {
-  symmath::internal::small_vector<std::size_t, 4> slots;   // F2b: SBO nos índices do grupo
+  std::vector<std::size_t> slots; // TODAS as posições dos fatores da mesma base na saída
   Expression base;         // base comum (estrutura igual via expr_equal)
   Rational sum{0};         // soma exata dos expoentes do grupo
   bool fraction_seen;      // só com ≥1 expoente NÃO-inteiro o grupo commita (inteiros já
@@ -831,7 +827,7 @@ Expression merged_power_factor(const Expression& base, const Rational& total) {
 std::vector<Expression> fold_same_base_powers(const std::vector<Expression>& factors,
                                               const Assumptions& assumptions) {
   std::vector<Expression> out = factors;
-  symmath::internal::small_vector<PowGroup, 2> groups;   // F2b: SBO nos grupos de base
+  std::vector<PowGroup> groups;
   for (std::size_t index = 0; index < factors.size(); ++index) {
     const auto parts = rational_pow_parts(factors[index]);
     if (!parts) continue;
@@ -839,10 +835,8 @@ std::vector<Expression> fold_same_base_powers(const std::vector<Expression>& fac
     for (PowGroup& candidate : groups)
       if (expr_equal(candidate.base, parts->first)) group = &candidate;
     if (group == nullptr) {
-      symmath::internal::small_vector<std::size_t, 4> slot0{};
-      slot0.push_back(index);
-      groups.push_back(
-          PowGroup{std::move(slot0), parts->first, parts->second, !parts->second.is_integer()});
+      groups.push_back(PowGroup{std::vector<std::size_t>{index}, parts->first,
+                                parts->second, !parts->second.is_integer()});
       continue;
     }
     if (!assumptions.has_positive(group->base) || base_is_zero_literal(group->base)) continue;

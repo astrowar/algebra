@@ -1486,3 +1486,96 @@ maior que a sondas — mantidas com justificativa medida uma a uma ([REVERTIDO-M
 de corpus sozinha NÃO é critério suficiente de perda-zero — só as suítes completas (root+ui) são
 sensíveis aos canais domínio-Real/FTC-definida/parsers-forms; toda remoção futura deve rodar
 ctest raiz+ui ANTES do commit, regra-a-regra quando vermelho aparecer.
+
+## 15. F2b small-vector vendorizado (folly) — fatia vector EXECUTADA e MEDIDA dez/2026 [REVERTIDO-MEDIDO]
+
+Missão "usar o vector da folly" (diretiva do dono) executada como fatia INTERNAL do plano F2b
+(docs/portabilidade_stdcpp.md §3). Nenhum tipo público foi tocado (`Node::args` intacto — shape
+público não mudou). Decisão de seleção fundamentada em tmp/folly_vector_decision.md: entre as peças
+lidas integralmente (FBVector.h 1.746 linhas; small_vector.h 1.585; json/dynamic.h; SmallObject.h
+INEXISTENTE no HEAD b25e572), apenas `folly/container/small_vector.h` materializa storage INLINE real
+para payloads pequenos (critério central do F2b). Checagem factual corrigida do briefing: FBVector.h
+NO HEAD NÃO é header-only — inclui 9 headers folly/* e seus ganhos (jemalloc xallocx) morrem no alvo
+Windows/embedded; foi descartado por isso.
+
+### 15.1 O que foi portado e adaptado (permanece no tree)
+
+`src/internal/folly_vec.hpp` — small_vector<T,N> Apache-2.0 (Meta) commit b25e572, namespace
+symmath::internal, com adaptações listadas no cabeçalho: throws→reject/reject_overflow (perfil embed
+trap / profile padrão lógica derivada), checkedMalloc/goodMallocSize/sizedFree→operator new/delete
+sized (funil único da casa + arredondamento 64 B no lugar das classes jemalloc), makeGuard local,
+machinery de policies colapsada, IsRelocatable removido, hash-spec/SanitizeLeak removidos. Probe de
+equivalência vs std::vector (tmp/symvec_probe.cpp, 9 grupos: inline/spill/copy/move/insert-meio/
+erase/resize/tipo-não-trivial) verde; sem sanitizers disponíveis no toolchain MinGW (registrado).
+Quando NÃO instanciado, o header custa ZERO bytes — permanece como base para arbitragem futura.
+
+### 15.2 Sítios substituídos na tentativa C (revertidos nesta mesma entrega)
+
+canon_flatten recebeu template-overload p/ contêineres; 13 vectors locais quentes viraram
+small_vector<Expression,4> (ou <size_t,4>/<PowGroup,2>): poly_canon canon_polynomial Add/Mul +
+PowGroup slots/groups; integ_detail read_poly children + tally_product factors; solve_detail
+read_x_term/is_zero_term/read_product_monomials/read_poly_monomials; linear_form is_zero_term_local +
+decompose(Mul). Comportamento IDÊNTICO comprovado: goldens byte-a-byte (harness alloc_bench + probe
+dirigido f2b_probe), stdout dos demos embed idêntico (cmp), ctest raiz 25/25 + ui 25/25 verdes NO
+estado substituído.
+
+### 15.3 Churn medido antes→depois (host proxy Release; harness tmp/alloc_bench.cpp)
+
+| Workload | alocs ant → dep | Δ | churn_B ant → dep |
+|---|---|---:|---|
+| W_expand_n192 | 208.512 → 208.510 | −2 | 3.928.851 → 3.928.803 |
+| W_expand_n384 | 878.009 → 878.007 | −2 | 26.449.596 → 26.449.548 |
+| W_ode_lin2_familia | 10.103 → 9.793 | **−310** | 400.769 → 390.065 (**−10.704**) |
+| W_integrate_racional | 3.485 → 3.413 | −72 | 144.581 → 142.349 (−2.232) |
+| W_factor_grau5 | 495 → 480 | −15 | 31.511 → 31.111 |
+| W_simplify_racional | 802 → 774 | −28 | 37.245 → 36.517 |
+| W_roots_grau10 | 3.457.117 → 3.457.090 | −27 | 41.145.726 → 41.144.798 |
+| **TOTAL harness** | **4.738.523 → 4.608.067** | **−130.456 (−2,8%)** | — |
+
+Probe dirigido (tmp/f2b_probe.cpp): S_integrate_sqrt −20 alocs / −480 B; solve_quad/cubic e demais
+não alcançam os sítios (caminhos densos cardano não passam pelos achatos tocados). Os ganhos reais
+concentram-se em monomial-reading/linear-form/PowGroup — corretos, porém modestos.
+
+### 15.4 ROM medido (embed §10.1; ANTES = worktree isolado @696a068 fase-B)
+
+Separação fonte vs pós-link (lição ROM-04), builds tmp/build-folly/{before,after}:
+
+| Grandeza | Antes B | Depois B | Δ B |
+|---|---:|---:|---:|
+| poly_canon.cpp.obj (.text+.rdata+.data) | 48.544 | 49.760 | +1.216 |
+| integ_detail.cpp.obj | 58.928 | 59.984 | +1.056 |
+| solve_detail.cpp.obj | 21.760 | 22.656 | +896 |
+| linear_form.cpp.obj | 4.608 | 5.296 | +688 |
+| folly_vec.cpp.obj (instância única, ver 15.5) | — | 8.480 | +8.480 |
+| **LIB TOTAL (fontes, 83 objects)** | **1.057.792** | **1.070.128** | **+12.336** |
+| symmath_api_tour.stripped.exe (pós-link) | 867.854 | 870.414 | **+2.560** |
+| demo_integral_quadrature / solve_verify / quartic | — | — | +2.048 cada |
+| contract_core.stripped.exe | 897.038 | 900.110 | +3.072 |
+| embedded_min / ode_adaptive | 76.814 / 133.646 | iguais | 0 (paths fora do link) |
+
+Caveat honesto: o build 'after' correu sobre a árvore principal durante edição ativa paralela (F3
+intrusivo); a coluna ANTES é worktree isolado limpo. Re-medição confirmatória isolada segue no
+apêndice desta seção assim que a coordenação permitir ([CONFIRMAR-ISOLADO]).
+
+### 15.5 Tentativa extern-template (padrão ROM-02) — NÃO recuperou
+
+Aplicar `extern template class small_vector<Expression,4>` (instância única em
+src/internal/folly_vec.cpp) reduziu apenas ~130–260 B por TU consumidora e ADDIONOU 8.480 B na TU
+dona; o pós-link ficou IDÊNTICO ao variante sem extern-template (+2.560 api_tour). Conclusão medida:
+o custo não está nos corpos dos membros (que ROM-02 já havia centralizado para vector<Expression>)
+mas na própria forma SBO (union packed, guards, caminhos spill) instanciada por TU/usos distintos
+(size_t/PowGroup não centralizáveis; corpo de canon_flatten templático inlined). Não valeu a pena:
+revertida junto com a fatia C.
+
+### 15.6 Veredito [REVERTIDO-MEDIDO] e arbitragem pendente do dono
+
+Pela política declarada (§10.1: objetivo primário = redução de Flash; regressões exigem decisão
+registrada do dono, mechanism known-divergences) a substituição NÃO pôde ser mantida: troca-se
++1,5…+3,0 KB de flash por −2,8% de alocações/harness num caminho onde o heap é que o flash num
+alvo ROM. Estado final desta entrega: revert completo da fatia C+D-experimental; contêiner
+vendorizado (15.1) permanece dormente. Opções registradas para o dono:
+(a) ARQUIVAR folly_vec.hpp (fatia encerrada por dado);
+(b) ADOTAR por churn se um alvo futuro priorizar RAM/heap-wear sobre flash (custo conhecido +2,5 KB);
+(c) REFAZER com superfície mínima (só push_back/range-for/data, sem insert/erase/swap) para
+encolher o footprint por TU — estimativa honesta: reduziria ~½ do delta, ainda positivo em flash.
+Nenhuma opção foi tomada unilateralmente além do default conservador (a=arestar dados, manter código).

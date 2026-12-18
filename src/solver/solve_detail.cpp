@@ -6,7 +6,6 @@
 #include <algorithm>
 
 #include "internal/poly_canon.hpp"
-#include "internal/folly_vec.hpp"   // F2b: small_vector nos achatos locais quentes
 #include "internal/rat_detail.hpp"
 #include "internal/small_sort.hpp"
 
@@ -145,7 +144,7 @@ bool mentions(const Expression& node, const Expression& var) {
 // grau > 2) ou quando o coeficiente reintroduz var — ausencia honesta, nunca palpite.
 std::optional<std::pair<long long, Expression>> read_x_term(const Expression& term,
                                                             const Expression& var) {
-  symmath::internal::small_vector<Expression, 4> factors;   // F2b: SBO no achatamento local
+  std::vector<Expression> factors;
   if (term.type() == NodeType::Mul) canon_flatten(term, NodeType::Mul, factors);
   else factors.push_back(term);
   long long degree = 0;
@@ -180,7 +179,7 @@ bool is_rational_one(const Expression& value) {
 bool is_zero_term(const Expression& term) {
   if (term.type() == NodeType::Rational) return term.rational_value().is_zero();
   if (term.type() == NodeType::Mul) {
-    symmath::internal::small_vector<Expression, 4> factors;   // F2b: SBO no achatamento local
+    std::vector<Expression> factors;
     canon_flatten(term, NodeType::Mul, factors);
     for (const Expression& factor : factors)
       if (factor.type() == NodeType::Rational && factor.rational_value().is_zero()) return true;
@@ -228,7 +227,7 @@ std::optional<Monomials> read_power_monomials(const Expression& node, const Expr
 }
 
 std::optional<Monomials> read_product_monomials(const Expression& node, const Expression& var) {
-  symmath::internal::small_vector<Expression, 4> factors;   // F2b: SBO no achatamento local
+  std::vector<Expression> factors;
   canon_flatten(node, NodeType::Mul, factors);
   Monomials product{{{0, {}}}};
   for (const Expression& factor : factors) {
@@ -243,7 +242,7 @@ std::optional<Monomials> read_product_monomials(const Expression& node, const Ex
 
 std::optional<Monomials> read_poly_monomials(const Expression& node, const Expression& var) {
   if (node.type() == NodeType::Add) {
-    symmath::internal::small_vector<Expression, 4> parts;   // F2b: SBO no achatamento local
+    std::vector<Expression> parts;
     canon_flatten(node, NodeType::Add, parts);
     Monomials sum;
     for (const Expression& part : parts) {

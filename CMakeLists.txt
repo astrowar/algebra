@@ -94,7 +94,6 @@ add_library(symmath
   src/core/complexity.cpp
   src/core/equivalence.cpp
   src/internal/poly_canon.cpp
-  src/internal/folly_vec.cpp             # [F2b/ROM-02] instancia única small_vector<Expression,4>
   src/internal/fn_catalog.cpp
   src/internal/notable_angles.cpp
   src/internal/linear_form.cpp          # [DESIG-FASE2/REUSE] dono único da leitura afim a·v+b

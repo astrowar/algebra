@@ -9,7 +9,6 @@
 
 #include "calc_detail.hpp"
 #include "internal/poly_canon.hpp"
-#include "internal/folly_vec.hpp"   // F2b: small_vector nos achatos locais quentes
 #include "internal/fn_catalog.hpp"
 #include "internal/trace.hpp"
 #include "solver/solve_detail.hpp"
@@ -699,7 +698,7 @@ ExprPoly poly_mul(const ExprPoly& left, const ExprPoly& right) {
 // produto; expoente negativo/fracionário/simbólico ou Fn de x ⇒ nullopt (ausência honesta).
 std::optional<ExprPoly> read_poly(const Expression& e, const Expression& var) {
   if (calc_detail::free_of(e, var)) return ExprPoly{e};
-  symmath::internal::small_vector<Expression, 4> children;   // F2b: SBO no achatamento local
+  std::vector<Expression> children;
   NodeType kind = e.type();
   if (kind == NodeType::Add || kind == NodeType::Mul) canon_flatten(e, kind, children);
   else if (kind == NodeType::Pow) children = {ast_arg_at(e, 0)};
@@ -732,7 +731,7 @@ struct FactorTally {
 };
 
 std::optional<FactorTally> tally_product(const Expression& product) {
-  symmath::internal::small_vector<Expression, 4> factors;   // F2b: SBO no achatamento local
+  std::vector<Expression> factors;
   canon_flatten(product, NodeType::Mul, factors);
   FactorTally tally;
   for (const Expression& factor : factors) {

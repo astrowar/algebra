@@ -125,6 +125,15 @@ decisão registrada para o dono na hora da execução da fase.
 F2a (seguro): capacity-reuse + allocation via F0, zero mudança de tipo.
 F2b (decisão do dono): small-vector/caller-buffer nos profiles embed — muda `Node::args` visível
 publicamente; fazer só com aval explícito (padrão R2: arbitragem do dono manda). `[MEDIR-DEPOIS]`.
+**Atualização dez/2026 (fatia INTERNAL EXECUTADA e MEDIDA → REVERTIDA por ROM negativa):** port
+vendorizado de `folly/container/small_vector.h` está PORTADO em `src/internal/folly_vec.hpp` (Apache-2.0
+Meta, adaptação throws→reject etc.) + substituição cirúrgica de 13 vectors locais quentes
+(canon/integ_detail/solve_detail/linear_form — SEM tocar `Node::args` público). Resultado medido:
+churn/alocs CAEM (−130.456 alocs no harness = −2,8%; ODE −310) mas o pós-link embed REGREDE
+(+1,5…+3,0 KB por binário classe-tour) — pela política flash-prime (§10.1 size_ledger) e a lição
+ROM-04, as substituições foram REVERTIDAS com dados completos em `docs/size_ledger.md §15`.
+O contêiner vendorizado PERMANECE em `src/internal/folly_vec.hpp` (zero custo quando não
+instanciado) como base para uma decisão futura do dono: adotar por churn ou arquivar.
 
 **F3 — ownership Node** (respeitando R2 integralmente): interface de alocação injetável atrás de
 `NodePtr`; referência/contagem permanece idêntica observavelmente. Pool/slab (R2) continua ADIADO

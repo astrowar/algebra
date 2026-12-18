@@ -27,7 +27,7 @@ bool mentions_var(const Expression& node, const Expression& var) {
 bool is_zero_term_local(const Expression& term) {
   if (term.type() == NodeType::Rational) return term.rational_value().is_zero();
   if (term.type() == NodeType::Mul) {
-    symmath::internal::small_vector<Expression, 4> factors;   // F2b: SBO no achatamento local
+    std::vector<Expression> factors;
     canon_flatten(term, NodeType::Mul, factors);
     for (const Expression& factor : factors)
       if (factor.type() == NodeType::Rational && factor.rational_value().is_zero()) return true;
@@ -64,7 +64,7 @@ std::optional<std::vector<Monomial>> decompose(const Expression& term, const Exp
     return acc;
   }
   if (term.type() == NodeType::Mul) {
-    symmath::internal::small_vector<Expression, 4> factors;   // F2b: SBO no achatamento local
+    std::vector<Expression> factors;
     canon_flatten(term, NodeType::Mul, factors);
     std::vector<Monomial> acc{{0, {}}};   // identidade multiplicativa: grau 0 sem materiais
     for (const Expression& factor : factors) {

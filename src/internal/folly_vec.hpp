@@ -737,9 +737,12 @@ class small_vector {
   }
 
   void copy_whole_inline_storage_trivial(const small_vector& o) {
-    static_assert(detail::sv_should_trivially_copy<Value>);
-    std::copy(o.u_.storage_, o.u_.storage_ + MaxInline, u_.storage_);
-    set_size(o.size());
+    // if constexpr: corpo só materializa quando o tipo é trivialmente copiabél
+    // (instanciação explícita ROM-02 exige que membros não usados compilem).
+    if constexpr (detail::sv_should_trivially_copy<Value>) {
+      std::copy(o.u_.storage_, o.u_.storage_ + MaxInline, u_.storage_);
+      set_size(o.size());
+    }
   }
 
   void reset() {
