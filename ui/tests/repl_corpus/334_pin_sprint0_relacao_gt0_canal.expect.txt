@@ -1,0 +1,2 @@
+solve(sin(x)>0,x)recusado: operacao nao suportada pelo motor <non_polynomial_inequality>
+solve(1/x>2,x)recusado: operacao nao suportada pelo motor <non_polynomial_inequality>

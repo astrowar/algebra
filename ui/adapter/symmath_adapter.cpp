@@ -40,6 +40,7 @@
 #include "symmath/calculus/limit.hpp"
 #include "symmath/calculus/rational_shape.hpp" /* [SPRINT-2/F2] analyze_rational: assintotas/buracos (S17 cap 11) */
 #include "symmath/calculus/series.hpp"
+#include "symmath/calculus/vector_ops.hpp"  /* [UI-R1/MULTIVAR] ondas R1: as 8 portas do SPRINT-1 */
 #include "symmath/core/constants.hpp"
 #include "symmath/core/equivalence.hpp"
 #include "symmath/core/expression.hpp"
@@ -404,7 +405,13 @@ bool is_expression_op_name(const std::string& n) {
                                           * (det/dot/matmul/inverse/transpose): Expressão-própria sem CMD histórico —
                                           * MESMA classificação de cross/norm/geometria (não-comando ⇒ fora da tabela
                                           * exportada comando-espelho; visível no doc ui/docs/grammar.md). */
-                                         "det", "dot", "matmul", "inverse", "transpose"};
+                                         "det", "dot", "matmul", "inverse", "transpose",
+                                         /* [UI-R1/MULTIVAR] ondas R1: as 8 portas multivariadas do SPRINT-1
+                                          * (vector_ops.hpp) como FORMA-EXPRESSÃO própria — mesma classificação
+                                          * de cross/norm/matriz (não-comando ⇒ fora da tabela exportada
+                                          * comando-espelho; visível no doc ui/docs/grammar.md). */
+                                         "grad", "jac", "hess", "divergence", "curl",
+                                         "scalar_curl", "classify_critical_point"};
   for (const char* k : kExprOps) {
     if (n == k) return true;
   }
@@ -455,6 +462,28 @@ bool conv_matrix_arg(const Expression& e, Matrix* out, const char** refusal) {
   /* from_rows REVALIDA retangularidade e traparia em irregular — mas este gate já provou
    * larguras uniformas + linhas não-vazias, logo o caminho de rejeição é inatingível daqui. */
   *out = Matrix::from_rows(rows);
+  return true;
+}
+
+/* [UI-R1/MULTIVAR] LEITOR DECLARADO da lista-de-variáveis [x,y,..] → DiffVar (ordem padrão 1).
+ * Contrato da borda (medido na lib antes de projetar): LISTA VAZIA passa — quem a nomeia é a lib
+ * ('vector_ops_empty_vars', literal canônico append-only reusado verbatim); o que a borda exige é
+ * FORMA: não-lista e elemento-não-símbolo são confusão de chamada, nomeadas aqui.
+ * Literais novos append-only (registro central: ui/docs/grammar.md + INDEX do corpus): */
+bool conv_vars_arg(const Expression& vars_node, std::vector<DiffVar>* out_vars, const char** refusal) {
+  if (!is_list(vars_node)) {
+    *refusal = "vars_not_a_list";
+    return false;
+  }
+  const std::vector<Expression> items = vars_node.args(); /* UM temporário por chamada (trap do cross) */
+  out_vars->clear();
+  for (const Expression& item : items) {
+    if (item.type() != NodeType::Symbol) {
+      *refusal = "vars_not_symbols";
+      return false;
+    }
+    out_vars->push_back(diff_var(item));
+  }
   return true;
 }
 
@@ -1547,6 +1576,151 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
         return true;
       }
       return conv_refuse(recurrence_verdict_name(res.verdict));
+    }
+    /* =================== [UI-R1/MULTIVAR — onda R1] FACES das portas do SPRINT-1 ===================
+     * Sintaxe conforme moldes N1.4/N2.4/N10.4 de docs/design/api_propostas_calculo.md:
+     * variáveis como lista literal [x,y]; matrizes como listas-aninhadas (convenção UI-FACEMAT);
+     * TUDO permanece expressão (simplify(grad(...)), at(jac(...),sol) funcionam sem rota especial).
+     * Recusas: aridade por face (<face>_arity, padrão cross_arity); forma de vars/point nomeada na
+     * borda (vars_not_a_list/vars_not_symbols/classify_point_not_a_vector/classify_point_dim_mismatch);
+     * SEMÂNTICA (campo-não-lista, vars vazias, mismatch, componente bloqueado) propaga o literal
+     * canônico da PRÓPRIA lib verbatim (vector_field_not_a_list/vector_ops_empty_vars/
+     * vector_field_length_mismatch/curl_needs_3_vars/motivo-próprio do componente; fallback
+     * failure_kind_name — precedente angle_cos). COMPONENTES dobrados via fold_if_pure_numeric
+     * (classe BUG-DAS-02 fechada nesta mesma onda: item 3 do pedido do dono varre estas portas). */
+    if (name == "grad") {
+      if (args.size() != 2u) return conv_refuse("grad_arity");
+      std::vector<DiffVar> vars;
+      const char* why = nullptr;
+      if (!conv_vars_arg(args[1], &vars, &why)) return conv_refuse(why);
+      const GradientResult r = symmath::gradient(args[0], vars);
+      if (!r.complete()) {
+        return conv_refuse(r.reason != nullptr ? r.reason : failure_kind_name(r.failure));
+      }
+      std::vector<Expression> comps;
+      comps.reserve(r.components.size());
+      for (const Expression& c : r.components) comps.push_back(fold_if_pure_numeric(c));
+      *out = list(comps);
+      return true;
+    }
+    if (name == "jac") {
+      if (args.size() != 2u) return conv_refuse("jac_arity");
+      std::vector<DiffVar> vars;
+      const char* why = nullptr;
+      if (!conv_vars_arg(args[1], &vars, &why)) return conv_refuse(why);
+      const JacobianResult r = symmath::jacobian(args[0], vars);
+      if (!r.complete()) {
+        return conv_refuse(r.reason != nullptr ? r.reason : failure_kind_name(r.failure));
+      }
+      /* matriz-aninhada com componentes dobrados (fold por elemento — BUG-DAS-02) */
+      std::vector<Expression> rows_out;
+      const std::vector<Vector>& rows = r.jacobian.rows_data();
+      rows_out.reserve(rows.size());
+      for (const Vector& row : rows) {
+        std::vector<Expression> folded_row;
+        folded_row.reserve(row.size());
+        for (const Expression& el : row) folded_row.push_back(fold_if_pure_numeric(el));
+        rows_out.push_back(list(std::move(folded_row)));
+      }
+      *out = list(std::move(rows_out));
+      return true;
+    }
+    if (name == "hess") {
+      if (args.size() != 2u) return conv_refuse("hess_arity");
+      std::vector<DiffVar> vars;
+      const char* why = nullptr;
+      if (!conv_vars_arg(args[1], &vars, &why)) return conv_refuse(why);
+      const HessianResult r = symmath::hessian(args[0], vars);
+      if (r.failure != FailureKind::None) { /* componente bloqueado: recusa tipada da lib */
+        return conv_refuse(r.reason != nullptr ? r.reason : failure_kind_name(r.failure));
+      }
+      /* Schwarz VISÍVEL (pin Ex 6.7): a certeza viaja COMO DADO na publicação — list(H, átomo).
+       * reported_unverified NÃO é recusa (FailureKind::None: parada legítima, precedente
+       * fixed_point_structural_cycle); as mistas legítimas são APRESENTADAS, jamais silenciadas. */
+      std::vector<Expression> rows_out;
+      const std::vector<Vector>& rows = r.hessian.rows_data();
+      rows_out.reserve(rows.size());
+      for (const Vector& row : rows) {
+        std::vector<Expression> folded_row;
+        folded_row.reserve(row.size());
+        for (const Expression& el : row) folded_row.push_back(fold_if_pure_numeric(el));
+        rows_out.push_back(list(std::move(folded_row)));
+      }
+      *out = list({list(std::move(rows_out)), symbol(hessian_certainty_name(r.certainty))});
+      return true;
+    }
+    if (name == "divergence") {
+      if (args.size() != 2u) return conv_refuse("divergence_arity");
+      std::vector<DiffVar> vars;
+      const char* why = nullptr;
+      if (!conv_vars_arg(args[1], &vars, &why)) return conv_refuse(why);
+      const VectorFieldOutcome r = symmath::divergence(args[0], vars);
+      if (!r.ok()) {
+        return conv_refuse(r.reason != nullptr ? r.reason : failure_kind_name(r.failure));
+      }
+      /* div publica ESCALAR (lista-de-1 na lib, convenção do header): a face REPL desembrulha —
+       * GT Wolfram Div[{yz,xz+2y,xy},{x,y,z}]=2 sai como '2' (molde N2.4). */
+      *out = fold_if_pure_numeric(r.value.front());
+      return true;
+    }
+    if (name == "curl") {
+      if (args.size() != 2u) return conv_refuse("curl_arity");
+      std::vector<DiffVar> vars;
+      const char* why = nullptr;
+      if (!conv_vars_arg(args[1], &vars, &why)) return conv_refuse(why);
+      const VectorFieldOutcome r = symmath::curl(args[0], vars);
+      if (!r.ok()) {
+        return conv_refuse(r.reason != nullptr ? r.reason : failure_kind_name(r.failure));
+      }
+      std::vector<Expression> comps;
+      comps.reserve(r.value.size());
+      for (const Expression& c : r.value) comps.push_back(fold_if_pure_numeric(c));
+      *out = list(std::move(comps));
+      return true;
+    }
+    if (name == "scalar_curl") {
+      if (args.size() != 4u) return conv_refuse("scalar_curl_arity");
+      const Expression r = symmath::scalar_curl_2d(args[0], args[1], args[2], args[3]);
+      if (r.is_null()) {
+        /* AUSÊNCIA honesta (critério 7): qualquer derivada fora das regras contamina o TODO —
+         * literal append-only próprio da cara (paridade de comunicação <differentiate_absent>). */
+        return conv_refuse("scalar_curl_absent");
+      }
+      *out = fold_if_pure_numeric(r);
+      return true;
+    }
+    if (name == "classify_critical_point") {
+      if (args.size() != 3u) return conv_refuse("classify_critical_point_arity");
+      std::vector<DiffVar> vars;
+      const char* why = nullptr;
+      if (!conv_vars_arg(args[2], &vars, &why)) return conv_refuse(why);
+      /* GATES ANTES da chamada: classify REJITA (trap) em vars vazias e dimensão errada — a borda
+       * publica causa tipada antes, política idêntica ao require_square de det (medido no SPIKE). */
+      if (vars.empty()) return conv_refuse("vector_ops_empty_vars"); /* literal da lib reusado */
+      if (!is_list(args[1]) || args[1].args().empty()) {
+        return conv_refuse("classify_point_not_a_vector");
+      }
+      const std::vector<Expression> point_items = args[1].args(); /* UM temporário (trap do cross) */
+      for (const Expression& el : point_items) {
+        if (is_list(el)) return conv_refuse("classify_point_not_a_vector");
+      }
+      if (point_items.size() != vars.size()) {
+        return conv_refuse("classify_point_dim_mismatch");
+      }
+      const Vector point(point_items.begin(), point_items.end());
+      const CriticalPointReport rep = symmath::classify_critical_point(args[0], point, vars);
+      if (rep.failure != FailureKind::None) {
+        return conv_refuse(rep.reason != nullptr ? rep.reason : failure_kind_name(rep.failure));
+      }
+      /* Veredito = átomo canônico da lib (critical_point_class_name: strict_min/strict_max/saddle/
+       * degenerate/not_a_critical_point/unverified). f(p) avaliável acompanha como valor quando há:
+       * list(átomo, valor); sem valor reduzível só o átomo (determinismo de forma documentado). */
+      if (!rep.value_at_point.is_null()) {
+        *out = list({symbol(critical_point_class_name(rep.klass)), fold_if_pure_numeric(rep.value_at_point)});
+      } else {
+        *out = symbol(critical_point_class_name(rep.klass));
+      }
+      return true;
     }
   } catch (...) {
     return conv_refuse("expression_op_trap"); /* trap = ausencia honesta, nunca palpite */

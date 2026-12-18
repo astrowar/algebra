@@ -1,0 +1,8 @@
+grad([x,y],[x])recusado: entrada invalida para esta operacao <vector_field_not_a_list>
+grad(x^2*y)recusado: entrada invalida para esta operacao <grad_arity>
+grad(x^2*y, x)recusado: entrada invalida para esta operacao <vars_not_a_list>
+grad(x^2*y, [2])recusado: entrada invalida para esta operacao <vars_not_symbols>
+grad(abs(x),[x])recusado: entrada invalida para esta operacao <not-supported>
+jac(x*x,[x])[exato] list(list(x + x))
+hess(x^2*y)recusado: entrada invalida para esta operacao <hess_arity>
+hess([x,y],[x,y])recusado: entrada invalida para esta operacao <not-supported>

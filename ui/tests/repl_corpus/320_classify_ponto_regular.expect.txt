@@ -1,0 +1,1 @@
+classify_critical_point(y^2 + x,[0,0],[x,y])[exato] list(not_a_critical_point,0)

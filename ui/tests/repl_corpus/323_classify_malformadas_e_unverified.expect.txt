@@ -1,0 +1,6 @@
+classify_critical_point(x^2+y^2,[1],[x,y])recusado: entrada invalida para esta operacao <classify_point_dim_mismatch>
+classify_critical_point(x^2+y^2,x,[x,y])recusado: entrada invalida para esta operacao <classify_point_not_a_vector>
+classify_critical_point(x^2+y^2,[[1],[2]],[x,y])recusado: entrada invalida para esta operacao <classify_point_not_a_vector>
+classify_critical_point(x^2+y^2,[0,0],[x])recusado: entrada invalida para esta operacao <classify_point_dim_mismatch>
+classify_critical_point(x^2+y^2,[0,0],x)recusado: entrada invalida para esta operacao <vars_not_a_list>
+classify_critical_point(1/(x*y),[0,0],[x,y])[exato] unverified

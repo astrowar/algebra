@@ -375,10 +375,13 @@ static void test_banner(void) {
    * e em [UI-FACEMAT/gap7] + [SQRT-ALIAS] com det/dot/matmul/inverse/transpose/sqrt
    * (núcleo matricial + alias definicional — atualização PROPOSITAIS deste lote: 52→58 funcs;
    * sem CMDs novos).
+   * e em [UI-R1/MULTIVAR] com grad/jac/hess/divergence/curl/scalar_curl/
+   * classify_critical_point (faces REPL das 8 portas do SPRINT-1 lib — vector_ops.hpp;
+   * atualização PROPOSITAIS deste lote: 58→65 funcs; sem CMDs novos).
    * O pin fixa o numero ATUAL;
    * qualquer outra adicao ao catalogo tem de atualiza-lo aqui de proposito,
    * nunca por regeneracao silenciosa. */
-  HT_CHECK(strstr(buf, "58 funcs") != NULL);
+  HT_CHECK(strstr(buf, "65 funcs") != NULL);
   HT_CHECK(strstr(buf, "3 consts") != NULL);
   HT_CHECK(strstr(buf, ":help") != NULL);
   /* overflow devolve apresentacao vazia, nunca truncamento/lixo */

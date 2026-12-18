@@ -1,0 +1,2 @@
+CURL-ROT: {0, 0, 2*w}
+DIV-ROT: 0

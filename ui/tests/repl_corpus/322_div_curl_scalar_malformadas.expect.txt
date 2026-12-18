@@ -1,0 +1,7 @@
+divergence(x,[x])recusado: entrada invalida para esta operacao <vector_field_not_a_list>
+divergence([x,y],[x,y,z])recusado: entrada invalida para esta operacao <vector_field_length_mismatch>
+curl([1,2],[x,y])recusado: entrada invalida para esta operacao <curl_needs_3_vars>
+curl([x,y,z],[x,y])recusado: entrada invalida para esta operacao <curl_needs_3_vars>
+curl(x,[x,y,z])recusado: entrada invalida para esta operacao <vector_field_not_a_list>
+scalar_curl(x^2,y^3,x)recusado: entrada invalida para esta operacao <scalar_curl_arity>
+scalar_curl(abs(x),y^3,x,y)recusado: entrada invalida para esta operacao <scalar_curl_absent>
