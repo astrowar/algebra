@@ -1,0 +1,5 @@
+
+                             1
+Integrate::idiv: Integral of - does not converge on {0, x}.
+                             u
+I:Integrate[u^(-1), {u, 0, x}]

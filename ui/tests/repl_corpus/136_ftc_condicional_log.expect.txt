@@ -1,0 +1,4 @@
+intg(log(u),u,0,x)[estado-desconhecido] <formal_substitution> log(x) * x - x
+condicoes:
+dominio_real_nao_provedo (substituicao formal; o integrando pode nao ser real na faixa)
+q[exato] q

@@ -1,0 +1,4 @@
+solve(intg(u,u,0,x)==2,x)[exato] <complete> resultados:
+1) x=-2
+2) x=2
+q[exato] q

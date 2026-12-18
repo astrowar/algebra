@@ -1,0 +1,2 @@
+eq(intg(exp(u),u,0,x),exp(x)-1)[exato] <decidido> verdadeiro
+q[exato] q

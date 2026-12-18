@@ -1,0 +1,2 @@
+intg(1/u,u,0,x)recusado: operacao nao suportada pelo motor <symbolic_bounds_not_rational>
+q[exato] q
