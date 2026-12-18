@@ -1,0 +1,2 @@
+apply(list,[sin(1)])
+q

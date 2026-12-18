@@ -1,0 +1,2 @@
+at(x^2-5*x+6,solve(x^2-5*x+6==0,x))[exato] list(0,0)
+q[exato] q

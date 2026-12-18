@@ -1,0 +1,2 @@
+map(sin,[[4,9],16])[exato] list(sin(list(4,9)),sin(16))
+q[exato] q

@@ -1,0 +1,2 @@
+apply(list,[sin(1)])recusado: entrada invalida para esta operacao
+q[exato] q
