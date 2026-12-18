@@ -1,0 +1,3 @@
+dsolve(2*D(y,x,2)==4,y)
+dsolve(D(y,x,2)==4,y)
+dsolve(1.1*D(y,x,2)+1==0,y)

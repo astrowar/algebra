@@ -1,0 +1,2 @@
+dsolve(D(sin(y),x)==0,y)
+dsolve(D(y*y,x)==0,y)

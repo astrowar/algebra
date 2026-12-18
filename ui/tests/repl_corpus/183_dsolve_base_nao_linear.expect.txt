@@ -1,0 +1,2 @@
+dsolve(D(sin(y),x)==0,y)[exato] <direct> C1
+dsolve(D(y*y,x)==0,y)[exato] <direct> C1

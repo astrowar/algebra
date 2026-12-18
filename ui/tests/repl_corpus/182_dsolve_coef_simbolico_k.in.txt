@@ -1,0 +1,4 @@
+dsolve(k*D(y,x,2)+1==0,y)
+dsolve(k*D(y,x,2)==0,y)
+dsolve(D(k*y,x,2)+1==0,y)
+dsolve(D(k*D(y,x),x)+1==0,y)
