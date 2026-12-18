@@ -127,6 +127,7 @@ add_library(symmath
   src/calculus/integrate.cpp
   src/calculus/limit.cpp
   src/calculus/continuity.cpp      # [SPRINT-1/F2] classify_continuity_at sobre limit+laterais existentes
+  src/calculus/rational_shape.cpp   # [SPRINT-2/F2] analyze_rational: assintotas/buracos (S17 cap 11)
   src/calculus/limit_detail.cpp
   src/calculus/series.cpp
   src/calculus/calc_detail.cpp
@@ -416,7 +417,8 @@ add_executable(symmath_math_calculus
   tests/runner_math_calculus.cpp        # entry-point LOCAL da família (mesma regra do runner_math_algebra)
   tests/calculus_pole_audit_test.cpp
   tests/numeric_result_test.cpp         # [F2] contrato unificado NumericalResult + pontes witness
-  tests/calculus_continuity_parity_test.cpp)  # [SPRINT-1/F2] parity + classify_continuity_at (pins P-E/P-F)
+  tests/calculus_continuity_parity_test.cpp   # [SPRINT-1/F2] parity + classify_continuity_at (pins P-E/P-F)
+  tests/calculus_rational_shape_test.cpp)     # [SPRINT-2/F2] analyze_rational (pins S17 cap 11: Ex 11.13/11.9/11.22/11.19)
 target_link_libraries(symmath_math_calculus PRIVATE symmath)
 add_test(NAME math_calculus COMMAND symmath_math_calculus calculus)
 set_tests_properties(math_calculus PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
