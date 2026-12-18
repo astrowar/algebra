@@ -1,0 +1,9 @@
+diff(sin(x),x); diff(cos(x),x)erro[sintaxe] coluna 15: trailing input after call
+y = function(x); dsolve(D(y(x),x,2)+1==0,y)erro[nome-desconhecido] coluna 1: unknown user function 'function': declare it first with 'NAME = function(v)' (or pass dep/var to dsolve: 'dsolve(eq, y, x)')
+5;;7erro[sintaxe] coluna 2: unexpected character
+;erro[sintaxe] coluna 1: unexpected character
+list(1;2)erro[sintaxe] coluna 7: unexpected character
+dsolve(D(y,x)+1==0,y); expand((x+1)^2)erro[sintaxe] coluna 22: trailing input after call
+foo(x); 5erro[nome-desconhecido] coluna 1: unknown user function 'foo': declare it first with 'NAME = function(v)' (or pass dep/var to dsolve: 'dsolve(eq, y, x)')
+substitute(sin(x),x,0); simplify(2+3)erro[sintaxe] coluna 23: unexpected character
+sin(x); quiterro[sintaxe] coluna 7: unexpected character

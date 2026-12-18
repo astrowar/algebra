@@ -1,0 +1,9 @@
+diff(sin(x),x); diff(cos(x),x)
+y = function(x); dsolve(D(y(x),x,2)+1==0,y)
+5;;7
+;
+list(1;2)
+dsolve(D(y,x)+1==0,y); expand((x+1)^2)
+foo(x); 5
+substitute(sin(x),x,0); simplify(2+3)
+sin(x); quit
