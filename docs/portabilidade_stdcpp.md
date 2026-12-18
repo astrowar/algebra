@@ -1,0 +1,167 @@
+# Portabilidade std:: — inventário da superfície libstdc++ e plano de replacements
+
+Diretiva do dono (dez/2026): *"fazer replacements para as partes que usam coisas da stdc++ — o
+código deve ser o mais portável possível"*. Este documento é a **FASE A**: auditoria completa +
+plano faseado. Nenhuma linha de `src/`, `include/` ou `tests/` foi alterada nesta fase.
+
+Gatilho vivo: o experimento MiniCRT (`tmp/minicrt`, coordenação com agente irmão) tropeçou
+exatamente na superfície libstdc++ real do core — `unordered_map` (murmur `_Hash_bytes` +
+`_Prime_rehash_policy::_M_need_rehash`), cold-paths de `basic_string` (`_M_replace_cold`),
+`operator new/Delete` globais, exception machinery — cada um exigindo shim manual hoje. A lição
+desses shims vira o programa estruturado abaixo. **Lista final de símbolos trocados no MiniCRT:
+PENDENTE** (irmão pediu para não bloquear este doc; quando chegar, entra como apêndice §6).
+
+---
+
+## 1. Inventário medido da dependência std::
+
+### 1.1 Superfície binária (o que realmente importa)
+
+Medido sobre `tmp/build-tour-embed/libsymmath.a` (perfil embarcado, `-fno-exceptions
+-fno-rtti`, snapshot 865939a). Símbolos libstdc++ **undefined únicos** após limpeza do mapa do
+archive (`tmp/port_audit_undef_clean.txt`, artefato da varredura em `tmp/port_audit_scan.sh`):
+
+| Categoria | Symbols únicos | Peso semântico (onde mora) |
+|---|---:|---|
+| `std::vector<>` (instantiate-outsourced) | 134 | payloads quentes: `Node::args` (`vector<NodePtr>`), args/payloads de Expression, CanonMemoEntry, RatVec |
+| libm/math | 18 | acos/asin/atan/cos/sin/tan/cosh/sinh/exp/log/pow/floor/ceil/fabs/frexp/ldexp/erf/trunc — dependem só de libc/libm, NÃO de libstdc++ |
+| `basic_string` cold paths | 15 | `_M_replace_cold`, SSO — confinados pela política de strings às bordas + AtomInterner |
+| EH/throw | 8 | `__throw_bad_alloc/_length_error/_logic_error/_out_of_range(_fmt)/_bad_array_new_length/_bad_function_call`, `__cxa_thread_atexit` |
+| `std::_Rb_tree` (map/set) | 4 | `insert_and_rebalance/decrement/increment` — os 14 `std::map<>` internos (roots, ode_special, linear_programming…) |
+| `operator new/delete` | 4 | novos/delete globais + array — PONTO ÚNICO de alocação (ver §2-F0) |
+| `shared_ptr` | 3–4 | `Sp_counted`/make_shared — atrás do `NodePtr` público |
+| `std::function` | 8 | engine público (rules/composition/patterns/definitions/simplify) |
+| unordered/hashtable | 2 | **UM único sítio**: `AtomInterner::index_` (`unordered_map<string,AtomId>`) |
+| ostream (bordas) | 3 | `operator<<(char const*)`, `ostream::write` — já isoladas por `SYMMATH_NO_IO` |
+
+Ocorrências-fonte (grep em `src/`+`include/`): `vector` 1416 · `string` 191 · `string_view` 86 ·
+`initializer_list` 50 · `function` 34 · `map<` 14 · `shared_ptr` 9 + `make_shared` 4 ·
+`unordered_map` **1** · `throw/catch` 7 · iostream já cercado por `#ifndef SYMMATH_NO_IO`.
+
+Notas honestas:
+
+- **`unordered_map` quase sumiu sozinho**: a arbitragem R1 (`docs/plano_alocacao.md`) já converteu
+  as chaves de canonização em `AtomId` (u32); o único `unordered_map` remanescente é o próprio
+  internador (`src/internal/atom_intern.hpp`). A premissa "unordered_maps das canonizações" está
+  parcialmente realizada — falta apenas trocar o container do interner e os `std::map` ordenados.
+- **`poly_canon` usa `std::map` com comparador**, não unordered: a variante `unordered_map` foi
+  MEDIDA e regredia (+0.9% churn — comentário em `src/internal/poly_canon.hpp:67`). Substituição
+  dos mapas precisa preservar **ordem** (determinismo byte-a-byte dos goldens), não só lookup.
+- **EH já está mitigado**: perfil `SYMMATH_NO_EXCEPTIONS` (trap único em `core/trap.hpp`: ~15% do
+  binário medido com bloaty entre perfis; shim `embedded_eh_shim.cpp` já economizou **−58.880 B**
+  nos dois binários estáticos — `docs/size_ledger.md` §9.9). Mas os 8 `__throw_*` continuam
+  undefined no build embed: vêm de guardas internas de `vector`/`function` (caminhos de erro que
+ sobreviveram ao `-fno-exceptions`) e precisam ser roteados pelo canal `reject()`/trap.
+- **iostream/locale já estão isoladas** na borda (`SYMMATH_NO_IO`; `format_into(buf,n)` existe como
+  saída sem alocação nem iostream — `core/format.hpp:50`).
+
+### 1.2 quanto a máquina libstdc++ pesa (probe novo desta fase)
+
+Probe reprodutível (`tmp/port_audit_scan.sh`): o mesmo `examples/api_tour.cpp` linkado duas vezes
+contra o `libsymmath.a` do build embed oficial (flags idênticas — reprodução byte-exata conferida:
+o binário dinâmico strippado deu **872.974 B = exatamente o artifact oficial**):
+
+| Link | stripped | delta |
+|---|---:|---:|
+| dinâmico (atual, DLL libstdc++-6) | 872.974 B | — |
+| `-static-libstdc++ -static-libgcc` | 1.729.038 B | **+856.064 B (≈ 836 KiB)** |
+
+Os membros de `libstdc++.a` puxados nesse link (lista completa em `tmp/port_map_static.txt`) incluem
+a máquina inteira de `locale`+`iostream` (codecvt, collate, ctype, monetary, messages, time…),
+todo o EH runtime (eh_throw/catch/personality/type_info…), `cp-demangle`, `sso_string`, `tree.o`,
+`hash_bytes`, `hashtable_c++0x`. Isto é o **teto** do que um alvo ROM/freestanding deixaria de pagar
+se a superfície std:: fosse substituída — inclui boot CRT que não é culpa do core.
+
+Complemento (`docs/size_ledger.md` §2.3, já publicado): dentro do próprio `api_tour` embed,
+**341,8 KiB das 897,5 KiB** são instanciações-inline de templates std (vector/map/string/sort) nas
+nossas TUs. Estas ficam MESMO sem libstdc++ (código nosso gerado por templates) — substituições que
+trocam só as *chamadas* não as eliminam; só trocar as **formas de dados públicas** (`vector`,
+`shared_ptr`) alcança essa fatia.
+
+## 2. Top-5 dependentes por peso e caminho de substituição
+
+Critério: portabilidade freestanding × ROM × risco. Cada fase auto-contida, green-through-goldens
+byte-a-byte antes de avançar, API pública compatível (replacement interno visível só sob
+`SYMMATH_EMBEDDED_PROFILE` quando aplicável). Estimativas seguem a lição ROM-04: **hipótese ≠
+resultado** — números marcados `[MEDIR-DEPOIS]`.
+
+| # | Dependente | Por que está lá (papel semântico) | Substituição proposta | Risco |
+|---|---|---|---|---|
+| 1 | **operator new/delete globais** | toda分配 passa por eles; pré-requisito estrutural de qualquer alvo sem heap C++ | gancho único `SymAlloc{alloc,free}` injetável (casa com memory_budget R4); migração em funil: `node_build.cpp::new_node` já é funil parcial dos Nodes, faltam vectors/scratch/interner; opcionalmente `operator new` override global sob EMBEDDED_PROFILE | baixo (mecânico) |
+| 2 | **`std::vector` em payloads** | `Node::args` (Pow usa exatamente 2!), payloads numéricos, memo entries | F2a: capacidade reusada + hooks do #1 (zerorisk); F2b: small-vector/caller-buffer interno sob EMBEDDED_PROFILE — muda tipo público ⇒ decisão do dono | médio (F2b toca API) |
+| 3 | **mapas de canonização** (`unordered_map<string,AtomId>` + 14 `std::map<>`) | identidade textual central (política strings) + ordem canônica determinística | F1a: tabela open-addressing própria no AtomInterner (chaves u32-id + arena append-only já existente `keys_` — infra R1 pronta); F1b: `_Rb_tree` → red-black minúsculo intrusivo preservando ordem e estabilidade de ponteiros | baixo-médio (determinismo é contrato) |
+| 4 | **`shared_ptr<const Node>`** | propriedade da AST imutável + DAG compartilhado | F3: camada fina de ownership com alocação INJETÁVEL (allocator specialization / controle próprio atrás do alias público `NodePtr`) — **caminho neutro à arbitragem R2** (`plano_alocacao.md` adiou pool/slab; nada aqui substitui o modelo sem pedido explícito do dono) | alto se violar R2; neutro se só injetar allocator |
+| 5 | **superfície EH/throw residual + `function`** | guardas de erro herdadas de vector/function; callbacks públicos do engine | rotear os 8 `__throw_*` restantes pelo trap/reject já existente; `std::function` (34 usos) → template/callback próprio nas APIs de engine sob EMBEDDED_PROFILE | baixo (roteamento) / médio (API) |
+
+Fora do top-5, mas mapeados: `initializer_list` (50 usos, custo zero além de construção de
+vector — manter), `optional` (header-only, trivialmente substituível se necessário), `cmath`
+(18 funções, dependem de libc/libm não de libstdc++; freestanding puro exige decisão aparte de
+fixed-point — fora deste plano), `string_view` (borda já disciplinada por `docs/politica_strings.md`).
+
+## 3. Plano faseado
+
+**F0 — ponto único de alocação** (pré-requisito estrutural; nenhuma mudança de comportamento).
+Criar `src/internal/alloc_hook.hpp` com `SymAlloc` configurável (default = operator new/delete).
+Migrar: `node_build.cpp` (Nodes), AtomInterner, scratch R3/R5, `make_shared` (4 sítios internos).
+Aceitação: ctest raiz verde, goldens byte-idênticos, churn medido ANTES/DEPOIS por workload
+(mesmo protocolo de `docs/plano_alocacao.md`). Ganho imediato: sem F0, nenhum FREESTANDING linka;
+com F0, o MiniCRT deixa de precisar shim de `operator new`/delete. `[MEDIR-DEPOIS]` tempo/churn.
+
+**F1 — contêineres próprios** (mata `_Hash_bytes`, `_Prime_rehash`, `_Rb_tree`, `tree.o`).
+F1a: open-addressing no AtomInterner (capacidade potência de 2, probe linear, chave u32 internada;
+`atom_key_less` continua comparando CONTEÚDO — ordem canônica intacta por contrato já documentado
+no header). F1b: red-black mínimo para os `std::map` com iteradores ordenados (preservar ordem de
+percorrer = deterministic output). Aceitação: goldens byte-a-byte; pico/churn medido.
+Ganho esperado: remoção de `hashtable_c++0x.o/hash_bytes.o/tree.o` do link estático + fim do murmur.
+`[MEDIR-DEPOIS]` em KB do static-link e ns/op.
+
+**F2 — payloads vector** (alcança a fatia inline de 341,8 KiB, aos poucos).
+F2a (seguro): capacity-reuse + allocation via F0, zero mudança de tipo.
+F2b (decisão do dono): small-vector/caller-buffer nos profiles embed — muda `Node::args` visível
+publicamente; fazer só com aval explícito (padrão R2: arbitragem do dono manda). `[MEDIR-DEPOIS]`.
+
+**F3 — ownership Node** (respeitando R2 integralmente): interface de alocação injetável atrás de
+`NodePtr`; referência/contagem permanece idêntica observavelmente. Pool/slab (R2) continua ADIADO
+até benchmarks consolidados — este plano não o antecipa nem o contorna. `[MEDIR-DEPOIS]`.
+
+**F4 — residues de portabilidade**: roteamento dos `__throw_*` restantes pelo canal `reject()`;
+`std::function` → callback template sob EMBEDDED_PROFILE; confirmação de que `NO_IO` +
+`format_into` cobrem 100% das bordas de texto (já existe o mecanismo — falta audit fecha-lista).
+
+Cada fase: PR/doc próprio, comparação ANTES/DEPOIS medida (criterios de aceitação de
+`plano_alocacao.md` reaproveitados), rollback local se golden mover.
+
+## 4. Conexão com artefatos existentes
+
+- `docs/plano_alocacao.md` — R1 (AtomId u32) é o que torna F1a trivial; R2 (pool adiada) limita F3;
+  R4 (memory_budget) absorve o hook de F0; critérios de aceitação reutilizados tal qual.
+- `docs/politica_strings.md` — F1a implementa o design-alvo declarado ("backing pode virar char[N]").
+- `docs/machine_precision.md` / `docs/size_ledger.md` — baseline de tamanho (§2.3: 341,8 KiB de
+  templates inline; §9.9: shim EH −58.880 B) e regra HY-03 de flags.
+- `docs/memoria_embarcada_es32.md` — ledger ESP32; F0–F2 reportam para lá.
+- `tmp/minicrt` (agente irmão) — prova de conceito freestanding; lista final de símbolos trocados
+  entrará como apêndice (coordenação via agent_send registrada).
+
+## 5. Estimativa honesta total
+
+- **Teto medido**: 836 KiB de libstdc++(+libgcc) por imagem classe `api_tour` se linkado estático
+  hoje (probe §1.2). Substituir a superfície std:: mira eliminar o `libstdc++.a` do link embed por
+  completo → até esse teto menos o que CRT/boot exige. Para `embedded_min` (48 KiB stripped) a
+  proporção tende a ser MAIOR (a máquina std pesa mais que o core mínimo) — `[MEDIR-DEPOIS]`.
+- **Portabilidade**: F0+F1+F4 eliminam libstdc++ do núcleo (vetado: só ficam templates inline do
+  F2 caso não feito); o código-core passa a depender de libc+mathe básica — requisito do fornecedor
+  atendido sem tocar API pública.
+- **Não-promessa**: os 341,8 KiB inline de templates só caem com F2b (small-vector/shapes próprios),
+  que depende de decisão do dono. Sem F2b, o ganho de ROM é o do runtime libstdc++, não do inline.
+
+## 6. Apêndice — pendências
+
+- [ ] Lista final de símbolos MiniCRT (agente irmão) → colar aqui com sizes.
+- [ ] Decisão do dono: F2b (tipos públicos de payload) e eventual retomada R2 após F3.
+- [ ] Probe NO_EXCEPTIONS on/off isolado neste HEAD (baseline do ledger já cobre: ~15% + shim
+      −58.880 B; re-medir se F0 mudar o funil de alloc).
+
+*Artefatos desta fase (todos em `tmp/`, read-only quanto a src/include/tests):*
+`port_audit_scan.sh` (varredura reproduzível), `port_audit_undef*.txt` (símbolos classificados),
+`port_tour_dyn.stripped.exe` / `port_tour_static.stripped.exe` (probe de link estático),
+`port_map_static.txt` (mapa de link com membros puxados do libstdc++.a).
