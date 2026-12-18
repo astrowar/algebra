@@ -830,6 +830,30 @@ bool solve_inequality_core(const Expression& relation_node, const Expression& va
   return true;
 }
 
+/* protótipo: collect_free_symbols definido mais abaixo (anonymous namespace das operações). */
+namespace {
+void collect_free_symbols(const Expression& expression, std::vector<Expression>& acc);
+}
+
+/* [UI-R1/FOLD — classe BUG-DAS-02 na borda] DOBRAMENTO NUMÉRICO antes de publicar o resultado de
+ * uma operação whose forma é ARITMÉTICA PURAMENTE NUMÉRICA. Medido RED no dono (pós-cfff4da):
+ * dot([1,2],[1,4]) publicava '1 * 1 + 2 * 4' em vez de 9 — a face da lib (dot de matrix.hpp) publica
+ * composição pura por contrato ('o dot público publica composição pura', src/linalg/
+ * vector_geometry.cpp), e a BORDA era quem devia dobrar (precedente interno: folded_dot da geometria;
+ * externo: simplify fecha — corpus 245 linha 2 media simplify(dot(...)) == 11).
+ * Portão certo em vez de reimplementação: full_simplify da lib (canonização §12 das suítes DAS —
+ * mesmo motor que fecha racionais/potências). GUARD DE ALCANCE: só dobra quando NÃO HÁ símbolo livre
+ * na árvore — composições simbólicas (dot([x,y],[x,y]) = x*x + y*y, golden 245 linha 3) permanecem
+ * BYTE-A-BYTE idênticas; drift-zero por construção nas famílias existentes. */
+Expression fold_if_pure_numeric(const Expression& e) {
+  if (e.is_null()) return e;
+  std::vector<Expression> free_symbols;
+  collect_free_symbols(e, free_symbols);
+  if (!free_symbols.empty()) return e; /* forma simbólica: composição preservada (sem reorder) */
+  const Expression folded = full_simplify(e);
+  return folded.is_null() ? e : folded;
+}
+
 bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
                         const sm_node& nd, Expression* out) {
   std::vector<Expression> args;
@@ -1337,6 +1361,49 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
     }
     if (name == "dot") {
       if (args.size() != 2u) return conv_refuse("dot_arity");
+      /* [UI-R1/dot-MxV parity WL] Dot[{{r1,..},{..}},{v}] = linha·vetor (GT Wolfram medido:
+       * Dot[{{1,2},{2,2}},{1,4}] = {9,10}); espelho vetor×matriz também fechado. Uma entrada
+       * ANINHADA (matriz declarada, convenção UI-FACEMAT) + uma plana (vetor) ⇒ produto misto.
+       * Ambas-aninhadas segue para matmul (recusa nomeada abaixo mantém o literal histórico); as
+       * dimensões são validadas AQUI (política cross/norm) antes da leitura das linhas. */
+      const auto nested_side = [&args](std::size_t side) {
+        return !args[side].args().empty() && is_list(args[side].args()[0]);
+      };
+      const bool left_is_matrix = is_list(args[0]) && nested_side(0);
+      const bool right_is_matrix = is_list(args[1]) && nested_side(1);
+      if (left_is_matrix != right_is_matrix) { /* exatamente um lado matriz: produto MxV/VxM */
+        const std::size_t matrix_side = left_is_matrix ? 0u : 1u;
+        Matrix m;
+        const char* why = nullptr;
+        if (!conv_matrix_arg(args[matrix_side], &m, &why)) return conv_refuse(why);
+        /* vetor simples do outro lado: elementos ESCALARES (mesma letra de dot_element_not_scalar) */
+        const std::vector<Expression> v_items = args[1u - matrix_side].args();
+        for (const Expression& el : v_items) {
+          if (is_list(el)) return conv_refuse("dot_element_not_scalar");
+        }
+        const Vector v(v_items.begin(), v_items.end());
+        const std::vector<Vector>& rows = m.rows_data(); /* UM acesso por chamada: rows_data devolve
+                                                         * const-ref estável (sem temporário a iterar) */
+        if (matrix_side == 0u) {
+          if (static_cast<std::size_t>(m.cols()) != v.size()) return conv_refuse("dot_dim_mismatch");
+          std::vector<Expression> comps;
+          for (const Vector& row_vec : rows) {
+            comps.push_back(fold_if_pure_numeric(symmath::dot(row_vec, v))); /* linha·v */
+          }
+          *out = list(comps);
+          return true;
+        }
+        if (static_cast<std::size_t>(m.rows()) != v.size()) return conv_refuse("dot_dim_mismatch");
+        std::vector<Expression> comps;
+        for (std::size_t col = 0; col < static_cast<std::size_t>(m.cols()); ++col) {
+          Vector column;
+          column.reserve(rows.size());
+          for (const Vector& row_vec : rows) column.push_back(row_vec[col]);
+          comps.push_back(fold_if_pure_numeric(symmath::dot(v, column))); /* v·coluna */
+        }
+        *out = list(comps);
+        return true;
+      }
       for (std::size_t k = 0; k < 2u; k++) {
         if (!is_list(args[k]) || args[k].args().empty())
           return conv_refuse("vector_required"); /* mesma letra de cross/norm */
@@ -1344,7 +1411,8 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
       if (args[0].args().size() != args[1].args().size())
         return conv_refuse("dot_dim_mismatch");
       for (std::size_t k = 0; k < 2u; k++) { /* vetor é PLANO: elemento que é lista denuncia erro de digitação
-                                              * (matriz passada onde vetor se espera) com causa nomeada */
+                                              * (matriz passada onde vetor se espera) com causa nomeada; ambas-
+                                              * aninhadas pedem matmul — registrado na gramática como alternativa */
         for (const Expression& el : args[k].args()) {
           if (is_list(el)) return conv_refuse("dot_element_not_scalar");
         }
@@ -1353,7 +1421,9 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
       const std::vector<Expression> v_items = args[1].args();
       const Vector u(u_items.begin(), u_items.end());
       const Vector v(v_items.begin(), v_items.end());
-      *out = symmath::dot(u, v);
+      /* [UI-R1/FOLD BUG-DAS-02] composição pública + DOBRAMENTO quando puramente numérica:
+       * dot([1,2],[3,4]) fecha 11 (RED medido: '1 * 3 + 2 * 4'); simbólicos intactos. */
+      *out = fold_if_pure_numeric(symmath::dot(u, v));
       return true;
     }
     if (name == "transpose") {
@@ -1669,12 +1739,26 @@ bool convert(const sm_parse_ctx& pc, sm_u16 idx, Expression* out) {
       if (!convert(pc, pc.kids[nd.kids_off], &a)) {
         return false;
       }
+      /* [UI-R1/inert-op BUG-DAS-02] '-lista' publicava nó NEG/mul(-1,·) INERTE sobre lista —
+       * publicação que parece resultado mas não computa nada (classe reportada pelo dono: o binário
+       * '*', idem em '+' e subtração, que o parser dobra em NEG do filho direito). Recusa NOMEADA
+       * append-only: não existe face de sinal/element-wise sobre vetores; decompõe-se por componente. */
+      if (is_list(a)) {
+        return conv_refuse("neg_list_operand_unsupported");
+      }
       *out = -a;
       return true;
     case SYM_N_ADD:
       if (!convert(pc, pc.kids[nd.kids_off], &a) ||
           !convert(pc, pc.kids[nd.kids_off + 1], &b)) {
         return false;
+      }
+      /* [UI-R1/inert-op BUG-DAS-02] '[1,2] + [3,4]' publicava nó ADD INERTE sobre duas listas —
+       * parece resultado mas não computa (report do dono; a subtração cai aqui pelo NEG já gated
+       * acima). Não existe face element-wise de soma na casa: recusa NOMEADA append-only com a
+       * alternativa documentada na gramática (decompor por componente). */
+      if (is_list(a) && is_list(b)) {
+        return conv_refuse("add_list_operands_no_elementwise");
       }
       *out = a + b;
       return true;
@@ -1683,6 +1767,13 @@ bool convert(const sm_parse_ctx& pc, sm_u16 idx, Expression* out) {
           !convert(pc, pc.kids[nd.kids_off + 1], &b)) {
         return false;
       }
+      /* [UI-R1/inert-op BUG-DAS-02] comando EXATO do dono '[[1,2],[2,2]] * [1,4]' publicava MUL
+       * INERTE com operandos lista. Recusa NOMEADA append-only ACIONÁVEL: flat×flat ⇒ dot(a,b);
+       * envolvida matriz ⇒ matmul(A,B) (ou matmul(A,[[v]]) para MxV via coluna). Vetor×escalar
+       * permanece na forma histórica INTACTA (restimo medido e registrado no progresso da missão). */
+      if (is_list(a) && is_list(b)) {
+        return conv_refuse("mul_list_operands_use_dot_or_matmul");
+      }
       *out = a * b;
       return true;
     case SYM_N_DIV:
@@ -1690,12 +1781,22 @@ bool convert(const sm_parse_ctx& pc, sm_u16 idx, Expression* out) {
           !convert(pc, pc.kids[nd.kids_off + 1], &b)) {
         return false;
       }
+      /* [UI-R1/inert-op BUG-DAS-02] mesma classe medida: '[1,2]/[3,4]' publicava produto inerte
+       * com lista no expoente; divisão element-wise não existe na casa — recusa nomeada. */
+      if (is_list(a) && is_list(b)) {
+        return conv_refuse("div_list_operands_no_elementwise");
+      }
       *out = a / b;
       return true;
     case SYM_N_POW:
       if (!convert(pc, pc.kids[nd.kids_off], &a) ||
           !convert(pc, pc.kids[nd.kids_off + 1], &b)) {
         return false;
+      }
+      /* [UI-R1/inert-op BUG-DAS-02] '[1,2]^2' publicava POW inerte com base lista (mesma classe
+       * medida no dono); potência de vetor não existe na casa — recusa nomeada append-only. */
+      if (is_list(a)) {
+        return conv_refuse("pow_list_base_unsupported");
       }
       *out = a ^ b;
       return true;

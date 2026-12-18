@@ -1,0 +1,6 @@
+[[1,2]] * [1,4]recusado: entrada invalida para esta operacao <mul_list_operands_use_dot_or_matmul>
+[1,2] + [3,4]recusado: entrada invalida para esta operacao <add_list_operands_no_elementwise>
+[1,2] - [3,4]recusado: entrada invalida para esta operacao <neg_list_operand_unsupported>
+-[1,2]recusado: entrada invalida para esta operacao <neg_list_operand_unsupported>
+[1,2] / [3,4]recusado: entrada invalida para esta operacao <div_list_operands_no_elementwise>
+[1,2] ^ 2recusado: entrada invalida para esta operacao <pow_list_base_unsupported>

@@ -1531,3 +1531,49 @@ tradutor, zero nó/enum novo; aridade monocular estrita.
   audit (literais das recusas cruas são fila própria, fora desta fatia).
 
 Contagem: ctest ui 221/221 verde; catálogo 58 funcs (bump proposital test_session, precedent 50→52→57).
+
+## Lote UI-R1/fold+parity (301–305) — BUG-DAS-02 na borda: fold numérico e paridade dot (report do dono pós-cfff4da)
+
+Fatia de correção PEDIDA PELO DONO antes das faces multivariadas (três reports colados na mesma
+sessão de teste da borda). Classe de causa-raiz registrada para o ledger (docs/tests/calculus.md
+ganha a linha via coordenador): **BUG-DAS-02 na borda — publicação de forma CRUA que parece resultado**.
+
+RE-PINS desta fatia (justificativa escrita, disciplina regen_expects):
+- **245_dot_plano_fold** RE-PINADO: linha 1 `dot([1,2],[3,4])` passa de `1 * 3 + 2 * 4` → `11`. A
+  política antiga ("fold é papel do simplify") foi a causa-raiz: a face pública agora dobra antes de
+  publicar quando a árvore é PURAMENTE NUMÉRICA (guard de ausência-de-símbolos; portão full_simplify da
+  lib, mesmo motor do critério canonização DAS §12). Linhas 2–3 intactas (`simplify(...)`=11; simbólico
+  `x * x + y * y` byte-a-byte — drift-zero por construção). GT `Dot[{1,2},{3,4}]`=11 CONFIRMADO. PASS.
+- **253_malformada_singular_cond** RE-PINADO: linha 4 `dot([[1]],[2])` deixa de ser malformada —
+  virou produto MATRIZ×VETOR bem-formado pela paridade WL abaixo: `[exato] list(2)` ≅
+  `Dot[{{1}},{2}]`={2}. As demais linhas (singular provado, pivô não-decidido, dim mismatch) intactas.
+  A letra de `<dot_element_not_scalar>` migrou no test_universal_expr para `dot([[1,2]],[[3,4]])`
+  (ambas-aninhadas ⇒ matmul é a porta) + caso novo de dimensão. PASS.
+
+Casos novos da faixa 301–352 (desta fatia):
+- **301_dot_fold_puro_num** — comando EXATO do dono: `dot([1,2],[1,4])` → `9` (RED medido: `1 * 1 + 2 * 4`);
+  espelho `dot([1,2],[3,4])` → `11`. GT DOT-N1=9, DOT-N2=11 (wolframscript aquecido tmp/uir1_wt/wl). PASS.
+- **302_dot_matriz_x_vetor** — paridade WL `Dot[{{1,2},{2,2}},{1,4}]`={9,10}: uma entrada ANINHADA
+  (matriz declarada, convenção UI-FACEMAT) + uma plana (vetor) ⇒ linha·vetor, cada componente dobrado;
+  simbórico `dot([[a,b],[c,d]],[x,y])` → `list(a * x + b * y,c * x + d * y)` ≅ GT {a*x+b*y, c*x+d*y}
+  (estrutura idêntica, apresentação da casa). PASS.
+- **303_dot_vetor_x_matriz** — espelho vᵀA: `dot([1,4],[[1,2],[2,2]])` → `list(9,10)` ≅ GT VXM. PASS.
+- **304_aritmetica_lista_recusada** — gates INERTES append-only da borda (classe do report #3 do dono:
+  nó publicado que não computa nada): `[[1,2]]*[1,4]` → `<mul_list_operands_use_dot_or_matmul>`
+  (ACIONÁVEL: flat×flat⇒dot, matriz⇒matmul); `[1,2]+[3,4]` → `<add_list_operands_no_elementwise>`;
+  `[1,2]-[3,4]` e `-[1,2]` → `<neg_list_operand_unsupported>` (subtração dobra em NEG do filho direito);
+  `[1,2]/[3,4]` → `<div_list_operands_no_elementwise>`; `[1,2]^2` → `<pow_list_base_unsupported>`.
+  RED medido pré-fix: todos publicavam MUL/ADD/NEG/DIV/POW inertes sobre listas. no-gt justificado:
+  Wolfram lança erros de called-shape; a casa publica causa tipada snake_case estável (precedente 252). PASS.
+- **305_vetor_escalar_forma_historica** — instrução do dono ("vetor×escalar deve CONTINUAR funcionando"):
+  `[1,2]*3`/`3*[1,2]`/`[1,2]/2` permanecem na forma histórica INTACTA (composição inerte de ESCALAR —
+  resto registrado no progresso da missão uiR1 para arbitragem futura do dono; NÃO é regressão deste lote).
+  no-gt justificado (apresentação da casa sem forma WL direta). PASS.
+
+Varredura irmã (item 3 do pedido do dono): matmul puro-numérico já dobra DENTRO da lib
+(`matmul([[1,2],[3,4]],[[5,6],[7,8]])` → `list(list(19,22),list(43,50))`, medido); cross/norm/norm_sq
+dobram (folded_dot interno da geometria, medido); det vai por Bareiss escalar (−2 ✓). vazamento residual
+encontrado: nenhum nas faces existentes após o gate fold_if_pure_numeric.
+
+Contagem: ctest ui 256/256 verde (251 anteriores + 5 casos novos); guard test_universal_expr com pins
+novos (fold/MxV/gates). Push NÃO autorizado/executado.

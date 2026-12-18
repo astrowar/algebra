@@ -148,7 +148,11 @@ DECLARADA por estas cinco faces — a leitura genérica sem tag permanece ambíg
 ```
 det([[1,2],[3,4]])        → -2                                  Bareiss exato em Q; cofatores canônicos até dim 3 fora de Q
 det([[a,b],[c,d]])        → -b * c + a * d                      composição estrutural SEM fold (política da casa)
-dot([1,2],[3,4])          → 1 * 3 + 2 * 4   (simplify(...) → 11)
+dot([1,2],[3,4])          → 11                                  [UI-R1/FOLD BUG-DAS-02] aritmética PURAMENTE
+                                                                numérica dobra na borda (RED antigo: `1 * 3 + 2 * 4`;
+                                                                simbólicos seguem composition sem reorder)
+dot([[1,2],[2,2]],[1,4])  → list(9,10)                          [UI-R1/dot-MxV] paridade WL Dot[{{..}},{vec}]
+                                                                (espelho vᵀA também; ambas-aninhadas ⇒ matmul)
 matmul(A,B)               → lista-aninhada; cols(A)==rows(B) exigido
 inverse([[1,2],[3,4]])    → list(list(-2,1),list(3/2,-1/2)); A·A⁻¹=I fecha exato
 transpose([[1,2],[3,4]])  → list(list(1,3),list(2,4))
@@ -161,6 +165,10 @@ lib — `require_square`/`from_rows` da lib trapam em entrada irregular, medido 
 `dot_element_not_scalar` · `matrix_singular_proved` (singularidade EXATA é prova, jamais publica a
 entrada) · `inverse_conditions_unverified` (pivô simbólico não-decidido; precedente
 `project_onto_pivot_unverified`). Ausências da lib propagam pelo literal canônico da própria lib.
+Append-only adicional da onda UI-R1 (classe BUG-DAS-02 — operadores binários sobre operandos lista
+jamais publicam nó inerte; `[1,2]*3` vetor×escalar permanece na forma histórica):
+`mul_list_operands_use_dot_or_matmul` · `add_list_operands_no_elementwise` ·
+`neg_list_operand_unsupported` · `div_list_operands_no_elementwise` · `pow_list_base_unsupported`.
 Pins mecânicos: `test_universal_expr` família `pin_linalg_matrix_core_family`; corpus 241–256
 (`ui/tests/repl_corpus`, com GT Wolfram medido).
 

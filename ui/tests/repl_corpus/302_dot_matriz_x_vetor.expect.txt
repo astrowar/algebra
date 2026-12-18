@@ -1,0 +1,2 @@
+dot([[1,2],[2,2]],[1,4])[exato] list(9,10)
+dot([[a,b],[c,d]],[x,y])[exato] list(a * x + b * y,c * x + d * y)

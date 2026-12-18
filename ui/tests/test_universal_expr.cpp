@@ -489,7 +489,26 @@ void pin_linalg_matrix_core_family() {
   printf("det 3x3 singular = [%s]\n", ev.text);
   HT_CHECK(std::strcmp(ev.text, "0") == 0);
   HT_CHECK(invoke_eval("dot([1,2],[3,4])", &ev));
-  printf("dot estrutural = [%s]\n", ev.text); /* composição pura: fold é papel do simplify (política da casa) */
+  printf("dot estrutural = [%s]\n", ev.text);
+  /* [UI-R1/FOLD BUG-DAS-02] re-pin do dono: aritmética PURAMENTE numérica fecha na borda
+   * (RED medido: '1 * 3 + 2 * 4'; simplify sempre fechava — agora a face dobra antes de publicar).
+   * O gate é full_simplify sob guard de ausência-de-símbolos: composições simbólicas seguem
+   * byte-a-byte (pin da linha abaixo, golden 245 linha 3). */
+  HT_CHECK(std::strcmp(ev.text, "11") == 0);
+  HT_CHECK(invoke_eval("dot([x,y],[x,y])", &ev));
+  printf("dot simbolico = [%s]\n", ev.text); /* drift-zero: composição preservada sem reorder */
+  HT_CHECK(std::strcmp(ev.text, "add(mul(x,x),mul(y,y))") == 0); /* dump canônico da rota EVAL */
+  /* [UI-R1/dot-MxV parity WL] Dot[{{1,2},{2,2}},{1,4}] = {9,10} (GT Wolfram) e espelho vetor×matriz */
+  HT_CHECK(invoke_eval("dot([[1,2],[2,2]],[1,4])", &ev));
+  printf("dot MxV = [%s]\n", ev.text);
+  HT_CHECK(std::strcmp(ev.text, "list(9,10)") == 0);
+  HT_CHECK(invoke_eval("dot([1,4],[[1,2],[2,2]])", &ev));
+  printf("dot VxM = [%s]\n", ev.text);
+  HT_CHECK(std::strcmp(ev.text, "list(9,10)") == 0);
+  /* vetores×escalares permanecem na forma histórica INTACTA (instrução do dono: não quebrar) */
+  HT_CHECK(invoke_eval("[1,2]*3", &ev));
+  printf("vetor×escalar = [%s]\n", ev.text);
+  HT_CHECK(std::strcmp(ev.text, "mul(list(1,2),3)") == 0); /* forma histórica na rota EVAL (dump canônico) */
   HT_CHECK(invoke_eval("simplify(dot([1,2],[3,4]))", &ev));
   printf("dot fechado = [%s]\n", ev.text);
   HT_CHECK(std::strcmp(ev.text, "11") == 0);
@@ -527,7 +546,18 @@ void pin_linalg_matrix_core_family() {
       {"inverse([[1,2,3],[4,5,6]])", "inverse_requires_square"},
       {"matmul([[1,2]],[[1,2]])", "matmul_dim_mismatch"},
       {"dot([1,2],[1,2,3])", "dot_dim_mismatch"},
-      {"dot([[1]],[2])", "dot_element_not_scalar"},
+      /* [UI-R1/dot-MxV] ambas-aninhadas segue para matmul; o shape [[1]]×[2] virou bem-formado
+       * (parity WL pinada abaixo na família), então a malformada desta letra passou a
+       * dot([[1,2]],[[3,4]]) — recusa mantida append-only. */
+      {"dot([[1,2]],[[3,4]])", "dot_element_not_scalar"},
+      {"dot([[1,2],[2,2]],[1,4,5])", "dot_dim_mismatch"},
+      /* [UI-R1/inert-op BUG-DAS-02] gates nomeados append-only da borda: operador binário sobre
+       * operandos lista nunca publica nó inerte (classes medidas no dono pós-cfff4da). */
+      {"[[1,2]] * [1,4]", "mul_list_operands_use_dot_or_matmul"},
+      {"[1,2] + [3,4]", "add_list_operands_no_elementwise"},
+      {"-[1,2]", "neg_list_operand_unsupported"},
+      {"[1,2] / [3,4]", "div_list_operands_no_elementwise"},
+      {"[1,2] ^ 2", "pow_list_base_unsupported"},
       {"inverse([[1,2],[2,4]])", "matrix_singular_proved"},   /* prova é PROVA: nunca publica a entrada */
       {"inverse([[a,0],[0,b]])", "inverse_conditions_unverified"}, /* pivô simbólico: precedente project_onto */
       /* det()/matmul() com ZERO args não chegam aqui: o parser fecha chamada vazia antes
