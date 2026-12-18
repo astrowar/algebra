@@ -1,0 +1,6 @@
+D(D(y,x)/8.1)
+D(1.2*D(y,x))
+D(sin(x))
+D(1+D(y,x))
+D(sin(x)+y)
+D(2*D(y,x)+3)

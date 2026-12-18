@@ -1,0 +1,10 @@
+D()erro[aridade] coluna 3: function call needs at least one argument
+D y[exato] D * y
+D[exato] D
+D(y,x,1,1)recusado: entrada invalida para esta operacao
+D(y,x,1.5)recusado: entrada invalida para esta operacao
+D(y,x,x)recusado: entrada invalida para esta operacao
+D(y,x,-1)recusado: entrada invalida para esta operacao
+D(y,x,0)[exato] y
+D(sin(x),x)[exato] cos(x)
+D(y,x)[exato] 0
