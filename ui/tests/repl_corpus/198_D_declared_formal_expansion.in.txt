@@ -1,0 +1,10 @@
+y = function(x); D(y,x)
+y = function(x); diff(y,x)
+y = function(x); D(y,x,2)
+a = function(t); u = 3; D(u,t)
+D(q,x)
+y = function(x); expand(D(y,x))
+z = function(w); D(z,w)
+clear
+D(y,x)
+y = function(x); dsolve(D(y(x),x)+1==0,y)
