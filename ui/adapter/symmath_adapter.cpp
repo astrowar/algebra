@@ -57,6 +57,7 @@
 #include "symmath/numeric/integrate.hpp"   /* [MISSÃO repl-expand item 2] n_integrate                   */
 #include "symmath/numeric/optimize.hpp"    /* [MISSÃO repl-expand item 2] find/n_minimize              */
 #include "symmath/solver/ode_exact.hpp"
+#include "symmath/solver/root_isolation.hpp" /* [STORM] pontos críticos algébricos isolados nas desigualdades */
 #include "symmath/solver/ode_families.hpp"
 #include "symmath/solver/recurrence.hpp" /* [SPRINT-2/F3] recurrence: solve_linear_recurrence (D1 cap 6) */
 #include "symmath/solver/solve.hpp"
@@ -641,6 +642,40 @@ static Expression ineq_full_line_piece(const Expression& variable) {
                    cond_less(variable, positive_infinity())});
 }
 
+/* [STORM] Fronteira de amostragem com LOCALIZAÇÃO CERTIFICADA em Q:
+ *   * racional       -> singleton [r,r] exato (point_exact);
+ *   * irracional real -> intervalo ABERTO isolado por isolate_real_roots; a EXPRESSÃO publicada é a
+ *     forma radical que o solve() já devolve (±√d etc.) — a raiz NUNCA entra aproximada no resultado;
+ *     o double só serve de CHAVE DE MATCHING rotulada ~ contra o certificado do intervalo.
+ * sort_lo/sort_hi são o certificado de posição usado pela ordenação determinística e pela
+ * amostragem (ponto médio entre hi_i e lo_{i+1} ∈ Q sempre). */
+struct CriticalBoundary {
+  Rational sort_lo;
+  Rational sort_hi;
+  Expression expr;
+  bool point_exact = false;
+};
+
+static double rat_to_double_checked(const Rational& value,
+                                    const char** overflow_reason) {
+  if (!value.numerator().fits_long_long() || !value.denominator().fits_long_long()) {
+    *overflow_reason = "critical_isol_match_overflow";
+    return 0.0;
+  }
+  return static_cast<double>(value.numerator().to_long_long()) /
+         static_cast<double>(value.denominator().to_long_long());
+}
+
+/* Rational(a,b) − c e (hi+lo)/2 fechado em Q (mesma disciplina das amostras racionais). */
+static Rational rat_shift(const Rational& value, long long delta) {
+  return Rational(value.numerator() + Integer(delta) * value.denominator(), value.denominator());
+}
+static Rational rat_midpoint(const Rational& left, const Rational& right) {
+  const Rational sum(left.numerator() * right.denominator() + right.numerator() * left.denominator(),
+                     left.denominator() * right.denominator());
+  return Rational(sum.numerator(), sum.denominator() * Integer(2LL));
+}
+
 bool solve_inequality_core(const Expression& relation_node, const Expression& variable,
                            InequalitySolution* out_sol, const char** refusal) {
   *refusal = nullptr;
@@ -708,8 +743,12 @@ bool solve_inequality_core(const Expression& relation_node, const Expression& va
     return false;
   }
 
-  /* Passo 4: pontos críticos EXATOS via solve() da casa; completidade exigida. */
+  /* Passo 4 [STORM]: pontos críticos EXATOS via solve() da casa; completidade exigida. Racionais
+   * seguem a rota histórica; reais-irracionais (±√d) ganham ISOLAMENTO CERTIFICADO
+   * (isolate_real_roots) + expressão radical publicada pelo solver — antes desta fatia a ausência
+   * era <critical_points_not_rational> (gap uiA, corpus 226). */
   std::vector<Rational> critical;
+  std::vector<Expression> algebraic_irrational;   // valores radiciais reais (na ordem do solver)
   {
     SolutionSet roots;
     try {
@@ -723,16 +762,20 @@ bool solve_inequality_core(const Expression& relation_node, const Expression& va
       *refusal = "inequality_roots_absent";
       return false;
     }
-    if (!roots.proven_empty()) {
-      if (roots.status != SolveStatus::Complete) {
-        *refusal = "critical_points_not_complete";
-        return false;
-      }
+    /* [STORM] Coleta das soluções do solver em três classes: racionais (Q), complexos
+     * genuínos (ignorados no eixo real — pin do dono) e algébricos NÃO-racionais candidatos.
+     * Candidato só vira fronteira com rootness PROVADA; os não provados vão para `unverified`
+     * e disparam UMA re-rodada incremental com ClosedFormPolicy::Radicals (superfície de
+     * regressão zero: dispara somente onde antes se recusava critical_points_not_rational). */
+    auto collect = [&](const SolutionSet& roots,
+                       std::vector<Rational>& rational_out,
+                       std::vector<Expression>& irrational_out,
+                       std::vector<Expression>& unverified_out) -> bool {
       for (const auto& assignment_set : roots.solutions) {
         for (const auto& rule : assignment_set) {
           const Expression value = simplify(rule.to);
           if (value.try_rational()) {
-            critical.push_back(*value.try_rational());
+            rational_out.push_back(*value.try_rational());
             continue;
           }
           if (is_complex_number(value)) {
@@ -744,7 +787,7 @@ bool solve_inequality_core(const Expression& relation_node, const Expression& va
               if (im && im->is_zero()) {
                 const std::optional<Rational> re = parts[0].try_rational();
                 if (re) {
-                  critical.push_back(*re);
+                  rational_out.push_back(*re);
                   continue;
                 }
               } else if (im) {
@@ -752,45 +795,171 @@ bool solve_inequality_core(const Expression& relation_node, const Expression& va
               }
             }
           }
-          /* real-irracional (±√d etc.): ordenação em ℝ fora de Q não existe nesta casa —
-           * ausência NOMEADA, jamais palpite (registro de follow-up em tmp/uiA_progress.md). */
-          *refusal = "critical_points_not_rational";
+          /* rootness por substituição simbólica: f(c)=0 dobrando em Q (f PRIMEIRO expandido —
+           * pow(fator,2) aninhado não dobra; medido nos probes do card; a torre (√d)²->d exige
+           * simplify∘expand∘simplify). Sem prova => UNVERIFIED
+           * (recusa nomeada após a re-rodada de radicais): grau ≥ 5 sem forma fechada continua
+           * fora — RootOf não dobra em zero, recusa honesta (não-Sturm-brute-force silencioso). */
+          const Expression fe = expand(f);
+          const Expression substituted =
+              simplify(expand(simplify(substitute(fe, std::vector<Replacement>{Replacement{variable, value}}))));
+          if (!(substituted == number(0))) {
+            unverified_out.push_back(value);
+            continue;
+          }
+          bool duplicate = false;
+          for (const Expression& prior : irrational_out)
+            if (prior == value) duplicate = true;
+          if (!duplicate) irrational_out.push_back(value);
+        }
+      }
+      return true;
+    };
+    if (!roots.proven_empty()) {
+      if (roots.status != SolveStatus::Complete) {
+        *refusal = "critical_points_not_complete";
+        return false;
+      }
+      std::vector<Expression> unverified;
+      if (!collect(roots, critical, algebraic_irrational, unverified)) return false;
+      if (!unverified.empty()) {
+        /* Re-rodada INCREMENTAL: mesma equação, política Radicals (Solve vs Roots da Wolfram).
+         * Só roda onde a rota default publicaria objeatos RootOf — antes desta fatia, recusa. */
+        critical.clear();
+        algebraic_irrational.clear();
+        SolveOptions radical_policy;
+        radical_policy.closed_form = ClosedFormPolicy::Radicals;
+        SolutionSet radicals;
+        try {
+          radicals = solve({cond_equal(f, number(0))}, std::vector<Expression>{variable},
+                           Assumptions(), radical_policy);
+        } catch (...) {
+          *refusal = "roots_solver_trap";
+          return false;
+        }
+        if (map_failure(radicals.failure) != SYM_OP_OK ||
+            (!radicals.proven_empty() && radicals.status != SolveStatus::Complete)) {
+          *refusal = "critical_points_not_complete";
+          return false;
+        }
+        unverified.clear();   // a re-rodada SUBSTITUI a lista: candidatos da rota default não herdam
+        if (!collect(radicals, critical, algebraic_irrational, unverified)) return false;
+        if (!unverified.empty()) {
+          *refusal = "critical_root_not_verified";
           return false;
         }
       }
     }
   }
-  /* ordem determinística + dedupe (raízes múltiplas não duplicam fronteira). */
-  std::sort(critical.begin(), critical.end(),
-            [](const Rational& a, const Rational& b) { return a < b; });
-  critical.erase(std::unique(critical.begin(), critical.end()), critical.end());
 
-  /* Passo 5: fronteiras como nós racionais canônicos. */
+  /* Fronteiras com certificado de localização (passo 4b, só quando há irracionais). */
+  std::vector<CriticalBoundary> boundaries;
+  for (const Rational& r : critical)
+    boundaries.push_back({r, r, rational_to_expr(r), true});
+  if (!algebraic_irrational.empty()) {
+    const RootIsolationResult iso = isolate_real_roots(f, variable);
+    if (!iso.ok()) {
+      *refusal = iso.refusal == RootIsolationRefusal::SturmOverBudget
+                     ? "critical_isolation_over_budget"
+                     : "critical_isolation_refused";
+      return false;
+    }
+    if (!iso.complete) {
+      *refusal = "critical_isolation_incomplete";
+      return false;
+    }
+    /* Folhas ABERTAS = raízes irracionais certificadas; os singletons do isolamento já estão na
+     * lista racional (mesma varredura de raíz racional por baixo) — contagem tem de CASAR com as
+     * expressões radiciais provadas acima; divergência => mismatch NOMEADO (nunca chute). */
+    std::vector<const IsolatedRealRoot*> open_leaves;
+    for (const IsolatedRealRoot& leaf : iso.roots)
+      if (!leaf.point_exact) open_leaves.push_back(&leaf);
+    if (open_leaves.size() != algebraic_irrational.size()) {
+      *refusal = "critical_isol_count_mismatch";
+      return false;
+    }
+    /* Matching por chave aproximada ~ (ORDEM entre raízes não existe como álgebra em Q; a
+     * certificação vem de rootness simbólica + disjunção dos certificados — o double indexa,
+     * nunca publica). Ambiguidade/ausência => recusa nomeada. */
+    std::vector<size_t> leaf_user(open_leaves.size(), std::size_t(-1));   // USO por folha (não por candidato)
+    std::vector<size_t> assignment(algebraic_irrational.size(), std::size_t(-1));
+    for (size_t i = 0; i < algebraic_irrational.size(); i++) {
+      const Expression approximated = n_evaluate(algebraic_irrational[i]);
+      if (approximated.type() != NodeType::Numeric) {
+        *refusal = "critical_value_not_digitizable";
+        return false;
+      }
+      const double probe = approximated.numeric_payload();
+      size_t found = SIZE_MAX;
+      size_t hits = 0;
+      for (size_t j = 0; j < open_leaves.size(); j++) {
+        const char* overflow = nullptr;
+        const double lo = rat_to_double_checked(open_leaves[j]->interval.lower(), &overflow);
+        if (overflow) { *refusal = overflow; return false; }
+        const double hi = rat_to_double_checked(open_leaves[j]->interval.upper(), &overflow);
+        if (overflow) { *refusal = overflow; return false; }
+        if (probe > lo && probe < hi) { found = j; ++hits; }
+      }
+      if (hits != 1u || found == std::size_t(-1) || leaf_user[found] != std::size_t(-1)) {
+        *refusal = "critical_isol_match_ambiguous";
+        return false;
+      }
+      leaf_user[found] = i;
+      assignment[i] = found;
+    }
+    for (size_t i = 0; i < algebraic_irrational.size(); i++) {
+      const IsolatedRealRoot& leaf = *open_leaves[assignment[i]];
+      boundaries.push_back({leaf.interval.lower(), leaf.interval.upper(),
+                           algebraic_irrational[i], false});
+    }
+  }
+  /* ordem determinística + dedupe por posição certificada (raízes múltiplas não duplicam fronteira;
+   * localizações disjuntas tornam a ordenação total e livre de ambiguidade). */
+  std::sort(boundaries.begin(), boundaries.end(),
+            [](const CriticalBoundary& a, const CriticalBoundary& b) {
+              if (a.sort_lo != b.sort_lo) return a.sort_lo < b.sort_lo;
+              return !a.point_exact && b.point_exact;   // desempate determinístico defensivo
+            });
+  {
+    std::vector<CriticalBoundary> unique;
+    for (const CriticalBoundary& boundary : boundaries) {
+      bool duplicate = false;
+      for (const CriticalBoundary& prior : unique)
+        if (prior.sort_lo == boundary.sort_lo && prior.sort_hi == boundary.sort_hi) duplicate = true;
+      if (!duplicate) unique.push_back(boundary);
+    }
+    boundaries.swap(unique);
+  }
+
+  /* Passo 5: fronteiras como nós canônicos (racionais ou radicais EXATOS do solver). */
   std::vector<Expression> bounds;
-  bounds.reserve(critical.size());
-  for (const Rational& r : critical) bounds.push_back(rational_to_expr(r));
+  bounds.reserve(boundaries.size());
+  for (const CriticalBoundary& boundary : boundaries) bounds.push_back(boundary.expr);
   const size_t k = bounds.size();
   const bool include_roots = relation_includes_zero(relation);
 
-  /* Amostragem EXATA por segmento: k+1 intervalos abertos separados pelas fronteiras. */
+  /* Amostragem EXATA por segmento: k+1 intervalos abertos separados pelas fronteiras. Cada amostra
+   * é um RACIONAL derivado dos CERTIFICADOS (nunca das raízes): raia esquerda = lo₀−1, entre
+   * fronteiras adjacentes = (hiᵢ+loᵢ₊₁)/2 ∈ Q, raia direita = hi_{k−1}+1. Como cada raiz vive
+   * estritamente no seu certificado, t satisfaz rᵢ < t < rᵢ₊₁ e f(t) dobra exato em Q. */
   std::vector<bool> selected(k + 1u, false);
   for (size_t i = 0; i <= k; i++) {
-    Expression sample;
-    if (bounds.empty()) {
+    Rational sample_rat;
+    if (boundaries.empty()) {
       /* SEM fronteiras (zero reais): um único segmento (a reta inteira); qualquer ponto
        * decide seu sinal — 0 é canônico e sempre exato em Q. */
-      sample = number(0);
+      sample_rat = Rational(0LL);
     } else if (i == 0u) {
-      sample = simplify(bounds[0] - number(1)); /* raio esquerdo: r0 - 1 */
+      sample_rat = rat_shift(boundaries[0].sort_lo, -1); /* raio esquerdo: lo₀ − 1 */
     } else if (i == k) {
-      sample = simplify(bounds[k - 1] + number(1)); /* raio direito: r(k-1) + 1 */
+      sample_rat = rat_shift(boundaries[k - 1].sort_hi, 1); /* raio direito: hi_{k−1} + 1 */
     } else {
-      /* midpoint racional exato: (a+b)/2 fechado em Q (medido: fold canônico) */
-      sample = simplify((bounds[i - 1] + bounds[i]) / number(2));
+      sample_rat = rat_midpoint(boundaries[i - 1].sort_hi, boundaries[i].sort_lo);
     }
+    const Expression sample = rational_to_expr(sample_rat);
     const Expression at_sample =
         simplify(substitute(f, std::vector<Replacement>{Replacement{variable, sample}}));
-    const std::optional<Rational> value = at_sample.try_rational();
+    const std::optional<Rational> value = expand(at_sample).try_rational();
     if (!value) {
       /* impossível para polinômio sobre Q — defesa honesta: ausência tipada, nunca chute */
       *refusal = "sample_sign_not_decidable";
