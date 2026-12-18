@@ -1,0 +1,8 @@
+y = function(x)
+y(x)
+y(z)
+y(x+1)
+sin(y(x))
+D(y(x),x)
+dsolve(D(y(x),x)+1==0,y)
+f(x)

@@ -1,0 +1,3 @@
+f(x)
+diff(f(x),x)
+substitute(g(t),t,2)

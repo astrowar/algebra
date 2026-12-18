@@ -1,0 +1,10 @@
+k = 3[exato] 3
+k[exato] 3
+k = function(t)erro[nome-desconhecido] coluna 1: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+k[exato] 3
+:varsbindings de sessao:
+k = 3
+_ = (3)
+k(t)[exato] 3 * t
+dsolve(D(k(t),t)==0,t)[exato] <direct> C1
+sin = function(x)erro[sintaxe] coluna 1: reserved name 'sin': cannot bind over catalog names or commands

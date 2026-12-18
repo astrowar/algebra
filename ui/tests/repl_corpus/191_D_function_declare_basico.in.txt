@@ -1,0 +1,5 @@
+y = function(x)
+:vars
+dsolve(D(y(x),x)+1==0,y)
+diff(y(x)*x,x)
+eq(y(x),y)

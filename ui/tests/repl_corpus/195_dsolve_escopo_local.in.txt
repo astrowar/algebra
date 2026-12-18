@@ -1,0 +1,6 @@
+dsolve(D(y(x),x)+1==0, y, x)
+dsolve(D(y(x),x)+D(y,x)+2==0, y, x)
+dsolve(D(y,x,2)+1==0, y, x)
+dsolve(D(y,x)+1==0, y, y)
+dsolve(D(y(z),x)+1==0, y, x)
+dsolve(D(y,x)+1==0, y, x)

@@ -1,0 +1,8 @@
+k = 3
+k
+k = function(t)
+k
+:vars
+k(t)
+dsolve(D(k(t),t)==0,t)
+sin = function(x)

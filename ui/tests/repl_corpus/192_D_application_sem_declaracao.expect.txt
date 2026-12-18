@@ -1,0 +1,3 @@
+f(x)erro[nome-desconhecido] coluna 1: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+diff(f(x),x)erro[nome-desconhecido] coluna 6: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+substitute(g(t),t,2)erro[nome-desconhecido] coluna 12: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
