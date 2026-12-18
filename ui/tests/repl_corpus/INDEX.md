@@ -1430,9 +1430,12 @@ mesma arbitragem do caso 105: Solve dá fulldim-warning {{}} para uniões de dim
 ### Recusas nomeadas (append-only; cada literal diz a CAUSA — política §6.3 do audit)
 - **225_solve_ineq_transcendental_recusa** — sin fora da família polinomial ⇒
   `<non_polynomial_inequality>`. GT WM: Reduce nsmet REFUSED (mesma honestidade de 108, agora por caso).
-- **226_solve_ineq_raiz_irracional_recusa** — x²−2>0 tem críticos ±√2: ordenação em ℝ fora de ℚ não
-  existe nesta casa ⇒ `<critical_points_not_rational>` (ausência ≠ palpite; FOLLOW-UP registrado em
-  tmp/uiA_progress.md). GT WL resolve (`x < -Sqrt[2] || x > Sqrt[2]`) — a assinturm é ESCOPO medido.
+- **226_solve_ineq_raiz_irracional_recusa** — [STORM flip] x²−2>0 tem críticos ±√2: agora o motor
+  emite `list((x < -2^(1/2)),(x > 2^(1/2)))` == GT WL `x < -Sqrt[2] || x > Sqrt[2]`. Via
+  `isolate_real_roots` (cadeia de Sturm sobre Q[x], certificados RationalInterval exatos) + rootness
+  provada por substituição; amostras seguem RACIONAIS entre certificados (raízes nunca aproximadas).
+  O `<critical_points_not_rational>` histórico vive em docs/git history — ausência ≠ palpite vigorou
+  até o card STORM fechar o isolamento certificado (DEC-FUT-01).
 - **227_solve_ineq_racional_recusa** — 1/x>2: família quociente fora da fatia 1 ⇒
   `<non_polynomial_inequality>`. GT `Inequality[0,x,1/2]`.
 - **228_solve_ineq_multivar_recusa** — `[x,y]` ⇒ `<solve_needs_single_variable>`; variável pedida
@@ -1680,3 +1683,24 @@ Pins dos 5 literais SPRINT-0 NA PORTA (characterization-first, pedido de lib reg
 Contagem: ctest ui 279/279 verde (256 anteriores + 23 casos novos); guard test_universal_expr com
 família nova `pin_multivar_faces_family` (critérios 2/3 plenos do roadmap para as 8 portas);
 catálogo 58→65 funcs (bump PROPOSITAIS em test_session.c, precedent da série). Push NÃO autorizado.
+
+## Lote STORM (335–337) — desigualdades com raízes isoladas algébricamente (card root-isolation)
+
+O gap maior registrado pelo uiA (226 `<critical_points_not_rational>`) foi DESTRAVADO pela lib:
+`isolate_real_roots` (cadeia de Sturm sobre Q[x] + varredura de racionais/Ruffini antes da bisseção —
+DEC-FUT-01). Fronteiras PUBLICAM a forma radical EXATA do solver; as amostras são RACIONAIS entre
+certificados (`(hi_i+lo_{i+1})/2 ∈ Q`) — raízes nunca aproximadas no resultado. GT Wolfram medido
+no kernel local aquecido (tmp/storm_gt.wl desta onda):
+
+- **335_storm_mult_par_nao_cruza** — `(x^2-2)^2>0`: raiz de multiplicidade PAR não cruza sinal;
+  saída = união dos três lados com furos nas raízes. GT WL: `x < -Sqrt[2] || Inequality[-Sqrt[2],
+  Less, x, Less, Sqrt[2]] || x > Sqrt[2]` — MESMA partição. Pass.
+- **336_storm_complexa_ignorada_vazio** — `x^2+1<=0`: par complexo ignorado POR CONSTRUTO do eixo
+  real; vazio PROVADO (Sturm fecha o eixo sem massa). GT WL: `False`. Pass.
+- **337_storm_cubica_root_recusa** — `x^3-2x-2>0`: recusa NOMEADA `<critical_points_not_complete>` —
+  honestidade espelhada: o PRÓPRIO Reduce de WL devolve `x > Root[-2 - 2 #1 + #1^3 &, 1, 0]` (objeto
+  Root, sem forma fechada). Grau≥5 segue a mesma disciplina (recusa nomeada, não-Sturm-brute-force
+  silencioso na rota das desigualdades — o isolamento certificado na LIB funciona para qualquer grau).
+
+Contagem: ctest ui 285/285 verde (282 anteriores + 3 casos novos); suite lib `math_sturm` 39 pins.
+Push NÃO autorizado; merge sequencial fica com o coordenador.

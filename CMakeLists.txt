@@ -161,6 +161,7 @@ add_library(symmath
   src/solver/ode_exact.cpp
   src/solver/ode_special.cpp
   src/solver/recurrence.cpp          # [SPRINT-2/F3] solve_linear_recurrence (D1 cap 6)
+  src/solver/root_isolation.cpp      # [STORM] isolamento certificado de raizes reais (cadeia de Sturm em Q[x])
   src/numeric/value.cpp
   src/numeric/result.cpp
   src/numeric/roots.cpp
@@ -771,3 +772,15 @@ target_link_libraries(symmath_noint_multidim PRIVATE symmath)
 add_test(NAME noint_multidim COMMAND symmath_noint_multidim)
 set_tests_properties(noint_multidim PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
 add_dependencies(check symmath_noint_multidim)
+
+# --- [STORM] Isolamento de raízes REAIS (cadeia de Sturm sobre Q[x]) + contrato de amostragem ---
+# MESMA receita append-only dos blocos acima: runner LOCAL + TU autorregistrado (SYM_MATH_REGISTER
+# "sturm_isolation") + add_test próprio. RED-first: pins escritos antes da implementação (estado
+# prévio medido em tmp/sturm_progress.md; gap uiA corpus 226 <critical_points_not_rational>).
+add_executable(symmath_math_sturm
+  tests/runner_math_sturm.cpp
+  tests/sturm_isolation_test.cpp)
+target_link_libraries(symmath_math_sturm PRIVATE symmath)
+add_test(NAME math_sturm COMMAND symmath_math_sturm)
+set_tests_properties(math_sturm PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
+add_dependencies(check symmath_math_sturm)
