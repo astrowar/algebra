@@ -902,3 +902,21 @@ Todos os 63 casos: PASS (matematicamente correto e esperado), dos quais:
   justificativa — lista de classes inteira agora legível, sem truncamento silencioso);
 - 17 casos no-gt com justificativa registrada acima (recusas nomeadas 11/33/44/45/46/60/61,
   erros/bordas de sintaxe e sessão 48–56, contrato de apresentação 03).
+## Lote nested-D (155–159) — BUG do dono: D aninhado em dsolve + D avulso
+
+Causa-raiz medida e fix em ui/adapter/symmath_adapter.cpp (detalhe: tmp/nested_d_progress.md):
+- **BUG-A (gravidade máxima)**: `deq_derivative_order` lia só a ordem do nó EXTERNO da cadeia de
+  derivação; `D(D(y,x),x)` chega ao classificador como nó ANINHADO correto (medido via expand) mas era
+  CONTADO como ordem 1 ⇒ família de 1ª ordem publicada sob `[exato] <direct>` sem prova sobre a equação
+  real. Fix: acumular ordens pela cadeia (produto dos níveis, overflow-checked → recusa nomeada).
+- **BUG-B (arbitragem nova do dono)**: linha avulsa `D(sin(x),x)` publicava dump canônico do nó FORMAL
+  (`derivative(sin(x),list(1))`) onde o dono espera valor calculado `cos(x)`. Fix: na rota EXPRESSÃO
+  avaliada (op_eval — linha avulsa e eval(...)), D dobra em derivação REAL pela MESMA face de diff
+  (differentiate); a arbitragem anterior (nó formal em EDOs) permanece intacta nas portas dedicadas
+  (dsolve/solve/eq/intg...) — pin 159 documenta essa fronteira. NÃO há cablagem de args: medido que
+  `derivative(sin(x),list(1))` é o dump correto do nó (ordem=1 dobrada certo; a variável independente
+  não vive no nó Derivative por construção da lib — nodes.cpp derivative_term).
+
+Estado DESTES pins nesta fase: characterization — expects capturam o comportamento ATUAL (bugado) do
+binário pré-fix, verdes **BUG** registrado acima; serão INVERTIDOS no commit do fix com a justificativa
+definitiva por caso (disciplina: pin verde documentando o estado medido em cada fase).

@@ -1,0 +1,6 @@
+D(sin(x),x)
+D(cos(x),x)
+D(x^2,x)
+D(exp(x),x)
+D(D(sin(x),x),x)
+D(y,x)

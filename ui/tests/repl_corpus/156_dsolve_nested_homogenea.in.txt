@@ -1,0 +1,1 @@
+dsolve(D(D(y,x),x)==0,y)

@@ -1,0 +1,3 @@
+expand(D(sin(x),x))
+intg(D(D(y,x),x),x)
+substitute(D(D(y,x),x),x,0)
