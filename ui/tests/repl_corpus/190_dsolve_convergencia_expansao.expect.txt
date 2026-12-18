@@ -1,0 +1,3 @@
+dsolve(D(D(y,x)*x,x)+1==0,y)recusado: operacao nao suportada pelo motor <nonconstant_factor_under_derivative>
+dsolve(x*D(y,x,2)+D(y,x)+1==0,y)recusado: operacao nao suportada pelo motor <coefficient_unsupported_form>
+dsolve(x*D(y,x,2)+1==0,y)recusado: operacao nao suportada pelo motor <coefficient_unsupported_form>

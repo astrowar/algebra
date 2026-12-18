@@ -1,0 +1,2 @@
+dsolve(D(k*D(y,x,1),x)+1==0,y)
+dsolve(D(k*D(y,x),x)==0,y)

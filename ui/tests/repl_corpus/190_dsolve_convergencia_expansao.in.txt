@@ -1,0 +1,3 @@
+dsolve(D(D(y,x)*x,x)+1==0,y)
+dsolve(x*D(y,x,2)+D(y,x)+1==0,y)
+dsolve(x*D(y,x,2)+1==0,y)
