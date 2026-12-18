@@ -33,7 +33,7 @@ Expression replace_children(const Expression& expr, const std::vector<Expression
   Node copy = *expr.node();
   copy.args.clear();
   for (const Expression& child : children) copy.args.push_back(child.node());
-  return Expression(std::make_shared<Node>(std::move(copy)));
+  return Expression(symmath::IntrusivePtr<symmath::Node>::make(std::move(copy)));
 }
 
 bool covered_kind(FnKind kind) {

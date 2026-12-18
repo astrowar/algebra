@@ -33,7 +33,7 @@ Expression rebuild_with(const Expression& expr, const std::vector<Expression>& c
   Node copy = *expr.node();
   copy.args.clear();
   for (const Expression& child : children) copy.args.push_back(child.node());
-  return Expression(std::make_shared<Node>(std::move(copy)));
+  return Expression(symmath::IntrusivePtr<symmath::Node>::make(std::move(copy)));
 }
 
 bool is_two_term_sum(const Expression& arg, Expression& left, Expression& right) {

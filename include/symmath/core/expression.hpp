@@ -12,9 +12,11 @@
 #include "symmath/core/api.hpp"
 
 #include <iosfwd>
-#include <memory>
+#include <cstdint>
 #include <optional>
 #include <string_view>
+#include <type_traits>
+#include <utility>
 #include <vector>
 
 #include "symmath/core/identifier.hpp"
@@ -88,7 +90,132 @@ SYMMATH_API std::string_view fn_kind_name(FnKind kind);  // diagnostico / format
 SYMMATH_API std::vector<std::string_view> catalog_fn_names();
 
 struct Node;
-using NodePtr = std::shared_ptr<const Node>;
+
+/* [INTRUSIVE-RC] F3 do plano docs/portabilidade_stdcpp.md (§3): o ownership da AST sai do
+ * std::shared_ptr<const Node> (bloco de controle _Sp_counted_* + contadores ATÔMICOS inúteis +
+ * weak count — família que travou o bridge freestanding) para REFCONTAGEM INTRUSIVA na MESMA
+ * alocação do nó: [u32 rc + pad→alignof][Node], UMA chamada de ::operator new por nó.
+ * Decisão medida em tmp/intrusive_rc_plan.md: sidecar mantém sizeof(Node)=88 intacto (pin
+ * [CONTRACT-NODE-BUDGET]); bloco por nó cai de 104→96 B e o handle de 16→8 B.
+ * CONTRATO SINGLE-THREAD (902a475): decrementação simples, SEM átomos nem locks — não reintroduzir
+ * sincronização nesta classe. Sem weak_ptr: a superfície pública nunca usou (validado).
+ * Destruição rc→0 chama ~Node(), que já drena os filhos ITERATIVAMENTE (QV2, ver expression.cpp)
+ * antes de liberar a base — cascata profunda permanece acotada pelo teto CORE-DEPTH de construção. */
+template <class T>
+class IntrusivePtr {
+ public:
+  using element_type = T;
+
+  IntrusivePtr() noexcept = default;   // nulo: equivalente ao shared_ptr vazio no uso real
+  IntrusivePtr(const IntrusivePtr& other) noexcept : ptr_(other.ptr_) {
+    if (ptr_ != nullptr) ++header_of(ptr_)->count;   // incremento simples: sem átomos (902a475)
+  }
+  IntrusivePtr(IntrusivePtr&& other) noexcept : ptr_(std::exchange(other.ptr_, nullptr)) {}
+
+  // Conversões entre instantâncias (mutable→const como no padrão shared_ptr<T>→shared_ptr<const T>):
+  // cópia incrementa; movimento ROUBA a posse (transferência, sem incremento — é o caminho das
+  // fábricas internal/node_build.cpp adopt()).
+  template <class U, class = std::enable_if_t<std::is_convertible_v<U*, T*>>>  // NOLINT
+  IntrusivePtr(const IntrusivePtr<U>& other) noexcept : ptr_(other.ptr_) {
+    if (ptr_ != nullptr) ++header_of(ptr_)->count;
+  }
+  template <class U, class = std::enable_if_t<std::is_convertible_v<U*, T*>>>  // NOLINT
+  IntrusivePtr(IntrusivePtr<U>&& other) noexcept : ptr_(std::exchange(other.ptr_, nullptr)) {}
+
+  ~IntrusivePtr() { release(); }
+
+  IntrusivePtr& operator=(const IntrusivePtr& other) noexcept {
+    T* incoming = other.ptr_;
+    if (incoming != ptr_) {
+      release();               // solta a posse antiga ANTES de contar a nova (nunca conta-zero espúrio:
+      ptr_ = incoming;         // se outro handle referencia o mesmo nó, a referência dele mantém rc ≥ 1)
+      if (ptr_ != nullptr) ++header_of(ptr_)->count;
+    }
+    return *this;
+  }
+  IntrusivePtr& operator=(IntrusivePtr&& other) noexcept {
+    if (this != &other) {
+      release();
+      ptr_ = std::exchange(other.ptr_, nullptr);
+    }
+    return *this;
+  }
+
+  explicit operator bool() const noexcept { return ptr_ != nullptr; }
+  T* get() const noexcept { return ptr_; }
+  T* operator->() const noexcept { return ptr_; }   // const-propagação vem de T (const Node*)
+  T& operator*() const noexcept { return *ptr_; }
+
+  // Contagem FORTE (não há weak). Consumida pela destruição iterativa QV2 (expression.cpp), que só
+  // drena florestas quando o dono é PROVADO exclusivo neste instante.
+  std::size_t use_count() const noexcept { return ptr_ != nullptr ? header_of(ptr_)->count : 0; }
+
+  // FÁBRICA ÚNICA (substitui make_shared<Node>): UMA alocação [rc=1][T]; placement-new tipado.
+  // O rc nasce 1: o retorno JÁ é uma posse (adoption flow das fábricas move sem recontar).
+  template <class... Args>
+  static IntrusivePtr make(Args&&... args) {
+    char* base = static_cast<char*>(::operator new(kAllocationBytes));
+    header_at(base)->count = 1;
+    T* obj = ::new (static_cast<void*>(base + kHeaderPad)) T(std::forward<Args>(args)...);
+    return IntrusivePtr(obj);   // ctor privado: posse transferida, sem incremento
+  }
+
+ private:
+  struct RefHeader { std::uint32_t count; };   // NÃO-atômico por contrato single-thread (902a475)
+
+  // Layout medido (tmp/intrusive_probe_f1b.cpp): pad alinhado à maior fronteira {4, alignof(T)}
+  // antecede o objeto na MESMA base alocada; nada de controle block separado.
+  static constexpr std::size_t kHeaderPad =
+      (alignof(T) > sizeof(RefHeader) ? alignof(T) : sizeof(RefHeader));
+  static constexpr std::size_t kAllocationBytes = kHeaderPad + sizeof(T);
+  static_assert(sizeof(T) <= (std::size_t{1} << 32) - sizeof(RefHeader),
+                "contador u32 cobre allocations até 4 GiB (contrato embarcado)");
+
+  static RefHeader* header_at(char* base) noexcept {
+    return reinterpret_cast<RefHeader*>(base);
+  }
+  static RefHeader* header_of(T* obj) noexcept {
+    // remove_const antes do arithmetic de bytes: handles const apontam para o dono NÃO-const da
+    // caixa (o rc é estado da alocação, não do valor — comentário [INTRUSIVE-RC] no topo).
+    return header_at(reinterpret_cast<char*>(const_cast<std::remove_const_t<T>*>(obj)) - kHeaderPad);
+  }
+
+  void release() noexcept {
+    if (ptr_ == nullptr) return;
+    RefHeader& header = *header_of(ptr_);
+    --header.count;                       // decrementação simples: SEM átomos/locks (902a475)
+    if (header.count == 0) {
+      const_cast<std::remove_const_t<T>*>(ptr_)->~T();   // ~Node drena filhos iterativos (QV2) antes do free
+      ::operator delete(reinterpret_cast<char*>(const_cast<std::remove_const_t<T>*>(ptr_)) - kHeaderPad);
+    }
+    ptr_ = nullptr;
+  }
+
+  explicit IntrusivePtr(T* owned) noexcept : ptr_(owned) {}   // só make() constrói posse
+
+  template <class>
+  friend class IntrusivePtr;
+
+  T* ptr_ = nullptr;
+};
+
+// Comparações de identidade de handle (mesma semântica que shared_ptr aplicava: compara ponteiros
+// armazenados; a igualdade ESTRUTURAL de valores vive em Expression::operator== / expr_equal).
+template <class T, class U>
+bool operator==(const IntrusivePtr<T>& a, const IntrusivePtr<U>& b) noexcept {
+  return a.get() == b.get();
+}
+template <class T, class U>
+bool operator!=(const IntrusivePtr<T>& a, const IntrusivePtr<U>& b) noexcept {
+  return a.get() != b.get();
+}
+template <class T>
+bool operator==(const IntrusivePtr<T>& a, std::nullptr_t) noexcept { return a.get() == nullptr; }
+template <class T>
+bool operator!=(const IntrusivePtr<T>& a, std::nullptr_t) noexcept { return a.get() != nullptr; }
+
+// PONTO ÚNICO do alias (contrato vigente desde NODE-UNION): consumers continuam escrevendo NodePtr.
+using NodePtr = IntrusivePtr<const Node>;
 
 /* [NODE-UNION] Arbitragem do dono: cada nó carregava espaço PARA CADA tipo possível
  * (medido: sizeof(Node)=192B; um Símbolo usava ~68B, um Rational ~92B). O payload vira UNIÃO

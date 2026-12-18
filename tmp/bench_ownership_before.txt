@@ -1,0 +1,5 @@
+[bench ownership intrusivo] sizeof(Expression)=16 sizeof(Node)=88
+W1 copy-destroy: 2000 rodadas x51 copias = 103.11 ms (1010.9 ns/copia+destrucao) sink=3800000
+W2 dag-x300: 18.36 ms total
+W3 ninho-120 x300: 23.30 ms total
+heap vivo final=204 pico=29156 alocs=1870495

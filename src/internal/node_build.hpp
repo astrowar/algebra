@@ -3,20 +3,22 @@
 // construtores de nos especiais em nodes.cpp; NAO sao API publica.
 #pragma once
 
-#include <memory>
-
 #include "symmath/core/expression.hpp"
 
 namespace symmath {
 
-NodePtr adopt(std::shared_ptr<Node> node);
+// [INTRUSIVE-RC] Handle MUTÁVEL durante a construção (posse exclusiva, rc=1): equivalente ao
+// antigo shared_ptr<Node>; NodePtr segue sendo a forma const adotada (IntrusivePtr<const Node>).
+using MutableNode = IntrusivePtr<Node>;
+
+NodePtr adopt(MutableNode node);
 
 // Operandos nulos são entrada inválida: lançam na construção, conforme a política de falhas.
 // Ausência de resultado é coisa de RETORNO (Expression()), nunca de operando.
-void push_operand(const std::shared_ptr<Node>& node, const Expression& operand,
+void push_operand(const MutableNode& node, const Expression& operand,
                   const char* context);
 
-std::shared_ptr<Node> new_node(NodeType type);
+MutableNode new_node(NodeType type);
 
 // Reconstrói o nó-fonte com NOVOS operandos preservando todo o payload escalar: cópia direta
 // do Node (fiel a campos futuros — nada de listas de campos espalhadas por walkers).

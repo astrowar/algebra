@@ -10,7 +10,9 @@
 
 namespace symmath {
 
-NodePtr adopt(std::shared_ptr<Node> node) { return NodePtr(std::move(node)); }
+// [INTRUSIVE-RC] Adocao: move o handle mutavel para a forma const SEM recontar (transferencia de
+// posse — o rc nasceu 1 na fabrica). Equivalente semantico ao antigo shared_ptr<Node>→const.
+NodePtr adopt(MutableNode node) { return NodePtr(std::move(node)); }
 
 namespace {
 
@@ -33,7 +35,7 @@ namespace {
 // no limite encerra a busca (falha fechada); folha sem argumentos responde em O(1), então
 // árvores LARGAS (o caminho ratificado por COR-02) não pagam custo perceptível.
 bool operand_at_depth_ceiling(const Expression& operand) {
-  const std::shared_ptr<const Node>& root = operand.node();
+  const NodePtr& root = operand.node();
   if (!root || root->args.empty()) return false;   // folha: nunca excede
   std::vector<std::pair<const Node*, long long>> stack{{root.get(), 1}};
   while (!stack.empty()) {
@@ -48,7 +50,7 @@ bool operand_at_depth_ceiling(const Expression& operand) {
 
 }  // namespace
 
-void push_operand(const std::shared_ptr<Node>& node, const Expression& operand,
+void push_operand(const MutableNode& node, const Expression& operand,
                   const char* context) {
   if (operand.is_null())
     reject(std::string("construção inválida: operando nulo em ") + context);
@@ -59,15 +61,17 @@ void push_operand(const std::shared_ptr<Node>& node, const Expression& operand,
   node->args.push_back(operand.node());
 }
 
-std::shared_ptr<Node> new_node(NodeType type) {
+MutableNode new_node(NodeType type) {
   /* [NODE-UNION] O construtor tipado placement-new o membro ativo do pedido — fábricas
-   * continuam atribuindo campos SOBRE membro já-construído (mesma forma do layout antigo). */
-  return std::make_shared<Node>(type);
+   * continuam atribuindo campos SOBRE membro já-construído (mesma forma do layout antigo).
+   * [INTRUSIVE-RC] Uma única alocação [rc=1][Node] substitui make_shared (sem controle block). */
+  return IntrusivePtr<Node>::make(type);
 }
 
 NodePtr rebuild_node(const Expression& source, const std::vector<Expression>& children,
                      const char* context) {
-  auto node = std::make_shared<Node>(*source.node());
+  // Cópia fiel do nó-fonte movida para uma NOVA caixa própria (rc=1); operands trocados abaixo.
+  auto node = IntrusivePtr<Node>::make(Node(*source.node()));
   node->args.clear();
   for (const Expression& child : children) push_operand(node, child, context);
   return node;

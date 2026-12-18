@@ -20,6 +20,7 @@
 
 #include <functional>
 #include <initializer_list>
+#include <memory>   // PatternPtr = shared_ptr (não dependia mais do transitivo por expression.hpp: [INTRUSIVE-RC])
 #include <string>
 #include <vector>
 

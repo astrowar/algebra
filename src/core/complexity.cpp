@@ -38,11 +38,14 @@ long long evaluate_cost(const ComplexityFunction& cost, const Expression& expres
 
 namespace {
 
-// Custo fixo por nó na representação vigente: o struct em si mais o bloco de controle do
-// ponteiro compartilhado. São DECLARAÇÕES sobre a representação — mudam junto com ela, e é essa
-// dependência que torna a métrica útil: compactar o nó tem de aparecer aqui.
+// Custo fixo por nó na representação vigente: o struct em si mais o custo de ownership. São
+// DECLARAÇÕES sobre a representação — mudam junto com ela, e é essa dependência que torna a
+// métrica útil: compactar o nó tem de aparecer aqui.
+// [INTRUSIVE-RC] O bloco de controle compartilhado (2*sizeof(void*) = 16 B medidos) saiu: o rc
+// intrusivo vive num sidecar [u32 + pad→alignof] ANTES do nó na MESMA alocação — 8 B/nó medidos
+// (tmp/intrusive_probe_f1{,b}.cpp; decisão em tmp/intrusive_rc_plan.md).
 constexpr std::size_t kNodeBase = sizeof(Node);
-constexpr std::size_t kSharedControlBlock = 2 * sizeof(void*);
+constexpr std::size_t kIntrusiveOwnershipOverhead = 8;
 
 std::size_t identifier_bytes(const Identifier& id) {
   // Pessimista de propósito: nome longo sai do SSO e vira alocação própria.
@@ -59,7 +62,7 @@ std::size_t integer_overflow_bytes(const Integer& number) {
 std::size_t estimate_footprint(const Expression& expression) {
   if (expression.is_null()) return 0;
 
-  std::size_t bytes = kNodeBase + kSharedControlBlock;
+  std::size_t bytes = kNodeBase + kIntrusiveOwnershipOverhead;
   for (const Expression& child : expression.args())
     bytes += estimate_footprint(child);   // recursivo hoje: ver D25 (traversal iterativo p/ MCU)
 

@@ -23,25 +23,46 @@
 #include <vector>
 
 // ---------------- contador global de heap -----------------------------------------
+// [INTRUSIVE-RC/F3] O contador passou a rastrear também bytes VIVOS (high-water + saldo):
+// prefixo de tamanho por bloco permite deduzir o tamanho no delete SEM sized-delete e dá ao
+// alloc_stress a capacidade de detectar VAZAMENTO/DRIFT de refcount (saldo volta ao nível
+// estável?). O churn (g_allocs/g_bytes cumulativos) mantém a semântica histórica: o prefixo é
+// overhead da SONDA, nunca somado em g_bytes — os pins calibrados permanecem comparáveis.
 namespace {
 unsigned long long g_allocs = 0;
 unsigned long long g_bytes = 0;
+unsigned long long g_live = 0;
+unsigned long long g_peak_live = 0;
+}  // namespace
+
+namespace {
+struct BlockPrefix { std::size_t size; };
+constexpr std::size_t kPrefix = (sizeof(BlockPrefix) + 15) & ~std::size_t{15};  // alinhado a 16
 }  // namespace
 
 void* operator new(std::size_t n) {
   ++g_allocs;
   g_bytes += n;
-  void* block = std::malloc(n);
-  if (!block) throw std::bad_alloc();
-  return block;
+  char* raw = static_cast<char*>(std::malloc(n + kPrefix));
+  if (!raw) throw std::bad_alloc();
+  auto* prefix = reinterpret_cast<BlockPrefix*>(raw);
+  prefix->size = n;
+  g_live += n;
+  if (g_live > g_peak_live) g_peak_live = g_live;
+  return raw + kPrefix;
 }
-void operator delete(void* p) noexcept { std::free(p); }
-void operator delete(void* p, std::size_t) noexcept { std::free(p); }
+void operator delete(void* p) noexcept {
+  if (!p) return;
+  char* raw = static_cast<char*>(p) - kPrefix;
+  g_live -= reinterpret_cast<BlockPrefix*>(raw)->size;
+  std::free(raw);
+}
+void operator delete(void* p, std::size_t) noexcept { operator delete(p); }
 void* operator new[](std::size_t n) { return operator new(n); }
 void* operator new[](std::size_t n, std::align_val_t) { return operator new(n); }
-void operator delete[](void* p) noexcept { std::free(p); }
-void operator delete[](void* p, std::size_t) noexcept { std::free(p); }
-void operator delete[](void* p, std::align_val_t) noexcept { std::free(p); }
+void operator delete[](void* p) noexcept { operator delete(p); }
+void operator delete[](void* p, std::size_t) noexcept { operator delete(p); }
+void operator delete[](void* p, std::align_val_t) noexcept { operator delete(p); }
 
 // ---------------- micro-harness ------------------------------------------------------
 namespace {
@@ -186,14 +207,26 @@ void stress_dag_compartilhado() {
   const symmath::Expression x = symmath::symbol("x");
   const symmath::Expression shared = x * x - symmath::number(1);          // DAG: x aparece 2×
   const std::size_t shared_nodes = symmath::count_nodes(shared);
+  // [INTRUSIVE-RC/F3] SALDO DE HEAP por rodada: após cada round o heap vivo precisa voltar ao
+  // nível estável (sem vazamento nem drift de refcount intrusivo — um rc que não chega a zero
+  // vaza nó; um decremento duplo corromperia antes). A primeira rodada establisha o steady-state
+  // (interners/memos globais aquecem uma vez); das rodantes em diante o teto é EXATO.
+  unsigned long long steady = 0;
   for (int round = 0; round < 200; ++round) {
-    const symmath::Expression use_a = shared * shared;
-    const symmath::Expression use_b = use_a + symmath::number(1);
-    const symmath::Expression heavy = symmath::expand(symmath::pow(use_b, symmath::number(3)));
-    if (heavy.is_null()) { check(false, "stress/dag: expand recusou dentro dos limites"); return; }
-    check(symmath::count_nodes(shared) == shared_nodes, "stress/dag: nós do compartilhado inalterados");
-    check(symmath::equivalent(use_a, shared * shared), "stress/dag: equivalência estrutural preservada");
-  }  // tudo destruído aqui; nada vaza do escopo
+    {
+      const symmath::Expression use_a = shared * shared;
+      const symmath::Expression use_b = use_a + symmath::number(1);
+      const symmath::Expression heavy = symmath::expand(symmath::pow(use_b, symmath::number(3)));
+      if (heavy.is_null()) { check(false, "stress/dag: expand recusou dentro dos limites"); return; }
+      check(symmath::count_nodes(shared) == shared_nodes, "stress/dag: nós do compartilhado inalterados");
+      check(symmath::equivalent(use_a, shared * shared), "stress/dag: equivalência estrutural preservada");
+    }  // tudo destruído aqui; nada vaza do escopo
+    if (round == 0)
+      steady = g_live;
+    else
+      check(g_live <= steady,
+            "stress/dag: heap vivo volta ao nível estável (sem vazamento/drift de rc ×200 rounds)");
+  }
   check(symmath::count_nodes(shared) == shared_nodes, "stress/dag: compartilhado vivo ao fim");
 }
 
@@ -201,13 +234,25 @@ void stress_dag_compartilhado() {
 // estouro (dentro do limite de recursão default = 256; usamos 120 com margem).
 void stress_aninhamento_profundo() {
   const symmath::Expression x = symmath::symbol("x");
-  symmath::Expression deep = x;
-  for (int i = 0; i < 120; ++i) deep = deep + symmath::number(1);          // (((x+1)+1)+...)+1
-  const std::string text = symmath::format(deep);
-  check(text.find('x') != std::string::npos, "stress/ninho: formatação contém a variável");
-  const symmath::Expression squashed = symmath::simplify(deep);
-  check(!squashed.is_null(), "stress/ninho: simplify devolve resposta");
-  check(symmath::equivalent(squashed, x + symmath::number(120)), "stress/ninho: valor exato 120 preservado");
+  // [INTRUSIVE-RC/F3] Duas passadas idênticas: a 1ª establisha o steady-state (aquece caches
+  // globais); na 2ª o saldo vivo precisa voltar AO MESMO nível após a cascata de destruição rc→0
+  // de 120 níveis — drift positivo é vazamento ou contagem que nunca chega a zero.
+  unsigned long long steady = 0;
+  for (int pasada = 0; pasada < 2; ++pasada) {
+    symmath::Expression deep = x;
+    for (int i = 0; i < 120; ++i) deep = deep + symmath::number(1);        // (((x+1)+1)+...)+1
+    const std::string text = symmath::format(deep);
+    check(text.find('x') != std::string::npos, "stress/ninho: formatação contém a variável");
+    const symmath::Expression squashed = symmath::simplify(deep);
+    check(!squashed.is_null(), "stress/ninho: simplify devolve resposta");
+    check(symmath::equivalent(squashed, x + symmath::number(120)), "stress/ninho: valor exato 120 preservado");
+    { /* escopo explícito não necessário: locals morrem aqui */ }
+    if (pasada == 0)
+      steady = g_live;
+    else
+      check(g_live <= steady,
+            "stress/ninho: saldo vivo sem drift após destruir cadeia de 120 níveis (rc→0 cascata)");
+  }
 }
 
 // Multiplicações de INTEIROS GRANDES (>64 bits) contra oráculo INDEPENDENTE: multiplicação
