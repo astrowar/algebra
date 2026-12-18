@@ -1298,3 +1298,39 @@ Implementação (canal novo APPEND-ONLY):
 Pin antigo DRIFT-justificado: 194 linha 'D(y(x),x)' (declaração ativa na sessão do caso) agora
 expõe o nó formal em vez de recusar — mesma arbitragem, expect regravado.
 Contagem: suite ui completa 205/205 verde; guard strings OK. 199 devolvido ao mapa (não usado).
+
+## Lote cadeia-declarada (199) — D(D(y,x),x) monta nó FORMAL sem chamar differentiate
+
+Lacuna medida pelo dono: com y DECLARADO, D(D(y,x),x) recusava <differentiate_absent> porque o
+caminho avaliado CHAMA differentiate da lib — que devolve NULL por contrato para átomos
+Derivative — em vez de CONSTRUIR o nó: diferenciação simbólica não precisa "calcular" nada para
+existir (convenção CAS: deriva formal preservada até simplificação).
+
+Fix [DECL-FIRST/cadeia]: `formal_differentiation_extend` (adapter, reusa deq_collect_factors e a
+regra do monômio dos lotes anteriores — sanção expressa do dono) cobre nos TRÊS gates (paridade
+do guard): cadeia Derivative soma um nível (peel com lista unitária validada); Mul atravessa fator
+(es) suave livre-de-declarados com UM núcleo; Add distribui por LINEARIDADE (parcelas tocadas
+estendem formalmente; parcelas suaves derivam pela lib — legítimo; falha aborta tudo); Symbol
+declarado já existia. Formas fora disso (sin(y), y²…) seguem o caminho conservador ATUAL — regra
+do produto à mão continua VEDADA e registrada como missão pendente do motor (proposta já ao dono).
+
+Saídas reais (pin 199 characterization→invertido):
+- D(D(y,x),x) → `derivative(y,list(2))`; tripla → `list(3)`; D(k*D(y,x),x) → `k * derivative(y,list(2))`
+  (coeficiente reaproveitando deq_collect_factors — lote 180–185 intacto);
+- D(y+x,x) → `derivative(y,list(1)) + 1`; D(2*y+x*x,x) → `2*derivative(y,list(1)) + 2*x`
+  (linearidade real, sem inventar nada); D(sin(x)*D(y,x),x) → `sin(x) * derivative(y,list(2))`;
+- CONSERVADORES pinados preservados: D(sin(y)*x,x) → `sin(y)` (convenção CAS atual; composição
+  não-linear é território do motor); D(D(q,x),x) não-declarado → recusa intacta.
+DRIFT-justificado em 191: `diff(y(x)*x,x)` passa de `y` (presunção de constante silenciosa — a
+classe que a blindagem atacou) para `x * derivative(y,list(1))` (monômio sobre declarado é
+ESTRUTURA verdadeira — mesma regra do 199). expect regravado.
+
+Apresentação do dump `derivative(y,list(1))` (pergunta do dono): MEDIDO — não existe formatador
+de Derivative na camada de render (grep ui/src/render_*): o dump canônico é a única forma textual
+completa hoje, porque o nó NÃO guarda a variável independente (nodes.cpp derivative_term função+
+ordens apenas). Toda alternativa pretty ou PERDE informação (y'(x) sem saber avariável) ou INVENTA
+sintaxe que o parser não aceita na entrada (round-trip quebrado — disciplina pretty-fix vigente).
+Decisão registrada: manter o dump até o nó carregar a variável (mesma missão pendente do motor
+da regra do produto — proposta ao dono junto). Sem golden presentation alterado por causa disso.
+
+Suite ui completa 205/205 verde pós-inversões; guard strings OK. Push NÃO autorizado.

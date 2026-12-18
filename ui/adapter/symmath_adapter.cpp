@@ -246,6 +246,10 @@ static bool name_span_eq(const char* a, unsigned la, const char* b) {
   return true;
 }
 
+/* protótipo: definição na seção das portas de EDO (usa deq_collect_factors/deq_fold). */
+bool formal_differentiation_extend(const Expression& e, long long extra,
+                                   const Expression& variable, Expression* out);
+
 bool declared_function_name(const Expression& e) {
   if (e.is_null() || e.type() != NodeType::Symbol) return false;
   const Identifier id = e.symbol_identity();
@@ -451,6 +455,15 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
           return true;
         }
         return conv_refuse("function_status_undeclared");
+      }
+      /* [DECL-FIRST/cadeia] cadeias SOMENTE sobre símbolos declarados montam nó FORMAL
+       * (paridade com os outros dois gates; lote 199 do dono). */
+      {
+        Expression ext;
+        if (formal_differentiation_extend(args[0], order, args[1], &ext)) {
+          *out = ext;
+          return true;
+        }
       }
       Expression r = differentiate(args[0], args[1], order);
       if (r.is_null()) return conv_refuse("differentiate_absent");
@@ -966,6 +979,16 @@ bool convert_fn(const sm_parse_ctx& pc, const sm_node& nd, Expression* out) {
         *out = func;
         return true;
       }
+      /* [DECL-FIRST/cadeia] constrói formal quando a expressão é cadeia/combinação linear
+       * SOBRE símbolos declarados (lote 199: D(D(y,x),x) não pode chamar a lib para algo que
+       * é construção estrutural — d/dx de átomo Derivative devolve NULL por contrato da lib). */
+      {
+        Expression ext;
+        if (formal_differentiation_extend(func, order, variable, &ext)) {
+          *out = ext;
+          return true;
+        }
+      }
       Expression r = differentiate(func, variable, order);
       if (r.is_null()) return conv_refuse("differentiate_absent");
       *out = r;
@@ -1352,6 +1375,16 @@ sm_status op_diff(const char* const* argv, int argc, sm_result* out) {
       copy_capped("function_status_undeclared", out->qualifier, sizeof(out->qualifier),
                   NULL_BOOL());
       return SYM_OP_NOT_SUPPORTED;
+    }
+    /* [DECL-FIRST/cadeia] paridade dos três gates: cadeia sobre declarado monta nó formal. */
+    {
+      Expression ext;
+      if (formal_differentiation_extend(f, order, x, &ext)) {
+        if (!expr_to_text(ext, out, &too_big)) return SYM_OP_RESOURCE_LIMIT;
+        out->exact = true; /* ESTRUTURA exata por construção */
+        out->n_entries = 1;
+        return SYM_OP_OK;
+      }
     }
     result = differentiate(f, x, order);
   } catch (...) {
@@ -1900,6 +1933,126 @@ bool deq_derivative_term(const Expression& term, const Expression& dependent,
   if (!is_derivative(term)) return false;
   return deq_monomial(term, dependent, variable, true, coeff, order);
 }
+
+/* [DECL-FIRST/cadeia] CONSTRUÇÃO formal de d^extra/dx^extra sobre expressões compostas
+ * exclusivamente por cadeia(s) de derivação de símbolos DECLARADOS + coeficientes livres-de-y.
+ * Medições que motivam (lote 199 do dono): D(D(y,x),x) recusava <differentiate_absent> porque o
+ * caminho avaliado CHAMA differentiate da lib — que devolve NULL para átomos Derivative — em vez
+ * de CONSTRUIR o nó: diferenciação simbólica não precisa "calcular" nada para existir (convenção
+ * CAS: deriva formal preservada até simplificação). Regra aplicada POR CONSTRUÇÃO (nada inventado):
+ *   • Symbol declarado      ⇒ nó formal com ordens somadas;
+ *   • Derivative            ⇒ SOME um nível à cadeia (peel validado: lista unitária por nível);
+ *   • Mul                   ⇒ fator(es) suaves livres-de-todo-simbolo-declarado atravessam; UM
+ *                             núcleo por construção (regra do monômio dos lotes anteriores);
+ *   • Add                   ⇒ LINEARIDADE elementar distribui (y+x ⇒ y'+1) — soma NÃO é regra do
+ *     produto; qualquer parcela irrecuperável aborta tudo (ausência ≠ meio-caminho publicado);
+ *   • Qualquer outra forma (sin(y), y²…) ⇒ false: segue o caminho atual conservador e a missão
+ *     pendente do motor (regra do produto formal) permanece registrada como proposta ao dono. */
+bool expr_is_declared_symbol(const Expression& e) {
+  return !e.is_null() && e.type() == NodeType::Symbol && declared_function_name(e);
+}
+
+static bool declared_chain_peel(const Expression& node, Expression* head, long long* orders_sum) {
+  Expression cur = node;
+  long long total = 0;
+  while (is_derivative(cur)) {
+    const std::vector<Expression> items = cur.args();
+    if (items.size() != 2u || !is_list(items[1]) || items[1].args().size() != 1u) return false;
+    const auto k = items[1].args().front().try_rational();
+    if (!k || !k->is_integer() || !k->numerator().fits_long_long()) return false;
+    const long long ki = k->numerator().to_long_long();
+    if (ki < 0 || total > LLONG_MAX - ki) return false;
+    total += ki;
+    cur = items[0];
+  }
+  *head = cur;
+  *orders_sum = total;
+  return true;
+}
+
+bool formal_differentiation_extend(const Expression& e, long long extra,
+                                   const Expression& variable, Expression* out) {
+  if (e.is_null() || extra < 1) return false;
+  if (expr_is_declared_symbol(e)) {
+    *out = derivative_term(e, {extra});
+    return true;
+  }
+  switch (e.type()) {
+    case NodeType::Derivative: {
+      Expression head;
+      long long m = 0;
+      if (!declared_chain_peel(e, &head, &m)) return false;
+      if (!expr_is_declared_symbol(head)) return false; /* cadeia de quem não é declarado */
+      if (m > LLONG_MAX - extra) return false;
+      *out = derivative_term(head, {m + extra});
+      return true;
+    }
+    case NodeType::Mul: {
+      std::vector<Expression> factors;
+      deq_collect_factors(e, &factors);
+      Expression smooth;
+      Expression core;
+      for (const Expression& f : factors) {
+        bool touches = false;
+        for (unsigned k = 0u; k < g_n_declared_functions; k++) {
+          if (contains_symbol_of(f, symbol(g_declared_functions[k]))) { touches = true; break; }
+        }
+        if (touches) {
+          if (!core.is_null()) return false; /* dois núcleos declarados: fora do desenho */
+          core = f;
+        } else {
+          smooth = smooth.is_null() ? f : deq_fold(make_mul({smooth, f}));
+        }
+      }
+      if (core.is_null()) return false; /* sem núcleo declarado: caminho de cálculo atual */
+      Expression head;
+      long long m = 0;
+      if (!declared_chain_peel(core, &head, &m)) return false;
+      if (!expr_is_declared_symbol(head)) return false;
+      if (m > LLONG_MAX - extra) return false;
+      Expression extended = derivative_term(head, {m + extra});
+      *out = smooth.is_null() ? extended : deq_fold(make_mul({smooth, extended}));
+      return true;
+    }
+    case NodeType::Add: {
+      /* LINEARIDADE: parcelas que TOCAM símbolos declarados estendem formalmente; parcelas
+       * livres seguem por identidade (d/dx(x)=1 já é cálculo legítimo do caminho antigo —
+       * aqui o termo entra como está e a SOMA preserva a estrutura formal). Qualquer parcela
+       * tocada irrecuperável aborta tudo (ausência ≠ meio-caminho publicado). */
+      bool touches_any = false;
+      for (const Expression& part : e.args()) {
+        for (unsigned k = 0u; k < g_n_declared_functions; k++) {
+          if (contains_symbol_of(part, symbol(g_declared_functions[k]))) { touches_any = true; break; }
+        }
+        if (touches_any) break;
+      }
+      if (!touches_any) return false; /* nada declarado envolvido: caminho de cálculo atual */
+      std::vector<Expression> parts;
+      for (const Expression& part : e.args()) {
+        bool part_touches = false;
+        for (unsigned k = 0u; k < g_n_declared_functions; k++) {
+          if (contains_symbol_of(part, symbol(g_declared_functions[k]))) { part_touches = true; break; }
+        }
+        if (part_touches) {
+          Expression p;
+          if (!formal_differentiation_extend(part, extra, variable, &p)) return false;
+          parts.push_back(p);
+        } else {
+          /* linha suave: derivação REAL pela lib é legítima (funções comuns não dependem
+           * de declaração); ausência tipada aborta tudo — nada de meio-caminho. */
+          Expression dv = full_simplify(differentiate(part, variable));
+          if (dv.is_null()) return false;
+          parts.push_back(dv);
+        }
+      }
+      *out = deq_fold(make_add(parts));
+      return true;
+    }
+    default:
+      return false; /* sin(y), y²…: conservador — regra do produto à mão é vedada */
+  }
+}
+
 
 /* =================== [DSOLVE/PRE-EXPANSAO] regra do produto sob D (lote 188–190 do dono) ===================
  * Medida: 'D(D(y,x)*x,x)' recusava <nonconstant_factor_under_derivative> — correto COMO LIMITE DE

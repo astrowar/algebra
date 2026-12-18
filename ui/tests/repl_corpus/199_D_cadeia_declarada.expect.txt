@@ -1,13 +1,13 @@
 y = function(x); D(D(y,x),x)declared: y = function(x)
-recusado: entrada invalida para esta operacao <differentiate_absent>
+[exato] derivative(y,list(2))
 y = function(x); D(D(D(y,x),x),x)declared: y = function(x)
-recusado: entrada invalida para esta operacao <differentiate_absent>
+[exato] derivative(y,list(3))
 y = function(x); D(k*D(y,x),x)declared: y = function(x)
-recusado: entrada invalida para esta operacao <differentiate_absent>
+[exato] k * derivative(y,list(2))
 y = function(x); D(sin(y)*x,x)declared: y = function(x)
 [exato] sin(y)
 y = function(x); D(y+x,x)declared: y = function(x)
-[exato] 1
+[exato] derivative(y,list(1)) + 1
 z = function(w); D(z,w)declared: z = function(w)
 [exato] derivative(z,list(1))
 D(D(q,x),x)recusado: entrada invalida para esta operacao <function_status_undeclared>
