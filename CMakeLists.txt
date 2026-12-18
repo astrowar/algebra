@@ -157,6 +157,7 @@ add_library(symmath
   src/internal/rat_detail.cpp
   src/solver/solve_detail.cpp
   src/solver/cardano_detail.cpp
+  src/solver/systems_nl_detail.cpp   # [feat-sistemas-nl] M1 substituição-linear + M2 lift-paridade
   src/solver/trig_solve.cpp
   src/solver/ode_exact.cpp
   src/solver/ode_special.cpp

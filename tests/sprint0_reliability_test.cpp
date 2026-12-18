@@ -160,8 +160,15 @@ void scenario_recusas_cruas_solve() {
   const Expression y = y_sym();
 
   // Sistema NÃO-LINEAR multi-desconhecido (audit §3 b7: recusa CRUA sem literal).
+  /* [MUTAÇÃO REGISTRADA feat-sistemas-nl/8a7ffd6→onda mecanismos]: o input histórico era
+   * x*y==1 ∧ x+y==3 — que a fatia feat-sistemas-nl passa a FECHAR legitimamente por substituição
+   * linear (shape do golden B da tabela do dono; GT wolframscript medido). Justificativa escrita
+   * exigida pelo roadmap ("goldens byte-a-byte salvo justificativa escrita"): o par migra para um
+   * sistema REALMENTE fora do slice dos mecanismos (líder simbólico xy=1 + expoente ímpar ≥2), e
+   * TODOS os checks deste pin permanecem byte-a-byte — a recusa Residual nomeada é justamente o
+   * contrato que a fatia preserva. RED da mutação medido antes do fix em tmp/sist_progress.md. */
   const SolutionSet nl = solve({cond_equal(mul({x, y}), number(1)),
-                                cond_equal(add({x, y}), number(3))},
+                                cond_equal(add({pow(x, number(3)), pow(y, number(2))}), number(0))},
                                {x, y}, Assumptions(), SolveOptions());
   check(nl.solutions.empty() && nl.failure != FailureKind::None,
         "[RECUSA] sistema não-linear segue ausência estruturada (comportamento anterior vivo)");

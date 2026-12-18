@@ -35,6 +35,7 @@
 #include "internal/rat_detail.hpp"
 #include "solver/cardano_detail.hpp"
 #include "solver/solve_detail.hpp"
+#include "solver/systems_nl_detail.hpp"   // [feat-sistemas-nl] M1 substituição-linear + M2 lift-paridade
 #include "solver/trig_solve.hpp"   // F2 sub-lotes B+C: famílias trig n∈ℤ (unidade privada)
 #include "symmath/linalg/solve.hpp"
 #include "internal/small_sort.hpp"
@@ -1423,12 +1424,24 @@ std::optional<SolutionSet> sld05_parametric_square(const std::vector<Expression>
 }  // namespace
 
 SolutionSet solve_linear_system(const std::vector<Expression>& equations,
-                                const std::vector<Expression>& unknowns) {
+                                const std::vector<Expression>& unknowns,
+                                const Assumptions& assumptions, const SolveOptions& options) {
   const LinearSystem arrays = coefficient_arrays(equations, unknowns);
   if (arrays.failure != FailureKind::None) {
     // [SLD-05/DEC-27] despacho ADITIVO: quadrados não-singulares em Q(átomos-livres) fecham sob
     // conditions; tudo que ele não cobre recebe EXATAMENTE a recusa estruturada anterior.
     if (const auto square = sld05_parametric_square(equations, unknowns)) return *square;
+    /* [feat-sistemas-nl] MECANISMOS gerais ADITIVOS antes da recusa RESIDUAL legada:
+     * M1 substituição-linear (equação afim isolável ⇒ univariado pelo machinery solve_one +
+     * witness residual provado) e M2 lift-paridade (expoentes pares ⇒ u=x²,v=y² lineares ⇒
+     * Gauss racional landed). Nulopt => fora do slice nomeado => a recusa abaixo permanece
+     * EXATA (<nonlinear_system_out_of_slice>) como fallback residual — append-only, nada remove. */
+    if (const auto substituted =
+            solver_detail::nonlinear_system_by_substitution(equations, unknowns, assumptions, options))
+      return *substituted;
+    if (const auto lifted =
+            solver_detail::nonlinear_system_by_parity_lift(equations, unknowns, assumptions, options))
+      return *lifted;
     /* [SPRINT-0/RECUSAS-CRUAS] causa tipada append-only no sítio da recusa anterior:
      * extração linear falhou => o sistema está FORA da fatia linear+quadrados-paramétricos do
      * núcleo exato (ex.: x*y==1). Antes a recusa chegava CRUA ('entrada invalida para esta
@@ -1568,7 +1581,7 @@ SolutionSet solve(const std::vector<Expression>& equations, const std::vector<Ex
   if (unknowns.size() == 1)
     return apply_solution_filters(
         solve_single_unknown(equalities, unknowns[0], assumptions, options), filters);
-  return solve_linear_system(equalities, unknowns);
+  return solve_linear_system(equalities, unknowns, assumptions, options);
 }
 
 // [ROM-06] Caminho escalar: mesmo contrato de validacao de solve() para um unico desconhecido.
