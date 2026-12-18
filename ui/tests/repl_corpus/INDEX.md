@@ -1699,12 +1699,12 @@ DEC-FUT-01). Fronteiras PUBLICAM a forma radical EXATA do solver; as amostras s�
 certificados (`(hi_i+lo_{i+1})/2 ∈ Q`) — raízes nunca aproximadas no resultado. GT Wolfram medido
 no kernel local aquecido (tmp/storm_gt.wl desta onda):
 
-- **335_storm_mult_par_nao_cruza** — `(x^2-2)^2>0`: raiz de multiplicidade PAR não cruza sinal;
+- **355_storm_mult_par_nao_cruza** — `(x^2-2)^2>0`: raiz de multiplicidade PAR não cruza sinal;
   saída = união dos três lados com furos nas raízes. GT WL: `x < -Sqrt[2] || Inequality[-Sqrt[2],
   Less, x, Less, Sqrt[2]] || x > Sqrt[2]` — MESMA partição. Pass.
-- **336_storm_complexa_ignorada_vazio** — `x^2+1<=0`: par complexo ignorado POR CONSTRUTO do eixo
+- **356_storm_complexa_ignorada_vazio** — `x^2+1<=0`: par complexo ignorado POR CONSTRUTO do eixo
   real; vazio PROVADO (Sturm fecha o eixo sem massa). GT WL: `False`. Pass.
-- **337_storm_cubica_root_recusa** — `x^3-2x-2>0`: recusa NOMEADA `<critical_points_not_complete>` —
+- **357_storm_cubica_root_recusa** — `x^3-2x-2>0`: recusa NOMEADA `<critical_points_not_complete>` —
   honestidade espelhada: o PRÓPRIO Reduce de WL devolve `x > Root[-2 - 2 #1 + #1^3 &, 1, 0]` (objeto
   Root, sem forma fechada). Grau≥5 segue a mesma disciplina (recusa nomeada, não-Sturm-brute-force
   silencioso na rota das desigualdades — o isolamento certificado na LIB funciona para qualquer grau).
@@ -1793,3 +1793,5 @@ test_universal_expr com família nova `pin_uiwave_e6_numeric_faces_family` (Fubi
 bordas de forma e paridade CMD inverted≡expr inverted); catálogo 65→66 funcs ('numeric', bump
 PROPOSITAIS em test_session.c). Runner duplo IDEMPOTENTE verificado (re-record sobre expects
 gravados não muda byte nenhum; segunda passada do ctest idêntica). Push NÃO autorizado.
+
+Nota pós-merge: pins STORM renumerados 335-337 → 355-357 (colisão de faixa com lote UIW 335-354; renumeração mecânica, conteúdo intacto).
