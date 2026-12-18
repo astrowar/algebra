@@ -1,0 +1,2 @@
+3*x <= 6[exato] x <= 2
+q[exato] q

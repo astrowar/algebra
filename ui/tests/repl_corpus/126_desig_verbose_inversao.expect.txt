@@ -1,0 +1,6 @@
+verbose onverbose ligado: trilhas de prova visiveis em avaliacoes
+-k > 2[exato] k < -2
+condicoes:
+regra:normalize_linear; divide pelo lider negativo e INVERTE o sentido; condicao discharged por prova interna (traço consultavel via trace)
+verbose offverbose desligado: saida limpa (padrao)
+q[exato] q

@@ -1,0 +1,4 @@
+verbose on
+-k > 2
+verbose off
+q
