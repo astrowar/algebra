@@ -1554,8 +1554,13 @@ Separação fonte vs pós-link (lição ROM-04), builds tmp/build-folly/{before,
 | embedded_min / ode_adaptive | 76.814 / 133.646 | iguais | 0 (paths fora do link) |
 
 Caveat honesto: o build 'after' correu sobre a árvore principal durante edição ativa paralela (F3
-intrusivo); a coluna ANTES é worktree isolado limpo. Re-medição confirmatória isolada segue no
-apêndice desta seção assim que a coordenação permitir ([CONFIRMAR-ISOLADO]).
+intrusivo); a coluna ANTES é worktree isolado limpo.
+
+**CONFIRMAÇÃO ISOLADA (apêndice)**: re-medição em worktree limpo `tmp/wt-folly-after` @dee5720
+(estado final desta entrega = fase-B + revert) vs mesmo antes @696a068 — TODOS os dez binários
+stripped e a LIB TOTAL ficam IDÊNTICOS ao baseline (Δ = 0 B em cada linha acima; api_tour 867.854 B,
+stdout cmp idêntico). Confirma: (i) o regresso de 15.3–15.5 era 100% da fatia experimental C+D;
+(ii) o revert é cirúrgico; (iii) o header dormente custa zero bytes no link.
 
 ### 15.5 Tentativa extern-template (padrão ROM-02) — NÃO recuperou
 
