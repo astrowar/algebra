@@ -98,6 +98,11 @@ SolutionSet closed_set(std::vector<std::vector<Replacement>> solutions) {
   result.solutions = std::move(solutions);
   result.status = SolveStatus::Complete;
   result.failure = FailureKind::None;
+  /* [SPRINT-2/F1] Toda solução que chega aqui foi DECIDIDA por aritmética exata em Q
+   * (Bareiss/canon_rat/Ruffini/Cardano — sem segunda verdade); a completude alegada é do motor,
+   * logo a origem publicada é ExactComputation. Recusas/parciais passam por failed_set e ficam
+   * no default Unverified (ausência != palpite). */
+  result.origin = ProofOrigin::ExactComputation;
   return result;
 }
 
@@ -1607,6 +1612,9 @@ ReductionResult reduce_equations(const std::vector<Expression>& equations,
   result.status = SolveStatus::Complete;
   result.conditions = assumptions;
   result.failure = FailureKind::None;
+  /* [SPRINT-2/F1] O statement é construído sobre as ligações já DECIDIDAS pelo solve subjacente
+   * (mesmo canal exato): espelha ExactComputation; caminhos de recusa saem antes com Unverified. */
+  result.origin = ProofOrigin::ExactComputation;
   return result;
 }
 

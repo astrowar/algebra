@@ -37,6 +37,12 @@ LimitResult from_point(const limit_detail::PointResult& point) {
   result.status = point.status;
   result.failure = point.failure;
   if (point.value) result.value = *point.value;
+  /* [SPRINT-2/F1] chokepoint único PointResult->LimitResult: Exists sem falha estruturada é
+   * decisão EXATA da rota racional/estendida (canon_rat / limites estendidos provados em
+   * limit_detail) => ExactComputation. Demais statuses (DoesNotExist/Bounded/Unknown) não alegam
+   * origem de validação: permanecem no default Unverified (ausência != palpite). */
+  if (result.status == LimitStatus::Exists && result.failure == FailureKind::None)
+    result.origin = ProofOrigin::ExactComputation;
   return result;
 }
 

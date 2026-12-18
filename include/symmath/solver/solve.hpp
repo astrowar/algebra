@@ -25,6 +25,7 @@
 #include "symmath/core/assumptions.hpp"
 #include "symmath/core/expression.hpp"
 #include "symmath/core/failure.hpp"
+#include "symmath/core/proof_origin.hpp"  // [SPRINT-2/F1] ProofOrigin append-only nos Results
 #include "symmath/engine/limits.hpp"
 
 namespace symmath {
@@ -66,6 +67,7 @@ struct ReductionResult {
   SolveStatus status = SolveStatus::Unknown;
   Assumptions conditions;
   FailureKind failure = FailureKind::None;
+  ProofOrigin origin = ProofOrigin::Unverified;   // [SPRINT-2/F1] append-only; espelha o canal de solve
 
   SYMMATH_API bool resolved() const { return !statement.is_null(); }
 
@@ -84,6 +86,7 @@ struct SolutionSet {
   SolveStatus status = SolveStatus::Unknown;
   Assumptions conditions;                 // restringem o espaco de parametros
   FailureKind failure = FailureKind::None;
+  ProofOrigin origin = ProofOrigin::Unverified;   // [SPRINT-2/F1] append-only no fim; decisões exatas em Q fecham ExactComputation, recusas ficam Unverified
 
   SYMMATH_API bool empty() const { return solutions.empty(); }
   SYMMATH_API std::size_t size() const { return solutions.size(); }

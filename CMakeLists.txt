@@ -80,6 +80,7 @@ add_library(symmath
   src/core/gaussian_value.cpp   # [Lote-1/§5.0] fachada Q(i) exata (irmã de NumericValue; ver header)
   src/core/attributes.cpp
   src/core/assumptions.cpp
+  src/core/proof_origin.cpp     # [SPRINT-2/F1] literais canônicos públicos de ProofOrigin (ponto único)
   src/core/identifier.cpp
   src/core/identifier_generator.cpp
   src/core/integer.cpp
@@ -327,7 +328,8 @@ add_executable(symmath_contract_core
   tests/transcendent_test.cpp                 # [TRANSCENDENTES] passo 3 do roadmap: numv(pi)/numv(e) digitados com NumericOrigin + precisão consultada (pins RED-first; gate de docs/machine_precision.md §4)
   tests/output_serialization_c36_test.cpp     # [cases-c36] output/serialization layer tsv ciclo-36
   tests/numeric_injection_test.cpp            # [NUMERIC-INJECTION] arbitragem do dono: recursos sob payloads Numeric (raízes/transcendentes)
-  tests/interval_arithmetic_test.cpp)         # [F5] aritmética intervalar exata: sonoridade, relations, recusas nomeadas
+  tests/interval_arithmetic_test.cpp     # [F5] aritmética intervalar exata: sonoridade, relations, recusas nomeadas
+  tests/proof_origin_test.cpp)           # [SPRINT-2/F1] ProofOrigin append-only nos Results (pins P4 insights_fundamentos)
 target_link_libraries(symmath_contract_core PRIVATE symmath)
 add_test(NAME contract_core COMMAND symmath_contract_core core)
 set_tests_properties(contract_core PROPERTIES

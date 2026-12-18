@@ -11,6 +11,7 @@
 #include "symmath/core/api.hpp"
 #include "symmath/core/expression.hpp"
 #include "symmath/core/failure.hpp"
+#include "symmath/core/proof_origin.hpp"   // [SPRINT-2/F1] ProofOrigin append-only
 #include "symmath/linalg/matrix.hpp"
 #include "symmath/solver/solve.hpp"   // ClosedFormPolicy; acoplamento registrado em API.md
 
@@ -27,6 +28,7 @@ struct Eigenpair {
 struct EigenResult {
   std::vector<Eigenpair> pairs;
   FailureKind failure = FailureKind::NotSupported;
+  ProofOrigin origin = ProofOrigin::Unverified;   // [SPRINT-2/F1] append-only; autovalores exatos charpoly+Cardano/Ruffini fecham ExactComputation
 };
 
 /// Autovalores/autovetores EXATOS: raízes do polinômio característico via charpoly + Cardano

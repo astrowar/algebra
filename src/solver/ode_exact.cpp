@@ -562,6 +562,7 @@ SymbolicOdeResult solve_direct_integrate(const OdeSpec& spec, const Expression& 
     return result;
   }
   result.residual_verified = true;
+  result.origin = ProofOrigin::VerificationBySubstitution;   // [SPRINT-2/F1] resíduo exato substituído na regra fecha VerificationBySubstitution
   result.status = SolveStatus::Generic;            // conservador: cobertura nao provada maquina
   return result;
 }
@@ -630,6 +631,7 @@ SymbolicOdeResult solve_separable(const OdeSpec& spec, const Expression& variabl
   result.conditions = conjunction(g_integral.conditions, f_integral.conditions)
                           .with(nonzero(spec.gy));
   result.residual_verified = true;
+  result.origin = ProofOrigin::VerificationBySubstitution;   // [SPRINT-2/F1] resíduo exato substituído na regra fecha VerificationBySubstitution
   result.status = SolveStatus::Generic;   // divisão perde ramos: completude NUNCA alegada
   return result;
 }
@@ -803,6 +805,7 @@ SymbolicOdeResult solve_first_order_linear(const OdeSpec& spec, const Expression
   }
   result.conditions = conjunction(i_integral.conditions, j_integral.conditions);
   result.residual_verified = true;
+  result.origin = ProofOrigin::VerificationBySubstitution;   // [SPRINT-2/F1] resíduo exato substituído na regra fecha VerificationBySubstitution
   result.status = SolveStatus::Generic;
   return result;
 }
@@ -1109,6 +1112,7 @@ SymbolicOdeResult solve_constant_coefficients(const OdeSpec& spec, const Express
     if (constant_coeffs_residual_proven(spec, result.family, variable)) {
       result.constants.swap(direct_names);
       result.residual_verified = true;
+      result.origin = ProofOrigin::VerificationBySubstitution;   // [SPRINT-2/F1] resíduo exato substituído na regra fecha VerificationBySubstitution
       result.status = SolveStatus::Generic;   /* mesma completude conservadora da classe (.4) */
       return result;
     }
@@ -1127,6 +1131,7 @@ SymbolicOdeResult solve_constant_coefficients(const OdeSpec& spec, const Express
     return result;
   }
   result.residual_verified = true;
+  result.origin = ProofOrigin::VerificationBySubstitution;   // [SPRINT-2/F1] resíduo exato substituído na regra fecha VerificationBySubstitution
   result.status = SolveStatus::Generic;   // independência da base não-provada máquina (backlog)
   return result;
 }
@@ -1407,6 +1412,7 @@ SymbolicOdeResult publish_variation(SymbolicOdeResult result, const OdeSpec& spe
   }
   result.conditions = conditions;
   result.residual_verified = true;
+  result.origin = ProofOrigin::VerificationBySubstitution;   // [SPRINT-2/F1] resíduo exato substituído na regra fecha VerificationBySubstitution
   result.status = SolveStatus::Generic;
   return result;
 }
@@ -1661,6 +1667,7 @@ SymbolicOdeResult solve_cauchy_euler(const OdeSpec& spec, const Expression& vari
   }
   result.conditions = Assumptions{}.with(positive(variable));   // x>0: ramo de log/pow
   result.residual_verified = true;
+  result.origin = ProofOrigin::VerificationBySubstitution;   // [SPRINT-2/F1] resíduo exato substituído na regra fecha VerificationBySubstitution
   result.status = SolveStatus::Generic;
   return result;
 }
@@ -1689,6 +1696,7 @@ SymbolicOdeResult solve_clairaut(const OdeSpec& spec, const Expression& variable
   }
   result.status = SolveStatus::Generic;
   result.residual_verified = true;
+  result.origin = ProofOrigin::VerificationBySubstitution;   // [SPRINT-2/F1] resíduo exato substituído na regra fecha VerificationBySubstitution
   return result;
 }
 
@@ -1791,6 +1799,7 @@ SymbolicOdeResult solve_riccati(const OdeSpec& spec, const Expression& variable)
   if (!expr_equal(folded, result.family) && residual_is_zero(riccati_residual_of(folded)))
     result.family = folded;
   result.residual_verified = true;
+  result.origin = ProofOrigin::VerificationBySubstitution;   // [SPRINT-2/F1] resíduo exato substituído na regra fecha VerificationBySubstitution
   result.status = SolveStatus::Generic;
   return result;
 }
@@ -2042,6 +2051,7 @@ SymbolicOdeResult solve_parametric_coefficients(const OdeSpec& spec, const Expre
         if (parametric_residual_proven(spec, candidate.family, variable)) {
           candidate.constants.swap(names);
           candidate.residual_verified = true;
+          candidate.origin = ProofOrigin::VerificationBySubstitution;   // [SPRINT-2/F1] resíduo exato substituído na regra fecha VerificationBySubstitution
           candidate.status = SolveStatus::Generic;   // mesma completude conservadora da classe raiz
           return candidate;
         }
@@ -2064,6 +2074,7 @@ SymbolicOdeResult solve_parametric_coefficients(const OdeSpec& spec, const Expre
     if (parametric_residual_proven(spec, candidate.family, variable)) {
       candidate.constants.swap(names);
       candidate.residual_verified = true;
+      candidate.origin = ProofOrigin::VerificationBySubstitution;   // [SPRINT-2/F1] resíduo exato substituído na regra fecha VerificationBySubstitution
       candidate.status = SolveStatus::Generic;
       return candidate;
     }
@@ -2152,6 +2163,7 @@ SymbolicOdeResult solve_hermite_eigenfunction(const OdeSpec& spec, const Express
     if (parametric_residual_proven(spec, candidate.family, variable)) {
       candidate.constants.swap(names);
       candidate.residual_verified = true;
+      candidate.origin = ProofOrigin::VerificationBySubstitution;   // [SPRINT-2/F1] resíduo exato substituído na regra fecha VerificationBySubstitution
       candidate.status = SolveStatus::Generic;   // NÃO há completude: é subfamília autovaloração
       return candidate;
     }

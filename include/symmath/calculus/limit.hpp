@@ -22,6 +22,7 @@
 #include "symmath/core/assumptions.hpp"   // ConditionPolicy, Assumptions
 #include "symmath/core/expression.hpp"
 #include "symmath/core/failure.hpp"       // FailureKind em todo resultado estruturado
+#include "symmath/core/proof_origin.hpp"  // [SPRINT-2/F1] ProofOrigin append-only nos Results
 #include "symmath/engine/limits.hpp"      // ResourceLimits compartilhado
 
 namespace symmath {
@@ -56,6 +57,7 @@ struct LimitResult {
   LimitStatus status = LimitStatus::Unknown;
   Assumptions conditions;                 // condicoes geradas conforme ConditionPolicy
   FailureKind failure = FailureKind::None;   // stubs se declaram NotSupported
+  ProofOrigin origin = ProofOrigin::Unverified;   // [SPRINT-2/F1] append-only no fim; Exists por decisão exata fecha ExactComputation, demais statuses ficam Unverified
 
   SYMMATH_API bool resolved() const { return !value.is_null(); }
   SYMMATH_API bool needs_conditions() const { return !conditions.empty(); }

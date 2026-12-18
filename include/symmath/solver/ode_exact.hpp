@@ -23,6 +23,7 @@
 #include "symmath/core/expression.hpp"
 #include "symmath/core/failure.hpp"
 #include "symmath/core/identifier.hpp"
+#include "symmath/core/proof_origin.hpp"   // [SPRINT-2/F1] ProofOrigin append-only
 #include "symmath/solver/solve.hpp"   // SolveStatus reusado: mesma taxonomia de completude
 
 namespace symmath {
@@ -91,6 +92,7 @@ struct SymbolicOdeResult {
   Assumptions conditions;               // domínio onde a família vale (viaja com o resultado)
   FailureKind failure = FailureKind::None;
   bool residual_verified = false;       // true ⇔ substituição exata deu identicamente zero
+  ProofOrigin origin = ProofOrigin::Unverified;   // [SPRINT-2/F1] append-only; resíduo exato fecha VerificationBySubstitution (pecinha citada pela missão F1)
 };
 
 // Condição inicial: y^(order)(point) = value (pontos/valores qualquer Expression; o sistema

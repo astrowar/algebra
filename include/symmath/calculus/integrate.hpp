@@ -35,6 +35,7 @@
 #include "symmath/core/expression.hpp"
 #include "symmath/core/identifier.hpp"
 #include "symmath/core/failure.hpp"               // FailureKind em todo resultado estruturado
+#include "symmath/core/proof_origin.hpp"          // [SPRINT-2/F1] ProofOrigin append-only
 #include "symmath/core/identifier_generator.hpp" // constante deterministica, sem estado global
 #include "symmath/engine/limits.hpp"
 
@@ -145,6 +146,12 @@ struct IntegrationResult {
    * (forma fechada nao certificavel em R por causa de parametro simbolico) era identico ao de
    * 'faixa cruza singularidade'. Append-only: membro novo no fim dos dados do agregado. */
   IntegrationRefusal refusal = IntegrationRefusal::None;
+  /* [SPRINT-2/F1] ORIGEM DA VALIDAÇÃO — campo append-only no fim do agregado (DEC-35).
+   * Default Unverified preserva o comportamento antigo byte-a-byte; a wiring publica origem
+   * somente onde a casa JÁ prova (primitiva verificada por derivação => VerificationBySubstitution;
+   * FTC-paramétrica sob FormalSubstitutionUnverified permanece Unverified — Def 9.1 do F4:
+   * verificar a prova não valida o enunciado). Literal canônico público: proof_origin_name(). */
+  ProofOrigin origin = ProofOrigin::Unverified;
 
 SYMMATH_API bool resolved() const { return !value.is_null(); }
   SYMMATH_API bool needs_conditions() const { return !conditions.empty(); }

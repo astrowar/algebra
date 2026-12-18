@@ -170,6 +170,10 @@ struct IntegRun {
 IntegrationResult resolved(Expression primitive, const IntegRun& options) {
   IntegrationResult result;
   result.status = IntegrationStatus::Closed;   // chega aqui somente após confirmação por derivação
+  /* [SPRINT-2/F1] origem da validação: a primitiva só chega aqui confirmada pelo oráculo de
+   * derivação (d/dx(F)-f ≡ 0) — substituição na regra é exatamente o que fechou =>
+   * VerificationBySubstitution (vocabulário P4 insights_fundamentos). */
+  result.origin = ProofOrigin::VerificationBySubstitution;
   switch (options.opts.constants) {
     case ConstantPolicy::None:
       result.value = primitive;
@@ -2319,6 +2323,9 @@ std::optional<IntegrationResult> improper_upper_limit(const Expression& expressi
   if (!closed_value) return std::nullopt;
   outcome.status = IntegrationStatus::Closed;
   outcome.value = *closed_value;
+  /* [SPRINT-2/F1] cadeia DEF-INF: primitiva de oráculo + limite estendido provado + aritmética
+   * exata na borda — a prova que sustenta o valor é a substituição na regra. */
+  outcome.origin = ProofOrigin::VerificationBySubstitution;
   TRACE_STEP("integration/def_inf", expression, outcome.value,
              "DEF-INF: borda +inf via limit() da primitiva - F(edge), gate de polos na semi-reta");
   return outcome;
@@ -2747,6 +2754,10 @@ IntegrationResult integrate_definite(const Expression& expression, const Iterate
     closed_by_symmetry.status = IntegrationStatus::Closed;
     closed_by_symmetry.value = *symmetric;                      // number(0) exato, nunca palpite
     closed_by_symmetry.conditions = run.assumptions;        // carrier: hipóteses consumidas
+    /* [SPRINT-2/F1] A simetria ímpar delega INTEGRABILIDADE à hipótese DECLARADA pelo chamador:
+     * a origem honesta é UserAssumed (nunca prova — Def 9.1: verificar não valida enunciado);
+     * as condições viajam no campo conditions ao lado. */
+    closed_by_symmetry.origin = ProofOrigin::UserAssumed;
     return closed_by_symmetry;
   }
   // [DEC-FUT-01] ORDEM DOS GATES: o gate de sonoridade roda ANTES da busca por primitiva. Motivo
@@ -2863,6 +2874,10 @@ IntegrationResult integrate_definite(const Expression& expression, const Iterate
     result.conditions = run.assumptions;   // hipóteses do chamador viajam com a forma publicada
     if (integrand_continuous_em_todo_R(expression)) {
       result.status = IntegrationStatus::Closed;   // f contínua em R ⇒ FTC vale em todo intervalo real
+      /* [SPRINT-2/F1] continuidade em R PROVADA estruturalmente + primitiva de oráculo: o valor
+       * F(b)-F(a) fecha pela substituição na regra => VerificationBySubstitution (o ramo else
+       * permanece Unverified — condição pendente é ausência de prova, não hipótese do chamador). */
+      result.origin = ProofOrigin::VerificationBySubstitution;
       TRACE_STEP("integration/ftc_parametric", expression, parametric_diff,
                  "FTC-PARAM: bordas símbolo-livre + primitiva de oráculo + continuidade em R => "
                  "F(b)-F(a) como Closed (GT WL: x^3/3)");
@@ -2912,6 +2927,8 @@ IntegrationResult integrate_definite(const Expression& expression, const Iterate
     IntegrationResult result;
     result.status = IntegrationStatus::Closed;
     result.value = canon_rat_expr(canon_rat_add(*value_upper, canon_rat_neg(*value_lower)));
+    /* [SPRINT-2/F1] FTC racional: primitiva de oráculo + avaliações e diferença exatas em Q. */
+    result.origin = ProofOrigin::VerificationBySubstitution;
     return result;
   }
   // [DEF-EVAL] valor simbólico FECHADO: quando uma borda não dobra em racional (log 2, e−1,
@@ -2925,6 +2942,8 @@ IntegrationResult integrate_definite(const Expression& expression, const Iterate
     IntegrationResult result;
     result.status = IntegrationStatus::Closed;
     result.value = closed_value;
+    /* [SPRINT-2/F1] DEF-EVAL: mesma base de confiança da rota racional (oráculo + gate CAL-001). */
+    result.origin = ProofOrigin::VerificationBySubstitution;
     TRACE_STEP("integration/def_eval", expression, closed_value,
                "DEF-EVAL: F(b)-F(a) publicado como forma exata quando as bordas nao dobram em Racional");
     return result;
@@ -2940,6 +2959,10 @@ IntegrationResult integrate_definite(const Expression& expression, const Iterate
       result.status = IntegrationStatus::Closed;
       result.value = closed_value;
       result.conditions = run.assumptions;   /* o que foi assumido VIAJA com o resultado */
+      /* [SPRINT-2/F1] DEF-REAL: valor fechado pela cadeia verificada (oráculo + gate CAL-001);
+       * as hipóteses do chamador que decidem o domínio viajam em conditions — o canal delas é
+       * Assumptions, não a origem (que descreve a PROVA do valor). */
+      result.origin = ProofOrigin::VerificationBySubstitution;
       TRACE_STEP("integration/def_real", expression, closed_value,
                  "DEF-REAL: denominador sem zero real sob hipóteses publicadas -> FTC integral, "
                  "valor fechado condicional às hypotheses do chamador");
@@ -2973,6 +2996,9 @@ IntegrationResult integrate_definite(const Expression& expression, const Iterate
       IntegrationResult result;
       result.status = IntegrationStatus::Closed;
       result.value = abs_value;
+      /* [SPRINT-2/F1] DI-INTEG/E: ln|.| é REESCRITA estrutural sobre a forma já verificada do
+       * recíproco real sem polo no fechado — a cadeia que fecha o valor é a reescrita sonora. */
+      result.origin = ProofOrigin::RewritingProved;
       TRACE_STEP("integration/def_abs", expression, abs_value,
                  "DI-INTEG/E: logs de constantes negativas reescritos por ln|.| sob integrando "
                  "recíproco real sem polo no fechado — mesma resolução do WL (owner ruling)");
