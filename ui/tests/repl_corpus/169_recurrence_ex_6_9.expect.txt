@@ -1,0 +1,2 @@
+recurrence([1,6],[1,8])[exato] -(-2)^n + 2 * 3^n
+q[exato] q

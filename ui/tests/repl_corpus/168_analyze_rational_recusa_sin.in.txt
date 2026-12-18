@@ -1,0 +1,2 @@
+analyze_rational(sin(x)/x,x)
+q

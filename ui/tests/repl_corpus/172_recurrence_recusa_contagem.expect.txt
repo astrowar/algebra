@@ -1,0 +1,2 @@
+recurrence([1,6],[1])recusado: entrada invalida para esta operacao <initial_count_mismatch>
+q[exato] q

@@ -1,0 +1,2 @@
+analyze_rational(sin(x)/x,x)recusado: entrada invalida para esta operacao <not_a_rational_ratio>
+q[exato] q

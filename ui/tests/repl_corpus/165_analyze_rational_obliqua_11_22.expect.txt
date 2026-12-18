@@ -1,0 +1,2 @@
+analyze_rational((x^2+1)/(x-1),x)[exato] list(list(pole,1,1,+infinity,-infinity),list(slant_asymptote,add(1,x)))
+q[exato] q
