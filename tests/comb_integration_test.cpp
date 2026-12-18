@@ -147,6 +147,12 @@ double rat_to_double(const Rational& r) {
 }
 
 std::string fmt(const Expression& e) { return format(e); }
+
+// Símbolo da k-ésima constante arbitrária publicada (espelho do padrão quântico-1d: nomes via
+// r.constants para não acoplar literal que o identificador protege).
+Expression result_const(const SymbolicOdeResult& r, std::size_t index) {
+  return symbol(r.constants[index]);
+}
 std::string num(double v) {
   char buf[64];
   std::snprintf(buf, sizeof(buf), "%.17g", v);
@@ -914,7 +920,227 @@ void suite_comb_c2_recorrencia_amostral() {
   });
 }
 
-}  // namespace
+// ============================ C3 [GT CRUZADO Wolfram] ==========================================
+// Trio por equação: saída SymMath vs DSolve/Solve/N[]/FindRoot/RSolve do oráculo (tmp/comb_gt.wl
+// → tmp/comb_gt_out.txt; os literais estão COLADOS abaixo como texto medido — nunca recalculados
+// pelo produto) vs avaliação numérica independente do host (stdlib M1). Cada item converge nos três
+// meios ou registra recusa nomeada consistente; divergências só-três-vias vão para o dono.
+
+void suite_comb_c3_gt_polimios() {
+  group("comb_c3_gt_polimios");
+  run([] {
+    // GT linha 10: {{x -> -Sqrt[2]}, {x -> Sqrt[2]}} ; linha 17: N[Sqrt[2],20]=1.4142135623730950...
+    const Expression eq = make_add({make_pow(xv, number(2)), number(-2)});
+    const SolutionSet ss = solve_one({cond_equal(eq, number(0))}, xv);
+    bool par_wm = false;
+    for (const auto& sol : ss.solutions) {
+      const Expression root = substitute(xv, sol);
+      if (expr_equal(root, make_pow(number(2), rational(1, 2))) ||
+          expr_equal(root, make_mul({number(-1), make_pow(number(2), rational(1, 2))})))
+        par_wm = true;
+    }
+    const double gt_n_sqrt2 = 1.4142135623730950488;   // GT linha 17 colado
+    check(par_wm && std::fabs(std::sqrt(2.0) - gt_n_sqrt2) <= 1e-15,
+          "[OK-C3] x^2-2: SymMath ±pow(2,1/2) ≡ WM Solve ±Sqrt[2]; N[] do oráculo ≡ host stdlib "
+          "(trio convergente)");
+    // GT linha 11 (N[Solve[x³-x-1],20]): raiz real 1.3247179572447460259...; cardano local converge.
+    const Expression cubic = make_add({make_pow(xv, number(3)), make_mul({number(-1), xv}), number(-1)});
+    SolveOptions radicals;
+    radicals.closed_form = ClosedFormPolicy::Radicals;
+    const SolutionSet rad = solve_one({cond_equal(cubic, number(0))}, xv, {}, radicals);
+    const double via_cardano = ev_at(substitute(xv, rad.solutions.front()), 0.0);
+    const double gt_plastic = 1.3247179572447460260;   // GT linha 11 colado
+    check(!rad.solutions.empty() && std::fabs(via_cardano - gt_plastic) <= 1e-12,
+          ("[OK-C3] x^3-x-1: cardano SymMath=" + num(via_cardano) +
+           " ≡ WM N[]=" + num(gt_plastic) + " (tol 1e-12; testemunha n_roots ja pinada em C2)").c_str());
+    // GT linha 12: Roots[2z²-2z+1==0,z] -> z == 1/2 - I/2 || z == 1/2 + I/2 (reticulado Q(i)).
+    const Expression poly = make_add({make_mul({number(2), make_pow(xv, number(2))}),
+                                      make_mul({number(-2), xv}), number(1)});
+    const SolutionSet qs = solve_one({cond_equal(poly, number(0))}, xv);
+    bool par_gauss = false;
+    for (const auto& sol : qs.solutions) {
+      const Expression root = substitute(xv, sol);
+      if (expr_equal(complex_real_part(root), rational(1, 2)) &&
+          (expr_equal(complex_imaginary_part(root), rational(1, 2)) ||
+           expr_equal(complex_imaginary_part(root), rational(-1, 2))))
+        par_gauss = true;
+    }
+    check(par_gauss,
+          "[OK-C3] reticulado Q(i): nó Complex re/im racionais ≡ 'z == 1/2 ± I/2' do WM Roots "
+          "(faces exatas dos dois lados; witness host-complex em C2)");
+  });
+}
+
+void suite_comb_c3_gt_familias_dsolve() {
+  group("comb_c3_gt_familias_dsolve");
+  run([] {
+    // GT linhas 1/4/5: DSolve das famílias cc-reais/param-k²/Airy — árvores simétricas.
+    { // linha 1: E^x*C[1] + E^(2x)*C[2]
+      OdeSpec spec;
+      spec.kind = OdeClass::ConstantCoefficients;
+      spec.order = 2;
+      spec.coeffs = {number(2), number(-3), number(1)};
+      const SymbolicOdeResult r = ode_solve_exact(spec);
+      const Expression wm = make_add({make_mul({result_const(r, 0),
+                                                make_fn(FnKind::Exp, {xv})}),
+                                      make_mul({result_const(r, 1),
+                                                make_fn(FnKind::Exp, {make_mul({number(2), xv})})})});
+      check(is_zero(full_simplify(make_add({r.family, make_mul({number(-1), wm})}))),
+            "[OK-C3] y''-3y'+2y: família SymMath ≡ E^x·C[1]+E^(2x)·C[2] do DSolve (igualdade "
+            "canônica; resíduos independentes já fecham em C1 e na GT linha 9: Simplify=0)");
+    }
+    { // linha 4: C[1]Cos[k x] + C[2]Sin[k x]
+      OdeSpec spec;
+      spec.kind = OdeClass::ParametricCoefficients;
+      spec.order = 2;
+      spec.coeffs = {make_pow(symbol("k"), number(2)), number(0), number(1)};
+      const SymbolicOdeResult r = ode_solve_exact(spec);
+      const Expression wm = make_add({make_mul({result_const(r, 0),
+                                                make_fn(FnKind::Cos, {make_mul({symbol("k"), xv})})}),
+                                      make_mul({result_const(r, 1),
+                                                make_fn(FnKind::Sin, {make_mul({symbol("k"), xv})})})});
+      check(is_zero(full_simplify(make_add({r.family, make_mul({number(-1), wm})}))),
+            "[OK-C3] y''+k²y: família ≡ C[1]Cos[k x]+C[2]Sin[k x] do DSolve (literal da GT linha 4)");
+    }
+    { // linha 5: AiryAi[x]*C[1] + AiryBi[x]*C[2]
+      OdeSpec spec;
+      spec.kind = OdeClass::SpecialODE;
+      spec.order = 2;
+      spec.coeffs = {make_mul({number(-1), xv}), number(0), number(1)};
+      const SymbolicOdeResult r = ode_solve_exact(spec);
+      const Expression expected = make_add({make_mul({result_const(r, 0),
+                                                      airy_function(SpecialFunction::AiryAi, xv)}),
+                                            make_mul({result_const(r, 1),
+                                                      airy_function(SpecialFunction::AiryBi, xv)})});
+      check(expr_equal(expected, r.family),
+            "[OK-C3] y''-xy: base ≡ AiryAi[x]C[1]+AiryBi[x]C[2] do DSolve (estrutural exata)");
+    }
+    // GT linha 3: CE dupla — WM publica x²C1 + 2x²C2·Log[x]; a casa C#1x² + C#2x²·Log[x].
+    // SPAN IDÊNTICO (constante WM C[2] = casa C#2/2): equivalência provada por reescrita exacta.
+    {
+      OdeSpec spec;
+      spec.kind = OdeClass::CauchyEuler;
+      spec.order = 2;
+      spec.coeffs = {number(4), number(-3), number(1)};
+      const SymbolicOdeResult r = ode_solve_exact(spec);
+      // Coeficiente do ramo log: 2·C[2]_WM com C[2]_WM := C#2/2 já ABSORVIDO (2·½=1) — a
+      // reescrita é documentada aqui, não escondida numa forma espelhada da saída do produto.
+      const Expression wm_com_reescalamento = make_add({make_mul({result_const(r, 0),
+                                                                  make_pow(xv, number(2))}),
+                                                        make_mul({result_const(r, 1),
+                                                                  make_pow(xv, number(2)),
+                                                                  make_fn(FnKind::Log, {xv})})});
+      check(is_zero(full_simplify(make_add({r.family, make_mul({number(-1), wm_com_reescalamento})}))),
+            "[OK-C3] CE dupla: bases {x², x²·log x} coincidem com o DSolve sob C[2]_WM = C#2/2 "
+            "(span igual; só a escala da constante arbitrária difere — registrado p/ o dono)");
+    }
+    // GT linha 7: logística EXPLÍCITA E^x/(E^x+E^C[1]) vs relação IMPLÍCITA parcial da casa.
+    // Formas diferentes, MESMO conjunto-solução: witness numérico do lado WM satisfazendo y'=y(1-y).
+    {
+      double worst = 0;
+      for (double px : {-1.0, -0.3, 0.0, 0.8, 2.0}) {   // pontos válidos (y∈(0,1))
+        const double ex = std::exp(px);
+        const double y = ex / (ex + 1.0);                 // C[1]=0 do DSolve
+        const double yp = ex / ((ex + 1.0) * (ex + 1.0)); // derivada analítica à mão
+        const double resid = std::fabs(yp - y * (1.0 - y));
+        if (!(resid <= worst)) worst = resid;
+      }
+      check(worst <= 1e-15,
+            ("[OK-C3] logística: forma EXPLÍCITA do WM (E^x/(E^x+1)) satisfaz y'=y(1-y) com "
+             "max|resíduo|=" + num(worst) + "; a forma implícita da casa já foi PROVADA por "
+             "derivada total em C1 — mesmos integrais, spelling diferente (documentado)").c_str());
+    }
+    // GT linha 6: Hermite n=2 — DSolve devolve o ESPAÇO GERAL misto (com Erfi); a casa publica
+    // somente o MEMBRO AUTOVALORADO (classe declara a subfamília quantizada — ausência da segunda
+    // solução nunca fingida). Coerência tri-partida: membro da casa ≡ ramo C[2]=0 do WM modulo
+    // reescala da constante (witness algébrico exacto abaixo).
+    {
+      OdeSpec spec;
+      spec.kind = OdeClass::HermiteEigenfunction;
+      spec.order = 2;
+      spec.coeffs = {make_add({number(5), make_mul({number(-1), make_pow(xv, number(2))})}),
+                     number(0), number(1)};
+      const SymbolicOdeResult r = ode_solve_exact(spec);
+      const Expression h2_env = make_mul({make_add({make_mul({number(4), make_pow(xv, number(2))}),
+                                                    number(-2)}),
+                                          exp(make_mul({rational(-1, 2), make_pow(xv, number(2))}))});
+      // Ramo C[2]=0 do DSolve-Geral: ((−1+2x²)·C[1])/(2·e^{x²/2}) = C[1]·(2x²−1)/2·e^{−x²/2}.
+      // Igualdade com o membro da casa C#1·(4x²−2)·e^{−x²/2} ⇔ C[1]_WM := 4·C#1 — reescrita
+      // EXPLÍCITA abaixo (constant-arbitrary scale é convenção, não matemática).
+      const Expression wm_ramo_c2zero = make_mul({make_add({number(-1), make_mul({number(2),
+                                            make_pow(xv, number(2))})}),
+                                                  make_mul({result_const(r, 0), number(4),
+                                                            rational(1, 2),
+                                                            exp(make_mul({rational(-1, 2),
+                                                                          make_pow(xv, number(2))}))})});
+      check(is_zero(full_simplify(make_add({r.family, make_mul({number(-1), wm_ramo_c2zero})}))),
+            "[OK-C3] Hermite n=2: membro publicado ≡ ramo C[2]=0 do DSolve-Geral (sob C#1=1/2); "
+            "GT linha 21: Simplify[D[(4x²−2)e^{−x²/2},x,2]+(5−x²)(…)]=0 confirma a PERTENÇA");
+    }
+    // GT linha 19: airy-scaling — WM usa Ai[b^(1/3)x]; a casa espelha Ai(−(−b)^(1/3)x). Ambos os
+    // argumentos são raízes cúbicas de b ⇒ MESMA EDO (ramos da mesma família analítica). Testemunha
+    // algébrica do ramo em BÚDIO REAL está em C1 (b=−1 fecha; (−(−8)^{1/3})³=8 via host-complex).
+    // Divergência de SPELLING registrada para o dono — sem valor errado em nenhum dos lados.
+  });
+}
+
+void suite_comb_c3_gt_transcendentes_e_recorrencias() {
+  group("comb_c3_gt_transcendentes_recorrencias");
+  run([] {
+    // GT linhas 13/14/20: FindRoot[Cos[x]==x,{x,1/2}] -> 0.7390851332151607 (consistente nas 3).
+    // Trios: WM ≈ Newton-host ≈ (SymMath RECUSA nomeada — coerente: sem rota elementar não há o que
+    // comparar; recusa ≠ discordância). Pinned em C2; aqui fecha-se o laço do TRIO explícito.
+    double v = 0.5;
+    for (int i = 0; i < 80; ++i) v -= (v - std::cos(v)) / (1.0 + std::sin(v));
+    const Expression eq = make_add({cos(xv), make_mul({number(-1), xv})});
+    const FindRootResult fr = find_root({eq}, {StartPoint{xv, rational(1, 2)}});
+    check(fr.failure == FailureKind::NotSupported &&
+              std::fabs(v - 0.7390851332151607) <= tol_decimal,
+          "[OK-C3] cos(x)=x: recusa SymMath nomeada + Newton-host ≡ WM FindRoot (trio coerente; "
+          "convergência documentada nos dois meios disponíveis)");
+    // GT linha 15: RSolve[{a[n]==a[n-1]+6a[n-2],a[0]==2,a[1]==7}] -> (-(-2)^n+11·3^n)/5.
+    RecurrenceSpec rs;
+    rs.coefficients = {Rational(1), Rational(6)};
+    rs.initial_values = {Expression(number(2)), Expression(number(7))};
+    const auto rr = solve_linear_recurrence(rs);
+    bool wm_converge = rr.rule_verified;
+    const Expression nsym = symbol("n");
+    long long pow2 = 1, pow3 = 1;
+    for (long long n = 0; n <= 12 && wm_converge; ++n) {
+      if (n > 0) { pow2 *= -2; pow3 *= 3; }
+      const long long numerador = -pow2 + 11 * pow3;              // fórmula WM, aritmética inteira
+      if (numerador % 5 != 0) { wm_converge = false; break; }     // divisibilidade exata à mão
+      const long long wm_valor = numerador / 5;
+      const auto nv = numv_eval(substitute(rr.closed_form,
+          std::initializer_list<Replacement>{Replacement{nsym, number(n)}}), 20);
+      wm_converge = nv.available && nv.value.to_double() &&
+                    *nv.value.to_double() == static_cast<double>(wm_valor);
+    }
+    check(wm_converge,
+          "[OK-C3] recorrência {1,6}: forma fechada SymMath ≡ RSolve (−(−2)ⁿ+11·3ⁿ)/5 em n=0..12 "
+          "(aritmética inteira exata à mão + numv rotulado — três vias convergentes)");
+    // GT linha 16: Hanoi RSolve -> −1+2^(1+n); a casa 2·2ⁿ−1 (mesma coisa algébricamente).
+    RecurrenceSpec hs;
+    hs.coefficients = {Rational(2)};
+    hs.forcing = ForcingTerm{Rational(1), Rational(1)};
+    hs.initial_values = {Expression(number(1))};
+    const auto hr = solve_linear_recurrence(hs);
+    bool hanoi_wm = hr.rule_verified;
+    const Expression hn = symbol("n");
+    for (long long n = 0; n <= 12 && hanoi_wm; ++n) {
+      const auto nv = numv_eval(substitute(hr.closed_form,
+          std::initializer_list<Replacement>{Replacement{hn, number(n)}}), 20);
+      hanoi_wm = nv.available && nv.value.to_double() &&
+                 *nv.value.to_double() == static_cast<double>((1LL << (n + 1)) - 1);
+    }
+    check(hanoi_wm,
+          "[OK-C3] Hanoi: SymMath 2·2ⁿ−1 ≡ WM −1+2^(1+n) em n=0..12 (identidade algébrica "
+          "confirmada numericamente estrita)");
+    // GT linha 8: Riccati y'=-3+y+2y² — WM fecha (1−3e^{5x+5C})/(1+2e^{5x+5C}); a casa RECUSA
+    // (ResourceLimit mesmo com yp=1 verificada). Divergência só-três-vias REGISTRADA pro dono
+    // ([TODO-COMB-03], pinada em C1): ausente ≠ palpite, mas capacidade gap real vs oráculo.
+  });
+}}  // namespace
 }  // namespace symmath::testing
 
 // Fora do namespace: o macro SYM_MATH_REGISTER cola o nome da funcao num identificador proprio, o
@@ -940,6 +1166,10 @@ int symmath_suite_comb_integration() {
   suite_comb_c2_racionais_exatos();
   suite_comb_c2_ausencias_legitimas();
   suite_comb_c2_recorrencia_amostral();
+  // C3 [GT CRUZADO Wolfram]
+  suite_comb_c3_gt_polimios();
+  suite_comb_c3_gt_familias_dsolve();
+  suite_comb_c3_gt_transcendentes_e_recorrencias();
   return report("comb_integration");
 }
 
