@@ -1,0 +1,28 @@
+a1 = 1[exato] 1
+a2 = 2[exato] 2
+a3 = 3[exato] 3
+a4 = 4[exato] 4
+a5 = 5[exato] 5
+a6 = 6[exato] 6
+a7 = 7[exato] 7
+a8 = 8[exato] 8
+a9 = 9[exato] 9
+erro[tamanho] coluna 1: too many session bindings (limit exceeded; use clear)
+a10 = 10[exato] 10
+erro[tamanho] coluna 1: too many session bindings (limit exceeded; use clear)
+a11 = 11[exato] 11
+erro[tamanho] coluna 1: too many session bindings (limit exceeded; use clear)
+a12 = 12[exato] 12
+erro[tamanho] coluna 1: too many session bindings (limit exceeded; use clear)
+a13 = 13[exato] 13
+erro[tamanho] coluna 1: too many session bindings (limit exceeded; use clear)
+a14 = 14[exato] 14
+erro[tamanho] coluna 1: too many session bindings (limit exceeded; use clear)
+a15 = 15[exato] 15
+erro[tamanho] coluna 1: too many session bindings (limit exceeded; use clear)
+a16 = 16[exato] 16
+erro[tamanho] coluna 1: too many session bindings (limit exceeded; use clear)
+a17 = 17[exato] 17
+erro[tamanho] coluna 1: too many session bindings (limit exceeded; use clear)
+a17[exato] a17
+q[exato] q

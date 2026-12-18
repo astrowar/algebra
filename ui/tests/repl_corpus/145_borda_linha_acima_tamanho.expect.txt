@@ -1,0 +1,12 @@
+tamanho: linha excede o buffer do hospede; byte extra descartado por nome
+tamanho: linha excede o buffer do hospede; byte extra descartado por nome
+tamanho: linha excede o buffer do hospede; byte extra descartado por nome
+tamanho: linha excede o buffer do hospede; byte extra descartado por nome
+tamanho: linha excede o buffer do hospede; byte extra descartado por nome
+tamanho: linha excede o buffer do hospede; byte extra descartado por nome
+tamanho: linha excede o buffer do hospede; byte extra descartado por nome
+tamanho: linha excede o buffer do hospede; byte extra descartado por nome
+tamanho: linha excede o buffer do hospede; byte extra descartado por nome
+x=1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+
+stdin sem dado e sem terminal: nada foi avaliado.
+rode 'smu --doctor' para o diagnostico do ambiente de entrada.
