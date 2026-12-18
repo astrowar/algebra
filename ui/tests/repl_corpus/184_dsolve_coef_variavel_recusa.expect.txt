@@ -1,1 +1,1 @@
-dsolve(D(x*D(y,x),x) + 1 ==0 ,y)[exato] <direct> -x + C1
+dsolve(D(x*D(y,x),x) + 1 ==0 ,y)recusado: operacao nao suportada pelo motor <nonconstant_factor_under_derivative>

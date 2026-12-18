@@ -1,2 +1,2 @@
-dsolve(D(1.1*D(y,x),x) + 1 ==0 ,y)[exato] <direct> -x + C1
-dsolve(D(1.2*D(y,x),x) + 1 ==0 ,y)[exato] <direct> -x + C1
+dsolve(D(1.1*D(y,x),x) + 1 ==0 ,y)[exato] <direct> -5/11 * x^2 + C1 + C2 * x
+dsolve(D(1.2*D(y,x),x) + 1 ==0 ,y)[exato] <direct> -5/12 * x^2 + C1 + C2 * x

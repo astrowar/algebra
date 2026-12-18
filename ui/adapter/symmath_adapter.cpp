@@ -1572,41 +1572,10 @@ bool deq_is_dependent(const Expression& e, const Expression& dependent) {
 }
 
 /* Termo derivado formal da dependente? Estrutura medida: derivative(y, list(k)).
- * [DSOLVE/D-ANINHADO] Bug do dono medido e corrigido: 'dsolve(D(D(y,x),x)+1==0,y)' publicava '-x + C1'
- * sob <direct>. A ÁRVORE chega certa (medido: expand imprime o nó ANINHADO correto
- * derivative(derivative(y,list(1)),list(1)); não há achatamento indevido em lugar algum), mas esta função
- * lia APENAS a ordem do nó EXTERNO e classificava y''+1=0 como y'+1=0 — família de ordem errada
- * publicada sob <direct> sem prova de resíduo sobre a equação REAL. Correção no ponto culpado DA CAMADA (classificação do adapter, não o motor nem o parser):
- * ACUMULAR as ordens ao longo da cadeia de derivação que cala na dependente.
- * Semântica medida: as ordens se SOMAM nos níveis (d/dx·d^n/dx^n = d^(1+n)/dx^(1+n));
- * produto seria errado para D(D(y,x),x) = ordem 2 (1+1), não 1. (d/dx(d^n y) = d^(m+n) y).
- * Sem aninhamento o valor é IDÊNTICO ao antigo — goldens das formas canon D(y,x,n) inalterados.
- * Limite honesto do formato (registrado): o nó Derivative da lib guarda só função+lista de ordens, sem a
- * variável independente — chains aninhadas são a única representação possible de ordem>1 na forma-nested,
- * igual à canonical; variantes de variável mista caem no MESMO limite que D(y,x,n) já tem hoje. */
-bool deq_derivative_order(const Expression& term, const Expression& dependent, long long* order) {
-  if (!is_derivative(term)) return false;
-  const std::vector<Expression> items = term.args();
-  if (items.size() != 2u) return false;
-  if (!contains_symbol_of(items[0], dependent)) return false;
-  const Expression orders = items[1];
-  if (!is_list(orders) || orders.args().empty()) return false;
-  const auto k = orders.args().front().try_rational();
-  if (!k || !k->is_integer() || !k->numerator().fits_long_long()) return false;
-  long long outer = k->numerator().to_long_long();
-  if (outer < 0) return false;
-  if (is_derivative(items[0])) {
-    /* cadeia aninhada: SOME os níveis (d/dx aplica uma unidade sobre a ordem interna);
-     * overflow adversarial vira RECUSA NOMEADA (propaga false para o classificador ⇒ nota
-     * 'no_derivative_terms'/'nonlinear', jamais ordem silenciosamente errada) */
-    long long inner = 0;
-    if (!deq_derivative_order(items[0], dependent, &inner)) return false;
-    if (inner > LLONG_MAX - outer) return false;
-    outer += inner;
-  }
-  *order = outer;
-  return true;
-}
+ * [DSOLVE/D-COEF] Reconhecimento estrutURAL movido para deq_monomial (definida após
+ * deq_collect_factors): a ordem é ACUMULADA ao longo da cadeia e o coeficiente é TRANSPORTADO —
+ * causa-raiz medida do lote 180–185 do dono: D(1.1*D(y,x),x) tem o Mul intermediário ENTRE níveis
+ * de D, que esta leitura antiga não atravessava (ordem 1 + coeficiente perdido ⇒ '-x + C1'). */
 
 /* REMOVIDO: NodeType não tem Neg — medido em 'format canonical': eval(x-y) = add(x,mul(-1,y)). (contrato do parser:
  * ver ui/include/sym/parser.h). Medido: 'dsolve(D(y,x,2)-4*y==0,y)' respondia <no_derivative_terms> porque
@@ -1624,6 +1593,83 @@ void deq_collect_factors(const Expression& node, std::vector<Expression>* out) {
     return;
   }
   out->push_back(node);
+}
+
+/* [DSOLVE/D-COEF] Reconhecimento ESTRUTURAL do monômio c·y^(m) com cadeias D-aninhadas e coeficientes
+ * dobrados NAS bases. Dois modos, medida pelo lote 180–185 do dono:
+ *  • constants_only=true (sob base de Derivative): fatores livres-de-y NÃO podem depender da
+ *    independente — d/dx(c(x)·y') ≠ c·y'' sem regra do produto. Ausência de expansão ⇒ recusa
+ *    nomeada ('nonconstant_factor_under_derivative'), jamais família espúria (medido antes:
+ *    D(x*D(y,x),x)+1==0 publicava '-x + C1' — a família da equação trocada).
+ *  • constants_only=false (nível de termo): coeficientes livres-de-y quaisquer são legítimos —
+ *    Cauchy-Euler x^k·y^(k) e afins permanecem IDÊNTICOS (sem derivação envolvida não há produto).
+ * Ordens somam nos níveis (d/dx·dⁿ = d^(1+n)); overflow-checked → recusa. Base não-monomial
+ * (sin(y), y*y, soma com y…) ⇒ false — o chamador publica a recusa nomeada existente.
+ * Limite honesto do formato (registrado no lote anterior): o nó Derivative não guarda a variável
+ * independente; o reconhecimento usa a `variable` declarada da Equação — mesmo contrato de D(y,x,n). */
+bool deq_monomial(const Expression& node, const Expression& dependent, const Expression& variable,
+                  bool constants_only, Expression* coeff, long long* order) {
+  if (node.is_null()) return false;
+  if (!contains_symbol_of(node, dependent)) {
+    if (constants_only && contains_symbol_of(node, variable)) return false;
+    *coeff = node;
+    *order = 0;
+    return true;
+  }
+  if (node.type() == NodeType::Symbol) { /* == dependente */
+    *coeff = number(1);
+    *order = 0;
+    return true;
+  }
+  if (is_derivative(node)) {
+    const std::vector<Expression> items = node.args();
+    if (items.size() != 2u) return false;
+    const Expression orders = items[1];
+    if (!is_list(orders) || orders.args().empty()) return false;
+    const auto k = orders.args().front().try_rational();
+    if (!k || !k->is_integer() || !k->numerator().fits_long_long()) return false;
+    const long long kk = k->numerator().to_long_long();
+    if (kk < 0) return false;
+    Expression head_coeff;
+    long long head_order = 0;
+    if (!deq_monomial(items[0], dependent, variable, constants_only, &head_coeff, &head_order))
+      return false;
+    if (head_order > LLONG_MAX - kk) return false; /* overflow adversarial ⇒ recusa nomeada */
+    *coeff = head_coeff;
+    *order = head_order + kk;
+    return true;
+  }
+  if (node.type() == NodeType::Mul) {
+    std::vector<Expression> factors;
+    deq_collect_factors(node, &factors);
+    Expression acc;
+    long long total = 0;
+    int cores = 0;
+    for (const Expression& factor : factors) {
+      Expression fc;
+      long long fo = 0;
+      if (!deq_monomial(factor, dependent, variable, constants_only, &fc, &fo)) return false;
+      const bool touches = fo > 0 ||
+                           (factor.type() == NodeType::Symbol &&
+                            factor.symbol_identity() == dependent.symbol_identity());
+      if (touches) ++cores;
+      total += fo;
+      if (!fc.is_null()) acc = acc.is_null() ? fc : deq_fold(make_mul({acc, fc}));
+    }
+    if (cores != 1) return false; /* y², sin(y)·y'…: não-monomial em y ⇒ recusa */
+    *coeff = acc.is_null() ? number(1) : acc;
+    *order = total;
+    return true;
+  }
+  return false;
+}
+
+/* Termo derivado com coeficiente transportado: o nó TOPO é um Derivative e a base é reconhecida
+ * em MODO ESTRICTO (coeficiente sob D precisa ser constante em x — ver deq_monomial). */
+bool deq_derivative_term(const Expression& term, const Expression& dependent,
+                         const Expression& variable, Expression* coeff, long long* order) {
+  if (!is_derivative(term)) return false;
+  return deq_monomial(term, dependent, variable, true, coeff, order);
 }
 
 struct DeqTerm {
@@ -1683,11 +1729,13 @@ DeqClassification classify_deq_equation(const Expression& eq, const Expression& 
   std::vector<DeqTerm> terms;
   Expression free_part;
   bool unrecognized = false;
+  bool product_rule_gap = false; /* termo derivado com fator NÃO-constante sob D: recusa nomeada própria */
 
   for (const Expression& term : flat) {
     long long order = 0;
-    if (deq_derivative_order(term, dependent, &order)) {
-      terms.push_back(DeqTerm{true, order, number(1)});
+    Expression tcoeff;
+    if (deq_derivative_term(term, dependent, variable, &tcoeff, &order)) {
+      terms.push_back(DeqTerm{true, order, tcoeff.is_null() ? number(1) : tcoeff});
       continue;
     }
     if (deq_is_dependent(term, dependent)) {
@@ -1702,11 +1750,14 @@ DeqClassification classify_deq_equation(const Expression& eq, const Expression& 
       long long factor_order = 0;
       bool factor_is_y = false;
       bool factor_ok = true;
+      Expression deriv_coeff; /* coeficiente que viajava DENTRO do fator derivado (lote 180–185) */
       for (const Expression& factor : factors) {
         long long fo = 0;
-        if (deq_derivative_order(factor, dependent, &fo)) {
+        Expression fcoeff;
+        if (deq_derivative_term(factor, dependent, variable, &fcoeff, &fo)) {
           if (kind_set) { factor_ok = false; break; }
           kind_set = true; factor_order = fo; factor_is_y = false;
+          deriv_coeff = fcoeff;
           continue;
         }
         if (deq_is_dependent(factor, dependent)) {
@@ -1722,6 +1773,16 @@ DeqClassification classify_deq_equation(const Expression& eq, const Expression& 
         t.is_derivative = !factor_is_y;
         t.order = factor_order;
         t.coefficient = coefficient.is_null() ? number(1) : coefficient;
+        /* COEFICIENTE DO FATOR DERIVADO entra no líder: 'D(1.1*y,x)*3' é 3.3·y', não y'.
+         * Unidade exata é no-op por construção (goldens das formas sem coef intactas). */
+        if (!deriv_coeff.is_null()) {
+          const auto rr = full_simplify(deriv_coeff).try_rational();
+          const bool unit = rr.has_value() && *rr == Rational{1};
+          if (!unit) {
+            t.coefficient =
+                t.coefficient.is_null() ? deriv_coeff : deq_fold(make_mul({t.coefficient, deriv_coeff}));
+          }
+        }
         terms.push_back(t);
         continue;
       }
@@ -1733,6 +1794,16 @@ DeqClassification classify_deq_equation(const Expression& eq, const Expression& 
       continue;
     }
     if (contains_symbol_of(term, dependent)) {
+      /* [DSOLVE/D-COEF/RECUSA] distinguindo a CAUSA: um termo derivado que SERIA monômio solto
+       * (reconhecido no modo permissivo) mas falha no modo estrito carrega fator NÃO-constante sob D —
+       * a regra do produto não está expandida; dizer 'nonlinear' ali seria FALSO (é linear!). */
+      if (is_derivative(term)) {
+        Expression loose_coeff;
+        long long loose_order = 0;
+        if (deq_monomial(term, dependent, variable, false, &loose_coeff, &loose_order)) {
+          product_rule_gap = true;
+        }
+      }
       unrecognized = true;             /* dependente fora de forma linear reconhecida (sin(y), y^2…) */
       continue;
     }
@@ -1758,6 +1829,14 @@ DeqClassification classify_deq_equation(const Expression& eq, const Expression& 
     terms.swap(kept);
   }
 
+  if (product_rule_gap) {
+    /* Recusa nomeada PRÓPRIA (apêndice do vocabulário): d/dx(c(x)·y^(n)) exige a regra do produto,
+     * que esta camada não expande — ausência ≠ palpite; publicar x·y^(n) aqui publicaria a família
+     * da equação ERRADA (medido no lote 184). ANTES de terms.empty(): o termo problemático não vira
+     * DeqTerm, então esvazia terms e mascararia a causa verdadeira (medido: saía no_derivative_terms). */
+    out.note = "nonconstant_factor_under_derivative";
+    return out;
+  }
   if (terms.empty()) {
     out.note = "no_derivative_terms";
     return out;
@@ -1790,12 +1869,30 @@ DeqClassification classify_deq_equation(const Expression& eq, const Expression& 
    * família com termos exp(0*x) e '+x' espúrios, enquanto a integração direta dá −sin(x)+C1·x+C2 — a
    * mesma resposta com o ruído que a linha não precisa carregar. */
   if (terms.size() == 1u && terms.front().is_derivative) {
-    out.ok = true;
-    out.kind = OdeClass::DirectIntegrate;
-    out.order = terms.front().order;
-    out.fx = free_part.is_null() ? number(0) : free_part;
-    out.note = "direct";
-    return out;
+    /* [DSOLVE/DIRECT-LÍDER] Medido no lote 185: a rota integrava fx SEM dividir pelo líder —
+     * '2*D(y,x,2)==4' publicava a família de y''=4 (2x²) e 'k*D(y,x,2)+1==0' a de y''=-1 SEM
+     * nonzero(k): dois silêncios errados sob [exato]. Correção:
+     *  • líder RACIONAL ≠0: divisão exata por racional ≠0 é identidade do corpo (precedente já
+     *    citado neste arquivo: "Coeficiente monizado P = c0/a — divisão por racional ≠ 0 é exata"
+     *    no detector Hermite); c·y^(n)=f ⟺ y^(n)=f/c, líder 1 segue no-op (goldens intactos);
+     *  • líder NÃO-racional (simbólico k…): fora da rota honesta de integração direta — cai nos
+     *    detectores seguintes (paramétrico/homogêneo com condição nonzero ou recusa nomeada).
+     *    Jamais descartar o coeficiente em silêncio. */
+    const Expression lead = deq_fold(terms.front().coefficient);
+    const auto lead_rat = lead.try_rational();
+    if (lead_rat.has_value() && !lead_rat->is_zero()) {
+      out.ok = true;
+      out.kind = OdeClass::DirectIntegrate;
+      out.order = terms.front().order;
+      Expression rhs = free_part.is_null() ? number(0) : free_part;
+      if (*lead_rat != Rational{1}) {
+        rhs = deq_fold(make_mul({rhs, make_pow(lead, number(-1))}));
+      }
+      out.fx = rhs;
+      out.note = "direct";
+      return out;
+    }
+    /* líder simbólico/aproximado: segue adiante (constcoef/paramétrico/Euler ou recusa nomeada) */
   }
 
   if (all_rational) {

@@ -1005,3 +1005,62 @@ map(coth,...) segue recusado <map_head_not_in_catalog> — map_head_kind resolve
 
 Numeração: 160–163 reservados por repl-corpus-expansion (coordenação sprint2 confirmada em
 164–179; nested-d-fix ocupa 155–159; plot-sprint1 150–154).
+
+## Lote coeficiente-sob-D (180–185) — BUG do dono: D(k·D(y,x),x) e derivados
+
+Causa-raiz medida (continuação do lote nested-D 155–159; detalhe completo em
+tmp/nested_d_progress.md): o reconhecimento de termos derivados NÃO atravessava o nó Mul
+intermediário entre níveis de D, e a rota `<direct>` descartava o coeficiente líder.
+Três silêncios errados sob [exato] corrigidos na classificação do adapter
+(ui/adapter/symmath_adapter.cpp — `deq_monomial` estrutural + monização exata na direct):
+- ordem só pela cadeia pura: D(1.1*D(y,x),x) contava ordem 1 e perdia o 1.1 → '-x + C1';
+- rota <direct> integrava SEM dividir pelo líder: 2y''=4 publicava família de y''=4;
+  k·y''+1==0 publicava família de y''=-1 SEM nonzero(k);
+- bases não-monomiais eram aceitas como 'y': D(sin(y),x)==0 e D(y*y,x)==0 publicavam 'C1'.
+
+Fix (camada culpada = classificação; motor/lib intactos):
+(1) `deq_monomial`: reconhece c·y^(m) com ordens SOMADAS nos níveis da cadeia, coeficientes
+    dobrados nas bases (qualquer posição: D(k·D(y,x),x), D(D(k·y,x),x), tripla com coef).
+    MODO ESTRITO sob base de Derivative: fator livre-de-y que depende de x ⇒ recusa
+    `nonconstant_factor_under_derivative` (regra do produto não é expandida nesta camada —
+    publicar x·y'' ali publicaria a família da equação ERRADA). MODO PERMISSIVO no nível de
+    termo: Cauchy-Euler x^k·y^(k) e afins IDÊNTICOS (sem derivação envolvida). Overflow-checked.
+(2) Rota <direct>: líder RACIONAL ≠1 ⇒ divisão EXATA por racional ≠0 (identidade do corpo;
+    precedente monização já citado no detector Hermite); líder NÃO-racional ⇒ sai da direct e cai
+    nos detectores seguintes ou recusa nomeada — jamais descartar o coeficiente em silêncio.
+(3) Bases não-monomiais (sin(y), y²…) ⇒ recusa nomeada em vez de família espúria.
+
+Veredictos por caso (characterization pré-fix commitado antes; expects INVERTIDOS pós-fix):
+
+- **180_dsolve_coef_dentro_D** — CASOS EXATOS DO DONO. Antes '-x + C1' (errado). Depois
+  `-5/11 * x^2 + C1 + C2 * x` e `-5/12 * x^2 + C1 + C2 * x`. GT medido
+  `{(-5*x^2)/11 + C[1]+x*C[2]}, {(-5*x^2)/12 + C[1]+x*C[2]}` — IDÊNTICO (Rationalize[1.1]=11/10
+  dobra em racional exato pela lei da casa, corpus 02). Hand-check: (11/10)y''=-1 ⇒ y''=-10/11 ⇒
+  y=-5x²/11 ✓. PASS pós-fix.
+- **181_dsolve_coef_variantes_posicao** — posições do fator: D(D(2y,x),x)+1=0 ⇒ -x²/4+C1+C2x
+  (GT idêntico); tripla COM coeficiente D(2·D(D(y,x),x),x)+1=0 ⇒ -x³/12+C1+C2x+C3x² (GT idêntico —
+  2y'''=-1 ⇒ y'''=-1/2, ∫∫∫ ✓); D(3·D(2·D(y,x),x),x)=0 homogênea ⇒ C1+C2x+C3x² (coef 6≠0 não muda
+  o núcleo; GT idêntico). PASS pós-fix.
+- **182_dsolve_coef_simbolico_k** — líder simbólico k: TODAS as quatro formas recusam
+  `<coefficient_unsupported_form>` (antes: família espúria sem nonzero(k) — violação máxima).
+  GAP DECLARADO caso-a-caso (precedente 71/162): o GT Wolfram fecha k·y''+1=0 com
+  `-x²/(2k)+C[1]+C[2]x`; publicar família paramétrica com condition nonzero(k) exige o solver
+  aceitar líder simbólico — capacidade de src/solver fora deste fix ([ADIADO] registrado no
+  anti-bloqueio). Recusa honesta ≫ família sem condição. PASS (recusa esperada; gap documentado).
+- **183_dsolve_base_nao_linear** — `D(sin(y),x)==0` e `D(y*y,x)==0` agora recusam
+  `<no_derivative_terms>` (antes publicavam 'C1' silencioso para equações NÃO lineares).
+  Ausência ≠ palpite. no-gt (recusa de contrato). PASS pós-fix.
+- **184_dsolve_coef_variavel_recusa** — `D(x*D(y,x),x)+1==0`: literais append-only novos
+  `nonconstant_factor_under_derivative` — d/dx(x·y') exige regra do produto (x·y''+y'), que esta
+  camada NÃO expande; publicar a forma colapsada seria a família da equação trocada (medido antes:
+  '-x + C1'). GT Wolfram fecharia com família não-elementar simples — gap declarado, recusa nomeada
+  é o destino honesto. no-gt. PASS pós-fix.
+- **185_dsolve_direct_lider_racional** — `2*D(y,x,2)==4` agora `x^2 + C1 + C2*x` (GT idêntico;
+  antes 2x² = família da equação ERRADA); sanidade `D(y,x,2)==4` segue `2*x^2` (líder 1 = no-op,
+  goldens intactos); `1.1*D(y,x,2)+1==0` ⇒ `-5/11*x^2` (GT idêntico ao 180 — paridade de rotor).
+  PASS pós-fix.
+
+Varredura irmã (item 3 do escopo do dono): deq_derivative_order tinha exatamente DOIS consumidores
+(nível-flat e laço de fatores Mul desta função); solve/eq/intg/series tratam o nó Derivative
+uniformemente (nested≡canon, medidas nos lotes 155–159 — nenhuma rota extra afetada). Suite ui
+completa 183/183 verde pós-fix; guard strings OK.
