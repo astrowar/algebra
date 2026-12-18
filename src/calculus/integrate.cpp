@@ -2158,6 +2158,9 @@ const char* integration_refusal_name(IntegrationRefusal cause) {
      * ("iterated_range_dependency_invalid", 33 bytes) TRUNCARIA no canal de presentation
      * (SYM_UI_MAX_QUAL = 32) — mesma disciplina registrada em ClosedFormNotCertified acima. */
     case IntegrationRefusal::IterRangeInverted: return "iter_range_inverted";
+    /* [SPRINT-2/L1] 'duplicate_range_variable' mediu 24 bytes ≤ SYM_UI_MAX_QUAL (32): cabe no
+     * canal de presentation sem truncamento (mesma disciplina do nome curto acima). */
+    case IntegrationRefusal::DuplicateRangeVariable: return "duplicate_range_variable";
   }
   return "unclassified_definite_refusal"; /* fora de faixa: nome honesto, nunca string nula */
 }
@@ -3191,6 +3194,14 @@ IntegrationResult integrate_iterated(const Expression& expression,
                                      const Assumptions& assumptions, const IntegrateOptions& options) {
   const IntegRun run{options, assumptions};
   if (ranges.empty()) return missing(FailureKind::InvalidArgument);
+  /* [SPRINT-2/L1] BINDING INVÁLIDO antes de qualquer estágio: variável repetida na lista faz duas
+   * faixas brigarem pelo MESMO símbolo — o motor antigo dobrava as faixas e publicava um número
+   * Closed sem prova de domínio (medido: f=x, {x,0,1},{x,0,2} ⇒ 2; WL devolve 2·y para x·y — forma
+   * que nem o oráculo define). Sem prova nada publicado: recusa tipada append-only. */
+  for (std::size_t k = 0; k < ranges.size(); ++k)
+    for (std::size_t j = k + 1; j < ranges.size(); ++j)
+      if (expr_equal(ranges[k].variable, ranges[j].variable))
+        return missing(FailureKind::InvalidArgument, IntegrationRefusal::DuplicateRangeVariable);
   if (ranges.size() == 1) {
     const IntegrationResult definite = integrate_definite(expression, ranges.front(), run.assumptions, run.opts);
     // Fronteiras RACIONAIS preservam a delegação íntegra à definida (exata/PV/Divergent/ausência —

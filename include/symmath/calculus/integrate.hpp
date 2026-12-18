@@ -132,6 +132,13 @@ enum class IntegrationRefusal {
    * distingue "ordem impossível" de "pendência genérica de convergência" (defeito §6.4 do audit
    * repl_gap_audit: refusal=None indistinguível). Append-only no fim (DEC-35). */
   IterRangeInverted,
+
+  /* [SPRINT-2/L1] Variável DE faixas DUPLICADA: duas entradas da lista repetem o mesmo símbolo
+   * ({x∈[0,1]},{x∈[0,2]}). Medido antes do fix: o motor dobrava as faixas como se fosse um binding
+   * só e PUBLICAVA um número Closed sem validação de domínio (f=x ⇒ 2) — input semanticamente
+   * ambíguo (WL também não define a forma: devolve 2·y para x·y). Domínio coerente exige recusa:
+   * ausência estruturada InvalidArgument com causa tipada. Append-only no fim (nunca renumerar). */
+  DuplicateRangeVariable,
 };
 
 /* Nome canonico mantido estavel: 'DefiniteRefusal' descrevia so a face definida, mas o canal passou a
