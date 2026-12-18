@@ -1,0 +1,265 @@
+// noint_multidim — SPRINT-2 remainder da LIB do roadmap aprovado (docs/design/repl_roadmap.md):
+// E6 integrate_iterated ranges-lista (superfície pública) + n_integrate MULTIDIMENSIONAL.
+//
+// WHY THIS FILE EXISTS: dois itens P1 medidos ANTES do fix (disciplina RED-first da casa):
+//   * tmp/s2lib_measure_before.txt — integrate_iterated fechava os casos válidos mas VARIÁVEL
+//     DUPLICADA ({x∈[0,1]},{x∈[0,2]}) publicava Closed sem validação de domínio;
+//   * tmp/s2lib_red_compile.log — IntegrationRefusal::DuplicateRangeVariable e o campo
+//     NIntegrationResult::origin NÃO existiam na HEAD cfff4da;
+//   * tmp/s2lib_probe.cpp — n_integrate com ranges-lista devolvia {} NotConverged/NotSupported.
+// GT Wolfram medido em sessão aquecida (tmp/s2lib_gt.wl, rc=0):
+//   Integrate[x y,{x,0,1},{y,0,x}]=1/8 · NIntegrate shapes 0.125 / 1.0 / 0.020833… (=1/48).
+// Decisões registradas em tmp/sprint2lib_progress.md (D-S2L-1..6): suíte autônoma append-only,
+// quadratura adaptativa aninhada por dimensão (Fubini), rótulo NumericOrigin append-only no fim.
+#include "harness.hpp"
+
+#include <symmath/calculus/integrate.hpp>
+#include <symmath/numeric/integrate.hpp>
+
+#include <cmath>
+#include <cstring>
+#include <string>
+#include <vector>
+
+using namespace symmath;
+using namespace symmath::testing;
+
+namespace {
+
+Expression X() { return symbol("x"); }
+Expression Y() { return symbol("y"); }
+Expression Z() { return symbol("z"); }
+Expression NN(long long v) { return number(v); }
+
+bool warning_present(const std::vector<NumericWarning>& warnings, NumericWarning target) {
+  for (const NumericWarning w : warnings)
+    if (w == target) return true;
+  return false;
+}
+
+// Aproximação confiável perto do GT double dentro da tolerância canônica da casa (M2), com a cota
+// Estimada do próprio resultado checada como presente (>0 por construção de assemble_value).
+bool approx_near(const NIntegrationResult& r, double gt) {
+  if (r.status != NumericStatus::Converged || !r.value.trustworthy()) return false;
+  const auto& num = r.value.value.numerator();
+  const auto& den = r.value.value.denominator();
+  if (!num.fits_long_long() || !den.fits_long_long()) return false;
+  const double v = static_cast<double>(num.to_long_long()) / static_cast<double>(den.to_long_long());
+  return std::fabs(v - gt) <= tol_numeric && !r.value.error.is_zero();
+}
+
+static int symmath_suite_noint_multidim() {
+
+  // ===== E6 — contrato de superfície de integrate_iterated (ranges-lista) =======================
+
+  scenario("e6_dependencia_1_8_gt_wolfram", [] {
+    // WL medido: Integrate[x y,{x,0,1},{y,0,x}] = 1/8 — EXATIDÃO preservada (critério 6).
+    const IntegrationResult r = integrate_iterated(
+        mul({X(), Y()}),
+        {IteratedRange{X(), NN(0), NN(1)}, IteratedRange{Y(), NN(0), X()}});
+    check(r.status == IntegrationStatus::Closed, "[E6] caso-canônico fecha Closed (GT 1/8)");
+    const auto value = r.value.try_rational();
+    check(value.has_value() && *value == Rational(1, 8),
+          "[E6] valor EXATO 1/8 (não decimal aproximado)");
+  });
+
+  scenario("e6_profundidade3_encadeada", [] {
+    // Três faixas encadeadas {x,0,1},{y,0,x},{z,0,y} de x+y+z: 1/4 simbólico exato.
+    const IntegrationResult r = integrate_iterated(
+        add({X(), Y(), Z()}),
+        {IteratedRange{X(), NN(0), NN(1)}, IteratedRange{Y(), NN(0), X()},
+         IteratedRange{Z(), NN(0), Y()}});
+    check(r.status == IntegrationStatus::Closed, "[E6] profundidade 3 fecha Closed");
+    const auto value = r.value.try_rational();
+    check(value.has_value() && *value == Rational(1, 4), "[E6] valor EXATO 1/4");
+  });
+
+  scenario("e6_borda_pi_e_orientacao", [] {
+    // Borda transcendental pi no estágio interno + orientação invertida documentada (∫₁⁰ x dx=-1/2).
+    const IntegrationResult com_pi = integrate_iterated(
+        sin(Y()), {IteratedRange{X(), NN(0), NN(1)}, IteratedRange{Y(), NN(0), constant("pi")}});
+    check(com_pi.status == IntegrationStatus::Closed, "[E6] borda pi fecha Closed");
+    const auto pi_val = com_pi.value.try_rational();
+    check(pi_val.has_value() && *pi_val == Rational(2), "[E6] ∫₀¹∫₀^π sen y dy dx = 2 exato");
+    const IntegrationResult invertida = integrate_iterated(X(), {IteratedRange{X(), NN(1), NN(0)}});
+    check(invertida.status == IntegrationStatus::Closed, "[E6] orientação invertida é convenção válida");
+    const auto inv_val = invertida.value.try_rational();
+    check(inv_val.has_value() && *inv_val == Rational(-1, 2), "[E6] ∫₁⁰ x dx = -1/2 (orientação)");
+  });
+
+  scenario("e6_recusas_existentes_preservadas", [] {
+    // Lista vazia e ordem invertida mantêm seus canais tipados vigentes (SPRINT-0/DEF-2).
+    const IntegrationResult vazia = integrate_iterated(NN(1), {});
+    check(vazia.status == IntegrationStatus::Unevaluated && vazia.failure == FailureKind::InvalidArgument,
+          "[E6] lista vazia segue recusa InvalidArgument/Unevaluated");
+    const IntegrationResult invertida = integrate_iterated(
+        mul({X(), Y()}),
+        {IteratedRange{Y(), NN(0), X()}, IteratedRange{X(), NN(0), NN(1)}});
+    check(invertida.refusal == IntegrationRefusal::IterRangeInverted,
+          "[E6] dependência invertida segue tipada iter_range_inverted");
+    check(std::strcmp(integration_refusal_name(IntegrationRefusal::IterRangeInverted),
+                      "iter_range_inverted") == 0,
+          "[E6] literal canônico estável não-renumerado");
+  });
+
+  scenario("e6_variavel_duplicada_recusada", [] {
+    // [FIX D-S2L] Variável duplicada é binding inválido: SEM PROVA nada publicado (critério 7).
+    // RED medido antes: publica Closed 2 sem validar (tmp/s2lib_measure_before_extra.txt).
+    const IntegrationResult r = integrate_iterated(
+        X(), {IteratedRange{X(), NN(0), NN(1)}, IteratedRange{X(), NN(0), NN(2)}});
+    check(!r.resolved(), "[E6] variável duplicada NÃO publica número");
+    check(r.failure == FailureKind::InvalidArgument, "[E6] causa InvalidArgument tipada");
+    check(r.refusal == IntegrationRefusal::DuplicateRangeVariable,
+          "[E6] causa append-only duplicate_range_variable");
+    check(std::strcmp(integration_refusal_name(IntegrationRefusal::DuplicateRangeVariable),
+                      "duplicate_range_variable") == 0,
+          "[E6] literal canônico único em integration_refusal_name");
+  });
+
+  scenario("e6_gauss_inf_caracterizacao", [] {
+    // [TODO-E6-GAUSS] WL dá π para a gaussiana em ℝ²; a lib mantém AUSÊNCIA honesta até existir
+    // identidade de produto sobre faixas infinitas (plano em tmp/sprint2lib_progress.md). Pin
+    // characterization: quando essa capacidade chegar, este pin inverte deliberadamente.
+    const IntegrationResult r = integrate_iterated(
+        exp(add({NN(-1), pow(X(), 2), NN(-1), pow(Y(), 2)})),
+        {IteratedRange{X(), negative_infinity(), positive_infinity()},
+         IteratedRange{Y(), negative_infinity(), positive_infinity()}});
+    check(!r.resolved(), "[E6][TODO] gauss ℝ² permanece ausência (sem publicação sem prova de convergência)");
+  });
+
+  // ===== n_integrate MULTIDIMENSIONAL (D-S2L-2..5) =============================================
+
+  scenario("nint_2d_dependente_gt_wolfram", [] {
+    // GT Wolfram: NIntegrate[x y,{x,0,1},{y,0,x}] = 0.125. Faixa interna DEPENDENTE da externa.
+    const NIntegrationResult r = n_integrate(
+        mul({X(), Y()}),
+        {IteratedRange{X(), NN(0), NN(1)}, IteratedRange{Y(), NN(0), X()}});
+    check(approx_near(r, 0.125), "[n-int 2D] depende de x: Converged ≈ 1/8 (GT 0.125)");
+    check(r.origin == NumericOrigin::MachineApproximation,
+          "[n-int 2D] rótulo machine-approximation (append-only como n_ode)");
+    check(r.evaluations > 0, "[n-int 2D] contador de amostras reportado");
+  });
+
+  scenario("nint_2d_independente_e_caixa_preta", [] {
+    // GT: NIntegrate[x y,{x,0,1},{y,0,2}] = 1.0 — produto tensorial simples.
+    const NIntegrationResult r = n_integrate(
+        mul({X(), Y()}),
+        {IteratedRange{X(), NN(0), NN(1)}, IteratedRange{Y(), NN(0), NN(2)}});
+    check(approx_near(r, 1.0), "[n-int 2D] independente: Converged ≈ 1 (GT 1.0)");
+    // Caixa-preta recebe o PONTO COMPLETO (todas as coordenadas), como a assinatura promete.
+    const NIntegrationResult bb = n_integrate_black_box(
+        [](const std::vector<Numeric>& point) -> Numeric {
+          return Numeric(point[0].value() * point[1].value());
+        },
+        {IteratedRange{X(), NN(0), NN(1)}, IteratedRange{Y(), NN(0), X()}});
+    check(approx_near(bb, 0.125), "[n-int 2D] caixa-preta multidim: Converged ≈ 1/8");
+  });
+
+  scenario("nint_3d_encadeada_gt_wolfram", [] {
+    // GT: NIntegrate[x y z,{x,0,1},{y,0,x},{z,0,y}] = 1/48 ≈ 0.0208333.
+    const NIntegrationResult r = n_integrate(
+        mul({X(), Y(), Z()}),
+        {IteratedRange{X(), NN(0), NN(1)}, IteratedRange{Y(), NN(0), X()},
+         IteratedRange{Z(), NN(0), Y()}});
+    check(approx_near(r, 1.0 / 48.0), "[n-int 3D] cadeia encadeada: Converged ≈ 1/48 (GT 0.0208333)");
+  });
+
+  scenario("nint_borda_pi_rotulada", [] {
+    // GT Wolfram: ∫₀¹∫₀^π x·sen(y) dy dx = 1. Borda pi digitalizada => aviso BoundaryDigitized
+    // COMO DADO (mesma disciplina do caminho 1D de SPRINT-0/DEF-1).
+    const NIntegrationResult r = n_integrate(
+        mul({X(), sin(Y())}),
+        {IteratedRange{X(), NN(0), NN(1)}, IteratedRange{Y(), NN(0), constant("pi")}});
+    check(approx_near(r, 1.0), "[n-int 2D] borda pi: Converged ≈ 1");
+    check(warning_present(r.warnings, NumericWarning::BoundaryDigitized),
+          "[n-int 2D] borda pi rotulada BoundaryDigitized");
+  });
+
+  scenario("nint_zero_exato_2d", [] {
+    // Casa: integrando LITERALMENTE zero converge a 0 sem amostragem (preserva face legítima ∫0).
+    const NIntegrationResult r = n_integrate(
+        NN(0), {IteratedRange{X(), NN(0), NN(1)}, IteratedRange{Y(), NN(0), NN(2)}});
+    check(r.status == NumericStatus::Converged, "[n-int 2D] zero exato Converged");
+    const auto zero = r.value.value;
+    check(r.value.trustworthy() && zero.is_zero(), "[n-int 2D] zero exato = 0 sem amostrar");
+    check(r.evaluations == 0, "[n-int 2D] zero exato não gasta amostras");
+  });
+
+  scenario("nint_entradas_invalidas_canais", [] {
+    // Ordem INVÁLIDA (borda externa referencia variável interna) e variável DUPLICADA:
+    // ausência estruturada com causa InvalidArgument (canal de dados da família numeric).
+    const NIntegrationResult invertida = n_integrate(
+        mul({X(), Y()}),
+        {IteratedRange{Y(), NN(0), X()}, IteratedRange{X(), NN(0), NN(1)}});
+    check(invertida.status != NumericStatus::Converged && !invertida.value.trustworthy(),
+          "[n-int] ordem inválida NÃO publica valor");
+    check(invertida.failure == FailureKind::InvalidArgument,
+          "[n-int] ordem inválida tipada InvalidArgument");
+    const NIntegrationResult duplicada = n_integrate(
+        mul({X(), Y()}),
+        {IteratedRange{X(), NN(0), NN(1)}, IteratedRange{X(), NN(0), NN(2)}});
+    check(duplicada.status != NumericStatus::Converged && duplicada.failure == FailureKind::InvalidArgument,
+          "[n-int] variável duplicada tipada InvalidArgument");
+    // breakpoints + multi-d seguem a ausência declarada vigente (particionamento não implementado).
+    NIntegrateOptions opts;
+    opts.breakpoints.push_back(Expression(X()));
+    const NIntegrationResult part = n_integrate(
+        mul({X(), Y()}),
+        {IteratedRange{X(), NN(0), NN(1)}, IteratedRange{Y(), NN(0), NN(2)}}, opts);
+    check(part.status != NumericStatus::Converged,
+          "[n-int] breakpoints enviados permanecem ausência declarada");
+  });
+
+  scenario("nint_orcamento_respeitado", [] {
+    // Critério 9 do roadmap: limites configurados são respeitados entre TODAS as dimensões —
+    // budget global compartilhado; esgotado => EvaluationLimit + SlowConvergence + ResourceLimit.
+    NIntegrateOptions opts;
+    opts.limits.max_evaluations = 5;
+    const NIntegrationResult r = n_integrate(
+        exp(mul({NN(-2), add({pow(X(), 2), pow(Y(), 2)})})),
+        {IteratedRange{X(), NN(0), NN(2)}, IteratedRange{Y(), NN(0), NN(2)}}, opts);
+    check(r.status != NumericStatus::Converged, "[n-int] orçamento miúdo NÃO converge fingindo");
+    check(r.status == NumericStatus::EvaluationLimit || r.status == NumericStatus::RecursionLimit ||
+              r.status == NumericStatus::GoalNotReached,
+          "[n-int] parada declarada na subclasse de orçamento (nunca palpite)");
+    check(r.failure == FailureKind::ResourceLimit, "[n-int] causa ResourceLimit tipada");
+    check(warning_present(r.warnings, NumericWarning::SlowConvergence) ||
+              warning_present(r.warnings, NumericWarning::ConvergenceNotVerified),
+          "[n-int] aviso de convergence-como-dado presente");
+    check(!r.value.trustworthy(), "[n-int] valor não-assemblado quando parada declarada");
+  });
+
+  scenario("nint_teto_dimensoes", [] {
+    // Teto DECLARADO de dimensões iteradas (MAX_ITERATED_DIMS = 8): acima dele a ausência é
+    // estrutural ({}), nunca estouro de pilha/orçamento por surpresa.
+    std::vector<IteratedRange> nine;
+    for (std::size_t i = 0; i < 9; ++i)
+      nine.push_back(IteratedRange{symbol(std::string("v") + std::to_string(i)), NN(0), NN(1)});
+    const NIntegrationResult r = n_integrate(
+        mul({X(), Y()}), {nine.begin(), nine.end()});
+    check(r.status != NumericStatus::Converged && !r.value.trustworthy(),
+          "[n-int] >8 dimensões permanecem ausência estruturada (teto declarado)");
+  });
+
+  scenario("nint_determinismo", [] {
+    // Critério 10: mesma entrada => byte-a-byte idêntico entre execuções (format() do valor+cota).
+    const NIntegrationResult a = n_integrate(
+        mul({X(), Y()}),
+        {IteratedRange{X(), NN(0), NN(1)}, IteratedRange{Y(), NN(0), X()}});
+    const NIntegrationResult b = n_integrate(
+        mul({X(), Y()}),
+        {IteratedRange{X(), NN(0), NN(1)}, IteratedRange{Y(), NN(0), X()}});
+    const auto same = [](const Rational& q) {
+      return q.numerator().to_decimal() + "/" + q.denominator().to_decimal();
+    };
+    check(same(a.value.value) == same(b.value.value) && same(a.value.error) == same(b.value.error) &&
+              a.evaluations == b.evaluations,
+          "[n-int] determinismo: duas execuções idênticas (valor/cota/amostras)");
+  });
+
+  return report("noint_multidim OK");
+}
+
+}  // namespace
+
+SYM_MATH_REGISTER("noint_multidim", "calculus", symmath_suite_noint_multidim)

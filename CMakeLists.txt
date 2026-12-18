@@ -756,3 +756,16 @@ target_link_libraries(symmath_integration_frontier PRIVATE symmath)
 add_test(NAME integration_frontier COMMAND symmath_integration_frontier)
 set_tests_properties(integration_frontier PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
 add_dependencies(check symmath_integration_frontier)
+
+# --- SPRINT-2 remainder da LIB: E6 ranges-lista + n_integrate multidimensional ---------------
+# MESMA receita append-only dos blocos acima: runner LOCAL + TU autorregistrado (SYM_MATH_REGISTER
+# "noint_multidim", família calculus) + add_test próprio. Pins RED-first medidos antes do fix
+# (tmp/s2lib_measure_before*.txt, tmp/s2lib_red_compile.log) contra GT Wolfram aquecido
+# (tmp/s2lib_gt.wl). Decisões D-S2L-1..6 registradas em tmp/sprint2lib_progress.md.
+add_executable(symmath_noint_multidim
+  tests/runner_noint_multidim.cpp
+  tests/noint_multidim_test.cpp)
+target_link_libraries(symmath_noint_multidim PRIVATE symmath)
+add_test(NAME noint_multidim COMMAND symmath_noint_multidim)
+set_tests_properties(noint_multidim PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
+add_dependencies(check symmath_noint_multidim)
