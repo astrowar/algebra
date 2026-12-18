@@ -661,6 +661,18 @@ add_test(NAME math_ode_adversarial COMMAND symmath_math_ode_adversarial ode_adve
 set_tests_properties(math_ode_adversarial PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
 add_dependencies(check symmath_math_ode_adversarial)
 
+# --- [NDSOLVE-PARITY] Par numerico-EDO × NDSolve (spec do dono em docs/reference/ndsolve_spec.md).
+# MESMA receita append-only (runner LOCAL + TU autorregistrado + add_test obrigatorio). Pins RED-
+# FIRST por item escritos antes da implementação; matriz medida em docs/reference/gap_ode_ndsolve.md.
+# GT externo (mpmath/séries) comparado NUMERICAMENTE dentro das bandas rotuladas — nunca textual.
+add_executable(symmath_math_ndsolve_parity
+  tests/runner_math_ndsolve_parity.cpp       # entry-point LOCAL da família
+  tests/ndsolve_parity_test.cpp)             # tolerâncias nomeadas + rótulos de trajetória
+target_link_libraries(symmath_math_ndsolve_parity PRIVATE symmath)
+add_test(NAME math_ndsolve_parity COMMAND symmath_math_ndsolve_parity ndsolve_parity)
+set_tests_properties(math_ndsolve_parity PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
+add_dependencies(check symmath_math_ndsolve_parity)
+
 # [SIZE-MISSION] Os dois alvos de família acima são declarados DEPOIS dos blocos de gc-sections/
 # strip centrais, então recebem as mesmas opções aqui (antes ficavam sem .stripped e sem
 # --gc-sections no link; cobertura agora é completa para todo executável do perfil).
