@@ -474,6 +474,76 @@ void pin_analyze_recurrence_family() {
   }
 }
 
+/* ---- pins da família NÚCLEO MATRICIAL ([UI-FACEMAT/gap7 audit §5 a1–a3]) ----
+ * Shapes do gabarito WL medidos (ui/tests/repl_corpus 241+): Det[{{1,2},{3,4}}]==-2;
+ * Inverse fecha A·A⁻¹=I exato; Dot[{1,2},{3,4}]==10 via simplify (casa NÃO dobra constantes sozinha);
+ * matmul/transpose sobre listas-aninhadas retangulares. Recusas seguem o canal qualifier
+ * (ausência NOMEADA append-only; dimensões validadas NA borda antes das faces da lib —
+ * require_square da lib traparia sem o guard prévio, medido no SPIKE). */
+void pin_linalg_matrix_core_family() {
+  sm_result ev{};
+  HT_CHECK(invoke_eval("det([[1,2],[3,4]])", &ev));
+  printf("det 2x2 = [%s]\n", ev.text);
+  HT_CHECK(std::strcmp(ev.text, "-2") == 0);
+  HT_CHECK(invoke_eval("det([[1,2,3],[4,5,6],[7,8,9]])", &ev));
+  printf("det 3x3 singular = [%s]\n", ev.text);
+  HT_CHECK(std::strcmp(ev.text, "0") == 0);
+  HT_CHECK(invoke_eval("dot([1,2],[3,4])", &ev));
+  printf("dot estrutural = [%s]\n", ev.text); /* composição pura: fold é papel do simplify (política da casa) */
+  HT_CHECK(invoke_eval("simplify(dot([1,2],[3,4]))", &ev));
+  printf("dot fechado = [%s]\n", ev.text);
+  HT_CHECK(std::strcmp(ev.text, "11") == 0);
+  HT_CHECK(invoke_eval("inverse([[1,2],[3,4]])", &ev));
+  printf("inverse 2x2 = [%s]\n", ev.text);
+  HT_CHECK(std::strstr(ev.text, "list(list(-2,1),list(3/2,-1/2))") != nullptr);
+  /* roundtrip exato: A·A⁻¹ = I (o contrato que justifica publicar a inversa) */
+  HT_CHECK(invoke_eval(
+      "simplify(matmul([[1,2],[3,4]],inverse([[1,2],[3,4]])))",
+      &ev));
+  printf("A·A⁻¹ = [%s]\n", ev.text);
+  HT_CHECK(std::strstr(ev.text, "list(list(1,0),list(0,1))") != nullptr);
+  HT_CHECK(invoke_eval("transpose([[1,2],[3,4]])", &ev));
+  printf("transpose = [%s]\n", ev.text);
+  HT_CHECK(std::strcmp(ev.text, "list(list(1,3),list(2,4))") == 0);
+  /* aninhamento livre (diretriz 'tudo eh expressao'): det entra em aritmética; o fold é do
+   * simplify (a casa NÃO dobra constantes sozinha — política medida; dump canônico do guard:
+   * add(-2,2), presentation infix fica para o corpus 241+) */
+  HT_CHECK(invoke_eval("det([[1,2],[3,4]])+2", &ev));
+  printf("det aninhado = [%s]\n", ev.text);
+  HT_CHECK(std::strcmp(ev.text, "add(-2,2)") == 0);
+  HT_CHECK(invoke_eval("simplify(det([[1,2],[3,4]])+2)", &ev));
+  printf("det aninhado fechado = [%s]\n", ev.text);
+  HT_CHECK(std::strcmp(ev.text, "0") == 0);
+  /* bordas: recusas nomeadas por caso (append-only) */
+  struct Border {
+    const char* src;
+    const char* qualifier;
+  };
+  const Border borders[] = {
+      {"det(x)", "matrix_required"},
+      {"det([1,2])", "matrix_row_not_a_list"},          /* lista rasante */
+      {"det([[1,2],[3]])", "matrix_rows_not_uniform"},  /* larguras desiguais */
+      {"det([[1,2],[3,4],[5,6],[7,8]])", "det_requires_square"},
+      {"inverse([[1,2,3],[4,5,6]])", "inverse_requires_square"},
+      {"matmul([[1,2]],[[1,2]])", "matmul_dim_mismatch"},
+      {"dot([1,2],[1,2,3])", "dot_dim_mismatch"},
+      {"dot([[1]],[2])", "dot_element_not_scalar"},
+      {"inverse([[1,2],[2,4]])", "matrix_singular_proved"},   /* prova é PROVA: nunca publica a entrada */
+      {"inverse([[a,0],[0,b]])", "inverse_conditions_unverified"}, /* pivô simbólico: precedente project_onto */
+      /* det()/matmul() com ZERO args não chegam aqui: o parser fecha chamada vazia antes
+       * (erro[aridade] 'needs at least one argument') — literal de aridade no tradutor é
+       * defensivo, igual cross_arity; sem pin duplicado. */
+  };
+  for (const Border& b : borders) {
+    sm_result br{};
+    std::memset(&br, 0, sizeof(br));
+    const char* argv[1] = {b.src};
+    HT_CHECK(g_engine.invoke(g_engine.user, SYM_OP_EVAL, argv, 1, &br) == SYM_OP_INVALID_ARG);
+    printf("borda %s qualifier=[%s]\n", b.src, br.qualifier);
+    HT_CHECK(std::strcmp(br.qualifier, b.qualifier) == 0);
+  }
+}
+
 }  // namespace
 
 int main() {
@@ -484,6 +554,7 @@ int main() {
   HT_RUN(pin_algebra_family);
   HT_RUN(pin_numeric_family);
   HT_RUN(pin_linalg_geometry_family);
+  HT_RUN(pin_linalg_matrix_core_family);
   HT_RUN(pin_parity_continuity_family);
   HT_RUN(pin_analyze_recurrence_family);
   HT_RUN(pin_cmd_expr_equivalence_top5);

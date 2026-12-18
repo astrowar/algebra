@@ -1,0 +1,2 @@
+matmul([[a,b],[c,d]],[[e,f],[g,h]])[exato] list(list(a * e + b * g,a * f + b * h),list(c * e + d * g,c * f + d * h))
+matmul([[1,2],[3,4]],[[0,1],[1,0]])[exato] list(list(2,1),list(4,3))

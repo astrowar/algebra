@@ -1,0 +1,6 @@
+sqrt(2)
+eval(sqrt(4))
+simplify(sqrt(4))
+diff(sqrt(x),x)
+numv(sqrt(2))
+sqrt(2)-2^(1/2)

@@ -1,0 +1,1 @@
+no-gt: singularidade provada e pivol nao-decidido sao RECUSAS nomeadas da casa (Wolfram publicaria Inverse[{{1,2},{2,4}}] silenciosamente com Infinity — exatamente o silencio que a politica da casa proibe); dimensoes de dot invalidas likewise.

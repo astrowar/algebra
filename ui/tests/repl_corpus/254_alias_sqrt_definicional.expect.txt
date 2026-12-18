@@ -1,0 +1,6 @@
+sqrt(2)[exato] 2^(1 * 2^(-1))
+eval(sqrt(4))[exato] 4^(1 * 2^(-1))
+simplify(sqrt(4))[exato] 4^(1 * 2^(-1))
+diff(sqrt(x),x)[exato] x^2^(-1) * 2^(-1) * x^(-1)
+numv(sqrt(2))[aproximado] ~1.414214
+sqrt(2)-2^(1/2)[exato] 2^(1 * 2^(-1)) - 2^(1 * 2^(-1))

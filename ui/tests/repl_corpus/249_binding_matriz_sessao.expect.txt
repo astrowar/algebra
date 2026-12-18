@@ -1,0 +1,3 @@
+A = [[1,2],[3,4]][exato] list(list(1,2),list(3,4))
+det(A)[exato] -2
+matmul(A,A)[exato] list(list(7,10),list(15,22))

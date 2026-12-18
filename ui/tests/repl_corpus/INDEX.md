@@ -446,6 +446,10 @@ somente após verificação de resíduo pelo oráculo da casa.
 - **49_nome_fora_catalogo** — `sqrt(2)` → `erro[nome-desconhecido]`: catálogo FECHADO por
   design ("sqrt use x^(1/2)", cf. help); sugestão 'did you mean' corretamente AUSENTE
   (distância sqrt↔sign=3 > limite). no-gt. PASS.
+  ATUALIZAÇÃO [SQRT-ALIAS]: `sqrt` entrou no catálogo nesta missão (gap b9) — o probe deste caso
+  trocou para `cbrt(8)` (nome continua fora do catálogo; a sugestão 'did you mean sqrt?' passa a
+  existir DE VERDADE — distância cbrt↔sqrt dentro do limite, append-only da mecânica de sugestão).
+  PASS pós-troca.
 - **50_comando_desconhecido** — `foo(1)` → erro nome-desconhecido coluna 1: nome fora do
   catálogo aplicado como função é recusa, nunca símbolo inventado. no-gt. PASS.
 - **51_continuacao_eof** — `intg(sin(x` sem fechador entra em continuação (prompt `... `) e
@@ -1460,3 +1464,70 @@ mesma arbitragem do caso 105: Solve dá fulldim-warning {{}} para uniões de dim
 Re-pin legítimo deste lote: **108** troca recusa CRUA por `<non_polynomial_inequality>` (veredicto
 inaltera; só o canal melhora — exatamente o pedido do audit §6.3). Contagem: 30 casos novos
 (209–238); ctest ui completo verde após RECONFIGURE (armadilha do GLOB registrada). Push NÃO autorizado.
+## Lote UI-FACEMAT (241–253) — núcleo matricial REPL (gap nº7 do repl_gap_audit.md §5, linhas a1–a3)
+
+Faces Expressão-própria `det/dot/matmul/inverse/transpose` sobre os literais já existentes: vetor =
+lista plana `[a,b,..]`; matriz = nested-list retangular `[[..],[..]]` (parseiam desde sempre — medido).
+A interpretação de nested-list como MATRIZ é DECLARADA por estas cinco faces; a leitura genérica sem tag
+permanece ambígua por projeto (BUG-07 da lib: solução-de-solver vs matriz têm a mesma forma estrutural).
+SPIKE anterior à implementação (`tmp/uiB_spike/spike_bridge.cpp`, lib READ-ONLY): nó Matrix(r,c,dados)
+construível pelo consumidor e lido de volta pela borda pública → ZERO pedido-de-lib. Dimensões validadas
+NA borda (require_square/from_rows da lib trapam em irregular — medido antes do fix dos guards).
+Pins mecânicos: test_universal_expr `pin_linalg_matrix_core_family`; catálogo 52→57 funcs (bump
+proposital em test_session, precedent 50→52); gramática: ui/docs/grammar.md §Núcleo matricial.
+GTs Wolfram gerados com wolframscript aquecido (regen por chamada, 60s timeout cada).
+
+- **241_det_2x2_inteiro** — `det([[1,2],[3,4]])` → `-2`. Bareiss exato em Q-aritmética (sem fração
+  intermediária — solve.hpp ROAD). GT `Det[{{1,2},{3,4}}]` = -2. PASS.
+- **242_det_3x3_singular** — det 3×3 singular → `0`: zero EXATO é valor provado, não ausência.
+  GT `Det[{{1,2,3},{4,5,6},{7,8,9}}]` = 0. PASS.
+- **243_det_simbolico_2x2** — `det([[a,b],[c,d]])` → `-b * c + a * d`: rota cofator-canônica sobre
+  CanonPoly (ROAD-007, teto dim≤3 declarado), composição ESTRUTURAL sem fold (política da casa).
+  GT `-(b*c)+a*d` — MESMO polinômio, só apresentação. PASS.
+- **244_det_racional_e_triangular** — `det([[2,1],[1,3/2]])` → `2` (racionais fecham exatos);
+  triangular 4×4 → `1` (Bareiss NÃO tem o teto de dimensão da rota simbólica — inteiros arbitrários).
+  GT 2 e 1. PASS.
+- **245_dot_plano_fold** — `dot([1,2],[3,4])` → `1 * 3 + 2 * 4` (composição pura; fold é papel do
+  simplify — política 03_eval_estrutura); `simplify(dot(...))` → `11`; `dot([x,y],[x,y])` →
+  `x * x + y * y`. GT `Dot[{1,2},{3,4}]`=11 CONFIRMADO (nota: o audit §5 wrote "→10" sem medir —
+  o oráculo externo diz 11; registro anti-presunção fica no corpus). PASS.
+- **246_matmul_2x2** — produto simbólico geral `list(list(a*e+b*g,...),...)` ≅ WL matrix multiply;
+  permutação `[[1,2],[3,4]].[[0,1],[1,0]]` troca colunas → `list(list(2,1),list(4,3))`. GT idem. PASS.
+- **247_inverse_2x2_roundtrip** — `inverse([[1,2],[3,4]])` → racionais exatos `{{-2,1},{3/2,-1/2}}`;
+  roundtrip CONTRACTUAL pinado: `simplify(matmul(A,inverse(A)))` → I exato. GT `Inverse[...]` e
+  produto com I. PASS.
+- **248_transpose_dupla** — transpose simples + involução `transpose(transpose(A))==A` pinada.
+  GT idem. PASS.
+- **249_binding_matriz_sessao** — binding preguiçoso (`A = [[1,2],[3,4]]`) atravessa as faces:
+  `det(A)` → `-2`, `matmul(A,A)` → `{{7,10},{15,22}}`. GT via `A=...; Det[A]; A.A`. PASS.
+- **250_aninhamento_livre** — diretriz 'tudo é expressão': `det(matmul(A,B))+0` → `-2 + 0`
+  (estrutura preservada), `simplify(det(...)+2)` → `0` (fold explícito). GT idem. PASS.
+- **251_det_simbolico_3x3_diagonal** — cofatores na TEXA dim 3: `x*y*z` composition. GT `x*y*z`. PASS.
+- **252_malformada_dimensoes** — recusas nomeadas da borda: lista rasante `<matrix_row_not_a_list>`,
+  larguras desiguais `<matrix_rows_not_uniform>`, não-quadrada `<det_requires_square>` /
+  `<inverse_requires_square>`. no-gt justificado: Wolfram chamaria com args inválidos (erro de Called) —
+  a casa publica causa tipada snake_case estável (append-only). PASS (comunidade paridade §6.3 do audit).
+- **253_malformada_singular_cond** — singularidade EXATA é PROVA: `<matrix_singular_proved>` (Wolfram
+  publicaria `Inverse[{{1,2},{2,4}}]` com Infinity em silêncio — o silêncio que a política proíbe);
+  pivô simbólico não-decidido `<inverse_conditions_unverified>` (precedente project_onto_pivot_unverified);
+  `<dot_dim_mismatch>` / `<dot_element_not_scalar>` para vetores malformados. no-gt justificado por caso. PASS.
+
+Contagens deste fecho: ctest ui 220/220 verde (207 anteriores + 13 casos novos); guard
+test_universal_expr com família nova pinada; GTs 13/13 do oráculo externo (nenhum GT-SKIPPED).
+
+## Lote SQRT-ALIAS (254) — alias definicional `sqrt(a) ≡ a^(1/2)` (gap b9 do audit)
+
+Segunda fatia barata desta missão (escolha NÃO-colidente com a irmã uiA: numv dígitos + lim
+direcional + desigualdades são DO IRMÃ). Padrão [LN-ALIAS]/[HYP-ALIAS]: dobra em Pow na borda do
+tradutor, zero nó/enum novo; aridade monocular estrita.
+
+- **254_alias_sqrt_definicional** — `sqrt(2)` → `2^(1 * 2^(-1))` (byte-idêntico ao literal
+  `2^(1/2)` — equivalência pinada); `eval(sqrt(4))` publica a ESTRUTURA (política 03: fold é papel
+  do simplify; `simplify(sqrt(4))` mantém o Pow — honestidade estrutural); `diff(sqrt(x),x)` →
+  `x^2^(-1) * 2^(-1) * x^(-1)` ≅ GT `1/(2*Sqrt[x])` (mesma função, apresentação diferente — a
+  forma da casa é composição de Pow sem reordenar expoentes); `numv(sqrt(2))` → `~1.414214`
+  (GT N[Sqrt[2],7]=1.4142136… coerente dígito a dígito até a 6ª casa publicada). PASS.
+  Aridade extra (`sqrt(2,3)`) cai na recusa genérica compartilhada da borda — classe §6.3 do
+  audit (literais das recusas cruas são fila própria, fora desta fatia).
+
+Contagem: ctest ui 221/221 verde; catálogo 58 funcs (bump proposital test_session, precedent 50→52→57).

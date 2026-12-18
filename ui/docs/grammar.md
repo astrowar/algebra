@@ -138,6 +138,39 @@ adaptador e FALHA listando órfãos):
    têm literal `[..]`). Sintaxe nativa cobre `eval`/`eq` (`==`)/`list` (`[..]`). Novos comandos sem
    classificação quebram o guard — a regra não envelhece.
 
+### Núcleo matricial — `[UI-FACEMAT/gap7]` (det/dot/matmul/inverse/transpose)
+
+Faces Expressão-própria (sem CMD histórico — mesma classificação de `cross`/`norm`) sobre os dois
+l iterais já existentes na gramática: **vetor = lista plana** `[a,b,..]`; **matriz = nested-list
+retangular** `[[..],[..]]` (as listas-aninhadas já parseiam; a interpretação como matriz é
+DECLARADA por estas cinco faces — a leitura genérica sem tag permanece ambígua por projeto, BUG-07).
+
+```
+det([[1,2],[3,4]])        → -2                                  Bareiss exato em Q; cofatores canônicos até dim 3 fora de Q
+det([[a,b],[c,d]])        → -b * c + a * d                      composição estrutural SEM fold (política da casa)
+dot([1,2],[3,4])          → 1 * 3 + 2 * 4   (simplify(...) → 11)
+matmul(A,B)               → lista-aninhada; cols(A)==rows(B) exigido
+inverse([[1,2],[3,4]])    → list(list(-2,1),list(3/2,-1/2)); A·A⁻¹=I fecha exato
+transpose([[1,2],[3,4]])  → list(list(1,3),list(2,4))
+```
+
+Recusas nomeadas append-only no canal qualifier (dimensões validadas NA borda antes das faces da
+lib — `require_square`/`from_rows` da lib trapam em entrada irregular, medido no SPIKE):
+`matrix_required` · `matrix_row_not_a_list` (lista rasante) · `matrix_rows_not_uniform` ·
+`det_requires_square` · `inverse_requires_square` · `matmul_dim_mismatch` · `dot_dim_mismatch` ·
+`dot_element_not_scalar` · `matrix_singular_proved` (singularidade EXATA é prova, jamais publica a
+entrada) · `inverse_conditions_unverified` (pivô simbólico não-decidido; precedente
+`project_onto_pivot_unverified`). Ausências da lib propagam pelo literal canônico da própria lib.
+Pins mecânicos: `test_universal_expr` família `pin_linalg_matrix_core_family`; corpus 241–256
+(`ui/tests/repl_corpus`, com GT Wolfram medido).
+
+### Alias `[SQRT-ALIAS]` — `sqrt(a) ≡ a^(1/2)` (gap b9)
+
+Alias DEFINICIONAL no padrão `[LN-ALIAS]`/`[HYP-ALIAS]`: dobra em Pow na borda do tradutor,
+nenhum nó/enum novo. Aridade monocular estrita; equivalência pinada: `sqrt(2)` é byte-idêntico a
+`2^(1/2)` e `simplify(sqrt(2)-2^(1/2))` → `0`. Aninhável em tudo (`diff`, `intg`, `numv` —
+`numv(sqrt(2))` → `~1.414214`). Corpus 254.
+
 ## Hipóteses declaradas (`assume`) — peça 1 da missao de hipóteses
 
 ```

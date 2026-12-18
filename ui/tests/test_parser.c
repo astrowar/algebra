@@ -76,7 +76,9 @@ static void test_names(void) {
   expect_linear("pi(e+1)", "pi*(e+1)");
   expect_err("arctan2(x,y)", SYM_ERR_UNKNOWN_NAME, 1); /* fora do catalogo: erro claro */
   expect_err("foo(x)", SYM_ERR_UNKNOWN_NAME, 1);   /* nome desconhecido aplicado */
-  expect_err("sqrt(2)", SYM_ERR_UNKNOWN_NAME, 1);  /* sqrt NAO esta no catalogo */
+  expect_err("cbrt(8)", SYM_ERR_UNKNOWN_NAME, 1);  /* fora do catalogo; sqrt ERA o exemplo canônico
+                                                     * desta linha até [SQRT-ALIAS] trazê-lo para dentro
+                                                     * (gap b9 audit) — troca proposital, não silenciosa */
 }
 
 static void test_delims(void) {

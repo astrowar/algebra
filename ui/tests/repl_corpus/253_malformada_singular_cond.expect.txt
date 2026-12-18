@@ -1,0 +1,4 @@
+inverse([[1,2],[2,4]])recusado: entrada invalida para esta operacao <matrix_singular_proved>
+inverse([[a,0],[0,b]])recusado: entrada invalida para esta operacao <inverse_conditions_unverified>
+dot([1,2],[1,2,3])recusado: entrada invalida para esta operacao <dot_dim_mismatch>
+dot([[1]],[2])recusado: entrada invalida para esta operacao <dot_element_not_scalar>

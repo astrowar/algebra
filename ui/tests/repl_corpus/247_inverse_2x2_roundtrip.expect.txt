@@ -1,0 +1,2 @@
+inverse([[1,2],[3,4]])[exato] list(list(-2,1),list(3/2,-1/2))
+simplify(matmul([[1,2],[3,4]],inverse([[1,2],[3,4]])))[exato] list(list(1,0),list(0,1))
