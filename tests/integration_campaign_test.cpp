@@ -1134,6 +1134,118 @@ void campanha_fusao_row_repin()
              "fusao-trinceta/rat038: forma pós-fusão por parciais (x³+1=(x+1)(x²−x+1); D(diff)=0 provado)");
 }
 
+// ---------------------------------------------------------------------------
+// [DONO/BUG-COT-SECH] Lote colado do REPL do dono — dois defeitos distintos:
+//   D2 [primitiva faltante]: 1/tan(x)=cot(x) tem primitiva elementar log|sin x|+C;
+//      ARQUITETURA OBRIGATÓRIA (docs/arbitragem §3 / precedente hyp004-coth_log): fechar
+//      pelos MECANISMOS GERAIS — açúcar definicional cos/sin ↔ cot + regra f'/f vigente,
+//      NENHUMA regra casuística por identidade. Verificações: portão de resíduo d/dx(F)-f≡0
+//      + GT Wolfram medido nesta sessão (tmp/cotgt/gt.wl): Integrate[Cot[x],x]=Log[Sin[x]],
+//      Integrate[Sech[x],x]=2*ArcTan[Tanh[x/2]], Integrate[Coth[x],x]=Log[Sinh[x]].
+//   D1 [recusa sem nome]: toda recusa imediata carrega literal canônico append-only da
+//      matriz de motivos — hoje 'intg(exp(x^2),x)' sai SEM <...> porque classify_primitive_
+//      failure devolve IntegrationRefusal::None fora da família quadrática-paramétrica e o
+//      adapter só publica qualifier quando refusal != None (medido em symmath_adapter.cpp).
+// Pins RED-first: falham ANTES da correção em src/calculus/integrate.cpp.
+// ---------------------------------------------------------------------------
+void campanha_cot_sech_dono() {
+  group("campanha_cot_sech_dono");
+  // Primitiva canônica do caso (Expressão nula quando não fecha — o dump então falha alto).
+  const auto primitiva = [](const char* dsl) {
+    const IntegrationResult r = integrar(dsl);
+    return (r.resolved() && r.status == IntegrationStatus::Closed) ? r.value : Expression{};
+  };
+
+  // --- D2a: ∫cot via mecanismo geral (definição cot = cos/sin + f'/f vigente) -------------
+  // Espelho exato dohyp004/coth_log: o açúcar definicional age na normalização de entrada;
+  // a linha f'/f que já existe fecha log(sin x) com condição nonzero(sin(x)) PUBLICADA.
+  {
+    const IntegrationResult r = integrar("1/tan(x)");
+    check(r.resolved() && r.status == IntegrationStatus::Closed,
+          "[DONO/D2a] intg(1/tan(x)) FECHA via mecanismo geral (definição + f'/f); GT: Log[Sin[x]]");
+    check(residuo_provado("1/tan(x)"),
+          "[DONO/D2a] prova de resíduo d/dx(log sin x)-1/tan x≡0 (portão vigente)");
+    check(r.conditions.has_nonzero(sin(symbol("x"))),
+          "[DONO/D2a] condição nonzero(sin(x)) publicada junto à primitiva");
+  }
+  // Forma-canônica pow: tan(x)^(-1) é a MESMA forma estrutural que o parser do produto gera
+  // para 1/tan(x) — mesmo caminho, mesma saída.
+  check(residuo_provado("tan(x)^(-1)"),
+        "[DONO/D2a] tan(x)^(-1) fecha pela mesma rota definicional (forma-canônica Pow)");
+
+  // Lei da casa: decimal EXATO dobra para o inteiro — '1.0/(tan(x))' é o MESMO integrando
+  // que 1/tan(x) (medição no REPL do dono; fold exato na borda).
+  {
+    const IntegrationResult r_dec = integrar("1.0/(tan(x))");
+    const IntegrationResult r_int = integrar("1/tan(x)");
+    check(r_dec.resolved() && r_dec.status == IntegrationStatus::Closed,
+          "[DONO/D2a] intg(1.0/(tan(x))) FECHA — decimal 1.0 dobra para 1 (lei da casa)");
+    check(r_dec.resolved() && r_int.resolved()
+              && format(r_dec.value) == format(r_int.value),
+          "[DONO/D2a] 1.0/(tan(x)) e 1/tan(x) publicam a MESMA primitiva byte-a-byte");
+    check(residuo_provado("1.0/(tan(x))"),
+          "[DONO/D2a] prova de resíduo na forma decimal do dono");
+  }
+
+  // Escala afim SIMPLES herdada sem regra nova (mecanismo geral, como ∫3coth(3x) no coth_log):
+  // ∫cot(2x)dx = ½·log(sin 2x)+C; GT Wolfram: Integrate[Cot[2*x],x] = Log[Sin[2*x]]/2.
+  {
+    check(residuo_provado("1/tan(2*x)"),
+          "[DONO/D2a] intg(1/tan(2x)) FECHA sem regra nova — composição afim herda o mecanismo");
+    check_dump(primitiva("1/tan(2*x)"),
+               "add(mul(1/2,log(sin(mul(2,x)))),C)",
+               "[DONO/D2a] forma pública ½·log(sin 2x)+C (espelha arq-coth-composicao)");
+  }
+
+  // --- Caso (a): REGRESSÃO POSITIVA com decimal exato (coth_log vivo) ----------------------
+  // intg(1.0/(tanh(x))) já funciona no REPL do dono; pin de regressão ao lado dos novos.
+  {
+    const IntegrationResult r = integrar("1.0/(tanh(x))");
+    check(r.resolved() && r.status == IntegrationStatus::Closed,
+          "[DONO/a] intg(1.0/(tanh(x))) permanece FECHADO log(sinh x)+C (não regredir)");
+    check(residuo_provado("1.0/(tanh(x))"),
+          "[DONO/a] prova de resíduo d/dx(log sinh)-1/tanh≡0 na forma decimal do dono");
+  }
+
+  // --- Caso (c): ∫sech — [ADIADO COM PLANO MEDIDO] anti-bloqueio do dono ----------------------
+  // A via geral da arbitragem (substituição exponencial u=e^(ax+b) + together/apart + machinery
+  // arctan/racionais) foi implementada e sondada: o CÁLCULO fecha em u (2·arctan(u)+C), mas o
+  // PORTÃO DE PROVA não alcança d/dx(2·arctan(eˣ)) ≡ 1/cosh porque falta na camada canônica
+  // compartilhada a lei de expoentes que relaciona os átomos exp(x)/exp(-x) (eˣ·e⁻ˣ=1). House
+  // rule "sem prova nada publicado" ⇒ permanece AUSÊNCIA — que, com D1 desta missão, agora chega
+  // NOMEADA <no_verified_primitive> à tela (antes era texto cru indistinguível). Plano completo e
+  // medições no bloco de código em src/calculus/integrate.cpp + tmp/cot_sech_progress.md.
+  // GT Wolfram medido: Integrate[Sech[x],x] = 2*ArcTan[Tanh[x/2]].
+  {
+    const IntegrationResult r = integrar("1/cosh(x)");
+    check(!r.resolved() && r.failure == FailureKind::NotSupported
+              && r.refusal == IntegrationRefusal::NoVerifiedPrimitive,
+          "[DONO/c-ADIADO] intg(1/cosh(x)): ausência honesta pinada, agora NOMEADA (causa-raiz do "
+          "portão de prova documentada; quando a lei exponencial chegar, INVERTER p/ assert da "
+          "primitiva + resíduo)");
+  }
+  // Variante natural 1/cosh²: já fecha pela row_sech_squared vigente — regressão explícita.
+  check(residuo_provado("1/cosh(x)^2"),
+        "[DONO/c] variante 1/cosh(x)² segue fechando (tanh x+C; row_sech_squared intacta)");
+
+  // Coth definicional (coso do catálogo futuro coth≡cosh/sinh): já fecha por f'/f — regression.
+  check(residuo_provado("cosh(x)/sinh(x)"),
+        "[DONO/b] cosh(x)/sinh(x) (=coth definicional) fecha log(sinh x)+C — GT: Log[Sinh[x]]");
+
+  // --- D1: toda recusa imediata carrega o literal canônico append-only ----------------------
+  // Causa-raiz pinada: classify_primitive_failure devolvia None fora da família quadrática —
+  // a recusa escapava pelo canal FailureKind SEM causa tipada (tela crua do dono).
+  {
+    const IntegrationResult r = integrar("exp(x^2)");
+    check(!r.resolved() && r.failure == FailureKind::NotSupported
+              && r.refusal == IntegrationRefusal::NoVerifiedPrimitive,
+          "[DONO/D1] intg(exp(x^2),x) recusa com literal canônico no_verified_primitive "
+          "(canal tipado; antes vinha SEM nome)");
+    check(std::string(integration_refusal_name(r.refusal)) == "no_verified_primitive",
+          "[DONO/D1] o literal publicado é o canônico do enum (ponto único de nome)");
+  }
+}
+
 int symmath_suite_integration_campaign() {
   campanha_ancoras_derivacao();
   campanha_fusao_row_repin();
@@ -1157,6 +1269,7 @@ int symmath_suite_integration_campaign() {
   campanha_hyp_bugs();
   campanha_par_passa();
   campanha_par_bugs();
+  campanha_cot_sech_dono();
   // Bloco NEL/TODO: ver suite_footer abaixo — nada assertado (decisao do dono).
   return 0;
 }
