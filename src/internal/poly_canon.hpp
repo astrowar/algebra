@@ -28,6 +28,10 @@
 #include "internal/canon_flat_map.hpp"
 #include "internal/folly_vec.hpp"   // F2b: small_vector nos achatos locais quentes
 
+// [F2b/ROM-02] Extern template: a instancia explícita vive em src/internal/folly_vec.cpp;
+// os TUs consumidores não materializam os corpos de small_vector<Expression,4> na própria TU.
+extern template class symmath::internal::small_vector<symmath::Expression, 4>;
+
 #include "symmath/core/assumptions.hpp"
 #include "symmath/core/expression.hpp"
 #include "symmath/core/rational_value.hpp"
