@@ -61,17 +61,49 @@ pelo MESMO parser antes de chegar ao motor.
 | `eval(e)` | 1 | SYM_OP_EVAL |
 | `diff(f,x[,n])` | 2–3 | differentiate |
 | `intg(f,x)` / `intg(f,x,a,b)` | 2 ou 4 | integrate / integrate_definite (aridade 3 recusada com motivo — [SHC-221]) |
-| `lim(f,x,a)` | 3 | limit |
+| `lim(f,x,a)` / `lim(f,x,a,d)` | 3–4 | limit; `[DESIG-REPL/b2-audit]` slot OPCIONAL `d` = direção lateral na convenção Wolfram (`limit.hpp`): `-1` pela esquerda (x→a⁻), `+1` pela direita (x→a⁺), `0` bilateral explícito; fora de {-1,0,1} ⇒ `<limit_direction_invalid>` |
 | `series(f,x,a,n)` | 4 | series+taylor path |
 | `simplify(e) expand(e) factor(e) together(e) cancel(e) texp(e) treduce(e) numv(e)` | 1 | fronteira algébrica |
+| `numv(e[,N])` | 1–2 | `[DESIG-REPL/b1-audit]` slot OPCIONAL `N` = dígitos SOLICITADOS (inteiro ≥1); a lib rotula solicitada-vs-efetiva (clamp honesto na precisão da máquina); inválido ⇒ `<numv_digits_invalid>` |
 | `apart(e[,x])` | 1–2 | apart |
 | `eq(l,r)` | 2 | equivalent |
-| `solve(eq,x)` / `solve([eq1,..],[x,y])` | 2 | solve (Complete default; argumentos extras recusados com motivo — [SHC-222]) |
+| `solve(eq,x)` / `solve([eq1,..],[x,y])` | 2 | solve (Complete default; argumentos extras recusados com motivo — [SHC-222]); relações puras `< <= > >=` caem na FACE DE DESIGUALDADES (abaixo) |
 | `list(a,b,..)` | 1–16 | nó List da biblioteca (ordem literal preservada) |
 | `map(f,[e1,..])` | 2 | Map sobre ELEMENTOS de lista (`f` do catálogo confirmado; fora ⇒ `map_head_not_in_catalog`) |
 | `apply(g,[a1,..])` | 2 | troca de cabeça: catálogo valida aridade por espécie; identificador-as vira custom_function (alvo não-List ⇒ `apply_fn_target_not_a_list`) — docs/list_map_apply.md |
 
 Atalhos: linha = expressão ⇒ `eval`; `lhs == rhs` no nível zero ⇒ `eq(lhs,rhs)`.
+
+### Face de desigualdades em solve() ([DESIG-REPL/INEQ-FACE] — gap nº6 do audit)
+
+`solve(rel, x)` com relação **pura** `< <= > >=` (sem equação `==` no sistema) resolve por
+**amostragem de sinal exata entre pontos críticos enumerados** — zero máquinas novas na lib:
+raízes racionais completas via `solve(f==0,x)` (status Complete exigido), amostra racional média
+por intervalo, decisão 100% em ℚ (`compare_values`/ordem canônica).
+
+```text
+solve(x^2-4>0,x)    -> [exato] <complete> list((x < -2),(x > 2))
+solve(x^2-4<=0,x)   -> [exato] <complete> list(and((-2 <= x),(x <= 2)))
+solve(x^3-x<0,x)    -> [exato] <complete> list((x < -1),and((x > 0),(x < 1)))
+solve((x-1)^2<=0,x) -> [exato] <complete> list((x==1))       ; ponto isolado
+solve(5>3,x)        -> [exato] <complete> list(and(>(x,-infinity),<(x,+infinity)))  ; todos os reais
+solve(5<3,x)        -> [exato] <complete> sem solucoes (conjunto vazio provado)
+```
+
+- Saída: List de átomos/conjunções da AST da casa — reparseáveis pela gramática `cmp`, EXCETO os
+  nós Extended ±infinity da linha inteira (borda registrada: o pretty-renderer não relê
+  `-infinity`, cai em verbatim honesto — a canônica é sempre correta).
+- Laudo de método viaja no canal conditions (`metodo:amostragem_exata_entre_criticos;...`).
+- Sistemas MISTOS `[equação, desigualdade]` seguem o motor histórico (filtro por verificação —
+  corpus 107/127); sistemas com 2+ relações puras recusam com nome.
+- Paridade CMD ≡ forma-expressão: `eval(solve(x^2-4>0,x))` publica a MESMA lista.
+- Recusas nomeadas append-only desta face: `non_polynomial_inequality` (família fechada 1 =
+  polinômio univariado), `critical_points_not_rational` (raiz real irrational como ±√2 —
+  ordenação em ℝ fora de ℚ ainda não existe nesta casa), `critical_points_not_complete`,
+  `variable_not_in_relation`, `solve_needs_single_variable`, `inequality_system_unsupported`,
+  `relation_neq_unsupported`, `sample_sign_not_decidable` (defesa), `constant_order_not_decidable`.
+- Borda conhecida: `at(expr, união-de-desigualdades)` recusa com `at_rule_not_equation` — `at`
+  consome regras `xi==valor` (contrato SOLVAL), não relations.
 
 Sessão: `help version format linear|2d|pretty|canonical assume[clear] width N height N clear quit exit`.
 

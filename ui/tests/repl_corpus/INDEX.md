@@ -560,6 +560,10 @@ somente após verificação de resíduo pelo oráculo da casa.
   como recusa NOMEADA `operacao nao suportada` (canal tipado FailureKind::NotSupported —
   ausência ≠ palpite). Intervalos são papel do Reduce/isolate — a face de AVALIAÇÃO já publica
   'k>-1/2' para o caso afim (caso 102). PASS (recusa esperada É o resultado correto).
+  ATUALIZADO em ui-face-desig (gap nº6 do audit): a recusa deixa de ser CRUA e ganha literal
+  canônico `<non_polynomial_inequality>` — sin não é polinômio, a causa é nomeada por caso
+  (família de recusas nomeadas da face de desigualdades, casos 209+). O VEREDITO permanece
+  idêntico (recusa honrosa); só o canal de comunicação melhorou.
 - **109_verbose_trail** — [DESIG-PROVA/arbitragem do dono] contrato de APRESENTAÇÃO da trilha de
   prova: padrão OFF = saída limpa (`k > -1/2`, SEM trace nem condição pendente — condições
   prováveis internamente são descargadas com traço na API de trace); `verbose on` expõe a trilha
