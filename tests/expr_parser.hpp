@@ -186,6 +186,24 @@ class ExprParser {
     std::size_t start = pos_;
     while (pos_ < text_.size() && std::isdigit(static_cast<unsigned char>(text_[pos_]))) ++pos_;
     if (start == pos_) parse_error(text_, "número sem dígitos");
+    /* [DONO/cot-sech] LITERAL DECIMAL na DSL de teste: espelho da borda do produto, onde o
+     * decimal é racional EXATO (lei da casa — medido no REPL: '1.0/(tan(x))' dobra para 1/tan(x)).
+     * A gramática só conhecia inteiro+a/b; o caso do dono exige pinar '1.0/...' literalmente.
+     * Construção por Integer::from_decimal (sem segunda verdade aritmética): dígitos = parte
+     * inteira + fração coladas, denominador = 10^k. Fora do escopo: notação científica. */
+    if (pos_ < text_.size() && text_[pos_] == '.' && pos_ + 1 < text_.size()
+        && std::isdigit(static_cast<unsigned char>(text_[pos_ + 1]))) {
+      const std::string int_digits = text_.substr(start, pos_ - start);
+      ++pos_;
+      const std::size_t fstart = pos_;
+      while (pos_ < text_.size() && std::isdigit(static_cast<unsigned char>(text_[pos_]))) ++pos_;
+      const std::string frac_digits = text_.substr(fstart, pos_ - fstart);
+      const symmath::Integer numer =
+          symmath::Integer::from_decimal((sign < 0 ? "-" : "") + int_digits + frac_digits);
+      const symmath::Integer denom =
+          symmath::Integer::from_decimal("1" + std::string(frac_digits.size(), '0'));
+      return symmath::rational(numer, denom);
+    }
     long long numerator = sign * std::atoll(text_.substr(start, pos_ - start).c_str());
     // racional "a/b" SÓ com dígito colado; "1/(x-1)" é divisão de expressão.
     const std::size_t slash = pos_;
