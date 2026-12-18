@@ -1,0 +1,10 @@
+diff(y,x)[exato] 0
+D(y,x)[exato] 0
+diff(5,x)[exato] 0
+diff(pi,x)[exato] 0
+diff(2*x,x)[exato] 2
+D(sin(x),x)[exato] cos(x)
+dsolve(D(y,x)+1==0,y)[exato] <direct> -x + C1
+expand(D(y,x))[exato] derivative(y,list(1))
+eq(D(y,x),0)[exato] <decidido> falso
+solve(D(y,x)==0,y)recusado: operacao nao suportada pelo motor
