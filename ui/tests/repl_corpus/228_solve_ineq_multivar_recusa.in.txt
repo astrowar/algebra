@@ -1,0 +1,2 @@
+solve(x*y>0,[x,y])
+solve(x>0,y)

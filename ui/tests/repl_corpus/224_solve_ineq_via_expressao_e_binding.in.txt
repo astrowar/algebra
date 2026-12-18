@@ -1,0 +1,3 @@
+eval(solve(x^2-4>0,x))
+q = solve(x^2-4>0,x)
+q

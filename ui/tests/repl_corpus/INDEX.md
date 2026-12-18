@@ -560,6 +560,10 @@ somente após verificação de resíduo pelo oráculo da casa.
   como recusa NOMEADA `operacao nao suportada` (canal tipado FailureKind::NotSupported —
   ausência ≠ palpite). Intervalos são papel do Reduce/isolate — a face de AVALIAÇÃO já publica
   'k>-1/2' para o caso afim (caso 102). PASS (recusa esperada É o resultado correto).
+  ATUALIZADO em ui-face-desig (gap nº6 do audit): a recusa deixa de ser CRUA e ganha literal
+  canônico `<non_polynomial_inequality>` — sin não é polinômio, a causa é nomeada por caso
+  (família de recusas nomeadas da face de desigualdades, casos 209+). O VEREDITO permanece
+  idêntico (recusa honrosa); só o canal de comunicação melhorou.
 - **109_verbose_trail** — [DESIG-PROVA/arbitragem do dono] contrato de APRESENTAÇÃO da trilha de
   prova: padrão OFF = saída limpa (`k > -1/2`, SEM trace nem condição pendente — condições
   prováveis internamente são descargadas com traço na API de trace); `verbose on` expõe a trilha
@@ -1373,3 +1377,86 @@ Veredictos pós-fix (drift único mapeado após cmake RECONFIGURE — armadilha 
 
 Contagens deste fecho: ctest ui/build-adapter 207/207 verde; ctest RAIZ 26/26 verde (lib+F1+rewiring
 juntos); guard strings OK. Push NÃO autorizado.
+
+## Lote ui-face-desig (209–238) — FACE DE DESIGUALDADES no solve + opções baratas numv/lim
+
+Missão herdada do top-10 do audit (docs/design/repl_gap_audit.md): gap nº6 (a8 — desigualdades,
+recusa CRUA medida `solve(x^2-4>0,x)`) e gap nº10 (b1 — `numv(pi,N)` dígitos; b2 — `lim` lateral).
+Método da face ([DESIG-REPL/INEQ-FACE], ui/docs/grammar.md): pontos críticos racionais EXATOS via
+solve() da casa (status Complete exigido) + amostragem de sinal em midpoint racional exato + decisão
+100% em ℚ. Saída = List de átomos/conjunções reparseáveis; paridade CMD≡expressão via core
+compartilhado (`solve_inequality_core`). GTs gerados por wolframscript aquecido (`Reduce[...]`,
+mesma arbitragem do caso 105: Solve dá fulldim-warning {{}} para uniões de dimensão cheia).
+
+### Sucesso (verdade matemática conferida contra Reduce, caso a caso)
+- **209_solve_ineq_quadratica_gt** — x²−4>0 ⇒ `list((x < -2),(x > 2))`. GT `x < -2 || x > 2`. PASS.
+  É O caso-golden do gap nº6: antes recusa CRUA sem literal.
+- **210_solve_ineq_quadratica_lt** — x²−4<0 ⇒ `and(-2 < x, x < 2)`. GT `Inequality[-2,x,2]`. PASS.
+- **211_solve_ineq_quadratica_ge** — borda FECHADA publica `<=` (não `<`): `(x <= -2),(x >= 2)`.
+  GT `x <= -2 || x >= 2`. PASS.
+- **212_solve_ineq_quadratica_le** — par fechado `-2 <= x <= 2` como conjunção. GT chain. PASS.
+- **213_solve_ineq_linear_coef_neg** — líder NEGATIVO `-2x+6>=0` ⇒ `x <= 3`: com raiz única {3},
+  o segmento esquerdo é amostrado em 2 (f=2 satisfaz >=) e o direito em 4 (f=-2 não): quem decide é
+  a AMOSTRA, jamais uma inversão de sentido presumida — espelha normalize_linear do corpus 102 por
+  caminho independente. GT `x <= 3`. PASS.
+- **214_solve_ineq_linear_fracionario** — 2x+3>0 ⇒ `x > -3/2` (fronteira racional fracionária).
+  GT `x > -3/2`. PASS.
+- **215_solve_ineq_raiz_dupla_gt** — x²>0: raiz MÚLTIPLA não vira fronteira falsa — furo em 0:
+  `(x < 0),(x > 0)`. GT `x < 0 || x > 0`. PASS.
+- **216_solve_ineq_raiz_dupla_ge** — x²>=0 cobre a reta inteira INCLUDING 0 (raiz incluída por
+  relação não-estrita + fusão de runs) ⇒ par Extended ±infinity (borda de presentation: canônica
+  verbatim, registrada em grammar.md). GT `Element[x, Reals]`. PASS.
+- **217_solve_ineq_ponto_isolado** — (x−1)²<=0 ⇒ NENHUM intervalo selecionado + raiz isolada ⇒
+  átomo `x==1` (reparseável). GT `x == 1`. PASS.
+- **218_solve_ineq_cubica_tres_raizes** — x³−x<0 com 3 raízes racionais ⇒ `(x < -1), and(0<x, x<1)`.
+  GT `x < -1 || Inequality[0,x,1]`. PASS.
+- **219_solve_ineq_lider_negativo** — 1−x²>0 ⇒ `-1 < x < 1`. GT chain. PASS.
+- **220_solve_ineq_variavel_nos_dois_lados** — x²>x: f=x²−x por TRANSLADA (lhs−rhs preserva sentido).
+  GT `x < 0 || x > 1`. PASS.
+- **221_solve_ineq_constante_verdadeira** — 5>3 sem variável ⇒ todos os reais (decisão por avaliação
+  exata direta, sem partição). GT `True`. PASS.
+- **222_solve_ineq_constante_falsa** — 5<3 ⇒ `sem solucoes (conjunto vazio provado)` — MESMA ausência
+  provada do corpus 15/86 (espelhamento da publicação histórica). GT `False`. PASS.
+- **223_solve_ineq_sem_raiz_real** — x²+1>0 (ZERO real: solve devolve par complexo classificado e
+  IGNORADO no eixo real) ⇒ reta toda; x²+1<0 ⇒ vazio provado. GT `True` / `False`. PASS.
+- **224_solve_ineq_via_expressao_e_binding** — paridade COMANDO≡EXPRESSÃO + pipeline lazy do dono:
+  `eval(solve(...))`, `q = solve(...)` e `q` publicam a MESMA lista (corpo estendido, corpus 85-style).
+  GT de referência `x < -2 || x > 2`. PASS.
+
+### Recusas nomeadas (append-only; cada literal diz a CAUSA — política §6.3 do audit)
+- **225_solve_ineq_transcendental_recusa** — sin fora da família polinomial ⇒
+  `<non_polynomial_inequality>`. GT WM: Reduce nsmet REFUSED (mesma honestidade de 108, agora por caso).
+- **226_solve_ineq_raiz_irracional_recusa** — x²−2>0 tem críticos ±√2: ordenação em ℝ fora de ℚ não
+  existe nesta casa ⇒ `<critical_points_not_rational>` (ausência ≠ palpite; FOLLOW-UP registrado em
+  tmp/uiA_progress.md). GT WL resolve (`x < -Sqrt[2] || x > Sqrt[2]`) — a assinturm é ESCOPO medido.
+- **227_solve_ineq_racional_recusa** — 1/x>2: família quociente fora da fatia 1 ⇒
+  `<non_polynomial_inequality>`. GT `Inequality[0,x,1/2]`.
+- **228_solve_ineq_multivar_recusa** — `[x,y]` ⇒ `<solve_needs_single_variable>`; variável pedida
+  ausente da relação ⇒ `<variable_not_in_relation>`.
+- **229_solve_ineq_sistema_multi_recusa** — 2 relações puras ⇒ `<inequality_system_unsupported>`
+  (interseção multi-relação é onda 2; sistemas MIXTO [eq,ineq] seguem o motor histórico — 107/127).
+
+### Malformadas de relações (pinadas por pedido da missão)
+- **230_malformada_relacao_parcial** — `solve(x^2-4>,x)` e `x<` ⇒ erro[sintaxe] posicional coluna-N.
+  no-gt (contrato de sintaxe da casa).
+- **231_malformada_cadeia_ambigua** — `x<2<3`, `2<=x<=3` ⇒ `trailing input after expression` coluna-N:
+  UM operador relacional por linha (gramática cmp, DECISÃO vigente DESIG-FASE1). no-gt.
+- **232_malformada_solve_aridade** — `solve(x>0)` ⇒ erro[aridade] coluna-6 (gate de argc da sessão).
+  no-gt.
+
+### Opções baratas (gap nº10)
+- **233_numv_pi_digitos** — `numv(pi,25)`: solicitada=25;efetiva=15 ROTULADA (clamp honesto da
+  máquina — pedir mais que double representa não é erro). GT `N[Pi,25]` (25 dígitos WL). PASS.
+- **234_numv_e_digitos_alta** — `numv(e,50)` idem via series_fatorial. GT `N[E,50]`. PASS.
+- **235_numv_digits_invalidos** — `numv(pi,0)`/`numv(pi,-3)` ⇒ `<numv_digits_invalid>` (espelho do
+  InvalidDigitsRequest da lib). no-gt (contrato de recusa).
+- **236_lim_direcional_esquerda_direita** — `lim(1/x,x,0,-1)` ⇒ `-infinity`; `,0,1)` ⇒ `+infinity`
+  (convenção Wolfram Direction->±1 registrada em limit.hpp). GTs medidos. PASS.
+- **237_lim_bilateral_explicito** — slot `0` = bilateral EXPLÍCITO (rota histórica intacta): `lim(x^2,
+  x,2,0)`→4; `lim(1/x,x,0,0)`→ausente `<does-not-exist>` (WM: Indeterminate — mesmo fato, estilo da casa).
+- **238_lim_direction_invalida_e_rota_expressao** — `lim(...,2)` ⇒ `<limit_direction_invalid>`;
+  `eval(lim(1/x,x,0,1))` fecha pela rota EXPRESSÃO (+infinity): paridade guard preservada.
+
+Re-pin legítimo deste lote: **108** troca recusa CRUA por `<non_polynomial_inequality>` (veredicto
+inaltera; só o canal melhora — exatamente o pedido do audit §6.3). Contagem: 30 casos novos
+(209–238); ctest ui completo verde após RECONFIGURE (armadilha do GLOB registrada). Push NÃO autorizado.

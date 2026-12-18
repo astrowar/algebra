@@ -1,0 +1,2 @@
+x<2<3erro[sintaxe] coluna 4: trailing input after expression
+2<=x<=3erro[sintaxe] coluna 5: trailing input after expression

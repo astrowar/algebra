@@ -58,6 +58,8 @@
 #include "symmath/solver/ode_families.hpp"
 #include "symmath/solver/recurrence.hpp" /* [SPRINT-2/F3] recurrence: solve_linear_recurrence (D1 cap 6) */
 #include "symmath/solver/solve.hpp"
+#include "symmath/algebra/polynomial.hpp"      /* [DESIG-REPL/INEQ-FACE] degree(): gate polinomial */
+#include "symmath/inequalities/inequality.hpp" /* [DESIG-REPL/INEQ-FACE] Relation/constraint bridge */
 
 using namespace symmath;
 
@@ -464,6 +466,309 @@ bool eval_at_core(const Expression& target, const Expression& sol,
   return true;
 }
 
+/* ============================================================================
+ * [DESIG-REPL/INEQ-FACE] FACE DE DESIGUALDADES no solve (gap nº6 do audit a8).
+ *
+ * MISSÃO: 'solve(x^2-4>0,x)' parava em RECUSA CRUA ('operacao nao suportada pelo motor'
+ * sem literal). A lib já traz o motor pronto (inequalities/{inequality,analysis,
+ * transformations}.hpp + solver/solve): o que faltava era a COSTURA nesta borda.
+ *
+ * MÉTODO (zero máquinas novas — só faces públicas da lib):
+ *   1. relational nó atômico lhs R rhs (constraint_from_expression) -> f = lhs - rhs
+ *      (subtrair preserva o SENTIDO em ℝ; nenhuma inversão nasce aqui);
+ *   2. pontos críticos = raízes EXATAS de f==0 via solve() da casa, exigindo status
+ *      Complete (completude PROVADA pelo motor; sem prova nada publicado);
+ *   3. cada solução é classificada: RACIONAL (try_rational -> participa das fronteiras),
+ *      ESTRITAMENTE COMPLEXA (is_complex_number com im≠0: não cruza o eixo real — ignorada)
+ *      ou REAL-IRRACIONAL/radical => RECUSA NOMEADA (ordenação em ℝ fora de Q não existe
+ *      nesta casa: 'sem prova nada publicado', jamais palpite);
+ *   4. cada intervalo entre fronteiras consecutivas é AMOSTRADO num ponto racional médio
+ *      exato ((a+b)/2 em Q; rays usam r∓1); o sinal de f na amostra sai por substitute+
+ *      simplify+try_rational (fecho EXATO em ℚ para polinômios) e decide o segmento pela
+ *      relação pedida. Raízes são incluídas nos segmentos quando a relação é NÃO-ESTRITA
+ *      (f(r)=0 satisfaz <= e >= por avaliação direta).
+ *   5. peças publicadas como AST da casa (cond_less/.../cond_and/cond_equal numa List):
+ *      reparseáveis pela gramática cmp (§DESIG-FASE1), exceto os nós Extended ±infinity
+ *      da linha inteira (borda documentada em ui/docs/grammar.md).
+ *
+ * Recusas nomeadas APPEND-ONLY (canal qualifier, ≤31 bytes): cada uma diz a CAUSA.
+ * ==========================================================================*/
+
+struct InequalitySolution {
+  std::vector<Expression> pieces; /* união disjuntiva: átomo/conjunção por trecho */
+  bool empty_proven = false;      /* relação FALSA em toda reta: conjunto vazio PROVADO */
+};
+
+/* Varredura própria de símbolos livres (o helper collect_free_symbols do adapter vive mais
+ * abaixo e tem outro escopo; aqui o nome distingue para evitar colisões de merge). */
+static void ineq_collect_symbols(const Expression& expression, std::vector<Expression>& acc) {
+  if (expression.is_null()) return;
+  if (expression.type() == NodeType::Symbol) {
+    for (const Expression& seen : acc)
+      if (seen == expression) return;
+    acc.push_back(expression);
+    return;
+  }
+  for (const Expression& child : expression.args()) ineq_collect_symbols(child, acc);
+}
+
+static bool ineq_mentions(const Expression& root, const Expression& needle) {
+  std::vector<Expression> acc;
+  ineq_collect_symbols(root, acc);
+  for (const Expression& s : acc)
+    if (s == needle) return true;
+  return false;
+}
+
+/* Rational canônico -> nó Expression canônico (divisão fechada + simplify; Q puro). */
+static Expression rational_to_expr(const Rational& value) {
+  return simplify(number(value.numerator()) / number(value.denominator()));
+}
+
+/* Semântica de UM segmento aberto: o interior nunca contém raiz, logo o sinal da amostra
+ * é Negative(=-1)/Positive(=+1) e Zero impossible por construção. */
+static bool relation_accepts_sign(Relation relation, int sign) {
+  switch (relation) {
+    case Relation::Less:
+    case Relation::LessEqual:
+      return sign < 0;
+    case Relation::Greater:
+    case Relation::GreaterEqual:
+      return sign > 0;
+    default:
+      return false; /* Equal/NotEqual gateados antes desta função */
+  }
+}
+
+/* A relação inclui zeros (f(r)=0 satisfaz)? Só as NÃO-ESTRITAS. */
+static bool relation_includes_zero(Relation relation) {
+  return relation == Relation::LessEqual || relation == Relation::GreaterEqual;
+}
+
+/* Peça "todos os reais": x está entre -infinity e +infinity (nós Extended da casa). */
+static Expression ineq_full_line_piece(const Expression& variable) {
+  return cond_and({cond_greater(variable, negative_infinity()),
+                   cond_less(variable, positive_infinity())});
+}
+
+bool solve_inequality_core(const Expression& relation_node, const Expression& variable,
+                           InequalitySolution* out_sol, const char** refusal) {
+  *refusal = nullptr;
+  out_sol->pieces.clear();
+  out_sol->empty_proven = false;
+
+  InequalityConstraint constraint;
+  if (!constraint_from_expression(relation_node, &constraint)) {
+    *refusal = "relation_not_an_atom";
+    return false;
+  }
+  const Relation relation = constraint.relation;
+  if (relation == Relation::Equal) {
+    /* forma de EQUAÇÃO segue a rota solve histórica (nunca interceptada por engano) */
+    *refusal = "relation_is_equation_use_solve";
+    return false;
+  }
+  if (relation == Relation::NotEqual) {
+    /* != é complemento — fora da fatia 1; ausência HONESTA nomeada (gramática nem emite '!') */
+    *refusal = "relation_neq_unsupported";
+    return false;
+  }
+
+  /* Passo 1: f = lhs - rhs (sentido preservado por subtração injectiva em ℝ). */
+  Expression f = simplify(constraint.lhs - constraint.rhs);
+  if (f.is_null()) {
+    *refusal = "relation_form_lost";
+    return false;
+  }
+
+  /* Passo 1b: SEM símbolos livres => relação constante: decidida POR EVALUAÇÃO EXATA. */
+  std::vector<Expression> symbols;
+  ineq_collect_symbols(f, symbols);
+  if (symbols.empty()) {
+    const OrderResult order = compare_values(f, number(0));
+    bool holds;
+    if (order == OrderResult::Less) {
+      holds = (relation == Relation::Less || relation == Relation::LessEqual);
+    } else if (order == OrderResult::Greater) {
+      holds = (relation == Relation::Greater || relation == Relation::GreaterEqual);
+    } else if (order == OrderResult::Equal) {
+      holds = relation_includes_zero(relation);
+    } else {
+      *refusal = "constant_order_not_decidable";
+      return false;
+    }
+    if (holds) {
+      out_sol->pieces.push_back(ineq_full_line_piece(variable));
+    } else {
+      out_sol->empty_proven = true;
+    }
+    return true;
+  }
+
+  /* Passo 2: a desconhecida PEDIDA precisa aparecer na relação (ausência nomeada). */
+  if (!ineq_mentions(f, variable)) {
+    *refusal = "variable_not_in_relation";
+    return false;
+  }
+
+  /* Passo 3: família fechat 1 = POLINÔMIO univariado; o resto recusa nomeada. */
+  const DegreeResult deg = degree(f, variable);
+  if (!deg.is_polynomial) {
+    *refusal = "non_polynomial_inequality";
+    return false;
+  }
+
+  /* Passo 4: pontos críticos EXATOS via solve() da casa; completidade exigida. */
+  std::vector<Rational> critical;
+  {
+    SolutionSet roots;
+    try {
+      roots = solve({cond_equal(f, number(0))}, std::vector<Expression>{variable},
+                    Assumptions(), SolveOptions());
+    } catch (...) {
+      *refusal = "roots_solver_trap";
+      return false;
+    }
+    if (map_failure(roots.failure) != SYM_OP_OK) {
+      *refusal = "inequality_roots_absent";
+      return false;
+    }
+    if (!roots.proven_empty()) {
+      if (roots.status != SolveStatus::Complete) {
+        *refusal = "critical_points_not_complete";
+        return false;
+      }
+      for (const auto& assignment_set : roots.solutions) {
+        for (const auto& rule : assignment_set) {
+          const Expression value = simplify(rule.to);
+          if (value.try_rational()) {
+            critical.push_back(*value.try_rational());
+            continue;
+          }
+          if (is_complex_number(value)) {
+            /* par estritamente complexo: NÃO cruza o eixo real — não divide sinais em ℝ.
+             * Parte imaginária zero (=real disfarçado) volta ao mundo racional. */
+            const std::vector<Expression> parts = value.args();
+            if (parts.size() == 2u) {
+              const std::optional<Rational> im = parts[1].try_rational();
+              if (im && im->is_zero()) {
+                const std::optional<Rational> re = parts[0].try_rational();
+                if (re) {
+                  critical.push_back(*re);
+                  continue;
+                }
+              } else if (im) {
+                continue; /* complexa genuína: ignorada POR CONSTRUTO do eixo real */
+              }
+            }
+          }
+          /* real-irracional (±√d etc.): ordenação em ℝ fora de Q não existe nesta casa —
+           * ausência NOMEADA, jamais palpite (registro de follow-up em tmp/uiA_progress.md). */
+          *refusal = "critical_points_not_rational";
+          return false;
+        }
+      }
+    }
+  }
+  /* ordem determinística + dedupe (raízes múltiplas não duplicam fronteira). */
+  std::sort(critical.begin(), critical.end(),
+            [](const Rational& a, const Rational& b) { return a < b; });
+  critical.erase(std::unique(critical.begin(), critical.end()), critical.end());
+
+  /* Passo 5: fronteiras como nós racionais canônicos. */
+  std::vector<Expression> bounds;
+  bounds.reserve(critical.size());
+  for (const Rational& r : critical) bounds.push_back(rational_to_expr(r));
+  const size_t k = bounds.size();
+  const bool include_roots = relation_includes_zero(relation);
+
+  /* Amostragem EXATA por segmento: k+1 intervalos abertos separados pelas fronteiras. */
+  std::vector<bool> selected(k + 1u, false);
+  for (size_t i = 0; i <= k; i++) {
+    Expression sample;
+    if (bounds.empty()) {
+      /* SEM fronteiras (zero reais): um único segmento (a reta inteira); qualquer ponto
+       * decide seu sinal — 0 é canônico e sempre exato em Q. */
+      sample = number(0);
+    } else if (i == 0u) {
+      sample = simplify(bounds[0] - number(1)); /* raio esquerdo: r0 - 1 */
+    } else if (i == k) {
+      sample = simplify(bounds[k - 1] + number(1)); /* raio direito: r(k-1) + 1 */
+    } else {
+      /* midpoint racional exato: (a+b)/2 fechado em Q (medido: fold canônico) */
+      sample = simplify((bounds[i - 1] + bounds[i]) / number(2));
+    }
+    const Expression at_sample =
+        simplify(substitute(f, std::vector<Replacement>{Replacement{variable, sample}}));
+    const std::optional<Rational> value = at_sample.try_rational();
+    if (!value) {
+      /* impossível para polinômio sobre Q — defesa honesta: ausência tipada, nunca chute */
+      *refusal = "sample_sign_not_decidable";
+      return false;
+    }
+    selected[i] = relation_accepts_sign(relation, value->sign());
+  }
+
+  /* Solutions isoladas: raiz cujos dois lados vizinhos NÃO foram selecionados e a relação
+   * inclui zeros (ex.: (x-1)^2<=0 => {1}) — átomo x==r reparseável. */
+  if (include_roots && !selected.empty()) {
+    for (size_t t = 0; t < k; t++) {
+      if (!selected[t] && !selected[t + 1]) {
+        out_sol->pieces.push_back(cond_equal(variable, bounds[t]));
+      }
+    }
+  }
+
+  /* Runs de segmentos selecionados contíguos; fusão através da raiz intermediária SOMENTE
+   * quando a relação a inclui (>=/<=). Raiz exclusiva (<,>) separa runs — correto mesmo em
+   * raiz de multiplicidade par (a União fica com o furo, ex.: x^2>0 => x<0 ou x>0). */
+  size_t i = 0;
+  while (i <= k) {
+    if (!selected[i]) {
+      i++;
+      continue;
+    }
+    size_t end = i;
+    while (end < k && include_roots && selected[end + 1]) end++;
+    const bool lo_ray = (i == 0u);
+    const bool hi_ray = (end == k);
+    Expression piece;
+    if (lo_ray && hi_ray) {
+      piece = ineq_full_line_piece(variable);
+    } else {
+      Expression conj_a;
+      Expression conj_b;
+      bool has_a = false;
+      bool has_b = false;
+      if (!lo_ray) {
+        /* orientação canônica de leitura: a desconhecida à ESQUERDA ('x > a', 'x >= a') */
+        conj_a = include_roots ? cond_geq(variable, bounds[i - 1])
+                               : cond_greater(variable, bounds[i - 1]);
+        has_a = true;
+      }
+      if (!hi_ray) {
+        conj_b = include_roots ? cond_leq(variable, bounds[end])
+                               : cond_less(variable, bounds[end]);
+        has_b = true;
+      }
+      if (has_a && has_b) {
+        piece = cond_and({conj_a, conj_b});
+      } else {
+        piece = has_a ? conj_a : conj_b;
+      }
+    }
+    out_sol->pieces.push_back(piece);
+    i = end + 1;
+  }
+
+  if (out_sol->pieces.empty()) {
+    /* nenhum segmento selecionado e nenhuma raiz isolada: conjunto vazio provado pela
+     * partição completa (cada ponto da reta foi coberto por algum teste acima). */
+    out_sol->empty_proven = true;
+  }
+  return true;
+}
+
 bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
                         const sm_node& nd, Expression* out) {
   std::vector<Expression> args;
@@ -562,8 +867,29 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
       return conv_refuse("intg_arity");
     }
     if (name == "lim") {
-      if (args.size() != 3u) return conv_refuse("lim_arity");
-      LimitResult r = limit(args[0], limit_point(args[1], args[2]));
+      /* [DESIG-REPL/b2-audit] paridade CMD≡expressão: 4º slot OPCIONAL de direção lateral
+       * (mesma convenção Wolfram -1/+1 e mesmas recusas nomeadas do op_limit). */
+      if (args.size() != 3u && args.size() != 4u) return conv_refuse("lim_arity");
+      Direction direction; /* TwoSided por default: forma histórica intacta */
+      if (args.size() == 4u) {
+        /* forma-dobra antes da leitura: '-1' chega como AST de sinal (não racional); o
+         * dobramento é camada de apresentação (nunca decide nada matemático). */
+        const Expression dir_node = simplify(args[3]);
+        const std::optional<Rational> dir_rat = dir_node.try_rational();
+        if (!dir_rat || !dir_rat->is_integer()) {
+          return conv_refuse("limit_direction_invalid");
+        }
+        const long dir = dir_rat->numerator().to_long_long();
+        if (dir < -1 || dir > 1) {
+          return conv_refuse("limit_direction_invalid");
+        }
+        if (dir < 0) {
+          direction.kind = DirectionKind::FromBelow;
+        } else if (dir > 0) {
+          direction.kind = DirectionKind::FromAbove;
+        }
+      }
+      LimitResult r = limit(args[0], limit_point(args[1], args[2], direction));
       if (!r.resolved()) return conv_refuse("limit_unresolved");
       *out = r.value;
       return true;
@@ -590,6 +916,24 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
         unk.push_back(args[1]);
       }
       if (unk.empty()) return conv_refuse("solve_arity");
+      /* [DESIG-REPL/INEQ-FACE] paridade CMD≡expressão: mesma core da face de desigualdades
+       * (gap nº6). Uniões publicam como List de átomos/conjunções reparseáveis; vazio-provado
+       * segue a recusa histórica da rota (solve_no_solutions — precedência SOLVAL pinada). */
+      {
+        InequalityConstraint probe;
+        if (constraint_from_expression(args[0], &probe) &&
+            probe.relation != Relation::Equal) {
+          if (unk.size() != 1u) return conv_refuse("solve_needs_single_variable");
+          InequalitySolution solution;
+          const char* why = nullptr;
+          if (!solve_inequality_core(args[0], unk[0], &solution, &why)) {
+            return conv_refuse(why);
+          }
+          if (solution.empty_proven) return conv_refuse("solve_no_solutions");
+          *out = list(solution.pieces);
+          return true;
+        }
+      }
       SolutionSet set;
       try {
         set = solve({args[0]}, unk, Assumptions(), SolveOptions());
@@ -673,14 +1017,28 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
        * apresentação [aproximado] não viaja dentro de expressão — os dígitos '~' vivem no próprio
        * valor formatado pela ilha Numeric. [NUMV-DISTRIB] compostas com π/e fecham agora pela rota
        * recursiva estrutural DENTRO da expressão ('1+numv(pi)' dobra para 1+~π). */
-      if (args.size() != 1u) return conv_refuse("numv_arity");
+      if (args.size() != 1u && args.size() != 2u) return conv_refuse("numv_arity");
+      /* [DESIG-REPL/b1-audit] paridade CMD≡expressão: 2º slot OPCIONAL de dígitos
+       * solicitados (mesma validação/rotulagem do op_numeric). */
+      long long requested_digits = static_cast<long long>(machine_precision().decimal_digits);
+      if (args.size() == 2u) {
+        /* dobra-first pela MESMA disciplina do slot de direção do lim (presentation-fold) */
+        const Expression digits_node = simplify(args[1]);
+        const std::optional<Rational> digits_rat = digits_node.try_rational();
+        if (!digits_rat || !digits_rat->is_integer() ||
+            !digits_rat->numerator().fits_long_long() ||
+            digits_rat->numerator().to_long_long() < 1) {
+          return conv_refuse("numv_digits_invalid");
+        }
+        requested_digits = digits_rat->numerator().to_long_long();
+      }
       Expression val = n_evaluate(args[0]);
       if (!val.is_null() && is_approximate(val)) {
         *out = val;
         return true;
       }
       const NumvEvaluated rec =
-          numv_eval(args[0], static_cast<long long>(machine_precision().decimal_digits));
+          numv_eval(args[0], requested_digits);
       if (rec.available && rec.origin == NumericOrigin::MachineApproximation) {
         *out = approximate(Numeric{rec.value.to_double().value_or(0.0)});
         return true;
@@ -3243,15 +3601,34 @@ sm_status op_limit(const char* const* argv, int argc, sm_result* out) {
   sm_err_cat cat = SYM_ERR_NONE;
   bool too_big = false;
   LimitResult r;
-  if (argc != 3) {
+  /* [DESIG-REPL/b2-audit] argc 3..4: slot OPCIONAL de direção lateral na convenção Wolfram
+   * registrada em limit.hpp ('direcao por cima/por baixo codificada como -1/+1'):
+   *   -1 = pela ESQUERDA (x -> a-, FromBelow); +1 = pela DIREITA (x -> a+, FromAbove);
+   *    0 = bilateral EXPLÍCITO (idêntico ao argc==3 histórico — goldens intactos).
+   * Sem lib-change: Direction{}/LimitPoint já são face pública; a borda só transporte-a. */
+  if (argc != 3 && argc != 4) {
     return SYM_OP_INVALID_ARG;
+  }
+  Direction direction; /* default TwoSided: rota histórica byte-idêntica */
+  if (argc == 4) {
+    char* endp = NULL;
+    long dir = strtol(argv[3], &endp, 10);
+    if (endp == argv[3] || *endp != '\0' || dir < -1 || dir > 1) {
+      copy_capped("limit_direction_invalid", out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+      return SYM_OP_INVALID_ARG;
+    }
+    if (dir < 0) {
+      direction.kind = DirectionKind::FromBelow;
+    } else if (dir > 0) {
+      direction.kind = DirectionKind::FromAbove;
+    }
   }
   if (!text_to_expr(argv[0], &f, &cat) || !text_to_expr(argv[1], &x, &cat) ||
       !text_to_expr(argv[2], &at, &cat)) {
     return SYM_OP_INVALID_ARG;
   }
   try {
-    r = limit(f, limit_point(x, at));
+    r = limit(f, limit_point(x, at, direction));
   } catch (...) {
     return SYM_OP_INVALID_ARG;
   }
@@ -3379,7 +3756,24 @@ sm_status op_numeric(const char* const* argv, int argc, sm_result* out) {
   Expression e;
   sm_err_cat cat = SYM_ERR_NONE;
   bool too_big = false;
-  if (argc != 1 || !text_to_expr(argv[0], &e, &cat)) {
+  /* [DESIG-REPL/b1-audit] argc 1..2: segundo slot OPCIONAL = dígitos SOLICITADOS
+   * (numv(pi,50)); a lib sempre rotulou solicitada-vs-efetiva, então pedir mais do que a
+   * máquina representa é honestidade, não erro. <=0/não-inteiro vira recusa nomeada própria
+   * da borda (espelho do InvalidDigitsRequest da lib). */
+  if (argc < 1 || argc > 2) {
+    return SYM_OP_INVALID_ARG;
+  }
+  long long requested_digits = static_cast<long long>(machine_precision().decimal_digits);
+  if (argc == 2) {
+    char* endp = NULL;
+    long long digits = strtoll(argv[1], &endp, 10);
+    if (endp == argv[1] || *endp != '\0' || digits < 1) {
+      copy_capped("numv_digits_invalid", out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+      return SYM_OP_INVALID_ARG;
+    }
+    requested_digits = digits;
+  }
+  if (!text_to_expr(argv[0], &e, &cat)) {
     return SYM_OP_INVALID_ARG;
   }
   try {
@@ -3413,7 +3807,7 @@ sm_status op_numeric(const char* const* argv, int argc, sm_result* out) {
        * silenciosa para [exato] continua PROIBIDA: exact=false por construção. Compostas
        * (pi*pi, 2*pi…) seguem com a recusa nomeada histórica ([ADIADO] documentado). */
       const TranscendentDigits dig =
-          transcendental_digits(val, static_cast<long long>(machine_precision().decimal_digits));
+          transcendental_digits(val, requested_digits);
       if (dig.available) {
         Expression pub = approximate(Numeric{dig.value});
         char line_prec[96];
@@ -3440,7 +3834,7 @@ sm_status op_numeric(const char* const* argv, int argc, sm_result* out) {
        * histórica acima (corpus 33: qualificador vazio é OUTRA causa) e o símbolo livre ganha
        * nome próprio (symbol_not_bound — ausência legítima). */
       const NumvEvaluated rec =
-          numv_eval(e, static_cast<long long>(machine_precision().decimal_digits));
+          numv_eval(e, requested_digits);
       if (rec.available && rec.origin == NumericOrigin::MachineApproximation) {
         Expression pub = approximate(Numeric{rec.value.to_double().value_or(0.0)});
         char line_prec[96];
@@ -3856,6 +4250,27 @@ sm_status op_equivalent(const char* const* argv, int argc, sm_result* out) {
   return SYM_OP_OK;
 }
 
+/* Publicação comum da face de desigualdades (gap nº6): lista de peças + laudo de método no
+ * canal conditions. Espelha a publicação histórica do op_solve (rótulo <complete>, ausência
+ * provada com texto dedicado). Define-se AQUI (depois de expr_to_text/copy_capped) para as
+ * duas rotas: CMD op_solve e forma-expressão eval_expression_op." */
+static void publish_inequality_solution(const InequalitySolution& solution, sm_result* out,
+                                        bool* too_big) {
+  out->n_entries = 1;
+  out->exact = true; /* decisão 100% em Q (ordem canônica) — rótulo fiel */
+  copy_capped(solve_status_name(SolveStatus::Complete), out->qualifier, sizeof(out->qualifier),
+              NULL_BOOL());
+  copy_capped("metodo:amostragem_exata_entre_criticos;criticos:enumeracao_completa_do_solver",
+              out->conditions, sizeof(out->conditions), NULL_BOOL());
+  if (solution.empty_proven) {
+    /* espelho exato da ausência-provada histórica do op_solve (corpus 15/86) */
+    copy_capped("sem solucoes (conjunto vazio provado)", out->text, sizeof(out->text),
+                NULL_BOOL());
+    return;
+  }
+  expr_to_text(list(solution.pieces), out, too_big);
+}
+
 sm_status op_solve(const char* const* argv, int argc, sm_result* out) {
   /* Formas: solve(eq,x) ou solve([eq1,eq2],[x,y]) */
   std::vector<Expression> eqs, unk;
@@ -3906,6 +4321,48 @@ sm_status op_solve(const char* const* argv, int argc, sm_result* out) {
   }
   if (unk.empty()) {
     return SYM_OP_INVALID_ARG;
+  }
+  /* [DESIG-REPL/INEQ-FACE] Gate da face de desigualdades (gap nº6 do audit — antes caía em
+   * recusa CRUA do motor). Intercepta SOMENTE sistemas com relações PURAS (sem equação ==):
+   * sistemas MISTOS [equação, desigualdade] seguem para o motor histórico, que já filtra
+   * raízes pela relação (pins corpus 107/127 — '[x^2-2==0, x>0]'→'x=2^(1/2)' permanece). */
+  {
+    bool saw_pure_relation = false;
+    bool saw_equation_or_other = false;
+    Expression relation_node;
+    for (const Expression& eq : eqs) {
+      InequalityConstraint probe;
+      if (constraint_from_expression(eq, &probe) && probe.relation != Relation::Equal) {
+        saw_pure_relation = true;
+        relation_node = eq;
+      } else {
+        saw_equation_or_other = true;
+      }
+    }
+    if (saw_pure_relation && !saw_equation_or_other) {
+      if (eqs.size() != 1u) {
+        copy_capped("inequality_system_unsupported", out->qualifier, sizeof(out->qualifier),
+                    NULL_BOOL());
+        return SYM_OP_NOT_SUPPORTED;
+      }
+      if (unk.size() != 1u) {
+        copy_capped("solve_needs_single_variable", out->qualifier, sizeof(out->qualifier),
+                    NULL_BOOL());
+        return SYM_OP_NOT_SUPPORTED;
+      }
+      InequalitySolution solution;
+      const char* why = nullptr;
+      if (!solve_inequality_core(relation_node, unk[0], &solution, &why)) {
+        copy_capped(why, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+        return SYM_OP_NOT_SUPPORTED;
+      }
+      bool too_big_pub = false;
+      publish_inequality_solution(solution, out, &too_big_pub);
+      if (too_big_pub) {
+        return SYM_OP_RESOURCE_LIMIT;
+      }
+      return SYM_OP_OK;
+    }
   }
   try {
     SolveOptions opts; /* Complete por padrao: conjunto completo com condicoes */

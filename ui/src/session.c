@@ -52,7 +52,10 @@ static const cmd_entry commands[] = {
    * O ADAPTADOR continua sendo quem recusa forma invalida (argc 3 virou spec, nao limite
    * unico): alargar aqui apenas deixa a sessao entregar o slot ao motor. */
   CMD("intg", SYM_OP_INTEGRATE, 2, 5),
-  CMD("lim", SYM_OP_LIMIT, 3, 3),
+  /* [DESIG-REPL/b2-audit] argc 3..4: o slot opcional leva a DIREÇÃO lateral (-1 esquerda,
+   * 0 bilateral explícito, +1 direita; convenção Wolfram registrada em limit.hpp).
+   * A sessao so transporta; quem valida/decide e o adaptador (lib pronta: Direction{}). */
+  CMD("lim", SYM_OP_LIMIT, 3, 4),
   CMD("series", SYM_OP_SERIES, 4, 4),
   CMD("simplify", SYM_OP_SIMPLIFY, 1, 1),
   CMD("expand", SYM_OP_EXPAND, 1, 1),
@@ -62,7 +65,9 @@ static const cmd_entry commands[] = {
   CMD("cancel", SYM_OP_CANCEL, 1, 1),
   CMD("texp", SYM_OP_TRIG_EXPAND, 1, 1),
   CMD("treduce", SYM_OP_TRIG_REDUCE, 1, 1),
-  CMD("numv", SYM_OP_NUMERIC, 1, 1),
+  /* [DESIG-REPL/b1-audit] argc 1..2: segundo slot OPCIONAL = dígitos solicitados
+   * (numv(pi,50)); validação/arredondamento honesto vivem no adaptador (lib pronta). */
+  CMD("numv", SYM_OP_NUMERIC, 1, 2),
   CMD("eq", SYM_OP_EQUIVALENT, 2, 2),
   CMD("solve", SYM_OP_SOLVE, 2, 4),
   /* [DSOLVE] classe + dados estruturados; o adaptador valida argc por classe e recusa nomeado. */

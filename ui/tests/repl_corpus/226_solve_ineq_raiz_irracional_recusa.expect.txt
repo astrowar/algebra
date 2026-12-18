@@ -1,0 +1,1 @@
+solve(x^2-2>0,x)recusado: operacao nao suportada pelo motor <critical_points_not_rational>
