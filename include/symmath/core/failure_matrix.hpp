@@ -257,15 +257,18 @@ inline constexpr FailureMatrixEntry kFailureMatrix[] = {
     {FailureFamily::Solver, FailureKind::None, nullptr,
      "solve/solve_values_report: SolutionSet::failure + SolveProvenance::conditions"},
     {FailureFamily::Solver, FailureKind::InvalidArgument, nullptr,
-     "solve/solve_values_report: ProjectionStatus + FailureKind (sem literal)"},
+     "solve/solve_values_report: ProjectionStatus + FailureKind (sem literal); causa nomeada por "
+     "SolveRefusal::solve_refusal_name() [SPRINT-0]"},
     {FailureFamily::Solver, FailureKind::NotSupported, nullptr,
-     "solve/solve_values_report: ProjectionStatus::NotSupported + SolveStatus"},
+     "solve/solve_values_report: ProjectionStatus::NotSupported + SolveStatus; causa nomeada por "
+     "SolveRefusal (relation_not_an_equation / nonlinear_system_out_of_slice) [SPRINT-0]"},
     {FailureFamily::Solver, FailureKind::ResourceLimit, nullptr,
      "solve/solve_values_report: teto de busca reportado por FailureKind"},
 
     // --- calculus: CANAL TIPADO, sem literal (enums + *_status_name) ------------------------
     {FailureFamily::Calculus, FailureKind::None, nullptr,
-     "integrate/limit/series: IntegrationStatus/LimitStatus/SeriesSumStatus + *_name()"},
+     "integrate/limit/series: IntegrationStatus/LimitStatus/SeriesSumStatus + *_name(); "
+     "IntegrationRefusal tipado incl. iter_range_inverted em faixas iteradas [SPRINT-0]"},
     {FailureFamily::Calculus, FailureKind::InvalidArgument, nullptr,
      "differentiate: DerivativeVector::blocked_at + FailureKind; integrate: ranges vazios"},
     {FailureFamily::Calculus, FailureKind::NotSupported, nullptr,

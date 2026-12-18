@@ -44,6 +44,27 @@ enum class SolveStatus { Complete, Generic, BranchLimited, Unknown };
 
 SYMMATH_API const char* solve_status_name(SolveStatus status);   // diagnostico
 
+/* [SPRINT-0/RECUSAS-CRUAS] CAUSA nomeada append-only das recusas estruturadas do núcleo solve,
+ * no mesmo molde tipado de IntegrationRefusal (calculus/integrate.hpp) e da norma da matriz
+ * normativa (failure_matrix.hpp regra 4: famílias com canal tipado NÃO usam literal solto — o
+ * literal canônico vive em solve_refusal_name(), ponto único):
+ *   NonlinearSystemOutsideSlice -> sistema multi-desconhecido cuja extração linear falha
+ *     (ex.: [x*y==1, x+y==3]): o núcleo exato de sistemas cobre APENAS lineares+quadrados
+ *     paramétricos SLD-05; antes a recusa chegava CRUA ('entrada invalida para esta operacao',
+ *     audit §6.2). ACIONÁVEL: enviar um sistema LINEAR nas incógnitas (ou uma única equação
+ *     univariada — rota solve_one), ou resolver não-linear por outra face numerica.
+ *   RelationNotAnEquation -> entrada RELACIONAL sem equação alguma (ex.: x^2-4>0 sozinho):
+ *     solve consome EQUAÇÕES; desigualdades puras pertencem à família inequalities (verificação)
+ *     ou ao caminho Reduce/isolate registrado em docs/desigualdades.md. Espelha Solve::nsmet do WM.
+ * Literais ≤ SYM_UI_MAX_QUAL (32 bytes) — disciplina de ClosedFormNotCertified. Append-only. */
+enum class SolveRefusal {
+  None = 0,
+  NonlinearSystemOutsideSlice,
+  RelationNotAnEquation
+};
+
+SYMMATH_API const char* solve_refusal_name(SolveRefusal refusal);   // literal canônico ASCII
+
 // Cubics/Quartics do Wolfram: expressing raizes por radicais ou Keeping RootOf.
 enum class ClosedFormPolicy { Radicals, RootObjects };
 
@@ -87,6 +108,10 @@ struct SolutionSet {
   Assumptions conditions;                 // restringem o espaco de parametros
   FailureKind failure = FailureKind::None;
   ProofOrigin origin = ProofOrigin::Unverified;   // [SPRINT-2/F1] append-only no fim; decisões exatas em Q fecham ExactComputation, recusas ficam Unverified
+  /* [SPRINT-0/RECUSAS-CRUAS] causa tipada append-only no fim dos dados: quando failure!=None,
+   * `refusal` NOMEIA o sítio da recusa estruturada (default None preserva todo comportamento
+   * vigente byte-a-byte; consumidor presentation publica o literal de solve_refusal_name()). */
+  SolveRefusal refusal = SolveRefusal::None;
 
   SYMMATH_API bool empty() const { return solutions.empty(); }
   SYMMATH_API std::size_t size() const { return solutions.size(); }
