@@ -1,0 +1,7 @@
+intg(1/tan(x),x)[exato] <closed> log(sin(x)) + C
+condicoes:
+nonzero(sin(x)), nonzero(cos(x))
+intg(1.0/(tan(x)),x)[exato] <closed> log(sin(x)) + C
+condicoes:
+nonzero(sin(x)), nonzero(cos(x))
+q[exato] q

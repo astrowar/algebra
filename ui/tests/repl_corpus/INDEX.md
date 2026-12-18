@@ -91,10 +91,13 @@ capturado atual até a correção ser decidida).
 - **09_intg_definida_exp** — ∫₀¹eˣdx = e−1 publicado como `-1 + e` (substituição formal
   F(b)−F(a)). GT `-1 + E`. PASS.
 - **10_intg_definida_quad** — ∫₀³x²dx = [x³/3]₀³ = 9. GT `9`. PASS.
-- **11_intg_recusa_nao_elementar** — `intg(exp(x^2),x)` → recusado (operacao nao suportada).
+- **11_intg_recusa_nao_elementar** — `intg(exp(x^2),x)` → recusado (operacao nao suportada
+  `<no_verified_primitive>` desde o commit lib 6b3b786 do irmão calc-cot-sech — D1: recusas de
+  intg-indefinida fora da família parametrizada ganham o literal canônico append-only já existente;
+  antes deste fix a saída era crua SEM <> — expect REGRAVADO com --record e esta justificativa).
   ESPERADO: e^(x²) não tem primitiva elementar; a casa só publica primitiva VERIFICADA e a
-  recusa é o comportamento correto (ausência ≠ palpite). no-gt: em Wolfram existiria
-  (√π/2)erfi(x), fora do contrato elementar da casa. PASS (recusa esperada).
+  recusa é o comportamento correto (ausência ≠ palpite). GT Wolfram existiria (√π/2)erfi(x),
+  fora do contrato elementar da casa. PASS (recusa esperada, agora NOMEADA).
 - **64_intg_simbolico_quadrado** — FTC com LIMITE SUPERIOR SIMBÓLICO ([FTC-PARAM], commit
   f0b2306, docs/ftc_symbolic_bounds.md): ∫₀ˣ u²du = x³/3 publicado como `1/3 * x^3` com
   status `<closed>` e rótulo [exato] — gate estrutural de continuidade (integrando só de
@@ -955,3 +958,50 @@ Derivative uniformemente nas formas nested e canonical (comportamento idêntico 
 nenhuma rota extra afetada). Nota de borda honesta (pré-existente, fora deste escopo):
 `dsolve(D(D(y,x),x)-D(y,x,2)==0,y)` (operador identicamente nulo) cai em recusa nomeada
 `<invalid-argument>` do motor — ausência honesta, jamais família silenciosa.
+
+### Lote HYP-ALIAS (160–163) — aliases definicionais coth/sech/csch + integrais cotangentas
+
+Fatia ui combinada com o irmão calc-cot-sech (spec dele; commit lib 6b3b786 D1+D2a). Mecanismo:
+[LN-ALIAS] extendido — os nomes entram no catálogo fechado do parser (append-only após
+classify_continuity_at, banner 47→50 funcs automático) e o tradutor (convert_fn) os dobra
+DEFINICIONALMENTE em árvores cosh/sinh existentes ANTES de montar o nó: coth(a)≡cosh(a)·sinh(a)⁻¹,
+sech(a)≡cosh(a)⁻¹, csch(a)≡sinh(a)⁻¹. ZERO enum/nó novo na AST (arquitetura-int §3 do dono);
+aridade monocular estrita (outra aridade cai na recusa existente de sin/tanh). Nota de fronteira:
+map(coth,...) segue recusado <map_head_not_in_catalog> — map_head_kind resolve só FnKind puros
+(escopo desta fatia é a rota EXPRESSÃO; documentado, não bug).
+
+- **160_alias_hyperbolicos_eval** — round-trip estrutural dos três aliases via eval (linha avulsa
+  = EVAL): `eval(coth(2*x))` publica `cosh(2 * x) * sinh(2 * x)^(-1)` — a DEFINIÇÃO de coth
+  (cosh/sinh, identidade elementar), com argumento composto 2x exercitando a conversão dentro de
+  expressão aninhada; `eval(sech(x))` → `cosh(x)^(-1)` e `eval(csch(x))` → `sinh(x)^(-1)` (inverso
+  multiplicativo, convenção da tabela de tradução `(x)^(-1)` ≡ 1/x). GT medido: Coth[2*x],
+  Sech[x], Csch[x] — MESMOS objetos, só que o oráculo imprime o átomo enquanto a casa publica a
+  definição estrutural que O ORÁCULO PRÓPRIO expande sob ComplexExpand/TrigExpand (mesma disciplina
+  do dump list(...) vs {...}: apresentação divergente, objeto idêntico). Forma reparseável
+  (round-trip fdf8d19 ✓ por construção: só operadores da gramática). PASS.
+- **161_intg_coth_fechado** — o FECHAMENTO matemático que motivou o alias: ∫coth(x)dx =
+  log(sinh(x))+C com condição `nonzero(sinh(x))` NOMEADA (log do denominador morre em x=kπi...
+  em reais: sinh(x)=0 ⇔ x=0 — o domínio da primitiva exige excluí-lo). Hand-check: d/dx log(sinh x)
+  = cosh(x)/sinh(x) = coth(x) ✓. A prova viaja pelo portão de resíduo da casa sobre a forma
+  definicional (mecanismo geral do açúcar do cotangente —.commit 6b3b786; NÃO é row_* casuística,
+  arquitetura-int §3). GT medido Integrate[Coth[x],x] → Log[Sinh[x]] IDÊNTICO (convenção de ramo
+  da tabela). Este caso é a âncora REPL de que o alias coth fecha onde 'coth' antes era recusa
+  de catálogo. PASS.
+- **162_intg_sech_csch_recusa** — characterization HONESTA da fronteira medida: ∫sech e ∫csch
+  PERMANECEM RECUSA `<no_verified_primitive>` — o portão de prova da casa não tem lei
+  eˣ·e⁻ˣ=1 fechando essas primitivas (plano [ADIADO] documentado pelo irmão em
+  tmp/cot_sech_progress.md). AUSÊNCIA ≠ PALPITE: publicar palpite aqui violaria DIR-8. O GT medido
+  mostra o que o oráculo FECHA (Sech → 2·ArcTan[Tanh[x/2]]; Csch → Log[Tanh[x/2]]) — gap declarado
+  caso-a-caso, padrão do corpus 71 (cobertura menor que Wolfram é comportamento pinado). Antes
+  deste fix estas entradas eram recusa CRUA de catálogo ('unknown function name'); agora são
+  recusa MATEMÁTICA nomeada — gresso de diagnóstico pinado verde. PASS (recusa esperada).
+- **163_intg_cot_decimal_exato** — par byte-a-byte do caso-reportado-do-dono: `intg(1/tan(x),x)`
+  e `intg(1.0/(tan(x)),x)` publicam a MESMA primitiva `log(sin(x)) + C` com
+  `nonzero(sin(x)), nonzero(cos(x))` — o decimal literal 1.0 dobra em RACIONAL EXATO 1 pela própria
+  lei da casa (corpus 02), logo as duas linhas constroem a ÁRVORE IDÊNTICA antes da integração.
+  Matemática: ∫cot x dx = log|sin x| + C (u=sin x, du=cos x dx; hand-check d/dx ✓); as condições
+  nonzero(sin) e nonzero(cos) declaram domínio (tan define cos≠0; log exige sin≠0). GT medido
+  Integrate[Cot[x],x] → Log[Sin[x]] IDÊNTICO. PASS.
+
+Numeração: 160–163 reservados por repl-corpus-expansion (coordenação sprint2 confirmada em
+164–179; nested-d-fix ocupa 155–159; plot-sprint1 150–154).

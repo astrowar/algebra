@@ -1,0 +1,2 @@
+S:2*ArcTan[Tanh[x/2]]
+H:Log[Tanh[x/2]]

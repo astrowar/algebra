@@ -1,0 +1,3 @@
+intg(1/tan(x),x)
+intg(1.0/(tan(x)),x)
+q

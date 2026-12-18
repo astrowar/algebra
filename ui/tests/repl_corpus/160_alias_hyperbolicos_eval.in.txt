@@ -1,0 +1,4 @@
+eval(coth(2*x))
+eval(sech(x))
+eval(csch(x))
+q

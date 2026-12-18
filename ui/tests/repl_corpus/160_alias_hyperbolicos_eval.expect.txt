@@ -1,0 +1,4 @@
+eval(coth(2*x))[exato] cosh(2 * x) * sinh(2 * x)^(-1)
+eval(sech(x))[exato] cosh(x)^(-1)
+eval(csch(x))[exato] sinh(x)^(-1)
+q[exato] q

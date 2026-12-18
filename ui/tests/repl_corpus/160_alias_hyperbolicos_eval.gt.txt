@@ -1,0 +1,3 @@
+C:Coth[2*x]
+S:Sech[x]
+H:Csch[x]

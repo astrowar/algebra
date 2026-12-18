@@ -1,0 +1,3 @@
+intg(sech(x),x)
+intg(csch(x),x)
+q

@@ -1,1 +1,1 @@
-intg(exp(x^2),x)recusado: operacao nao suportada pelo motor
+intg(exp(x^2),x)recusado: operacao nao suportada pelo motor <no_verified_primitive>
