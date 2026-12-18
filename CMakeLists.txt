@@ -428,6 +428,8 @@ target_sources(symmath_math_calculus PRIVATE
   tests/calculus_diff_adversarial_test.cpp)    # [DAS-001] bateria adversarial do operador D (§1..§12 da spec do dono; characterization-first)
 target_sources(symmath_math_calculus PRIVATE
   tests/comb_integration_test.cpp)             # [COMB-001] integração D×dsolve×faces numéricas ('combine com dsolve e ndsolve'; append-only)
+target_sources(symmath_math_calculus PRIVATE
+  tests/sprint0_reliability_test.cpp)          # [SPRINT-0] defectos RED-first do audit repl_gap_audit (n_integrate borda pi / iter_range_inverted / SolveRefusal)
 target_link_libraries(symmath_math_calculus PRIVATE symmath)
 add_test(NAME math_calculus COMMAND symmath_math_calculus calculus)
 set_tests_properties(math_calculus PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")

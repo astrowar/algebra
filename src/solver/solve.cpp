@@ -471,6 +471,18 @@ const char* solve_status_name(SolveStatus status) {
   return "?";
 }
 
+// [SPRINT-0/RECUSAS-CRUAS] ponto ÚNICO dos literais canônicos do canal tipado (política de
+// strings docs/politica_strings.md + failure_matrix regra 4): consumers publicam daqui, nunca
+// inventam texto próprio. Literais ASCII snake_case ≤ SYM_UI_MAX_QUAL; nunca renumerar (DEC-35).
+const char* solve_refusal_name(SolveRefusal refusal) {
+  switch (refusal) {
+    case SolveRefusal::None: return "none";
+    case SolveRefusal::NonlinearSystemOutsideSlice: return "nonlinear_system_out_of_slice";
+    case SolveRefusal::RelationNotAnEquation: return "relation_not_an_equation";
+  }
+  return "unclassified_solve_refusal";   // fora de faixa: nome honesto, nunca string nula
+}
+
 const char* closed_form_policy_name(ClosedFormPolicy policy) {
   switch (policy) {
     case ClosedFormPolicy::Radicals: return "radicals";
@@ -1416,7 +1428,15 @@ SolutionSet solve_linear_system(const std::vector<Expression>& equations,
   if (arrays.failure != FailureKind::None) {
     // [SLD-05/DEC-27] despacho ADITIVO: quadrados não-singulares em Q(átomos-livres) fecham sob
     // conditions; tudo que ele não cobre recebe EXATAMENTE a recusa estruturada anterior.
-    return sld05_parametric_square(equations, unknowns).value_or(failed_set(arrays.failure));
+    if (const auto square = sld05_parametric_square(equations, unknowns)) return *square;
+    /* [SPRINT-0/RECUSAS-CRUAS] causa tipada append-only no sítio da recusa anterior:
+     * extração linear falhou => o sistema está FORA da fatia linear+quadrados-paramétricos do
+     * núcleo exato (ex.: x*y==1). Antes a recusa chegava CRUA ('entrada invalida para esta
+     * operacao', audit §6.2/b7). Acionável: sistema LINEAR nas incógnitas, ou equação univariada
+     * pela rota solve_one, ou face numérica (find_root por componente). */
+    SolutionSet refused = failed_set(arrays.failure);
+    refused.refusal = SolveRefusal::NonlinearSystemOutsideSlice;
+    return refused;
   }
   const auto grid = detail::try_rational_grid(arrays.a);
   const auto rhs = detail::try_rational_vector(arrays.b);
@@ -1532,7 +1552,13 @@ SolutionSet solve(const std::vector<Expression>& equations, const std::vector<Ex
     if (!filters.empty()) {
       TRACE_STEP("solve/pure_inequality", filters.front(), Expression(),
                  "desigualdade pura sem equacao: Solve do WM medido RECUSA (nsmet); ausente != palpite");
-      return failed_set(FailureKind::NotSupported);
+      /* [SPRINT-0/RECUSAS-CRUAS] causa tipada append-only: a recusa espelhando nsmet agora NOMEIA
+       * o que chegou (relação sem equação) — antes chegava CRUA na porta ('operacao nao suportada'
+       * sem literal, audit §6.2). Acionável: enviar igualdades (==); desigualdade pura é papel das
+       * faces de inequalities / Reduce-isolate (docs/desigualdades.md). */
+      SolutionSet refused = failed_set(FailureKind::NotSupported);
+      refused.refusal = SolveRefusal::RelationNotAnEquation;
+      return refused;
     }
     // SOLV-FOLLOWUP pinado pelo mesmo contrato da identidade: zero equações = zero restrições,
     // logo TODO valor satisfaz — nunca Complete+vazio (proven_empty=false). Sem conditions a
@@ -1563,7 +1589,10 @@ SolutionSet solve_one(const std::vector<Expression>& equations, const Expression
     if (!filters.empty()) {
       TRACE_STEP("solve/pure_inequality", filters.front(), Expression(),
                  "desigualdade pura sem equacao (solve_one): recusa espelhando Solve::nsmet do WM");
-      return failed_set(FailureKind::NotSupported);
+      /* [SPRINT-0/RECUSAS-CRUAS] mesmo motivo tipado do solve() vetorial (contrato único). */
+      SolutionSet refused = failed_set(FailureKind::NotSupported);
+      refused.refusal = SolveRefusal::RelationNotAnEquation;
+      return refused;
     }
     return identity_system_set(equations);
   }

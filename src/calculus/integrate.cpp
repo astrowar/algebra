@@ -2154,6 +2154,10 @@ const char* integration_refusal_name(IntegrationRefusal cause) {
     case IntegrationRefusal::QuadraticSignUndetermined: return "quadratic_sign_undetermined";
     case IntegrationRefusal::NegativeParameterBranch: return "negative_parameter_branch";
     case IntegrationRefusal::QuadraticRuleAbsent: return "quadratic_rule_absent";
+    /* [SPRINT-0/DEF-2] Nome curto e fiel: o candidato histórico do audit
+     * ("iterated_range_dependency_invalid", 33 bytes) TRUNCARIA no canal de presentation
+     * (SYM_UI_MAX_QUAL = 32) — mesma disciplina registrada em ClosedFormNotCertified acima. */
+    case IntegrationRefusal::IterRangeInverted: return "iter_range_inverted";
   }
   return "unclassified_definite_refusal"; /* fora de faixa: nome honesto, nunca string nula */
 }
@@ -3097,6 +3101,29 @@ bool rational_bounds(const IteratedRange& range) {
   return range.lower.try_rational().has_value() && range.upper.try_rational().has_value();
 }
 
+// [SPRINT-0/DEF-2] Detectores de ordem INVÁLIDA em faixas iteradas (regra da casa: primeira
+// entrada = MAIS EXTERNA; estágios internos fecham antes). A borda de uma faixa k só pode
+// referenciar variáveis ainda vivas — as de faixas EXTERIORES (índice < k). Se referencia a
+// variável de uma faixa INTERNA (índice > k, já consumida), a forma publicada carrega um símbolo
+// que não existe mais naquele ponto da iteração: dependência invertida. UAF-CALC-POLE respeitado:
+// args()/node são lidos por laço com cópia controlada, sem referência a temporários.
+bool references_variable(const Expression& expression, const Expression& var) {
+  if (expression.is_null() || var.is_null()) return false;
+  if (expr_equal(expression, var)) return true;
+  for (const Expression& arg : expression.args())
+    if (references_variable(arg, var)) return true;
+  return false;
+}
+
+bool iter_ranges_inverted(const std::vector<IteratedRange>& ranges) {
+  for (std::size_t k = 0; k < ranges.size(); ++k)
+    for (std::size_t j = k + 1; j < ranges.size(); ++j)
+      if (references_variable(ranges[k].lower, ranges[j].variable) ||
+          references_variable(ranges[k].upper, ranges[j].variable))
+        return true;
+  return false;
+}
+
 // Etapa externa com borda RACIONAL: tenta primeiro a definida pública (exata/PV/Divergent);
 // quando falha por valor NÃO dobrável (acumulada paramétrica), cai no caminho FTC-formal SOMENTE
 // com o gate CAL-001 provando ausência de polo no intervalo fechado — reuso direto de
@@ -3136,9 +3163,21 @@ IntegrationResult close_outer_stage(const Expression& accumulated,
                                     const std::vector<IteratedRange>& ranges,
                                     const IntegRun& options) {
   const IteratedRange& outer = ranges.front();
-  if (rational_bounds(outer)) return close_rational_outer(accumulated, outer, options);
-  if (const auto formal = formal_stage_result(accumulated, outer)) return *formal;
-  return missing(FailureKind::NotSupported);
+  IntegrationResult result;
+  if (rational_bounds(outer))
+    result = close_rational_outer(accumulated, outer, options);
+  else if (const auto formal = formal_stage_result(accumulated, outer))
+    result = *formal;
+  else
+    return missing(FailureKind::NotSupported);
+  /* [SPRINT-0/DEF-2] CAUSA TIPADA append-only (IterRangeInverted): a publicação ConditionalUnchecked
+   * permanece HONESTA e byte-a-byte idêntica à vigente (valor/forma/status inalterados — goldens
+   * preservados); o que muda é o canal diagnosticar POR QUÊ ficou unchecked quando a ordem das
+   * faixas é impossível (borda externa referenciando variável interna já consumida). Sem isto o
+   * usuário não distinguia "ordem invertida" de pendência genérica (audit §6.4 defecto #2). */
+  if (result.status == IntegrationStatus::ConditionalUnchecked && iter_ranges_inverted(ranges))
+    result.refusal = IntegrationRefusal::IterRangeInverted;
+  return result;
 }
 
 }  // namespace

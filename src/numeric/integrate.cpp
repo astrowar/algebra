@@ -35,6 +35,7 @@
 #include <utility>
 
 #include "num_detail.hpp"
+#include "symmath/numeric/transcendent.hpp"   // [SPRINT-0/DEF-1] transcendental_digits: canal de digitalização já existente
 #include "internal/poly_canon.hpp"   // canon_rat_*: aritmética racional compartilhada
 #include "internal/trace.hpp"
 
@@ -405,11 +406,17 @@ NIntegrationResult edge_scan_result(Sampler sample, const Rational& lo, const Ra
 // 'caixa-preta integraliza a constante zero' preserva Converged e o risco-residual-vacuidade fica
 // DECLARADO-nota-ao-dono em vez de quebrar contrato-publicado existente).
 NIntegrationResult integrate_kernel(Sampler sample, const Rational& lo, const Rational& hi,
-                                    const NumericOptions& options, bool expr_face = false) {
+                                    const NumericOptions& options, bool expr_face = false,
+                                    double lo_shift = 0.0, double hi_shift = 0.0) {
   QuadKernel kernel = init_kernel(sample, lo, hi, options);
   const auto fa = finite_sample(kernel, lo);
   const auto fb = finite_sample(kernel, hi);
   if (!fa || !fb) return edge_scan_result(std::move(sample), lo, hi, options, !fa, !fb);
+  /* [SPRINT-0/DEF-1] Custo da digitalização de borda entra na cota Estimada como DADO:
+   * |f(borda)|·δ por extremidade (witness R5; δ = achieved_error + quantização conservadora).
+   * Bordas racionais têm δ = 0 => caminho byte-a-byte idêntico ao vigente. */
+  if (lo_shift != 0.0 || hi_shift != 0.0)
+    kernel.err_sum += std::fabs(*fa) * lo_shift + std::fabs(*fb) * hi_shift;
   const auto fm = finite_sample(kernel, midpoint(lo, hi));
   if (!fm) {
     // Polo real (valor inf em ponto representável) => Singularity; ponto fora da ilha long long
@@ -455,11 +462,43 @@ std::optional<double> expr_probe(const void* ctx, const Rational& x) {
   return sample_double(*p->integrand, *p->var, x);
 }
 
-std::optional<std::pair<Rational, Rational>> constant_bounds(const IteratedRange& range) {
-  const auto lo = range.lower.try_rational();
-  const auto hi = range.upper.try_rational();
-  if (!lo || !hi || !(*lo < *hi)) return std::nullopt;
-  return std::make_pair(*lo, *hi);
+// [SPRINT-0/DEF-1] Borda RACIONAL ou DIGITIZADA (pi/e puros) antes da quadratura.
+// Antes deste lote, constant_bounds exigia try_rational nas duas bordas e n_integrate(x,x,0,pi)
+// devolvia NotConverged/NotSupported embora transcendental_digits(já) digitalize pi/e com witness
+// (canal numv). Agora a borda passa pelo MESMO caminho de digitalização; o desvio honesto
+// δ = achieved_error(digitalização) + quantização decimal conservadora viaja como RÁDIO Adicional
+// na cota Estimada (|f(borda)|·δ por extremidade — witness R5), e BoundaryDigitized rotula o
+// resultado. Bordas racionais seguem o caminho EXATO byte-a-byte (δ = 0, nenhum aviso novo).
+struct DigitizedBounds {
+  Rational lo;
+  Rational hi;
+  double lo_shift = 0.0;   // cota de |borda_verdadeira − borda_digitalizada| em lo (0 = exata)
+  double hi_shift = 0.0;
+  bool transcendental = false;
+};
+
+std::optional<std::pair<Rational, double>> digitize_bound(const Expression& edge,
+                                                         long long digits,
+                                                         bool* transcendental) {
+  const auto exact = edge.try_rational();
+  if (exact) return std::make_pair(*exact, 0.0);   // caminho exato vigente: intocado
+  *transcendental = true;
+  const TranscendentDigits td = transcendental_digits(edge, digits);
+  if (!td.available) return std::nullopt;          // composto (pi*e…) etc.: recusa nomeada própria
+  const auto quantized = num_detail::rational_of_double(td.value, digits);
+  if (!quantized) return std::nullopt;             // fora da ilha de representação: ausência honesta
+  // δ conservador: resto da série + erro de representação (ambos medidos em Q EXATO pela infra)
+  // + um inteiro da unidade decimal (llround do passo de quantização arredonda para cima).
+  const double quantization = 1.0 / std::pow(10.0, static_cast<double>(digits));
+  return std::make_pair(*quantized, td.achieved_error + quantization);
+}
+
+std::optional<DigitizedBounds> constant_bounds(const IteratedRange& range, long long digits) {
+  bool transcendental = false;
+  const auto lo = digitize_bound(range.lower, digits, &transcendental);
+  const auto hi = digitize_bound(range.upper, digits, &transcendental);
+  if (!lo || !hi || !(lo->first < hi->first)) return std::nullopt;
+  return DigitizedBounds{lo->first, hi->first, lo->second, hi->second, transcendental};
 }
 
 }  // namespace
@@ -468,7 +507,7 @@ NIntegrationResult n_integrate(const Expression& integrand, const std::vector<It
                               const NIntegrateOptions& options) {
   // Um range de bordas constantes; breakpoints enviados exigem particionamento ainda não implementado.
   if (ranges.size() != 1 || !options.breakpoints.empty()) return NIntegrationResult{};
-  const auto bounds = constant_bounds(ranges.front());
+  const auto bounds = constant_bounds(ranges.front(), effective_digits(options));
   if (!bounds) return NIntegrationResult{};
   // Caminho-exato aditivo (precedente-casa 'zero exato verificável por substituição direta'): o
   // integrando LITERALMENTE-zero converge a 0 sem amostragem — preserva a face legítima ∫0 contra
@@ -482,8 +521,14 @@ NIntegrationResult n_integrate(const Expression& integrand, const std::vector<It
     return result;
   }
   const ExprProbe probe{&integrand, &ranges.front().variable};
-  return integrate_kernel(Sampler{&expr_probe, &probe}, bounds->first,
-                          bounds->second, options, /*expr_face=*/true);
+  NIntegrationResult result = integrate_kernel(Sampler{&expr_probe, &probe}, bounds->lo,
+                          bounds->hi, options, /*expr_face=*/true,
+                          bounds->lo_shift, bounds->hi_shift);
+  /* [SPRINT-0/DEF-1] rótulo COMO DADO: a fronteira foi digitalizada (pi/e) — o consumidor vê
+   * BoundaryDigitized em warnings e nunca confunde com intervalo de bordas racionais exatas. */
+  if (bounds->transcendental)
+    result.warnings.push_back(NumericWarning::BoundaryDigitized);
+  return result;
 }
 
 namespace {
@@ -502,11 +547,16 @@ NIntegrationResult n_integrate_black_box(
     const std::function<Numeric(const std::vector<Numeric>&)>& sample_fn,
     const std::vector<IteratedRange>& ranges, const NIntegrateOptions& options) {
   if (ranges.size() != 1 || !options.breakpoints.empty()) return NIntegrationResult{};
-  const auto bounds = constant_bounds(ranges.front());
+  const auto bounds = constant_bounds(ranges.front(), effective_digits(options));
   if (!bounds) return NIntegrationResult{};
   // Mesma trajetória do wrapper anterior: ponto -> double, nulo se não amostrável, .value() senão.
   const auto probe = BbProbe{&sample_fn};
-  return integrate_kernel(Sampler{&bb_probe, &probe}, bounds->first, bounds->second, options);
+  NIntegrationResult result = integrate_kernel(Sampler{&bb_probe, &probe}, bounds->lo,
+                          bounds->hi, options, /*expr_face=*/false,
+                          bounds->lo_shift, bounds->hi_shift);
+  if (bounds->transcendental)
+    result.warnings.push_back(NumericWarning::BoundaryDigitized);
+  return result;
 }
 
 ComplexApproximation n_integrate_contour(const Expression&, const Expression&,

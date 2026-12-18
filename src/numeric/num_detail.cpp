@@ -97,9 +97,46 @@ bool same_var(const Expression& node, const Expression& var) {
          node.symbol_identity() == var.symbol_identity();
 }
 
+// [SPRINT-0/DEF-1] num/den -> double SEM teto long long (consumido por rational_double/rational_
+// to_double quando os componentes estouram long long — ex.: bordas digitizadas 10^15 subdivididas
+// pela bisseção de Simpson). Parte inteira exata via divmod de Integer; fração por expansão
+// binária truncada em 60 passos determinísticos (cada passo dobra o resto e compara com o
+// denominador — sem segunda verdade aritmética, tudo pela infra Integer canônica).
+double integer_ratio_double(const Integer& numerator, const Integer& denominator) {
+  if (denominator.is_zero()) return std::numeric_limits<double>::quiet_NaN();
+  Integer a = numerator;
+  Integer b = denominator;
+  const bool negative = a.is_negative() != b.is_negative();
+  if (a.is_negative()) a = -a;
+  if (b.is_negative()) b = -b;
+  if (a.is_zero()) return negative ? -0.0 : 0.0;
+  const Integer quotient = a / b;
+  if (quotient.bit_length() > 53)
+    return std::numeric_limits<double>::quiet_NaN();   // magnitude fora do alcance útil
+  const Integer remainder = a % b;
+  double accumulated = static_cast<double>(quotient.to_long_long());   // coube: ≤53 bits
+  Integer rest = remainder;
+  const Integer two(2);
+  double scale = 0.5;
+  for (int step = 0; step < 60 && !rest.is_zero(); ++step) {
+    rest = rest * two;
+    if (!(rest < b)) {
+      rest = rest - b;
+      accumulated += scale;
+    }
+    scale *= 0.5;
+  }
+  return negative ? -accumulated : accumulated;
+}
+
 double rational_double(const Rational& value) {
   if (!value.numerator().fits_long_long() || !value.denominator().fits_long_long())
-    return std::numeric_limits<double>::quiet_NaN();
+    // [SPRINT-0/DEF-1] Além da ilha long long: divisão EXATA pela infra de Integer (laços não
+    // limitados): parte inteira truncada + fração truncada em 60 dígitos binários (erro <2^-60,
+    // dominado pela unidade decimal já declarada na cota — contexto D7/D10: amostra jamais entra
+    // em prova). Determinismo: aritmética inteira pura + IEEE. NaN apenas quando a magnitude sai
+    // do alcance útil de double (parte inteira >53 bits) ou denominador zero — ausência honesta.
+    return integer_ratio_double(value.numerator(), value.denominator());
   return static_cast<double>(value.numerator().to_long_long()) /
          static_cast<double>(value.denominator().to_long_long());
 }
@@ -257,9 +294,11 @@ std::optional<double> sample_node(const Expression& expr, const Expression& var,
 }  // namespace
 
 std::optional<double> rational_to_double(const Rational& value) {
-  if (!value.numerator().fits_long_long() || !value.denominator().fits_long_long())
-    return std::nullopt;
-  return rational_double(value);
+  // [SPRINT-0/DEF-1] O caminho além-long-long entrou para AMOSTRAGEM (rational_double); a leitura
+  // continua honesta: NaN = fora do alcance útil => AUSÊNCIA tipada (nullopt), nunca palpite.
+  const double converted = rational_double(value);
+  if (!std::isfinite(converted)) return std::nullopt;
+  return converted;
 }
 
 std::optional<Rational> eval_exact(const Expression& expr, const Expression& var,

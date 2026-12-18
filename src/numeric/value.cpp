@@ -44,6 +44,7 @@ const char* numeric_warning_name(NumericWarning warning) {
     case NumericWarning::ConvergenceNotVerified: return "convergence-not-verified";
     case NumericWarning::ExtrapolationUsed: return "extrapolation-used";
     case NumericWarning::SlowConvergence: return "slow-convergence";
+    case NumericWarning::BoundaryDigitized: return "boundary-digitized";
   }
   return "?";
 }

@@ -54,7 +54,12 @@ enum class NumericWarning {
   GoalAboveWorkingPrecision,  // meta acima da precisão de trabalho: inatingível por construção
   ConvergenceNotVerified,     // método adaptativo sem prova
   ExtrapolationUsed,          // resultado depende de extrapolação
-  SlowConvergence             // orçamento consumido perto do limite
+  SlowConvergence,            // orçamento consumido perto do limite
+  /* [SPRINT-0/DEF-1] append-only no fim: bordas pi/e foram DIGITIZADAS via transcendental_digits
+   * antes da quadratura (canal numv já existente). O valor segue Estimated como sempre; o custo
+   * honesto da digitalização entra na cota como |f(borda)|·desvio por extremidade (witness R5),
+   * e este aviso rotula COMO DADO que a fronteira não é racional exato. */
+  BoundaryDigitized
 };
 
 SYMMATH_API const char* numeric_warning_name(NumericWarning warning);
