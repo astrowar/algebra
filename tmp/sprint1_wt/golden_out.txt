@@ -1,0 +1,41 @@
+GRAD complete=1 n=2
+  comp: add(mul(mul(2,x),y),mul(cos(mul(x,y)),y))
+  comp: add(pow(x,2),mul(cos(mul(x,y)),x))
+JAC complete=1 rows=2 cols=2
+  [1,1]=mul(mul(2,x),y)
+  [1,2]=pow(x,2)
+  [2,1]=pow(y,2)
+  [2,2]=mul(x,mul(2,y))
+JAC-ESCALAR complete=1 rows=1 cols=2
+HESS certainty=verified_symmetric reason=(null)
+  [1,1]=mul(mul(3,mul(2,x)),y)
+  [1,2]=mul(3,pow(x,2))
+  [2,1]=mul(3,pow(x,2))
+  [2,2]=2
+LAPF format=add(mul(mul(3,mul(2,x)),y),2) equiv(2+6xy)=1
+HESS67 failure=none certainty=reported_unverified reason=hessian_symmetry_unchecked blocked-at-test skipped
+  [1,2]=add(add(mul(add(pow(x,2),mul(-1,pow(y,2))),pow(add(pow(x,2),pow(y,2)),-1)),mul(y,mul(-1,mul(2,y)),pow(add(pow(x,2),pow(y,2)),-1)),mul(y,add(pow(x,2),mul(-1,pow(y,2))),mul(-1,pow(add(pow(x,2),pow(y,2)),-2),mul(2,y)))),add(mul(x,mul(2,x),pow(add(pow(x,2),pow(y,2)),-1)),mul(x,y,mul(2,x),mul(-1,pow(add(pow(x,2),pow(y,2)),-2),mul(2,y)))),add(mul(x,add(pow(x,2),mul(-1,pow(y,2))),mul(-1,pow(add(pow(x,2),pow(y,2)),-2),mul(2,x))),mul(x,y,mul(-1,mul(2,y)),mul(-1,pow(add(pow(x,2),pow(y,2)),-2),mul(2,x))),mul(x,y,add(pow(x,2),mul(-1,pow(y,2))),mul(-1,mul(-2,pow(add(pow(x,2),pow(y,2)),-3),mul(2,y)),mul(2,x)))))
+  [2,1]=add(add(mul(add(pow(x,2),mul(-1,pow(y,2))),pow(add(pow(x,2),pow(y,2)),-1)),mul(x,mul(2,x),pow(add(pow(x,2),pow(y,2)),-1)),mul(x,add(pow(x,2),mul(-1,pow(y,2))),mul(-1,pow(add(pow(x,2),pow(y,2)),-2),mul(2,x)))),add(mul(y,mul(-1,mul(2,y)),pow(add(pow(x,2),pow(y,2)),-1)),mul(x,y,mul(-1,mul(2,y)),mul(-1,pow(add(pow(x,2),pow(y,2)),-2),mul(2,x)))),add(mul(y,add(pow(x,2),mul(-1,pow(y,2))),mul(-1,pow(add(pow(x,2),pow(y,2)),-2),mul(2,y))),mul(x,y,mul(2,x),mul(-1,pow(add(pow(x,2),pow(y,2)),-2),mul(2,y))),mul(x,y,add(pow(x,2),mul(-1,pow(y,2))),mul(-1,mul(-2,pow(add(pow(x,2),pow(y,2)),-3),mul(2,x)),mul(2,y)))))
+  equiv[1,2]==[2,1]? 0
+DIV ok=1 val=add(add(0,2),0)
+CURL-ROT ok=1 | add(0,mul(-1,0)) | add(0,mul(-1,0)) | add(w,mul(-1,mul(-1,w)))
+CURL-F1 ok=1 | add(x,mul(-1,x)) | add(y,mul(-1,y)) | add(z,mul(-1,z))
+DIV-R3 val=add(add(1,1),1)
+SCURL2D p=x^2,q=y^3 => add(0,mul(-1,0))
+SCURL2D p=y^2,q=x^3 => add(mul(3,pow(x,2)),mul(-1,mul(2,y))) equiv(3x^2-2y)=1
+CP73(-1,-1)=strict_max val=4 H=[-6,0;0,-6]
+CP73(-1,1)=saddle val=0 H=[-6,0;0,6]
+CP73(1,-1)=saddle val=0 H=[6,0;0,-6]
+CP73(1,1)=strict_min val=-4 H=[6,0;0,6]
+CP-SADDLE=saddle val=0
+CP-DEGEN0=degenerate val=0
+CP-DEGEN1=degenerate val=0
+CP-DEGEN2=degenerate val=0
+CP-MIN=strict_min
+CP-MAX=strict_max
+CP-NOTCRIT=not_a_critical_point val=0
+REJ-DIV-NOTLIST kind=invalid-argument reason=vector_field_not_a_list
+REJ-CURL-2VARS kind=invalid-argument reason=curl_needs_3_vars
+REJ-GRAD-LIST kind=invalid-argument reason=vector_field_not_a_list
+REJ-EMPTYVARS kind=invalid-argument reason=vector_ops_empty_vars
+GRAD-USERFN complete=0 blocked_at=0 kind=not-supported reason=(null)

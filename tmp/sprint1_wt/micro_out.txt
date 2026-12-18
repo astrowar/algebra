@@ -1,0 +1,8 @@
+CP67@0=unverified val_null=1 Hrows=2
+GRAD-ABS complete=0 blocked=0 kind=not-supported reason=(null)
+GRAD-RAT comp1=mul(3/2,mul(2,x),y) comp2=mul(3/2,pow(x,2))
+GRAD-ORDER comp1=mul(mul(3,mul(2,x)),y) complete=1
+MATRIX-LIT OKOKOKOKOK
+GRAD-WIDE complete=1 n=64
+DETERMINISTIC=1
+NAMES verified_symmetric/reported_unverified | strict_min/not_a_critical_point

@@ -1,0 +1,4 @@
+NOTA: classify_critical_point com dimensao errada cai no trap std::abort() sob SYMMATH_NO_EXCEPTIONS
+(modo padrao da casa): medido como Abort/exit anormal — a suíte usa EXPECT_REJECT (macroduto
+que mede lançamento OU registra a limitacao no modo sem excecoes), mesmo molde de
+linalg_vector_geometry_test.cpp (cross exige 3 entradas).
