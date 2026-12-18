@@ -1,9 +1,9 @@
 y = function(x); D(y,x)declared: y = function(x)
-recusado: entrada invalida para esta operacao <function_status_undeclared>
+[exato] derivative(y,list(1))
 y = function(x); diff(y,x)declared: y = function(x)
-recusado: operacao nao suportada pelo motor <function_status_undeclared>
+[exato] derivative(y,list(1))
 y = function(x); D(y,x,2)declared: y = function(x)
-recusado: entrada invalida para esta operacao <function_status_undeclared>
+[exato] derivative(y,list(2))
 a = function(t); u = 3; D(u,t)declared: a = function(t)
 [exato] 3
 [exato] 0
@@ -11,7 +11,7 @@ D(q,x)recusado: entrada invalida para esta operacao <function_status_undeclared>
 y = function(x); expand(D(y,x))declared: y = function(x)
 [exato] derivative(y,list(1))
 z = function(w); D(z,w)declared: z = function(w)
-recusado: entrada invalida para esta operacao <function_status_undeclared>
+[exato] derivative(z,list(1))
 clear
 D(y,x)recusado: entrada invalida para esta operacao <function_status_undeclared>
 y = function(x); dsolve(D(y(x),x)+1==0,y)declared: y = function(x)

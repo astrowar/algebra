@@ -75,6 +75,13 @@ typedef enum {
    * motor o recebe: só a tabela de comandos o referencia. Motores que não tratam o token
    * devolvem NOT_SUPPORTED por contrato (ausência ≠ palpite). */
   SYM_OP_PLOT,          /* plot(f, a..b) grade ASCII (sessão-nativo)              ASCII plot   */
+  /* [DECL-FIRST/declare] APPEND-ONLY antes do marcafim: a SESSÃO notifica o motor sobre
+   * declarações 'nome = function(v)' para que os gates de D computado distingam função
+   * DECLARADA de símbolo livre — declarada expõe o nó FORMAL derivative(nume,list(n)) em vez
+   * de zero silencioso ou recusa (medição do dono: y=function(x); D(y,x)). argc 1 declara;
+   * argv[0]=='!'+nome remove (rebind a valor / clear varrem). Motores sem este op seguem o
+   * contrato NOT_SUPPORTED (ausência ≠ palpite). Nenhum código existente renumerado. */
+  SYM_OP_DECLARE_FN,
   SYM_OP_COUNT          /* marcafim (nao usar como operacao) */
 } sm_op;
 

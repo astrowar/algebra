@@ -224,6 +224,97 @@ bool conv_refuse(const char* qualifier) {
  * Modelo de processo único: mesmo documentado em g_conv_outcome/text_to_expr. */
 bool g_derivative_computed_mode = false;
 
+/* =================== [DECL-FIRST/declare] registro de funções declaradas ===================
+ * Arbitragem do dono (caso-gatilho colado ao vivo): 'y=function(x); D(y,x)' — com o contexto
+ * ESTABELECIDO pelo próprio usuário, a resposta honesta é expor o nó FORMAL derivative(y,...)
+ * (mesma apresentação canônica pinada no lote nested-D anterior: expand(D(sin(x),x)) →
+ * derivative(sin(x),list(1))), e NÃO a recusa/zero. A sessão notifica cada declaração via
+ * SYM_OP_DECLARE_FN (append-only em engine.h); os gates de D computado consultam este registro:
+ *   • nome declarado ⇒ nó FORMAL derivative_term(func,{ordem}) — estrutura verdadeira, jamais zero;
+ *   • nome livre     ⇒ recusa <function_status_undeclared> intacta (blindagem anterior).
+ * Capacidade fixa (alvo embarcado: sem heap novo; identificador ≤31 como a própria lib). Estado
+ * por processo único — mesmo modelo documentado em g_conv_outcome/text_to_expr. */
+const char* g_declared_functions[64];
+unsigned g_n_declared_functions = 0u;
+static char g_declared_storage[64][32];
+
+static bool name_span_eq(const char* a, unsigned la, const char* b) {
+  if (la != (unsigned)strlen(b)) return false;
+  for (unsigned t = 0u; t < la; t++) {
+    if (a[t] != b[t]) return false;
+  }
+  return true;
+}
+
+bool declared_function_name(const Expression& e) {
+  if (e.is_null() || e.type() != NodeType::Symbol) return false;
+  const Identifier id = e.symbol_identity();
+  if (id.empty()) return false;
+  for (unsigned k = 0u; k < g_n_declared_functions; k++) {
+    if (name_span_eq(id.data(), id.length(), g_declared_functions[k])) return true;
+  }
+  return false;
+}
+
+static bool valid_decl_name(const char* nm, unsigned len) {
+  if (len == 0u || len > 31u) return false;
+  for (unsigned i = 0u; i < len; i++) {
+    const char c = nm[i];
+    const bool ok = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+                    ((c >= '0' && c <= '9') && i > 0u) || c == '_';
+    if (!ok) return false;
+  }
+  return true;
+}
+
+sm_status op_declare_fn(const char* const* argv, int argc, sm_result* out) {
+  if (argc != 1 || argv == nullptr || argv[0] == nullptr) {
+    copy_capped("declare_arity", out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+    return SYM_OP_INVALID_ARG;
+  }
+  {
+    unsigned len = (unsigned)strlen(argv[0]);
+    if (len > 0u && argv[0][0] == '!') {
+      /* remoção: rebind a valor / clear da sessão varrem o registro. Idempotente:
+       * remover o que não existe não é erro (ausência ≠ falha). */
+      const char* nm = argv[0] + 1;
+      unsigned nlen = len - 1u;
+      for (unsigned k = 0u; k < g_n_declared_functions; k++) {
+        if (name_span_eq(nm, nlen, g_declared_functions[k])) {
+          for (; k + 1u < g_n_declared_functions; k++) {
+            g_declared_functions[k] = g_declared_functions[k + 1u];
+          }
+          g_n_declared_functions--;
+          break;
+        }
+      }
+      return SYM_OP_OK;
+    }
+    if (!valid_decl_name(argv[0], len)) {
+      copy_capped("declare_name_invalid", out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+      return SYM_OP_INVALID_ARG;
+    }
+    for (unsigned k = 0u; k < g_n_declared_functions; k++) {
+      if (name_span_eq(argv[0], len, g_declared_functions[k])) {
+        return SYM_OP_OK; /* redeclaração: idempotente por construção */
+      }
+    }
+    if (g_n_declared_functions >= 64u) {
+      copy_capped("declaration_registry_full", out->qualifier,
+                  sizeof(out->qualifier), NULL_BOOL());
+      return SYM_OP_RESOURCE_LIMIT;
+    }
+    {
+      unsigned t;
+      for (t = 0u; t < len; t++) g_declared_storage[g_n_declared_functions][t] = argv[0][t];
+      g_declared_storage[g_n_declared_functions][len] = '\0';
+    }
+    g_declared_functions[g_n_declared_functions] = g_declared_storage[g_n_declared_functions];
+    g_n_declared_functions++;
+    return SYM_OP_OK;
+  }
+}
+
 /* Coleta os argumentos de uma chamada ja convertidos (criancas do no FN). */
 bool collect_call_args(const sm_parse_ctx& pc, const sm_node& nd,
                        std::vector<Expression>& args) {
@@ -350,8 +441,15 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
        * presunção silenciosa (d[y,x]=0 — y tratado como constante). Recusa NOMEADA acionável;
        * zero legítimo permanece quando o argumento não é símbolo (constantes/polinômios).
        * MUNDO FORMAL intocado: portas dedicadas (dsolve/solve/eq/intg/expand) seguem consumindo
-       * nós Derivative formais — regressão pinada no corpus 196. */
+       * nós Derivative formais — regressão pinada no corpus 196.
+       * [DECL-FIRST/declare] refinamento do dono (caso colado): símbolo DECLARADO como função
+       * tem resposta honesta que não é nem zero nem ausência — expõe o nó FORMAL
+       * derivative(func,{ordem}) (mesma apresentação canônica do expand formal). */
       if (args[0].type() == NodeType::Symbol) {
+        if (declared_function_name(args[0])) {
+          *out = derivative_term(args[0], {order});
+          return true;
+        }
         return conv_refuse("function_status_undeclared");
       }
       Expression r = differentiate(args[0], args[1], order);
@@ -855,8 +953,13 @@ bool convert_fn(const sm_parse_ctx& pc, const sm_node& nd, Expression* out) {
       /* [D-AVULSO] rota de EXPRESSÃO avaliada: D dobra em derivação REAL (mesma fábrica de diff).
        * ordem 0 é identidade por construção; ausência da prova vai pelo canal nomeado (nunca palpite).
        * [D-ZERO-BLINDAGEM] símbolo livre derivado ⇒ recusa acionável (mesmo critério e literal do
-       * gate 'diff' — paridade comando↔expressão cobrada pelo guard test_universal_expr). */
+       * gate 'diff' — paridade comando↔expressão cobrada pelo guard test_universal_expr).
+       * [DECL-FIRST/declare] símbolo DECLARADO na sessão ⇒ nó FORMAL derivative(func,{ordem}). */
       if (func.type() == NodeType::Symbol) {
+        if (declared_function_name(func)) {
+          *out = derivative_term(func, {order});
+          return true;
+        }
         return conv_refuse("function_status_undeclared");
       }
       if (order == 0) {
@@ -1233,8 +1336,19 @@ sm_status op_diff(const char* const* argv, int argc, sm_result* out) {
   }
   try {
     /* [D-ZERO-BLINDAGEM] mesmo critério/literal do gate da forma-expressão (paridade):
-     * derivar símbolo livre puro vira recusa acionável, nunca zero silencioso. */
+     * derivar símbolo livre puro vira recusa acionável, nunca zero silencioso; símbolo
+     * DECLARADO na sessão expõe o nó FORMAL derivative(f,{ordem}) (refinamento do dono —
+     * estrutura verdadeira a publicar, não ausência). */
     if (f.type() == NodeType::Symbol) {
+      if (declared_function_name(f)) {
+        Expression formal = derivative_term(f, {order});
+        if (!expr_to_text(formal, out, &too_big)) {
+          return SYM_OP_RESOURCE_LIMIT; /* overflow já nomeado em expr_to_text (canal TEXTCAP) */
+        }
+        out->exact = true; /* a ESTRUTURA é exata por construção (nó formal publicado como tal) */
+        out->n_entries = 1;
+        return SYM_OP_OK;
+      }
       copy_capped("function_status_undeclared", out->qualifier, sizeof(out->qualifier),
                   NULL_BOOL());
       return SYM_OP_NOT_SUPPORTED;
@@ -4037,6 +4151,8 @@ sm_status dispatch(void* user, sm_op op, const char* const* argv, int argc,
         return SYM_OP_INVALID_ARG;
       }
     }
+    case SYM_OP_DECLARE_FN:
+      return op_declare_fn(argv, argc, out); /* [DECL-FIRST] registro de declarações */
     default:
       return SYM_OP_NOT_SUPPORTED; /* operacao fora do contrato: nunca palpite */
   }

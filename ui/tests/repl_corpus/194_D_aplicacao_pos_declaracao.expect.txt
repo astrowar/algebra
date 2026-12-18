@@ -3,6 +3,6 @@ y(x)[exato] y
 y(z)erro[sintaxe] coluna 1: function application must match its declaration ('name = function(v)': only the declared variable is accepted)
 y(x+1)erro[sintaxe] coluna 1: function application must match its declaration ('name = function(v)': only the declared variable is accepted)
 sin(y(x))[exato] sin(y)
-D(y(x),x)recusado: entrada invalida para esta operacao <function_status_undeclared>
+D(y(x),x)[exato] derivative(y,list(1))
 dsolve(D(y(x),x)+1==0,y)[exato] <direct> -x + C1
 f(x)erro[nome-desconhecido] coluna 1: unknown user function 'f': declare it first with 'NAME = function(v)' (or pass dep/var to dsolve: 'dsolve(eq, y, x)')

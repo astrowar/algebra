@@ -117,6 +117,10 @@ static sm_status t_invoke(void* user, sm_op op, const char* const* argv, int arg
       out->exact = false;
       return SYM_OP_OK;
     }
+    /* [DECL-FIRST/declare] accept-no-op: o harness não exercita gates de D computado;
+     * registrar/desregistrar aqui seria estado sem consumidor neste motor. */
+    case SYM_OP_DECLARE_FN:
+      return SYM_OP_OK;
     default:
       return SYM_OP_NOT_SUPPORTED;
   }

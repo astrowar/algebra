@@ -1434,6 +1434,43 @@ static void set_last_result(sm_session* s, const char* eff) {
   s->have_last = true;
 }
 
+/* [DECL-FIRST/declare] NOTIFICA o motor sobre declarações/remoções (canal append-only
+ * SYM_OP_DECLARE_FN em engine.h): o registro de declarados permite aos gates de D computado
+ * expor o nó FORMAL para função declarada em vez de recusa/zero (medição do dono: caso
+ * 'y=function(x); D(y,x)'). Recusa do canal vira erro NOMEADO — nunca estado parcial silencioso. */
+static bool notify_declare(sm_session* s, const char* nm, unsigned len, bool remove) {
+  char arg[SYM_UI_MAX_NAME + 2u];
+  unsigned i = 0u;
+  if (len + 2u > sizeof(arg)) {
+    emit_err(s, SYM_ERR_SIZE, 0, "declared function name too long");
+    return false;
+  }
+  if (remove) arg[i++] = '!';
+  {
+    unsigned t;
+    for (t = 0u; t < len; t++) arg[i++] = nm[t];
+  }
+  arg[i] = '\0';
+  {
+    const char* argv1[1];
+    sm_result res;
+    sm_status st;
+    argv1[0] = arg;
+    {
+      unsigned zi;
+      for (zi = 0u; zi < sizeof(sm_result); zi++) ((char*)&res)[zi] = 0;
+    }
+    st = s->engine->invoke(s->engine->user, SYM_OP_DECLARE_FN, argv1, 1, &res);
+    if (st != SYM_OP_OK) {
+      emit_err(s, SYM_ERR_SYNTAX, 0,
+               remove ? "engine refused to forget a declared function"
+                      : "engine refused the function declaration channel");
+      return false;
+    }
+  }
+  return true;
+}
+
 /* Tenta ler uma atribuicao "nome = expr" ('unico' '='; '==' segue sendo
  * equivalencia). Retorna true quando a linha foi CONSUMIDA como atribuicao
  * (sucesso ou erro ja impresso); o status vai em *out. O lado esquerdo e o
@@ -1517,6 +1554,11 @@ static bool try_assign(sm_session* s, const char* p, unsigned len, sm_status* ou
   {
     char dvar[SYM_UI_MAX_NAME];
     if (decl_function_var(p + rs, dvar, sizeof(dvar))) {
+      /* [DECL-FIRST] o motor sabe primeiro: gravação só depois do canal confirmar */
+      if (!notify_declare(s, p, name_end, false)) {
+        *out = SYM_OP_ABORTED;
+        return true;
+      }
       slot = NULL;
       {
         int i2;
@@ -1623,6 +1665,13 @@ static bool try_assign(sm_session* s, const char* p, unsigned len, sm_status* ou
       }
       slot = &s->vars[s->n_vars++];
     }
+  }
+  /* [DECL-FIRST] substituir declaração por valor DESREGISTRA no motor (registro coerente
+   * com a sessão — sem entrada fantasma nos gates de D). */
+  if (slot->kind == 1u &&
+      !notify_declare(s, p, name_end, true)) {
+    *out = SYM_OP_ABORTED;
+    return true;
   }
   {
     unsigned k;
@@ -1960,6 +2009,19 @@ static bool run_session_cmd(sm_session* s, const char* line) {
       return true;
     }
     /* CLI-complete 2: clear tambem limpa os bindings de sessao e o slot '_' */
+    /* [DECL-FIRST] o registro do motor é varrido junto: após clear, D(nome,...) volta
+     * à recusa <function_status_undeclared> (pin 198) — sem entrada fantasma. */
+    {
+      int ci;
+      for (ci = 0; ci < (int)s->n_vars; ci++) {
+        if (s->vars[ci].kind == 1u) {
+          if (!notify_declare(s, s->vars[ci].name,
+                              (unsigned)sm_strlen(s->vars[ci].name), true)) {
+            return true;
+          }
+        }
+      }
+    }
     s->n_vars = 0;
     s->have_last = false;
     s->io.puts(s->io.user, "\f");

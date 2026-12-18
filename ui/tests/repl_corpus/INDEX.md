@@ -1269,3 +1269,32 @@ verificada manualmente no caso-gatilho (saídas idênticas concatenadas).
 Nota registrada (limite honesto): histórico (:hist) grava por núcleo de execução — linha multi-segundo
 produz uma entrada por segmento executado (determinístico; nenhuma golden depende disso hoje).
 Suite ui completa 197/197 verde; test_session intacto; guard strings OK.
+
+## Lote D sob declaração (198) — refinamento do dono: nó FORMAL em vez de recusa
+
+Caso-gatilho colado pelo dono AO VIVO: 'y=function(x); D(y,x)' recusava
+<function_status_undeclared>. Medição da tensão entre duas arbitrações do dono: a blindagem
+(anterior, 196) exige recusa para símbolo LIVRE; com o contexto ESTABELECIDO pelo próprio usuário
+a resposta honesta não é nem zero nem ausência — é a ESTRUTURA verdadeira: o nó FORMAL
+derivative(y,list(1)) (mesma apresentação canônica pinada no lote nested-D anterior:
+expand(D(sin(x),x)) — decisão consistente nos dois gates e no container, conferida).
+
+Implementação (canal novo APPEND-ONLY):
+- engine.h: SYM_OP_DECLARE_FN antes do marcafim (valores existentes estáveis bit-a-bit; motores
+  sem o op seguem NOT_SUPPORTED por contrato). A SESSÃO notifica cada criação de declaração ANTES
+  de gravar (estado limpo se o canal recusar); rebind a valor DESREGISTRA; ':clear' varre o
+  registro inteiro (pin: após clear, D(nome,...) volta à recusa — sem entrada fantasma).
+- Adapter: registro fixo de declarados (capacidade 64, identificador ≤31 como a lib; sem heap
+  novo — alvo embarcado) consultado pelos TRÊS gates: D computado, forma-diff e CMD diff — todos
+  com o MESMO critério e a MESMA saída (paridade do guard cobrada). NÃO-declarado segue
+  <function_status_undeclared> intacto (blindagem preservada ao pé da letra).
+- test_engine: accept-no-op documentado (harness não exercita gates de D computado).
+
+- **198_D_declared_formal_expansion** — characterization primeiro (recusas capturadas), depois
+  invertido: D(y,x)/diff(y,x)/D(y,x,2) sob declaração publicam derivative(y,list(n)); segundo nome
+  declarado independente (z/w); u rebind→fonte numérica segue ZERO LEGÍTIMO (d/dt de 3 = 0 — a
+  expansão textual vence o gate, registrado); q livre segue recusado; consistência com
+  expand(D(y,x)) pinada byte-a-byte; regressão dsolve completa no mesmo caso. PASS pós-fix.
+Pin antigo DRIFT-justificado: 194 linha 'D(y(x),x)' (declaração ativa na sessão do caso) agora
+expõe o nó formal em vez de recusar — mesma arbitragem, expect regravado.
+Contagem: suite ui completa 205/205 verde; guard strings OK. 199 devolvido ao mapa (não usado).
