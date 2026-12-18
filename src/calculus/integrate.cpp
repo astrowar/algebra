@@ -1532,6 +1532,29 @@ std::optional<Expression> integrate_node(const Expression& e_in, const Expressio
   }
 }
 
+// --- [DONO/cot-sech caso-c] ∫sech = 2·arctan(eˣ): infraestrutura MEDIDA e ADIADA com plano ----
+// O caminho geral da arbitragem do dono foi IMPLEMENTADO e sondado nesta missão (squash deste
+// commit preserva o desenho): substituição exponencial u=e^(ax+b) pelas definições puras
+//   sinh t=(u−1/u)/2, cosh t=(u+1/u)/2, tanh t=(u²−1)/(u²+1); jacobiana du=a·u·dx ⇒ dx=du/(a·u);
+// together()+apart() reduzem o integrando definicional a racional limpo em u (medido: 1/cosh →
+// ((u+u⁻¹)/2)⁻¹·u⁻¹ ↦ u·(½u³+½u)⁻¹ = 2/(u²+1)) e o machinery vigente FECHA em u
+// (medido: ∫(... )du = 2·arctan(u)+C). O obstáculo não está no cálculo — está NO PORTÃO DE PROVA:
+// confirmed_antiderivative compara d/dx(2·arctan(eˣ)) com 1/cosh(x) nas cinco pernas vigentes e
+// nenhuma alcança a identidade porque falta na camada canônica compartilhada (internal/poly_canon
+// — território de outros agentes) a LEI DE EXPOENTES que relaciona os átomos exp(x) e exp(−x):
+//   MEDIDO: fold_exact(mul(1/2, pow(exp(x),-1))) rebobina para mul(1/2, exp(-x)) — a forma
+//   "potência de exp" não sobrevive à normalização; e canon_rat_functions_equal trata exp(x) e
+//   exp(-x) como átomos INDEPENDENTES (falta eˣ·e⁻ˣ=1, i.e. e^{a+b}=e^a·e^b no monômio).
+// house rule "sem prova nada publicado" ⇒ a linha NÃO publica o candidato rejeitado pelo oráculo;
+// permaneceu a recusa honesta — que agora (D1 desta mesma missão) chega ao usuário NOMEADA
+// <no_verified_primitive> em vez do texto cru. Plano de desbloqueio (próxima missão, coordenada):
+// dar à camada de monômios uma relação para pares exp(k·x)/exp(m·x) da MESMA família linear
+// (eˣ·e⁻ˣ=1), ou publicar um segundo verificador de identidades exponenciais em calc_detail —
+// qualquer das vias transforma este ADIADO em fechamento sem tocar a matemática acima.
+// GT Wolfram medido p/ quando destravar: Integrate[Sech[x],x]=2*ArcTan[Tanh[x/2]] (=2·arctan(eˣ)
+// até constante; ambas as formas equivalentes por d/dx≡sech). Ver tmp/cot_sech_progress.md.
+
+
 // --- Colapso estrutural de torres ((u^r)^n → u^{r·n}) -------------------------------------------
 // Mesma regra de soundness da fusão canônica: funde SOMENTE com expoente EXTERNO inteiro (não
 // cruza cortes de ramo do log principal). Atua na árvore ANTES das linhas para que o motor veja
@@ -1550,32 +1573,40 @@ std::optional<Expression> tower_self_rule(const Expression& node) {
 }
 
 /* [arquitetura-int/arbitragem-do-dono §3] AÇÚCAR DEFINICIONAL de recíprocos — MECANISMO GERAL,
- * não regra por identidade: pow(tanh(u),−1) ≡ cosh(u)·sinh(u)^{−1} (definição hiperbólica do
- * coth). Post-order em TODA subárvore da entrada: qualquer composição escalada herda fechamento
+ * não regra por identidade: pow(fn(u),−1) ≡ partner·fn^{alternada}^{−1} nas DUAS faces da família
+ * PartnerFirst — hiperbólica (definição do coth: tanh⁻¹ = cosh/sinh, desde hyp004) e CIRCULAR
+ * (definição do cotangente: tan⁻¹ = cos/sin — caso colado pelo dono no REPL).
+ * Post-order em TODA subárvore da entrada: qualquer composição escalada herda fechamento
  * pelas linhas VIGENTES sem regra nova — MEDIDO: ∫coth dx = log(sinh x) via row_log_ratio
- * (f'/f = log), ∫3coth(3x)dx = log(sinh(3x)) e ∫cosh(5x)/sinh(5x)dx = log(sinh(5x))/5.
- * Fail-closed: só expoente −1 literal sobre Fn(Tanh) monocular; todo o resto segue intacto.
+ * (f'/f = log), ∫3coth(3x)dx = log(sinh(3x)) e ∫cosh(5x)/sinh(5x)dx = log(sinh(5x))/5;
+ * análogos circulares medidos pós-fix: ∫cot dx = log(sin x) + nonzero(sin(x)), ∫cot(2x)dx =
+ * ½log(sin 2x) e a forma decimal exata 1.0/(tan(x)) (lei da casa: dobra para 1/tan(x)).
+ * Fail-closed: só expoente −1 literal sobre Fn(Tan|Tanh) monocular; todo o resto segue intacto.
  * Soundness: identidade definicional sob o log principal (convenção log da casa); o oráculo
  * confirma contra o integrando ORIGINAL em verified_primitive — segurança integral. */
-std::optional<Expression> tanh_reciprocal_sugar(const Expression& node) {
+std::optional<Expression> reciprocal_tangent_sugar(const Expression& node) {
   if (node.type() != NodeType::Pow || ast_arg_count(node) != 2) return std::nullopt;
   const auto args = node.args();
-  if (args[0].type() != NodeType::Fn || args[0].fn_kind() != FnKind::Tanh ||
-      args[0].args().size() != 1)
+  if (args[0].type() != NodeType::Fn || args[0].args().size() != 1)
     return std::nullopt;
+  const auto kind = args[0].fn_kind();
+  const bool circular = kind == FnKind::Tan;
+  const bool hyperbolic = kind == FnKind::Tanh;
+  if (!circular && !hyperbolic) return std::nullopt;
   const auto power = args[1].try_rational();
   if (!power || *power != Rational{-1}) return std::nullopt;
   const Expression angle = args[0].args()[0];
+  const Expression partner = make_fn(circular ? FnKind::Cos : FnKind::Cosh, {angle});
+  const Expression denominator = make_fn(circular ? FnKind::Sin : FnKind::Sinh, {angle});
   return calc_detail::fold_exact(
-      make_mul({make_fn(FnKind::Cosh, {angle}),
-                make_pow(make_fn(FnKind::Sinh, {angle}), number(-1))}));
+      make_mul({partner, make_pow(denominator, number(-1))}));
 }
 
 /* Cadeia de regras estruturais da normalização de entrada: torre primeiro (precedência histórica
  * byte-idêntica), depois açúcar definicional (formas antes recusadas). */
 std::optional<Expression> structural_desugar_rule(const Expression& node) {
   if (const auto tower = tower_self_rule(node)) return tower;
-  return tanh_reciprocal_sugar(node);
+  return reciprocal_tangent_sugar(node);
 }
 
 Expression collapse_tower(const Expression& node) {
@@ -2162,8 +2193,18 @@ IntegrationResult integrate(const Expression& expression, const Expression& vari
   if (!primitive) {
     /* [QUAD-PARAM] Recusa generica ganha causa quando o formato é conhecido: denominador quadratico
      * com parametro livre. Sem isto o usuario via só 'operacao nao suportada' sem saber o que falta. */
-    const IntegrationRefusal why0 = classify_primitive_failure(expression, variable,
-                                                               run.assumptions);
+    IntegrationRefusal why0 = classify_primitive_failure(expression, variable, run.assumptions);
+    /* [DEFNAMED-INT/D1 — caso colado pelo dono no REPL] Regra da casa: TODA recusa carrega o
+     * literal canônico append-only da matriz de motivos; apresentação publica o literal do canal
+     * tipado, nunca texto próprio. Medido antes: esta face devolvia refusal=None para TUDO que não
+     * fosse a família quadrática-paramétrica e o adapter (symmath_adapter.cpp integrate_one) só
+     * publicava qualifier quando refusal != None — 'intg(1.0/(tan(x)),x)' chegou à tela do dono como
+     * 'recusado: operacao nao suportada' CRUA, indistinguível das demais ausências. Fallback:
+     * recusa imediata sem primitiva verificada pelo oráculo É exatamente NoVerifiedPrimitive (valor
+     * EXISTENTE do enum — zero churn na tabela append-only; literal já canônico "no_verified_
+     * primitive", ponto único em integration_refusal_name). Classificações específicas vigentes
+     * (família QUAD-PARAM etc.) preservam byte-idêntico o seu literal. */
+    if (why0 == IntegrationRefusal::None) why0 = IntegrationRefusal::NoVerifiedPrimitive;
     return missing(FailureKind::NotSupported, why0);
   }
   IntegrationResult result = resolved(*primitive, run);
