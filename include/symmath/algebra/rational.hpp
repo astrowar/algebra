@@ -94,4 +94,41 @@ rational_equivalent(const Expression& lhs, const Expression& rhs,
 /// Ex.: `domain_restrictions(rational(1, symbol("x")))` reporta Nonzero(x).
 SYMMATH_API std::vector<DomainRestriction> domain_restrictions(const Expression& original);
 
+// --- [ONDA-1/LIB item2] redução racional CANÔNICA compacta --------------------------
+// MOTIVAÇÃO MEDIDA (tmp/onda1_hess_size_measure.txt): componentes da hessiana do pin Ex 6.7
+// (g = x·y·(x²−y²)/(x²+y²), ReportedUnverified) nascem com ~480–530B no formato cru e NENHUMA
+// forma vigente os leva abaixo de SYM_UI_MAX_TEXT=256 na borda (expand/simplify/full_simplify:
+// 377–403B; together/cancel PIORAM para 505–509B; o Euclides geral multivariado trava >100s nos
+// componentes diagonais — REJEITADO por custo). CAUSA RAIZ: a representação carrega potencias
+// não-combinadas do MESMO denominador estrutural.
+// ALGORITMO (opção (b) registrada em tmp/onda1lib_progress.md — exposição estrutural compacta
+// COM certificado): distribui produto-sobre-soma, recolhe os denominadores como bases
+// estruturais (Pow de expoente inteiro negativo) e combina cada termo sobre o MMC das potencias
+// dessas bases — aritmética 100% CanonPoly (internal/poly_canon, dono único), bases preservadas
+// FOLDADAS (pow(B,k)); o numerador resultante já sai REDUZIDO (cancelamento natural, sem GCD
+// geral). Medido: os 4 componentes de Ex 6.7 saem 135–167B (<256) e batem com a redução manual
+// f_xx = (−4x³y³+12xy⁵)/(x²+y²)³.
+// CERTIFICADO EMBUTIDO: publica SOMENTE quando canon_rat_functions_equal prova igualdade como
+// função racional com a entrada recebida (falha ⇒ recusa 'rebuild_failed' — nunca palpite).
+// COTAS DA ONDA 1 (domínio declarado, ausência honesta nomeada 'outside_polynomial_domain'):
+// expoentes |k| ≤ 64, folhas distribuídas ≤ 64, bases distintas ≤ 8. Zero literais novos na
+// matriz: os três motivos reusados já normatizados com produtor acrescentado.
+// PUREZA/DETERMINISMO: funcional (C1); render canônico DegreeDesc determinístico; exatidão Q
+// preservada (critério 6); limites respeitados (critério 9). NÃO substitui simplify/equivalent:
+// é normalização ADITIVA de apresentação — quem publica árvore crua (hessian) não muda nada.
+/// Reduz `expression` à forma racional canônica num/den (den unitário vira o numerador direto).
+/// Ausência honesta (Expression nula) fora do domínio da redução ou sob recusa nomeada do report.
+/// Ex.: `rational_reduce(<componente hess Ex6.7>)` vale a fração reduzida PROVADA idêntica.
+SYMMATH_API Expression rational_reduce(const Expression& expression);
+/// Sibling de recusa ESTRUTURADA (padrão DES12-F): mesma decisão da face pura via corpo único
+/// (`rational_reduce_report` É a dona; a face pura é value_or(nulo) do mesmo veredito).
+/// Sucesso: `.expression` = forma reduzida PROVADAMENTE idêntica à entrada; falhas nomeadas:
+///   InvalidArgument "null_expression"             — entrada nula;
+///   InvalidArgument "outside_polynomial_domain"   — expoente/fracionamento/bases/cotas fora
+///                                                   da dobra declarada acima (domínio da onda 1);
+///   InvalidArgument "rebuild_failed"              — o certificado de igualdade NÃO fechou
+///                                                   (defensivo: jamais publicar forma não provada).
+/// REGRA DE PRECEDÊNCIA D14: sob recusa `.expression` ecoa a entrada recebida.
+SYMMATH_API FrontierReport rational_reduce_report(const Expression& expression);
+
 }  // namespace symmath

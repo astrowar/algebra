@@ -84,9 +84,10 @@ struct FailureMatrixEntry {
 inline constexpr FailureMatrixEntry kFailureMatrix[] = {
     // --- algebra/factor_report (ef::factorize -> abort classes SHC-195/SHC-196) -------------
     {FailureFamily::Algebra, FailureKind::InvalidArgument, "outside_polynomial_domain",
-     "factor_report, collect_report, polynomial_gcd_report, trig_factor_report"},
+     "factor_report, collect_report, polynomial_gcd_report, trig_factor_report, "
+     "rational_reduce_report (cotas da onda 1 são domínio declarado)"},
     {FailureFamily::Algebra, FailureKind::ResourceLimit, "scan_interrupted_by_budget",
-     "factor_report, trig_factor_report"},
+     "factor_report, trig_factor_report, rational_reduce_report"},
     {FailureFamily::Algebra, FailureKind::ResourceLimit, "divisor_enumeration_over_budget",
      "factor_report"},
     {FailureFamily::Algebra, FailureKind::ResourceLimit, "root_candidate_cap_exceeded",
@@ -121,12 +122,13 @@ inline constexpr FailureMatrixEntry kFailureMatrix[] = {
     {FailureFamily::Algebra, FailureKind::InvalidArgument, "partial_fractions_failed",
      "apart_report"},
     {FailureFamily::Algebra, FailureKind::InvalidArgument, "rebuild_failed",
-     "together_report, cancel_report"},
+     "together_report, cancel_report, rational_reduce_report (certificado de igualdade)"},
     {FailureFamily::Algebra, FailureKind::InvalidArgument, "reduce_failed", "cancel_report"},
 
     // --- algebra/simplify_report|full_simplify_report (COR-02 truncamento) ------------------
     {FailureFamily::Algebra, FailureKind::InvalidArgument, "null_expression",
-     "simplify_report, full_simplify_report, expand_report, expand_all_report"},
+     "simplify_report, full_simplify_report, expand_report, expand_all_report, "
+     "rational_reduce_report"},
     {FailureFamily::Algebra, FailureKind::InvalidArgument, "parity_conflict_even_odd",
      "simplify_report, full_simplify_report"},
     {FailureFamily::Algebra, FailureKind::ResourceLimit, "candidate_search_truncated",
