@@ -9,7 +9,7 @@ exatamente na superfície libstdc++ real do core — `unordered_map` (murmur `_H
 `_Prime_rehash_policy::_M_need_rehash`), cold-paths de `basic_string` (`_M_replace_cold`),
 `operator new/Delete` globais, exception machinery — cada um exigindo shim manual hoje. A lição
 desses shims vira o programa estruturado abaixo. **Lista final de símbolos trocados no MiniCRT:
-PENDENTE** (irmão pediu para não bloquear este doc; quando chegar, entra como apêndice §6).
+ENTREGUE** pelo agente irmão e incorporada no apêndice §6 (cross-validação direta do inventário).
 
 ---
 
@@ -114,6 +114,12 @@ no header). F1b: red-black mínimo para os `std::map` com iteradores ordenados (
 percorrer = deterministic output). Aceitação: goldens byte-a-byte; pico/churn medido.
 Ganho esperado: remoção de `hashtable_c++0x.o/hash_bytes.o/tree.o` do link estático + fim do murmur.
 `[MEDIR-DEPOIS]` em KB do static-link e ns/op.
+**Atualização pós-MiniCRT (§6)**: a corrida freestanding provou a ROTA-B de menor risco — extrair os
+objetos REAIS (`hash_bytes.o`+`hashtable_c++0x.o` = 2.736 B juntos, fiéis por construção, custo de
+shim ~3,1 KB total). A Rota-A (open-addressing caseiro u32) continua recomendada para o alvo ESP32
+(objetos COFF x86_64 não portam lá; chaves u32 tornam o murmur desnecessário), mas a Rota-B existe
+como fallback documentado para alvos Windows-freestanding e como desemperrador de risco da F1:
+decisão registrada para o dono na hora da execução da fase.
 
 **F2 — payloads vector** (alcança a fatia inline de 341,8 KiB, aos poucos).
 F2a (seguro): capacity-reuse + allocation via F0, zero mudança de tipo.
@@ -153,13 +159,46 @@ Cada fase: PR/doc próprio, comparação ANTES/DEPOIS medida (criterios de aceit
   atendido sem tocar API pública.
 - **Não-promessa**: os 341,8 KiB inline de templates só caem com F2b (small-vector/shapes próprios),
   que depende de decisão do dono. Sem F2b, o ganho de ROM é o do runtime libstdc++, não do inline.
+- **Refinamento medido pós-MiniCRT** (§6): o runtime libstdc++ *alcançável* pela superfície real do
+  core é **~38,8 KB** (string-inst 23.764 + emutls 12.254 + rehash 2.308 + hash_bytes 432) — não
+  os 836 KiB do teto, que incluem locale/iostream/CRT-boot puxados por links full-surface sem
+  `NO_IO`. Dois números honestos: teto de link 836 KiB; piso mensurável do core ~39 KB. O valor
+  real para um alvo classe-tour fica entre os dois `[MEDIR-DEPOIS]`.
 
-## 6. Apêndice — pendências
+## 6. Apêndice — lista FINAL MiniCRT (agente irmão, entregue e incorporada)
 
-- [ ] Lista final de símbolos MiniCRT (agente irmão) → colar aqui com sizes.
-- [ ] Decisão do dono: F2b (tipos públicos de payload) e eventual retomada R2 após F3.
-- [ ] Probe NO_EXCEPTIONS on/off isolado neste HEAD (baseline do ledger já cobre: ~15% + shim
-      −58.880 B; re-medir se F0 mudar o funil de alloc).
+Fonte autoritativa: `tmp/minicrt_report.md` (tabela trap×fiel completa em §3, sizes em §4).
+Link freestanding SimMath+MiniCRT fechado com ZERO undefined; sonda saída byte-idêntica ao build
+host. Decisão central de lá: **em vez de reimplementar, EXTRAIR os objetos reais** (fiéis por
+construção) — cross-valida diretamente este inventário.
+
+### 6.1 Classificação trap × fiel (superfície confirmada pelo experimento)
+
+| Símbolo | Tratamento | Papel no plano aqui |
+|---|---|---|
+| `operator new/delete(+sized)`/arrays | fiel sobre Heap API (~3,1 KB shim todo) | confirma F0: novo/delete globais são O caminho; shim já é protótipo do hook |
+| `std::_Hash_bytes` | FIEL objeto real `hash_bytes.o` (432 B) | atom_intern é o único site (bate com §1.1); Rota-B da F1a |
+| `_Prime_rehash_policy::_M_need_rehash/_M_next_bkt` | FIEL `hashtable_c++0x.o` (2.308 B, zero deps) | idem |
+| `basic_string::_M_replace_cold` + instanciations | FIEL `string-inst.o` (23.764 B) | maior peça do runtime; deps (new/delete, mem*, throw_*) resolvidas pelo shim — superior ao trap planejado |
+| `__emutls_get_address` | FIEL `emutls.o` REAL de libgcc_eh.a (12.254 B); stub caseiro anterior ERRADO (segfault nos scratch TLS de Integer::divmod) | TLS thread_local do core exige o objeto real; lesson learned documentado |
+| `floor/fabs/ceil/trunc/ldexp/atexit/mem*/pthread_*` | fiéis triviais / stubs single-thread honestos | fecha a lista libm/CRT da §1.1 |
+| `__throw_*` (5) + `__cxa_*`/`_Unwind_Resume`/abort/exit/strtod | TRAP (`__builtin_trap`), nunca exercitados | bate exatamente com os 8 `__throw_*`/EH do §1.1 → F4 (rotear pelo `reject()`/trap) confirmado |
+| `ostream::write`/`operator<<`, vtables type_info | TRAP/dados zerados; com `--gc-sections` nem são referenciados | confirma isolamento `SYMMATH_NO_IO` + `format_into` |
+
+Notas estruturais que viram pré-requisitos de qualquer porta: startup próprio caminhando
+`__CTOR_LIST__` (sem CRT ctors de namespace-scope não rodam → segfault), entry `-Wl,-e`, renomeações
+via `objcopy --redefine-sym` exigem nome MANGLED, licenças GPL+Runtime Exception dos objetos
+extraídos (decisão do dono para versionamento — hoje só `tmp/`).
+
+### 6.2 Sizes medidos (probe gc stripped 61.440 B, decomposição de seções)
+
+libsymmath.puxado 131.768 B (~73%) · **libstdc++/libgcc REAL 38.758 B (~21%)** · shim 3.100 B ·
+MiniCRT 6.642 B · probe ~1.100 B. O binário final freestanding fica ABAIXO do `embedded_min` com
+CRT (61.440 < 76.814) porque `--gc-sections` deleta instanciations órfãs presas junto do CRT no
+embed recipe atual — dado direto para a §5 (piso ~39 KB vs teto 836 KiB).
+
+Pendências restantes desta seção: nenhuma quanto à coordenação (entregue). Permanecem abertas:
+decisão do dono F2b/R2 (§5) e re-medição NO_EXCEPTIONS isolada se F0 mudar o funil de alloc.
 
 *Artefatos desta fase (todos em `tmp/`, read-only quanto a src/include/tests):*
 `port_audit_scan.sh` (varredura reproduzível), `port_audit_undef*.txt` (símbolos classificados),
