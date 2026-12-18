@@ -412,6 +412,246 @@ void suite_das_symbolic() {
         "§4 contraste adversarial: sem declaração y é CONSTANTE (a regra depende da hypothesis)");
 }
 
+// §5 derivação IMPLÍCITA (y=y(x) declarada; gap de declaração 2-variável no parser → TODO-DAS-02)
+void suite_das_implicit() {
+  group("das_implicit");
+  // d/dx(x²+y²)=2x+2yy′ — soma tratada implicitamente (y dependente, antes de qualquer solved)
+  check(format(differentiate(parse_expression("x^2+y^2"), xv, hyp_y_x)) ==
+            "add(mul(2,x),mul(2,y,derivative(y,list(1))))",
+        "§5a OK: d/dx(x²+y²)=2x+2y·y′ (estrutura exata; base da regra implícita)");
+  // d/dx(xy)=y+xy′
+  check(format(differentiate(parse_expression("x*y"), xv, hyp_y_x)) ==
+            "add(y,mul(x,derivative(y,list(1))))",
+        "§5b OK: d/dx(xy)=y+x·y′");
+  // d/dx(sin(xy))=cos(xy)(y+xy′)
+  check(format(differentiate(parse_expression("sin(x*y)"), xv, hyp_y_x)) ==
+            "mul(cos(mul(x,y)),add(y,mul(x,derivative(y,list(1)))))",
+        "§5c OK: d/dx(sin(xy))=cos(xy)·(y+x·y′) (cadeia profunda c/ átomo interno declarado)");
+  // d/dx(e^{xy})=e^{xy}(y+xy′)
+  check(format(differentiate(parse_expression("exp(x*y)"), xv, hyp_y_x)) ==
+            "mul(exp(mul(x,y)),add(y,mul(x,derivative(y,list(1)))))",
+        "§5d OK: d/dx(e^{xy})=e^{xy}·(y+x·y′)");
+  // [TODO-DAS-02] declaração F=function(x,y) no parser: a DSL de teste NÃO tem nível de instrução
+  // de declaração; o canal da lib é FunctionOf(raiz,var) (uma variável independente por hipótese).
+  EXPECT_REJECT(parse_expression("function(x,y)"),
+                "[TODO-DAS-02] parser recusa sintaxe de declaração 'function(x,y)': gap de capacidade");
+}
+
+// §6 parciais puras (uma variável por chamada; mistas vivem em das_mixed_derivatives)
+void suite_das_partial() {
+  group("das_partial");
+  const Expression f = parse_expression("x^2*y^3");
+  check(format(dx(f)) == "mul(mul(2,x),pow(y,3))",
+        "§6a OK: ∂/∂x(x²y³)=2xy³ (y tratado como constante fora de declaration)");
+  check(format(differentiate(f, yv)) == "mul(pow(x,2),mul(3,pow(y,2)))",
+        "§6b OK: ∂/∂y(x²y³)=3x²y²");
+  check(format(differentiate(f, xv, 2LL)) == "mul(2,pow(y,3))",
+        "§6c OK: ∂²/∂x²(x²y³)=2y³");
+  // lista de DiffVar: {x,y} e {y,x} — mesma forma byte-a-byte (simetria estrutural da canonização)
+  const Expression fxy = differentiate(f, {diff_var(xv), diff_var(yv)});
+  const Expression fyx = differentiate(f, {diff_var(yv), diff_var(xv)});
+  check(format(fxy) == "mul(mul(2,x),mul(3,pow(y,2)))",
+        "§6d OK: D(x²y³,{x,y})=6xy² (estrutura do par na ordem literal)");
+  check(fxy == fyx, "§6e OK: D(...,{y,x}) é BYTE-IDÊNTICO a {x,y} (equalidade de mixtas estrutural)");
+  // par com ordem explícita {{x,2},{y,1}}: ∂³/∂x²∂y = ∂/∂y(2y³) = 6y²
+  check(format(differentiate(f, {diff_var(xv, number(2)), diff_var(yv)})) ==
+            "mul(2,mul(3,pow(y,2)))",
+        "§6f OK: D(x²y³,{{x,2},{y,1}})=6y² (ordem por par; x duplo ANTES de y na sequência)");
+}
+
+// §6/Clairaut: igualdade de derivadas mistas sob regularidade + operador autodescritivo
+void suite_das_mixed() {
+  group("das_mixed_derivatives");
+  // Polinômio (Clairaut trivial) — structural byte-identical nas duas ordens
+  const Expression f = parse_expression("x^2*y^3");
+  check(differentiate(f, {diff_var(xv), diff_var(yv)}) ==
+            differentiate(f, {diff_var(yv), diff_var(xv)}),
+        "§6 Clairaut: f_xy==f_yx STRUCTURALMENTE igual em polinômio x²y³");
+  // Enriquecido: f=x²y³+sin(x)·y (transcendental+lógico) — f_xy=f_yx=6xy²+cos(x)
+  const Expression g = make_add({make_mul({make_pow(xv, number(2)), make_pow(yv, number(3))}),
+                                 make_mul({make_fn(FnKind::Sin, {xv}), yv})});
+  const Expression gxy = differentiate(g, {diff_var(xv), diff_var(yv)});
+  const Expression gyx = differentiate(g, {diff_var(yv), diff_var(xv)});
+  check(format(gxy) == "add(mul(mul(2,x),mul(3,pow(y,2))),cos(x))",
+        "§6 enrichment characterization: f_xy=6xy²+cos(x) pinado");
+  check(gxy == gyx,
+        "§6 Clairaut enrichment: f_xy==f_yx byte-idêntico com termo transcendental (regularidade ok)");
+  // Operador autodescritivo mixed_partial_of + leitor nomeado try_mixed_partial (round-trip exato)
+  const Expression op = mixed_partial_of(f, {diff_var(xv, number(2)), diff_var(yv)});
+  check(format(op) == "derivative(mul(pow(x,2),pow(y,3)),list(list(x,2),list(y,1)))",
+        "mixed_partial_of: forma autodescritiva ∂³/∂x²∂y pinada (COR-06)");
+  std::vector<DiffVar> entries;
+  FailureKind failure = FailureKind::None;
+  check(try_mixed_partial(op, entries, failure) && failure == FailureKind::None &&
+            entries.size() == 2 && entries[0].variable == xv && entries[1].variable == yv,
+        "try_mixed_partial: round-trip lê os pares (x,2),(y,1) sem perda (canal NOMEADO)");
+}
+
+// §7 pegadinhas de simplificação/domínio (caracterização completa do que a casa faz hoje)
+void suite_das_simplification() {
+  group("das_simplification");
+  // §7: D(x−x,x) — a soma NÃO coleta: add(1,−1) em vez de 0 ([BUG-DAS-02]; canon fecha)
+  const Expression dxx = dx(parse_expression("x-x"));
+  check(format(dxx) == "add(1,-1)",
+        "[BUG-DAS-02] characterization: D(x−x,x)=add(1,−1) — aritmética degenerada não dobrada");
+  check(equivalent(dxx, number(0)) && simp_zero(dxx),
+        "§7b OK: D(x−x,x)=0 provado (equivalent E simplify fecham; só a forma crua não dobra)");
+  // §7: D(x^0,x)=0 e D(5,x)=0 — constantes morrem direto
+  check(format(dx(parse_expression("x^0"))) == "0",
+        "§7c OK: D(x^0,x)=0 (regra de potência zera expoente 0 dentro de D)");
+  check(format(dx(parse_expression("5"))) == "0", "§7d OK: D(5,x)=0");
+  // [BUG-DAS-01] opacidade de potências degeneradas NA CAMADA CANÔNICA PÚBLICA (medição pinada):
+  // make_pow(x,0) não dobra na construção; simplify(equivalent) recusam x^0~1; o canal racional PROVA.
+  check(format(simplify(parse_expression("x^0"))) == "pow(x,0)",
+        "[BUG-DAS-01] characterization: simplify(x^0) NÃO dobra para 1 (átomo opaco na canon)");
+  check(!equivalent(make_pow(xv, number(0)), number(1)) &&
+            rational_equivalent(make_mul({number(5), make_pow(xv, number(0))}), number(5)).has_value(),
+        "[BUG-DAS-01] medição: equivalent(x^0,1)=false MAS rational_equivalent(5x^0,5)=true");
+  // §7: D(sin²x+cos²x,x)=0 — identidade piá; raw não colide, canon fecha em dois canais
+  const Expression sc = make_add({make_mul({make_fn(FnKind::Sin, {xv}), make_fn(FnKind::Sin, {xv})}),
+                                  make_mul({make_fn(FnKind::Cos, {xv}), make_fn(FnKind::Cos, {xv})})});
+  const Expression dsc = dx(sc);
+  check(format(full_simplify(dsc)) == "0",
+        "§7e OK: D(sin²+cos²,x)=0 via full_simplify (raw chega com 4 parcelas espelhadas)");
+  check(equivalent(dsc, number(0)), "§7e OK: idêntico provado também por equivalent() (catálogo trig)");
+  // §7: D(eˣ·e^(−x),x)=0 — cancelamento exponencial (checklist #6 escolhido daqui)
+  const Expression ded = make_mul({exp(xv), exp(make_mul({number(-1), xv}))});
+  const Expression dded = dx(ded);
+  check(equivalent(dded, number(0)) && format(expand(dded)) == "0",
+        "CHECKLIST#6 OK: D(eˣ·e^(−x),x)=0 provado (equivalent E expand; vale em TODO ℝ)");
+  // §7: D(ln(eˣ),x)=1 ONDE a identidade vale — aqui ela vale em TODO ℝ; estrutura preservada,
+  // equivalent() RECUSA log(eˣ)~x (transcendental fora do canon polinomial); simplify fecha; witness.
+  const Expression dle = dx(make_fn(FnKind::Log, {exp(xv)}));
+  check(format(dle) == "mul(exp(x),pow(exp(x),-1))",
+        "[TODO-DAS-03] characterization: D(ln(eˣ))=eˣ·e^(−x) (cancelamento não pré-aplicado)");
+  check(!equivalent(make_fn(FnKind::Log, {exp(xv)}), xv),
+        "[TODO-DAS-03] medição: equivalent() NÃO prova ln(eˣ)=x (ausência honesta)");
+  check(simp_zero(dle - number(1)),
+        "§7g OK: D(ln(eˣ),x)=1 fechado por simplify(diff)=0");
+  numeric_witness("D(log(exp(x)))≈1", dle, [](double) { return 1.0; }, [](double) { return true; });
+}
+
+// §7 pegadinha-mestre: D(x/x,x)=0 PARA x≠0 — o que a casa faz HOJE com o domínio (caracterização)
+void suite_das_domain() {
+  group("das_domain_preservation");
+  // A divisão SOBREVIVE à construção: x/x NÃO cancela para 1 antes de derivar (ao contrário do
+  // Simplify[D[x/x,x]]=0 incondicional do Wolfram, linha 20 do oráculo tmp/das_gt.wl).
+  const Expression quotient = parse_expression("x/x");
+  check(format(quotient) == "mul(x,pow(x,-1))",
+        "§7a characterization: AST de x/x preserva a divisão (não dobra para 1) — domínio intacto");
+  const Expression dq = dx(quotient);
+  check(format(dq) == "add(pow(x,-1),mul(x,mul(-1,pow(x,-2))))",
+        "§7a characterization: regra do QUOCIENTE aplicada de verdade (singularidade preservada)");
+  // O canal c/ domínio PUBLICADO prova ≡0 e carrega a restrição nonzero(x) — dono não pode descartar.
+  const auto proved = rational_equivalent(dq, number(0));
+  check(proved.has_value(),
+        "CHECKLIST#9 OK: D(x/x,x)≡0 PROVADO no canal racional (cross-multiplicação canônica)");
+  check(proved.has_value() && proved->conditions.has_nonzero(xv),
+        "CHECKLIST#9 §12(4) domínio: condition nonzero(x) PUBLICADA junto da prova (não descartável)");
+  // Leitura direta das restrições sintáticas do resultado: container não-vazio (polo em x=0)
+  check(!domain_restrictions(dq).empty(),
+        "§7a restrições: domain_restrictions(D(x/x)) reporta restrição não-trivial (polo x=0)");
+  // equivalent() puro RECUSA (contrato D01/D04: sem prova de domínio) — ausência honesta pinada
+  check(!equivalent(dq, number(0)),
+        "[TODO-DAS-03] medição: equivalent() público recusa D(x/x)~0 (D01: x/x fora de prova)");
+  // simplify fecha formalmente em 0 (mas SEM publicar o domínio) — contraste caracterado dos canais
+  check(simp_zero(dq), "§7a contraste: simplify(D(x/x))=0 FECHA (porém sem publicar o x≠0)");
+  // Witness numérico SÓ em pontos x≠0 (restrição respeitada pelo predicate do próprio caso)
+  numeric_witness("D(x/x)≈0|{x≠0}", dq, [](double) { return 0.0; },
+                 [](double t) { return t != 0.0; });
+}
+
+// §8 trigonométricas circulares (tan; recíprocos via potências — cot/sec/csc são TODO-DAS-01)
+void suite_das_trig() {
+  group("das_trigonometric");
+  // §8: D(tan)=sec² — sem kind Sec o catálogo publica 1/cos² (InnerInvSquare partner Cos)
+  const Expression dt = dx(parse_expression("tan(x)"));
+  check(format(dt) == "pow(cos(x),-2)",
+        "[TODO-DAS-01] characterization: D(tan x)=cos(x)^(−2) (=sec² em kinds-base; sem Sec kind)");
+  numeric_witness("D(tan(x))≈sec²", dt,
+                 [](double t) { return 1.0 / (std::cos(t) * std::cos(t)); },
+                 [](double t) { return std::fabs(std::cos(t)) > 0.1; });   // folga de polo
+  // Recíproco: D(1/tan x)=−csc²x em forma PROVÁVEL — equivalent TRUE medido contra −sin^(−2)
+  const Expression dcot = dx(parse_expression("1/tan(x)"));
+  check(format(dcot) == "mul(-1,pow(tan(x),-2),pow(cos(x),-2))",
+        "§8 characterization: D(1/tan x) pinado (recíproco por potência, sem kind Cot)");
+  check(equivalent(dcot, make_mul({number(-1), pow(parse_expression("sin(x)"), number(-2))})),
+        "§8 OK: D(cot x)=−csc²x PROVADO via 1/tan (equivalent fecha contra −sin^(−2))");
+  numeric_witness("D(1/tan)≈−csc²", dcot,
+                 [](double t) { return -1.0 / (std::sin(t) * std::sin(t)); },
+                 [](double t) { return std::fabs(std::sin(t)) > 0.3; });
+  // Famílias ausentes: recusa NOMEADA no parser (afirmação de ausência, M3)
+  EXPECT_REJECT(parse_expression("sec(x)"), "[TODO-DAS-01] 'sec' fora do subconjunto (gap catalogado)");
+  EXPECT_REJECT(parse_expression("csc(x)"), "[TODO-DAS-01] 'csc' fora do subconjunto (gap catalogado)");
+}
+
+// §8 hiperbólicas + inversas hiperbólicas (asinh via composta log∘√ — GT Wolfram linha 13)
+void suite_das_hyperbolic() {
+  group("das_hyperbolic");
+  check(format(dx(parse_expression("sinh(x)"))) == "cosh(x)",
+        "§8 hyperbolic: D(sinh x)=cosh x (PartnerFirst +1 do catálogo)");
+  check(format(dx(parse_expression("cosh(x)"))) == "sinh(x)",
+        "§8 hyperbolic: D(cosh x)=+sinh x (SINAL POSITIVO — espelho circular NÃO se aplica)");
+  const Expression dtanh = dx(parse_expression("tanh(x)"));
+  check(format(dtanh) == "pow(cosh(x),-2)",
+        "[TODO-DAS-01] characterization: D(tanh x)=cosh(x)^(−2) (=sech² em kinds-base)");
+  numeric_witness("D(tanh(x))≈sech²", dtanh,
+                 [](double t) { return 1.0 / (std::cosh(t) * std::cosh(t)); },
+                 [](double) { return true; });
+  // coth/sech/csch ausentes do enum FnKind → recusa no parser (gap catalogado, M3)
+  EXPECT_REJECT(parse_expression("coth(x)"), "[TODO-DAS-01] 'coth' fora do catálogo (gap)");
+  EXPECT_REJECT(parse_expression("sech(x)"), "[TODO-DAS-01] 'sech' fora do catálogo (gap)");
+  EXPECT_REJECT(parse_expression("csch(x)"), "[TODO-DAS-01] 'csch' fora do catálogo (gap)");
+  // asinh: NÃO há ArcSinh kind; D(asinh x)=1/√(x²+1) verificado pela COMPOSIÇÃO log(x+√(x²+1))
+  // (GT Wolfram linha 13 publica exatamente essa forma bruta antes de.expandir).
+  const Expression dasinh = dx(parse_expression("log(x+sqrt(x^2+1))"));
+  const Expression inv_sqrt_form = pow(add({make_pow(xv, number(2)), number(1)}), rational(-1, 2));
+  // [TODO-DAS-03] medição COMPLETA: simplify, expand, full_simplify E rational_equivalent TODOS
+  // recusam a igualdade da composta com 1/√(x²+1) (identidade transcendental fora do canon);
+  // GT Wolfram linha 13 publica a forma bruta idêntica; o veredito matemático fica no witness.
+  check(!simp_zero(dasinh - inv_sqrt_form) &&
+            !rational_equivalent(dasinh, inv_sqrt_form).has_value(),
+        "[TODO-DAS-03] medição: nenhuma rota simbólica fecha D(asinh-composta)~1/√(x²+1) (gap)");
+  numeric_witness("D(asinh via log∘sqrt)", dasinh,
+                 [](double t) { return 1.0 / std::sqrt(t * t + 1.0); },
+                 [](double) { return true; });
+  EXPECT_REJECT(parse_expression("asinh(x)"),
+                "[TODO-DAS-01] 'asinh' fora do catálogo (gap; cobertura via composição)");
+}
+
+// §8 inversas circulares + §9 arctan escalada
+void suite_das_inverse() {
+  group("das_inverse_functions");
+  const Expression darcsin = dx(parse_expression("arcsin(x)"));
+  check(format(darcsin) == "pow(pow(add(1,mul(-1,pow(x,2))),1/2),-1)",
+        "§8 inverse: D(arcsin x)=1/√(1−x²) pinado (InvSqrtSigned +1)");
+  numeric_witness("D(arcsin(x))", darcsin,
+                 [](double t) { return 1.0 / std::sqrt(1.0 - t * t); },
+                 [](double t) { return std::fabs(t) < 1.0; });   // domínio |x|<1
+  const Expression darccos = dx(parse_expression("arccos(x)"));
+  check(format(darccos) == "mul(-1,pow(pow(add(1,mul(-1,pow(x,2))),1/2),-1))",
+        "§8 inverse: D(arccos x)=−1/√(1−x²) (sinal NEGATIVO conferido)");
+  numeric_witness("D(arccos(x))", darccos,
+                 [](double t) { return -1.0 / std::sqrt(1.0 - t * t); },
+                 [](double t) { return std::fabs(t) < 1.0; });
+  const Expression datan = dx(parse_expression("arctan(x)"));
+  check(format(datan) == "pow(add(1,pow(x,2)),-1)",
+        "§8 inverse: D(arctan x)=1/(1+x²) pinado (ReciprocalOnePlusSq)");
+  numeric_witness("D(arctan(x))", datan,
+                 [](double t) { return 1.0 / (1.0 + t * t); },
+                 [](double) { return true; });
+  // §9: D(arctan(2x))=2/(1+4x²) — cadeia com escala (GT Wolfram linha 15 confirma)
+  const Expression datan2 = dx(parse_expression("arctan(2*x)"));
+  check(!equivalent(datan2, parse_expression("2/(1+4*x^2)")) &&
+            format(simplify(datan2 - parse_expression("2/(1+4*x^2)"))) == "0",
+        "[TODO-DAS-03] medição: equivalent() recusa (2x)²~4x² sob inversão; simplify fecha diff=0");
+  check(rational_equivalent(datan2, parse_expression("2/(1+4*x^2)")).has_value(),
+        "§9 OK: D(arctan(2x))=2/(1+4x²) PROVADO no canal racional (cross-mult canônica)");
+  numeric_witness("D(arctan(2x))", datan2,
+                 [](double t) { return 2.0 / (1.0 + 4.0 * t * t); },
+                 [](double) { return true; });
+}
+
 }  // namespace
 
 int symmath_suite_calculus_diff_adversarial() {
@@ -421,6 +661,14 @@ int symmath_suite_calculus_diff_adversarial() {
   suite_das_chain_deep();
   suite_das_higher_order();
   suite_das_symbolic();
+  suite_das_implicit();
+  suite_das_partial();
+  suite_das_mixed();
+  suite_das_simplification();
+  suite_das_domain();
+  suite_das_trig();
+  suite_das_hyperbolic();
+  suite_das_inverse();
   return failures();
 }
 
