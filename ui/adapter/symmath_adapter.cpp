@@ -46,6 +46,8 @@
 #include "symmath/numeric/transcendent.hpp" /* [TRANSCENDENTES] passo 3: numv(pi)/numv(e) digitados c/ origem rotulada */
 #include "symmath/numeric/sum.hpp"         /* [MISSÃO repl-expand item 2] n_sum/n_product               */
 #include "symmath/inequalities/transformations.hpp" /* [DESIG] auto-redução afim no REPL ('2*k+1>0'→'k>-1/2') */
+#include "symmath/linalg/matrix.hpp"          /* [SPRINT-1/F1] Vector/ponte lista↔matriz */
+#include "symmath/linalg/vector_geometry.hpp" /* [SPRINT-1/F1] cross/norm/angle_cos/project_onto */
 #include "symmath/numeric/integrate.hpp"   /* [MISSÃO repl-expand item 2] n_integrate                   */
 #include "symmath/numeric/optimize.hpp"    /* [MISSÃO repl-expand item 2] find/n_minimize              */
 #include "symmath/solver/ode_exact.hpp"
@@ -244,7 +246,9 @@ bool is_expression_op_name(const std::string& n) {
                                          "simplify", "expand", "factor", "together", "apart",
                                          "cancel", "texp", "treduce", "numv", "substitute",
                                          "roots", "find_root", "n_sum", "n_product",
-                                         "n_integrate", "optimize"};
+                                         "n_integrate", "optimize",
+                                         /* [SPRINT-1/F1] geometria de vetores (lista literal [a,b,c]) */
+                                         "cross", "norm_sq", "norm", "angle_cos", "project_onto"};
   for (const char* k : kExprOps) {
     if (n == k) return true;
   }
@@ -573,6 +577,79 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
       if (fs != SYM_OP_OK) return conv_refuse(failure_kind_name(r.failure));
       if (!r.value.trustworthy()) return conv_refuse(numeric_status_name(r.status));
       *out = approx_to_expr(r.value);
+      return true;
+    }
+    /* [SPRINT-1/F1 LINALG-CROSS] geometria de vetores como FORMA-EXPRESSÃO (pin do gabarito A1:
+     * cross([2,0,0],[1,3/2,0]) vale (0,0,3); norm([3,4]) vale 5; angle_cos fecha em Q quando as
+     * normas fecham; project_onto Ex 10.23). Vetores são LISTAS literais [a,b,..]; dimensões e
+     * tamanhos são validados AQUI (recusa nomeada append-only) antes da face pública — mesma
+     * disciplina de dsolve/find_root. Borda registrada: project_onto com pivô não-decidido tem
+     * conditions na API da lib; a face REPL recusa nomeado em vez de publicar valor condicional mudo. */
+    if (name == "cross") {
+      if (args.size() != 2u) return conv_refuse("cross_arity");
+      for (std::size_t k = 0; k < 2u; k++) {
+        if (!is_list(args[k]) || args[k].args().size() != 3u) {
+          return conv_refuse("cross_requires_list3");
+        }
+      }
+      /* UM temporário por vetor: args() devolve vector POR VALOR — dois chamados separados
+       * dariam iteradores de origens distintas (o primeiro pin RED mediu exatamente esse trap). */
+      const std::vector<Expression> u_items = args[0].args();
+      const std::vector<Expression> v_items = args[1].args();
+      const Vector u(u_items.begin(), u_items.end());
+      const Vector v(v_items.begin(), v_items.end());
+      const symmath::Vector result = symmath::cross(u, v);
+      *out = list(std::vector<Expression>(result.begin(), result.end()));
+      return true;
+    }
+    if (name == "norm_sq" || name == "norm") {
+      if (args.size() != 1u) return conv_refuse("norm_arity");
+      if (!is_list(args[0]) || args[0].args().empty()) return conv_refuse("vector_required");
+      const std::vector<Expression> items = args[0].args();
+      const Vector vec(items.begin(), items.end());
+      *out = (name == "norm_sq") ? symmath::norm_sq(vec) : symmath::norm(vec);
+      return true;
+    }
+    if (name == "angle_cos") {
+      if (args.size() != 2u) return conv_refuse("angle_cos_arity");
+      for (std::size_t k = 0; k < 2u; k++) {
+        if (!is_list(args[k]) || args[k].args().empty()) return conv_refuse("vector_required");
+      }
+      if (args[0].args().size() != args[1].args().size()) {
+        return conv_refuse("angle_cos_dim_mismatch");
+      }
+      const std::vector<Expression> u_items = args[0].args();
+      const std::vector<Expression> v_items = args[1].args();
+      const Vector u(u_items.begin(), u_items.end());
+      const Vector v(v_items.begin(), v_items.end());
+      const AngleCosResult r = symmath::angle_cos(u, v);
+      if (r.failure != FailureKind::None) {
+        return conv_refuse(r.reason != nullptr ? r.reason : failure_kind_name(r.failure));
+      }
+      *out = r.cos_theta;
+      return true;
+    }
+    if (name == "project_onto") {
+      if (args.size() != 2u) return conv_refuse("project_onto_arity");
+      for (std::size_t k = 0; k < 2u; k++) {
+        if (!is_list(args[k]) || args[k].args().empty()) return conv_refuse("vector_required");
+      }
+      if (args[0].args().size() != args[1].args().size()) {
+        return conv_refuse("project_onto_dim_mismatch");
+      }
+      const std::vector<Expression> v_items = args[0].args();
+      const std::vector<Expression> axis_items = args[1].args();
+      const Vector v(v_items.begin(), v_items.end());
+      const Vector axis(axis_items.begin(), axis_items.end());
+      const ProjectionResult r = symmath::project_onto(v, axis);
+      if (r.failure != FailureKind::None) {
+        return conv_refuse(r.reason != nullptr ? r.reason : failure_kind_name(r.failure));
+      }
+      if (!r.conditions.is_null()) {
+        /* pivô não-decidido: a condição vive na API da lib; publicar valor aqui seria palpite mudo */
+        return conv_refuse("project_onto_pivot_unverified");
+      }
+      *out = list(std::vector<Expression>(r.value.begin(), r.value.end()));
       return true;
     }
   } catch (...) {

@@ -328,6 +328,52 @@ void pin_cmd_expr_equivalence_top5() {
   }
 }
 
+/* ---- pins da família GEOMETRIA DE VETORES (SPRINT-1 F1 [LINALG-CROSS]) ----
+ * Pins do gabarito A1 (docs/livros/insights_algebra_features.md P1): Ex 1.29 u×v=(0,0,3);
+ * norma fechada; cosseno exato quando as normas fecham; projeção Ex 10.23. Vetores são listas
+ * literais [a,b,c]; recusas seguem o canal qualifier (ausência NOMEADA, nunca palpite). */
+void pin_linalg_geometry_family() {
+  sm_result ev{};
+  HT_CHECK(invoke_eval("cross([2,0,0],[1,3/2,0])", &ev));
+  printf("cross Ex 1.29 = [%s]\n", ev.text);
+  HT_CHECK(std::strstr(ev.text, "3") != nullptr);
+  HT_CHECK(invoke_eval("norm([3,4])", &ev));
+  printf("norm((3,4)) = [%s]\n", ev.text);
+  HT_CHECK(std::strcmp(ev.text, "5") == 0);
+  HT_CHECK(invoke_eval("norm_sq([3,4])", &ev));
+  printf("norm_sq((3,4)) = [%s]\n", ev.text);
+  HT_CHECK(std::strcmp(ev.text, "25") == 0);
+  HT_CHECK(invoke_eval("angle_cos([3,4],[1,0])", &ev));
+  printf("angle_cos((3,4),(1,0)) = [%s]\n", ev.text);
+  HT_CHECK(std::strcmp(ev.text, "3/5") == 0);
+  HT_CHECK(invoke_eval("project_onto([1,3],[2,1])", &ev));
+  printf("project_onto Ex 10.23 = [%s]\n", ev.text);
+  HT_CHECK(std::strncmp(ev.text, "list(", 5) == 0);
+  /* aninhamento livre (diretriz 'tudo eh expressao'): a norma entra em aritmética e fecha em 0 */
+  HT_CHECK(invoke_eval("simplify(norm([3,4])-5)", &ev));
+  printf("norm aninhada = [%s]\n", ev.text);
+  HT_CHECK(std::strcmp(ev.text, "0") == 0);
+  /* bordas: recusas nomeadas por caso (append-only) */
+  struct Border {
+    const char* src;
+    const char* qualifier;
+  };
+  const Border borders[] = {
+      {"cross([1,2],[1,2,3])", "cross_requires_list3"},
+      {"norm(x)", "vector_required"},
+      {"angle_cos([0,0,0],[1,0,0])", "angle_cos_zero_norm"},
+      {"project_onto([1,3],[x,0])", "project_onto_pivot_unverified"},
+  };
+  for (const Border& b : borders) {
+    sm_result br{};
+    std::memset(&br, 0, sizeof(br));
+    const char* argv[1] = {b.src};
+    HT_CHECK(g_engine.invoke(g_engine.user, SYM_OP_EVAL, argv, 1, &br) == SYM_OP_INVALID_ARG);
+    printf("borda %s qualifier=[%s]\n", b.src, br.qualifier);
+    HT_CHECK(std::strcmp(br.qualifier, b.qualifier) == 0);
+  }
+}
+
 }  // namespace
 
 int main() {
@@ -337,6 +383,7 @@ int main() {
   HT_RUN(pin_calculus_family);
   HT_RUN(pin_algebra_family);
   HT_RUN(pin_numeric_family);
+  HT_RUN(pin_linalg_geometry_family);
   HT_RUN(pin_cmd_expr_equivalence_top5);
   HT_RUN(pin_owner_solve_value_pipeline);
   HT_RUN(pin_owner_solve_value_bordas);

@@ -74,7 +74,12 @@ static const char* const catalog_fns[] = {
   "simplify", "expand", "factor", "together", "apart", "cancel", "texp", "treduce", "numv",
   "substitute",
   /* [REPL-UNIVERSAL/fase-numerica] ilha numérica como FORMA-EXPRESSÃO (mesmas faces dos CMDs). */
-  "roots", "find_root", "n_sum", "n_product", "n_integrate", "optimize"
+  "roots", "find_root", "n_sum", "n_product", "n_integrate", "optimize",
+  /* [SPRINT-1/F1 LINALG-CROSS] geometria de vetores como FORMA-EXPRESSÃO avaliável
+   * (docs/livros/insights_algebra_features.md P1): vetores são listas literais [a,b,c];
+   * dimensões/tamanhos são contrato da face C++ (recusas nomeadas no tradutor). Sem CMD
+   * histórico: vivem só na rota EXPRESSÃO (toda linha avulsa já é eval(expressao)). */
+  "cross", "norm_sq", "norm", "angle_cos", "project_onto"
 };
 static const char* const catalog_consts[] = { "pi", "e", "i" };
 

@@ -143,6 +143,7 @@ add_library(symmath
   src/internal/sqrt_detail.cpp   # [D6-move] shared exact-sqrt primitives (pure relocation from solver)
   src/internal/stack_budget.cpp
   src/linalg/matrix.cpp
+  src/linalg/vector_geometry.cpp     # [SPRINT-1/F1] geometria de vetores: cross/norm/angle_cos/project_onto
   src/linalg/solve.cpp
   src/linalg/eigen.cpp
   src/linalg/linear_programming.cpp
@@ -265,7 +266,7 @@ set(SYMMATH_MODULE_TEST_TARGETS
     symmath_math_calculus             # 1ª peça da família: pin de regressão da auditoria de polos (ver bloco abaixo)
     # symmath_math_solver             # aguarda reescrita dos tests/solver_* (+ numeric_layer c33/c34, funnel c29)
     # symmath_math_adversarial        # aguarda reescrita (equivalence_100/pegadinhas_20/oracle_sound_c28)
-    # symmath_math_linalg             # aguarda reescrita de tests/linalg_test.cpp
+    symmath_math_linalg               # [SPRINT-1/F1] família reativada pela fatia de geometria de vetores (cross/norm/angle_cos/project_onto)
     # symmath_math_cross_domain       # aguarda reescrita (cross_domain/domain_composto/integration_pair)
     )
 # Alvo `check`: roda a suíte em paralelo sem exigir flag no comando. Cada teste paga ~0,4 s só de
@@ -349,6 +350,16 @@ add_executable(symmath_math_algebra
 target_link_libraries(symmath_math_algebra PRIVATE symmath)
 add_test(NAME math_algebra COMMAND symmath_math_algebra algebra)
 set_tests_properties(math_algebra PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
+
+# Família linalg — REATIVADA pela fatia SPRINT-1 F1 [LINALG-CROSS]: geometria de vetores
+# (include/symmath/linalg/vector_geometry.hpp). Nome ctest `math_linalg` é âncora R3 preservada
+# (receita do bloco comentado acima); futuras suítes linalg_* entram NESTE mesmo add_executable.
+add_executable(symmath_math_linalg
+  tests/runner_contract_tests.cpp          # main genérico suite_main (filtro por argv)
+  tests/linalg_vector_geometry_test.cpp)   # [SPRINT-1/F1] pins Ex 1.29 + Ex 11.17 + identidade de ortogonalidade
+ target_link_libraries(symmath_math_linalg PRIVATE symmath)
+add_test(NAME math_linalg COMMAND symmath_math_linalg linalg)
+set_tests_properties(math_linalg PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
 
 # Família machine_precision — pin da missão "precisão da máquina como parâmetro de config":
 # alvo próprio (regra das famílias: um executável por família, runner genérico compartilhado).
