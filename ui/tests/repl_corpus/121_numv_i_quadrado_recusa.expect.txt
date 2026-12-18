@@ -1,0 +1,4 @@
+eval(i*i)[exato] i * i
+numv(i*i)recusado: operacao nao suportada pelo motor
+numv(-1)recusado: operacao nao suportada pelo motor
+q[exato] q

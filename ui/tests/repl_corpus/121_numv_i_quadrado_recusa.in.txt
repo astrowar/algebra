@@ -1,0 +1,4 @@
+eval(i*i)
+numv(i*i)
+numv(-1)
+q

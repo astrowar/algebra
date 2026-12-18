@@ -1,0 +1,7 @@
+roots(x^3-x,x)[exato] <converged> resultados:
+1) -1
+2) 0
+3) 1
+condicoes:
+completude:completa
+q[exato] q

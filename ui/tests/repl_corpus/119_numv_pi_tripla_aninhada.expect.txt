@@ -1,0 +1,7 @@
+numv(pi*pi*pi)[aproximado] <machine-approximation> ~31.006277
+condicoes:
+metodo:produto_valores_parciais
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=1.7e-14
+q[exato] q

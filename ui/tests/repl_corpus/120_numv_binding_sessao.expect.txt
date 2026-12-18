@@ -1,0 +1,8 @@
+a = 2[exato] 2
+numv(a+pi)[aproximado] <machine-approximation> ~5.141593
+condicoes:
+metodo:soma_cotas
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=1.4e-15
+q[exato] q
