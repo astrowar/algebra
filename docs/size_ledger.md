@@ -1584,3 +1584,74 @@ vendorizado (15.1) permanece dormente. Opções registradas para o dono:
 (c) REFAZER com superfície mínima (só push_back/range-for/data, sem insert/erase/swap) para
 encolher o footprint por TU — estimativa honesta: reduziria ~½ do delta, ainda positivo em flash.
 Nenhuma opção foi tomada unilateralmente além do default conservador (a=arestar dados, manter código).
+
+## 16. Refcontagem INTRUSIVA do ownership do Node (F3 std:: portabilidade) — EXECUTADA e MEDIDA dez/2026
+
+Diretiva do dono: *"vamos fazer de forma intrusiva"* — executar a fatia F3 de
+docs/portabilidade_stdcpp.md §3 substituindo `std::shared_ptr<const Node>` por refcontagem
+intrusiva no ownership da AST. Commit `ec65bc5`; decisão de layout com probe próprio em
+`tmp/intrusive_rc_plan.md` (F1) e progresso em `tmp/intrusive_progress.md`. Nenhuma API pública
+mudou de shape (`NodePtr` continua o alias único; consumers só viram o tipo por baixo).
+
+### 16.1 Decisão de encaixe (medida, não hipótese)
+
+Probe `tmp/intrusive_probe_f1{,b}.cpp` sobre a representação vigente: sizeof(Node)=88 B, união
+56 B@off8, args 24 B@off64, **bloco real por nó hoje = 104 B** (controle `_Sp_counted_ptr_inplace`
+16 B + Node 88 B — histograma de `operator new`, determinístico). O buraco interno de 4 B após
+`type` permitiria rc dentro do Node sem crescimento, mas acoplaria contagem ao tipo-VALOR copiável
+(as fábricas rebuild/trig copiam Node antes de adotar). Escolhida a alternativa limpa: **sidecar
+`[u32 rc + pad→alignof][Node]` na MESMA alocação** — 96 B/nó, ownership fora do valor, Node intacto.
+
+| Grandeza | Antes | Depois | Δ medido |
+|---|---:|---:|---|
+| Alocação por nó (bytes pedidos) | 104 | **96** | −8 B/nó (−7,7%) |
+| `sizeof(Node)` (pin [CONTRACT-NODE-BUDGET]) | 88 | **88** | intocado — SEM repin (histórico 192→96→104→88 preservado) |
+| handle `NodePtr` / `sizeof(Expression)` | 16 | **8** | −8 B por handle (vetores de operands/payloads encolhem junto) |
+| Contador | atômico (lock cmpxchg em copy/release) | u32 simples | contrato single-thread 902a475 documentado na classe |
+
+### 16.2 Símbolos eliminados (nm medido, builds isolados worktree↝ libs)
+
+| Alvo | Antes | Depois |
+|---|---:|---:|
+| Ocorrências `_Sp_counted*`/`make_shared<Node>`/`_M_release`(família shared) em `libsymmath.a` embed | 166 | **0** (restantes 20 grep-hits são falsos-positivos `_Guard_alloc::_M_release` de vector) |
+| `_Sp_counted*` no exe embed `symmath_api_tour` | 72 | **0** |
+
+`PatternPtr` (engine/patterns.hpp) ainda DECLARA `shared_ptr`, porém nunca é instanciado na lib —
+a família sumiu inteira do binário; ficar como resíduo de superfície fica registrado na F4 do plano.
+
+### 16.3 ROM (embed MinSizeRel+EMBEDDED_FLAGS+PROFILE, stripped; worktrees isolados @696a068 → @ec65bc5)
+
+| Binário | Antes | Depois | Δ |
+|---|---:|---:|---|
+| `libsymmath.a` | 3.972.314 B | 3.932.222 B | **−40.092 B** |
+| `symmath_api_tour.stripped.exe` | 867.854 B | 860.686 B | **−7.168 B (−7,0 KiB)** |
+| `embedded_min.stripped.exe` | 76.814 B | 76.302 B | −512 B (saída BYTE-IDÊNTICA conferida) |
+
+Lição honesta: o ganho pós-link é menor que o pré-link porque grande parte das instanciações
+`_Sp_counted` já eram weak-aliases compartilhadas/mergem com código de vector; o valor real está
+na eliminação da FAMÍLIA (nm=0) e nos bytes/vivo abaixo, não numa queda proporcional do .text.
+
+### 16.4 RAM/churn/CPU (host -O2, `tmp/alloc_bench.cpp` + micro-bench `tmp/intrusive_bench.cpp`; medianas)
+
+| Workload | pico_B antes→depois | churn_B antes→depois | tempo_ms antes→depois |
+|---|---|---|---|
+| W_expand_n192 | 144.492 → 127.052 (−12,1%) | 3.928.851 → 3.869.978 (−1,5%) | 109,2 → 75,5 |
+| W_expand_n384 | 308.484 → 277.550 (−10,0%) | 26.449.596 → 26.331.844 (−0,4%) | 1.206,3 → 756,4 (−37%) |
+| W_ode_lin2_familia | 16.351 → 14.015 (−14,3%) | 400.769 → 305.937 (−23,7%) | 1,1 → 0,8 |
+| W_integrate_racional | 9.910 → 8.910 (−10,1%) | 144.581 → 122.997 (−14,9%) | 0,4 → 0,3 |
+| W_roots_grau10 | 8.118 → 7.686 (−5,3%) | 41.145.726 → 41.112.934 (−0,08%) | 2.760,9 → 2.346,3 (−15%) |
+
+Alocações IDÊNTICAS workload a workload (uma por nó nos dois regimes — a troca é de FORMA, não de
+quantidade). Micro-bench de ownership (3 repetições, host-vs-host): cópia+destruição de Expression
+estrutural 846→532 ns (**−37%** — átomos lock cmpxchg saíram do hot path); DAG×300 destruições
+neutro (±ruído, dominado por expand); ninho-120×300 −4%; pico vivo do harness 29.156→25.308 B (−13%).
+
+### 16.5 Equivalência (critério de aceitação)
+
+ctest raiz 25/25 + ui/build-adapter 131/131 verdes; goldens byte-a-byte idênticos EM TODO output
+algébrico/formatado — as ÚNICAS linhas que mudaram são o custo DECLARADO `estimate_footprint`
+(modelo atualizado: controle 16 B → sidecar 8 B/nó; ex. api_tour footprint 522→482 B, quartic
+matrizes ~−9%), exatamente o comportamento previsto pelo comentário-de-representação de
+src/core/complexity.cpp. Pins RED-first `[INTRUSIVE-RC]` medidos falhando antes (2 falhas, rc=1)
+e verdes depois; alloc_stress ganhou saldo-de-heap-VIVO por rodada (DAG compartilhado ×200 e
+ninho-120 sem drift = sem vazamento nem rc que nunca chega a zero). Guard check_internal_strings verde.

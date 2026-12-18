@@ -138,6 +138,16 @@ instanciado) como base para uma decisão futura do dono: adotar por churn ou arq
 **F3 — ownership Node** (respeitando R2 integralmente): interface de alocação injetável atrás de
 `NodePtr`; referência/contagem permanece idêntica observavelmente. Pool/slab (R2) continua ADIADO
 até benchmarks consolidados — este plano não o antecipa nem o contorna. `[MEDIR-DEPOIS]`.
+**Status: EXECUTADO pela via mais dura — REFCONTAGEM INTRUSIVA (diretiva do dono: "vamos fazer de
+forma intrusiva"; commit ec65bc5).** `NodePtr = IntrusivePtr<const Node>`: rc u32 NÃO-atômico num
+sidecar `[rc+pad][Node]` na MESMA alocação (::operator new uma chamada por nó); make_shared fora do
+caminho do Node; destruição rc→0 reaproveita o dreno iterativo QV2; zero átomos/locks (contrato
+single-thread 902a475), zero weak, sizeof(Node)=88 INTACTO (decisão de layout medida em
+`tmp/intrusive_rc_plan.md`). Símbolos `_Sp_counted_*` do link: **eliminados por completo** (archive
+166→0 ocorrências da família shared_ptr; embed api_tour exe 72→0). Números completos + tabela
+antes/depois: `docs/size_ledger.md` §16. A "interface de alocação injetável" planejada aqui ficou
+subsumida: o funil real é a fábrica única `IntrusivePtr<T>::make` (+ ::operator new global como
+gancho F0 futuro natural). R2 (pool/slab) segue ADIADO e intocado.
 
 **F4 — residues de portabilidade**: roteamento dos `__throw_*` restantes pelo canal `reject()`;
 `std::function` → callback template sob EMBEDDED_PROFILE; confirmação de que `NO_IO` +

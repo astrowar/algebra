@@ -120,9 +120,8 @@ FnKind fn_kind_of(std::string_view name) {
 // ver declaração em include/symmath/core/expression.hpp para a impossibilidade demonstrada
 // do critério-letra intrusivo e as condições E1-E3 que esta implementação resolve).
 //
-// Heap ±0 POR CONSTRUÇÃO: a worklist é um array de shared_ptr VAZIOS na PILHA; mover posse
-// para dentro nunca aloca (assign sobre slot vazio = roubo de ponteiro). O único heap tocado
-// é o FREE dos buffers vector já alocados em construção — idêntico ao caminho anterior.
+// Heap ±0 POR CONSTRUÇÃO: a worklist é um array de handles IntrusivePtr VAZIOS na PILHA (antes
+// shared_ptr; [INTRUSIVE-RC] a semântica de movimento é idêntica); mover posse para dentro nunca aloca (assign sobre slot vazio = roubo de ponteiro). O único heap tocado é o FREE dos buffers vector já alocados em construção — idêntico ao caminho anterior.
 //
 // Condições da arbitragem:
 //  (1) DAG-safe: cada aresta é movida EXATAMENTE UMA vez do seu vetor dono (pop/move na fonte);
@@ -134,7 +133,7 @@ FnKind fn_kind_of(std::string_view name) {
 //      ordenada; nenhum acesso a memória já liberada (slots movidos-from ficam vazios);
 //  (4) overflow além de K => as arestas remanescentes PERMANEM no victim e sua própria liberação
 //      recursiva é ACOTADA pelo teto CORE-DEPTH — nunca pior que o status quo pré-VIA-D;
-//  (5) fluxo excepcional: nada neste corpo lança (moves de shared_ptr e pop_back não falham),
+//  (5) fluxo excepcional: nada neste corpo lança (moves de handles IntrusivePtr e pop_back não falham),
 //      de modo que o unwind RAII dos slots vacila-trivialmente sem vazamento/double-free.
 
 /* [NODE-UNION] Ciclo de vida do payload ativo por tipo. Tipos estruturais (Add/Mul/Pow/List/

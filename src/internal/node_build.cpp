@@ -18,8 +18,8 @@ namespace {
 
 // CORE-DEPTH-ABORT — teto defensivo compartilhado de PROFUNDIDADE da AST.
 // Por que AQUI: todo operando entra na arvore pelas fabricas via push_operand; com a
-// profundidade limitada NA CONSTRUCAO, todos os consumers recursivos (~Node implicito com
-// shared_ptr encadeado, expr_equal, format/dump_arguments, canon) ficam acotados e o abort
+// profundidade limitada NA CONSTRUCAO, todos os consumers recursivos (~Node implicito com handles
+// encadeados, expr_equal, format/dump_arguments, canon) ficam acotados e o abort
 // por estouro de pilha deixa de ser alcancavel — inclusive embarcado, onde a pilha de tarefa
 // e pequena (medicao: sob pilha de 8 KiB, format ja aborta em ~1.8k niveis e a destruição
 // recursiva em ~3.2k; sem limite, N arbitrario aborta o processo).
