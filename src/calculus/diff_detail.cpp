@@ -242,7 +242,9 @@ std::optional<Expression> fn_rule_result(const Expression& expression,
 // existente multiplica por u'. Consequências pinadas: d/dx f(x)=D[f(x),(1)]; d/dx f(g(x))=
 // D[f(g(x)),(1)]·g'(x); substitute x→aproduz D[f(a),(1)] (=f'(a)) sem tocar o engine
 // (replace_deep desce em Derivative preservando fn_identity). Aridade ≠ 1 segue AUSÊNCIA
-// honesta (DEC-D=D1). Ordem >1 sobre nó Derivative continua ausente (gap documentado).
+// honesta (DEC-D=D1).
+// [DIFF-OP] Ordens >1 sobre nó Derivative FECHARAM: ver diff_derivative_atom abaixo
+// (antes deste lote era gap documentado; agora é operação de primeira classe).
 std::optional<Expression> diff_abstract_fn(const Expression& expression, const Ctx& ctx) {
   const auto args = expression.args();
   if (args.size() != 1) return std::nullopt;   // D1: aridade 1; f(x,y) não diferenciável aqui
@@ -307,6 +309,92 @@ std::optional<Expression> diff_fn(const Expression& expression, const Ctx& ctx) 
   return fn_rule_result(expression, catalog_derivative(*spec, u, *inner));
 }
 
+// --- [DIFF-OP] Átomo Derivative como PRIMEIRA-CLASSE ---------------------------------------
+// Regra mínima completa da diretriz do dono: d/dx(D(f,x,n)) = D(f,x,n+1) com SOMA DE ORDENS
+// reaproveitando as convenções existentes (total_order/derivative_orders/try_derivative_orders).
+// Duas formas do nó, decisão POR FORMA (nada inventado):
+//   • PAR misto {{v,n},...}: variável EXPLÍCITA no próprio nó — soma estrutural, dispensa
+//     hypothesis (d/dx não pode errar o alvo que o nó carrega). Sem par casando com dx a
+//     derivação é INDETERMINÁVEL (o átomo é wrt outra variável; independência não se prova)
+//     => AUSÊNCIA honesta, nomeada pelo canal differentiate_with_reason.
+//   • SÓ-DE-ORDENS {n,...}: a forma não carrega variável (convenção mono-variável da casa).
+//     Somar ordem ASSUME dependência — publicada somente sob hypothesis DECLARADA
+//     FunctionOf(raiz-cadeia, dx); sem ela é ausência nomeada, nunca palpite.
+// Chains aninhadas D(D(y,{1}),{1}) são COLAPSADAS na forma canônica total_order+1 (mesma
+// convenção de leitura do engine — pins 198/199 esperam 'derivative(y,list(n))') —
+// ordens fracionárias/símbolo/fora-do-intervalo seguem recusadas (irmã de try_derivative_orders).
+bool integer_orders_available(const Expression& orders_list) {
+  for (const Expression& element : orders_list.args()) {
+    const auto value = element.try_rational();
+    if (!value || !value->is_integer()) return false;
+    if (!value->numerator().fits_long_long()) return false;
+  }
+  return true;
+}
+
+std::optional<Expression> diff_derivative_atom(const Expression& expression, const Ctx& ctx) {
+  const auto args = expression.args();
+  if (args.size() != 2 || !is_list(args[1])) return std::nullopt;   // átomos malformados: ilegível
+  const Expression& inner = args[0];
+
+  // Forma PAR mista: soma estrutural na entrada cuja variável é exatamente dx.
+  bool pair_form = false;
+  bool matched = false;
+  std::vector<Expression> elements;
+  for (const Expression& element : args[1].args()) {
+    if (is_list(element)) {
+      pair_form = true;
+      const auto parts = element.args();
+      if (parts.size() != 2) return std::nullopt;
+      const auto order = parts[1].try_rational();
+      if (!order || !order->is_integer() || !order->numerator().fits_long_long())
+        return std::nullopt;   // ordem não-inteira: mesma recusa das leitoras existentes
+      if (same_var(parts[0], *ctx.var)) {
+        matched = true;
+        const Integer bumped = order->numerator() + Integer(1);
+        elements.push_back(list({parts[0], number(bumped.to_long_long())}));
+      } else {
+        elements.push_back(element);
+      }
+    } else {
+      elements.push_back(element);   // entrada só-de-ordens dentro de estrutura mista: atravessa
+    }
+  }
+  if (pair_form) {
+    if (!matched)
+      return std::nullopt;   // derivada wrt OUTRA variável: independência não se prova aqui
+    TRACE_STEP("differentiate/derivative_pair", expression,
+               rebuild(NodeType::Derivative, {inner, list(elements)}),
+               "par explícito: ordem da entrada casada com dx soma +1 (estrutura no nó)");
+    return rebuild(NodeType::Derivative, {inner, list(elements)});
+  }
+
+  // Forma SÓ-DE-ORDENS: caminhar a CADEIA inteira somando as ordens de CADA nível e colapsar
+  // na raiz como soma-total+1 (medição RED: somar só o topo deu list(2) em D(D(y,{1}),{1})
+  // onde a matemática dá list(3); mesma convenção de leitura de total_order atravessando níveis)
+  // — SOMENTE sob FunctionOf(raiz, dx) declarado; sem hypothesis a dependência é
+  // indeterminável (ausência honesta, nomeada no canal differentiate_with_reason).
+  long long summed = 0;
+  Expression root = expression;
+  while (is_derivative(root) && root.args().size() == 2 && is_list(root.args()[1])) {
+    if (!integer_orders_available(root.args()[1])) return std::nullopt;
+    for (const Expression& element : root.args()[1].args()) {
+      const auto value = element.try_rational();
+      summed += value->numerator().to_long_long();   // integralidade verificada acima
+    }
+    root = root.args()[0];
+  }
+  if (!ctx.hyp->has_function_of(root, *ctx.var)) {
+    TRACE_STEP("differentiate/derivative_chain", expression, Expression(),
+               "forma só-de-ordens sem FunctionOf(raiz,dx) declarado: dependencia indeterminavel");
+    return std::nullopt;
+  }
+  const Expression result = derivative_term(root, {summed + 1});
+  TRACE_STEP("differentiate/derivative_chain", expression, result,
+             "cadeia declarada FunctionOf: colapso canonico soma-dos-niveis+1 (soma de ordens)");
+  return result;
+}
+
 }  // namespace
 
 std::optional<Expression> diff_core(const Expression& expression, const Expression& variable,
@@ -324,7 +412,14 @@ std::optional<Expression> diff_core(const Expression& expression, const Expressi
     case NodeType::Numeric:
       return number(0);
     case NodeType::Symbol:
-      return same_var(expression, variable) ? number(1) : number(0);
+      // [DIFF-OP] declaração-first: símbolo DECLARADO function_of(var) tem dependência PROVAADA
+      // pelo chamador e deriva a si próprio como nó formal (y' — espelho do que o gate ui já
+      // publicava via declaration registry; agora a lib é a dona da regra). SEM hypothesis o
+      // default permanece IDÊNTICO byte-a-byte (símbolo livre = constante; goldens!).
+      if (same_var(expression, variable)) return number(1);
+      if (assumptions.has_function_of(expression, variable))
+        return derivative_term(expression, {1});
+      return number(0);
     case NodeType::Add:
       return diff_sum(expression.args(), ctx);
     case NodeType::Mul:
@@ -336,6 +431,10 @@ std::optional<Expression> diff_core(const Expression& expression, const Expressi
     }
     case NodeType::Fn:
       return diff_fn(expression, ctx);
+    case NodeType::Derivative:
+      // [DIFF-OP] antes caía no default (ausência silenciosa em TODAS as formas — medição do
+      // dono: differentiate(der(y,1),x)=NULL). Agora é operação estrutural de primeira classe.
+      return diff_derivative_atom(expression, ctx);
     default:
       return std::nullopt;   // Lambda/Apply/Hold/Piecewise/...: ausencia honesta
   }

@@ -28,7 +28,15 @@ enum class PredicateKind { Real, Integer, Positive, Nonzero, Greater, Less, Equa
                            // seguem válidos). Injetividade usa o campo lhs como domínio;
                            // monotonicidade usa lhs/rhs como limites do intervalo. Nada aqui
                            // infere: só o que foi declarado pelo chamador existe.
-                           Injective, Increasing, Decreasing };
+                           Injective, Increasing, Decreasing,
+                           // [DIFF-OP] 'f é função da variável var' — declaração explícita de DEPENDÊNCIA.
+                           // APPEND-ONLY no fim (valores 0..12 estáveis bit-a-bit). Sujeito = f (símbolo ou
+                           // token fn); variável viaja no campo lhs EXISTENTE (padrão injective/periodic —
+                           // zero mudança de struct). Consumidor: diff_core (calculus) usa esta hipótese para
+                           // decidir dependência onde a forma não carrega variável (átomos Derivative só-de-
+                           // ordens; símbolo declarado deriva a si próprio como nó formal). Nada é inferido:
+                           // só o declarado pelo chamador existe (mesma disciplina de paridade/injective).
+                           FunctionOf };
 
 SYMMATH_API const char* predicate_kind_name(PredicateKind kind);
 
@@ -69,6 +77,11 @@ class Assumptions {
   SYMMATH_API bool has_injective(const Expression& f) const;
   SYMMATH_API bool has_increasing(const Expression& f) const;
   SYMMATH_API bool has_decreasing(const Expression& f) const;
+  // [DIFF-OP] "f depende da variável var" foi DECLARADO? Matching no padrão das irmãs (token
+  // fn_identity OU igualdade estrutural no sujeito) + igualdade estrutural na variável (lhs).
+  // Puras — nenhuma inferência: sem item declarado a resposta é false e o consumidor mantém o
+  // default (símbolo livre = constante; átomos Derative indetermináveis = ausência nomeada).
+  SYMMATH_API bool has_function_of(const Expression& f, const Expression& variable) const;
   SYMMATH_API bool has_equal(const Expression& lhs, const Expression& rhs) const;
 
   // Sem motor de inferencia: devolve apenas o que foi declarado diretamente.
@@ -113,6 +126,11 @@ SYMMATH_API Assumption increasing_on(const Expression& f, const Expression& lo,
                                     const Expression& hi);
 SYMMATH_API Assumption decreasing_on(const Expression& f, const Expression& lo,
                                     const Expression& hi);
+/// [DIFF-OP] `f` é função DA variável `var` (canal da ponte sessão→lib: 'y=function(x)' declara
+/// exatamente isto). Escopo OBRIGATÓRIO validado na fábrica — sujeito E variável não-nulos,
+/// nulo => reject() nomeado (nunca claim silencioso). Sem inferência: quem declara assume
+/// a dependência (axioma do usuário, mesma disciplina de injective com escopo declarado).
+SYMMATH_API Assumption function_of(const Expression& f, const Expression& variable);
 /// Desigualdade estrita como hipótese (`lhs > rhs`); os campos viajam em Assumption::lhs/rhs.
 /// Distinta dos relacionais NÍVEL EXPRESSION cond_greater()/... (equações que solve devolve).
 SYMMATH_API Assumption greater(const Expression& lhs, const Expression& rhs);

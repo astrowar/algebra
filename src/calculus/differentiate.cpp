@@ -71,7 +71,58 @@ Expression differentiate(const Expression& expression, const Expression& variabl
 Expression differentiate(const Expression& expression, const Expression& variable,
                          const Assumptions& assumptions) {
   // Hipoteses com efeito registrado: |x| so deriva sob nonzero(x)/positive(x) (diff_detail).
+  // [DIFF-OP] FunctionOf(raiz,var) é o canal da dependência DECLARADA ('y=function(x)' da
+  // ponte sessão→lib): habilita átomos Derivative só-de-ordens e símbolo declarado.
   return or_null(diff_core(expression, variable, assumptions));
+}
+
+// [DIFF-OP] Classificador de AUSÊNCIA NOMEADA: espelha a decisão do átomo em diff_detail
+// (leitura das MESMAS formas — nenhuma segunda verdade aritmética; só estrutura e hipótese).
+// Devolve o literal da failure_matrix para o primeiro Derivative indeterminável encontrado em
+// pré-ordem, ou nullptr quando a ausência não tem literal dedicado (domínio geral das regras).
+const char* derivative_gap_reason(const Expression& expression, const Expression& variable,
+                                  const Assumptions& assumptions) {
+  if (expression.is_null()) return nullptr;
+  if (is_derivative(expression)) {
+    const auto args = expression.args();
+    if (args.size() != 2 || !is_list(args[1])) return "derivative_chain_undetermined";
+    bool pair_form = false;
+    for (const Expression& element : args[1].args()) {
+      if (!is_list(element)) continue;
+      pair_form = true;
+      const auto parts = element.args();
+      if (parts.size() == 2 && expr_equal(parts[0], variable)) return nullptr;   // par casado: não é gap
+    }
+    if (pair_form) return "derivative_chain_undetermined";   // par wrt outra variável
+    // forma só-de-ordens: gap salvo FunctionOf(raiz-da-cadeia, var) declarado + ordens inteiras.
+    Expression root = expression;
+    bool orders_ok = true;
+    while (is_derivative(root) && root.args().size() == 2 && is_list(root.args()[1])) {
+      for (const Expression& element : root.args()[1].args()) {
+        const auto value = element.try_rational();
+        if (!value || !value->is_integer() || !value->numerator().fits_long_long())
+          orders_ok = false;
+      }
+      root = root.args()[0];
+    }
+    if (!orders_ok) return "derivative_chain_undetermined";
+    if (!assumptions.has_function_of(root, variable)) return "derivative_chain_undetermined";
+    return nullptr;   // cadeia declarada: este átomo FECHA; eventual null vem de outro lugar
+  }
+  for (const Expression& child : expression.args()) {
+    const char* reason = derivative_gap_reason(child, variable, assumptions);
+    if (reason) return reason;
+  }
+  return nullptr;
+}
+
+Expression differentiate_with_reason(const Expression& expression, const Expression& variable,
+                                     const Assumptions& assumptions, const char** reason) {
+  if (reason) *reason = nullptr;   // contrato: sem recusa dedicada o ponteiro sai limpo
+  const std::optional<Expression> result = diff_core(expression, variable, assumptions);
+  if (!result && reason)
+    *reason = derivative_gap_reason(expression, variable, assumptions);
+  return or_null(result);
 }
 
 Expression differentiate(const Expression& expression, const Expression& variable, long long order) {

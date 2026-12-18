@@ -62,6 +62,17 @@ SYMMATH_API Expression differentiate(const Expression& expression, const Express
 SYMMATH_API Expression differentiate(const Expression& expression, const Expression& variable,
                          const Assumptions& assumptions);
 
+/// [DIFF-OP] Canal ADITIVO de AUSÊNCIA NOMEADA: semântica IDÊNTICA à variante sob hipóteses,
+/// mas quando o resultado é nula e a causa é um átomo Derivative cuja dependência é
+/// indeterminável (forma só-de-ordens SEM FunctionOf(raiz,var) declarado; par cuja variável ≠
+/// dx; ordens não-inteiras), `reason` recebe o literal normativo da failure_matrix
+/// ('derivative_chain_undetermined'); nullptr nos demais casos (ausência genérica do domínio
+/// das regras — o consumidor mantém o literal próprio, ex. <differentiate_absent>).
+/// Puramente diagnostico: nunca muda valor, nunca introduce estado global.
+SYMMATH_API Expression differentiate_with_reason(const Expression& expression,
+                         const Expression& variable, const Assumptions& assumptions = {},
+                         const char** reason = nullptr);
+
 // Ordem explícita: 0 devolve a entrada (identidade); negativo lança std::domain_error
 // (sob SYMMATH_NO_EXCEPTIONS vira trap de plataforma — ver core/trap.hpp).
 SYMMATH_API Expression differentiate(const Expression& expression, const Expression& variable, long long order);

@@ -1723,3 +1723,24 @@ Sob a política flash-prime isto é REGRESSÃO pequena medida; o precedente §15
 permanece disponível ao dono como saída. Otimizações candidatas se ele quiser manter E encolher:
 (1) centralizar instanciações via extern-template num TU único (§15.5 mediu NÃO recuperação para o
 caso folly — repetir aqui seria hipótese nova); (2) reserve/capacidade nos tried-sets quentes.
+
+## 18. [DIFF-OP] diferenciação como operação de primeira classe — custo ROM da fatia lib dez/2026
+
+SEÇÃO APPEND-only (diretriz do dono: 'differentiate deveria ser uma OPERAÇÃO'). Método idêntico ao
+§10.1/§14.1: perfil embed (MinSizeRel + EMBEDDED_FLAGS + EMBEDDED_PROFILE) em builds ISOLADOS
+(`tmp/build-diffop-rom-base` @ HEAD 0677aca vs `tmp/build-diffop-rom-post` pós-F1), bytes por TU via
+`size` no objeto do link. É CUSTO de feature (não reclamável): a máquina nova é o tratamento
+estrutural de átomos Derivative (soma-de-ordens atravessando níveis), a hypothesis FunctionOf e o
+canal aditivo differentiate_with_reason.
+
+| TU (.text obj, embed §10.1) | ANTES | DEPOIS | Δ |
+|---|---:|---:|---:|
+| src/core/assumptions.cpp.obj     | 11.600 B | 12.032 B | +432 B |
+| src/calculus/diff_detail.cpp.obj | 7.264 B  | 9.168 B  | +1.904 B |
+| src/calculus/differentiate.cpp.obj | 5.200 B | 6.112 B | +912 B |
+| **TOTAL da fatia** | **24.064 B** | **27.312 B** | **+3.248 B (~3,2 KiB)** |
+
+Movimento ACIMA do threshold da casa (≥0,5 KiB, precedente §9.3 item 5 / ROM-04) ⇒ registrado aqui.
+Defaults sem hypothesis permanecem byte-idênticos (pin tests/calculus_diff_operation_test.cpp);
+ctest raiz 26/26 + ui 205/205 verdes; guard tools/check_internal_strings.sh verde. Nada foi REMOVIDO
+da ROM: não há saída [REVERTIDO-MEDIDO] Candidata — a operação é o entregável pedido pelo dono.

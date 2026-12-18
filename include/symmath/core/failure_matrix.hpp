@@ -274,6 +274,16 @@ inline constexpr FailureMatrixEntry kFailureMatrix[] = {
      "[SHC-248][DEC-FUT-01][OAD-103][OAD-104]"},
     {FailureFamily::Calculus, FailureKind::ResourceLimit, nullptr,
      "series/truncate_to_order: corte por ordem orcada reportado por FailureKind"},
+    // --- calculus/[DIFF-OP] ausência nomeada do átomo Derivative (canal ADITIVO -------------
+    // differentiate_with_reason: átomos Derivative cuja dependência é indeterminável não viram
+    // mais ausência SILENCIOSA — o literal abaixo é o motivo canônico (espelho da decisão em
+    // diff_detail: forma só-de-ordens sem FunctionOf(raiz,var) declarado, par wrt outra variável,
+    // ordens não-inteiras). KIND InvalidArgument (não NotSupported): a entrada CHEGOU sem a
+    // informação que a operação exige (dependência declarada) — fora-do-domínio, não capacidade
+    // faltante; a trava [OAD-103] (calculus/NotSupported permanece canal tipado com zero
+    // literais) PERMANECE INTACTA — esta linha não toca aquele par family×kind.
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, "derivative_chain_undetermined",
+     "differentiate_with_reason, gates REPL (differentiate_absent enriquecido na ponte ui)"},
 
     // --- inequalities: verificação por instanciação + regras (§13/spec do dono) ------------
     {FailureFamily::Inequalities, FailureKind::InvalidArgument, "relation_expected",

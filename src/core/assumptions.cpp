@@ -26,6 +26,8 @@ const char* predicate_kind_name(PredicateKind kind) {
     case PredicateKind::Injective: return "injective";
     case PredicateKind::Increasing: return "increasing";
     case PredicateKind::Decreasing: return "decreasing";
+    // [DIFF-OP] append-only no fim do enum (valores estáveis bit-a-bit).
+    case PredicateKind::FunctionOf: return "function_of";
   }
   // [ABSTRACT-S2F P3] Enumerador novo sem nome aqui dispara -Wswitch/-Wreturn-type em TODOS
   // os modos da casa (fail-loud) e só é alcançável num bug — nunca uma impressao silenciosa '?'.
@@ -106,6 +108,19 @@ bool Assumptions::has_increasing(const Expression& f) const {
 bool Assumptions::has_decreasing(const Expression& f) const {
   return std::any_of(items_.begin(), items_.end(),
                      [&](const Assumption& a) { return parity_item_matches(a, PredicateKind::Decreasing, f); });
+}
+
+// [DIFF-OP] Canal de dependência DECLARADA ('y=function(x)' da ponte sessão→lib cai aqui via
+// function_of). Matching espelho das irmãs: sujeito por token fn OU igualdade estrutural;
+// variável exige igualdade estrutural (é um símbolo/lvalue concreto, não identidade abstrata).
+bool Assumptions::has_function_of(const Expression& f, const Expression& variable) const {
+  if (variable.is_null()) return false;   // consulta sem variável declarada nunca casa
+  return std::any_of(items_.begin(), items_.end(), [&](const Assumption& a) {
+    if (a.kind != PredicateKind::FunctionOf || !expr_equal(a.lhs, variable)) return false;
+    if (expr_equal(a.subject, f)) return true;
+    const Identifier declared = function_token_of(a.subject);
+    return !declared.empty() && declared == function_token_of(f);
+  });
 }
 
 // Sem motor generalizado: apenas declaracao direta + a unica regra sound de COR-07.
@@ -194,6 +209,20 @@ Assumption increasing_on(const Expression& f, const Expression& lo, const Expres
 }
 Assumption decreasing_on(const Expression& f, const Expression& lo, const Expression& hi) {
   return make_monotone(PredicateKind::Decreasing, "decreasing", f, lo, hi);
+}
+
+// [DIFF-OP] Fábrica da dependência declarada: escopo OBRIGATÓRIO validado na fábrica (mesma
+// disciplina de injective — claim de dependência sem sujeito/variável é recusa NOMEADA,
+// jamais item silencioso). Variável viaja em lhs (campo existente; padrão periodic/injective).
+Assumption function_of(const Expression& f, const Expression& variable) {
+  if (f.is_null()) reject("function_of: sujeito nulo");
+  if (variable.is_null())
+    reject("function_of: variavel obrigatoria (dependencia sem alvo eh claim vazio)");
+  Assumption a;
+  a.kind = PredicateKind::FunctionOf;
+  a.subject = f;
+  a.lhs = variable;
+  return a;
 }
 
 #undef SYMMATH_PREDICATE
