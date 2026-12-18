@@ -1,0 +1,7 @@
+y = function(x); D(D(y,x),x)
+y = function(x); D(D(D(y,x),x),x)
+y = function(x); D(k*D(y,x),x)
+y = function(x); D(sin(y)*x,x)
+y = function(x); D(y+x,x)
+z = function(w); D(z,w)
+D(D(q,x),x)
