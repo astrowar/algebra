@@ -1670,6 +1670,8 @@ Pins dos 5 literais SPRINT-0 NA PORTA (characterization-first, pedido de lib reg
 - **332_pin_sprint0_solve_sistema_nl** — sistema não-linear cai CRU nesta base (cfff4da); a correção
   `<nonlinear_system_out_of_slice>` JÁ existe no branch irmão ui-face-desig2 (não mergeado ainda —
   merge sequencial fica com o coordenador). Pin characterize-first até o merge.
+  Nota pos-merge ae49c2d: desig2 mergeou antes desta onda — RE-PIN legitimo: expect agora
+  e a recusa NOMEADA <nonlinear_system_out_of_slice> (constancia sprint-0 fiada na borda).
 - **333_pin_sprint0_intg_ranges_lista** — `intg(f,x,[a,b])` cai CRU; a superfície ranges-lista E6 foi
   COMMITADA na lib pelo irmão sprint2-lib (57f929e) mas a FACE REPL é onda seguinte — pin characterizer.
 - **334_pin_sprint0_relacao_gt0_canal** — relação >0 fora de polinômio JÁ tem literal canônico nesta
