@@ -1,5 +1,6 @@
 /* util.c - implementacao dos utilitarios. Ver sym/util.h. */
 #include "sym/util.h"
+#include <string.h>
 
 size_t sm_strlen(const char* s) {
   size_t n = 0;
@@ -106,3 +107,74 @@ bool sm_buf_int(sm_buf* b, long v) {
 }
 
 bool sm_buf_ok(const sm_buf* b) { return !b->ovf; }
+/* [SPRINT-1/F3 PLOT-FACE] ver declaracao em util.h: decimal fixo sem stdio/locale. */
+#include <math.h> /* fabs apenas como guard de alcance; nada de I/O no nucleo */
+
+size_t sm_fmt_double(char* dst, size_t cap, double v, unsigned decimals) {
+  static const long long kPow10[10] = {1LL, 10LL, 100LL, 1000LL, 10000LL, 100000LL,
+                                       1000000LL, 10000000LL, 100000000LL, 1000000000LL};
+  char digits[24];   /* fase reversa dos algarismos de uma parte */
+  char assembled[64];
+  size_t nd = 0;
+  size_t o = 0;
+  bool neg = false;
+  long long int_part;
+  long long frac_part;
+  if (dst == NULL || cap == 0u) {
+    return 0u;
+  }
+  if (decimals > 9u) {
+    decimals = 9u;
+  }
+  if (v != v) { /* NaN: ausencia nominal deterministica */
+    if (cap < 4u) {
+      return 3u;
+    }
+    memcpy(dst, "nan", 3u);
+    dst[3] = '\0';
+    return 3u;
+  }
+  if (v < 0.0) {
+    neg = true;
+    v = -v;
+  }
+  if (v >= 1e12) { /* alcance contratual estourado: sentinela, nunca truncamento mudo */
+    if (cap < 4u) {
+      return 3u;
+    }
+    memcpy(dst, "big", 3u);
+    dst[3] = '\0';
+    return 3u;
+  }
+  {
+    long long mantissa = (long long)(v * (double)kPow10[decimals] + 0.5); /* meia-unidade */
+    int_part = mantissa / kPow10[decimals];
+    frac_part = mantissa % kPow10[decimals];
+  }
+  if (neg) {
+    assembled[o++] = '-';
+  }
+  do {
+    digits[nd++] = (char)('0' + (int)(int_part % 10LL));
+    int_part /= 10LL;
+  } while (int_part > 0);
+  while (nd > 0u) {
+    assembled[o++] = digits[--nd];
+  }
+  if (decimals > 0u) {
+    assembled[o++] = '.';
+    do {
+      digits[nd++] = (char)('0' + (int)(frac_part % 10LL));
+      frac_part /= 10LL;
+    } while (nd < decimals); /* completa com zeros a esquerda quando necessario */
+    while (nd > 0u) {
+      assembled[o++] = digits[--nd];
+    }
+  }
+  if (o + 1u > cap) {
+    return o; /* mede primeiro: escrita so quando cabe (politica do modulo) */
+  }
+  memcpy(dst, assembled, o);
+  dst[o] = '\0';
+  return o;
+}

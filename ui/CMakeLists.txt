@@ -78,7 +78,8 @@ add_library(sym_ui_core STATIC
   src/render_pretty.c
   src/render_result.c
   src/lineedit.c
-  src/session.c)
+  src/session.c
+  src/plot.c)             # [SPRINT-1/F3 PLOT-FACE] grade ASCII do plot (C puro, sem lib)
 target_include_directories(sym_ui_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 
 add_library(sym_test_engine STATIC test_engine/test_engine.c)
@@ -100,6 +101,7 @@ smu_test(test_render_pretty)
 smu_test(test_render2d)
 smu_test(test_lineedit)
 smu_test(test_session)
+smu_test(test_plot)       # [SPRINT-1/F3] pins de desenho/recusa da face-ploto
 smu_test(test_fuzz)
 smu_test(test_portability)
 smu_test(test_regressions_c31)   # [cases-c31] regressões-da-camada-de-entrada (aditivo)

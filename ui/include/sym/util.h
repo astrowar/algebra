@@ -34,6 +34,13 @@ bool sm_buf_ch(sm_buf* b, char c);
 bool sm_buf_int(sm_buf* b, long v); /* negativo aceito; sem ponto flutuante */
 bool sm_buf_ok(const sm_buf* b);
 
+/* [SPRINT-1/F3] Formatacao decimal FIXA de duplo SEM stdio/locale (politica do nucleo):
+ * |v| < 1e12 e truncado a `decimals` casas (0..9) com arredondamento por metade; fora desse
+ * alcance publica o sentinel "big" (ausencia nominal, nunca trunca silenciosamente).
+ * Devolve o comprimento necessario; escreve NUL sse caber em cap. Determinismo: mesmo
+ * double => mesmos bytes em qualquer plataforma (sem printf locale-dependente). */
+size_t sm_fmt_double(char* dst, size_t cap, double v, unsigned decimals);
+
 #ifdef __cplusplus
 }
 #endif

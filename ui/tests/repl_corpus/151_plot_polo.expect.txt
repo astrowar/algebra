@@ -1,0 +1,18 @@
+plot(1/x, -4 .. 4)plot [-4.0000 .. 4.0000] y:[-19.7500 .. 19.7500] n=80
+::
+|
+::
+|
+::*
+| **
+::   ************************************
+************************************    |
+** ::
+* |
+::
+|
+::
+*|
+---------------------------------------::---------------------------------------
+~aproximado | auto-escala y pelas amostras finitas | *=curva -=eixo y |=eixo x ?=ausente(not-finite)
+polo(s) estimado(s) (: tracejada) por heuristica salto+sign; ESTIMATIVA visual

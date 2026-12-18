@@ -17,7 +17,10 @@
  * (contrato de linha unica preservado para testes/scripts). */
 #include "sym/session.h"
 #include "sym/render.h"
+#include "sym/plot.h"    /* [SPRINT-1/F3 PLOT-FACE] janela + grade ASCII do plot */
 #include "sym/util.h"
+
+#include <math.h>        /* [SPRINT-1/F3] NAN como marcador de ausencia da amostra (nao e I/O) */
 
 /* [DESIG-PROVA] Protótipo adiantado: o gate da trilha é usado antes da definição local. */
 static void gate_eval_presentation(sm_session* s, sm_result* res);
@@ -79,7 +82,11 @@ static const cmd_entry commands[] = {
   CMD("optimize", SYM_OP_OPTIMIZE, 2, 2),
   /* [SOLVAL] at(expr,sol): aplicar expressão em cada solução guardada (solve devolve lista de
    * regras reparseáveis). A sessão só transporta; o adaptador decide (mesma disciplina do resto). */
-  CMD("at", SYM_OP_EVAL_AT, 2, 2)
+  CMD("at", SYM_OP_EVAL_AT, 2, 2),
+  /* [SPRINT-1/F3 PLOT-FACE] plot(f, a..b): ORQUESTRADE NATIVO da sessao (divide a janela com o
+   * parser decimal proprio, coleta amostras via SYM_OP_SAMPLE, desenha com sm_plot_render).
+   * A aridade abaixo e documentaria; run_plot valida o par (expr, janela) por conta propria. */
+  CMD("plot", SYM_OP_PLOT, 2, 2)
 };
 
 #define N_COMMANDS ((int)(sizeof(commands) / sizeof(commands[0])))
@@ -812,6 +819,97 @@ static bool preflight_argument(sm_session* s, const char* text, unsigned col) {
     (void)catname;
     return false;
   }
+}
+
+/* [SPRINT-1/F3 PLOT-FACE] plot(f, a..b) — orchestracao nativa da sessao (ver engine.h no token
+ * SYM_OP_PLOT e ui/include/sym/plot.h). O nucleo continua sem stdio: a janela e lida pelo parser
+ * decimal proprio de plot.c; cada coluna pergunta ao motor SYM_OP_SAMPLE (recusas tipadas caem
+ * em celula '?' quando sao AUSÊNCIA de ponto — sample_not_finite/division_by_zero — e abortam o
+ * plot quando sao recusa estrutural). ZERO ROM na lib: tudo aqui e C99 do ui/. */
+static sm_status run_plot(sm_session* s, const char* line, unsigned open_paren,
+                          const char* closer) {
+  char* argv[4];
+  unsigned argc = 0;
+  double xmin = 0.0;
+  double xmax = 0.0;
+  double ys[240u]; /* teto local declarado no renderizador (SM_PLOT_MAX_COLS) */
+  char grid[8400u]; /* header+grade(240x64)+rodape cobertos pelo scratch do renderizador */
+  sm_plot_opts opts;
+  unsigned cols;
+  unsigned i;
+  unsigned inner_len = (unsigned)(closer - (line + open_paren) - 1u);
+  if (!split_args(s, line + open_paren + 1u, inner_len, argv, &argc, open_paren)) {
+    return SYM_OP_ABORTED; /* erro ja impresso por split_args */
+  }
+  if (argc != 2u) {
+    emit_err(s, SYM_ERR_ARITY, open_paren, "plot takes (expr, a..b)");
+    return SYM_OP_ABORTED;
+  }
+  if (!sm_plot_parse_window(argv[1], &xmin, &xmax)) {
+    emit_err(s, SYM_ERR_SYNTAX, open_paren,
+             "invalid plot window: expected a..b with a < b");
+    return SYM_OP_ABORTED;
+  }
+  cols = s->ropts.width;
+  if (cols < 16u) {
+    cols = 16u;
+  }
+  if (cols > 240u) {
+    cols = 240u;
+  }
+  opts.xmin = xmin;
+  opts.xmax = xmax;
+  opts.cols = (sm_u16)cols;
+  opts.rows = (sm_u16)SYM_PLOT_ROWS_DEFAULT;
+  for (i = 0; i < cols; i++) {
+    char xtext[48];
+    sm_result res;
+    sm_status st;
+    const char* samp_argv[3];
+    double xi;
+    double v = 0.0;
+    xi = (cols > 1u)
+             ? xmin + (xmax - xmin) * (double)i / (double)(cols - 1u)
+             : xmin;
+    sm_fmt_double(xtext, sizeof(xtext), xi, 9u);
+    samp_argv[0] = argv[0];
+    samp_argv[1] = "x";
+    samp_argv[2] = xtext;
+    { /* zerado à mão: esta camada nao inclui <string.h> (decisao de portabilidade) */
+      char* zero_at = (char*)&res;
+      size_t z;
+      for (z = 0; z < sizeof(res); z++) {
+        zero_at[z] = '\0';
+      }
+    }
+    st = s->engine->invoke(s->engine->user, SYM_OP_SAMPLE, samp_argv, 3, &res);
+    if (st == SYM_OP_OK) {
+      if (!sm_plot_parse_decimal(res.text, &v)) {
+        emit_err(s, SYM_ERR_SIZE, open_paren,
+                 "sample result is not a decimal number (motor contract violated)");
+        return SYM_OP_ABORTED;
+      }
+      ys[i] = v;
+    } else if (st == SYM_OP_INVALID_ARG &&
+               (sm_streq(res.qualifier, "sample_not_finite") ||
+                sm_streq(res.qualifier, "division_by_zero"))) {
+      /* AUSENCIA de ponto no dominio: celula nominal '?', NUNCA linha ligada sobre buraco */
+      ys[i] = NAN;
+    } else {
+      emit_result(s, st, &res); /* recusa estrutural: aborta o plot com causa tipada */
+      return st;
+    }
+  }
+  {
+    size_t n = sm_plot_render(ys, &opts, grid, sizeof(grid));
+    if (n == (size_t)-1) {
+      emit_err(s, SYM_ERR_SIZE, open_paren, "plot grid exceeds drawing budget");
+      return SYM_OP_ABORTED;
+    }
+    s->io.puts(s->io.user, grid);
+  }
+  s->cmd_count++;
+  return SYM_OP_OK;
 }
 
 static sm_status run_call(sm_session* s, const cmd_entry* ce, const char* line,
@@ -1908,6 +2006,9 @@ sm_status sm_session_run_line(sm_session* s, const char* line) {
         emit_err(s, SYM_ERR_SYNTAX, (unsigned)(closer + 1 - p),
                  "trailing input after call");
         return SYM_OP_ABORTED;
+      }
+      if (ce->op == SYM_OP_PLOT) {
+        return run_plot(s, p, open_col, closer);
       }
       return run_call(s, ce, p, open_col, closer);
     }

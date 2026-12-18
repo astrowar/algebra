@@ -3091,6 +3091,189 @@ sm_status op_apply(const char* const* argv, int argc, sm_result* out) {
   return SYM_OP_OK;
 }
 
+bool has_free_symbol_other_than(const Expression& e, const Identifier& var) {
+  if (e.is_null()) return false;
+  switch (e.type()) {
+    case NodeType::Add:
+    case NodeType::Mul:
+    case NodeType::Pow:
+    case NodeType::Fn: {
+      for (const Expression& child : e.args()) {
+        if (has_free_symbol_other_than(child, var)) return true;
+      }
+      return false;
+    }
+    case NodeType::Symbol:
+      return e.symbol_identity() != var;
+    default:
+      return false;
+  }
+}
+
+
+/* ===================== [SPRINT-1/F3 PLOT-FACE] amostragem da face-ploto =====================
+ * SYM_OP_SAMPLE(expr, var, xv): avalia a expressao em UM ponto e publica a aproximação decimal
+ * fixa (rotulada approximate na apresentacao). A COLETA das amostras e o DESENHO da grade vivem
+ * na sessao/ui (plot.c) — ZERO ROM nova na lib: este avaliador percorre a AST publica existente.
+ * Recusas NOMEADAS append-only no canal qualifier:
+ *   sample_arity / sample_expr_syntax / sample_point_invalid  — contrato da porta;
+ *   symbol_not_bound         — simbolo livre alem de 'var' (mesma disciplina do numv);
+ *   plot_constant_not_supported — 'i' e afins: face real, sem parte imaginaria;
+ *   plot_form_unsupported    — no fora da rota numerica desta porta (List, derivadas...);
+ *   sample_not_finite        — o PONTO nao tem valor publicavel (polo, log<=0, overflow):
+ *                              ausencia de ponto, e a sessao publica celula '?' NUNCA linha. */
+bool plot_form_check(const Expression& e, const Identifier& var) {
+  if (e.is_null()) return false;
+  switch (e.type()) {
+    case NodeType::Rational:
+      return true;
+    case NodeType::Add:
+    case NodeType::Mul:
+    case NodeType::Pow: {
+      for (const Expression& child : e.args()) {
+        if (!plot_form_check(child, var)) return false;
+      }
+      return true;
+    }
+    case NodeType::Fn: {
+      const FnKind kind = e.fn_kind();
+      switch (kind) {
+        case FnKind::Sin: case FnKind::Cos: case FnKind::Tan:
+        case FnKind::ArcSin: case FnKind::ArcCos: case FnKind::ArcTan:
+        case FnKind::Sinh: case FnKind::Cosh: case FnKind::Tanh:
+        case FnKind::Exp: case FnKind::Log: case FnKind::Abs:
+        case FnKind::Floor: case FnKind::Sign: case FnKind::Erf:
+          break;
+        default:
+          return false;
+      }
+      for (const Expression& child : e.args()) {
+        if (!plot_form_check(child, var)) return false;
+      }
+      return true;
+    }
+    case NodeType::Symbol:
+      return e.symbol_identity() == var;   /* outro simbolo = recusa nomeada na chamada */
+    case NodeType::Constant:
+      return is_constant_named(e, "pi") || is_constant_named(e, "e");
+    case NodeType::Extended:
+      return true;   /* +-inf/indeterminado avaliam como ausencia de ponto (celula '?') */
+    default:
+      return false;
+  }
+}
+
+std::optional<double> plot_eval(const Expression& e, const Identifier& var, double x_value) {
+  if (e.is_null()) return std::nullopt;
+  switch (e.type()) {
+    case NodeType::Rational: {
+      const auto rat = e.try_rational();
+      if (!rat || !rat->numerator().fits_long_long() || !rat->denominator().fits_long_long()) {
+        return std::nullopt;
+      }
+      return static_cast<double>(rat->numerator().to_long_long()) /
+             static_cast<double>(rat->denominator().to_long_long());
+    }
+    case NodeType::Symbol:
+      return e.symbol_identity() == var ? std::optional<double>(x_value) : std::nullopt;
+    case NodeType::Constant:
+      if (is_constant_named(e, "pi")) return std::optional<double>(3.14159265358979323846);
+      if (is_constant_named(e, "e")) return std::optional<double>(2.71828182845904523536);
+      return std::nullopt;
+    case NodeType::Extended:
+      return std::nullopt;   /* ausencia de ponto: a sessao publica '?' na celula */
+    case NodeType::Add:
+    case NodeType::Mul: {
+      double acc = (e.type() == NodeType::Add) ? 0.0 : 1.0;
+      for (const Expression& child : e.args()) {
+        const auto v = plot_eval(child, var, x_value);
+        if (!v) return std::nullopt;
+        acc = (e.type() == NodeType::Add) ? acc + *v : acc * *v;
+      }
+      return acc;
+    }
+    case NodeType::Pow: {
+      const std::vector<Expression> parts = e.args();
+      if (parts.size() != 2u) return std::nullopt;
+      const auto base = plot_eval(parts[0], var, x_value);
+      const auto expo = plot_eval(parts[1], var, x_value);
+      if (!base || !expo) return std::nullopt;
+      return std::pow(*base, *expo);
+    }
+    case NodeType::Fn: {
+      const std::vector<Expression> args = e.args();
+      if (args.size() != 1u) return std::nullopt;
+      const auto v = plot_eval(args[0], var, x_value);
+      if (!v) return std::nullopt;
+      switch (e.fn_kind()) {
+        case FnKind::Sin: return std::sin(*v);
+        case FnKind::Cos: return std::cos(*v);
+        case FnKind::Tan: return std::tan(*v);
+        case FnKind::ArcSin: return (*v >= -1.0 && *v <= 1.0) ? std::optional<double>(std::asin(*v)) : std::nullopt;
+        case FnKind::ArcCos: return (*v >= -1.0 && *v <= 1.0) ? std::optional<double>(std::acos(*v)) : std::nullopt;
+        case FnKind::ArcTan: return std::atan(*v);
+        case FnKind::Sinh: return std::sinh(*v);
+        case FnKind::Cosh: return std::cosh(*v);
+        case FnKind::Tanh: return std::tanh(*v);
+        case FnKind::Exp: return std::exp(*v);
+        case FnKind::Log: return (*v > 0.0) ? std::optional<double>(std::log(*v)) : std::nullopt;
+        case FnKind::Abs: return std::fabs(*v);
+        case FnKind::Floor: return std::floor(*v);
+        case FnKind::Sign: return (*v > 0.0) ? 1.0 : ((*v < 0.0) ? -1.0 : 0.0);
+        case FnKind::Erf: return std::erf(*v);
+        default: return std::nullopt;
+      }
+    }
+    default:
+      return std::nullopt;
+  }
+}
+
+sm_status op_sample(const char* const* argv, int argc, sm_result* out) {
+  if (argc != 3 || argv == nullptr) {
+    copy_capped(std::string("sample_arity"), out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+    return SYM_OP_INVALID_ARG;
+  }
+  Expression expr;
+  sm_err_cat cat = SYM_ERR_NONE;
+  bool too_big = false;
+  if (!text_to_expr(argv[0], &expr, &cat) || expr.is_null()) {
+    copy_capped(std::string("sample_expr_syntax"), out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+    return SYM_OP_INVALID_ARG;
+  }
+  const Identifier var(argv[1]);
+  char* endp = nullptr;
+  const double x_value = std::strtod(argv[2], &endp);
+  if (endp == argv[2] || *endp != '\0' || !std::isfinite(x_value)) {
+    copy_capped(std::string("sample_point_invalid"), out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+    return SYM_OP_INVALID_ARG;
+  }
+  try {
+    if (!plot_form_check(expr, var)) {
+      /* causa tipada por caso: simbolo livre vs forma fora da rota (mensagens distintas) */
+      const char* why = "plot_form_unsupported";
+      if (has_free_symbol_other_than(expr, var)) why = "symbol_not_bound";
+      copy_capped(std::string(why), out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+      return SYM_OP_INVALID_ARG;
+    }
+    const std::optional<double> value = plot_eval(expr, var, x_value);
+    if (!value || !std::isfinite(*value)) {
+      copy_capped(std::string("sample_not_finite"), out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+      return SYM_OP_INVALID_ARG;
+    }
+    std::snprintf(out->text, sizeof(out->text), "%.6f", *value);
+    out->n_entries = 1;
+    out->exact = false;
+    out->approximate = true;   /* rotulo honesto: a ilha dupla nunca diz 'exato' */
+    (void)too_big;
+    return SYM_OP_OK;
+  } catch (...) {
+    copy_capped(std::string("sample_trap"), out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+    return SYM_OP_INVALID_ARG;
+  }
+}
+
+
 sm_status dispatch(void* user, sm_op op, const char* const* argv, int argc,
                    sm_result* out) {
   (void)user;
@@ -3110,6 +3293,7 @@ sm_status dispatch(void* user, sm_op op, const char* const* argv, int argc,
   out->n_entries = 1;
   switch (op) {
     case SYM_OP_EVAL: return op_eval(argv, argc, out);
+    case SYM_OP_SAMPLE: return op_sample(argv, argc, out);
     case SYM_OP_DIFF: return op_diff(argv, argc, out);
     case SYM_OP_INTEGRATE: return op_integrate(argv, argc, out);
     case SYM_OP_LIMIT: return op_limit(argv, argc, out);

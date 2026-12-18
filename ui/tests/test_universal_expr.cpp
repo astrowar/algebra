@@ -62,7 +62,11 @@ const Exception kExceptions[] = {
     {"list", "sintaxe nativa: literal [a,b,..] produz o MESMO no List da fabrica"},
     {"dsolve", "[BORDA-COMANDO] argv[0] e NOME-de-classe cru + flags estruturadas: nao ha forma-expressao"},
     {"map", "[BORDA-COMANDO] cabecalho e NOME-de-funcao (meta-combinador), nao valor; lista ja tem literal [..]"},
-    {"apply", "[BORDA-COMANDO] idem map: troca-de-cabeca sobre nomes do catalogo"}
+    {"apply", "[BORDA-COMANDO] idem map: troca-de-cabeca sobre nomes do catalogo"},
+    {"plot",
+     "[BORDA-COMANDO SPRINT-1/F3] janela 'a..b' nao eh gramatica de expressao e a saida é "
+     "grade ASCII orchestrada pela sessao (SYM_OP_PLOT); a amostragem usa SYM_OP_SAMPLE, "
+     "porta interna de contrato — nao ha contraparte-expressao de valor a cobrar"}
     /* fases pendentes: cada familia fecha com GREEN e REMOVE suas entradas daqui
      * (a lista encolhe; comando NOVO sem classificacao quebra o guard — nunca passa de moda). */
 };

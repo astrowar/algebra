@@ -861,6 +861,35 @@ BUG-REPL-7 (linha gigante: descartes repetidos + sem resync). Detalhe em tmp/rep
 Determinismo: corpus_runner roda TODO caso 2x e exige stdout normalizado byte-a-byte identico 
 (mecanismo deste lote; 180/180 testes repl_corpus verdes sob a verificação dupla).
 
+## Lote SPRINT-1 F3 — face-ploto plot(f, a..b) (150–154)
+
+Cinco casos novos da face-ploto ([SPRINT-1/F3 PLOT-FACE]; spec: docs/livros/
+insights_analise_escola_features.md §5). Saída é grade ASCII determinística (sem relógio/
+locale; parser decimal próprio no núcleo): corpus_runner roda cada caso 2x e exige stdout
+byte-a-byte idêntico antes do diff golden. Rodei 2x + diff ANTES de fixar os goldens.
+
+- **150_plot_parabola** — `plot(x^2-3, -4 .. 4)`: parábola com vértice dentro da janela;
+  eixo-y '-' quando o zero cruza o range medido, eixo-x '|' na coluna do x=0; rodapé
+  '~aproximado' (precisão de duplo registrada como risco em §5 da spec). no-gt
+  (gráfico não tem tradução Wolfram canônica de saída ASCII; matemática = parabola y=x²−3).
+  PASS-characterization.
+- **151_plot_polo** — `plot(1/x, -4 .. 4)`: polo em 0; heurística visual (sinal trocado +
+  magnitude relativa ao span) marca colunas ':' ROTULADAS como ESTIMATIVA no rodapé — a
+  classificação formal é papel da lib (P-A/P-F), a face só desenha (decisão da spec §5).
+  Auto-escala inclui os espículos (honestidade: sem recorte silencioso). no-gt. PASS.
+- **152_plot_abs** — `plot(abs(x)-1, -4 .. 4)`: vale-absolute com mínimo em (0,−1); amostra
+  central simétrica exercita o eixo-x atravessando o vértice. no-gt. PASS.
+- **153_plot_floor** — `plot(floor(x/2), -4 .. 4)`: função escada (degaus); degraus visíveis
+  como runs horizontais de '*' — pin de que a amostragem uniforme publicas saltos FINITOS sem
+  inventar conexão vertical (nunca linha ligada sobre buraco/degrau). no-gt. PASS.
+- **154_plot_recusas** — três recusas nomeadas append-only: símbolo livre `x+y` ⇒
+  `<symbol_not_bound>` (mesma disciplina do numv); janela invertida `4 .. 1` ⇒ erro de sintaxe
+  local (parser decimal próprio); aridade `plot(x^2)` ⇒ `plot takes (expr, a..b)`. Contrato de
+  recusa da porta pinado byte-a-byte. no-gt (recusas de contrato). PASS.
+
+Round-trip gramatical: NÃO aplicável a este lote — a saída do plot é grade ASCII de desenho,
+não expressão reparseável (registrado em tmp/sprint1_progress.md conforme a missão).
+
 ## Resumo da análise IA (caso → veredicto)
 
 Todos os 63 casos: PASS (matematicamente correto e esperado), dos quais:

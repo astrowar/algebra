@@ -64,6 +64,17 @@ typedef enum {
    * reparseáveis). Produz um valor por solução — equivalente a 'f /@ (x /. Solve[eq,x])'.
    * Append-only antes do marcafim: nenhum código existente foi renumerado. */
   SYM_OP_EVAL_AT,       /* at(expr, sol) f em cada solução                    f/@(x/.sol)   */
+  /* [SPRINT-1/F3 PLOT-FACE] Amostragem da face-ploto: avalia uma expressão em UM ponto e
+   * publica a aproximação rotulada. O comando plot(...) ORQUESTRA na sessão (janela a..b,
+   * W_colunas amostras uniformes) chamando esta porta uma vez por coluna; recusas tipadas
+   * (symbol_not_bound / plot_form_unsupported / sample_not_finite) viajam no canal qualifier.
+   * Append-only antes do marcafim: nenhum código existente foi renumerado. */
+  SYM_OP_SAMPLE,        /* sample(expr,var,xv) valor em um ponto               plot sampling  */
+  /* [SPRINT-1/F3] Token de ROTEAMENTO do comando 'plot(f, a..b)': a SESSÃO interpreta nativo
+   * (divide a janela, coleta amostras via SYM_OP_SAMPLE, desenha com sm_plot_render). Nenhum
+   * motor o recebe: só a tabela de comandos o referencia. Motores que não tratam o token
+   * devolvem NOT_SUPPORTED por contrato (ausência ≠ palpite). */
+  SYM_OP_PLOT,          /* plot(f, a..b) grade ASCII (sessão-nativo)              ASCII plot   */
   SYM_OP_COUNT          /* marcafim (nao usar como operacao) */
 } sm_op;
 
