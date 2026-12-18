@@ -1676,3 +1676,43 @@ vector do plano F2 fica fechada como **NENHUM**: `std::vector` permanece a repre
 em toda a superfície; a reativação futura exige o caminho "TODOS" (§16.6) com sonda de superfície
 mínima primeiro. históricos da §15 (tabelas, lições ROM-04, extern-template §15.5) permanecem
 como registro de medição.
+
+## 17. std::map/set → contêiner da casa (vector ordenado de pairs) — EXECUTADO e MEDIDO dez/2026
+
+Arbitragem do dono: *"substitua o map por um vector de pair e uma api de busca e inserção"*.
+Executada sobre o contêiner já existente da casa (`src/internal/canon_flat_map.hpp`, usado pela camada
+canônica desde [ROM-09]), generalizado com parâmetro de comparador (`flat_ordered_map<K,V,Cmp>`;
+default = operador< da chave ⇒ ordem de iteração IDÊNTICA à árvore substituída, goldens byte-a-byte).
+Commit `9c66ba5`. Sítios migrados (todos internos de TU — nenhuma assinatura pública tocada):
+ode_special (LaurentMap + buckets AtomKey/AiryBucket com functor próprio), ode_exact (ExponentMap
+FactorKeyOrder + accumulated FactorKey), roots (CoeffMap/GaussCoeffMap/cauchy_bound), LP
+(MonomialVectors), integ_closure (Coord), calc_detail (groups vector<MonoKey>→CanonPoly),
+expand_factor_detail (atoms AtomId→long long). Os três `std::set<Rational>` (cardano/solve/eigen —
+a MESMA máquina _Rb_tree) migraram junto como `RationalTriedSet = flat_ordered_map<Rational,Rational>`
+(pares {chave,chave}); includes `<map>`/`<set>` órfãos removidos (trig_identities/trigonometric/
+simplify_detail não usavam mais). std::map/set ficam VEDADOS em src/ como forma de dados.
+
+### 17.1 Tabela ANTES→DEPOIS (builds isolados; baseline @ec65bc5 pós-F3-intrusivo)
+
+| Métrica | Antes | Depois | Δ honesto |
+|---|---:|---:|---|
+| `_Rb_tree*` em libsymmath.a (embed) | 200 occ | **0** | família eliminada do archive |
+| `_Rb_tree*` no exe embed api_tour | 102 occ | **0** | confirmado por nm |
+| symmath_api_tour.stripped | 860.686 B | 861.710 B | **+1.024 B (REGRESSÃO de flash)** |
+| embedded_min.stripped | 76.302 B | 76.302 B | Δ=0 (saída byte-idêntica) |
+| churn W_roots_grau10 | 41,1 MB | 44,2 MB | **+7,4%** (memmove em coleções grandes) |
+| tempo W_roots_grau10 | 2.346 ms | 2.713 ms | **+15,6%** |
+| demais workloads (expand/ODE/integrate/factor/simplify) | — | — | neutros (±1,5%, ruído) |
+| pico RAM roots | 7.686 B | 7.558 B | −1,7% (nós de heap de árvore saíram) |
+
+Equivalência: ctest raiz 25/25 + ui 131/131 + alloc_stress 624/0 verdes; goldens idênticos; guard verde.
+
+### 17.2 Leitura ROM-04 honesta (mesma lição da §15)
+
+O ganho é de PORTABILIDADE e SIMBOLOS (zero `_Rb_tree` no link — meta declarada da F1b), não de
+tamanho: a máquina compartilhada da árvore sai (~102 symbols), mas cada sítio instantia busca/inserção
+inline própria (archive +20 KB pré-link, gc-sections recupera até +1 KB pós-link no classe-tour).
+Sob a política flash-prime isto é REGRESSÃO pequena medida; o precedente §15 ([REVERTIDO-MEDIDO])
+permanece disponível ao dono como saída. Otimizações candidatas se ele quiser manter E encolher:
+(1) centralizar instanciações via extern-template num TU único (§15.5 mediu NÃO recuperação para o
+caso folly — repetir aqui seria hipótese nova); (2) reserve/capacidade nos tried-sets quentes.

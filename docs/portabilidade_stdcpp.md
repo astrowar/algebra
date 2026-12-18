@@ -120,6 +120,14 @@ shim ~3,1 KB total). A Rota-A (open-addressing caseiro u32) continua recomendada
 (objetos COFF x86_64 não portam lá; chaves u32 tornam o murmur desnecessário), mas a Rota-B existe
 como fallback documentado para alvos Windows-freestanding e como desemperrador de risco da F1:
 decisão registrada para o dono na hora da execução da fase.
+**Status F1b: EXECUTADO por arbitragem DIRETA do dono (dez/2026): "substitua o map por um vector
+de pair e uma api de busca e inserção"** — rota diferente da red-black mínima planejada aqui: TODOS os
+`std::map<>`/`std::set<>` de src/ migraram para o contêiner da casa `flat_ordered_map` (vector
+ordenado de pairs, busca binária + inserção ordenada, comparador configurável; ordem de iteração
+idêntica ⇒ determinismo preservado). `_Rb_tree`: archive 200→0, exe embed 102→0. Números completos
+— incluindo a REGRESSÃO honesta de +1.024 B pós-link no classe-tour e +7% churn em roots (fica com
+o dono a decisão flash-prime, precedente §15) — em `docs/size_ledger.md` §17 (commit 9c66ba5).
+F1a (interner) permanece aberto.
 
 **F2 — payloads vector** (alcança a fatia inline de 341,8 KiB, aos poucos).
 F2a (seguro): capacity-reuse + allocation via F0, zero mudança de tipo.
