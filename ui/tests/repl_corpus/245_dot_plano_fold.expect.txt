@@ -1,3 +1,3 @@
-dot([1,2],[3,4])[exato] 1 * 3 + 2 * 4
+dot([1,2],[3,4])[exato] 11
 simplify(dot([1,2],[3,4]))[exato] 11
 dot([x,y],[x,y])[exato] x * x + y * y

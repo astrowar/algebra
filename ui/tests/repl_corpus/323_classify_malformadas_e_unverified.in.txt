@@ -1,0 +1,6 @@
+classify_critical_point(x^2+y^2,[1],[x,y])
+classify_critical_point(x^2+y^2,x,[x,y])
+classify_critical_point(x^2+y^2,[[1],[2]],[x,y])
+classify_critical_point(x^2+y^2,[0,0],[x])
+classify_critical_point(x^2+y^2,[0,0],x)
+classify_critical_point(1/(x*y),[0,0],[x,y])

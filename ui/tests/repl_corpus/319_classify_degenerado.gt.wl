@@ -1,0 +1,12 @@
+hessExpr[expr_, vars_List] := Table[D[expr, v1, v2], {v1, vars}, {v2, vars}];
+Print["MIN-f(1,1): ", (x^3 - 3*x + y^3 - 3*y) /. {x -> 1, y -> 1}];
+Print["MIN-GRAD@(1,1): ", Grad[x^3 - 3*x + y^3 - 3*y, {x, y}] /. {x -> 1, y -> 1}];
+Print["MIN-H@1,1: ", hessExpr[x^3 - 3*x + y^3 - 3*y, {x, y}] /. {x -> 1, y -> 1}];
+Print["MIN-EIG@H(1,1): ", Eigenvalues[hessExpr[x^3 - 3*x + y^3 - 3*y, {x, y}] /. {x -> 1, y -> 1}]];
+Print["SELA-f(0,0): ", (x*y) /. {x -> 0, y -> 0}];
+Print["SELA-H@0: ", hessExpr[x*y, {x, y}] /. {x -> 0, y -> 0}];
+Print["SELA-EIG@0: ", Eigenvalues[hessExpr[x*y, {x, y}] /. {x -> 0, y -> 0}]];
+Print["DEGEN-f(0,0): ", (x^4 + y^4) /. {x -> 0, y -> 0}];
+Print["DEGEN-H@0: ", hessExpr[x^4 + y^4, {x, y}] /. {x -> 0, y -> 0}];
+Print["REG-GRAD@(0,0): ", Grad[y^2 + x, {x, y}] /. {x -> 0, y -> 0}];
+Print["REG-f(0,0): ", (y^2 + x) /. {x -> 0, y -> 0}];

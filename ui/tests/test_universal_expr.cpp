@@ -489,7 +489,26 @@ void pin_linalg_matrix_core_family() {
   printf("det 3x3 singular = [%s]\n", ev.text);
   HT_CHECK(std::strcmp(ev.text, "0") == 0);
   HT_CHECK(invoke_eval("dot([1,2],[3,4])", &ev));
-  printf("dot estrutural = [%s]\n", ev.text); /* composição pura: fold é papel do simplify (política da casa) */
+  printf("dot estrutural = [%s]\n", ev.text);
+  /* [UI-R1/FOLD BUG-DAS-02] re-pin do dono: aritmética PURAMENTE numérica fecha na borda
+   * (RED medido: '1 * 3 + 2 * 4'; simplify sempre fechava — agora a face dobra antes de publicar).
+   * O gate é full_simplify sob guard de ausência-de-símbolos: composições simbólicas seguem
+   * byte-a-byte (pin da linha abaixo, golden 245 linha 3). */
+  HT_CHECK(std::strcmp(ev.text, "11") == 0);
+  HT_CHECK(invoke_eval("dot([x,y],[x,y])", &ev));
+  printf("dot simbolico = [%s]\n", ev.text); /* drift-zero: composição preservada sem reorder */
+  HT_CHECK(std::strcmp(ev.text, "add(mul(x,x),mul(y,y))") == 0); /* dump canônico da rota EVAL */
+  /* [UI-R1/dot-MxV parity WL] Dot[{{1,2},{2,2}},{1,4}] = {9,10} (GT Wolfram) e espelho vetor×matriz */
+  HT_CHECK(invoke_eval("dot([[1,2],[2,2]],[1,4])", &ev));
+  printf("dot MxV = [%s]\n", ev.text);
+  HT_CHECK(std::strcmp(ev.text, "list(9,10)") == 0);
+  HT_CHECK(invoke_eval("dot([1,4],[[1,2],[2,2]])", &ev));
+  printf("dot VxM = [%s]\n", ev.text);
+  HT_CHECK(std::strcmp(ev.text, "list(9,10)") == 0);
+  /* vetores×escalares permanecem na forma histórica INTACTA (instrução do dono: não quebrar) */
+  HT_CHECK(invoke_eval("[1,2]*3", &ev));
+  printf("vetor×escalar = [%s]\n", ev.text);
+  HT_CHECK(std::strcmp(ev.text, "mul(list(1,2),3)") == 0); /* forma histórica na rota EVAL (dump canônico) */
   HT_CHECK(invoke_eval("simplify(dot([1,2],[3,4]))", &ev));
   printf("dot fechado = [%s]\n", ev.text);
   HT_CHECK(std::strcmp(ev.text, "11") == 0);
@@ -527,7 +546,18 @@ void pin_linalg_matrix_core_family() {
       {"inverse([[1,2,3],[4,5,6]])", "inverse_requires_square"},
       {"matmul([[1,2]],[[1,2]])", "matmul_dim_mismatch"},
       {"dot([1,2],[1,2,3])", "dot_dim_mismatch"},
-      {"dot([[1]],[2])", "dot_element_not_scalar"},
+      /* [UI-R1/dot-MxV] ambas-aninhadas segue para matmul; o shape [[1]]×[2] virou bem-formado
+       * (parity WL pinada abaixo na família), então a malformada desta letra passou a
+       * dot([[1,2]],[[3,4]]) — recusa mantida append-only. */
+      {"dot([[1,2]],[[3,4]])", "dot_element_not_scalar"},
+      {"dot([[1,2],[2,2]],[1,4,5])", "dot_dim_mismatch"},
+      /* [UI-R1/inert-op BUG-DAS-02] gates nomeados append-only da borda: operador binário sobre
+       * operandos lista nunca publica nó inerte (classes medidas no dono pós-cfff4da). */
+      {"[[1,2]] * [1,4]", "mul_list_operands_use_dot_or_matmul"},
+      {"[1,2] + [3,4]", "add_list_operands_no_elementwise"},
+      {"-[1,2]", "neg_list_operand_unsupported"},
+      {"[1,2] / [3,4]", "div_list_operands_no_elementwise"},
+      {"[1,2] ^ 2", "pow_list_base_unsupported"},
       {"inverse([[1,2],[2,4]])", "matrix_singular_proved"},   /* prova é PROVA: nunca publica a entrada */
       {"inverse([[a,0],[0,b]])", "inverse_conditions_unverified"}, /* pivô simbólico: precedente project_onto */
       /* det()/matmul() com ZERO args não chegam aqui: o parser fecha chamada vazia antes
@@ -539,6 +569,82 @@ void pin_linalg_matrix_core_family() {
     std::memset(&br, 0, sizeof(br));
     const char* argv[1] = {b.src};
     HT_CHECK(g_engine.invoke(g_engine.user, SYM_OP_EVAL, argv, 1, &br) == SYM_OP_INVALID_ARG);
+    printf("borda %s qualifier=[%s]\n", b.src, br.qualifier);
+    HT_CHECK(std::strcmp(br.qualifier, b.qualifier) == 0);
+  }
+}
+
+/* ---- pins da família MULTIVARIADA ([UI-R1/MULTIVAR] onda R1 do roadmap REPL) ----
+ * Critérios 2/3 plenos para as portas de vector_ops.hpp (SPRINT-1 lib): FORMA-EXPRESSÃO avaliável
+ * + guard universal. Shapes GT medidos em tmp/sprint1_wt/wl/gt_out.txt (Grad/Divergence/Curl/
+ * Hessian/Jacobian shapes) e gt_out_classify.txt. Recusas seguem literais canônicos append-only
+ * (próprios da lib verbatim + borda); componentes dobrados quando puramente numéricos
+ * (classe BUG-DAS-02 fechada nesta onda). */
+void pin_multivar_faces_family() {
+  sm_result ev{};
+  /* grad — GT WL: Grad[x^2*y,{x,y}]={2*x*y, x^2} */
+  HT_CHECK(invoke_eval("grad(x^2*y,[x,y])", &ev));
+  printf("grad polimio = [%s]\n", ev.text);
+  HT_CHECK(strstr(ev.text, "list(") == ev.text);
+  /* TUDO É EXPRESSÃO: grad dentro de aritmética + sob simplify (diretriz do dono) */
+  HT_CHECK(invoke_eval("0+simplify(grad(x^2*y,[x,y]))", &ev));
+  printf("grad aninhado+fechado = [%s]\n", ev.text);
+  HT_CHECK(strstr(ev.text, "list(") != nullptr); /* lista sobrevive dentro de aritmética */
+  /* jac campo-lista — GT WL: D[{x^2*y, x*y^2},{{x,y}}] */
+  HT_CHECK(invoke_eval("jac([x^2*y, x*y^2],[x,y])", &ev));
+  printf("jac lista = [%s]\n", ev.text);
+  /* hess com marcador de certeza COMO DADO (pin Ex 6.7 ao contrário: verificada) */
+  HT_CHECK(invoke_eval("hess(x^3*y + y^2,[x,y])", &ev));
+  printf("hess exacta = [%s]\n", ev.text);
+  HT_CHECK(strstr(ev.text, "verified_symmetric") != nullptr);
+  /* divergence ESCALAR desembrulhada — GT Div[...] = 2 (Ex 12.29 fechado≠solenoidal: o MESMO
+   * campo tem curl={0,0,0} E div=2 — par antirregressão pinado no corpus 315) */
+  HT_CHECK(invoke_eval("divergence([y*z, x*z + 2*y, x*y],[x,y,z])", &ev));
+  printf("divergence = [%s]\n", ev.text);
+  /* curl rotação rígida — GT Curl[{-wy,wx,0},{x,y,z}]={0,0,2w} */
+  HT_CHECK(invoke_eval("curl([-w*y, w*x, 0],[x,y,z])", &ev));
+  printf("curl rotacao = [%s]\n", ev.text);
+  HT_CHECK(strstr(ev.text, "list(") == ev.text);
+  /* scalar_curl plano pré-Green — GT medido: 0 */
+  HT_CHECK(invoke_eval("scalar_curl(x^2,y^3,x,y)", &ev));
+  printf("scalar_curl = [%s]\n", ev.text);
+  /* classify_critical_point trio Thm 7.9: sela/degenerado/regulares */
+  HT_CHECK(invoke_eval("classify_critical_point(x*y,[0,0],[x,y])", &ev));
+  printf("classify sela = [%s]\n", ev.text);
+  HT_CHECK(strstr(ev.text, "saddle") != nullptr);
+  HT_CHECK(invoke_eval("classify_critical_point(x^4+y^4,[0,0],[x,y])", &ev));
+  printf("classify degenerado = [%s]\n", ev.text);
+  HT_CHECK(strstr(ev.text, "degenerate") != nullptr);
+
+  /* recusas nomeadas por porta (qualifier canônico; literais append-only centralizados na
+   * gramática). A propagação verbatim da lib é cobrada caso a caso. */
+  struct Border {
+    const char* src;
+    const char* qualifier;
+  };
+  const Border borders[] = {
+      {"grad(x^2*y)", "grad_arity"},
+      {"jac([x^2*y],[x,y],z)", "jac_arity"},
+      {"hess(x*y)", "hess_arity"},
+      {"divergence([x,y],[x,y],w)", "divergence_arity"},
+      {"curl([x,y,z])", "curl_arity"},
+      {"scalar_curl(x^2,y^3,x)", "scalar_curl_arity"},
+      {"classify_critical_point(x*y,[0,0])", "classify_critical_point_arity"},
+      {"grad(x^2*y, x)", "vars_not_a_list"},            /* vars não-lista: confusão de chamada */
+      {"grad(x^2*y, [2])", "vars_not_symbols"},         /* elemento não-símbolo nas vars */
+      {"grad([x,y],[x])", "vector_field_not_a_list"},   /* List em grad: literal da LIB verbatim */
+      {"divergence(x,[x])", "vector_field_not_a_list"}, /* campo não-List: idem */
+      {"divergence([x,y],[x,y,z])", "vector_field_length_mismatch"},
+      {"curl([1,2],[x,y])", "curl_needs_3_vars"},
+      {"classify_critical_point(x^2+y^2,[1],[x,y])", "classify_point_dim_mismatch"},
+      {"classify_critical_point(x^2+y^2,x,[x,y])", "classify_point_not_a_vector"},
+      {"scalar_curl(abs(x),y^3,x,y)", "scalar_curl_absent"}, /* ausência honesta ∂ₓ| x | fora das regras */
+  };
+  for (const Border& b : borders) {
+    sm_result br{};
+    std::memset(&br, 0, sizeof(br));
+    const char* argv[1] = {b.src};
+    g_engine.invoke(g_engine.user, SYM_OP_EVAL, argv, 1, &br);
     printf("borda %s qualifier=[%s]\n", b.src, br.qualifier);
     HT_CHECK(std::strcmp(br.qualifier, b.qualifier) == 0);
   }
@@ -557,6 +663,7 @@ int main() {
   HT_RUN(pin_linalg_matrix_core_family);
   HT_RUN(pin_parity_continuity_family);
   HT_RUN(pin_analyze_recurrence_family);
+  HT_RUN(pin_multivar_faces_family);
   HT_RUN(pin_cmd_expr_equivalence_top5);
   HT_RUN(pin_owner_solve_value_pipeline);
   HT_RUN(pin_owner_solve_value_bordas);

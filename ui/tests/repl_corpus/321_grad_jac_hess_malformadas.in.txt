@@ -1,0 +1,8 @@
+grad([x,y],[x])
+grad(x^2*y)
+grad(x^2*y, x)
+grad(x^2*y, [2])
+grad(abs(x),[x])
+jac(x*x,[x])
+hess(x^2*y)
+hess([x,y],[x,y])

@@ -1,0 +1,1 @@
+dsolve(D(y,x)==y)erro[aridade] coluna 7: wrong number of arguments for this command

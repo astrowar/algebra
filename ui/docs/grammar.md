@@ -148,7 +148,11 @@ DECLARADA por estas cinco faces — a leitura genérica sem tag permanece ambíg
 ```
 det([[1,2],[3,4]])        → -2                                  Bareiss exato em Q; cofatores canônicos até dim 3 fora de Q
 det([[a,b],[c,d]])        → -b * c + a * d                      composição estrutural SEM fold (política da casa)
-dot([1,2],[3,4])          → 1 * 3 + 2 * 4   (simplify(...) → 11)
+dot([1,2],[3,4])          → 11                                  [UI-R1/FOLD BUG-DAS-02] aritmética PURAMENTE
+                                                                numérica dobra na borda (RED antigo: `1 * 3 + 2 * 4`;
+                                                                simbólicos seguem composition sem reorder)
+dot([[1,2],[2,2]],[1,4])  → list(9,10)                          [UI-R1/dot-MxV] paridade WL Dot[{{..}},{vec}]
+                                                                (espelho vᵀA também; ambas-aninhadas ⇒ matmul)
 matmul(A,B)               → lista-aninhada; cols(A)==rows(B) exigido
 inverse([[1,2],[3,4]])    → list(list(-2,1),list(3/2,-1/2)); A·A⁻¹=I fecha exato
 transpose([[1,2],[3,4]])  → list(list(1,3),list(2,4))
@@ -161,6 +165,10 @@ lib — `require_square`/`from_rows` da lib trapam em entrada irregular, medido 
 `dot_element_not_scalar` · `matrix_singular_proved` (singularidade EXATA é prova, jamais publica a
 entrada) · `inverse_conditions_unverified` (pivô simbólico não-decidido; precedente
 `project_onto_pivot_unverified`). Ausências da lib propagam pelo literal canônico da própria lib.
+Append-only adicional da onda UI-R1 (classe BUG-DAS-02 — operadores binários sobre operandos lista
+jamais publicam nó inerte; `[1,2]*3` vetor×escalar permanece na forma histórica):
+`mul_list_operands_use_dot_or_matmul` · `add_list_operands_no_elementwise` ·
+`neg_list_operand_unsupported` · `div_list_operands_no_elementwise` · `pow_list_base_unsupported`.
 Pins mecânicos: `test_universal_expr` família `pin_linalg_matrix_core_family`; corpus 241–256
 (`ui/tests/repl_corpus`, com GT Wolfram medido).
 
@@ -170,6 +178,48 @@ Alias DEFINICIONAL no padrão `[LN-ALIAS]`/`[HYP-ALIAS]`: dobra em Pow na borda 
 nenhum nó/enum novo. Aridade monocular estrita; equivalência pinada: `sqrt(2)` é byte-idêntico a
 `2^(1/2)` e `simplify(sqrt(2)-2^(1/2))` → `0`. Aninhável em tudo (`diff`, `intg`, `numv` —
 `numv(sqrt(2))` → `~1.414214`). Corpus 254.
+
+### Cálculo multivariado — `[UI-R1/MULTIVAR]` onda R1 (grad/jac/hess/divergence/curl/scalar_curl/classify_critical_point)
+
+Faces Expressão-própria das 8 portas do SPRINT-1 lib (`include/symmath/calculus/vector_ops.hpp`),
+sintaxe conforme moldes N1.4/N2.4/N10.4 de `docs/design/api_propostas_calculo.md`: variáveis como
+lista literal `[x,y,..]`; campos vetoriais como lista `[F1,F2,..]`; matrizes como listas-aninhadas
+(convenção UI-FACEMAT). Sem CMD histórico — mesma classificação de cross/norm/matriz.
+
+```
+grad(x^2*y + sin(x*y), [x, y])   → list(2*x*y + cos(x*y)*y, x^2 + cos(x*y)*x)   GT w2b_grad
+jac([x^2*y, x*y^2], [x, y])      → list(list(2*x*y,x^2),list(y^2,x*2*y))        GT D[{..},{{x,y}}]
+jac(x^2*y,[x,y])                 → linha única por CONVENÇÃO declarada no header da lib
+divergence([y*z,x*z+2*y,x*y],[x,y,z]) → 2                                       ESCALAR desembrulhado (GT Div)
+curl([-w*y,w*x,0],[x,y,z])       → list(0,0,w - (-1*w))                         ≅ GT {0,0,2*w} (composição sem fold: política estrutural)
+hess(x^3*y+y^2,[x,y])            → list(<H aninhada>,verified_symmetric)        certeza viaja COMO DADO
+hess(x*y*(x^2-y^2)/(x^2+y^2),[x,y]) → Ex 6.7: reported_unverified COM as mistas legítimas apresentadas;
+                                     nesta borda a forma crua excede SYM_UI_MAX_TEXT (256): publica
+                                     <text_capacity_exceeded> (characterization pin 311; pedido-de-lib registrado)
+scalar_curl(x^2,y^3,x,y)         → 0                                             ∂ₓq−∂ᵧp pré-Green (GT medido)
+classify_critical_point(x*y,[0,0],[x,y])         → list(saddle,0)               átomo canônico + f(p)
+classify_critical_point(x^4+y^4,[0,0],[x,y])     → list(degenerate,0)           trio Thm 7.9 pinado
+classify_critical_point(y^2+x,[0,0],[x,y])       → list(not_a_critical_point,0)
+classify_critical_point(1/(x*y),[0,0],[x,y])     → unverified                   polo não-reducível: ausência honesta
+```
+
+Componentes dobrados quando PURAMENTE numéricos (gate `fold_if_pure_numeric`, classe BUG-DAS-02
+fechada nesta onda); composições simbólicas seguem na forma estrutural (política det/dot).
+
+Recusas nomeadas append-only no canal qualifier:
+- aridade por face: `grad_arity` · `jac_arity` · `hess_arity` · `divergence_arity` · `curl_arity` ·
+  `scalar_curl_arity` · `classify_critical_point_arity`;
+- forma de entrada validada NA borda antes das faces da lib (classify REJITA/trapa em dims erradas —
+  política idêntica ao require_square de det, medida com sonda em tmp/uir1_wt/trap_probe.cpp):
+  `vars_not_a_list` · `vars_not_symbols` · `classify_point_not_a_vector` · `classify_point_dim_mismatch`;
+- SEMÂNTICA propaga o literal canônico da PRÓPRIA lib verbatim: `vector_field_not_a_list` ·
+  `vector_ops_empty_vars` · `vector_field_length_mismatch` · `curl_needs_3_vars` · motivo próprio do
+  componente bloqueado (fallback failure_kind_name — precedente angle_cos);
+- `scalar_curl_absent`: qualquer derivada fora das regras contamina o TODO (ausência ≠ palpite,
+  paridade de comunicação de `<differentiate_absent>`).
+Characterization pins (fila OAD-103 registrada como pedido-de-lib): componente fora das regras de
+derivação ainda cai em `<not-supported>` genérico (medido: grad(abs(x),[x]), hess([x,y],[x,y])).
+Pins mecânicos: test_universal_expr família `pin_multivar_faces_family`; corpus 306–326 + 330–334.
 
 ## Hipóteses declaradas (`assume`) — peça 1 da missao de hipóteses
 

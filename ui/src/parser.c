@@ -108,7 +108,15 @@ static const char* const catalog_fns[] = {
   "det", "dot", "matmul", "inverse", "transpose",
   /* [SQRT-ALIAS] gap b9 audit: alias definicional sqrt(a) ≡ a^(1/2) (padrão [LN-ALIAS]/[HYP-ALIAS];
    * a conversão dobra em Pow na borda — nada de semântica paralela nem enum novo). */
-  "sqrt"
+  "sqrt",
+  /* [UI-R1/MULTIVAR] onda R1 do roadmap REPL: as portas multivariadas do SPRINT-1
+   * (include/symmath/calculus/vector_ops.hpp: grad/jac/hess/divergence/curl/scalar_curl/
+   * classify_critical_point) como FORMA-EXPRESSÃO avaliável — moldes N1.4/N2.4/N10.4 de
+   * docs/design/api_propostas_calculo.md. Só aqui no parser entra o NOME para a tabela fechada
+   * admitir a chamada; a costura (validação de vars/point + faces da lib) vive no tradutor
+   * (symmath_adapter.cpp eval_expression_op, bloco UI-R1/MULTIVAR). Sem CMD histórico —
+   * superfície Expressão-própria como cross/norm/matriz. */
+  "grad", "jac", "hess", "divergence", "curl", "scalar_curl", "classify_critical_point"
 };
 static const char* const catalog_consts[] = { "pi", "e", "i" };
 

@@ -1,0 +1,1 @@
+classify_critical_point(x*y,[0,0],[x,y])[exato] list(saddle,0)

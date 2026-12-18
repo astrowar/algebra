@@ -1,0 +1,2 @@
+curl([y*z, x*z + 2*y, x*y],[x,y,z])[exato] list(x - x,y - y,z - z)
+divergence([y*z, x*z + 2*y, x*y],[x,y,z])[exato] 2

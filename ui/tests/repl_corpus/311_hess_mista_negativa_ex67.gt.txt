@@ -1,0 +1,3 @@
+GT-SKIPPED: justificado — WL nao publica a ASSIMETRIA das mistas (simetriza D[.,x,y]==D[.,y,x]);
+a casa publica a prova NEGATIVA (reported_unverified). Ver pin de lib
+(calculus_vector_ops_test) e nota EX67 em tmp/sprint1_wt/wl/gt_out.txt.

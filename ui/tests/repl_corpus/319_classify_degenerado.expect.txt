@@ -1,0 +1,1 @@
+classify_critical_point(x^4 + y^4,[0,0],[x,y])[exato] list(degenerate,0)

@@ -1,0 +1,1 @@
+GRAD: {2*x*y + y*Cos[x*y], x^2 + x*Cos[x*y]}

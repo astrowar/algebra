@@ -1556,3 +1556,125 @@ uiB.merge usou 241–254 sem interseção.
   2.000000000000001 (mesmo valor dentro da cota rotulada). PASS.
 
 ctest ui completo verde após reconfigure; runner duplo idempotente mantido. Push NÃO autorizado.
+## Lote UI-R1/fold+parity (301–305) — BUG-DAS-02 na borda: fold numérico e paridade dot (report do dono pós-cfff4da)
+
+Fatia de correção PEDIDA PELO DONO antes das faces multivariadas (três reports colados na mesma
+sessão de teste da borda). Classe de causa-raiz registrada para o ledger (docs/tests/calculus.md
+ganha a linha via coordenador): **BUG-DAS-02 na borda — publicação de forma CRUA que parece resultado**.
+
+RE-PINS desta fatia (justificativa escrita, disciplina regen_expects):
+- **245_dot_plano_fold** RE-PINADO: linha 1 `dot([1,2],[3,4])` passa de `1 * 3 + 2 * 4` → `11`. A
+  política antiga ("fold é papel do simplify") foi a causa-raiz: a face pública agora dobra antes de
+  publicar quando a árvore é PURAMENTE NUMÉRICA (guard de ausência-de-símbolos; portão full_simplify da
+  lib, mesmo motor do critério canonização DAS §12). Linhas 2–3 intactas (`simplify(...)`=11; simbólico
+  `x * x + y * y` byte-a-byte — drift-zero por construção). GT `Dot[{1,2},{3,4}]`=11 CONFIRMADO. PASS.
+- **253_malformada_singular_cond** RE-PINADO: linha 4 `dot([[1]],[2])` deixa de ser malformada —
+  virou produto MATRIZ×VETOR bem-formado pela paridade WL abaixo: `[exato] list(2)` ≅
+  `Dot[{{1}},{2}]`={2}. As demais linhas (singular provado, pivô não-decidido, dim mismatch) intactas.
+  A letra de `<dot_element_not_scalar>` migrou no test_universal_expr para `dot([[1,2]],[[3,4]])`
+  (ambas-aninhadas ⇒ matmul é a porta) + caso novo de dimensão. PASS.
+
+Casos novos da faixa 301–352 (desta fatia):
+- **301_dot_fold_puro_num** — comando EXATO do dono: `dot([1,2],[1,4])` → `9` (RED medido: `1 * 1 + 2 * 4`);
+  espelho `dot([1,2],[3,4])` → `11`. GT DOT-N1=9, DOT-N2=11 (wolframscript aquecido tmp/uir1_wt/wl). PASS.
+- **302_dot_matriz_x_vetor** — paridade WL `Dot[{{1,2},{2,2}},{1,4}]`={9,10}: uma entrada ANINHADA
+  (matriz declarada, convenção UI-FACEMAT) + uma plana (vetor) ⇒ linha·vetor, cada componente dobrado;
+  simbórico `dot([[a,b],[c,d]],[x,y])` → `list(a * x + b * y,c * x + d * y)` ≅ GT {a*x+b*y, c*x+d*y}
+  (estrutura idêntica, apresentação da casa). PASS.
+- **303_dot_vetor_x_matriz** — espelho vᵀA: `dot([1,4],[[1,2],[2,2]])` → `list(9,10)` ≅ GT VXM. PASS.
+- **304_aritmetica_lista_recusada** — gates INERTES append-only da borda (classe do report #3 do dono:
+  nó publicado que não computa nada): `[[1,2]]*[1,4]` → `<mul_list_operands_use_dot_or_matmul>`
+  (ACIONÁVEL: flat×flat⇒dot, matriz⇒matmul); `[1,2]+[3,4]` → `<add_list_operands_no_elementwise>`;
+  `[1,2]-[3,4]` e `-[1,2]` → `<neg_list_operand_unsupported>` (subtração dobra em NEG do filho direito);
+  `[1,2]/[3,4]` → `<div_list_operands_no_elementwise>`; `[1,2]^2` → `<pow_list_base_unsupported>`.
+  RED medido pré-fix: todos publicavam MUL/ADD/NEG/DIV/POW inertes sobre listas. no-gt justificado:
+  Wolfram lança erros de called-shape; a casa publica causa tipada snake_case estável (precedente 252). PASS.
+- **305_vetor_escalar_forma_historica** — instrução do dono ("vetor×escalar deve CONTINUAR funcionando"):
+  `[1,2]*3`/`3*[1,2]`/`[1,2]/2` permanecem na forma histórica INTACTA (composição inerte de ESCALAR —
+  resto registrado no progresso da missão uiR1 para arbitragem futura do dono; NÃO é regressão deste lote).
+  no-gt justificado (apresentação da casa sem forma WL direta). PASS.
+
+Varredura irmã (item 3 do pedido do dono): matmul puro-numérico já dobra DENTRO da lib
+(`matmul([[1,2],[3,4]],[[5,6],[7,8]])` → `list(list(19,22),list(43,50))`, medido); cross/norm/norm_sq
+dobram (folded_dot interno da geometria, medido); det vai por Bareiss escalar (−2 ✓). vazamento residual
+encontrado: nenhum nas faces existentes após o gate fold_if_pure_numeric.
+
+Contagem: ctest ui 256/256 verde (251 anteriores + 5 casos novos); guard test_universal_expr com pins
+novos (fold/MxV/gates). Push NÃO autorizado/executado.
+
+## Lote UI-R1/MULTIVAR (306–326 + 330–334) — faces REPL das 8 portas do SPRINT-1 + pins dos literais SPRINT-0
+
+Faixa 301–352 da missão uiR1 (onda R1 do repl_roadmap aprovado). Sintaxe N1.4/N2.4/N10.4 de
+docs/design/api_propostas_calculo.md; gramática documentada em ui/docs/grammar.md (bloco UI-R1).
+GTs: tmp/sprint1_wt/wl/gt_out.txt (Grad/Jac/Hess/Div/Curl shapes já medidos no oráculo SPRINT-1,
+reaproveitados) + tmp/uir1_wt/wl/gt_classify.wl (eigenvalues/menores à mão via wolframscript
+aquecido — Hessian[] não evalua nesta instalação sem VectorAnalysis, medido).
+
+Positivas (REPL=expect, GT concordante na ESTRUTURA; apresentações diferem onde a casa usa
+composição sem fold — precedentes 243/244/246):
+- **306_grad_polomio** — `grad(x^2*y,[x,y])` → `list(2 * x * y,x^2)` ≅ GT {2xy, x²}. PASS.
+- **307_grad_trig** — GT `{2*x*y + y*Cos[x*y], x^2 + x*Cos[x*y]}`; casa cos(y·x)·y etc.
+  mesma árvore, ordem de impressão própria. PASS.
+- **308_jac_lista** — `jac([x^2*y,x*y^2],[x,y])` linha-major J[i][j]=∂ⱼFᵢ ≅ GT `{{2xy,x²},{y²,2xy}}`. PASS.
+- **309_jac_escalar_linha_unica** — campo ESCALAR vira linha única (convenção declarada no header
+  da lib). PASS.
+- **310_hess_exacto_verificada** — Ex 6.1 hessiana exata [[6xy,3x²],[3x²,2]] + marcador
+  `verified_symmetric` COMO DADO (list(H, átomo)): simetria PROVADA par a par por expand+equivalent.
+  Nota: `3 * 2 * x * y` é a composição sequencial da diferenciação dupla sem fold simbólico
+  (política estrutural vigente); simplify fecha 6xy. PASS.
+- **311_hess_mista_negativa_ex67** — CHARACTERIZATION pin: g=x·y·(x²−y²)/(x²+y²) ⇒ certainty
+  reported_unverified COM as mistas legítimas (sem crash, sem simetrização silenciosa — o inverso
+  do WL), mas a forma CRUA das componentes (~500 chars cada, medido com sonda tmp/uir1_wt/probe_hess.cpp)
+  excede SYM_UI_MAX_TEXT=256 ⇒ a borda publica `<text_capacity_exceeded>` (recusa NOMEADA existente,
+  causa tipada — nunca lixo/truncamento). Pedido-de-lib registrado ao coordenador: canonicalizador/
+  fatorador para componentes de hess ou decisão sobre o teto de apresentação. GT no-wl justificado
+  (WL simetriza D[.,x,y] em silêncio; valores dos limites em gt_out.txt EX67). PASS characterization.
+- **312_divergence_campo** — Ex 12.29 fechado≠solenoidal: div=2 ESCALAR desembrulhado (lista-de-1
+  da lib vira escalar na face, moldes N2.4). GT DIV-F1=2. PASS.
+- **313_divergence_identidade** — Ex 15.4 Div[{x,y,z}]=3. GT idem. PASS.
+- **314_curl_rotacao** — Ex 15.3 rotação rígida: `list(0,0,w - (-1 * w))` ≅ GT {0,0,2*w} (composição
+  ∂ₓ(wx)−∂ᵧ(−wy) sem fold simbólico; simplify fecha 2w). GT CURL-ROT/DIV-ROT. PASS.
+- **315_curl_fechado_par_antirregressao** — o MESMO campo (yz, xz+2y, xy): curl=`list(x-x,y-y,z-z)`
+  ≅ {0,0,0} E div=2 — par pinado impede regressão "curl zero ⇒ tudo zero" (disciplina N2.1 NOTE).
+  GTs CURL-F1=0 e DIV-F1=2. PASS.
+- **316_scalar_curl_plano** — pré-Green ∂ₓ(y³)−∂ᵧ(x²)=0 ≅ GT SCALAR-CURL=0 (gt_out_c SPRINT-1). PASS.
+- **317_classify_minimo_estrito** — f=x³−3x+y³−3y @(1,1): grad=(0,0) PROVADO, H=[[6,0],[0,6]]
+  menores positivos (Sylvester) ⇒ `list(strict_min,-4)`; f(1,1)=-4 e eigenvalues {6,6} conferem
+  com GT wolframscript. PASS.
+- **318_classify_sela** — xy@0: H={{0,1},{1,0}}, eigen {-1,1} ⇒ `list(saddle,0)` ≅ GT. PASS.
+- **319_classify_degenerado** — x⁴+y⁴@0: H=0 (menor líder nulo) ⇒ `list(degenerate,0)` — trio Thm
+  7.9 (x⁴+y⁴ / −x⁴−y⁴ / x⁴−y⁄4 têm H=0 e comportamentos diferentes; o teste quadrático NÃO
+  classifica, honestamente). GT DEGEN-H@0 = matriz nula. PASS.
+- **320_classify_ponto_regular** — y²+x@0: grad=(1,0)≠0 PROVADO ⇒ `list(not_a_critical_point,0)`
+  (jamais classifica H de grad≠0). GT REG-GRAD={1,0}. PASS.
+
+Malformadas por porta (recusas nomeadas append-only; ver grammar.md bloco UI-R1 para o registro
+centralizado dos literais):
+- **321_grad_jac_hess_malformadas** — List em grad (`vector_field_not_a_list` literal da lib),
+  aridades, `vars_not_a_list`, `vars_not_symbols`; characterization: `grad(abs(x),[x])` e
+  `hess([x,y],[x,y])` caem em `<not-supported>` GENÉRICO (componente fora das regras de derivação
+  sem motivo próprio — trava OAD-103 registrada como pedido-de-lib; pin honesto characterization-first).
+  `jac(...,[])` lista vazia é erro de SINTAXE do parser antes da porta (medido). PASS characterization.
+- **322_div_curl_scalar_malformadas** — campo-não-lista, length mismatch, curl_needs_3_vars (vars e
+  campo), aridades, `scalar_curl_absent` (ausência honesta contamina o TODO). PASS.
+- **323_classify_malformadas_e_unverified** — dim mismatch nas duas direções, ponto não-vetor
+  (incluindo elemento-aninhado), vars não-lista; `1/(x*y)`@0 ⇒ `unverified` HONRO (polo não-reducível
+  ≠ falso-veredito — critério 7; GT lib probe medido). PASS.
+
+Pins dos 5 literais SPRINT-0 NA PORTA (characterization-first, pedido de lib registrado ao coordenador):
+- **330_pin_sprint0_diff_xxx** — `diff(x,x,x)` continua caindo CRU (recusa SEM qualifier — medido
+  pós-cfff4da+57f929e). Pedido-de-lib/borda: literal canônico nesta face (o audit §6 mediu esta classe).
+- **331_pin_sprint0_dsolve_argc** — argc errado de dsolve cai no gate de ARIDADE da sessão
+  (`erro[aridade] ... wrong number of arguments`) — mensagem estável da camada C99; o literal de classe
+  da lib só seria alcançado com argc≥2 (porta different). Characterization pinado.
+- **332_pin_sprint0_solve_sistema_nl** — sistema não-linear cai CRU nesta base (cfff4da); a correção
+  `<nonlinear_system_out_of_slice>` JÁ existe no branch irmão ui-face-desig2 (não mergeado ainda —
+  merge sequencial fica com o coordenador). Pin characterize-first até o merge.
+- **333_pin_sprint0_intg_ranges_lista** — `intg(f,x,[a,b])` cai CRU; a superfície ranges-lista E6 foi
+  COMMITADA na lib pelo irmão sprint2-lib (57f929e) mas a FACE REPL é onda seguinte — pin characterizer.
+- **334_pin_sprint0_relacao_gt0_canal** — relação >0 fora de polinômio JÁ tem literal canônico nesta
+  porta: `<non_polynomial_inequality>` (sin(x)>0 e 1/x>2 medidos idênticos). Pin de anti-regressão verde.
+
+Contagem: ctest ui 279/279 verde (256 anteriores + 23 casos novos); guard test_universal_expr com
+família nova `pin_multivar_faces_family` (critérios 2/3 plenos do roadmap para as 8 portas);
+catálogo 58→65 funcs (bump PROPOSITAIS em test_session.c, precedent da série). Push NÃO autorizado.
