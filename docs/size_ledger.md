@@ -1667,3 +1667,12 @@ todos ou nenhum\"**. Efeitos imediatos sobre as opções da §15:
   a dispersão de instanciações por TU. `[MEDIR-DEPOIS]` antes de qualquer execução.
 - Caminho \"NENHUM\" = std::vector permanece como representação canônica; folly_vec.hpp continua
   dormente (custo zero medido na §15).
+
+### 16.7 Execução da arbitragem (dez/2026): NENHUM — `src/internal/folly_vec.hpp` REMOVIDO
+
+Decisão do dono: "remove folly_vec.hpp e deixa o vector padrão". O header dormente (custo zero
+medido na §15) saiu da árvore; nenhum TU o incluía (grep verificado antes da remoção). A fatia
+vector do plano F2 fica fechada como **NENHUM**: `std::vector` permanece a representação canônica
+em toda a superfície; a reativação futura exige o caminho "TODOS" (§16.6) com sonda de superfície
+mínima primeiro. históricos da §15 (tabelas, lições ROM-04, extern-template §15.5) permanecem
+como registro de medição.
