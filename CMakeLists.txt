@@ -424,6 +424,8 @@ add_executable(symmath_math_calculus
   tests/calculus_rational_shape_test.cpp)     # [SPRINT-2/F2] analyze_rational (pins S17 cap 11: Ex 11.13/11.9/11.22/11.19)
 target_sources(symmath_math_calculus PRIVATE
   tests/calculus_diff_operation_test.cpp)      # [DIFF-OP] diferenciação como operação de 1a classe (átomos Derivative + FunctionOf)
+target_sources(symmath_math_calculus PRIVATE
+  tests/calculus_diff_adversarial_test.cpp)    # [DAS-001] bateria adversarial do operador D (§1..§12 da spec do dono; characterization-first)
 target_link_libraries(symmath_math_calculus PRIVATE symmath)
 add_test(NAME math_calculus COMMAND symmath_math_calculus calculus)
 set_tests_properties(math_calculus PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
