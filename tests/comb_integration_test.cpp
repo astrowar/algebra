@@ -83,6 +83,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <random>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -626,6 +627,293 @@ void suite_comb_c1_recorrencia() {
   });
 }
 
+
+// ============================ C2 [SIMBÓLICO×NUMÉRICO] ==========================================
+// Para cada equação resolvida simbolicamente: avaliar a solução em pontos amostrais VÁLIDOS e
+// comparar com o resolvedor numérico correspondente sob tolerância ROTULADA. NumericOrigin honesto:
+// nunca promoção silenciosa — as recusas nomeadas do n_value são pinadas como caracterização
+// ([TODO-COMB-01]) e os witnesses reportados nas descrições.
+
+void suite_comb_c2_quadrado_irracional() {
+  group("comb_c2_quadrado_irracional");
+  run([] {
+    // x²−2=0 SEM filtro: solve fecha ±√2 EXATOS (dois ramos) — espelho do GT WL linha 10.
+    const Expression eq = make_add({make_pow(xv, number(2)), number(-2)});
+    const SolutionSet ss = solve_one({cond_equal(eq, number(0))}, xv);
+    check(ss.size() == 2 && ss.failure == FailureKind::None,
+          "[CONTRACT] solve(x²−2==0) publica DUAS soluções exatas sem recusa");
+    bool viu_positivo = false, viu_negativo = false;
+    for (const auto& sol : ss.solutions) {
+      const Expression root = substitute(xv, sol);
+      if (expr_equal(root, make_pow(number(2), rational(1, 2)))) viu_positivo = true;
+      if (expr_equal(root, make_mul({number(-1), make_pow(number(2), rational(1, 2))})))
+        viu_negativo = true;
+    }
+    check(viu_positivo && viu_negativo,
+          "[OK-C2] raízes simbólicas são exatamente +√2 e −√2 (GT WM Solve[x^2==2,x])");
+    // A face NUMÉRICA da MESMA equação: n_roots completa com testemunhas RIGOROSAS.
+    const RootsResult rr = n_roots(eq, xv);
+    check(rr.complete && rr.failure == FailureKind::None && rr.roots.size() == 2,
+          "[CONTRACT] n_roots(x²−2) completo (Σ multiplicidades == grau) com 2 raízes reais");
+    // CONVERGÊNCIA simbólico↔numérico: √2 do host dentro da cota de cada testemunha.
+    const double host_s2 = std::sqrt(2.0);
+    bool ambas_contem = true;
+    for (const auto& ap : rr.roots) {
+      const double v = rat_to_double(ap.re.value);
+      const double erro = rat_to_double(ap.re.error);
+      if (!(std::fabs(std::fabs(v) - host_s2) <= erro + 1e-15)) ambas_contem = false;
+      check(ap.re.trustworthy(), "[OK-C2] testemunha rotulada trustworthy (BoundKind publicado)");
+    }
+    check(ambas_contem,
+          ("[OK-C2] witness: |±valor-nroots − sqrt(2)_host| <= cota publicada (" +
+           num(rat_to_double(rr.roots.empty() ? Rational(0) : rr.roots[0].re.error)) + ")").c_str());
+    // NumericOrigin HONESTO: recognize_rational de √2 encontra representante DENTRO da tolerância,
+    // mas reporta o achieved_error — nunca promove a igualdade exata.
+    const auto rec = recognize_rational(host_s2, 1e-9, 1000000LL);
+    check(rec.representative.has_value() && rec.achieved_error <= 1e-9,
+          ("[OK-C2] recognize(sqrt2)@1e-9: representante com achieved_error=" +
+           num(rec.achieved_error) + " ≤ tol — rótulo honesto, sem promoção").c_str());
+    // GAP MEDIDO [TODO-COMB-01]: n_value RECUSA a própria raiz que o solve acabou de publicar.
+    const auto nv = numv_eval(make_pow(number(2), rational(1, 2)), 30);
+    check(!nv.available && std::string(nv.refusal_name_or_empty()) == "non_integer_exponent",
+          "[TODO-COMB-01][CHARACTERIZATION] numv_eval(√2)=recusa non_integer_exponent — a ponte "
+          "simbólico→numérico p/ álgebra irracional está AUSENTE (n_root/host cobrem os casos)");
+  });
+}
+
+void suite_comb_c2_reticulado_qi() {
+  group("comb_c2_reticulado_qi");
+  run([] {
+    // 2z²−2z+1=0 → z=(1±i)/2 GAUSSIANO-RACIONAIS: as DUAS faces devem concordar EXATAMENTE.
+    const Expression poly = make_add({make_mul({number(2), make_pow(xv, number(2))}),
+                                      make_mul({number(-2), xv}), number(1)});
+    // Face simbólica: solve fecha dois nós Complex com re/im racionais exatos (não-rootof!).
+    const SolutionSet ss = solve_one({cond_equal(poly, number(0))}, xv);
+    check(ss.size() == 2 && ss.failure == FailureKind::None,
+          "[CONTRACT] solve(2z²−2z+1==0) publica duas soluções complexas exatas");
+    bool par_encontrado = false;
+    for (const auto& sol : ss.solutions) {
+      const Expression root = substitute(xv, sol);
+      const Expression re = complex_real_part(root);
+      const Expression im = complex_imaginary_part(root);
+      if (expr_equal(re, rational(1, 2)) && expr_equal(im, rational(1, 2))) par_encontrado = true;
+    }
+    check(par_encontrado,
+          "[OK-C2] ramo (1+i)/2 presente como nó Complex re/im RACIONAIS exatos (espelho GT WM "
+          "Roots[2z²−2z+1==0,z]: z==1/2±I/2)");
+    // Face numérica: reticulado Q(i) do n_roots — raízes EXATAS (error zero, Rigorous).
+    const RootsResult rr = n_roots(poly, xv);
+    bool exato_para = false;
+    long long soma_mult = 0;
+    for (std::size_t k = 0; k < rr.roots.size(); ++k) {
+      const auto& raiz = rr.roots[k];
+      soma_mult += k < rr.multiplicities.size() ? rr.multiplicities[k] : 1;
+      if (raiz.re.exact() && raiz.im.exact() && raiz.re.value == Rational(1, 2) &&
+          (raiz.im.value == Rational(1, 2) || raiz.im.value == Rational(-1, 2)))
+        exato_para = true;
+    }
+    check(rr.complete && exato_para && soma_mult == 2,
+          "[OK-C2] n_roots fecha o reticulado Q(i): par ±i/2 EXATO (Rigorous/error-zero), "
+          "Σ multiplicaades == grau — CONVERGÊNCIA EXATA entre as duas faces");
+    // Terceiro meio independente: aritmética complexa do host na mesma raiz.
+    const std::complex<double> z(0.5, 0.5);
+    const std::complex<double> f = std::complex<double>(2, 0) * z * z -
+                                   std::complex<double>(2, 0) * z + std::complex<double>(1, 0);
+    check(f.real() == 0.0 && f.imag() == 0.0,
+          "[OK-C2] witness host: 2·((1+i)/2)²−2·((1+i)/2)+1 = (0,0) EXATO em complex<double>");
+    // GAP pinado: n_value sobre nó Complex é ausência NOMEADA (unsupported_form).
+    const auto nv = numv_eval(complex_number(rational(1, 2), rational(1, 2)), 20);
+    check(!nv.available && std::string(nv.refusal_name_or_empty()) == "unsupported_form",
+          "[TODO-COMB-01][CHARACTERIZATION] numv_eval(Complex)=unsupported_form nomeado — "
+          "avaliação de Q(i) fora da fatia atual do n_value");
+  });
+}
+
+void suite_comb_c2_transcendental() {
+  group("comb_c2_transcendental");
+  run([] {
+    // cos(x)−x=0: a casa NÃO tem rota elementar em find_root (medição: NotSupported, sem reason).
+    const Expression eq = make_add({cos(xv), make_mul({number(-1), xv})});
+    const FindRootResult fr = find_root({eq}, {StartPoint{xv, rational(1, 2)}});
+    check(fr.point.empty() && fr.failure == FailureKind::NotSupported && fr.reason == nullptr,
+          "[TODO-COMB-02][CHARACTERIZATION] find_root(cos−x): NotSupported SEM reason literal — "
+          "ausência honesta (nunca palpite) porém canal-motivo não preenchido neste caminho");
+    const FindRootResult fb = find_root_bracketed(eq, xv, Rational(0), Rational(1));
+    check(fb.point.empty() && fb.failure == FailureKind::NotSupported,
+          "[TODO-COMB-02][CHARACTERIZATION] bracketed[0,1] também ausente: endpoints não-notáveis "
+          "(cos(1)∈transcendental) impedem Bolzano-exato — recusa coerente com a face");
+    // O MATEMÁTICO converge por segundo meio independente (Newton do host) e bate com o GT WM
+    // FindRoot/N (0.7390851332151607…, GT linhas 13/14/20): convergência TRÊS-VIAS documentada.
+    double v = 0.5;
+    for (int i = 0; i < 80; ++i) v -= (v - std::cos(v)) / (1.0 + std::sin(v));
+    check(std::fabs(v - 0.7390851332151607) <= tol_decimal,
+          ("[OK-C3] witness Newton-host: " + num(v) +
+           " ≡ GT Wolfram 0.7390851332151607 dentro de tol_decimal").c_str());
+    // CONTROLE polinomial rigoroso: bracketed funciona onde há rota exata.
+    const FindRootResult fp = find_root_bracketed(make_add({make_pow(xv, number(2)), number(-2)}),
+                                                  xv, Rational(1), Rational(2));
+    check(fp.failure == FailureKind::None && !fp.point.empty() && fp.point[0].re.trustworthy(),
+          "[CONTRACT] bracketed[1,2] em x²−2 publica testemunha RIGOROSA (rota exata viva)");
+    check(std::fabs(rat_to_double(fp.point[0].re.value) - std::sqrt(2.0)) <=
+              rat_to_double(fp.point[0].re.error) + 1e-15,
+          "[OK-C2] witness: midpoint racional da bisseção dentro da cota de √2 do host");
+  });
+}
+
+void suite_comb_c2_cubico_cardano() {
+  group("comb_c2_cubico_cardano");
+  run([] {
+    // x³−x−1=0: RootObjects fecha COMPLETE com 3 soluções (rootof); Radicals dá Cardano único.
+    const Expression cubic = make_add({make_pow(xv, number(3)), make_mul({number(-1), xv}), number(-1)});
+    const SolutionSet ro = solve_one({cond_equal(cubic, number(0))}, xv);
+    check(ro.size() == 3 && ro.status == SolveStatus::Complete && ro.failure == FailureKind::None,
+          "[CONTRACT] solve(x³−x−1) RootObjects: 3 soluções, status Complete");
+    SolveOptions radicals;
+    radicals.closed_form = ClosedFormPolicy::Radicals;
+    const SolutionSet rad = solve_one({cond_equal(cubic, number(0))}, xv, {}, radicals);
+    check(rad.size() == 1 && rad.failure == FailureKind::None,
+          "[TODO-COMB-04][CHARACTERIZATION] Radicals devolve UMA solução (real) — completude não "
+          "realegada nos radicais (status medido abaixo); recusa silenciosa NÃO existe");
+    // WITNESS independentes na MESMA raiz real: Cardano avaliado pelo avaliador local vs
+    // testemunha n_roots vs GT WM N[] (1.3247179572447460259…) — convergência dos três.
+    check(!rad.solutions.empty(), "[CONTRACT] solução radical presente para avaliar");
+    const Expression cardano = substitute(xv, rad.solutions.front());
+    const double via_cardano = ev_at(cardano, 0.0);
+    const RootsResult rr = n_roots(cubic, xv);
+    check(!rr.complete && rr.reason != nullptr &&
+              std::string(rr.reason) == "non_gaussian_root_pair",
+          "[CONTRACT] n_roots declara a causa tipada do par complexo FORA do reticulado (honestidade "
+          "de completude) enquanto a raiz REAL segue publicada como testemunha");
+    check(!rr.roots.empty(), "[CONTRACT] testemunha real presente");
+    const double via_nroots = rat_to_double(rr.roots.front().re.value);
+    const double gt_wm = 1.3247179572447460259;   // GT WL linha 11 (N[Solve[…],20], colado)
+    check(std::fabs(via_cardano - gt_wm) <= 1e-12 && std::fabs(via_nroots - gt_wm) <= 1e-12,
+          ("[OK-C2/C3] trio converge: cardano=" + num(via_cardano) + ", n_roots=" + num(via_nroots) +
+           ", GT=" + num(gt_wm) + " (tolerância rotulada 1e-12)").c_str());
+    // n_value sobre rootof: ausência NOMEADA ( UnsupportedForm ) — gap pinado.
+    const auto nv = numv_eval(substitute(xv, ro.solutions.front()), 20);
+    check(!nv.available && std::string(nv.refusal_name_or_empty()) == "unsupported_form",
+          "[TODO-COMB-01][CHARACTERIZATION] numv_eval(rootof)=unsupported_form — witnesses cobrem");
+  });
+}
+
+void suite_comb_c2_racionais_exatos() {
+  group("comb_c2_racionais_exatos");
+  run([] {
+    // x²−5x+6=0: as duas faces DEVEM coincidir ESTRUTURALMENTE (2 e 3 exatos, sem tolerance).
+    const Expression poly = make_add({make_pow(xv, number(2)),
+                                      make_mul({number(-5), xv}), number(6)});
+    const SolutionSet ss = solve_one({cond_equal(poly, number(0))}, xv);
+    bool dois_tres = false;
+    for (const auto& sol : ss.solutions)
+      if (expr_equal(substitute(xv, sol), number(2))) dois_tres = true;
+    check(ss.size() == 2 && dois_tres, "[OK-C2] solve fecha x=2 (e o outro ramo) EXATO");
+    const RootsResult rr = n_roots(poly, xv);
+    bool exatos = rr.complete && rr.roots.size() == 2;
+    for (const auto& ap : rr.roots)
+      exatos = exatos && ap.re.exact() && ap.im.exact() &&
+               (ap.re.value == Rational(2) || ap.re.value == Rational(3));
+    check(exatos, "[OK-C2] n_roots: {2,3} EXATOS (error-zero Rigorous) — concordância estrutural "
+                  "simbólico≡numérico sem promoção");
+  });
+}
+
+void suite_comb_c2_ausencias_legitimas() {
+  group("comb_c2_ausencias_legitimas");
+  run([] {
+    // x²+1=0 SEM raiz real: varredura COMPLETA sem resultado (Converged+None, lista vazia) —
+    // fato declarado, não silêncio.
+    const auto oc = numeric::bounded_roots_outcome(
+        {make_add({make_pow(xv, number(2)), number(1)})}, {xv});
+    check(oc.roots.empty() && oc.failure == FailureKind::None &&
+              oc.status == NumericStatus::Converged,
+          "[CONTRACT] bounded_roots(x²+1): varredura concluída SEM raiz real (canal limpo, "
+          "ausência ≠ NotSupported)");
+    // Sistema INCONSISTENTE {x−1=0, x−2=0}: hoje InvalidArgument + proven_empty=false.
+    const SolutionSet inc = solve({make_add({xv, number(-1)}), make_add({xv, number(-2)})}, {xv});
+    check(inc.solutions.empty() && !inc.proven_empty() &&
+              inc.failure == FailureKind::InvalidArgument,
+          "[BUG-COMB-02][CHARACTERIZATION] conflito PROVÁVEL de equações sai como InvalidArgument "
+          "(entrada-inválida) em vez do canal 'vazio PROVADO' que a casa já tem (proven_empty) — "
+          "rótulo de troca; nenhum valor é publicado (ausência preservada)");
+    // Fib: raízes (1±√5)/2 fora da fatia — recusa NOMEADA + período honestamente não alegado.
+    RecurrenceSpec fib;
+    fib.coefficients = {Rational(1), Rational(1)};
+    fib.initial_values = {Expression(number(0)), Expression(number(1))};
+    const auto rf = solve_linear_recurrence(fib);
+    check(rf.verdict == RecurrenceVerdict::CharacteristicRootsIncomplete &&
+              rf.closed_form.is_null() && !rf.period.has_value(),
+          "[CONTRACT] fib: CharacteristicRootsIncomplete NOMEADO, forma nula, período NÃO alegado "
+          "(fib não é periódica — honestidade por ausência)");
+    // Símbolo livre em n_value: recusa symbol_not_bound (domínio da sessão respeitado).
+    const auto nv = numv_eval(make_mul({number(3), make_pow(symbol("a"), number(2))}), 20);
+    check(!nv.available && std::string(nv.refusal_name_or_empty()) == "symbol_not_bound",
+          "[CONTRACT] numv_eval(3a²) sem bindings: symbol_not_bound — ausência tipada");
+  });
+}
+
+void suite_comb_c2_recorrencia_amostral() {
+  group("comb_c2_recorrencia_amostral");
+  run([] {
+    // TRÊS vias na MESMA recorrência {1,6}: termos gerados pela casa, recomputação independente
+    // do host (inteiros) e avaliação da forma fechada via n_value (numv_eval, doubles rotulados).
+    // Pontos amostrais: fixos + sorteio semeado mt19937_64(20250208) — seed DOCUMENTADO (M1).
+    RecurrenceSpec rs;
+    rs.coefficients = {Rational(1), Rational(6)};
+    rs.initial_values = {Expression(number(2)), Expression(number(7))};
+    const auto rr = solve_linear_recurrence(rs);
+    check(rr.verdict == RecurrenceVerdict::Solved && rr.rule_verified,
+          "[CONTRACT] recorrência Solved com substituição verificada");
+    std::vector<long long> host{2, 7};
+    for (int i = 2; i <= 30; ++i)
+      host.push_back(host[static_cast<std::size_t>(i - 1)] + 6 * host[static_cast<std::size_t>(i - 2)]);
+    // via 1: termos gerados pela casa == recomputação do host (exatos; a casa verifica até
+    // terms_checked visível — comparamos dentro desse limite declarado).
+    const std::size_t n_termos = rr.generated_terms.size() < host.size()
+                                     ? rr.generated_terms.size() : host.size();
+    bool casas_batem_host = n_termos >= 8;
+    for (std::size_t i = 0; casas_batem_host && i < n_termos; ++i) {
+      const std::string gerado = (std::ostringstream{} << rr.generated_terms[i]).str();
+      casas_batem_host = gerado == std::to_string(host[i]);
+    }
+    check(casas_batem_host,
+          "[OK-C2] witness: termos gerados pela PRÓPRIA recorrência ≡ recomputação host-inteira "
+          "termo a termo (equalidade textual exata de inteiros)");
+    // via 2: forma fechada avaliada por n_value em pontos amostrais validados.
+    std::mt19937_64 rng(20250208ULL);   // seed documentado da campanha COMB
+    const Expression nsym = symbol("n");
+    bool fechado_converge = true;
+    std::vector<long long> amostras{0, 1, 3, 5, 7, static_cast<long long>(rng() % 9)};
+    for (long long n : amostras) {
+      const Expression cn = substitute(rr.closed_form,
+                                       std::initializer_list<Replacement>{Replacement{nsym, number(n)}});
+      const auto nv = numv_eval(cn, 20);
+      if (!nv.available || !nv.value.to_double() ||
+          std::fabs(*nv.value.to_double() - static_cast<double>(host[static_cast<std::size_t>(n)])) > 1e-9)
+        fechado_converge = false;
+    }
+    check(fechado_converge,
+          "[OK-C2] witness: cf(n) via numv_eval bate com a regra recomputada nos pontos "
+          "{0,1,3,5,7,+seed20250208} (tol 1e-9 rotulada; inteiros small => exatos)");
+    // Hanoi forçante: mesmatrês-vias rápido.
+    RecurrenceSpec hs;
+    hs.coefficients = {Rational(2)};
+    hs.forcing = ForcingTerm{Rational(1), Rational(1)};
+    hs.initial_values = {Expression(number(1))};
+    const auto hr = solve_linear_recurrence(hs);
+    bool hanoi_ok = hr.rule_verified;
+    const Expression hn = symbol("n");
+    for (long long n = 0; n <= 12 && hanoi_ok; ++n) {
+      const auto nv = numv_eval(substitute(hr.closed_form,
+          std::initializer_list<Replacement>{Replacement{hn, number(n)}}), 20);
+      hanoi_ok = nv.available && nv.value.to_double() &&
+                 *nv.value.to_double() == static_cast<double>((1LL << (n + 1)) - 1);
+    }
+    check(hanoi_ok, "[OK-C2] witness Hanoi: cf(n)=2^{n+1}−1 ≡ regra a_n=2a_{n−1}+1 em n=0..12 "
+                    "(igualdade estrita em double — potências pequenas exatas)");
+  });
+}
+
 }  // namespace
 }  // namespace symmath::testing
 
@@ -644,6 +932,14 @@ int symmath_suite_comb_integration() {
   suite_comb_c1_hermite();
   suite_comb_c1_logistica();
   suite_comb_c1_recorrencia();
+  // C2 [SIMBÓLICO×NUMÉRICO]
+  suite_comb_c2_quadrado_irracional();
+  suite_comb_c2_reticulado_qi();
+  suite_comb_c2_transcendental();
+  suite_comb_c2_cubico_cardano();
+  suite_comb_c2_racionais_exatos();
+  suite_comb_c2_ausencias_legitimas();
+  suite_comb_c2_recorrencia_amostral();
   return report("comb_integration");
 }
 
