@@ -1,0 +1,15 @@
+:precision 30precision: solicitada=30 (numv sem digitos explicitos passa a usar este valor, rotulado fonte:session)
+numv(pi)[aproximado] <machine-approximation> ~3.141593
+condicoes:
+metodo:machin_leibniz
+precisao:solicitada=30;fonte:session;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=1.2e-16
+:precision offprecision: off (volta a precisao de trabalho da maquina)
+numv(pi)[aproximado] <machine-approximation> ~3.141593
+condicoes:
+metodo:machin_leibniz
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=1.2e-16
+q[exato] q

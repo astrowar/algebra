@@ -1024,7 +1024,7 @@ static bool reject_numeric_form(sm_session* s, const char* text, unsigned len,
     if (j >= len || (text[j] != '(' && text[j] != '[')) continue;
     if (find_var(s, "N", 1) != NULL) return false;                   /* declarado: a sessão manda */
     emit_err(s, SYM_ERR_UNKNOWN_NAME, base_col + i,
-             "use_numv_for_numeric: 'N(...)'/'N[...]' nao eh superficie da casa — use "
+             "use_numv_for_numeric: 'N(...)'/'N[...]' nao eh superficie da casa: use "
              "numv(expr[,digitos]) (ex.: numv(pi,50)); a forma canonica e numv "
              "(repl_evolution_spec sec.5-alt-1)");
     return true;
@@ -2212,7 +2212,7 @@ static bool run_session_cmd(sm_session* s, const char* line) {
     s->engine->invoke(s->engine->user, SYM_OP_SET_PRECISION, arg_argv, 1, &res);
     s->io.puts(s->io.user, "precision: solicitada=");
     s->io.puts(s->io.user, spec);
-    s->io.puts(s->io.user, " (numv sem digitos explícitos passa a usar este valor, rotulado fonte:session)\n");
+    s->io.puts(s->io.user, " (numv sem digitos explicitos passa a usar este valor, rotulado fonte:session)\n");
     return true;
   }
   if (cmd_prefix(line, "width", &hit)) {

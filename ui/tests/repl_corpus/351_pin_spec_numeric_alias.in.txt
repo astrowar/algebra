@@ -1,0 +1,3 @@
+numv(pi,50)
+numeric(pi,50)
+q

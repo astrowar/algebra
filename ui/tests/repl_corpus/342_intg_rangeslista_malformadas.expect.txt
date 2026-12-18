@@ -1,0 +1,8 @@
+intg(x*y,[x,0])recusado: entrada invalida para esta operacao <intg_range_shape_invalid>
+intg(x*y,[x,0,1],y,[0,x])recusado: entrada invalida para esta operacao <intg_range_shape_invalid>
+intg(x*y,x,[0,1],[y,0,x])recusado: entrada invalida para esta operacao <intg_range_shape_invalid>
+intg(x*y,[])erro[sintaxe] coluna 7: empty list not allowed
+intg(x*y,[x,[0,1]])recusado: entrada invalida para esta operacao <intg_range_shape_invalid>
+intg(x*y,[x,0,1],@a>0)erro[sintaxe] coluna 6: unexpected character
+intg(x*y,[x,0,1],[y,0,2])[exato] <closed> 1
+q[exato] q

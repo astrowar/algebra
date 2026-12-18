@@ -1,0 +1,6 @@
+n_integrate(x*y,[y,0,x],[x,0,1])recusado: entrada invalida para esta operacao <invalid-argument>
+n_integrate(x*y,[x,0,1],[x,0,2])recusado: entrada invalida para esta operacao <invalid-argument>
+n_integrate(x*y,[x,0])recusado: entrada invalida para esta operacao <n_integrate_range_shape_invalid>
+n_integrate(x*y,[x,0,1],y,[0,x])recusado: entrada invalida para esta operacao <n_integrate_range_shape_invalid>
+eval(n_integrate(x*y,[y,0,x],[x,0,1]))recusado: entrada invalida para esta operacao <invalid-argument>
+q[exato] q

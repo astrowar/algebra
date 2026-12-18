@@ -1,0 +1,4 @@
+intg(log(y),[y,1,x])[estado-desconhecido] <formal_substitution> 1 + log(x) * x - x
+condicoes:
+dominio_real_nao_provedo (substituicao formal; o integrando pode nao ser real na faixa)
+q[exato] q

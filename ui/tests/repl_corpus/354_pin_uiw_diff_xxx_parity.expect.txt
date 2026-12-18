@@ -1,0 +1,4 @@
+diff(x,x,x)recusado: entrada invalida para esta operacao <diff_order_not_positive_int>
+eval(diff(x,x,x))recusado: entrada invalida para esta operacao <diff_order_not_positive_int>
+diff(x^3,x,x)recusado: entrada invalida para esta operacao <diff_order_not_positive_int>
+q[exato] q

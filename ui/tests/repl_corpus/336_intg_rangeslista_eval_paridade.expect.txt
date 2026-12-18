@@ -1,0 +1,2 @@
+eval(intg(x*y,[x,0,1],[y,0,x]))[exato] 1/8
+q[exato] q

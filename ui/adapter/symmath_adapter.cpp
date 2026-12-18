@@ -1019,11 +1019,13 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
        * Causas tipadas da lib chegam VERBATIM (iter_range_inverted / duplicate_range_variable —
        * integração_refusal_name é o canal único); recusa nomeada ⇒ recusa nomeada AQUI nas duas
        * portas (parity CMD≡expr), incluindo a lista invertida que antes publicava 1/4·x² mudo. */
+      /* Gatilho por ENTRADA (qualquer LISTA em args[1] convida ao modo ranges): formas curtas
+       * ([x,0]) caem AQUI e recebem o literal de forma malformada — nunca voltam silenciosamente
+       * para a rota legacy e saíram com outra causa (<intg_no_closed_form> medido RED). */
       const bool looks_like_ranges =
           args.size() >= 2u &&
-          ((is_list(args[1]) && args[1].args().size() == 3u) ||
-           (!is_list(args[1]) && args.size() >= 3u && is_list(args.back()) &&
-            args.back().args().size() == 2u));
+          ((is_list(args[1])) ||
+           (!is_list(args[1]) && args.size() >= 3u && is_list(args.back())));
       if (looks_like_ranges) {
         std::vector<IteratedRange> ranges;
         const char* shape_refusal = nullptr;
@@ -1376,7 +1378,10 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
        * como AST não-reduzida (mul(-1,1)/add) e a porta numérica exige racional canônico — a lib
        * INTEGRA [-1,1] corretamente (medido em probe), então a redução é apresentação, não decisão;
        * fold_if_pure_numeric só dobra sem símbolo livre (bordas dependentes pi/x intactas). */
-      if (args.size() >= 2u && is_list(args[1]) && args[1].args().size() == 3u) {
+      /* Gatilho por ENTRADA espelhado do intg: QUALQUER lista em args[1] abre o modo ranges —
+       * paridade CMD≡expr para formas curtas ([x,0] → shape_invalid nas duas rotas; medido RED:
+       * a rota expr caía em <n_integrate_arity> enquanto o CMD nomeava a forma). */
+      if (args.size() >= 2u && is_list(args[1])) {
         std::vector<IteratedRange> ranges;
         for (std::size_t k = 1u; k < args.size(); k++) {
           if (!is_list(args[k]) || args[k].args().size() != 3u) {

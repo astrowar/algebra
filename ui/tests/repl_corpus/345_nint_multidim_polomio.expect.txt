@@ -1,0 +1,4 @@
+n_integrate(x^2+y^2,[x,0,1],[y,0,x])[aproximado] <converged> 333333333333333/1000000000000000
+condicoes:
+origem:machine-approximation
+q[exato] q

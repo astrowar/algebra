@@ -1,0 +1,4 @@
+diff(x,x,x)
+eval(diff(x,x,x))
+diff(x^3,x,x)
+q

@@ -1,0 +1,1 @@
+ConditionalExpression[1 + x*(-1 + Log[x]), Re[x] > 0 || NotElement[x, Reals]]

@@ -1,0 +1,8 @@
+intg(x*y,[x,0])
+intg(x*y,[x,0,1],y,[0,x])
+intg(x*y,x,[0,1],[y,0,x])
+intg(x*y,[])
+intg(x*y,[x,[0,1]])
+intg(x*y,[x,0,1],@a>0)
+intg(x*y,[x,0,1],[y,0,2])
+q

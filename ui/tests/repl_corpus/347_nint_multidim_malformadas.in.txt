@@ -1,0 +1,6 @@
+n_integrate(x*y,[y,0,x],[x,0,1])
+n_integrate(x*y,[x,0,1],[x,0,2])
+n_integrate(x*y,[x,0])
+n_integrate(x*y,[x,0,1],y,[0,x])
+eval(n_integrate(x*y,[y,0,x],[x,0,1]))
+q

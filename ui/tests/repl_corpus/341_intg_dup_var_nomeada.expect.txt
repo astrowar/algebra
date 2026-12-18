@@ -1,0 +1,2 @@
+intg(x*y,[x,0,1],[x,0,2])recusado: entrada invalida para esta operacao <duplicate_range_variable>
+q[exato] q

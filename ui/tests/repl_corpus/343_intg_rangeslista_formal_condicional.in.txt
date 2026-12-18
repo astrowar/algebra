@@ -1,0 +1,2 @@
+intg(log(y),[y,1,x])
+q

@@ -1,0 +1,6 @@
+n_integrate(sin(x),[x,0,pi])[aproximado] <converged> 1999999999999999/1000000000000000
+condicoes:
+origem:machine-approximation
+aviso:goal-above-working-precision
+aviso:boundary-digitized
+q[exato] q

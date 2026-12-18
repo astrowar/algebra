@@ -1687,3 +1687,86 @@ Pins dos 5 literais SPRINT-0 NA PORTA (characterization-first, pedido de lib reg
 Contagem: ctest ui 279/279 verde (256 anteriores + 23 casos novos); guard test_universal_expr com
 família nova `pin_multivar_faces_family` (critérios 2/3 plenos do roadmap para as 8 portas);
 catálogo 58→65 funcs (bump PROPOSITAIS em test_session.c, precedent da série). Push NÃO autorizado.
+
+## Onda uiW (branch ui-wave-fecho, base 30f0142) — fechamento do Sprint 2 na borda + adoções da spec
+
+Faixa 335–354 (dentro do teto combinado 380). GT wolframscript 1.6.0 AQUECIDO (`.gt.wl` com
+`Print[...]`, saída em `.gt.txt`); recusas/sessão não traduzem (`no-gt`, justificativa por caso).
+Análise IA: REPL vs expect vs GT caso a caso abaixo; nenhum candidato a bug de lib consertado aqui
+(pedidos registrados em `tmp/uiW_progress.md`, política do dono).
+
+FACE E6 — `intg` ranges-lista ([UIW/G2]; formatos R1 `[v,lo,hi]` e R2 `v,[lo,hi]`, docs grammar.md):
+- **335_intg_fubini_fecha_1_8** — `intg(x*y,[x,0,1],[y,0,x])` → `[exato] <closed> 1/8`. GT medido:
+  `Integrate[x*y,{x,0,1},{y,0,x}]=1/8` — PASS exato (status Closed = prova; origin lib
+  verification_by_substitution não viaja no canal text da face CMD, registrado como borda).
+- **336_intg_rangeslista_eval_paridade** — `eval(intg(...))` publica o MESMO valor 1/8 sem rótulo
+  (contrato da rota expressão: laudos ficam na porta CMD). Paridade comando≡expressão. PASS.
+- **337_intg_rangeslista_tripla_aninhada** — tripla com dependência entre faixas
+  (`[z,0,1],[y,0,1],[x,0,y]`) → `<closed> 1/16`; GT `1/16` — PASS.
+- **338_intg_rangeslista_borda_dependente** — `intg(x*y^2,[x,0,1],[y,0,x])` → `<closed> 1/15`;
+  GT `1/15` — PASS (borda interna dependente da externa, convenção WL preservada).
+- **339_intg_rangeslista_pares_r2** — forma R2 `intg(x*y,x,[0,1],y,[0,x])` → `<closed> 1/8`;
+  GT idêntico ao 335 — PASS (os DOIS formatos fecham no mesmo valor: paridade de sintaxe).
+- **340_intg_invertida_nomeada** — lista de dependência invertida recusa com literal VERBATIM da
+  lib `<iter_range_inverted>` NO LUGAR do valor condicional mudo (E6 §5.2 pin RED-first atendido:
+  a lib passou a tipar IterRangeInverted e a borda propaga). no-gt (classe recusa). PASS.
+- **341_intg_dup_var_nomeada** — variável repetida → `<duplicate_range_variable>` verbatim da lib
+  (append-only SPRINT-2/L1). no-gt. PASS.
+- **342_intg_rangeslista_malformadas** — malformadas POR FACE: lista curta `[x,0]`, mistura R1+R2,
+  R2-com-lista3, elemento-aninhado `[x,[0,1]]` ⇒ `<intg_range_shape_invalid>` (literal da borda —
+  validação de FORMA é da casa); lista vazia e slot '@' caem antes na gramática/sessão (categorias
+  distintas, também pinadas); linha-controle `[x,0,1],[y,0,2]` ainda fecha `<closed> 1` (o gate de
+  forma não derruba casos válidos). PASS characterization.
+- **343_intg_rangeslista_formal_condicional** — borda simbólica livre (`[y,1,x]`) publica substituição
+  formal condicional `1 + log(x)*x - x` + condição `dominio_real_nao_provedo`; GT WL:
+  `ConditionalExpression[1 + x*(-1 + Log[x]), Re[x] > 0 || ...]` — MESMA função, condition visível
+  (superioridade registrada: a casa nomeia a pendência em vez de embrulhar em ConditionalExpression).
+  PASS.
+
+Ilha numérica — `n_integrate` MULTIDIMENSIONAL ([UIW/G3], Fubini adaptativo-aninhado da lib):
+- **344_nint_multidim_fubini** — `n_integrate(x*y,[x,0,1],[y,0,x])` → `[aproximado] <converged> 1/8`
+  + witness `origem:machine-approximation` nas condições (molde n_ode/laudos numv). GT NIntegrate:
+  `0.12499999999999996` — dígito a dígito compatível com 1/8 dentro da cota declarada. PASS.
+- **345_nint_multidim_polomio** — `x^2+y^2` nas mesmas faixas → `333333333333333/10^15`; GT
+  `0.33333333333333326` — PASS (1/3 hand-check exato: ∫₀¹∫₀ˣ (x²+y²) dy dx = 1/3).
+- **346_nint_multidim_borda_negativa** — borda `0-1` DOBRADA na borda (precedente UI-R1/FOLD:
+  `-1`/`0-1` não-reduzida recusava desde a base — characterizado) → ≈1.4936...; GT NIntegrate:
+  `1.4936482656248558` — PASS dígito a dígito (15 casas da ilha Numeric).
+- **347_nint_multidim_malformadas** — characterize: ordem invertida e variável duplicada caem em
+  `<invalid-argument>` GENÉRICO (o canal numérico da lib ainda NÃO tipifica estas causas —
+  pedido-de-lib #2 registrado; o simbólico tem os literais verbatim, o numérico merece o espelho);
+  forma `[x,0]` e mistura R1+R2 ⇒ `<n_integrate_range_shape_invalid>`; paridade eval() cobrada.
+  no-gt. PASS characterization.
+- **348_nint_multidim_eval_paridade** — `eval(n_integrate(...))` publica o racional 1/8 sem rótulo
+  (contrato da rota expressão, mesma disciplina de n_sum/344). PASS.
+- **349_nint_pi_borda_lista** — borda π digitalizada no modo lista: converges + avisos
+  `goal-above-working-precision` + `boundary-digitized` + witness origem; GT `2.000000000000001`
+  vs casa ~2 (1.999999999999999) — diferença de 1 ulp na última casa publicada, dentro da cota;
+  paridade com a porta plana legada (corpus 257). PASS.
+
+Adoções da spec (§5) — pins das adições ([UIW/G4], decisões completas citando a spec no bloco
+'Adoções da SPEC' de ui/docs/grammar.md):
+- **350_pin_spec_format_standard** — `:format standard` aceito e BYTE-IDÊNTICO ao `linear`
+  (mesma branch; §5-alt-3 alias um-para-um, jamais muitos-para-um silencioso); `pretty` permanece o
+  default bonito. no-gt (comando de sessão). PASS.
+- **351_pin_spec_numeric_alias** — `numeric(pi,50)` ≡ `numv(pi,50)` laudo-a-laudo (§5-alt-1: alias
+  LONGO append-only mantendo numv canônico). no-gt. PASS.
+- **352_pin_spec_N_recusa** — `N(pi)`, `N[pi]`, `eval(N(pi))` ⇒ recusa NOMEADA orientativa
+  `use_numv_for_numeric` com guidance "use numv(pi,50)" (§5-alt-1: N não entra — colisão de namespace
+  + catálogo FECHADO). Characterizado de brinde: `N[pi]` antes parseava como `N * list(pi)`.
+  no-gt. PASS.
+- **353_pin_spec_precision_session** — `:precision 30` confirma na tela e numv subsequente rotula
+  `precisao:solicitada=30;fonte:session` (§5-alt-2: procedência visível, nunca setting mudo);
+  `:precision off` restaura o laudo histórico byte-a-byte (precisão de trabalho, sem fonte).
+  Re-pins legítimos conectados: 233/234 ganharam `fonte:explicita`. no-gt. PASS.
+- **354_pin_uiw_diff_xxx_parity** — `diff(x,x,x)` sai NOMEADO `<diff_order_not_positive_int>` nas
+  DUAS portas ([UIW/G1]: a forma-expressão já tinha o literal; a porta CMD caía CRU desde a base —
+  audit §6 classe 'recusa crua'; re-pin do characterization 330 documentado lá). Pedido-de-lib #1:
+  canal tipado na lib para causa de ordem não-inteira. no-gt. PASS.
+
+Contagem: ctest ui **302/302 verde** (282 anteriores + 20 casos novos da faixa); guard
+test_universal_expr com família nova `pin_uiwave_e6_numeric_faces_family` (Fubini 1/8 exato, tripla
+1/16, paridade numeric≡numv, literais verbatim iter_range_inverted/duplicate_range_variable,
+bordas de forma e paridade CMD inverted≡expr inverted); catálogo 65→66 funcs ('numeric', bump
+PROPOSITAIS em test_session.c). Runner duplo IDEMPOTENTE verificado (re-record sobre expects
+gravados não muda byte nenhum; segunda passada do ctest idêntica). Push NÃO autorizado.
