@@ -16,7 +16,14 @@ namespace symmath {
 // digitacao de transcendentes distributiva com NumericOrigin, FTC paramétrico, desigualdades completas
 // (spec do dono), Airy paramétrico + families EDO ampliadas (OdeSupportStatus, OAS-001) e corpus REPL
 // triple-validado (golden+GT Wolfram). Ver docs/arbitragem_rodada_consolidacao.md.
-const char* symmath_version() { return "0.4.2"; }
+// Bump 0.4.2 -> 0.5.0 (ordem do dono, dez/2026): era das OPERAÇÕES COMPLETAS — diferenciação
+// de primeira classe (átomos Derivative estruturais + hypothesis FunctionOf + Leibniz), declaração
+// first-class y=function(x) com escopo-local dsolve(e,y,x), separador ';' unificado stdin/-c,
+// paridade NDSolve (tolerâncias nomeadas com testemunha + validação GT externo), campanhas
+// adversariais consolidadas (DAS-001/DAS-comb/COMB-001/integrações trig+recorrência+N2 backlog),
+// ProofOrigin nos Results, analyze_rational, recorrências lineares, faces list/map/apply/at/plot,
+// numv distributivo com Q(i) e FTC paramétrico, desigualdades completas (spec §14 do dono).
+const char* symmath_version() { return "0.5.0"; }
 
 // [META-LEGACY] Semantica honesta: NAO ha mais esqueleto fiel algum no catalogo apos os
 // lotes reais; o estado TRUE por operacao vive em declared_operations()/operation_is_stub().

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(symmath VERSION 0.4.2 LANGUAGES CXX)
+project(symmath VERSION 0.5.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)   # arbitragem do dono: recursos modernos (variant/conversões) na resolução da bagunça da API
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
