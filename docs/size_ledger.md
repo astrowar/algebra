@@ -1655,3 +1655,15 @@ matrizes ~−9%), exatamente o comportamento previsto pelo comentário-de-repres
 src/core/complexity.cpp. Pins RED-first `[INTRUSIVE-RC]` medidos falhando antes (2 falhas, rc=1)
 e verdes depois; alloc_stress ganhou saldo-de-heap-VIVO por rodada (DAG compartilhado ×200 e
 ninho-120 sem drift = sem vazamento nem rc que nunca chega a zero). Guard check_internal_strings verde.
+
+### 16.6 Arbitragem do dono sobre vectors (dez/2026): TODOS ou NENHUM
+
+Registrado para impedir migração parcial como estado final: **\"se for trocar os vectors, que sejam
+todos ou nenhum\"**. Efeitos imediatos sobre as opções da §15:
+- (b) reativar só a fatia interna revertida ⇒ VEDADO como estado final (seria migração parcial).
+- Caminho \"TODOS\" realista = superfície completa (Node::args público + payloads + temporários
+  quentes, ~1416 ocorrências-fonte mapeadas na §1.1 de portabilidade_stdcpp), e só faz sentido
+  com a variante de SUPERFÍCIE MÍNIMA (opção c) — o extern-template (§15.5) já provou não resolver
+  a dispersão de instanciações por TU. `[MEDIR-DEPOIS]` antes de qualquer execução.
+- Caminho \"NENHUM\" = std::vector permanece como representação canônica; folly_vec.hpp continua
+  dormente (custo zero medido na §15).

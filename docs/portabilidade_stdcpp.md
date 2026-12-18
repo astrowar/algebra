@@ -125,6 +125,12 @@ decisão registrada para o dono na hora da execução da fase.
 F2a (seguro): capacity-reuse + allocation via F0, zero mudança de tipo.
 F2b (decisão do dono): small-vector/caller-buffer nos profiles embed — muda `Node::args` visível
 publicamente; fazer só com aval explícito (padrão R2: arbitragem do dono manda). `[MEDIR-DEPOIS]`.
+**ARBITRAGEM DO DONO (dez/2026): "se for trocar os vectors, que sejam TODOS ou NENHUM"** —
+migração PARCIAL de contêineres está vedada como estado final: ou a superfície std::vector inteira
+é substituída de forma coerente, ou nada é trocado (std::vector permanece como representação
+canônica). Consequência prática registrada: a fatia interna revertida (§15 do ledger) não pode ser
+reativada como estado intermediário; o caminho "TODOS" exige primeiro a variante de superfície
+mínima (opção c da §15) para não pagar +1,5–3 KB de flash por instanciations espalhadas.
 **Atualização dez/2026 (fatia INTERNAL EXECUTADA e MEDIDA → REVERTIDA por ROM negativa):** port
 vendorizado de `folly/container/small_vector.h` está PORTADO em `src/internal/folly_vec.hpp` (Apache-2.0
 Meta, adaptação throws→reject etc.) + substituição cirúrgica de 13 vectors locais quentes
