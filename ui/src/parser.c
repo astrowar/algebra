@@ -91,7 +91,13 @@ static const char* const catalog_fns[] = {
    * cosh/sinh/tanh + inverso multiplicativo antes de montar o nó (arquitetura-int §3 do dono:
    * conhecimento nos mecanismos gerais, zero enum novo). Aridade monocular estrita: outra aridade
    * cai na MESMA recusa de aridade que sin/tanh publicam hoje. */
-  "coth", "sech", "csch"
+  "coth", "sech", "csch",
+  /* [SPRINT-2] F2/F3 como FORMA-EXPRESSÃO (docs/livros/insights_analise_escola P-A e
+   * insights_fundamentos P1): analyze_rational(f,x) publica a forma racional nomeada
+   * (assintotas/buracos/cruzamentos do S17 cap 11); recurrence(c-list, init-list[, [c,s]])
+   * fecha solve_linear_recurrence (D1 cap 6) — periódicas sem forma fechada saem como
+   * list(periodic, p). Recusas seguem os literais canônicos da lib (append-only). */
+  "analyze_rational", "recurrence"
 };
 static const char* const catalog_consts[] = { "pi", "e", "i" };
 

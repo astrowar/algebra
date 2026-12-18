@@ -426,6 +426,54 @@ void pin_parity_continuity_family() {
   }
 }
 
+/* ---- pins da família ANALYZE-RATIONAL/RECURRENCE (SPRINT-2 F2/F3) ----
+ * Pins do gabarito (S17 cap 11 + D1 cap 6): Ex 11.13 buraco(-1,2/3)+polo x=2; Ex 11.22
+ * oblíqua; Ex 11.19 assíntota CRUZADA em x=2 (anti-ingenuidade); recusa tipada para fora
+ * da família; recurrence Ex 6.9 => 2*3^n - (-2)^n com checagem do livro; Hanoi; período 6
+ * de omega por enumeração exata. Recusas publicam literais canônicos da lib (append-only). */
+void pin_analyze_recurrence_family() {
+  sm_result ev{};
+  HT_CHECK(invoke_eval("analyze_rational((x^2-1)/(x^2-x-2),x)", &ev));
+  printf("analyze Ex 11.13 = [%s]\n", ev.text);
+  HT_CHECK(std::strcmp(ev.text,
+                       "list(list(hole,list(-1,2/3)),list(pole,2,1,+infinity,-infinity),"
+                       "list(horizontal_asymptote,1))") == 0);
+  HT_CHECK(invoke_eval("analyze_rational((x^2+1)/(x-1),x)", &ev));
+  printf("analyze Ex 11.22 = [%s]\n", ev.text);
+  HT_CHECK(strstr(ev.text, "slant_asymptote") != nullptr);
+  HT_CHECK(invoke_eval("analyze_rational((2*x^2+x)/(x^2+1),x)", &ev));
+  printf("analyze Ex 11.19 = [%s]\n", ev.text);
+  /* ANTI-INGENUIDADE: a assíntota y=2 é CRUZADA em x=2 (resto x-2 tem raiz racional exata) */
+  HT_CHECK(strstr(ev.text, "crosses_asymptote,list(2)") != nullptr);
+  {
+    /* recusa tipada para fora da família: o canal qualifier publica o literal canônico
+     * da lib (rational_shape_verdict_name), padrão parity_arity abaixo */
+    const char* argv_s[1] = {"analyze_rational(sin(x)/x,x)"};
+    sm_result sr{};
+    std::memset(&sr, 0, sizeof(sr));
+    HT_CHECK(g_engine.invoke(g_engine.user, SYM_OP_EVAL, argv_s, 1, &sr) == SYM_OP_INVALID_ARG);
+    printf("analyze/recusa qual=[%s]\n", sr.qualifier);
+    HT_CHECK(std::strcmp(sr.qualifier, "not_a_rational_ratio") == 0);
+  }
+  HT_CHECK(invoke_eval("recurrence([1,6],[1,8])", &ev));
+  printf("recurrence Ex 6.9 = [%s]\n", ev.text);
+  HT_CHECK(std::strcmp(ev.text, "add(mul(-1,pow(-2,n)),mul(2,pow(3,n)))") == 0);
+  HT_CHECK(invoke_eval("recurrence([2],[0],[1,1])", &ev));
+  printf("recurrence Hanoi = [%s]\n", ev.text);
+  HT_CHECK(strstr(ev.text, "pow(2,n)") != nullptr);
+  HT_CHECK(invoke_eval("recurrence([1,-1],[1,1])", &ev));
+  printf("recurrence omega = [%s]\n", ev.text);
+  HT_CHECK(std::strcmp(ev.text, "list(periodic,6)") == 0);
+  {   // borda: contagem de condições != ordem — recusa nomeada da lib
+    const char* argv_b[1] = {"recurrence([1,6],[1])"};
+    sm_result br{};
+    std::memset(&br, 0, sizeof(br));
+    HT_CHECK(g_engine.invoke(g_engine.user, SYM_OP_EVAL, argv_b, 1, &br) == SYM_OP_INVALID_ARG);
+    printf("recurrence/contagem qualifier=[%s]\n", br.qualifier);
+    HT_CHECK(std::strcmp(br.qualifier, "initial_count_mismatch") == 0);
+  }
+}
+
 }  // namespace
 
 int main() {
@@ -437,6 +485,7 @@ int main() {
   HT_RUN(pin_numeric_family);
   HT_RUN(pin_linalg_geometry_family);
   HT_RUN(pin_parity_continuity_family);
+  HT_RUN(pin_analyze_recurrence_family);
   HT_RUN(pin_cmd_expr_equivalence_top5);
   HT_RUN(pin_owner_solve_value_pipeline);
   HT_RUN(pin_owner_solve_value_bordas);
