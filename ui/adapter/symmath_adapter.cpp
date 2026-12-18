@@ -735,7 +735,13 @@ bool convert_fn(const sm_parse_ctx& pc, const sm_node& nd, Expression* out) {
   /* [DSOLVE/D] D(f,x[,n]) vira NÓ DE DERIVAÇÃO, nunca valor calculado (ver bloco da rota por equação).
    * Aridade fora de {2,3} ou ordem não-inteira/negativa são recusa nomeada. */
   if (span_to_string(pc, nd) == "D") {
-    if (nd.n_kids < 2u || nd.n_kids > 3u) return false;
+    /* [D-RECUSA-NOMEADA] Lei da casa: toda recusa carrega literal canônico — o canal genérico cru
+     * ('entrada invalida') sem causa violou o dono nos casos D(D(y,x)/8.1) e D(1.2*D(y,x)). Causa
+     * medida: estas bordas retornavam false SEM conv_refuse, então g_conv_qualifier ficava vazio.
+     * Literais apêndice (append-only): D(f) unário é matematicamente INDEFINIDO (não há variável
+     * independente — não se inventa um); ordem de D exige INTEIRO ≥0 (0 = identidade já pinado). */
+    if (nd.n_kids < 2u) return conv_refuse("derivative_missing_variable");
+    if (nd.n_kids > 3u) return conv_refuse("derivative_arity");
     Expression func, variable, order_expr;
     if (!convert(pc, pc.kids[nd.kids_off], &func)) return false;
     if (!convert(pc, pc.kids[nd.kids_off + 1], &variable)) return false;
@@ -743,9 +749,10 @@ bool convert_fn(const sm_parse_ctx& pc, const sm_node& nd, Expression* out) {
     if (nd.n_kids == 3u) {
       if (!convert(pc, pc.kids[nd.kids_off + 2], &order_expr)) return false;
       const auto rat = order_expr.try_rational();
-      if (!rat || !rat->is_integer() || !rat->numerator().fits_long_long()) return false;
+      if (!rat || !rat->is_integer() || !rat->numerator().fits_long_long())
+        return conv_refuse("derivative_order_invalid");
       order = rat->numerator().to_long_long();
-      if (order < 0) return false;
+      if (order < 0) return conv_refuse("derivative_order_invalid");
     }
     if (func.is_null() || variable.is_null()) return false;
     if (g_derivative_computed_mode) {
@@ -2107,6 +2114,12 @@ DeqClassification classify_deq_equation(const Expression& eq, const Expression& 
 bool deq_parse_relation(const char* text, Expression* lhs, Expression* rhs) {
   sm_parse_ctx ctx;
   memset(&ctx, 0, sizeof(ctx));
+  /* [D-RECUSA-NOMEADA/CMD] esta porta usa o PRÓPRIO contexto e chamava convert direto — a causa
+   * tipada da conversão (conv_refuse) não chegava ao qualifier e dsolve caía no canal genérico
+   * cru nas bordas de D (medido: 'dsolve(D(D(y,x)/8.1)==0,y)' sem literal). Mesmo reset do
+   * text_to_expr: causa velha nunca vira qualificante da porta atual. */
+  g_conv_outcome = CONV_OK;
+  g_conv_qualifier = nullptr;
   const sm_u16 root = sm_parse(&ctx, text);
   if (root == (sm_u16)-1) return false;
   const sm_node& node = ctx.nodes[root];
@@ -2142,7 +2155,14 @@ Expression deq_nonzero_or_null(const Expression& value) {
 sm_status deq_equation_route(const char* const* argv, int argc, sm_result* out) {
   if (argc < 2 || argc > 3) return SYM_OP_INVALID_ARG;
   Expression lhs, rhs;
-  if (!deq_parse_relation(argv[0], &lhs, &rhs)) return SYM_OP_INVALID_ARG;
+  if (!deq_parse_relation(argv[0], &lhs, &rhs)) {
+    /* [D-RECUSA-NOMEADA/CMD] recusa DE-CONVERSÃO dentro da equação ganha a causa tipada no
+     * qualifier (mesmo padrão DIR-8 do op_eval); sintaxe/argv continuam sem qualifier. */
+    if (g_conv_outcome == CONV_OP_REFUSED && g_conv_qualifier != nullptr) {
+      copy_capped(g_conv_qualifier, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+    }
+    return SYM_OP_INVALID_ARG;
+  }
   Expression dependent = symbol("y");
   Expression variable = symbol("x");
   {

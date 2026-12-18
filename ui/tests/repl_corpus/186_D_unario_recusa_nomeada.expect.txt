@@ -1,6 +1,6 @@
-D(D(y,x)/8.1)recusado: entrada invalida para esta operacao
-D(1.2*D(y,x))recusado: entrada invalida para esta operacao
-D(sin(x))recusado: entrada invalida para esta operacao
-D(1+D(y,x))recusado: entrada invalida para esta operacao
-D(sin(x)+y)recusado: entrada invalida para esta operacao
-D(2*D(y,x)+3)recusado: entrada invalida para esta operacao
+D(D(y,x)/8.1)recusado: entrada invalida para esta operacao <derivative_missing_variable>
+D(1.2*D(y,x))recusado: entrada invalida para esta operacao <derivative_missing_variable>
+D(sin(x))recusado: entrada invalida para esta operacao <derivative_missing_variable>
+D(1+D(y,x))recusado: entrada invalida para esta operacao <derivative_missing_variable>
+D(sin(x)+y)recusado: entrada invalida para esta operacao <derivative_missing_variable>
+D(2*D(y,x)+3)recusado: entrada invalida para esta operacao <derivative_missing_variable>

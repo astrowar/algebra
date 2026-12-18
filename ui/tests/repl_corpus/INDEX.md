@@ -1064,3 +1064,39 @@ Varredura irmã (item 3 do escopo do dono): deq_derivative_order tinha exatament
 (nível-flat e laço de fatores Mul desta função); solve/eq/intg/series tratam o nó Derivative
 uniformemente (nested≡canon, medidas nos lotes 155–159 — nenhuma rota extra afetada). Suite ui
 completa 183/183 verde pós-fix; guard strings OK.
+
+## Lote recusas-nomeadas de D (186–187) — borda unária/ordem do dono
+
+Causa medida (continuação da classe D; tmp/nested_d_progress.md): o bloco D em convert_fn
+retornava `false` SEM `conv_refuse` nas bordas de aridade e ordem — o qualifier ficava vazio e a
+sessão publicava o canal GENÉRICO cru ('entrada invalida'), violando a lei da casa nos casos exatos
+do dono 'D(D(y,x)/8.1)' e 'D(1.2*D(y,x))'. A causa é MATEMATICAMENTE definida: D(f) unário não tem
+variável independente (indefinido — não se inventa uma); a ordem de D exige INTEIRO ≥0.
+
+Fix (só ui/adapter; literais apêndice append-only no canal qualifier DIR-8):
+- `derivative_missing_variable` — D sem variável (argumento-composto incluído: soma/polinômio);
+- `derivative_arity` — D com 4+ argumentos (aridade fechada {2,3} documentada desde [DSOLVE/D]);
+- `derivative_order_invalid` — ordem fracionária/símbólica/negativa (0 continua válido = identidade).
+Transporte CMD: `deq_parse_relation` usava contexto próprio sem tocar g_conv_outcome — resetado e
+`deq_equation_route` publica a causa no qualifier (mesmo padrão DIR-8 do op_eval), então
+'dsolve(D(D(y,x)/8.1)==0,y)' também sai nomeado. Medido.
+
+Veredictos por caso (characterization pré-fix commitada em e7fbf99; expects INVERTIDOS pós-fix):
+
+- **186_D_unario_recusa_nomeada** — CASOS EXATOS DO DONO + irmãos de argumento-composto do dono:
+  `D(D(y,x)/8.1)`, `D(1.2*D(y,x))`, `D(sin(x))`, `D(1+D(y,x))`, `D(sin(x)+y)`, `D(2*D(y,x)+3)` —
+  todos `<derivative_missing_variable>` após o fix (antes: canal cru). no-gt: recusa de contrato —
+  matematicamente indefinido não tem tradução Wolfram (D[Sin[x]] sozinho é sintaxe incompleta lá
+  também). PASS pós-fix.
+- **187_D_bordas_aridade** — bords pinadas: `D()` já era NOMEADO pelo parser (pré-existente,
+  invariante); `D y`→`D * y` e `D` sozinho seguem SíMBOLO pela regra conservadora do catálogo
+  (nomes admitidos fora de chamada são símbolos — characterização de superfície histórica, coerente
+  com o comentário [DSOLVE/D] no parser.c, conferida com repl-corpus-mais); `D(y,x,1,1)`→
+  `<derivative_arity>`; `D(y,x,1.5)`/`D(y,x,x)`/`D(y,x,-1)`→`<derivative_order_invalid>`;
+  SANIDADES de rotas corrigidas nos lotes anteriores INTACTAS no mesmo pin: `D(y,x,0)`→`y`,
+  `D(sin(x),x)`→`cos(x)`, `D(y,x)`→`0`. no-gt (recusas/aridade de contrato). PASS pós-fix.
+
+Dívidas irmãs MAPEADAS (não corrigidas — anti-scope-creep combinado com o dono): amostra de outras
+formas malformadas (`intg()`, `solve(x==1)`, `lim(sin(x))`, `diff(sin(x))`, `eq(x)`, …) TODAS saem
+já NOMEADAS pelo parser (`erro[aridade]`/`erro[sintaxe]` com coluna); o canal genérico cru remanescente
+foi encontrado APENAS na classe D (corrigida aqui). Registro em tmp/nested_d_sibling_debts.txt.
