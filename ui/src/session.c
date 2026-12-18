@@ -1944,9 +1944,10 @@ static bool run_session_cmd(sm_session* s, const char* line) {
                "equivalem sem ':'\n"
                "atalhos: nome = expr vincula a sessao; '_' = ultimo resultado\n"
                "exemplos: diff(sin(x),x) | intg(1/x,x) | solve(x^2-1==0,x) | "
-               "simplify((x+1)^2) | texp(sin(x))\n"
-               "nao suportado: := , funcao abstrata f(x):= , matrizes; "
-               "sqrt use x^(1/2)\n");
+               "simplify((x+1)^2) | texp(sin(x)) | det([[1,2],[3,4]])\n"
+               "nao suportado: := , funcao abstrata f(x):= \n"); /* [UI-FACEMAT/SQRT-ALIAS]: matrizes e sqrt SAÍRAM
+                                                                 * desta lista — ambas são superfície desde o lote
+                                                                 * gap7/b9 (nested-list retangular + alias Pow) */
     return true;
   }
   if (cmd_prefix(line, "banner", &hit)) {

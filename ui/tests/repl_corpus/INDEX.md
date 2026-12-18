@@ -446,6 +446,10 @@ somente após verificação de resíduo pelo oráculo da casa.
 - **49_nome_fora_catalogo** — `sqrt(2)` → `erro[nome-desconhecido]`: catálogo FECHADO por
   design ("sqrt use x^(1/2)", cf. help); sugestão 'did you mean' corretamente AUSENTE
   (distância sqrt↔sign=3 > limite). no-gt. PASS.
+  ATUALIZAÇÃO [SQRT-ALIAS]: `sqrt` entrou no catálogo nesta missão (gap b9) — o probe deste caso
+  trocou para `cbrt(8)` (nome continua fora do catálogo; a sugestão 'did you mean sqrt?' passa a
+  existir DE VERDADE — distância cbrt↔sqrt dentro do limite, append-only da mecânica de sugestão).
+  PASS pós-troca.
 - **50_comando_desconhecido** — `foo(1)` → erro nome-desconhecido coluna 1: nome fora do
   catálogo aplicado como função é recusa, nunca símbolo inventado. no-gt. PASS.
 - **51_continuacao_eof** — `intg(sin(x` sem fechador entra em continuação (prompt `... `) e
@@ -1424,3 +1428,20 @@ GTs Wolfram gerados com wolframscript aquecido (regen por chamada, 60s timeout c
 
 Contagens deste fecho: ctest ui 220/220 verde (207 anteriores + 13 casos novos); guard
 test_universal_expr com família nova pinada; GTs 13/13 do oráculo externo (nenhum GT-SKIPPED).
+
+## Lote SQRT-ALIAS (254) — alias definicional `sqrt(a) ≡ a^(1/2)` (gap b9 do audit)
+
+Segunda fatia barata desta missão (escolha NÃO-colidente com a irmã uiA: numv dígitos + lim
+direcional + desigualdades são DO IRMÃ). Padrão [LN-ALIAS]/[HYP-ALIAS]: dobra em Pow na borda do
+tradutor, zero nó/enum novo; aridade monocular estrita.
+
+- **254_alias_sqrt_definicional** — `sqrt(2)` → `2^(1 * 2^(-1))` (byte-idêntico ao literal
+  `2^(1/2)` — equivalência pinada); `eval(sqrt(4))` publica a ESTRUTURA (política 03: fold é papel
+  do simplify; `simplify(sqrt(4))` mantém o Pow — honestidade estrutural); `diff(sqrt(x),x)` →
+  `x^2^(-1) * 2^(-1) * x^(-1)` ≅ GT `1/(2*Sqrt[x])` (mesma função, apresentação diferente — a
+  forma da casa é composição de Pow sem reordenar expoentes); `numv(sqrt(2))` → `~1.414214`
+  (GT N[Sqrt[2],7]=1.4142136… coerente dígito a dígito até a 6ª casa publicada). PASS.
+  Aridade extra (`sqrt(2,3)`) cai na recusa genérica compartilhada da borda — classe §6.3 do
+  audit (literais das recusas cruas são fila própria, fora desta fatia).
+
+Contagem: ctest ui 221/221 verde; catálogo 58 funcs (bump proposital test_session, precedent 50→52→57).

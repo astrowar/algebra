@@ -132,6 +132,13 @@ entrada) · `inverse_conditions_unverified` (pivô simbólico não-decidido; pre
 Pins mecânicos: `test_universal_expr` família `pin_linalg_matrix_core_family`; corpus 241–256
 (`ui/tests/repl_corpus`, com GT Wolfram medido).
 
+### Alias `[SQRT-ALIAS]` — `sqrt(a) ≡ a^(1/2)` (gap b9)
+
+Alias DEFINICIONAL no padrão `[LN-ALIAS]`/`[HYP-ALIAS]`: dobra em Pow na borda do tradutor,
+nenhum nó/enum novo. Aridade monocular estrita; equivalência pinada: `sqrt(2)` é byte-idêntico a
+`2^(1/2)` e `simplify(sqrt(2)-2^(1/2))` → `0`. Aninhável em tudo (`diff`, `intg`, `numv` —
+`numv(sqrt(2))` → `~1.414214`). Corpus 254.
+
 ## Hipóteses declaradas (`assume`) — peça 1 da missao de hipóteses
 
 ```

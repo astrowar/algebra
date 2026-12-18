@@ -1271,6 +1271,17 @@ bool convert_fn(const sm_parse_ctx& pc, const sm_node& nd, Expression* out) {
       *out = make_pow(make_fn(FnKind::Sinh, {a}), number(-1));
       return true;
     }
+    /* [SQRT-ALIAS] gap b9 do repl_gap_audit (§3/§7): 'sqrt(2)' era recusado enquanto limits.md
+     * mandava digitar x^(1/2). Mesmo padrão definicional dos acima: sqrt(a) ≡ a^(1/2) pelo MESMO
+     * nó Pow da AST — zero enum/fábrica novo. Aridade monocular estrita: outra aridade cai fora
+     * deste bloco e segue a recusa já publicada hoje para nomes fora do catálogo com args extras
+     * (medido: 'entrada invalida' genérico da borda — classe §6.3 do audit, rota compartilhada;
+     * nenhum literal novo inventado aqui — decisão de coordenação: os literais das recusas cruas
+     * são fila própria, NÃO desta fatia). */
+    if (fn_name == "sqrt") {
+      *out = a ^ (number(1) / number(2));
+      return true;
+    }
   }
   if (kind == FnKind::None) {
     return false; /* catalogo fechado: nome fora vira recusa, nao palpite */
