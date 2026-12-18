@@ -1,0 +1,1 @@
+n_integrate(sin(x),x,0,pi)

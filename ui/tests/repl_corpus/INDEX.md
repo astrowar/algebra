@@ -1531,3 +1531,28 @@ tradutor, zero nó/enum novo; aridade monocular estrita.
   audit (literais das recusas cruas são fila própria, fora desta fatia).
 
 Contagem: ctest ui 221/221 verde; catálogo 58 funcs (bump proposital test_session, precedent 50→52→57).
+
+## Lote uiA pós-merge (255–257) — fiação SolveRefusal + borda pi de n_integrate (SPRINT-0 da lib)
+
+Continuação do lote 209–238 após o merge coordenado em v2 (0e38aa3): a lib SPRINT-0 ganhou canal
+tipado SolveRefusal (SolutionSet.refusal, append-only) e digitalização de bordas pi/e em n_integrate;
+a FIAÇÃO na porta adapter (território UI, registrado pelo agente-lib como pendência) fecha aqui.
+Faixa 255–280 dentro do território uiA da SPEC DEFINITIVA (docs/design/repl_evolution_spec.md §2/K10);
+uiB.merge usou 241–254 sem interseção.
+
+- **255_solve_nonlinear_system_recusa_nomeada** — `solve([x*y==1,x+y==3],[x,y])`: antes RECUSA CRUA
+  ('entrada invalida' sem literal — audit §6.2/b7); agora `<nonlinear_system_out_of_slice>` via
+  solve_refusal_name() da lib (ponto único do literal). GT WM resolve por radicais ((3±√5)/2) —
+  a recusa é ESCOPO do núcleo exato de sistemas (SLD-05), nomeado e não-crúo. PASS.
+- **256_solve_nonlinear_system_rota_expressao** — MESMA causa pela rota EXPRESSÃO (paridade guard).
+  PIN doubles do FIX-UAF: `unk.assign(args[1].args().begin(),...)` iterava temporário destruído —
+  segfault medido (n=1108 elementos fantasma no gdb Debug-build); cópia nomeada conserta. A rota
+  também passou a desempacotar a LISTA de equações igual ao op_solve (antes passava o List inteiro
+  como um membro — divergência de paridade que suprimia a causa tipada). PASS.
+- **257_n_integrate_borda_pi_digitizada** — defeito #1 do audit (§6.4) fechado PELA LIB
+  (transcendental_digits nas bordas, aviso BoundaryDigitized append-only): agora publica
+  `<converged> 1999999999999999/1000000000000000` (~2, rótulo [aproximado] NUNCA [exato]) com
+  `aviso:boundary-digitized` + cota — antes `<not-supported>` cru. GT `NIntegrate[...]` →
+  2.000000000000001 (mesmo valor dentro da cota rotulada). PASS.
+
+ctest ui completo verde após reconfigure; runner duplo idempotente mantido. Push NÃO autorizado.
