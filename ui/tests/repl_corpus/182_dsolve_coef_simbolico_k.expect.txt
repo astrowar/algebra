@@ -1,4 +1,12 @@
-dsolve(k*D(y,x,2)+1==0,y)recusado: operacao nao suportada pelo motor <coefficient_unsupported_form>
-dsolve(k*D(y,x,2)==0,y)recusado: operacao nao suportada pelo motor <coefficient_unsupported_form>
-dsolve(D(k*y,x,2)+1==0,y)recusado: operacao nao suportada pelo motor <coefficient_unsupported_form>
-dsolve(D(k*D(y,x),x)+1==0,y)recusado: operacao nao suportada pelo motor <coefficient_unsupported_form>
+dsolve(k*D(y,x,2)+1==0,y)[exato] <direct> -1/2 * k^(-1) * x^2 + C1 + C2 * x
+condicoes:
+nonzero(k)
+dsolve(k*D(y,x,2)==0,y)[exato] <direct> C1 + C2 * x
+condicoes:
+nonzero(k)
+dsolve(D(k*y,x,2)+1==0,y)[exato] <direct> -1/2 * k^(-1) * x^2 + C1 + C2 * x
+condicoes:
+nonzero(k)
+dsolve(D(k*D(y,x),x)+1==0,y)[exato] <direct> -1/2 * k^(-1) * x^2 + C1 + C2 * x
+condicoes:
+nonzero(k)

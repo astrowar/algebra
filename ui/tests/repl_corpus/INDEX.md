@@ -1100,3 +1100,95 @@ Dívidas irmãs MAPEADAS (não corrigidas — anti-scope-creep combinado com o d
 formas malformadas (`intg()`, `solve(x==1)`, `lim(sin(x))`, `diff(sin(x))`, `eq(x)`, …) TODAS saem
 já NOMEADAS pelo parser (`erro[aridade]`/`erro[sintaxe]` com coluna); o canal genérico cru remanescente
 foi encontrado APENAS na classe D (corrigida aqui). Registro em tmp/nested_d_sibling_debts.txt.
+
+## Lote SPRINT-2 (sprint2): analyze_rational + recurrence (faces REPL das features F2/F3)
+
+Faixa designada pelo repl-corpus-mais (164-179); GT Wolfram nao se aplica (superficie NOVA da
+casa sem tradutor no oraculo — Analysis[/RSolve] teriam semantica propria; disciplina do dono:
+GT so quando traduzivel de verdade, senao skipped documentado). Justificativas:
+
+- **164_analyze_rational_buraco_polo_11_13** — Ex 11.13 do S17 cap 11: f=(x^2-1)/(x^2-x-2)
+  = (x-1)(x+1)/((x-2)(x+1)); Thm 11.12 decide pela forma REDUZIDA: BURACO em (-1, 2/3)
+  ((-1-1)/(-1-2)=2/3 exato), ASSINTOTA VERTICAL x=2 com lados +infinity/-infinity MEDIDOS pelo
+  motor de limites (FromAbove/FromBelow), horizontal y=1 (graus iguais, razao dos lideres 1/1,
+  Thm 11.16 parte 2). Split racional completo (todos os zeros listados). PASS.
+- **165_analyze_rational_obliqua_11_22** — Ex 11.22: f=(x^2+1)/(x-1); m=n+1 ⇒ OBLIQUA via
+  divisao polinomial exata (Thm 11.21): y=x+1 (resto 2 constante ⇒ SEM cruzamento — resto/q
+  nunca anula); polo x=1 com laterais ±infinity medidos. PASS.
+- **166_analyze_rational_cruzada_11_19** — PIN ANTI-INGENUIDADE do livro (Ex 11.19):
+  f=(2x^2+x)/(x^2+1) tem horizontal y=2 (lideres 2/1) e o GRAFICO CRUZA a assíntota em x=2:
+  f-2 = (x-2)/(x^2+1), raiz racional EXATA do resto ⇒ crosses_asymptote,list(2) — cada
+  cruzamento publicado é prova por substitucao (resto anula, denominador x^2+1≠0 em 2).
+  Dominio todo R (discriminante de x^2+1 negativo — nenhum polo). PASS.
+- **167_analyze_rational_sem_polo** — Ex 11.2(a)-spirit: x/(x^2+1) sem polo nem buraco
+  (discriminante -4 < 0 PROVADO), horizontal y=0 (grau num < grau den, Thm 11.16 parte 1).
+  Ausencia de componentes na lista = ausencia nomeada, nunca chute. PASS.
+- **168_analyze_rational_recusa_sin** — borda tipada: sin(x)/x nao é quociente polynomial
+  univariado ⇒ recusa publica o literal canonico da lib `not_a_rational_ratio`
+  (rational_shape_verdict_name; canal append-only — regra da casa: toda recusa NOMEADA). PASS.
+- **169_recurrence_ex_6_9** — Ex 6.9 do D1 cap 6 (gabarito ch018): a_n=a_{n-1}+6a_{n-2},
+  a0=1, a1=8 ⇒ forma fechada `-(-2)^n + 2 * 3^n`; verificada por substitucao nos termos gerados
+  pela propria recorrencia (checagem do proprio livro: a2=14 nas duas vias — pin na suite lib).
+  PASS.
+- **170_recurrence_hanoi_forcante** — Prop 6.1 Hanoi: T_n=2T_{n-1}+1, T0=0 ⇒ 2^n-1 (box Lean
+  rec_hanoi_moves do livro); forcante c*s^n com s=1 exercita a rota de particular Prop 6.17
+  (μ=0: s=1 fora das raizes de r-2). PASS.
+- **171_recurrence_periodo_omega** — Ex 6.10: a_n=a_{n-1}-a_{n-2} (charpoly r^2-r+1, par
+  complexo omega no circulo unitario): sequencia 1,1,0,-1,-1,0,... TEM PERIODO 6 — medida por
+  repeticao da janela inicial na geracao EXATA (ExhaustiveEnumeration); forma fechada real do par
+  fica FORA da fatia (ausencia nomeada honesta, jamais chute). Saída: list(periodic,6). PASS.
+- **172_recurrence_recusa_contagem** — borda: condicoes iniciais (1) != ordem declarada (2) ⇒
+  recusa com o literal canonico da lib `initial_count_mismatch` (canal tipado append-only;
+  o adapter NAO prepende prefixo proprio — o literal flui do ponto unico recurrence_verdict_name).
+  PASS.
+
+## Lote pré-expansão sob D (188–190; supersede 182/184) — ordem do dono
+
+Diretriz: "a recusa estrutural só ocorra quando NÃO HÁ CAMINHO REAL" — pré-expansão no ponto de
+classificação (ui/adapter/symmath_adapter.cpp) usando apenas machinery existente. Duas peças:
+
+- **[DSOLVE/PRE-EXPANSAO]** Leibniz generalizado `d^k(c·g)=Σ_j C(k,j)(d^j c)(d^{k-j} g)` sobre nós
+  Derivative que FALHAM no modo estrito mas dobram monômio com fator dependente de x; `c^(j)` pela
+  face pública `differentiate`; bases ADD distribuem pela linearidade (bottom-up — medido no
+  triplamente-aninhado, cujo filho interno expandido vira soma no base do externo). O que não
+  Decompõe segue na recusa antiga; equações já limpas são reescritas IDÊNTICAS por construção.
+- **[DSOLVE/D-COEF-SIMBOLICO]** líder simbólico provadamente CONSTANTE EM X (`d/dx(lead)==0` por
+  derivação — MESMA técnica dos detectores Euler/paramétrico, nunca presunção declaratória): a
+  rota <direct> moniza `k·y''+f=0 ⟺ y''=−f/k` e a condição `nonzero(k)` VIAJA VISÍVEL no canal
+  'condicoes:' (precedente airy-parametric caso 112). Ilhas aproximadas fora (promotion proibida);
+  líder não-constante (x) continua recusado. HIPÓTESE DO DONO respondida com medição: k COMO
+  constante em x é presunção LEGÍTIMA da convenção da casa (diff(k,x)=0 natural; os detectores
+  PROVAM constância por derivação) — nenhuma sintaxe de declaration é necessária ou usada.
+
+Veredictos por caso (characterization pré-fix em e740e69; expects INVERTIDOS pós-fix):
+
+- **188_dsolve_coef_simbolico_gatilho** — CASOS EXATOS DO DONO: `D(k*D(y,x,1),x)+1==0` fecha
+  `[exato] <direct> -1/2 * k^(-1) * x^2 + C1 + C2 * x` + `condicoes: nonzero(k)`; homogênea irmã
+  `C1 + C2 * x` + mesma condição. GT medido `{y→-1/2*x^2/k+C[1]+C[2]x}`, `{y→C[1]+C[2]x}` —
+  IDÊNTICO (Wolfram assume k≠0 implicitamente; a casa o declara — mais honesto). PASS pós-fix.
+- **189_dsolve_preexpansao_variantes** — posições/tripla: `D(D(k*y,x),x)+1==0` fecha como 188
+  (GT idêntico); as três formas com fator-x (`D(D(y,x)*x,x)+1`, `D(x*D(y,x),x)+1`, tripla) agora
+  EXPANDEM e convergem para `<coefficient_unsupported_form>` — recusa por COBERTURA-DE-ROTA
+  (ordem≥2 coef-variável-forçante não tem solver na casa), motivo preciso que o dono aceitou
+  ("recusa por OUTRO motivo mais informativo é aceitável"). BÔNUS matemático real:
+  `dsolve(D(x^2*D(y,x),x)==0,y)` fecha `<cauchy-euler> C1*x^(-1) + C2*x^0` — ((x²y')'=x²y''+2xy'
+  tem raízes indiciais 0 e −2; verificado à mão). PASS pós-fix.
+- **190_dsolve_convergencia_expansao** — par convergente: `D(D(y,x)*x,x)+1==0` e
+  `x*D(y,x,2)+D(y,x)+1==0` publicam o MESMO destino (pre-expansão faz a forma-nested chegar à
+  forma escrita à mão); contraste pinado: `x*D(y,x,2)+1==0` PERMANECE recusado (x não é constante
+  em x — monização exigiria nonzero(x) e outra rota). REFUTAÇÃO registrada: a hipótese do dono
+  `x*D(y,x,2) ≡ D(D(y,x)*x,x)` é FALSA — (x·y')' = x·y''+y'; o par pinado de equivalência é o
+  correto (diferem exatamente no termo residual y'). no-gt (recusas de cobertura + contrato).
+- **182 SUPERSEDIDO** (pins do lote 180–185): as quatro linhas de `k*...` que pinavam a recusa
+  `<coefficient_unsupported_form>` agora FECHAM via [DSOLVE/D-COEF-SIMBOLICO] (linhas 1–3 idênticas
+  ao 188 com cond nonzero(k)). A recusa anterior era o estado honesto ANTES desta ordem do dono
+  ("recusa só quando não há caminho") — expect regravado com esta justificativa; GT re-medido
+  idêntico. PASS pós-fix.
+- **184 SUPERSEDIDO**: `D(x*D(y,x),x)+1==0` passa de `<nonconstant_factor_under_derivative>`
+  (limite de FORMA) para `<coefficient_unsupported_form>` (limite de COBERTURA, pós-expansão) —
+  converge com o par escrito à mão do 190. O literal apêndice antigo permanece append-only
+  (inesquecível), hoje sem disparo neste corpus. PASS pós-fix.
+
+Nota operacional: durante a fatia o sprint2 reportou build quebrado por linha duplicada em
+deq_publish — acidente da minha edição em voo, reparado no mesmo turno (verificação: única linha
+no arquivo, suite roda). Suite ui completa verde após inversões (contagem no relatório do dono).

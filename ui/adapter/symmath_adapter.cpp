@@ -37,6 +37,7 @@
 #include "symmath/calculus/continuity.hpp" /* [SPRINT-1/F2] classify_continuity_at sobre limit+laterais */
 #include "symmath/calculus/integrate.hpp"
 #include "symmath/calculus/limit.hpp"
+#include "symmath/calculus/rational_shape.hpp" /* [SPRINT-2/F2] analyze_rational: assintotas/buracos (S17 cap 11) */
 #include "symmath/calculus/series.hpp"
 #include "symmath/core/constants.hpp"
 #include "symmath/core/equivalence.hpp"
@@ -54,6 +55,7 @@
 #include "symmath/numeric/optimize.hpp"    /* [MISSÃO repl-expand item 2] find/n_minimize              */
 #include "symmath/solver/ode_exact.hpp"
 #include "symmath/solver/ode_families.hpp"
+#include "symmath/solver/recurrence.hpp" /* [SPRINT-2/F3] recurrence: solve_linear_recurrence (D1 cap 6) */
 #include "symmath/solver/solve.hpp"
 
 using namespace symmath;
@@ -261,7 +263,9 @@ bool is_expression_op_name(const std::string& n) {
                                          /* [SPRINT-1/F1] geometria de vetores (lista literal [a,b,c]) */
                                          "cross", "norm_sq", "norm", "angle_cos", "project_onto",
                                          /* [SPRINT-1/F2] paridade/continuidade (veredito-átomo) */
-                                         "parity", "classify_continuity_at"};
+                                         "parity", "classify_continuity_at",
+                                         /* [SPRINT-2] analyze_rational + recurrence (forma-expressão das faces novas) */
+                                         "analyze_rational", "recurrence"};
   for (const char* k : kExprOps) {
     if (n == k) return true;
   }
@@ -694,6 +698,90 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
       }
       *out = symbol(continuity_class_name(rep.kind));
       return true;
+    }
+    /* [SPRINT-2/F2 ANALYZE-RATIONAL] forma racional nomeada do S17 cap 11 como FORMA-EXPRESSÃO:
+     * publica uma LISTA ordenada de componentes rotulados por átomos canônicos da lib
+     * (hole/pole/horizontal_asymptote/no_horizontal_asymptote/slant_asymptote/
+     * crosses_asymptote/real_roots_note). Recusas seguem o literal canônico da lib
+     * (rational_shape_verdict_name — canal tipado append-only); lados de polo publicam os
+     * ±∞ medidos pelo motor de limites; a flag de completude vira nota NOMEADA (nunca chute
+     * de raiz irracional — I-3). */
+    if (name == "analyze_rational") {
+      if (args.size() != 2u) return conv_refuse("analyze_rational_arity");
+      const RationalShapeReport rep = symmath::analyze_rational(args[0], args[1]);
+      if (!rep.resolved()) return conv_refuse(rational_shape_verdict_name(rep.verdict));
+      std::vector<Expression> components;
+      for (const Hole& hole : rep.holes)
+        components.push_back(list({symbol("hole"), list({hole.location, hole.height})}));
+      for (const RationalSingularity& pole : rep.poles) {
+        std::vector<Expression> entry{symbol("pole"), pole.location,
+                                      number(static_cast<long long>(pole.multiplicity))};
+        if (!pole.side_above.is_null()) entry.push_back(pole.side_above);
+        if (!pole.side_below.is_null()) entry.push_back(pole.side_below);
+        components.push_back(list(entry));
+      }
+      switch (rep.horizontal_case) {
+        case HorizontalAsymptoteCase::ZeroLine:
+        case HorizontalAsymptoteCase::NonzeroConstant:
+          components.push_back(list({symbol("horizontal_asymptote"), rep.horizontal_asymptote}));
+          break;
+        case HorizontalAsymptoteCase::NoneByDegree:
+          components.push_back(list({symbol("no_horizontal_asymptote")}));
+          break;
+        case HorizontalAsymptoteCase::SlantReplaces:
+          components.push_back(list({symbol("slant_asymptote"), rep.slant_asymptote}));
+          break;
+        case HorizontalAsymptoteCase::Unmeasured:
+          break;   // recusa já tratada acima; nada a publicar
+      }
+      if (!rep.crossings.empty())
+        components.push_back(list({symbol("crosses_asymptote"), list(rep.crossings)}));
+      if (rep.real_root_completeness == RealRootCompleteness::IrrationalRealRootsExist ||
+          rep.real_root_completeness == RealRootCompleteness::ResidualOutOfScanScope)
+        components.push_back(list({symbol("real_roots_note"),
+                                   symbol(real_root_completeness_name(rep.real_root_completeness))}));
+      *out = list(components);
+      return true;
+    }
+    /* [SPRINT-2/F3 RECURRENCE] solve_linear_recurrence como FORMA-EXPRESSÃO:
+     * recurrence([c1,..,ck], [a0,..,a_{k-1}]) fecha a homogênea; o terceiro argumento opcional
+     * [c,s] adiciona o forçante familiar c·sⁿ. Saída: a forma fechada em símbolo livre n;
+     * periódicas sem forma fechada (par complexo, Ex 6.10 ω) saem como list(periodic, p);
+     * demais vereditos publicam o literal canônico da lib como recusa nomeada. */
+    if (name == "recurrence") {
+      if (args.size() < 2u || args.size() > 3u) return conv_refuse("recurrence_arity");
+      if (!is_list(args[0]) || args[0].args().empty()) return conv_refuse("recurrence_requires_coeff_list");
+      if (!is_list(args[1])) return conv_refuse("recurrence_requires_initial_list");
+      RecurrenceSpec spec;
+      const std::vector<Expression> coeffs = args[0].args();
+      for (const Expression& coeff : coeffs) {
+        const auto rat = expand(coeff).try_rational();
+        if (!rat) return conv_refuse("recurrence_coefficient_not_exact");
+        spec.coefficients.push_back(*rat);
+      }
+      const std::vector<Expression> initials = args[1].args();
+      // Contagem != ordem NÃO é pré-checada aqui: o literal canônico da lib
+      // (initial_count_mismatch) precisa fluir pelo canal de recusa único.
+      spec.initial_values = initials;
+      if (args.size() == 3u) {
+        if (!is_list(args[2]) || args[2].args().size() != 2u)
+          return conv_refuse("recurrence_forcing_requires_pair");
+        const std::vector<Expression> pair = args[2].args();
+        const auto c = expand(pair[0]).try_rational();
+        const auto s = expand(pair[1]).try_rational();
+        if (!c || !s) return conv_refuse("recurrence_forcing_not_exact");
+        spec.forcing = ForcingTerm{*c, *s};
+      }
+      const RecurrenceSolutionResult res = solve_linear_recurrence(spec);
+      if (res.verdict == RecurrenceVerdict::Solved && !res.closed_form.is_null()) {
+        *out = res.closed_form;
+        return true;
+      }
+      if (res.verdict == RecurrenceVerdict::CharacteristicRootsIncomplete && res.period.has_value()) {
+        *out = list({symbol("periodic"), number(*res.period)});
+        return true;
+      }
+      return conv_refuse(recurrence_verdict_name(res.verdict));
     }
   } catch (...) {
     return conv_refuse("expression_op_trap"); /* trap = ausencia honesta, nunca palpite */
@@ -1679,6 +1767,180 @@ bool deq_derivative_term(const Expression& term, const Expression& dependent,
   return deq_monomial(term, dependent, variable, true, coeff, order);
 }
 
+/* =================== [DSOLVE/PRE-EXPANSAO] regra do produto sob D (lote 188–190 do dono) ===================
+ * Medida: 'D(D(y,x)*x,x)' recusava <nonconstant_factor_under_derivative> — correto COMO LIMITE DE
+ * FORMA, mas o dono ordenou que a recusa estrutural só ocorra quando NÃO HÁ CAMINHO REAL: expandir
+ * pela regra do produto ANTES de classificar. Leibniz generalizado:
+ *   d^k(c·g) = Σ_{j=0..k} C(k,j)·(d^j c)·(d^{k-j} g),
+ * onde c é o fator suave livre-de-y (derivado pela MESMA face da lib — differentiate — provando
+ * constância em x quando for símbolo: diff(k,x)=0 é a convenção da casa, precedente dos detectores
+ * Euler/paramétricos) e g é a cadeia de derivação da dependente. O disparo é CIRÚRGICO: só nós
+ * Derivative cujos rasts falham no modo estrito MAS dobram monômio no permissivo com fator
+ * dependente de x; qualquer outra forma (soma não-monomial, sin(y), y²…) segue na recusa nomeada
+ * antiga — anti-scope: nada de novo motror além do produto com um núcleo de derivação.
+ * Overflow/cotacota: k ≤ 64 e diferenciações iteradas com ausência tipada → aborta a expansão e
+ * mantém a recusa antiga (anti-bloqueio). */
+long long deq_binomial_small(long long n, long long k) {
+  /* C(n,k) por recorrência multiplicativa exata (cada prefixo divide inteiro); n ≤ 64 garantido
+   * pelo chamador — sem overflow medida (C(64,32) < 2^63). */
+  if (k < 0 || k > n) return 0;
+  long long r = 1;
+  for (long long i = 1; i <= k; ++i) {
+    r = r * (n - k + i) / i;
+  }
+  return r;
+}
+
+/* Expande d^k(base) pela decomposição (fatores suaves livres-de-y) × (cadeia da dependente) —
+ * Leibniz generalizado. Retorna false quando não há decomposição legítima (mantém a recusa antiga). */
+bool deq_expand_from_base(const Expression& base, long long k, const Expression& dependent,
+                          const Expression& variable, Expression* out) {
+  std::vector<Expression> factors;
+  deq_collect_factors(base, &factors);
+  Expression core;
+  std::vector<Expression> smooth;
+  for (const Expression& f : factors) {
+    if (contains_symbol_of(f, dependent)) {
+      if (!core.is_null()) return false; /* dois núcleos: fora do desenho */
+      core = f;
+    } else {
+      smooth.push_back(f);
+    }
+  }
+  if (core.is_null()) return false;
+  /* Peel da cadeia: cur desce até o símbolo dependente; ordens somam (m = altura do núcleo,
+   * possivelmente 0 quando o núcleo É o próprio símbolo). */
+  Expression cur = core;
+  long long m = 0;
+  while (is_derivative(cur)) {
+    const std::vector<Expression> ci = cur.args();
+    if (ci.size() != 2u || !is_list(ci[1]) || ci[1].args().empty()) return false;
+    const auto ki = ci[1].args().front().try_rational();
+    if (!ki || !ki->is_integer() || !ki->numerator().fits_long_long()) return false;
+    const long long vi = ki->numerator().to_long_long();
+    if (vi < 0 || m > LLONG_MAX - vi) return false;
+    m += vi;
+    cur = ci[0];
+  }
+  if (!(cur.type() == NodeType::Symbol &&
+        cur.symbol_identity() == dependent.symbol_identity())) {
+    return false; /* núcleo não cala no símbolo dependente (sin(y), y²…) */
+  }
+  Expression c;
+  for (const Expression& f : smooth) {
+    c = c.is_null() ? f : deq_fold(make_mul({c, f}));
+  }
+  if (c.is_null()) c = number(1);
+  /* Leibniz: Σ_j C(k,j)·(d^j c)·y^(m+k−j); cada d^j pela face pública differentiate. */
+  std::vector<Expression> terms;
+  for (long long j = 0; j <= k; ++j) {
+    Expression dc = c;
+    for (long long t = 0; t < j; ++t) {
+      dc = full_simplify(differentiate(dc, variable));
+      if (dc.is_null()) return false; /* ausência tipada: aborta e mantém a recusa antiga */
+    }
+    const long long binom = deq_binomial_small(k, j);
+    Expression ypart = derivative_term(cur, {m + k - j}); /* ordem 0 cai no próprio cur */
+    terms.push_back(deq_fold(make_mul({number(binom), dc, ypart})));
+  }
+  *out = deq_fold(make_add(terms));
+  return true;
+}
+
+/* Tenta-expandir UM nó Derivative cujos rasts falham no modo estrito. Bases MUL decompõem direto;
+ * bases ADD distribuem pela linearidade (d^k(a+b)=d^k a+d^k b) — medido no triplamente-aninhado
+ * 'D(D(D(y,x)*x,x),x)': o filho interno já expandido vira soma no base do externo. Qualquer forma
+ * sem decomposição legítima retorna false e segue na recusa nomeada antiga. */
+bool deq_expand_deriv_node(const Expression& node, const Expression& dependent,
+                           const Expression& variable, Expression* out) {
+  if (!is_derivative(node)) return false;
+  const std::vector<Expression> items = node.args();
+  if (items.size() != 2u) return false;
+  const Expression orders = items[1];
+  if (!is_list(orders) || orders.args().empty()) return false;
+  const auto ko = orders.args().front().try_rational();
+  if (!ko || !ko->is_integer() || !ko->numerator().fits_long_long()) return false;
+  const long long k = ko->numerator().to_long_long();
+  if (k < 1 || k > 64) return false;
+  /* Gate cirúrgico: nó que JÁ classifica limpo nunca é tocado (goldens byte-a-byte por construção). */
+  Expression lc;
+  long long lo;
+  if (deq_monomial(node, dependent, variable, true, &lc, &lo)) return false;
+  const Expression base = items[0];
+  if (base.type() == NodeType::Add) {
+    /* distributividade: cada parcela expansível individualmente; qualquer uma irrecuperável
+     * aborta tudo (ausência ≠ meio-caminho publicado). */
+    std::vector<Expression> pieces;
+    for (const Expression& part : base.args()) {
+      Expression p;
+      if (!deq_expand_from_base(part, k, dependent, variable, &p)) return false;
+      pieces.push_back(p);
+    }
+    *out = deq_fold(make_add(pieces));
+    return true;
+  }
+  return deq_expand_from_base(base, k, dependent, variable, out);
+}
+
+/* Percorre a árvore reescrevendo os nós Derivative expansíveis (bottom-up nos contêineres que
+ * aparecem em equações: Add/Mul). Formas fora disso seguem INTACTAS — a pré-expansão nunca muda
+ * uma equação que já classifica (goldens byte-a-bytes por construção). */
+bool deq_preexpand_tree(const Expression& in, const Expression& dependent,
+                        const Expression& variable, Expression* out) {
+  if (in.is_null()) {
+    *out = in;
+    return false;
+  }
+  switch (in.type()) {
+    case NodeType::Add:
+    case NodeType::Mul: {
+      bool changed = false;
+      std::vector<Expression> kids;
+      for (const Expression& child : in.args()) {
+        Expression c;
+        if (deq_preexpand_tree(child, dependent, variable, &c)) changed = true;
+        kids.push_back(c);
+      }
+      *out = (in.type() == NodeType::Add) ? make_add(kids) : make_mul(kids);
+      return changed;
+    }
+    case NodeType::Derivative: {
+      /* BOTTOM-UP primeiro: filhos são processados ANTES da tentativa de expansão deste nó —
+       * medido no triplamente-aninhado: o filho interno expandido vira SOMA no base do externo,
+       * que então distribui pela linearidade (deq_expand_deriv_node, ramo Add). */
+      const std::vector<Expression> items = in.args();
+      if (items.size() != 2u || !is_list(items[1])) {
+        *out = in;
+        return false;
+      }
+      Expression head;
+      bool changed = false;
+      if (deq_preexpand_tree(items[0], dependent, variable, &head)) changed = true;
+      else head = items[0];
+      std::vector<long long> orders;
+      for (const Expression& o : items[1].args()) {
+        const auto q = o.try_rational();
+        if (!q || !q->is_integer() || !q->numerator().fits_long_long()) {
+          *out = in;
+          return changed;
+        }
+        orders.push_back(q->numerator().to_long_long());
+      }
+      Expression cand = derivative_term(head, orders);
+      Expression expanded;
+      if (deq_expand_deriv_node(cand, dependent, variable, &expanded)) {
+        *out = expanded;
+        return true;
+      }
+      *out = cand;
+      return changed;
+    }
+    default:
+      *out = in;
+      return false;
+  }
+}
+
 struct DeqTerm {
   bool is_derivative = false;   /* false ⇒ o próprio y (grau 0 da família) */
   long long order = 0;
@@ -1705,6 +1967,10 @@ struct DeqClassification {
   std::vector<Expression> coeffs;   /* p_k por ordem crescente */
   Expression fx;                    /* DirectIntegrate: y^(n) = f(x) */
   Expression px, qx;                /* FirstOrderLinear: y' + p(x)*y = q(x) */
+  /* [DSOLVE/D-COEF-SIMBOLICO] condição nonzero(...) que viaja com a família quando a rota exige
+   * divisão por líder simbólico (provedadamente constante em x): publicação CONDITIONAL visível
+   * (canal 'condicoes:', precedente casos 101/112), jamais presunção silenciosa. */
+  Expression cond_nonzero;
   std::string note;
 };
 
@@ -1714,13 +1980,18 @@ struct DeqClassification {
 DeqClassification classify_deq_equation(const Expression& eq, const Expression& dependent,
                                        const Expression& variable) {
   DeqClassification out;
+  /* [DSOLVE/PRE-EXPANSAO] regra do produto sob D ANTES de classificar (lote 188–190 do dono):
+   * 'D(D(y,x)*x,x)' vira x·y''+y' structuralmente; o que NÃO expande segue na recusa antiga —
+   * equações já limpas são reescritas IDENTICAS por construção (goldens byte-a-byte). */
+  Expression eq_norm = eq;
+  deq_preexpand_tree(eq, dependent, variable, &eq_norm);
   /* [DSOLVE/UAF] args() devolve o vector POR VALOR: empilhar &arg guardava ponteiros para heap já
    * destruído no fim de cada iteração — a mesma armadilha corrigida em b39742f e reproduzida aqui por
    * mimicria. Sintoma medido: veredicto oscilando entre execuções (mesma equação resolvia num processo e
    * recusava noutro). A varredura agora carrega Expressões POR VALOR. */
   std::vector<Expression> stack;
   std::vector<Expression> flat;
-  stack.push_back(eq);
+  stack.push_back(eq_norm.is_null() ? eq : eq_norm);
   while (!stack.empty()) {
     const Expression node = stack.back();
     stack.pop_back();
@@ -1899,7 +2170,28 @@ DeqClassification classify_deq_equation(const Expression& eq, const Expression& 
       out.note = "direct";
       return out;
     }
-    /* líder simbólico/aproximado: segue adiante (constcoef/paramétrico/Euler ou recusa nomeada) */
+    /* [DSOLVE/D-COEF-SIMBOLICO — lote 188 do dono] Líder SIMBÓLICO provadamente CONSTANTE EM X:
+     * k·y''+f=0 ⟺ y''=−f/k com a condição nonzero(k) VIAGEM VISÍVEL com a família (canal
+     * condicoes:, precedente airy-parametric caso 112). A constância-em-x é PROVADA por derivação
+     * (d/dk... isto é d/dx(lead)==0), jamais assumida — MESMA técnica dos detectores Euler e
+     * paramétrico deste arquivo. Medido de viabilidade: o motor já integra símbolo livre
+     * ('dsolve(D(y,x,2)==-1/k,y)' → '-1/2*k^(-1)*x^2 + C1+C2*x'). Ilhas aproximadas ficam FORA
+     * (promotion proibida); líder não-constante (ex.: x) continua na recusa antiga. */
+    if (!lead.is_null() && !deq_contains_approximation(lead)) {
+      const Expression lead_deriv = full_simplify(differentiate(lead, variable));
+      const auto lz = lead_deriv.try_rational();
+      if (lz.has_value() && lz->is_zero()) {
+        out.ok = true;
+        out.kind = OdeClass::DirectIntegrate;
+        out.order = terms.front().order;
+        Expression rhs = free_part.is_null() ? number(0) : free_part;
+        out.fx = deq_fold(make_mul({rhs, make_pow(lead, number(-1))}));
+        out.cond_nonzero = lead;
+        out.note = "direct";
+        return out;
+      }
+    }
+    /* líder simbólico não-constante/aproximado: segue adiante (recusa nomeada honesta) */
   }
 
   if (all_rational) {
@@ -2227,6 +2519,12 @@ sm_status deq_equation_route(const char* const* argv, int argc, sm_result* out) 
     }
     bool too_big = false;
     SymbolicOdeResult result = ode_solve_exact(spec);
+    /* [DSOLVE/D-COEF-SIMBOLICO] A condição nonzero(líder) declarada pela classificação entra no canal
+     * de condições do RESULTADO antes da publicação (mesmo bloco 'condicoes:' dos paramétricos,
+     * precedente airy-parametric caso 112): a divisão por k pressupõe k≠0 e isso VIAJA visível. */
+    if (!found.cond_nonzero.is_null() && result.failure == FailureKind::None) {
+      result.conditions = result.conditions.with(nonzero(found.cond_nonzero));
+    }
     const sm_status fs = deq_publish(result, out, &too_big);
     /* [DSOLVE-RAIZ] A recusa muda de genérica para específica quando a FORMA explica o motivo: ordem 2 com
      * coeficiente que exige raiz quadrada irracional (medido em 'dsolve(D(y,x,2)+0.4*y==0,y)', que
