@@ -50,8 +50,11 @@ std::optional<double> sample_double(const Expression& expr, const Expression& va
 // para não-finito ou magnitude >= 1e12 (explosão de representação, ausência honesta).
 std::optional<Rational> rational_of_double(double value, long long digits);
 
-// Rational -> double quando numerador/denominador cabem em long long; nullopt fora disso.
-// Conversão de leitura para métodos que amostram em ponto flutuante (nunca entra em prova).
+// Rational -> double quando numerador/denominador cabem em long long; além da ilha, a conversão
+// segue pela divisão exata de Integer (parte inteira + fração binária truncada em 60 bits,
+// erro <2^-60 dominado pela unidade decimal declarada — só amostragem jamais prova); nullopt
+// apenas fora do alcance útil de double. Conversão de leitura para métodos que amostram em
+// ponto flutuante (nunca entra em prova).
 std::optional<double> rational_to_double(const Rational& value);
 
 // Potência inteira exata |n| <= 64 de base racional (negativa exige base != 0); nullopt fora disso.
