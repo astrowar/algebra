@@ -1,9 +1,15 @@
-diff(sin(x),x); diff(cos(x),x)erro[sintaxe] coluna 15: trailing input after call
-y = function(x); dsolve(D(y(x),x,2)+1==0,y)erro[nome-desconhecido] coluna 1: unknown user function 'function': declare it first with 'NAME = function(v)' (or pass dep/var to dsolve: 'dsolve(eq, y, x)')
-5;;7erro[sintaxe] coluna 2: unexpected character
-;erro[sintaxe] coluna 1: unexpected character
+diff(sin(x),x); diff(cos(x),x)[exato] cos(x)
+[exato] -sin(x)
+y = function(x); dsolve(D(y(x),x,2)+1==0,y)declared: y = function(x)
+[exato] <direct> -1/2 * x^2 + C1 + C2 * x
+5;;7[exato] 5
+[exato] 7
+;
 list(1;2)erro[sintaxe] coluna 7: unexpected character
-dsolve(D(y,x)+1==0,y); expand((x+1)^2)erro[sintaxe] coluna 22: trailing input after call
+dsolve(D(y,x)+1==0,y); expand((x+1)^2)[exato] <direct> -x + C1
+[exato] 1 + 2 * x + x^2
 foo(x); 5erro[nome-desconhecido] coluna 1: unknown user function 'foo': declare it first with 'NAME = function(v)' (or pass dep/var to dsolve: 'dsolve(eq, y, x)')
-substitute(sin(x),x,0); simplify(2+3)erro[sintaxe] coluna 23: unexpected character
-sin(x); quiterro[sintaxe] coluna 7: unexpected character
+[exato] 5
+substitute(sin(x),x,0); simplify(2+3)[exato] sin(0)
+[exato] 5
+sin(x); quit[exato] sin(x)

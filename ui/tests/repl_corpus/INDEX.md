@@ -1243,3 +1243,29 @@ Veredictos: 191 declaration+uso global fecha ([exato] families corretas, eq(y(x)
 justificativa: 158/187 (linha D(y,x)→0 substituída pela recusa nomeada — arbitragem nova do dono
 supersede a characterização anterior) e 159 (substitute avulso agora passa pela mesma blindagem
 via rota avaliada). Suite ui completa 197/197 verde; test_session 158/158; guard strings OK.
+
+## Lote separador ';' (197) — arbitragem do dono: comandos múltiplos por linha
+
+Decisão incorporada ao lote DECLARAÇÃO-FIRST (mesmo território session.c): ';' passa a ser o
+SEPARADOR DE COMANDOS em stdin/interativo/script unificando com o modo -c, que JÁ dividia via
+`sm_split_instructions` (machinery existente — decisão registrada: reaproveitar, não reinventar).
+
+Implementação: wrapper de split em `sm_session_run_line` (profundidade ()/[]/{} + regiões entre
+aspas NÃO separam — composições de listas/map do corpus 130-134 intocadas por construção; medição:
+nenhum .in.txt do corpus contém ';', compatibilidade retroativa garantida). Cada segmento roda o
+pipeline NORMAL na MESMA sessão (bindings persistem); colunas de erro MAPEADAS para as coordenadas
+originais via deslocamento único no funil emit_err (medido: 'diff(sin(x),x); y(z)' reporta coluna
+16 absoluta); segmentos vazios/só-espaços silenciosos; erro num segmento NÃO interrompe os seguintes
+(comportamento já existente da sessão linha-a-linha — pinado); quit encerra o restante. Sem ';':
+caminho rápido BYTE-IDÊNTICO ao anterior. Modo -c inalterado (splitter próprio); equivalência -c↔stdin
+verificada manualmente no caso-gatilho (saídas idênticas concatenadas).
+
+- **197_separador_multi_comando** — characterization primeiro (linhas com ';' caíam em erro de
+  parser; commit antes do fix), depois invertido: dois diffs consecutivos publicam ambos os resultados;
+  declaração+uso numa linha fecha a família completa; ';;' com vazio no meio → 5 e 7; ';' sozinho
+  silencia; list(1;2) segue recusa de sintaxe do parser (composição preservada); sequência erro→
+  continues; quit corta o resto. PASS pós-fix.
+
+Nota registrada (limite honesto): histórico (:hist) grava por núcleo de execução — linha multi-segundo
+produz uma entrada por segmento executado (determinístico; nenhuma golden depende disso hoje).
+Suite ui completa 197/197 verde; test_session intacto; guard strings OK.

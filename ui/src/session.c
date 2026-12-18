@@ -186,6 +186,12 @@ static const char* suggest_name(const char* nm, unsigned len) {
   return bestd <= limit ? best : NULL;
 }
 
+/* [SEPARADOR ';'] arbitragem do dono: linhas são divididas em instruções de
+ * nível zero e cada segmento é processado contra o SEU próprio texto — as colunas
+ * reportadas voltam às coordenadas ORIGINAIS da linha via este deslocamento (não
+ * zerar contexto). Modelo de processo único; run_core não reentra no wrapper. */
+static unsigned g_seg_col_base = 0u;
+
 static void emit_err(sm_session* s, sm_err_cat cat, unsigned col0, const char* msg) {
   /* Buffer folgado: mensagens podem chegar com sufixo de sugestao de nome
    * montado pela camada de apresentacao (o parser permanece intocado). */
@@ -205,7 +211,7 @@ static void emit_err(sm_session* s, sm_err_cat cat, unsigned col0, const char* m
   sm_buf_puts(&b, "erro[");
   sm_buf_puts(&b, catname);
   sm_buf_puts(&b, "] coluna ");
-  sm_buf_int(&b, (long)(col0 + 1u));
+  sm_buf_int(&b, (long)(col0 + g_seg_col_base + 1u));
   sm_buf_puts(&b, ": ");
   sm_buf_puts(&b, msg);
   line[b.len < sizeof(line) ? b.len : sizeof(line) - 1u] = '\0';
@@ -2174,7 +2180,107 @@ int sm_split_instructions(const char* src, char out[][SYM_UI_MAX_LINE], int max)
   return k;
 }
 
+static sm_status run_core_span(sm_session* s, const char* line);
+
+/* [SEPARADOR ';'] arbitragem do dono:  
+ * Linha é dividida em SEGMENTOS por ';' no NÍVEL ZERO (profundidade de ()/[]/>{} e
+ * regiões entre aspas ' ou " não separam — composição de listas/map do corpus
+ * 130-134 intocada por construção). Cada segmento passa pelo pipeline NORMAL na
+ * MESMA sessão (bindings persistem entre segmentos); erro num segmento sai com a
+ * coluna MAPEADA para as coordenadas originais (g_seg_col_base) e os SEGUINTES
+ * executam mesmo assim (sessão linha-a-linha já se comporta assim — pin 197);
+ * segmentos vazios/só-espaços são ignorados silenciosamente; quit encerra o
+ * restante. Sem ';': caminho RÁPIDO byte-idêntico ao anterior (goldens intactos —
+ * medição: nenhum .in.txt do corpus contém ';'). Modo -c já usava o splitter
+ * dedicado (sm_split_instructions) e permanece inalterado. */
 sm_status sm_session_run_line(sm_session* s, const char* line) {
+  unsigned i;
+  unsigned seg_start;
+  sm_status first_failed = SYM_OP_OK;
+  bool any_segment = false;
+  if (s == NULL || line == NULL) {
+    return SYM_OP_ABORTED;
+  }
+  for (i = 0u; line[i] != '\0'; i++) {
+    if (line[i] == ';') {
+      break;
+    }
+  }
+  if (line[i] == '\0') {
+    return run_core_span(s, line); /* caminho rápido: comportamento anterior intacto */
+  }
+  {
+    char buf[SYM_UI_MAX_LINE];
+    unsigned depth = 0;
+    char quote = '\0';
+    i = 0u;
+    seg_start = 0u;
+    while (i <= (unsigned)sm_strlen(line)) {
+      char c = line[i];
+      bool boundary = (c == '\0' || c == ';');
+      if (!boundary) {
+        if (quote != '\0') {
+          if (c == quote) quote = '\0';
+        } else if (c == '\'' || c == '"') {
+          quote = c;
+        } else if (c == '(' || c == '[' || c == '{') {
+          depth++;
+        } else if (c == ')' || c == ']' || c == '}') {
+          if (depth > 0u) depth--;
+        }
+      }
+      if (boundary && depth == 0u && quote == '\0') {
+        unsigned end = i; /* span [seg_start,end) — inclui espaços internos, trim à direita */
+        unsigned e = end;
+        unsigned t;
+        while (e > seg_start &&
+               (line[e - 1u] == ' ' || line[e - 1u] == '\t' ||
+                line[e - 1u] == '\r')) {
+          e--;
+        }
+        bool nonempty = false;
+        for (t = seg_start; t < e; t++) {
+          if (line[t] != ' ' && line[t] != '\t') nonempty = true;
+        }
+        if (nonempty) {
+          unsigned copy = e - seg_start;
+          if (copy + 1u > sizeof(buf)) {
+            emit_err(s, SYM_ERR_SIZE, seg_start,
+                     "segment too long (stored-text limit exceeded)");
+            return SYM_OP_ABORTED;
+          }
+          {
+            unsigned w;
+            for (w = 0u; w < copy; w++) buf[w] = line[seg_start + w];
+          }
+          buf[copy] = '\0';
+          g_seg_col_base = seg_start;
+          {
+            sm_status st = run_core_span(s, buf);
+            any_segment = true;
+            if (st != SYM_OP_OK && st != SYM_OP_ABSENT && first_failed == SYM_OP_OK) {
+              first_failed = st;
+            }
+          }
+          if (s->quit_requested) {
+            g_seg_col_base = 0u;
+            return first_failed == SYM_OP_OK ? SYM_OP_OK : first_failed;
+          }
+        }
+        if (c == '\0') break;
+        seg_start = i + 1u;
+      }
+      i++;
+    }
+    g_seg_col_base = 0u;
+  }
+  if (!any_segment) {
+    return SYM_OP_OK; /* linha só-''/espaços: silêncio registrado no INDEX */
+  }
+  return first_failed;
+}
+
+static sm_status run_core_span(sm_session* s, const char* line) {
   const char* p;
   unsigned len;
   unsigned name_end;
