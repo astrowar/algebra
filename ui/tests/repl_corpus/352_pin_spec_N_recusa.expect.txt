@@ -1,0 +1,4 @@
+N(pi)erro[nome-desconhecido] coluna 1: use_numv_for_numeric: 'N(...)'/'N[...]' nao eh superficie da casa: use numv(expr[,digitos]) (ex.: numv(pi,50)); a forma canonica e numv (repl_evolution_spec sec.5-alt-1)
+N[pi]erro[nome-desconhecido] coluna 1: use_numv_for_numeric: 'N(...)'/'N[...]' nao eh superficie da casa: use numv(expr[,digitos]) (ex.: numv(pi,50)); a forma canonica e numv (repl_evolution_spec sec.5-alt-1)
+eval(N(pi))erro[nome-desconhecido] coluna 6: use_numv_for_numeric: 'N(...)'/'N[...]' nao eh superficie da casa: use numv(expr[,digitos]) (ex.: numv(pi,50)); a forma canonica e numv (repl_evolution_spec sec.5-alt-1)
+q[exato] q

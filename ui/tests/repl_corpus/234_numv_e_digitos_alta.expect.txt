@@ -1,6 +1,6 @@
 numv(e,50)[aproximado] <machine-approximation> ~2.718282
 condicoes:
 metodo:series_fatorial
-precisao:solicitada=50;efetiva=15
+precisao:solicitada=50;fonte:explicita;efetiva=15
 arredondamento:ieee754-round-nearest
 erro_acotado:max=1.4e-16

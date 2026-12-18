@@ -1,0 +1,4 @@
+N(pi)
+N[pi]
+eval(N(pi))
+q

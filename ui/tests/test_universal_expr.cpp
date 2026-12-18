@@ -650,6 +650,78 @@ void pin_multivar_faces_family() {
   }
 }
 
+/* ---- pins da família ONDA UIW ([UIW/G1–G4] fechamento Sprint 2 + adoções da spec) ----
+ * Superfícies E6 (intg ranges-lista / n_integrate multidimensional) como FORMA-EXPRESSÃO +
+ * paridade comando≡expressão + literais verbatim da lib. Shapes GT medidos com wolframscript
+ * aquecido (arquivos *.gt.wl/*.gt.txt da faixa 335–354): Integrate[x*y,{x,0,1},{y,0,x}]=1/8,
+ * tripla aninhada=1/16, borda-dependente=1/15; NIntegrate shapes conferem dígito a dígito no corpus. */
+void pin_uiwave_e6_numeric_faces_family() {
+  sm_result ev{};
+  /* FUBINI fecha EXATO dentro de expressão — a superfície E6 que a lib já pública (Closed 1/8) */
+  HT_CHECK(invoke_eval("intg(x*y,[x,0,1],[y,0,x])", &ev));
+  printf("intg fubini = [%s]\n", ev.text);
+  HT_CHECK(std::strcmp(ev.text, "1/8") == 0);
+  /* TUDO É EXPRESSÃO: ranges-lista DENTRO de aritmética e sob simplify (o simplifier preserva
+   * o átomo racional medido 'add(1,1/8)' — o pin cobra a SUBÁRVORE viva, não dobra hypothética) */
+  HT_CHECK(invoke_eval("1+simplify(intg(x*y,[x,0,1],[y,0,x]))", &ev));
+  printf("intg fubini aninhado = [%s]\n", ev.text);
+  HT_CHECK(std::strcmp(ev.text, "add(1,1/8)") == 0);
+  /* tripla aninhada com dependência entre faixas */
+  HT_CHECK(invoke_eval("intg(x*y*z,[z,0,1],[y,0,1],[x,0,y])", &ev));
+  printf("intg tripla = [%s]\n", ev.text);
+  HT_CHECK(std::strcmp(ev.text, "1/16") == 0);
+  /* n_integrate multidimensional como forma-expressão: valor±cota rotulado (Approximation) */
+  HT_CHECK(invoke_eval("n_integrate(x*y,[x,0,1],[y,0,x])", &ev));
+  printf("n_integrate fubini = [%s]\n", ev.text);
+  HT_CHECK(std::strcmp(ev.text, "1/8") == 0);
+  /* [SPEC-A4/LN-ALIAS] o alias LONGO 'numeric' avalia pela MESMA porta do canônico numv
+   * (pi: a trilha de digitização pública laudo nas duas rotas; racionais puros seguem a recusa
+   * histórica do corpus 33 — fora deste pin). */
+  sm_result nv1{}, nv2{};
+  std::memset(&nv1, 0, sizeof(nv1));
+  std::memset(&nv2, 0, sizeof(nv2));
+  const char* argv_numv[1] = {"numv(pi)"};
+  const char* argv_numeric[1] = {"numeric(pi)"};
+  HT_CHECK(g_engine.invoke(g_engine.user, SYM_OP_EVAL, argv_numv, 1, &nv1) == SYM_OP_OK);
+  HT_CHECK(g_engine.invoke(g_engine.user, SYM_OP_EVAL, argv_numeric, 1, &nv2) == SYM_OP_OK);
+  printf("numv(pi)=[%s] numeric(pi)=[%s]\n", nv1.text, nv2.text);
+  HT_CHECK(std::strcmp(nv1.text, nv2.text) == 0); /* paridade nome-a-nome do laudo */
+  HT_CHECK(std::strlen(nv1.text) > 0);            /* ambas as rotas PUBLICARAM valor */
+
+  /* recusas nomeadas por porta: literais canônicos append-only (lib VERBATIM onde a lib tipou;
+   * borda nomeia o que a lib ainda não tipou — pedidos registrados em tmp/uiW_progress.md). */
+  struct Border {
+    const char* src;
+    const char* qualifier;
+  };
+  const Border borders[] = {
+      {"intg(x*y,[y,0,x],[x,0,1])", "iter_range_inverted"},        /* literal da LIB verbatim */
+      {"intg(x*y,[x,0,1],[x,0,2])", "duplicate_range_variable"},   /* literal da LIB verbatim */
+      {"intg(x*y,[x,0])", "intg_range_shape_invalid"},             /* forma malformada: borda */
+      {"intg(x*y,[x,0,1],y,[0,x])", "intg_range_shape_invalid"},   /* mistura R1+R2: borda */
+      {"n_integrate(x*y,[x,0])", "n_integrate_range_shape_invalid"},
+      {"diff(x,x,x)", "diff_order_not_positive_int"},              /* paridade CMD≡expr ([UIW/G1]) */
+  };
+  for (const Border& b : borders) {
+    sm_result br{};
+    std::memset(&br, 0, sizeof(br));
+    const char* argv[1] = {b.src};
+    g_engine.invoke(g_engine.user, SYM_OP_EVAL, argv, 1, &br);
+    printf("borda %s qualifier=[%s]\n", b.src, br.qualifier);
+    HT_CHECK(std::strcmp(br.qualifier, b.qualifier) == 0);
+  }
+  /* paridade CMD≡expressão no FUBINI: a porta INVERTED responde IGUAL nas duas rotas */
+  sm_result cmd_ev{}, expr_ev{};
+  std::memset(&cmd_ev, 0, sizeof(cmd_ev));
+  std::memset(&expr_ev, 0, sizeof(expr_ev));
+  const char* inv_argv[7] = {"x*y", "[y,0,x]", "[x,0,1]"};
+  g_engine.invoke(g_engine.user, SYM_OP_INTEGRATE, inv_argv, 3, &cmd_ev);
+  const char* inv_expr[1] = {"intg(x*y,[y,0,x],[x,0,1])"};
+  g_engine.invoke(g_engine.user, SYM_OP_EVAL, inv_expr, 1, &expr_ev);
+  printf("CMD inverted qual=[%s] expr qual=[%s]\n", cmd_ev.qualifier, expr_ev.qualifier);
+  HT_CHECK(std::strcmp(cmd_ev.qualifier, expr_ev.qualifier) == 0);
+}
+
 }  // namespace
 
 int main() {
@@ -664,6 +736,7 @@ int main() {
   HT_RUN(pin_parity_continuity_family);
   HT_RUN(pin_analyze_recurrence_family);
   HT_RUN(pin_multivar_faces_family);
+  HT_RUN(pin_uiwave_e6_numeric_faces_family);
   HT_RUN(pin_cmd_expr_equivalence_top5);
   HT_RUN(pin_owner_solve_value_pipeline);
   HT_RUN(pin_owner_solve_value_bordas);

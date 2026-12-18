@@ -1,0 +1,2 @@
+intg(x*y,[y,0,x],[x,0,1])recusado: operacao nao suportada pelo motor <iter_range_inverted>
+q[exato] q

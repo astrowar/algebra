@@ -1,0 +1,7 @@
+:format standard
+eval(diff(x^3,x,3))[exato] 3 * x^2
+:format linear
+eval(diff(x^3,x,3))[exato] 3 * x^2
+:format pretty
+eval(diff(x^3,x,3))[exato] 3 * x^2
+q[exato] q

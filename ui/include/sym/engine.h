@@ -82,6 +82,11 @@ typedef enum {
    * argv[0]=='!'+nome remove (rebind a valor / clear varrem). Motores sem este op seguem o
    * contrato NOT_SUPPORTED (ausência ≠ palpite). Nenhum código existente renumerado. */
   SYM_OP_DECLARE_FN,
+  /* [SPEC-A4/procedência] Setting de precisão da sessão ('precision N' / 'precision off'): a
+  * SESSÃO notifica o motor para que numv SEM dígitos explícitos use a configuração gravada e
+  * rotule a procedência (fonte:session) em vez de agir em silêncio (§5-alt-2 do autor da spec).
+  * Motores sem este op seguem NOT_SUPPORTED por contrato. Append-only antes do marcafim. */
+  SYM_OP_SET_PRECISION,
   SYM_OP_COUNT          /* marcafim (nao usar como operacao) */
 } sm_op;
 

@@ -1,0 +1,5 @@
+:precision 30
+numv(pi)
+:precision off
+numv(pi)
+q

@@ -250,6 +250,12 @@ unsigned g_n_declared_functions = 0u;
 static char g_declared_storage[64][32];
 static char g_declared_var_storage[64][32];
 
+/* [SPEC-A4/§5-alt-2] Setting de precisão da sessão ('precision N'): 0 = desligado (default —
+ * precisa de trabalho da máquina). Quando ligado, numv SEM dígitos explícitos usa este valor e
+ * rotula 'fonte:session'; dígitos explícitos vencem e rotulam 'fonte:explicita'. Estado de
+ * processo único (mesmo modelo documentado de g_conv e g_declared). */
+long long g_precision_setting_digits = 0;
+
 static bool name_span_eq(const char* a, unsigned la, const char* b) {
   if (la != (unsigned)strlen(b)) return false;
   for (unsigned t = 0u; t < la; t++) {
@@ -388,12 +394,51 @@ bool conv_int_arg(const Expression& e, long lo, long* out) {
   return true;
 }
 
+/* [UIW/G2/E6] Construtor de ranges para a forma-RANGES-LISTA do intg (forma-expressão).
+ * Recebe SOMENTE os argumentos-de-ranges (o integrando NÃO está nesta lista — as duas portas
+ * cortam ele antes de chamar). Dois formatos fechados (docs ui/docs/grammar.md): R1 listas
+ * completas [v,lo,hi] (>=1); R2 pares (variável, [lo,hi]). Mistura/tamanho/slot '@' ⇒ false +
+ * causa nomeada append-only da borda (literal ≤ SYM_UI_MAX_QUAL=64 medido). Nada decide matemática:
+ * só forma; ordem/validade das faixas são da lib (integrate_iterated), cujos literais tipados
+ * chegam verbatim à tela. */
+bool conv_ranges_from_call_args(const std::vector<Expression>& range_args,
+                                std::vector<IteratedRange>* ranges,
+                                const char** refusal) {
+  ranges->clear();
+  if (refusal != nullptr) *refusal = "intg_range_shape_invalid";
+  if (range_args.empty()) return false;
+  const bool r1 = is_list(range_args[0]) && range_args[0].args().size() == 3u;
+  if (r1) {
+    for (std::size_t k = 0u; k < range_args.size(); k++) {
+      if (!is_list(range_args[k]) || range_args[k].args().size() != 3u) return false;
+      const std::vector<Expression> items = range_args[k].args(); /* cópia nomeada: lição FIX-UAF */
+      ranges->push_back(IteratedRange{items[0], items[1], items[2]});
+    }
+    return !ranges->empty();
+  }
+  /* R2: pares (var, [lo,hi]) cobrindo TODOS os argumentos-de-ranges */
+  std::size_t k = 0u;
+  while (k < range_args.size()) {
+    if (k + 1u >= range_args.size()) return false;
+    if (is_list(range_args[k]) || !is_list(range_args[k + 1u]) ||
+        range_args[k + 1u].args().size() != 2u) {
+      return false;
+    }
+    const std::vector<Expression> bounds = range_args[k + 1u].args();
+    ranges->push_back(IteratedRange{range_args[k], bounds[0], bounds[1]});
+    k += 2u;
+  }
+  return !ranges->empty();
+}
+
 /* Tabela das ops-de-expressao registradas nesta fatia; espelha o catalogo do parser.
  * A ANTI-regressao (test_universal_expr) percorre comando×catalogo×tabela e cobra paridade. */
 bool is_expression_op_name(const std::string& n) {
   static const char* const kExprOps[] = {"diff", "intg", "lim", "series", "solve", "at",
                                          "simplify", "expand", "factor", "together", "apart",
-                                         "cancel", "texp", "treduce", "numv", "substitute",
+                                         "cancel", "texp", "treduce", "numv",
+                                         /* [SPEC-A4/LN-ALIAS] alias longo append-only de numv */
+                                         "numeric", "substitute",
                                          "roots", "find_root", "n_sum", "n_product",
                                          "n_integrate", "optimize",
                                          /* [SPRINT-1/F1] geometria de vetores (lista literal [a,b,c]) */
@@ -1134,6 +1179,50 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
       /* MESMA politica do CMD intg: dominio Real declarado por este chamador ([QUAD-PARAM/2a]). */
       IntegrateOptions opts;
       opts.domain = AntiderivativeDomain::Real;
+      /* [UIW/G2/E6] RANGES-LISTA como FORMA-EXPRESSÃO da superfície E6 já pública na lib
+       * (integrate_iterated; specs/docs/design/api_propostas_calculo.md §2.E6). DOIS formatos
+       * fechados, detectados pela FORMA dos argumentos (nada de adivinhação):
+       *   R1 — intg(f,[v,lo,hi],...): listas completas de 3 (>=1), convenção WL;
+       *   R2 — intg(f,v,[lo,hi],...): pares variável+lista-de-bordas de 2 (>=1 par);
+       * forma mista/tamanho errado/slot '@' ⇒ recusa nomeada append-only da borda.
+       * Causas tipadas da lib chegam VERBATIM (iter_range_inverted / duplicate_range_variable —
+       * integração_refusal_name é o canal único); recusa nomeada ⇒ recusa nomeada AQUI nas duas
+       * portas (parity CMD≡expr), incluindo a lista invertida que antes publicava 1/4·x² mudo. */
+      /* Gatilho por ENTRADA (qualquer LISTA em args[1] convida ao modo ranges): formas curtas
+       * ([x,0]) caem AQUI e recebem o literal de forma malformada — nunca voltam silenciosamente
+       * para a rota legacy e saíram com outra causa (<intg_no_closed_form> medido RED). */
+      const bool looks_like_ranges =
+          args.size() >= 2u &&
+          ((is_list(args[1])) ||
+           (!is_list(args[1]) && args.size() >= 3u && is_list(args.back())));
+      if (looks_like_ranges) {
+        std::vector<IteratedRange> ranges;
+        const char* shape_refusal = nullptr;
+        std::vector<Expression> range_args(args.begin() + 1, args.end()); /* sem o integrando */
+        if (!conv_ranges_from_call_args(range_args, &ranges, &shape_refusal)) {
+          return conv_refuse(shape_refusal != nullptr ? shape_refusal
+                                                      : "intg_range_shape_invalid");
+        }
+        /* UMA faixa ⇒ integrate_definite (paridade byte-a-byte com a forma legacy plana: mesmos
+         * gates de borda simbólica/domínio; integrate_iterated com 1 range NÃO gateia bordas —
+         * medido: intg(y,[x,0,x]) publicava x·y formal onde intg(y,x,0,x) recusa
+         * <symbolic_bounds_not_rational>). Multifaixas é o território exclusivo da E6. */
+        IntegrationResult r =
+            ranges.size() == 1u ? integrate_definite(args[0], ranges[0], Assumptions(), opts)
+                                : integrate_iterated(args[0], ranges, Assumptions(), opts);
+        if (!r.resolved()) {
+          return conv_refuse(r.refusal != IntegrationRefusal::None
+                                 ? integration_refusal_name(r.refusal)
+                                 : "intg_definite_unresolved");
+        }
+        if (r.refusal == IntegrationRefusal::IterRangeInverted) {
+          /* dependência invertida NÃO publica valor: a causa tipada da lib é a resposta
+           * (E6 §5.2 pin RED-first exigido exatamente por isto; literal verbatim da lib). */
+          return conv_refuse(integration_refusal_name(r.refusal));
+        }
+        *out = r.value;
+        return true;
+      }
       if (args.size() == 2u) {
         IntegrationResult r = integrate(args[0], args[1], Assumptions(), opts);
         if (!r.resolved()) return conv_refuse("intg_no_closed_form");
@@ -1328,16 +1417,23 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
       *out = r;
       return true;
     }
-    if (name == "numv") {
+    if (name == "numv" || name == "numeric") {
       /* espelho fiel do op_numeric: só publica o que o motor AVALIOU numericamente; a ausência
        * mantém as causas tipadas já medidas (transcendentais x não-digitizável). O flag de
        * apresentação [aproximado] não viaja dentro de expressão — os dígitos '~' vivem no próprio
        * valor formatado pela ilha Numeric. [NUMV-DISTRIB] compostas com π/e fecham agora pela rota
-       * recursiva estrutural DENTRO da expressão ('1+numv(pi)' dobra para 1+~π). */
+       * recursiva estrutural DENTRO da expressão ('1+numv(pi)' dobra para 1+~π).
+       * [SPEC-A4/LN-ALIAS] 'numeric' é alias LONGO append-only desta MESMA porta (numv canônico). */
       if (args.size() != 1u && args.size() != 2u) return conv_refuse("numv_arity");
       /* [DESIG-REPL/b1-audit] paridade CMD≡expressão: 2º slot OPCIONAL de dígitos
        * solicitados (mesma validação/rotulagem do op_numeric). */
       long long requested_digits = static_cast<long long>(machine_precision().decimal_digits);
+      /* [SPEC-A4/§5-alt-2] o setting da sessão vale quando não há dígitos explícitos na chamada
+       * (a ROTULAGEM fonte:session|explicita vive no laudo da rota CMD — expression-truth não
+       * carrega conditions; paridade de VALOR mantida entre as duas portas). */
+      if (g_precision_setting_digits > 0) {
+        requested_digits = g_precision_setting_digits;
+      }
       if (args.size() == 2u) {
         /* dobra-first pela MESMA disciplina do slot de direção do lim (presentation-fold) */
         const Expression digits_node = simplify(args[1]);
@@ -1443,6 +1539,39 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
       return true;
     }
     if (name == "n_integrate") {
+      /* [UIW/G3] MULTIDIMENSÃO como forma-expressão: intg ranges-lista R1 ([v,lo,hi], ≥1 —
+       * SEM o formato de pares R2 aqui: a porta numérica só declara listas completas na lib,
+       * convenção WL NIntegrate). Fubini adaptativo-aninhado é da lib; a borda publica valor±cota
+       * rotulado e as recusas tipadas. Forma malformada ⇒ literal append-only da borda.
+       * [UIW/G3/BORDAS] dobras numéricas nas BORDAS (precedente UI-R1/FOLD): '-1'/'0-1' chegam
+       * como AST não-reduzida (mul(-1,1)/add) e a porta numérica exige racional canônico — a lib
+       * INTEGRA [-1,1] corretamente (medido em probe), então a redução é apresentação, não decisão;
+       * fold_if_pure_numeric só dobra sem símbolo livre (bordas dependentes pi/x intactas). */
+      /* Gatilho por ENTRADA espelhado do intg: QUALQUER lista em args[1] abre o modo ranges —
+       * paridade CMD≡expr para formas curtas ([x,0] → shape_invalid nas duas rotas; medido RED:
+       * a rota expr caía em <n_integrate_arity> enquanto o CMD nomeava a forma). */
+      if (args.size() >= 2u && is_list(args[1])) {
+        std::vector<IteratedRange> ranges;
+        for (std::size_t k = 1u; k < args.size(); k++) {
+          if (!is_list(args[k]) || args[k].args().size() != 3u) {
+            return conv_refuse("n_integrate_range_shape_invalid");
+          }
+          const std::vector<Expression> items = args[k].args(); /* cópia nomeada: lição FIX-UAF */
+          ranges.push_back(
+              IteratedRange{items[0], fold_if_pure_numeric(items[1]), fold_if_pure_numeric(items[2])});
+        }
+        NIntegrationResult r;
+        try {
+          r = n_integrate(args[0], ranges);
+        } catch (...) {
+          return conv_refuse("n_integrate_range_shape_invalid");
+        }
+        const sm_status fs = map_failure(r.failure);
+        if (fs != SYM_OP_OK) return conv_refuse(failure_kind_name(r.failure));
+        if (!r.value.trustworthy()) return conv_refuse(numeric_status_name(r.status));
+        *out = approx_to_expr(r.value);
+        return true;
+      }
       if (args.size() != 4u) return conv_refuse("n_integrate_arity");
       NIntegrationResult r = n_integrate(args[0], {IteratedRange{args[1], args[2], args[3]}});
       const sm_status fs = map_failure(r.failure);
@@ -2439,6 +2568,14 @@ sm_status op_diff(const char* const* argv, int argc, sm_result* out) {
     char* endp = NULL;
     order = strtol(argv[2], &endp, 10);
     if (endp == argv[2] || *endp != '\0' || order < 1) {
+      /* [UIW/G1] PARIDADE CMD≡expressão do literal já público da forma-expressão
+       * (diff_order_not_positive_int): 'diff(x,x,x)' caía CRU aqui (recusa SEM qualifier —
+       * audit §6 mediu esta classe; pin characterize 330_pin_sprint0_diff_xxx), enquanto
+       * eval(diff(x,x,x)) já publicava o nome. A causa tipada vive na BORDA (a lib não expõe
+       * canal próprio para argumento-de-ordem não-inteiro — pedido registrado no anti-bloqueio
+       * tmp/uiW_progress.md); o literal é o MESMO das duas portas, append-only ≤ MAX_QUAL(64). */
+      copy_capped("diff_order_not_positive_int", out->qualifier, sizeof(out->qualifier),
+                  NULL_BOOL());
       return SYM_OP_INVALID_ARG;
     }
   }
@@ -2651,7 +2788,56 @@ sm_status op_integrate(const char* const* argv, int argc, sm_result* out) {
    *   4 -> integrate_definite(f,x,lo,hi)                    sem hipoteses
    *   5 -> integrate_definite(f,x,lo,hi,@spec)              COM hipoteses
    * Qualquer outro argc (ou spec mal formado) cai no canal nomeado de entrada invalida — nunca
-   * leitura alem do contrato nem silencio sobre argumento ignorado (heranca direta do SHC-221). */
+   * leitura alem do contrato nem silencio sobre argumento ignorado (heranca direta do SHC-221).
+   * [UIW/G2/E6] FORMA-RANGES-LISTA (superfície E6; docs ui/docs/grammar.md): quando Algum
+   * argumento após f começa com '[', a porta troca para o modo ranges (R1 listas [v,lo,hi] ou
+   * R2 pares var+[lo,hi]) ANTES do contrato legacy — as formas antiguas (sem '[') seguem
+   * BYTE-A-BYTE. Slot '@spec' NÃO existe no modo ranges (forma inválida nomeada). */
+  bool any_list_arg = false;
+  for (int i = 1; i < argc; i++) {
+    if (argv[i][0] == '[') { any_list_arg = true; break; }
+  }
+  if (any_list_arg) {
+    std::vector<Expression> parsed;
+    for (int i = 1; i < argc; i++) {
+      Expression a;
+      if (!text_to_expr(argv[i], &a, &cat)) {
+        copy_capped("intg_range_shape_invalid", out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+        return SYM_OP_INVALID_ARG;
+      }
+      parsed.push_back(a);
+    }
+    std::vector<IteratedRange> ranges;
+    const char* shape_refusal = nullptr;
+    if (!conv_ranges_from_call_args(parsed, &ranges, &shape_refusal)) {
+      copy_capped(shape_refusal != nullptr ? shape_refusal : "intg_range_shape_invalid",
+                  out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+      return SYM_OP_INVALID_ARG;
+    }
+    Expression body;
+    if (!text_to_expr(argv[0], &body, &cat)) {
+      return SYM_OP_INVALID_ARG;
+    }
+    IntegrateOptions opts;
+    opts.domain = AntiderivativeDomain::Real;   /* mesma política das faces irmãs ([QUAD-PARAM/2a]) */
+    try {
+      /* UMA faixa ⇒ integrate_definite: mesma paridade da forma-expressão com a forma legacy
+       * plana (gate de bordas simbólicas idêntico; ver nota na rota expressão). */
+      IntegrationResult r =
+          ranges.size() == 1u ? integrate_definite(body, ranges[0], Assumptions(), opts)
+                              : integrate_iterated(body, ranges, Assumptions(), opts);
+      /* lista de dependência INVERTIDA: recusa nomeada com o literal VERBATIM da lib em vez do
+       * valor condicional mudo (E6 §5.2 pediu exatamente este diagnóstico; parity CMD≡expr). */
+      if (r.resolved() && r.refusal == IntegrationRefusal::IterRangeInverted) {
+        copy_capped(integration_refusal_name(r.refusal), out->qualifier, sizeof(out->qualifier),
+                    NULL_BOOL());
+        return SYM_OP_NOT_SUPPORTED;
+      }
+      return integrate_one(r, out, &too_big);
+    } catch (...) {
+      return SYM_OP_INVALID_ARG;
+    }
+  }
   if (argc < 2 || argc > 5) {
     return SYM_OP_INVALID_ARG;
   }
@@ -4394,11 +4580,21 @@ sm_status op_numeric(const char* const* argv, int argc, sm_result* out) {
   /* [DESIG-REPL/b1-audit] argc 1..2: segundo slot OPCIONAL = dígitos SOLICITADOS
    * (numv(pi,50)); a lib sempre rotulou solicitada-vs-efetiva, então pedir mais do que a
    * máquina representa é honestidade, não erro. <=0/não-inteiro vira recusa nomeada própria
-   * da borda (espelho do InvalidDigitsRequest da lib). */
+   * da borda (espelho do InvalidDigitsRequest da lib).
+   * [SPEC-A4/LN-ALIAS] esta porta serve ALSO 'numeric(e[,N])' — o alias LONGO append-only;
+   * numv permanece a forma canônica documentada (mesma porta, mesmo contrato). */
   if (argc < 1 || argc > 2) {
     return SYM_OP_INVALID_ARG;
   }
   long long requested_digits = static_cast<long long>(machine_precision().decimal_digits);
+  /* [SPEC-A4/§5-alt-2] procedência VISÍVEL: dígitos explícitos vencem (fonte:explicita); sem
+   * eles, o setting da sessão ('precision N') vale e é rotulado (fonte:session) — nunca silêncio;
+   * sem nenhum dos dois, o laudo mantém o formato histórico (precisão de trabalho da máquina). */
+  const char* digits_fonte = nullptr;
+  if (g_precision_setting_digits > 0) {
+    requested_digits = g_precision_setting_digits;
+    digits_fonte = "session";
+  }
   if (argc == 2) {
     char* endp = NULL;
     long long digits = strtoll(argv[1], &endp, 10);
@@ -4407,6 +4603,7 @@ sm_status op_numeric(const char* const* argv, int argc, sm_result* out) {
       return SYM_OP_INVALID_ARG;
     }
     requested_digits = digits;
+    digits_fonte = "explicita";
   }
   if (!text_to_expr(argv[0], &e, &cat)) {
     return SYM_OP_INVALID_ARG;
@@ -4446,8 +4643,14 @@ sm_status op_numeric(const char* const* argv, int argc, sm_result* out) {
       if (dig.available) {
         Expression pub = approximate(Numeric{dig.value});
         char line_prec[96];
-        std::snprintf(line_prec, sizeof(line_prec), "precisao:solicitada=%lld;efetiva=%lld",
-                      dig.requested_digits, dig.effective_digits);
+        if (digits_fonte != nullptr) {
+          std::snprintf(line_prec, sizeof(line_prec),
+                        "precisao:solicitada=%lld;fonte:%s;efetiva=%lld",
+                        dig.requested_digits, digits_fonte, dig.effective_digits);
+        } else {
+          std::snprintf(line_prec, sizeof(line_prec), "precisao:solicitada=%lld;efetiva=%lld",
+                        dig.requested_digits, dig.effective_digits);
+        }
         char line_err[96];
         std::snprintf(line_err, sizeof(line_err), "erro_acotado:max=%.1e", dig.achieved_error);
         const std::string conds = std::string("metodo:") + dig.method + "\n" + line_prec +
@@ -4473,8 +4676,14 @@ sm_status op_numeric(const char* const* argv, int argc, sm_result* out) {
       if (rec.available && rec.origin == NumericOrigin::MachineApproximation) {
         Expression pub = approximate(Numeric{rec.value.to_double().value_or(0.0)});
         char line_prec[96];
-        std::snprintf(line_prec, sizeof(line_prec), "precisao:solicitada=%lld;efetiva=%lld",
-                      rec.requested_digits, rec.effective_digits);
+        if (digits_fonte != nullptr) {
+          std::snprintf(line_prec, sizeof(line_prec),
+                        "precisao:solicitada=%lld;fonte:%s;efetiva=%lld",
+                        rec.requested_digits, digits_fonte, rec.effective_digits);
+        } else {
+          std::snprintf(line_prec, sizeof(line_prec), "precisao:solicitada=%lld;efetiva=%lld",
+                        rec.requested_digits, rec.effective_digits);
+        }
         char line_err[96];
         std::snprintf(line_err, sizeof(line_err), "erro_acotado:max=%.1e", rec.absolute_error_bound);
         const std::string conds = std::string("metodo:") + rec.method + "\n" + line_prec +
@@ -4741,17 +4950,52 @@ sm_status op_n_series(const char* const* argv, int argc, sm_result* out, bool is
  * SEMPRE [aproximado], jamais [exato]; avisos (singularidade interior etc.) viram condicoes
  * nomeadas — dados da lib, nunca texto silencioso. */
 sm_status op_n_integrate(const char* const* argv, int argc, sm_result* out) {
-  if (argc != 4) return SYM_OP_INVALID_ARG;
+  /* [UIW/G3] CONTRATO DE ARIDADE desta porta (documentado e fechado):
+   *   4 -> n_integrate(f,var,lo,hi)                  forma plana LEGADA (byte-a-byte intacta)
+   *   k -> n_integrate(f,[v1,l1,h1],...,[vk,lk,hk])  RANGES-LISTA (R1; k-1 faixas, Fubini da lib)
+   * Forma malformada no modo ranges ⇒ <n_integrate_range_shape_invalid>. O gate de aridade da
+   * sessão entrega 2..9 (f + até 8 faixas = teto declarado pela lib); quem valida é a porta. */
+  bool list_mode = argc >= 2 && argv[1][0] == '[';
+  if (!list_mode && argc != 4) return SYM_OP_INVALID_ARG;
+  if (list_mode && (argc < 2 || argc > 9)) return SYM_OP_INVALID_ARG;
   Expression f, var, lo, hi;
   sm_err_cat cat = SYM_ERR_NONE;
   bool too_big = false;
-  if (!text_to_expr(argv[0], &f, &cat) || !text_to_expr(argv[1], &var, &cat) ||
-      !text_to_expr(argv[2], &lo, &cat) || !text_to_expr(argv[3], &hi, &cat)) {
-    return SYM_OP_INVALID_ARG;
-  }
   NIntegrationResult r;
   try {
-    r = n_integrate(f, {IteratedRange{var, lo, hi}});
+    if (list_mode) {
+      std::vector<IteratedRange> ranges;
+      for (int i = 1; i < argc; i++) {
+        Expression a;
+        if (!text_to_expr(argv[i], &a, &cat) || !is_list(a) || a.args().size() != 3u) {
+          copy_capped("n_integrate_range_shape_invalid", out->qualifier, sizeof(out->qualifier),
+                      NULL_BOOL());
+          return SYM_OP_INVALID_ARG;
+        }
+        const std::vector<Expression> items = a.args(); /* cópia nomeada: lição FIX-UAF */
+        /* [UIW/G3/BORDAS] mesma dobra de bordas da forma-expressão (paridade CMD≡expr): bordas
+         * puramente numéricas viram racionais canônicos; dependentes/símbolos intactos. */
+        ranges.push_back(IteratedRange{items[0], fold_if_pure_numeric(items[1]),
+                                       fold_if_pure_numeric(items[2])});
+      }
+      if (!text_to_expr(argv[0], &f, &cat)) {
+        copy_capped("n_integrate_range_shape_invalid", out->qualifier, sizeof(out->qualifier),
+                    NULL_BOOL());
+        return SYM_OP_INVALID_ARG;
+      }
+      r = n_integrate(f, ranges);
+    } else {
+      if (!text_to_expr(argv[0], &f, &cat) || !text_to_expr(argv[1], &var, &cat) ||
+          !text_to_expr(argv[2], &lo, &cat) || !text_to_expr(argv[3], &hi, &cat)) {
+        return SYM_OP_INVALID_ARG;
+      }
+      /* [UIW/G3/BORDAS] paridade com o modo ranges: bordas numéricas dobradas antes da porta
+       * (entradas que antes recusavam agora resolvem; goldens existentes byte-a-byte — nenhum usa
+       * borda não-reduzida, medição pós-fiação). */
+      lo = fold_if_pure_numeric(lo);
+      hi = fold_if_pure_numeric(hi);
+      r = n_integrate(f, {IteratedRange{var, lo, hi}});
+    }
   } catch (...) {
     return SYM_OP_INVALID_ARG;
   }
@@ -4774,6 +5018,13 @@ sm_status op_n_integrate(const char* const* argv, int argc, sm_result* out) {
   out->approximate = !out->exact;
   copy_capped(numeric_status_name(r.status), out->qualifier, sizeof(out->qualifier), NULL_BOOL());
   std::string conds;
+  /* [UIW/G3] WITNESS DA ORIGEM (molde OdeSolution.origin de n_ode / transcendental_digits): todo
+   * caminho de n_integrate é AMOSTRAGEM — a origem viaja como DADO visível ('origem:...'), nunca
+   * silêncio. Só no modo RANGES-LISTA: a forma plana legada mantém seus goldens byte-a-byte. */
+  if (list_mode) {
+    conds += "origem:";
+    conds += numeric_origin_name(r.origin);
+  }
   for (const NumericWarning w : r.warnings) {
     if (!conds.empty()) conds += "\n";
     conds += "aviso:";
@@ -5567,6 +5818,23 @@ sm_status dispatch(void* user, sm_op op, const char* const* argv, int argc,
     }
     case SYM_OP_DECLARE_FN:
       return op_declare_fn(argv, argc, out); /* [DECL-FIRST] registro de declarações */
+    case SYM_OP_SET_PRECISION: {
+      /* [SPEC-A4/§5-alt-2] Setting de precisão da sessão (molde do transporte SYM_OP_DECLARE_FN:
+       * a sessão notifica, o motor guarda). 'off' limpa; inteiro >=1 configura. A validação dura
+       * é da borda numv (que rotula fonte:session|explicita); aqui só se guardava o dado. */
+      if (argc != 1) return SYM_OP_INVALID_ARG;
+      if (strcmp(argv[0], "off") == 0) {
+        g_precision_setting_digits = 0;
+        return SYM_OP_OK;
+      }
+      char* endp = NULL;
+      const long long digits = strtoll(argv[0], &endp, 10);
+      if (endp == argv[0] || *endp != '\0' || digits < 1) {
+        return SYM_OP_INVALID_ARG;
+      }
+      g_precision_setting_digits = digits;
+      return SYM_OP_OK;
+    }
     default:
       return SYM_OP_NOT_SUPPORTED; /* operacao fora do contrato: nunca palpite */
   }
@@ -5589,7 +5857,9 @@ extern "C" const char* smu_expr_op_name(unsigned i);
 namespace {
 const char* const kExportedExprOps[] = {"diff", "intg", "lim", "series", "solve", "at",
                                         "simplify", "expand", "factor", "together", "apart",
-                                        "cancel", "texp", "treduce", "numv", "substitute",
+                                        "cancel", "texp", "treduce", "numv",
+                                        /* [SPEC-A4/LN-ALIAS] alias longo append-only de numv */
+                                        "numeric", "substitute",
                                         "roots", "find_root", "n_sum", "n_product",
                                         "n_integrate", "optimize"};
 }  // namespace

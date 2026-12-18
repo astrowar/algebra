@@ -1,1 +1,1 @@
-intg(x^2,x,[0,1])recusado: entrada invalida para esta operacao
+intg(x^2,x,[0,1])[exato] <closed> 1/3

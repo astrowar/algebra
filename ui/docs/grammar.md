@@ -61,10 +61,12 @@ pelo MESMO parser antes de chegar ao motor.
 | `eval(e)` | 1 | SYM_OP_EVAL |
 | `diff(f,x[,n])` | 2–3 | differentiate |
 | `intg(f,x)` / `intg(f,x,a,b)` | 2 ou 4 | integrate / integrate_definite (aridade 3 recusada com motivo — [SHC-221]) |
+| `intg` RANGES-LISTA ([UIW/G2/E6]) | 2–5 | superfície E6 (`api_propostas_calculo.md` §2.E6): R1 `intg(f,[v,lo,hi],…)` (listas completas de 3, ≥1, convenção WL) ou R2 `intg(f,v,[lo,hi],…)` (pares); UMA faixa ≡ integrate_definite, MULTIFAIXAS → integrate_iterated (domínio Real; slot `@spec` NÃO existe no modo ranges); forma malformada/mista ⇒ `<intg_range_shape_invalid>` |
 | `lim(f,x,a)` / `lim(f,x,a,d)` | 3–4 | limit; `[DESIG-REPL/b2-audit]` slot OPCIONAL `d` = direção lateral na convenção Wolfram (`limit.hpp`): `-1` pela esquerda (x→a⁻), `+1` pela direita (x→a⁺), `0` bilateral explícito; fora de {-1,0,1} ⇒ `<limit_direction_invalid>` |
 | `series(f,x,a,n)` | 4 | series+taylor path |
 | `simplify(e) expand(e) factor(e) together(e) cancel(e) texp(e) treduce(e) numv(e)` | 1 | fronteira algébrica |
 | `numv(e[,N])` | 1–2 | `[DESIG-REPL/b1-audit]` slot OPCIONAL `N` = dígitos SOLICITADOS (inteiro ≥1); a lib rotula solicitada-vs-efetiva (clamp honesto na precisão da máquina); inválido ⇒ `<numv_digits_invalid>` |
+| `n_integrate(f,var,lo,hi)` / `n_integrate(f,[v,lo,hi],…)` | 4 ou 2–9 | quadratura numérica ([UIW/G3]): forma plana LEGADA intacta; RANGES-LISTA R1 (listas completas de 3) ativa o Fubini adaptativo-aninhado da lib — saídas rotulam `[aproximado] <converged>` + witness `origem:machine-approximation` nas condições (molde n_ode/laudos numv); bordas puramente numéricas são DOBRADAS na borda (`0-1`→`-1`; precedente UI-R1/FOLD — dependentes/π intactos); ordem inválida/variável duplicada caem em `<invalid-argument>` GENÉRICO (pedido-de-lib: causa tipada no canal numérico — tmp/uiW_progress.md); forma malformada ⇒ `<n_integrate_range_shape_invalid>` |
 | `apart(e[,x])` | 1–2 | apart |
 | `eq(l,r)` | 2 | equivalent |
 | `solve(eq,x)` / `solve([eq1,..],[x,y])` | 2 | solve (Complete default; argumentos extras recusados com motivo — [SHC-222]); relações puras `< <= > >=` caem na FACE DE DESIGUALDADES (abaixo) |
@@ -260,6 +262,10 @@ RECUSA: ela passou a nomear o que falta, distinguindo as duas situações em vez
 | denominador quadrático com parâmetro e sinal **negativo declarado** (`assume a < 0`, literalmente) | `negative_parameter_branch` | família log/artanh; sob domínio Real a linha existe (peça 2b) — este nome sai quando falta regra para ESTE formato |
 | hipótese declarada e mesmo assim sem regra | `quadratic_rule_absent` | ausência de REGRA proponente (não de verificação) |
 | substituição formal publicada | `formal_substitution` | não é recusa: expressão condicional |
+| argumento-de-ordem de `diff` não é inteiro positivo (`diff(x,x,x)`, `diff(f,x,y)`) | `diff_order_not_positive_int` | paridade CMD≡expressão ([UIW/G1]): as duas portas publicam o MESMO literal; characterization cru anterior pinado em 330 foi re-pinado legitimamente. Pedido-de-lib registrado: canal tipado na lib para esta causa (hoje vive só na borda) |
+| faixas de dependência INVERTIDA em ranges-lista (`intg(x*y,[y,0,x],[x,0,1])`) | `iter_range_inverted` | literal VERBATIM da lib (IntegrationRefusal); recusa nomeada nas duas portas — o valor condicional mudo (1/4·x²) deixou de ser publicado (E6 §5.2 pin RED-first atendido) |
+| variável de faixa DUPLICADA (`intg(f,[x,0,1],[x,0,2])`) | `duplicate_range_variable` | literal VERBATIM da lib (append-only SPRINT-2/L1) |
+| forma de range malformada no modo ranges-lista | `intg_range_shape_invalid` | lista ≠3 elementos (R1)/≠2 (R2), mistura R1+R2, slot '@' no modo ranges — validação de FORMA na borda; matemática continua sendo da lib |
 
 Dois incidentes medidos dentro desta classe, ambos corrigidos: devolver `mentioned` no lugar de
 "detectado" fazia a recusa SEM hipótese cair sem nome — justamente o caso que mais precisa dele; e o
@@ -517,6 +523,35 @@ Três detalhes medidos e tratados nesta fatia:
 Resultados implícitos (`==(...)`) saem em forma canônica porque a gramática da linha não tem relações;
 isso é limitação registrada, não erro silencioso. Condições e soluções singulares perdidas por divisão
 viajam no canal de condições.
+
+## Adoções da SPEC — `docs/design/repl_evolution_spec.md` §5 (onda uiW/ui-wave-fecho)
+
+Bloco de decisões para auditoria futura: cada adição cita a recomendação do autor da spec que a
+originou. Estado base: 30f0142; medições em `tmp/uiW_progress.md` e probes `tmp/uiW_probe*`.
+
+- **[SPEC-A3/§5-alt-3] `:format standard` = alias EXPLÍCITO um-para-um de `linear`.** Motivo do
+  autor: mapear `standard`→`pretty` criaria dois nomes pro mesmo formato e uma colisão muitos-para-um
+  silenciosa. Implementado como MESMA branch de `linear` em session.c (zero semântica nova);
+  `pretty` permanece o bonito default; a mensagem de erro de `:format` lista os cinco nomes.
+- **[SPEC-A4/§5-alt-1] alias LONGO `numeric(e[,N])` mantendo `numv` canônico.** O autor discorda de
+  aceitar `N[...]`: colide com o espaço de nombres simples, enfraquece o catálogo FECHADO e copia o
+  problema de namespace da WL. Implementação: `numeric` entra no catálogo/parser, na tabela de comandos
+  e nas tabelas de ops-de-expressão com a MESMA porta de `numv` (padrão [LN-ALIAS] append-only,
+  precedentes coth/sech/csch). `N(...)` e `N[...]` viram RECUSA NOMEADA orientativa
+  (`use_numv_for_numeric`, guidance "use numv(pi,50)") nas duas rotas de entrada (linha avulsa e
+  argumentos de comando); binding declarado de `N` tem precedência (a sessão manda no próprio
+  vocabulário). Bônus characterizado: `N[pi]` antes parseava como produto implícito `N * list(pi)`.
+- **[SPEC-A4/§5-alt-2] procedência VISÍVEL do setting de precisão — `:precision N | off`.** O autor
+  discorda do ":precision mudo" (setting que silently altera numv subsequente): a configuração agora
+  (i) imprime confirmação na tela e (ii) cada laudo numv subsequente carrega a fonte —
+  `precisao:solicitada=N;fonte:session;efetiva=M` quando os dígitos vêm do setting e
+  `...;fonte:explicita;...` quando vem do slot explícito (que sempre vence). Sem setting e sem slot,
+  o laudo histórico permanece byte-a-byte (precisão de trabalho da máquina — neutrality registrada).
+  Transporte: op NOVO append-only `SYM_OP_SET_PRECISION` (molde do `SYM_OP_DECLARE_FN`; a sessão
+  notifica, o motor guarda — nenhum campo novo em `sm_engine`). Re-pins legítimos: goldens 233/234
+  (dígitos explícitos passaram a rotular `fonte:explicita`).
+- **[UIW/G1–G3] faces E6/n_integrate/diff** documentadas nas seções próprias (tabela de comandos e
+  tabela de causas nomeadas acima) — mesma disciplina de rastreabilidade.
 
 ## NÃO suportado (registrado, não adivinhado)
 - `a := expr` (atribuição) e definição de funções abstratas — erro de sintaxe claro;

@@ -1,1 +1,1 @@
-diff(x,x,x)recusado: entrada invalida para esta operacao
+diff(x,x,x)recusado: entrada invalida para esta operacao <diff_order_not_positive_int>
