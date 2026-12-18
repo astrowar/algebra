@@ -125,6 +125,7 @@ add_library(symmath
   src/engine/term_apply.cpp
   src/calculus/differentiate.cpp
   src/calculus/diff_detail.cpp
+  src/calculus/vector_ops.cpp         # [SPRINT-1] N1/N2/N10: gradient/jacobian/hessian/divergence/curl/classify_critical_point (costura pura sobre differentiate)
   src/calculus/integrate.cpp
   src/calculus/limit.cpp
   src/calculus/continuity.cpp      # [SPRINT-1/F2] classify_continuity_at sobre limit+laterais existentes
@@ -428,6 +429,8 @@ target_sources(symmath_math_calculus PRIVATE
   tests/calculus_diff_adversarial_test.cpp)    # [DAS-001] bateria adversarial do operador D (§1..§12 da spec do dono; characterization-first)
 target_sources(symmath_math_calculus PRIVATE
   tests/comb_integration_test.cpp)             # [COMB-001] integração D×dsolve×faces numéricas ('combine com dsolve e ndsolve'; append-only)
+target_sources(symmath_math_calculus PRIVATE
+  tests/calculus_vector_ops_test.cpp)          # [SPRINT-1] pins N1/N2/N10 (GT Wolfram medido + recusas nomeadas; append-only)
 target_link_libraries(symmath_math_calculus PRIVATE symmath)
 add_test(NAME math_calculus COMMAND symmath_math_calculus calculus)
 set_tests_properties(math_calculus PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
