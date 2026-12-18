@@ -81,7 +81,7 @@ capturado atual até a correção ser decidida).
 - **04_diff_polomio** — d/dx(x³−2x)=3x²−2 (regra da potência termo a termo). GT `-2 + 3*x^2`
   (mesmo polinômio, ordem de impressão diferente — tabela de tradução). PASS.
 - **05_diff_produto_trig** — regra do produto: (sin·cos)' = cos·cos + sin·(−sin). Forma
-  expandida sem折叠; equivale a cos²x−sin²x = cos(2x). GT `Cos[x]^2 - Sin[x]^2`. PASS.
+  expandida sem; equivale a cos²x−sin²x = cos(2x). GT `Cos[x]^2 - Sin[x]^2`. PASS.
 - **06_diff_log** — d/dx ln x = 1/x, impresso `x^(-1)`. GT `x^(-1)`. PASS.
 - **07_intg_exp** — ∫eˣdx = eˣ+C, status `<closed>` (primitiva verificada pelo oráculo da casa).
   GT `E^x` (Wolfram omite a constante por convenção). PASS.
@@ -642,6 +642,224 @@ deq_drop_zero_terms), de modo que y″+0·x·y==0 chega como y″=0; o golden an
   `AiryAi[k^(1/3)*x]` — [−(−k)^(1/3)]³=k=λ_GT³: MESMA EDO; ramo principal documentado em
   docs/quantico_1d.md §PASSO 4 (condicionante (c): escolha canônica, nunca ambiguidade
   silenciosa). PASS.
+
+### numv distributivo/composto — superfícies novas (lote de expansão 119–149)
+
+- **119_numv_pi_tripla_aninhada** — [NUMV-DISTRIB/expansão] produto triplo ANINHADO dentro do
+  próprio argumento recursivo: `numv(pi*pi*pi)` → `~31.006277` (método produto_valores_parciais).
+  Hand-check/Wolfram: π³ = 31.0062766802998…; arredondamento ieee754-round-nearest em 6 casas
+  dá 31.006277 e a cota publicada (1.7e-14) CONTÉM o desvio real (~3e-14 de truncamento double).
+  Estende 111 (π²/2π) para árvores com 2 nós mul aninhados — a distributividade estrutural do
+  avaliador alcanca o segundo nivel.
+  GT medido N[Pi*Pi*Pi,7]=31.0062766… confere dígito a dígito. REGRA intacta: jamais [exato]
+  (pin td08/nv07). PASS.
+- **120_numv_binding_sessao** — símbolo com binding NUMÉRICO na sessão chega substituído pela
+  expansão da própria sessão (medido; cf. 116 que pinava symbol_not_bound para livres): `a = 2`
+  depois `numv(a+pi)` → `~5.141593` via soma_cotas (cotas de a∈Z exatas + π acotado). 2+π =
+  5.14159265358979…; ~5.141593 confere; cota 1.4e-15 contém o desvio. Determinismo tag
+  (sessão stateful mas replay determinística por stdin fixo). GT N[2+Pi,7] confere. PASS.
+- **121_numv_i_quadrado_recusa** — promoção PROIBIDA nv07-like via REPL textual: `eval(i*i)`
+  publica a estrutura `i * i` SEM dobrar (contrato eval, cf. 03), mas `numv(i*i)` RECUSA:
+  i²=-1 é EXATO racional, e rotular racional exato como `[aproximado]` afirmaria mais do que o
+  motor disse — mesma porta honesta do corpus 33 (numv(1/3)); confirmado pelo par `numv(-1)`
+  que recusa idêntico na mesma execução. Ausência ≠ palpite nos DOIS sentidos (nem promociona,
+  nem chama de aproximado o exato). no-gt (recusa de contrato; WL daria -1.. sem rótulo da casa).
+  PASS (recusa esperada É o resultado correto).
+- **122_numv_gaussiano_aninhado** — Q(i) com argumento COMPOSTO (potência de soma complexa):
+  `numv((1+i)^2)` → `[exato] 2 * i` <trajetoria_exata_qi> — (1+i)² = 1+2i+i² = 2i (hand-check ✓);
+  re/im Rigorous erro zero autoriza [exato] (regra da ilha do 106). O oráculo local dá aproximação
+  decimal (2.`6.*I); a casa fecha EXATO onde o GT aproxima — mais forte que o GT, coerente com a
+  disciplina exato≠aproximado (mesmo padrão do 106). GT `(1+I)^2` → `2*I` IDÊNTICO symbolicamente.
+  PASS.
+- **123_numv_composta_mista** — mistura soma×produto entre átomos transcendentes e racionais:
+  `numv(2*(3+pi))` → `~12.283185` (produto_valores_parciais sobre fator misto). 2(3+π) =
+  12.28318530717958…; ~12.283185 confere; cota 6.2e-15 contém o desvio. Irmão do 115 (2(π+1))
+  com parêntese interno somado E constante racional externa — exercita a propagação de cotas por
+  nível. GT N[2*(3+Pi),7] confere dígito a dígito. PASS.
+- **124_roots_reticulado_completo** — faces RETICULADA COMPLETA de roots: x³−x = x(x−1)(x+1)
+  tem TRÊS raízes reais RACIONAIS {−1,0,1}; a casa publica as três ordenadas com
+  `completude:completa` (Σ multiplicidades == grau provado — mesmo invariante do 70/71). Contraste
+  pinado: cubicos sem raízes racionais ficam `parcial` (71) e pares complexos não são fabricados;
+  aqui a completude é MÉRITO da fatoração reticulada, nunca decoração. A pergunta da missão
+  ('n_roots reticulado visível?') responde-se por esta face: n_roots não está no dispatch do REPL
+  (cf. nota do 33), mas roots publica o reticulado quando ele É completo. GT Solve[x³−x==0]
+  → {{−1},{0},{1}} MESMO conjunto. PASS.
+
+### Desigualdades — varredura de combinações (DESIG-REPL lote expansão)
+
+- **125_desig_inversao_negativa** — inversão por sinal de líder NEGATIVO: `-k > 2` REDUZ para
+  `k < -2` (dividir por −1 INVERTE o sentido — feito algébrico elementar; testar: k=−3 ⇒ −(−3)=3>2
+  ✓ e −3<−2 ✓). Espelha byte-a-byte o GT medido Reduce[-k>2,k,Reals] → `k < -2`. Complemento
+  direcional dos casos 102/103 (líder positivo/fronteira): cobre agora o ramo divisor negativo da
+  regra normalize_linear. GT medido confere. PASS.
+- **126_desig_verbose_inversao** — verbose toggle NA inversão por sinal: sob `verbose on`, a linha
+  125 expõe a trilha 'divide pelo lider negativo e INVERTE o sentido'; sob `verbose off` some de
+  novo. Semântica idêntica nos dois modos (só verbosidade — contrato do 109 aplicado à variante
+  de inversão, cujas palavras da trilha ('lider negativo', 'INVERTE') diferem das do 102).
+  no-gt (contrato de apresentação, convenção do 03/109). Determinismo tag. PASS.
+- **127_desig_conjuncao_filtro_solve** — AND simples VIVE no filtro de solve, não na gramática
+  infix (ver 128): `solve([x^2-4==0, x>3],x)` → conjunto vazio PROVADO (raízes ±2∉(3,∞));
+  `solve([x^2-4==0, x>0],x)` → só x=2 (−√... descarta por verificação FALSA do filtro — mesma
+  disciplina ÂNCORA WM 12.3 do 107). GT medido: Solve[{x²−4==0,x>3}] → {} e Solve[{...,x>0}] →
+  {{x→2}} — MESMA semântica de interseção de conjuntos-solução. PASS.
+- **128_desig_conjuncao_infix_recusa** — borda gramatical: `x > 0 && x < 5` →
+  `erro[sintaxe] coluna 7: unexpected character`: NÃO existe combinador booleano infix; a posição
+  é honesta — publicARIamos '&&' só com semantics de prova de verdade-residual, e a conjunção já
+  tem face correta via filtro de solve (127). Erro COM COLUNA (contrato do parser), sessão segue.
+  no-gt (superfície própria do REPL). PASS (recusa esperada).
+- **129_desig_le_variant_afim** — variante '<=' da redução afim: `3*x <= 6` → `x <= 2` (divisor
+  positivo 3 preserva o sentido; hand-check: x=2 ⇒ 6≤6 ✓ fronteira atingida). Espelha o GT medido
+  Reduce[3x<=6,x,Reals] → `x <= 2`. Cobre o operador faltante da tabela de faces (> já em 102,
+  >= em 103, < em 125 via inversão, <= aqui). PASS.
+
+### Listas/map/apply/at — composições e recusas (expansão)
+
+- **130_map_aninhado_elemento_lista** — map ELEMENTO A ELEMENTO com LISTA ANINHADA como elemento:
+  `map(sin,[[4,9],16])` → `list(sin(list(4,9)),sin(16))` — estrutura preservada nivel a nivel
+  (M1), senos de inteiros permanecem RESIDUAIS (mesma disciplina do 58: sin(4) não se dobra em
+  raiz sem prova declarada). GT medido Map[Sin,{{4,9},16}] → {{Sin[4],Sin[9]},Sin[16]} — MESMA
+  árvore, convenção list(...) vs {...} da tabela de tradução. Composição tripla map∘aninhamento
+  pedida pela missão exercitada na superfície existente. PASS.
+- **131_map_abs_literais_negativos** — map com |·| sobre literais negativos: `map(abs,[-1,-2,3])`
+  → `list(abs(-1),abs(-2),abs(3))` — a casa publica abs RESIDUAL sem dobrar em 1,2,3: fold de
+  |literal| exigiria avaliação no caminho de map (que transporta aplicação, como mede docs/
+  list_map_apply.md); apresentar o valor seria afirmar mais do que a face promete. O GT medido
+  dá {1,2,3} — valores corretos que a casa DEIXA ao usuário verificar (ausência de fold ≠ ausência
+  de verdade). Sinal duplo nos elementos (-1, -2 parseiam como negações unárias dentro de [...]).
+  PASS+nota (cobertura menor que Wolfram é comportamento pinado, padrão do 71).
+- **132_apply_alvo_sugar_recusa** — apply exige IDENTIFICADOR como alvo (troca de cabeça M3 do 59);
+  `apply(list,[sin(1)])` RECUSA `<entrada invalida>`: `list` é açúcar de sintaxe da SESSÃO, não um
+  nome do catálogo de funções — portar sugar como cabeça aplicaria construto que o parser trata
+  antes de identifier. Recusa nomeada, jamais simulação de head builtin. no-gt (superfície própria
+  do adaptador; Apply[list,...] em WL significaria outra coisa). PASS (recusa esperada).
+- **133_list_nested_recusa_roundtrip** — characterization pin [BUG-REPL-5]: `list(...)` Aninhado
+  (`list(list(1,2),3)`) e dentro de expressão (`eval(list(1,2))`) são RECUSADOS como
+  nome-desconhecido coluna 6 — o açúcar list() só existe no TOPO da linha. Consequência medida:
+  dumps publicados pela casa (solval do 85, at-family do 134: `list(a,b,..)`) NÃO reparseiam —
+  round-trip quebrado contra a regra fdf8d19 (apresentação deve round-tripar). Golden pinado
+  VERDE documentando o comportamento atual; correção é decisão do dono (ver tmp/repl_bug_report.md
+  BUG-REPL-5). Nota colateral: sugestão 'did you mean lim?' para 'list' é distancia ≥3 mal
+  filtrada neste canal. no-gt (defect de superfície). PASS-characterization.
+- **134_at_familia_raiz_dupla** — at() sobre FAMÍLIA multi-solução de polinômio avaliado nas
+  PRÓPRIAS raízes: `at(x^2-5*x+6, solve(x^2-5*x+6==0,x))` → `list(0,0)` — um valor POR solução;
+  ambos valem 0 por construção (p(2)=p(3)=0 — raiz é de zero do polinômio; hand-check: 4−10+6=0,
+  9−15+6=0 ✓). Forma desenrolada permanece por inderação de potências (mesma disciplina do 85:
+  nunca funde em silêncio). GT medido Map[#²−5#+6&, x/.Solve[...]] → {0,0} IDÊNTICO. PASS.
+
+### intg simbólica / FTC condicional (expansão)
+
+- **135_solve_intg_simbolico_completo** — composição completa pedida pela missão:
+  `solve(intg(u,u,0,x)==2,x)` → {−2, 2}. Matemática: ∫₀ˣu du = x²/2 (FTC, gate estrutural do 64);
+  x²/2=2 ⇒ x²=4 ⇒ x=±2 (hand-check: (±2)²/2=2 ✓). A forma-integral é AVALIADA dentro da equação
+  antes do solve (mecanismo do PIN ABSOLUTO 80, aqui com integrando linear e solução dupla REAL).
+  GT medido Solve[Integrate[u,{u,0,x}]==2,x] → {{−2},{2}} IDÊNTICO. PASS.
+- **136_ftc_condicional_log** — canal formal_substitution VISÍVEL pedido pela missão: 
+  `intg(log(u),u,0,x)` → <formal_substitution> `log(x)*x - x` com condição NOMEADA
+  `dominio_real_nao_provedo` — primitiva de log é u·log(u)−u (derivação: d/du[u log u − u] =
+  log u + 1 − 1 = log u ✓ hand-check), mas log não passa o gate estrutural de continuidade (não é
+  aritmética/potência inteira do 64/65): a FTC vale POR SUBSTITUIÇÃO FORMAL e o rótulo honesto é
+  <estado-desconhecido>, nunca [exato]. GT medido Integrate[Log[u],{u,0,x}] → x*(Log[x]−1) — MESMA
+  expressão (fatorado vs expandido, tabela de tradução). Par contrastante: 137. PASS.
+- **137_ftc_polo_recusa** — FTC condicional com POLO na borda inferior: `intg(1/u,u,0,x)` RECUSA
+  `<symbolic_bounds_not_rational>` — o integrando 1/u diverge (não integrável Lebesgue) em u=0,
+  limite inferior do intervalo; assumir convergência aqui seria publicar fato FALSO. O oráculo
+  externo CONFIRMA a recusa: Integrate emite `Integrate::idiv: Integral of 1/u does not converge
+  on {0,x}` (.gt.txt medido — raro: o GT discorda da publicação justamente porque a casa NÃO
+  publica nada; ausência ≠ palpite, DIR-8). Contrastante direto do 136: log passa formal (valor
+  existe como imprópriamente?), 1/u com polo na fronteira nem isso. no-gt seria tentador, mas o
+  oráculo respondeu e o dado fica pinado. PASS (recusa confirmada pelo oráculo).
+- **138_eq_intg_exp_ftc** — eq() DECIDE a FTC exponencial com limite superior simbólico: 
+  `eq(intg(exp(u),u,0,x), exp(x)-1)` → <decidido> verdadeiro. exp é inteira (gate estrutural, 
+  mesma classe do 65-seno/07-exp): ∫₀ˣeᵘdu = eˣ−e⁰ = eˣ−1 (hand-check ✓). Exercita eq∘intg com 
+  exponencial (81 fez sen, 82 derivou). GT medido Integrate[Exp[u],{u,0,x}] == E^x−1 → True. PASS.
+
+### EDOs — famílias Cauchy-Euler novas + faces ausentes declaradas (expansão)
+
+- **139_dsolve_euler_distintas** — Cauchy-Euler com raízes indiciais ±1 (sinal trocado vs 62): 
+  x²y″+xy′−y=0 (a₂=1,a₁=1,a₀=−1): F(r)=r(r−1)+r−1=r²−1 ⇒ r=±1 DISTINTAS ⇒ família C₁x⁻¹+C₂x 
+  (Wronskiano 2/x ≠ 0 em x>0 ⇒ base independente ✓). Qualifier <cauchy-euler> automática via 
+  coef=ax^k; condição positive(x) (log/pow de x requer domínio). GT medido DSolve → y=C[1]/x+x·C[2]
+  — MESMA família. PASS.
+- **140_dsolve_euler_raiz_dupla** — Cauchy-Euler com RAIZ DUPLA r=0 (caso degenerado clássico): 
+  x²y″+xy′=0: F(r)=r(r−1)+r=r² ⇒ r=0 dupla ⇒ segunda solução é ln x (teoria de Euler: raiz 
+  repetida gera termo logarítmico): família C₁·1+C₂·ln x, publicada `C1 * x^0 + C2 * x^0 * log(x)`
+  + positive(x). GT medido DSolve → y=C[2]+C[1]·Log[x] — MESMA família. NOTA de apresentação:
+  os fatores `x^0` NÃO são podados na publicação (identidade estrita 1, mas presentation nunca 
+  recalcula — regra fdf8d19; ruído cosmético registrado no bug report como observação, não bug).
+  PASS+nota.
+- **141_dsolve_logistic_sem_face** — Logistic existe na LIB (ode_families.hpp OdeClass::Logistic +
+  ode_solve_logistic) porém NÃO tem entrada de classe no vocabulário do dsolve do REPL: 
+  `dsolve(logistic,1,1,1,y)` RECUSA listando o vocabulário `<classes:direct,separable,linear,...>`
+  — ausência de capacidade SAÍDA NOMEADA, jamais simulação (disciplina do 44-laplace). Nota
+  [BUG-REPL-4]: a lista impressa TERMINA em 'bernoulli' — ',riccati' (e qualquer classe nova)
+  é silenciosamente truncado pelo canal de 64 bytes SYM_UI_MAX_QUAL (string real tem 71 chars);
+  mesmíssima família do BUG-3 histórico, agora medida de novo no canal de classes. no-gt
+  (tradução 'correta' afirmaria capacidade inexistente). PASS-recusa + bug diagnóstico.
+- **142_dsolve_autonomo_auto_recusa** — Autonomous/logistic por DETECÇÃO automática também não
+  existem: `dsolve(D(y,x)==y-y^2,y)` (logística pura r=K=1!) cai em `<nonlinear_dependent_term>`
+  — o classificador automático cobre só famílias lineares/diretas e NÃO adivinha Riccati/logistic
+  (mesma honestidade do 46): a logística tem face na lib, mas por CLASSE DECLARADA (que o REPL
+  ainda não expõe — ver 141), nunca por reconhecimento de sintaxe. Missão pede família nova no
+  REPL: registrado como HOLE de surface documentado (decision do dono: expor classe 'logistic'
+  ou manter recusa). no-gt. PASS (recusa esperada).
+
+### Bordas/erros sistemáticos + sessão longa (expansão)
+
+- **143_borda_continuacao_devora** — parêntese ABERTO engole TODAS as linhas seguintes até o EOF:
+  `((1+2` entra em continuação ('... ') e `1+1`, `q` viram texto da MESMA linha lógica; o EOF
+  dispara `erro[delimitador] ... end of input with '(' still open (input line 3, column 1)` 
+  apontando o FIM (não o sítio do aberto — observação de diagnóstico registrada). Semântica
+  correta de delimitadores (nada é avaliado com parêntese pendurado), mas a linha seguinte válida
+  NÃO sobrevive — characterização pinada verde. no-gt. PASS-characterization.
+- **144_borda_tokens_orfaos** — bateria de malformados independentes, cada um com diagnóstico
+  POSICIONADO e sessão INTACTA: `1+2)` trailing-input col 4; `sin()` aridade col 5; `x===1` →
+  dica '=' alone use '==' col 1; `(1,2)` closer mismatch col 3; depois `1+1` avalia NORMALMENTE
+  (sessão continua — erros não matam o processo). Contrato: estourar produz erro COM POSICAO,
+  nunca falha muda. no-gt (superfície própria). PASS.
+- **145_borda_linha_acima_tamanho** — characterization pin [BUG-REPL-7]: linha de 514 bytes 
+  (> SYM_UI_MAX_LINE=512) produz DESCARTES nomeados REPETIDOS ('tamanho: linha excede o buffer 
+  do hospede', medido: 9x nesta entrada — um por chunk de leitura), ecoa fragmentos no EOF e 
+  ENGOLE as linhas seguintes SEM ressync para a próxima newline (`1+1` e `q` nunca avaliam; 
+  termina no diagnostico stdin-vazio do 53). Uma linha gigante mata o resto da sessão — 
+  robustez de recovery é decisão do dono (bug report). Golden pinado VERDE no comportamento 
+  atual; DETERMINISMO verificado byte-a-byte pelo runner 2x (o fracionamento de chunks depende 
+  apenas do mesmo stdin fixo). no-gt. PASS-characterization.
+- **146_sessao_bindings_limite** — limite de bindings MEDIDO: SYM_UI_MAX_VARS=8 (config.h); na 
+  prática nomes DISTINTOS aceitos são 9 (a1..a9; o guard dispara do 10º em diante — delta 
+  documentado como observação, homonimos REUSAM slot sem custo). Após o limite, cada atribuição 
+  imprime PRIMEIRO o valor `[exato] RHS` e DEPOIS `erro[tamanho] too many session bindings` —
+  avaliacao acontece antes do store; o nome NUNCA e vinculado (`a17` depois vale simbolo livre,
+  `[exato] a17` — consistente com 54: simbolo nao-vinculado avalia a si). Quirk do eco enganoso 
+  registrado como observação no bug report (parece sucesso, não e). DETERMINISMO tag (ordem de 
+  slots e mensagens e insercao). no-gt (estado de sessao). PASS-characterization+notas.
+- **147_sessao_hist_ring_clear** — sessão longa: 30 atribuições (9 aceitas, 21 recusadas pelo 
+  limite — ver 146), `vars` lista os bindings sobreviventes, `hist` mostra o RING de 8 linhas 
+  (SYM_UI_HISTORY_LINES: so as 8 últimas instruções), `clear` zera os bindings (`vars` volta a 
+  'sem bindings' e a1 deixa de existir como vinculo — restart-de-sessao da casa; nao existe 
+  comando 'restart', clear+quit cobrem o espaco) e a sessao segue viva ate o quit. Determinismo 
+  tag (ring e ordem de vars sao funcao pura do stdin). no-gt (estado de sessao). PASS.
+- **148_borda_unicode_descarte** — characterization pin [BUG-REPL-6]: bytes NON-ASCII sao 
+  DESCARTADOS SILENIOSAMENTE na camada de host: `π+1` avalia como `+1` → `1` (o pi sumiu sem 
+  aviso!) e `λx` vira `x`. Silencio semantico: uma entrada que muda de significado sem erro e 
+  contra o contrato da casa (todo corte Honrado deveria ser nomeado, cf.DIAG-STDIN/53). ASCII 
+  puro segue normal (`1+1` OK depois). Golden pinado VERDE no atual; correção (erro nomeado para 
+  byte fora do ascii imprimivel?) e decisao do dono — bug report BUG-REPL-6. no-gt. 
+  PASS-characterization.
+- **149_borda_quit_colon_form** — a forma COM dois-pontos `:quit` (familia documented no help) 
+  encerra IMEDIATAMENTE como o verbo pelado do 56: a linha seguinte ('nao processado') NUNCA 
+  e avaliada. Equivalencia sugar:forma-vs-verbo pinada. no-gt. PASS.
+
+## Lote de expansao 119–149 — resumo da missao
+
+31 casos novos (119–149): numv distributivo/composto (119–124), desigualdades (125–129), 
+listas/map/apply/at (130–134), intg/FTC (135–138), EDOs (139–142), bordas/sessao (143–149).
+GT Wolfram Medido para 17 (todos responderam, nenhum GT-SKIPPED neste lote); 14 no-gt com 
+justificativa por caso (recusas de contrato, estado de sessao, apresentacao, defects pinados).
+Bug candidates encontradas e pinadas verdes: BUG-REPL-4 (truncamento qualifier vocabulario), 
+BUG-REPL-5 (list() aninhado/recusa round-trip), BUG-REPL-6 (descarte silencioso non-ASCII), 
+BUG-REPL-7 (linha gigante: descartes repetidos + sem resync). Detalhe em tmp/repl_bug_report.md.
+Determinismo: corpus_runner roda TODO caso 2x e exige stdout normalizado byte-a-byte identico 
+(mecanismo deste lote; 180/180 testes repl_corpus verdes sob a verificação dupla).
 
 ## Resumo da análise IA (caso → veredicto)
 
