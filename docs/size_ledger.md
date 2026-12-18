@@ -1446,3 +1446,43 @@ recuperar e que continuam vivos por compartilhamento (read_symbolic_square_den s
 quadratic_term_shape/rational_square_root/exact_isqrt servem sqrt_quadratic; squared_mul_term serve
 as pernas revertidas). Bytes de código-fonte ≠ bytes pós-link novamente confirmado no sentido
 CONSERVADOR (fonte previa economia maior que o realizado).
+
+**PASSO 2 — trinceta: REMOVIDAS row_fn_param_linear e row_log_ratio. REVERTIDA COM PERDA REAL
+MEDIDA: row_sqrt_circle** — motivo: tests/calculus_pole_audit_test.cpp (alvo math_calculus da suíte
+raiz) pina ∫√(1−x²)dx Closed sob AntiderivativeDomain::Real E a FTC definida ∫₀¹√(1−x²)=pi/4
+(witness WL) — exatamente a fatia SQ-CIRCLE. O status "não dispara em nenhum caso do corpus" da
+auditoria §3.1 é verdade PARA A SONDAS de 295 mas FALSO para a suíte da casa: mesmo padrão cego do
+passo 1 (chamada direta sem domínio Real ≠ canal da suíte). Linha restaurada byte-idêntica ao HEAD.
+Helpers compartilhados preservados: split_reciprocal/proportional_scale_expr seguem servindo
+parciais/recíprocas/jacobiana paramétrica da fatia Fn. Composições coth (âncoras arq-coth da
+campanha: ∫3coth(3x)=log(sinh 3x), ∫cosh(5x)/sinh(5x)) seguem fechando por rotas gerais com forma
+BYTE-IDÊNTICA após a morte do row_log_ratio (medido).
+
+RED medido antes da remoção: os 5 pins trinceta falhavam com as formas antigas
+(tmp/exec_row/red_step2.log); equivalência até constante provada na mesma sonda versionada
+(equiv_probe.cpp pares rat004/rat005/rat045/log004/rat038: D(diff)=0 + dupla confirmação).
+Re-pin: novamente ZERO goldens existentes alterados; os 5 pins novos (mesmo grupo) documentam as
+formas pós-trinceta (½·log(x+½) substitui ½·log(2x+1) etc., diferenças constantes absorvidas em C).
+
+Corpus pós-passo-2: 295/295 zero perdas + extras 4/4; formas-mudadas acumuladas = exatamente as
+10 re-pinadas (5 atan + 5 trinceta). Suítes: root 25/25 · ui-sym 25/25 · ui-adapter 131/131 ·
+campaign standalone 331/331 · guard OK.
+
+ROM medido (mesma receita/ build tmp/build-rom-exec):
+
+| Grandeza | Antes (865939a) | Depois passo 1 | Depois passo 2 | Δ total |
+|---|---:|---:|---:|---:|
+| integrate.cpp.obj seções .text* (objdump) | 72.896 B | 69.408 B | 68.016 B | **−4.880 B** |
+| código símbolos TU (nm -S, contagem dupla auditoria) | 146.224 B | 139.248 B | 136.464 B | −9.760 B (=2×Δ único) |
+| demo_integral_quadrature.stripped.exe (proxy pós-link) | 417.294 B | 413.710 B | 412.686 B | **−4.608 B** |
+| embedded_min.stripped.exe | 76.814 B | 76.814 B | 76.814 B | 0 B |
+
+Símbolos removidos (diretos): passo 1 = row_atan_numeric 1.152 + row_atan_general 1.744 +
+scaled_quadratic_denominator 400; passo 2 = row_fn_param_linear 880 + row_log_ratio 352.
+Balanço honesto vs hipótese do §14.3 (≈13–15 KB): realizado = −4,9 KB de objeto / −4,6 KB pós-link.
+As 4 pernas restantes (symbolic/radical/log_difference/sqrt_circle) RESISTIRAM à fusão sob corpus
+maior que a sondas — mantidas com justificativa medida uma a uma ([REVERTIDO-MEDIDO] nos commits
+119e9e2 e seguinte). Lição metodológica da execução (registrada para fusões futuras): a varredura
+de corpus sozinha NÃO é critério suficiente de perda-zero — só as suítes completas (root+ui) são
+sensíveis aos canais domínio-Real/FTC-definida/parsers-forms; toda remoção futura deve rodar
+ctest raiz+ui ANTES do commit, regra-a-regra quando vermelho aparecer.

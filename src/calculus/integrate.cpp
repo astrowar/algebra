@@ -414,7 +414,10 @@ std::optional<Expression> row_sech_squared(const Expression& e) {
  * sair pelo MECANISMO GERAL — açúcar definicional pow(tanh(u),−1) ≡ cosh(u)·sinh(u)^{−1} na
  * normalização de entrada + row_log_ratio vigente (f'/f = log). Composições escaladas herdam SEM
  * regra nova (MEDIDO: ∫3coth(3x)=log(sinh(3x)) e ∫cosh(5x)/sinh(5x)=log(sinh(5x))/5 — casos-extra
- * do dono pinados na suíte). Regra específica aposentada; regressões antigas seguem pinadas. */
+ * do dono pinados na suíte). Regra específica aposentada; regressões antigas seguem pinadas.
+ * [EXEC-fusao-row §14.3-passo-2] row_log_ratio foi REMOVIDA na trinceta morta; as composições
+ * acima seguem fechando pelas rotas gerais (medido: âncoras da campanha verdes + corpus 295 sem
+ * perdas — formas byte-idênticas nestes casos). */
 
 // Decomposição de um produto em numeradores + UM denominador reciprocado (Pow(q,-1)).
 struct ReciprocalShape {
@@ -528,27 +531,6 @@ std::optional<Expression> proportional_scale_expr(const Expression& numer,
     return std::nullopt;   // fora do caso monomial: permanece ausência das linhas racionais
   return monomial_ratio_scale(lhs->begin()->first, lhs->begin()->second,
                               rhs->begin()->first, rhs->begin()->second, atoms, var);
-}
-
-// Fórmula ∫f'/f = log(f) com f polinomial: cobre ∫dx/x, ∫dx/(ax+b) e ∫2x/(x²+1) (tsv R03-003).
-// O denominador é derivado pelo differentiate() PÚBLICO — nenhuma segunda verdade derivativa.
-std::optional<Expression> row_log_ratio(const Expression& e, const Expression& x,
-                                        const IntegRun& options) {
-  // [SR-14] hipóteses-do-chamador-plumbadas-até-o-split (canal-assumptions-DEC-S2 existente).
-  const auto reciprocal = split_reciprocal(e, &options.assumptions);
-  if (!reciprocal) return std::nullopt;
-  const ReciprocalShape& shape = *reciprocal;
-  const Expression numer = shape.numerators.empty()
-                               ? number(1)
-                               : calc_detail::fold_exact(make_mul(shape.numerators));
-  const Expression den_prime = differentiate(shape.denominator, x);
-  if (den_prime.is_null()) return std::nullopt;
-  const auto scale = proportional_scale_expr(numer, den_prime, x);
-  if (!scale) return std::nullopt;
-  const Expression primitive = scale_by(*scale, log(shape.denominator));
-  TRACE_STEP("integrate/row_log_ratio", e, primitive,
-             "regra f'/f = log(f): numerador proporcional a d/dx do denominador");
-  return primitive;
 }
 
 // Forma de um termo quadrático: Pow(u,2) puro ou Mul{coeficiente racional > 0, Pow(u,2)}.
@@ -912,6 +894,11 @@ std::optional<Expression> row_atan_declared_square(const Expression& e, const Ex
   return primitive;
 }
 
+/* [EXEC-fusao-row §14.3-passo-2 / REVERTIDO-MEDIDO] A perna SQ-CIRCLE estava marcada para
+ * fusão por "não disparar em nenhum caso do corpus" — mas a suíte DA CASA a dispara:
+ * tests/calculus_pole_audit_test.cpp (math_calculus) pina ∫√(1−x²)dx Closed sob domínio Real
+ * e a FTC ∫₀¹ = pi/4. Perda real mensurada com ctest raiz ⇒ linha restaurada.
+ */
 /* [SQ-CIRCLE] Quarto-de-círculo clássico: ∫√(1−x²) dx = (x·√(1−x²) + arcsin x)/2.
  * MEDIDO antes de escrever a linha (tmp/di_integ/probe5): o provador de radicais PROVA
  * d/dx[F] == √(1−x²) para esta forma; a generalização p-arbitrary (raiz embutida em arcsin(x/√p))
@@ -1367,35 +1354,6 @@ std::optional<Expression> row_pow_base_a(const Expression& e, const Expression& 
   return primitive;
 }
 
-/* [BUG-INT/campanha grupo 6] Jacobiana PARAMÉTRICA para as Fn inteiras do catálogo: ∫K(m·x+b)dx =
- * K-primitiva/m quando m é constante LIVRE DE X (simbólica ok). MEDIDO antes (tmp/bugint/
- * g6_probe): as três candidatas confirmam=1 pelo oráculo. A linha só roda quando elementary_
- * primitive falha (argumentos não-afins-racionais) — saídas existentes byte-idênticas. Fatia:
- * Sin→−cos(u), Cos→sin(u), Exp→exp(u); Log/Tan e demais seguem a recusa anterior.
- * Zero-simbólico improvável; o oráculo confirma ou rejeita toda proposta no topo. */
-std::optional<Expression> row_fn_param_linear(const Expression& e, const Expression& x) {
-  if (e.type() != NodeType::Fn || ast_arg_count(e) != 1) return std::nullopt;
-  const auto kind = e.fn_kind();
-  if (kind != FnKind::Sin && kind != FnKind::Cos && kind != FnKind::Exp)
-    return std::nullopt;
-  const Expression u = ast_arg_at(e, 0);
-  if (calc_detail::free_of(u, x)) return std::nullopt;          // sem dependência em x: fora
-  const auto jac = differentiate(u, x);
-  if (jac.is_null() || !calc_detail::free_of(jac, x)) return std::nullopt;   // jacobiana constante
-  Expression body;
-  if (kind == FnKind::Sin)
-    body = calc_detail::fold_exact(make_mul({number(-1), make_fn(FnKind::Cos, {u})}));
-  else if (kind == FnKind::Cos)
-    body = make_fn(FnKind::Sin, {u});
-  else
-    body = make_fn(FnKind::Exp, {u});
-  const Expression primitive =
-      calc_detail::fold_exact(make_mul({body, make_pow(jac, rational(-1, 1))}));
-  TRACE_STEP("integrate/row_fn_param_linear", e, primitive,
-             "BUG-INT grupo 6: K(m·x+b) → K-primitiva/m sob jacobiana simbólica constante");
-  return primitive;
-}
-
 /* [BUG-INT/campanha grupo 6] Regra da potência PARAMÉTRICA afim: ∫(m·x+b)^n dx =
  * (m·x+b)^(n+1)/((n+1)·m) para n ≠ −1 (o caso n=−1 é família log — fora desta fatia).
  * MEDIDO antes (tmp/bugint/g6_probe): (ax+b)^2 e (ax+b)^(1/2) confirmam=1. Registrada DEPOIS de
@@ -1510,7 +1468,6 @@ std::optional<Expression> integrate_node(const Expression& e_in, const Expressio
   switch (e.type()) {
     case NodeType::Add: return row_sum(e, x, depth, trail, options);
     case NodeType::Mul:
-      if (const auto ratio = row_log_ratio(e, x, options)) return ratio;
       if (const auto atan_row = row_atan(e, x, options)) return atan_row;
       if (const auto rational = row_rational(e, x, depth, trail, options)) return rational;
       if (const auto param_quad = row_param_quadratic(e, x)) return param_quad;
@@ -1530,7 +1487,6 @@ std::optional<Expression> integrate_node(const Expression& e_in, const Expressio
       if (const auto expanded = row_expand_fallback(e, x, depth, trail, options)) return expanded;
       return row_identity_candidate(e, x, depth, trail, options);
     case NodeType::Pow:   // mesma precedência das recíprocas em forma Pow pura (x^-1 etc.)
-      if (const auto ratio = row_log_ratio(e, x, options)) return ratio;
       if (const auto atan_row = row_atan(e, x, options)) return atan_row;
       if (const auto rational = row_rational(e, x, depth, trail, options)) return rational;
       if (const auto param_quad = row_param_quadratic(e, x)) return param_quad;
@@ -1557,9 +1513,6 @@ std::optional<Expression> integrate_node(const Expression& e_in, const Expressio
       if (args.size() != 1) return std::nullopt;
       const auto body = elementary_primitive(e.fn_kind(), args[0]);
       if (!body) {
-        /* [BUG-INT grupo 6] antes da ausência: jacobiana paramétrica simbólica (sin/cos/exp de
-         * m·x+b com m livre de x) — MEDIDO antes (tmp/bugint/g6_probe). Saídas existentes intactas. */
-        if (const auto prm = row_fn_param_linear(e, x)) return prm;
         if (const auto alone = ibp_alone_row(e, x, depth, trail, options)) return alone;
         return row_expand_fallback(e, x, depth, trail, options);
       }
