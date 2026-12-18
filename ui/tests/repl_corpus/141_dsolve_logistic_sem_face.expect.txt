@@ -1,0 +1,2 @@
+dsolve(logistic,1,1,1,y)recusado: entrada invalida para esta operacao <classes:direct,separable,linear,constcoef,exact,homog,bernoulli>
+q[exato] q

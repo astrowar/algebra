@@ -1,0 +1,2 @@
+dsolve(x^2*D(y,x,2)+x*D(y,x)==0,y)
+q

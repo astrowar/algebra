@@ -1,0 +1,2 @@
+dsolve(D(y,x)==y-y^2,y)
+q
