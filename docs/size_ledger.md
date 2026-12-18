@@ -1744,3 +1744,21 @@ Movimento ACIMA do threshold da casa (≥0,5 KiB, precedente §9.3 item 5 / ROM-
 Defaults sem hypothesis permanecem byte-idênticos (pin tests/calculus_diff_operation_test.cpp);
 ctest raiz 26/26 + ui 205/205 verdes; guard tools/check_internal_strings.sh verde. Nada foi REMOVIDO
 da ROM: não há saída [REVERTIDO-MEDIDO] Candidata — a operação é o entregável pedido pelo dono.
+
+## §19 — SPRINT-1 vector_ops (multivariado N1/N2/N10) — dez/2026
+
+Medição pós-link conforme §14, builds MinSizeRel embed isolados (base c5d7225 pré-sprint-1 vs
+HEAD pós-merge 43c13e7+):
+
+| Métrica | base | post | Δ |
+|---|---|---|---|
+| libsymmath.a (archive) | 4.084.830 B | 4.121.808 B | **+36.978 B** |
+| obj `src/calculus/vector_ops.cpp.obj` | — | 33.978 B | +33.978 B |
+| `symmath_api_tour.stripped.exe` (embed) | 871.438 B | 871.438 B | **0 B** — gc-sections remove o operador de consumidores que NÃO o usam: feature é grátis para quem não chama |
+| probe consumidor -Os+gc SEÇÃO (§a seções) sem deps forçadas | 1.119.086 B | 1.786.885 B | +667.823 B |
+| probe consumidor com differentiate+expand já linkados | 1.338.754 B | 1.786.885 B | **+448.131 B** |
+
+Leitura honesta: a costura puxa a pilha de derivação/matricial que qualquer app CAS real JÁ linca
+(solve/expand/differentiate); o delta marginal medido acima é o pior caso de um consumidor mínimo
+que usa as 8 portas. Para alvos ESP32 que exponham multivariado, recomendar perfil próprio antes do
+gate de aceitação (R-wave). Nada excedeu goldens; nenhum byte removido de código existente.
