@@ -9,7 +9,6 @@
 // átomo^expoente em ordem crescente de chave.
 #pragma once
 
-#include <map>
 #include <optional>
 #include <string>
 #include <vector>

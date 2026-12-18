@@ -26,11 +26,12 @@
 #include <algorithm>
 #include <climits>
 #include <functional>
-#include <map>
 #include <optional>
 #include <string_view>
 #include <utility>
 #include <vector>
+
+#include "internal/canon_flat_map.hpp"   // [MAP-VECTOR] contêiner da casa (vector ordenado de pairs)
 
 #include "symmath/algebra/expand.hpp"          // segunda chance da prova de zero (distributiva)
 #include "symmath/algebra/simplify.hpp"        // full_simplify: oráculo primário de zero
@@ -310,7 +311,7 @@ Expression fn_derivative(const Expression& expression, const Expression& variabl
 // normaliza a forma antes de parsear. Compostos inteiros valem em R\{0} SEM hipótese extra;
 // racional ≠ 1 na base ou expoente fracionário ⇒ ausência honesta (nunca muda o significado).
 
-using LaurentMap = std::map<long long, Expression>;
+using LaurentMap = flat_ordered_map<long long, Expression>;   // [MAP-VECTOR] ordem crescente de expoente idêntica
 
 struct LaurentParse {
   bool ok = false;
@@ -653,7 +654,7 @@ void distribute_sum(const Expression& expression, std::vector<Expression>& terms
 struct AuditState {
   Expression parameter;
   Assumptions domain;   // hipótese x>0 da família publicada: entra na prova de coeficientes
-  std::map<AtomKey, std::vector<Expression>, AtomKeyLess> buckets;
+  flat_ordered_map<AtomKey, std::vector<Expression>, AtomKeyLess> buckets;   // [MAP-VECTOR]
   std::vector<Expression> strays;   // partes sem átomo especial: também precisam ser ZERO
   unsigned budget = AUDIT_BUDGET;
   bool ok = true;
@@ -1076,7 +1077,7 @@ bool airy_residual_proven(const Expression& family, const OdeSpec& spec,
     if (!ctx2.ok) return false;
     terms.swap(redistributed);
   }
-  std::map<AiryBucketKey, std::vector<Expression>, AiryBucketKeyLess> buckets;
+  flat_ordered_map<AiryBucketKey, std::vector<Expression>, AiryBucketKeyLess> buckets;   // [MAP-VECTOR]
   std::vector<Expression> strays;
   for (const Expression& term : terms) {
     std::vector<Expression> factors;

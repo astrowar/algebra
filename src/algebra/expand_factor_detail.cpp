@@ -18,7 +18,6 @@
 
 #include <cstddef>
 #include <algorithm>
-#include <map>
 #include <string>
 #include <utility>
 #include <vector>
@@ -176,7 +175,9 @@ void split_content_and_primitive(const CanonPoly& poly, Rational* content, Canon
 // ORDEM LÉXICA histórica (atom_key_less ≡ operador< das strings — determinismo de escolha da
 // variável univariada preservado byte-a-byte; sem materializar texto).
 std::vector<std::pair<AtomId, long long>> distinct_atoms(const CanonPoly& poly) {
-  std::map<AtomId, long long> atoms;
+  // [MAP-VECTOR arbitragem do dono] vector ordenado de pairs da casa (ordem léxica idêntica à
+  // árvore que substitui; determinismo byte-a-byte preservado).
+  flat_ordered_map<AtomId, long long> atoms;
   for (const auto& entry : poly)
     for (const auto& pair : entry.first)
       if (pair.second > 0u) atoms[pair.first] += pair.second;

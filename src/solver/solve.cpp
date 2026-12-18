@@ -26,7 +26,6 @@
 
 #include <algorithm>
 #include <optional>
-#include <set>
 #include <utility>
 
 #include "internal/poly_canon.hpp"
@@ -309,7 +308,7 @@ RootFinding find_roots(DensePoly coeffs, const Expression& var, SolveDomain doma
                        ClosedFormPolicy policy, std::size_t trial_limit) {
   const DensePoly original = coeffs;
   if (coeffs.size() <= 3) return low_degree_result(coeffs, var, domain);   // grau <= 2: fórmula
-  std::set<Rational> tried;
+  solver_detail::RationalTriedSet tried;   // [MAP-VECTOR] conjunto como par {chave,chave} — mesma ordem, sem _Rb_tree
   std::vector<Rational> found;
   while (coeffs.size() >= 4) {   // grau >= 3: sondagem por raizes racionais + deflacao
     const RationalProbe probe = probe_rational_root(coeffs, tried, trial_limit);
@@ -322,7 +321,7 @@ RootFinding find_roots(DensePoly coeffs, const Expression& var, SolveDomain doma
     TRACE_STEP("solve/ruffini_deflation", dense_to_expression(coeffs, var),
                dense_to_expression(*deflated, var),
                "raiz racional sondada e removida por divisao sintetica (deflação Ruffini)");
-    tried.insert(*probe.root);
+    tried.insert({*probe.root, *probe.root});
     found.push_back(*probe.root);
     coeffs = *deflated;
   }

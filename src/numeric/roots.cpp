@@ -22,7 +22,6 @@
 #include "symmath/numeric/roots.hpp"
 #include "symmath/core/machine_precision.hpp"   // teto de dígitos derivado da config única
 
-#include <map>
 #include <utility>
 #include <vector>
 
@@ -157,14 +156,14 @@ BracketWitness bisect(const Expression& func, const Expression& var, Rational lo
 }
 
 // Polinômio univariado lido pela camada canônica compartilhada: grau + expoente -> coeficiente.
-std::optional<std::pair<long long, std::map<long long, Rational>>>
+std::optional<std::pair<long long, flat_ordered_map<long long, Rational>>>
 univariate_view(const Expression& polynomial, const Expression& variable) {
   CanonBudget budget{4096};
   const auto key = canon_atom_key(variable, budget);
   if (!key) return std::nullopt;
   const auto poly = canon_polynomial(polynomial, Assumptions{}, budget);
   if (!poly) return std::nullopt;
-  std::map<long long, Rational> coeffs;
+  flat_ordered_map<long long, Rational> coeffs;
   for (const auto& entry : *poly) {
     const MonoKey& mono = entry.first;
     if (mono.empty()) { coeffs[0] = entry.second; continue; }   // termo constante
@@ -178,7 +177,7 @@ univariate_view(const Expression& polynomial, const Expression& variable) {
 }
 
 // Cota de Cauchy: toda raiz satisfaz |x| <= 1 + max|a_i/a_n|. Delimita a varredura de sinais.
-std::optional<Rational> cauchy_bound(long long degree, const std::map<long long, Rational>& coeffs) {
+std::optional<Rational> cauchy_bound(long long degree, const flat_ordered_map<long long, Rational>& coeffs) {
   const auto lead = coeffs.find(degree);
   if (lead == coeffs.end() || lead->second.is_zero()) return std::nullopt;
   // [SHC-239] The stated theorem is |x| <= 1 + max |a_i / a_n|; the old loop compared SIGNED ratios,
@@ -198,7 +197,7 @@ std::optional<Rational> cauchy_bound(long long degree, const std::map<long long,
 }
 
 // ---- View polinomial para aritmética exata (deflation e multiplicidade) ----
-using CoeffMap = std::map<long long, Rational>;
+using CoeffMap = flat_ordered_map<long long, Rational>;   // [MAP-VECTOR]
 
 Rational coeff_at(const CoeffMap& coeffs, long long exponent) {
   const auto found = coeffs.find(exponent);
@@ -247,7 +246,7 @@ long long multiplicity_of(const CoeffMap& coeffs, const Rational& root) {
 // segunda verdade): zero-exato ⇒ testemunha Rigorous erro zero. O que fica FORA (partes não
 // racionais) ganha causa tipada no chamador — ausência != palpite.
 
-using GaussCoeffMap = std::map<long long, GaussianValue>;
+using GaussCoeffMap = flat_ordered_map<long long, GaussianValue>;   // [MAP-VECTOR]
 
 GaussianValue gauss_coeff_at(const GaussCoeffMap& coeffs, long long exponent) {
   const auto found = coeffs.find(exponent);

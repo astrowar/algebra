@@ -24,7 +24,7 @@ namespace calc_integ {
 namespace {
 
 // Coordenadas de um elemento na base: chave = forma canônica do átomo; valor = coeficiente.
-using Coord = std::map<std::string, Rational>;
+using Coord = flat_ordered_map<std::string, Rational>;   // [MAP-VECTOR] ordem léxica idêntica ao std::map substituído
 
 constexpr int kOrbitCap = 8;        // teto honesto: órbitas que não fecham antes disso → nullopt
 constexpr std::size_t kElementNodeCap = 300;  // guarda anti-explosão: elementos gigantes abortam

@@ -15,7 +15,6 @@
 
 #include <algorithm>
 #include <optional>
-#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -503,7 +502,7 @@ enum class DeflateOutcome { Complete, Capped, Broken };
 
 // Deflacao Ruffini: sonda racional + divisao sintetica ate o residuo ter grau <= 2
 // (mesma estrutura do find_roots do solver — sem segunda verdade de algoritmo).
-DeflateOutcome deflate_rationals(DensePoly& poly, std::set<Rational>& tried,
+DeflateOutcome deflate_rationals(DensePoly& poly, solver_detail::RationalTriedSet& tried,
                                  std::vector<Rational>& found) {
   while (poly.size() >= 4) {
     const solver_detail::RationalProbe probe =
@@ -532,7 +531,7 @@ DeflateOutcome deflate_rationals(DensePoly& poly, std::set<Rational>& tried,
     }
     const auto deflated = solver_detail::deflate_by_root(poly, *probe.root);
     if (!deflated) return DeflateOutcome::Broken;
-    tried.insert(*probe.root);
+    tried.insert({*probe.root, *probe.root});
     found.push_back(*probe.root);
     poly = std::move(*deflated);
   }
@@ -774,7 +773,7 @@ std::optional<EigenResult> attempt_higher_degree(long long degree, const RatGrid
   if (!dense) return std::nullopt;
   DensePoly residual = *dense;
   std::vector<Rational> found;
-  std::set<Rational> tried;
+  solver_detail::RationalTriedSet tried;   // [MAP-VECTOR]
   const DeflateOutcome outcome = deflate_rationals(residual, tried, found);
   if (outcome == DeflateOutcome::Broken) return std::nullopt;
   if (outcome == DeflateOutcome::Capped) return resource_limited();

@@ -16,15 +16,21 @@
 
 #include <cstddef>
 #include <optional>
-#include <set>
 #include <vector>
 
 #include "symmath/core/expression.hpp"
 #include "symmath/core/rational_value.hpp"
+#include "internal/canon_flat_map.hpp"   // [MAP-VECTOR] contêiner da casa (vector ordenado de pairs)
 #include "solver/solve_detail.hpp"   // DensePoly e primitivas de Ruffini/radicais do mesmo modulo
 
 namespace symmath {
 namespace solver_detail {
+
+// [MAP-VECTOR arbitragem do dono] O antigo std::set<Rational> puxava a máquina _Rb_tree; o
+// conjunto vira par {chave, chave} no contêiner da casa: mesma ordem determinística (léxica),
+// busca binária + inserção ordenada, chaves únicas. Custo honesto: 2×sizeof(Rational) por entrada
+// em coleções de decenas — irrelevante frente à remoção da árvore do link.
+using RationalTriedSet = flat_ordered_map<Rational, Rational>;
 
 // Resultado tipado da sondagem de raizes racionais: root ausente com capped=false prova que
 // NAO ha raiz racional entre os candidatos; capped=true means teto alcancado (ausencia honesta,
@@ -34,7 +40,7 @@ struct RationalProbe {
   bool capped = false;
 };
 
-RationalProbe probe_rational_root(const DensePoly& poly, const std::set<Rational>& tried,
+RationalProbe probe_rational_root(const DensePoly& poly, const RationalTriedSet& tried,
                                   std::size_t trial_limit);
 
 // Cubica monizada e depressegada: x = t − shift transforma ax³+bx²+cx+d em t³+pt+q.

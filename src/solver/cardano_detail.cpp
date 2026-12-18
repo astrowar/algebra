@@ -8,7 +8,6 @@
 #include "solver/cardano_detail.hpp"
 
 #include <algorithm>
-#include <set>
 
 #include "internal/sqrt_detail.hpp"   // [D6-move] shared exact-sqrt primitive (migrated call sites)
 #include <utility>
@@ -167,7 +166,7 @@ Integer scaled_leading_local(const DensePoly& coeffs) {
 
 }  // namespace
 
-RationalProbe probe_rational_root(const DensePoly& poly, const std::set<Rational>& tried,
+RationalProbe probe_rational_root(const DensePoly& poly, const RationalTriedSet& tried,
                                   std::size_t trial_limit) {
   RationalProbe probe;
   const Rational zero;
@@ -190,7 +189,7 @@ RationalProbe probe_rational_root(const DensePoly& poly, const std::set<Rational
   // Rational exatas numa AUSÊNCIA-sem-raiz; default solve 22.7s-debug vs 29ms pré-SHC-146).
   // canon_rat_div já reduz ⇒ conjunto de candidatos IDÊNTICO módulo duplicatas; primeira-ocorrência
   // mantém-se (ordem determinística preservada); Capped/nulo/tried-set intocados.
-  std::set<Rational> emitted;
+  RationalTriedSet emitted;
   for (const Rational& numerator : *numerators)
     for (const Rational& denominator : *denominators) {
       const auto divided = canon_rat_div(numerator, denominator);
@@ -198,7 +197,7 @@ RationalProbe probe_rational_root(const DensePoly& poly, const std::set<Rational
         probe.capped = true;
         return probe;
       }
-      if (!emitted.insert(*divided).second) continue;   // fração-reduzida-já-emitida: sem reavaliação
+      if (!emitted.insert({*divided, *divided}).second) continue;   // fração-reduzida-já-emitida: sem reavaliação
       for (const Rational& signed_candidate : {*divided, canon_rat_neg(*divided)})
         if (!tried.count(signed_candidate) &&
             poly_value(poly, signed_candidate).is_zero()) {
@@ -556,7 +555,7 @@ PolyStructure certify_polynomial_structure(const DensePoly& coeffs, std::size_t 
   while (!poly.empty() && poly.back().is_zero()) poly.pop_back();
   if (poly.size() < 3 || poly.back().is_zero()) return PolyStructure::UnprovenAtThisDegree;
   bool found_rational_root = false;
-  std::set<Rational> tried;
+  RationalTriedSet tried;
   while (poly.size() >= 3) {   // graus >= 2 ainda podem esconder fator linear
     const RationalProbe probe = probe_rational_root(poly, tried, trial_limit);
     if (!probe.root) {
@@ -566,7 +565,7 @@ PolyStructure certify_polynomial_structure(const DensePoly& coeffs, std::size_t 
     const auto deflated = deflate_by_root(poly, *probe.root);
     if (!deflated) return PolyStructure::Capped;   // falha inesperada: ausencia, nunca palpite
     found_rational_root = true;
-    tried.insert(*probe.root);
+    tried.insert({*probe.root, *probe.root});
     poly = std::move(*deflated);
   }
   if (found_rational_root) return PolyStructure::HasRationalRoot;

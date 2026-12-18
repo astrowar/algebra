@@ -58,7 +58,7 @@ Expression subst_node(const Expression& expr, const Expression& var, const Expre
 struct LikeFold {
   CanonBudget budget{512};
   CanonAtoms atoms;                        // chave-átomo -> Expression original (renderiza o grupo)
-  std::map<std::vector<MonoKey>, CanonPoly> groups;   // assinatura -> coeficientes acumulados
+  flat_ordered_map<std::vector<MonoKey>, CanonPoly> groups;   // assinatura -> coeficientes acumulados ([MAP-VECTOR])
 };
 
 struct FoldPiece {

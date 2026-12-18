@@ -33,7 +33,6 @@
 
 #include <cstdio>
 #include <cstdlib>
-#include <map>
 #include "internal/small_sort.hpp"
 
 namespace symmath {
@@ -113,7 +112,7 @@ struct FactorKeyOrder {
   }
 };
 
-using ExponentMap = std::map<std::vector<Expression>, Rational, FactorKeyOrder>;
+using ExponentMap = flat_ordered_map<std::vector<Expression>, Rational, FactorKeyOrder>;   // [MAP-VECTOR]
 
 bool exponent_map_less(const ExponentMap& left, const ExponentMap& right) {
   FactorKeyOrder key_order;
@@ -366,7 +365,7 @@ bool combined_coefficients_vanish(const Expression& residual) {
   std::vector<Monomial> monomials;
   unsigned budget = 4096;
   if (!expand_monomials(residual, monomials, budget)) return false;
-  std::map<FactorKey, Rational> accumulated;
+  flat_ordered_map<FactorKey, Rational> accumulated;   // [MAP-VECTOR]
   for (Monomial& monomial : monomials) {
     fold_integral_radicals(monomial);
     prune_zero_exponents(monomial.exps);
