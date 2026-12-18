@@ -1,5 +1,6 @@
-y = function(x)erro[nome-desconhecido] coluna 1: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
-:varssem bindings de sessao (use 'nome = expressao')
-dsolve(D(y(x),x)+1==0,y)erro[nome-desconhecido] coluna 10: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
-diff(y(x)*x,x)erro[nome-desconhecido] coluna 6: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
-eq(y(x),y)erro[nome-desconhecido] coluna 4: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+y = function(x)declared: y = function(x)
+:varsbindings de sessao:
+y = function(x)
+dsolve(D(y(x),x)+1==0,y)[exato] <direct> -x + C1
+diff(y(x)*x,x)[exato] y
+eq(y(x),y)[exato] <decidido> verdadeiro

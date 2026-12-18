@@ -1,3 +1,3 @@
 expand(D(sin(x),x))[exato] derivative(sin(x),list(1))
 intg(D(D(y,x),x),x)recusado: operacao nao suportada pelo motor <no_verified_primitive>
-substitute(D(D(y,x),x),x,0)[exato] 0
+substitute(D(D(y,x),x),x,0)recusado: entrada invalida para esta operacao <function_status_undeclared>

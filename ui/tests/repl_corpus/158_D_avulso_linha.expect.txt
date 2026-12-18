@@ -3,4 +3,4 @@ D(cos(x),x)[exato] -sin(x)
 D(x^2,x)[exato] 2 * x
 D(exp(x),x)[exato] exp(x)
 D(D(sin(x),x),x)[exato] -sin(x)
-D(y,x)[exato] 0
+D(y,x)recusado: entrada invalida para esta operacao <function_status_undeclared>

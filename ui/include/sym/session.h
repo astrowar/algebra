@@ -32,6 +32,12 @@ typedef struct {
 typedef struct {
   char name[SYM_UI_MAX_NAME];
   char expr[SYM_UI_MAX_TEXT];
+  /* [DECL-FIRST] 0 = binding-valor (fonte avaliável, expansao recursiva);
+   * 1 = declaracao de funcao 'nome = function(var)': NAO expande como valor — a
+   * aplicacao nome(var) normaliza para o header canonico nome na expansao e a
+   * referencia sola permanece o simbolo. Escopo GLOBAL da sessao; o canal LOCAL
+   * por chamada vive no adapter dsolve (escopos distintos, sem colisao). */
+  unsigned char kind;
 } sm_binding;
 
 typedef struct {

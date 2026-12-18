@@ -1,5 +1,5 @@
-diff(y,x)[exato] 0
-D(y,x)[exato] 0
+diff(y,x)recusado: operacao nao suportada pelo motor <function_status_undeclared>
+D(y,x)recusado: entrada invalida para esta operacao <function_status_undeclared>
 diff(5,x)[exato] 0
 diff(pi,x)[exato] 0
 diff(2*x,x)[exato] 2

@@ -1192,3 +1192,54 @@ Veredictos por caso (characterization pré-fix em e740e69; expects INVERTIDOS p�
 Nota operacional: durante a fatia o sprint2 reportou build quebrado por linha duplicada em
 deq_publish — acidente da minha edição em voo, reparado no mesmo turno (verificação: única linha
 no arquivo, suite roda). Suite ui completa verde após inversões (contagem no relatório do dono).
+
+## Lote DECLARAÇÃO-FIRST (191–196) — y=function(x) global + escopo-local dsolve + blindagem zero
+
+Arbitrações do dono incorporadas nesta janela (três refinamentos), todas RED-first
+(characterization commitada antes de cada fix):
+
+### Canal GLOBAL de declaração ('nome = function(var)', ui/src/session.c)
+- Sintaxe-alvo do dono sobre a machinery EXISTENTE de bindings (fonte textual expandida antes
+  do parse): declarações ganham `kind` no slot de binding; NÃO consomem avaliação (medido antes:
+  a RHS 'function(...)' caía em recusa de catálogo CRUA nas duas pontas). visível em :vars/:hist.
+- Aplicações nome(var-declarada) normalizam para o header canônico na EXPANSÃO (y(x)≡y, convenção
+  DSolve da casa); referência sola permanece símbolo sem embrulho; argumento fora da variável
+  declarada ⇒ recusa nomeada acionável (EXP_BAD_APPL). Corpo '= expr' FICA FORA (ambiguidade com
+  a gramática '=' — follow-up registrado, arbitragem anti-scope do dono).
+- Uso SEM declaração com forma identificável ident '(' ident ')' ⇒ mensagem ACIONÁVEL apontando
+  o canal de declaração OU 'dsolve(eq,y,x)'. Preservação de sugestões pinada por medição: nomes
+  PERTOS do catálogo (sine/cox, levenshtein≤2 E lev*2≤len) mantêm o caminho existente
+  "did you mean" — teste_test_session 158/158; f/g/y/t distantes ganham a dica; sqrt(2)/foo(1)
+  (argumento numérico, fora da forma) seguem byte-a-byte iguais (goldens 49/50/133/c31 intactos).
+- Colisões: substituição homônima troca kind (valor→função e vice-versa, :vars reflete); nomes
+  reservados seguem a recusa existente ('sin = function(x)' → reserved name); '_' intocado.
+
+### Escopo-LOCAL por chamada (adapter dsolve, aridade LEGADA eq/dep/var)
+DECISÃO DE ORDEM registrada com evidência: o roteamento legado já usa (eq, dependente, variável)
+— MESMA ordem da convenção Wolfram DSolve[eq,y,x] — então o contexto-de-assinatura pedido mapeia
+NESSA ordem sem sobrecarga ambígua de aridade: dsolve(eq, y, x) registra y como função de x NO
+ESCOPPO DA CHAMADA (aplicações y(x) normalizam ANTES do parse — aplicações não sobrevivem ao
+portão fechado de nomes do parser, medido). Sem promotion global silenciosa; canais global e local
+convergem para o MESMO header. Coerência: dep==var vira recusa nomeada <dependent_is_variable>
+(medido antes: 'dsolve(..,y,y)' publicava família ABSURDA 'C1 - y'). Aplicação com OUTRO argumento
+sob escopo declarado ⇒ <application_declared_variable_mismatch>.
+
+### Blindagem do ZERO-SILENCIOSO [D-ZERO-BLINDAGEM]
+Medição de dependência PRIMEIRO: differentiate(y,x)→0 é presunção silenciosa (y tratado como
+constante); NENHUM fluxo interno da lib depende disso na superfície REPL (fluxos usam a face
+direta — mundo FORMAL intocado por design dos lotes anteriores). Arbitragem: derivar SÍMBOLO LIVRE
+puro na rota avaliada ⇒ recusa nomeada <function_status_undeclared> nos DOIS caminhos (CMD diff e
+forma-expressão/D — paridade do guard cobrada). Zeros legítimos preservados: d/dx(5)=0,
+d/dx(pi)=0. REGRESSÃO formal pinada no mesmo caso: dsolve/expand/eq/solve sobre D(y,x) seguem
+formais (classificador nunca vê o 0). Limite documentado (não-coverto deste lote): símbolo livre
+dentro de PRODUTO em rota avaliada segue a convenção CAS (d/dx(x·y)=y com y-parâmetro constante)
+— a blindagem cobre o caso-puro do dono; generalização é decisão pendente com evidência aqui.
+
+Veredictos: 191 declaration+uso global fecha ([exato] families corretas, eq(y(x),y) verdadeiro);
+192 dicas acionáveis nas duas formas; 193 colisões/substituições/reservados; 194 pós-declaração
+(aplicações normalizadas, args não-triviais recusados nomeadamente); 195 escopo-local dsolve
+(feCHA D(y(x),x)+1==0 com (y,x); mixed forms convergem; dependent_is_variable/mismatch pinados);
+196 blindagem (recusa×2 + zeros legítimos + regressão formal). Pins ANTIGOS invertidos com
+justificativa: 158/187 (linha D(y,x)→0 substituída pela recusa nomeada — arbitragem nova do dono
+supersede a characterização anterior) e 159 (substitute avulso agora passa pela mesma blindagem
+via rota avaliada). Suite ui completa 197/197 verde; test_session 158/158; guard strings OK.

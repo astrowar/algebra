@@ -346,6 +346,14 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
       if (args.size() == 3u && !conv_int_arg(args[2], 1, &order)) {
         return conv_refuse("diff_order_not_positive_int");
       }
+      /* [D-ZERO-BLINDAGEM] arbitragem do dono: derivar SÍMBOLO LIVRE dobraria a zero por
+       * presunção silenciosa (d[y,x]=0 — y tratado como constante). Recusa NOMEADA acionável;
+       * zero legítimo permanece quando o argumento não é símbolo (constantes/polinômios).
+       * MUNDO FORMAL intocado: portas dedicadas (dsolve/solve/eq/intg/expand) seguem consumindo
+       * nós Derivative formais — regressão pinada no corpus 196. */
+      if (args[0].type() == NodeType::Symbol) {
+        return conv_refuse("function_status_undeclared");
+      }
       Expression r = differentiate(args[0], args[1], order);
       if (r.is_null()) return conv_refuse("differentiate_absent");
       *out = r;
@@ -845,7 +853,12 @@ bool convert_fn(const sm_parse_ctx& pc, const sm_node& nd, Expression* out) {
     if (func.is_null() || variable.is_null()) return false;
     if (g_derivative_computed_mode) {
       /* [D-AVULSO] rota de EXPRESSÃO avaliada: D dobra em derivação REAL (mesma fábrica de diff).
-       * ordem 0 é identidade por construção; ausência da prova vai pelo canal nomeado (nunca palpite). */
+       * ordem 0 é identidade por construção; ausência da prova vai pelo canal nomeado (nunca palpite).
+       * [D-ZERO-BLINDAGEM] símbolo livre derivado ⇒ recusa acionável (mesmo critério e literal do
+       * gate 'diff' — paridade comando↔expressão cobrada pelo guard test_universal_expr). */
+      if (func.type() == NodeType::Symbol) {
+        return conv_refuse("function_status_undeclared");
+      }
       if (order == 0) {
         *out = func;
         return true;
@@ -1219,6 +1232,13 @@ sm_status op_diff(const char* const* argv, int argc, sm_result* out) {
     }
   }
   try {
+    /* [D-ZERO-BLINDAGEM] mesmo critério/literal do gate da forma-expressão (paridade):
+     * derivar símbolo livre puro vira recusa acionável, nunca zero silencioso. */
+    if (f.type() == NodeType::Symbol) {
+      copy_capped("function_status_undeclared", out->qualifier, sizeof(out->qualifier),
+                  NULL_BOOL());
+      return SYM_OP_NOT_SUPPORTED;
+    }
     result = differentiate(f, x, order);
   } catch (...) {
     return SYM_OP_INVALID_ARG; /* trap/exception = entrada invalida, nunca palpite */
@@ -2444,10 +2464,118 @@ Expression deq_nonzero_or_null(const Expression& value) {
   return value;
 }
 
+/* [DSOLVE/ESCOPO-LOCAL] léxico mínimo de identificadores + comparação de span
+ * (o núcleo C99 tem os accessors, mas o tradutor não enxerga esse header interno;
+ * regras idênticas às de ui/src/parser.c para não divergir na borda). */
+static bool sym_ident_start(unsigned char c) {
+  return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '_';
+}
+static bool sym_ident_cont(unsigned char c) {
+  return sym_ident_start(c) || (c >= '0' && c <= '9');
+}
+static bool span_text_eq(const char* a, const char* b, unsigned n) {
+  for (unsigned t = 0u; t < n; t++) {
+    if (a[t] != b[t]) return false;
+  }
+  return true;
+}
+
 sm_status deq_equation_route(const char* const* argv, int argc, sm_result* out) {
   if (argc < 2 || argc > 3) return SYM_OP_INVALID_ARG;
+  /* [DSOLVE/ESCOPO-LOCAL] refinamento do dono: a ASSINATURA estabelece o contexto — a aridade
+   * LEGADA (eq, dependente, variável), que já segue a convenção Wolfram DSolve[eq,y,x], registra
+   * DEP como FUNÇÃO DE VAR dentro do escopo DESTA chamada: aplicações dep(var) na equação
+   * normalizam para o header canônico dep ANTES do parse (aplicações não sobrevivem ao portão
+   * fechado de nomes do parser — medido). Sem promotion global silenciosa; o canal global
+   * 'y = function(x)' segue complementar (a expansão da sessão roda antes e ambos convergem
+   * para o MESMO header). Coerência: dependente==variável vira recusa nomeada acionável
+   * (medido antes: 'dsolve(..,y,y)' publicava família ABSURDA 'C1 - y'). */
+  char eq_text[SYM_UI_MAX_TEXT];
+  const char* eq_src = argv[0];
+  if (argc >= 3) {
+    unsigned d0 = 0, d1 = (unsigned)sm_strlen(argv[1]);
+    unsigned v0 = 0, v1 = (unsigned)sm_strlen(argv[2]);
+    bool dep_ident = d1 > 0u && sym_ident_start((unsigned char)argv[1][0]);
+    bool var_ident = v1 > 0u && sym_ident_start((unsigned char)argv[2][0]);
+    unsigned t;
+    for (t = 1u; dep_ident && t < d1; t++) dep_ident = sym_ident_cont((unsigned char)argv[1][t]);
+    for (t = 1u; var_ident && t < v1; t++) var_ident = sym_ident_cont((unsigned char)argv[2][t]);
+    (void)d0; (void)v0;
+    if (dep_ident && var_ident) {
+      if (d1 == v1 && span_text_eq(argv[1], argv[2], d1)) {
+        copy_capped("dependent_is_variable", out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+        return SYM_OP_INVALID_ARG;
+      }
+      {
+        unsigned n = 0;
+        unsigned i = 0;
+        unsigned alen = (unsigned)sm_strlen(argv[0]);
+        while (i < alen) {
+          if (sym_ident_start((unsigned char)argv[0][i]) &&
+              (i == 0u || !sym_ident_cont((unsigned char)argv[0][i - 1u]))) {
+            unsigned j = i;
+            while (j < alen && sym_ident_cont((unsigned char)argv[0][j])) j++;
+            if ((j - i) == d1 && span_text_eq(argv[0] + i, argv[1], d1)) {
+              unsigned k2 = j;
+              while (k2 < alen && (argv[0][k2] == ' ' || argv[0][k2] == '\t')) k2++;
+              if (k2 < alen && argv[0][k2] == '(') {
+                unsigned depth = 1u;
+                unsigned q = k2 + 1u;
+                while (q < alen && depth > 0u) {
+                  if (argv[0][q] == '(') depth++;
+                  else if (argv[0][q] == ')') { depth--; if (depth == 0u) break; }
+                  q++;
+                }
+                unsigned a0 = k2 + 1u, a1 = q;
+                while (a0 < a1 && (argv[0][a0] == ' ' || argv[0][a0] == '\t')) a0++;
+                while (a1 > a0 && (argv[0][a1 - 1u] == ' ' || argv[0][a1 - 1u] == '\t')) a1--;
+                bool arg_is_var = ((a1 - a0) == v1) &&
+                    (v1 == 0u || span_text_eq(argv[0] + a0, argv[2], v1));
+                if (!(q < alen && depth == 0u)) {
+                  /* grupo inclosedo: deixa ao parser (recusa existente) */
+                } else if (arg_is_var) {
+                  if (n + d1 + 1u > sizeof(eq_text)) {
+                    copy_capped("text_capacity_exceeded", out->qualifier,
+                                sizeof(out->qualifier), NULL_BOOL());
+                    return SYM_OP_INVALID_ARG;
+                  }
+                  {
+                    unsigned w;
+                    for (w = 0; w < d1; w++) eq_text[n++] = argv[0][i + w];
+                  }
+                  i = q + 1u;
+                  continue;
+                } else {
+                  /* aplicação com OUTRO argumento sob escopo declarado: recusa nomeada
+                   * (ausência ≠ palpite — normalizar aqui publicaria a equação trocada) */
+                  copy_capped("application_declared_variable_mismatch",
+                              out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+                  return SYM_OP_NOT_SUPPORTED;
+                }
+                /* forma fora do desenho (args compostos): cópia verbatim abaixo */
+              }
+            }
+            {
+              unsigned w = i;
+              while (w < j && n + 1u <= sizeof(eq_text)) eq_text[n++] = argv[0][w++];
+            }
+            i = j;
+            continue;
+          }
+          if (n + 1u > sizeof(eq_text)) {
+            copy_capped("text_capacity_exceeded", out->qualifier,
+                        sizeof(out->qualifier), NULL_BOOL());
+            return SYM_OP_INVALID_ARG;
+          }
+          eq_text[n++] = argv[0][i++];
+        }
+        eq_text[n] = '\0';
+        eq_src = eq_text;
+      }
+    }
+  }
   Expression lhs, rhs;
-  if (!deq_parse_relation(argv[0], &lhs, &rhs)) {
+  if (!deq_parse_relation(eq_src, &lhs, &rhs)) {
     /* [D-RECUSA-NOMEADA/CMD] recusa DE-CONVERSÃO dentro da equação ganha a causa tipada no
      * qualifier (mesmo padrão DIR-8 do op_eval); sintaxe/argv continuam sem qualifier. */
     if (g_conv_outcome == CONV_OP_REFUSED && g_conv_qualifier != nullptr) {

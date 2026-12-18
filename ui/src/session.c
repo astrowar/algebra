@@ -977,7 +977,65 @@ static sm_status run_call(sm_session* s, const cmd_entry* ce, const char* line,
 
 /* Valida uma expressao pelo parser do nucleo antes de entregar ao motor
  * (conservador: erro de sintaxe nunca chega ao motor). */
+static bool reserved_name(const char* nm, unsigned len); /* protótipo: definida na seção de bindings */
+static bool close_to_catalog(const char* nm, unsigned len); /* [DECL-FIRST] palpite-preservação */
+
 static bool validate_expr(sm_session* s, const char* text) {
+  unsigned len = (unsigned)sm_strlen(text);
+  unsigned i = 0;
+  /* [DECL-FIRST/recusa-nomeada] aplicação NÃO-declarada com forma identificável
+   * (IDENT '(' IDENT ')' — argumento um único identificador, parêntese IMEDIATO ao nome para
+   * não sequestrar produto implícito 'f (t)') ganha mensagem ACIONÁVEL apontando o canal de
+   * declaração. Demais formas mantêm a mensagem do parser BYTE-A-BYTE (goldens 49/50/133/c31
+   * intactos: argumentos numéricos/compostos ficam fora desta forma — medido). Nomes do
+   * catálogo/comandos/sessão e '_' seguem seus caminhos próprios (recusas existentes). */
+  while (i < len) {
+    if (ident_start((unsigned char)text[i]) &&
+        (i == 0u || !ident_cont((unsigned char)text[i - 1u]))) {
+      unsigned j = i;
+      while (j < len && ident_cont((unsigned char)text[j])) j++;
+      if (j < len && text[j] == '(') {
+        unsigned depth = 1u;
+        unsigned q = j + 1u;
+        while (q < len && depth > 0u) {
+          if (text[q] == '(') depth++;
+          else if (text[q] == ')') { depth--; if (depth == 0u) break; }
+          q++;
+        }
+        if (q < len && depth == 0u) {
+          unsigned a0 = j + 1u;
+          unsigned a1 = q;
+          while (a0 < a1 && (text[a0] == ' ' || text[a0] == '\t')) a0++;
+          while (a1 > a0 && (text[a1 - 1u] == ' ' || text[a1 - 1u] == '\t')) a1--;
+          bool single_ident = a0 < a1 && ident_start((unsigned char)text[a0]);
+          if (single_ident) {
+            a0++;
+            while (a0 < a1 && ident_cont((unsigned char)text[a0])) a0++;
+            single_ident = (a0 == a1);
+          }
+          if (single_ident && !(j - i == 1u && text[i] == '_') &&
+              !reserved_name(text + i, j - i) && !close_to_catalog(text + i, j - i)) {
+            char msg[160];
+            sm_buf b;
+            sm_buf_init(&b, msg, sizeof(msg));
+            sm_buf_puts(&b, "unknown user function '");
+            {
+              unsigned t;
+              for (t = i; t < j; t++) sm_buf_ch(&b, text[t]);
+            }
+            sm_buf_puts(&b, "': declare it first with 'NAME = function(v)' "
+                           "(or pass dep/var to dsolve: 'dsolve(eq, y, x)')\n");
+            msg[b.len < sizeof(msg) ? b.len : sizeof(msg) - 1u] = '\0';
+            emit_err(s, SYM_ERR_UNKNOWN_NAME, i, msg);
+            return false;
+          }
+        }
+      }
+      i = j;
+      continue;
+    }
+    i++;
+  }
   sm_u16 root = sm_parse(&s->pctx, text);
   if (root == (sm_u16)-1) {
     emit_parser_err(s);
@@ -1038,6 +1096,48 @@ static bool reserved_name(const char* nm, unsigned len) {
   return false;
 }
 
+/* [DECL-FIRST/sugestao-preservada] Quando o nome esta PERTO de algo do catalogo
+ * (levenshtein <= 2 E lev*2 <= len — medido: sine/cox MANTÊM o palpite do parser
+ * "did you mean"; y/g/f ficam DISTANTES e ganham a dica acionável de declaração).
+ * Distância truncada no limiar (nomes > 64 não comparam — fora do domínio real). */
+static bool name_near_candidate(const char* a, unsigned la, const char* b) {
+  unsigned lb = (unsigned)sm_strlen(b);
+  unsigned prev[65];
+  unsigned cur[65];
+  unsigned i;
+  unsigned jj;
+  if (la > 64u || lb > 64u) return false;
+  for (i = 0u; i <= la; i++) prev[i] = i;
+  for (jj = 1u; jj <= lb; jj++) {
+    cur[0] = jj;
+    for (i = 1u; i <= la; i++) {
+      unsigned cost = (a[i - 1u] == b[jj - 1u]) ? 0u : 1u;
+      unsigned v = prev[i - 1u] + cost;
+      unsigned del = prev[i] + 1u;
+      unsigned ins = cur[i - 1u] + 1u;
+      if (del < v) v = del;
+      if (ins < v) v = ins;
+      cur[i] = v;
+    }
+    for (i = 0u; i <= la; i++) prev[i] = cur[i];
+  }
+  return prev[la] <= 2u && prev[la] * 2u <= la;
+}
+
+static bool close_to_catalog(const char* nm, unsigned len) {
+  unsigned k;
+  for (k = 0u; k < sm_catalog_fn_count(); k++) {
+    if (name_near_candidate(nm, len, sm_catalog_fn_name(k))) return true;
+  }
+  for (k = 0u; k < sm_catalog_const_count(); k++) {
+    if (name_near_candidate(nm, len, sm_catalog_const_name(k))) return true;
+  }
+  for (k = 0u; k < N_SESSION_CMDS; k++) {
+    if (name_near_candidate(nm, len, session_cmds[k])) return true;
+  }
+  return false;
+}
+
 static const sm_binding* find_var(const sm_session* s, const char* nm, unsigned len) {
   int i;
   for (i = 0; i < (int)s->n_vars; i++) {
@@ -1049,7 +1149,47 @@ static const sm_binding* find_var(const sm_session* s, const char* nm, unsigned 
 }
 
 /* Resultado da expansao de bindings numa linha. */
-typedef enum { EXP_OK = 0, EXP_UNSET_LAST, EXP_OVERFLOW, EXP_CYCLE } exp_rc;
+typedef enum { EXP_OK = 0, EXP_UNSET_LAST, EXP_OVERFLOW, EXP_CYCLE,
+               /* [DECL-FIRST] aplicacao fora da declaracao: argumento nao é a variável
+                * declarada ou forma incloseda — recusa NOMEADA acionável. */
+               EXP_BAD_APPL } exp_rc;
+
+/* [DECL-FIRST] Extrai a variável de 'nome = function(var)' do texto-FONTE salvo.
+ * Forma aceita: 'function' '(' ws IDENT ws ')' e nada além (aridade monocular estrita;
+ * corpo '= expr' fica FORA por ambiguidade com a gramática '=' — follow-up documentado). */
+static bool decl_function_var(const char* expr, char* var_out, size_t cap) {
+  unsigned n = (unsigned)sm_strlen(expr);
+  unsigned i = 0;
+  while (i < n && (expr[i] == ' ' || expr[i] == '\t')) i++;
+  if (n - i < 8u || !span_same(expr + i, 8u, "function")) return false;
+  i += 8u;
+  while (i < n && (expr[i] == ' ' || expr[i] == '\t')) i++;
+  if (i >= n || expr[i] != '(') return false;
+  i++;
+  while (i < n && (expr[i] == ' ' || expr[i] == '\t')) i++;
+  {
+    unsigned v0 = i;
+    unsigned v1;
+    while (i < n && ident_cont((unsigned char)expr[i])) i++;
+    if (i == v0) return false;
+    v1 = i;
+    while (i < n && (expr[i] == ' ' || expr[i] == '\t')) i++;
+    if (i >= n || expr[i] != ')') return false;
+    i++;
+    while (i < n && (expr[i] == ' ' || expr[i] == '\t')) i++;
+    if (i != n) return false;
+    {
+      unsigned vl = v1 - v0;
+      if (vl + 1u > cap) return false;
+      {
+        unsigned t;
+        for (t = 0; t < vl; t++) var_out[t] = expr[v0 + t];
+      }
+      var_out[vl] = '\0';
+    }
+  }
+  return true;
+}
 
 /* Contexto de expansao: marca bindings em resolucao para detectar CICLO
  * (p -> q -> p) por recusa NOMEADA em vez de aninhamento infinito ou lixo. */
@@ -1087,6 +1227,68 @@ static exp_rc expand_walk(sm_session* s, exp_ctx* cx, const char* src,
         }
         rep = s->last;
       } else {
+        /* [DECL-FIRST] declarações de função NÃO expandem como valor: a aplicação
+         * nome(var-declarada) normaliza para o header canônico nome (parênteses do grupo
+         * descartados — y(x)≡y é a convenção DSolve da casa); referência sola permanece o
+         * símbolo sem qualquer embrulho. Fora da variável declarada ⇒ recusa NOMEADA. */
+        const sm_binding* fbind = find_var(s, src + i, j - i);
+        if (fbind != NULL && fbind->kind == 1u) {
+          unsigned k2 = j;
+          while (k2 < len && (src[k2] == ' ' || src[k2] == '\t')) k2++;
+          if (k2 < len && src[k2] == '(') {
+            unsigned depth = 1u;
+            unsigned q = k2 + 1u;
+            char dvar[SYM_UI_MAX_NAME];
+            unsigned a0, a1;
+            while (q < len && depth > 0u) {
+              if (src[q] == '(') depth++;
+              else if (src[q] == ')') { depth--; if (depth == 0u) break; }
+              q++;
+            }
+            if (!(q < len && depth == 0u) ||
+                !decl_function_var(fbind->expr, dvar, sizeof(dvar))) {
+              *err_col = i;
+              return EXP_BAD_APPL;
+            }
+            a0 = k2 + 1u;
+            a1 = q;
+            while (a0 < a1 && (src[a0] == ' ' || src[a0] == '\t')) a0++;
+            while (a1 > a0 && (src[a1 - 1u] == ' ' || src[a1 - 1u] == '\t')) a1--;
+            {
+              unsigned dv = (unsigned)sm_strlen(dvar);
+              bool match = ((a1 - a0) == dv);
+              unsigned t;
+              for (t = 0u; match && t < dv; t++) {
+                if (src[a0 + t] != dvar[t]) match = false;
+              }
+              if (!match) {
+                *err_col = i;
+                return EXP_BAD_APPL;
+              }
+            }
+            if (*n + (j - i) + 1u >= cap) {
+              *err_col = i;
+              return EXP_OVERFLOW;
+            }
+            {
+              unsigned t;
+              for (t = i; t < j; t++) out[(*n)++] = src[t];
+            }
+            i = q + 1u;
+            continue;
+          }
+          /* referência SOLA ao header: cópia literal, sem expansao/embrulho */
+          if (*n + (j - i) + 1u >= cap) {
+            *err_col = i;
+            return EXP_OVERFLOW;
+          }
+          {
+            unsigned t;
+            for (t = i; t < j; t++) out[(*n)++] = src[t];
+          }
+          i = j;
+          continue;
+        }
         const sm_binding* bv = find_var(s, src + i, j - i);
         if (bv != NULL) {
           int k;
@@ -1300,6 +1502,61 @@ static bool try_assign(sm_session* s, const char* p, unsigned len, sm_status* ou
     *out = SYM_OP_ABORTED;
     return true;
   }
+  /* [DECL-FIRST] 'nome = function(var)' DECLARA FUNÇÃO: guarda o TIPO sem avaliar a RHS
+   * ('function(...)' não é gramaticalmente expressão — medido antes do fix: caía em recusa
+   * de catálogo CRUA). visível em :vars/:hist como qualquer binding; as aplicações nome(var)
+   * normalizam para o header canônico na EXPANSÃO (expand_walk), e o uso SEM declaração ganha
+   * recusa nomeada acionável em validate_expr. Corpo '= expr' fica FORA (ambiguidade com a
+   * gramática '=' — follow-up documentado no INDEX, arbitragem anti-scope do dono). */
+  {
+    char dvar[SYM_UI_MAX_NAME];
+    if (decl_function_var(p + rs, dvar, sizeof(dvar))) {
+      slot = NULL;
+      {
+        int i2;
+        for (i2 = 0; i2 < (int)s->n_vars; i2++) {
+          if (span_same(p, name_end, s->vars[i2].name)) {
+            slot = &s->vars[i2];
+            break;
+          }
+        }
+      }
+      if (slot == NULL) {
+        if (s->n_vars >= SYM_UI_MAX_VARS) {
+          emit_err(s, SYM_ERR_SIZE, 0,
+                   "too many session bindings (limit exceeded; use clear)");
+          *out = SYM_OP_ABORTED;
+          return true;
+        }
+        slot = &s->vars[s->n_vars++];
+      }
+      {
+        unsigned k;
+        for (k = 0; k < name_end; k++) slot->name[k] = p[k];
+        slot->name[name_end] = '\0';
+        sm_cpy(slot->expr, sizeof(slot->expr), p + rs);
+        slot->expr[re - rs] = '\0';
+        slot->kind = 1u;
+      }
+      {
+        char msg[160];
+        sm_buf b;
+        sm_buf_init(&b, msg, sizeof(msg));
+        sm_buf_puts(&b, "declared: ");
+        {
+          unsigned k;
+          for (k = 0; k < name_end; k++) sm_buf_ch(&b, p[k]);
+        }
+        sm_buf_puts(&b, " = function(");
+        sm_buf_puts(&b, dvar);
+        sm_buf_puts(&b, ")\n");
+        msg[b.len < sizeof(msg) ? b.len : sizeof(msg) - 1u] = '\0';
+        s->io.puts(s->io.user, msg);
+      }
+      *out = SYM_OP_OK;
+      return true;
+    }
+  }
   /* valida e avalia a RHS COM bindings ja expandidos (escopo dinamico) */
   {
     char raw[SYM_UI_MAX_TEXT + 1u];
@@ -1316,6 +1573,10 @@ static bool try_assign(sm_session* s, const char* p, unsigned len, sm_status* ou
       } else if (rc == EXP_CYCLE) {
         emit_err(s, SYM_ERR_SYNTAX, ecol,
                  "circular variable binding (no value can be resolved)");
+      } else if (rc == EXP_BAD_APPL) {
+        emit_err(s, SYM_ERR_SYNTAX, ecol,
+                 "function application must match its declaration "
+                 "('name = function(v)': only the declared variable is accepted)");
       } else {
         emit_err(s, SYM_ERR_SIZE, ecol,
                  "expression too long after variable expansion");
@@ -1366,6 +1627,7 @@ static bool try_assign(sm_session* s, const char* p, unsigned len, sm_status* ou
   }
   sm_cpy(slot->expr, sizeof(slot->expr), p + rs);
   slot->expr[re - rs] = '\0';
+  slot->kind = 0u; /* [DECL-FIRST] reatribuição volta a VALOR (declaração substituída) */
   return true;
 }
 
@@ -1950,6 +2212,13 @@ sm_status sm_session_run_line(sm_session* s, const char* line) {
     if (rc == EXP_CYCLE) {
       emit_err(s, SYM_ERR_SYNTAX, ecol,
                "circular variable binding (no value can be resolved)");
+      return SYM_OP_ABORTED;
+    }
+    if (rc == EXP_BAD_APPL) {
+      /* [DECL-FIRST] recusa acionável: apontar o canal de declaração é o caminho. */
+      emit_err(s, SYM_ERR_SYNTAX, ecol,
+               "function application must match its declaration "
+               "('name = function(v)': only the declared variable is accepted)");
       return SYM_OP_ABORTED;
     }
     if (rc != EXP_OK) {

@@ -1,8 +1,8 @@
-y = function(x)erro[nome-desconhecido] coluna 1: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
-y(x)erro[nome-desconhecido] coluna 1: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
-y(z)erro[nome-desconhecido] coluna 1: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
-y(x+1)erro[nome-desconhecido] coluna 1: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
-sin(y(x))erro[nome-desconhecido] coluna 5: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
-D(y(x),x)erro[nome-desconhecido] coluna 3: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
-dsolve(D(y(x),x)+1==0,y)erro[nome-desconhecido] coluna 10: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
-f(x)erro[nome-desconhecido] coluna 1: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+y = function(x)declared: y = function(x)
+y(x)[exato] y
+y(z)erro[sintaxe] coluna 1: function application must match its declaration ('name = function(v)': only the declared variable is accepted)
+y(x+1)erro[sintaxe] coluna 1: function application must match its declaration ('name = function(v)': only the declared variable is accepted)
+sin(y(x))[exato] sin(y)
+D(y(x),x)recusado: entrada invalida para esta operacao <function_status_undeclared>
+dsolve(D(y(x),x)+1==0,y)[exato] <direct> -x + C1
+f(x)erro[nome-desconhecido] coluna 1: unknown user function 'f': declare it first with 'NAME = function(v)' (or pass dep/var to dsolve: 'dsolve(eq, y, x)')
