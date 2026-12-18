@@ -107,7 +107,7 @@ Aceitação: ctest raiz verde, goldens byte-idênticos, churn medido ANTES/DEPOI
 (mesmo protocolo de `docs/plano_alocacao.md`). Ganho imediato: sem F0, nenhum FREESTANDING linka;
 com F0, o MiniCRT deixa de precisar shim de `operator new`/delete. `[MEDIR-DEPOIS]` tempo/churn.
 
-**F1 — contêineres propios** (mata `_Hash_bytes`, `_Prime_rehash`, `_Rb_tree`, `tree.o`).
+**F1 — contêineres próprios** (mata `_Hash_bytes`, `_Prime_rehash`, `_Rb_tree`, `tree.o`).
 STATUS ATUALIZADO (arbitragem do dono, dez/2026): F1b EXECUTADO pela via flat_ordered_map
 (vector ordenado de pairs + busca binária/inserção — não red-black intrusivo; ordem idêntica,
 _Rb_tree zero no link) e MANTIDO pelo dono apesar dos custos medidos (+1.024B pós-link tour,

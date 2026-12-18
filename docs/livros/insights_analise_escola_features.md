@@ -269,8 +269,10 @@ sintaxe da casa preservada. Pins citados são REAIS dos blocos extraídos (TeX c
 ### Registrados, não priorizados (com motivo)
 
 - **Recorrências lineares/Fibonacci (S20 cap 7):** DONO da API = irmão `reader-fundamentos`
-  (`solve_linear_recurrence`, D1 caps 6–7) — acordo registrado em §0; nossos pins Fibonacci/áurea
-  cross-referenceiam para lá. Indução simbólica (S20 cap 8): motor é território F1/F2.
+  (`solve_linear_recurrence`, D1 caps 6–7 — confirmado via agent_send; o doc irmão
+  insights_fundamentos_features.md cita este como corpus de consumidores na seção P1/segunda-onda).
+  Nossos pins Fibonacci/áurea cross-referenceiam para lá. Indução simbólica (S20 cap 8): motor é
+  território F1/F2 (irmão registra apenas ausência + ProofOrigin::StructuralInduction futuro).
 - **Piecewise/funções por partes (S17 cap 4):** nó AST novo — custo L; Abs/Floor/Sign já cobrem o
   essencial escolar. Adiado.
 - **Esboço automático de gráfico na LIB (sinais+roots+end behavior):** o valor visível mora na FACE
