@@ -79,3 +79,27 @@ Itens ADIADOS (>L ou fora de escopo desta rodada — plano registrado em tmp/nds
 - Baseline pré-mudança: ctest raiz 26/26 verde (medição desta fase).
 - Guard `tools/check_internal_strings.sh`: roda após cada grupo de commits (literal/status append-only).
 - Push NÃO autorizado — commits locais apenas.
+## 5. Resultado do slice FASE B (saídas REAIS vs GT externo — append pós-implementação)
+
+Probe `tmp/ndsol_final.cpp` → saída `tmp/ndsol_final_output.txt`. Goals NOMEADOS via
+`goals.accuracy_digits=8 / precision_digits=8` (sem abs_tol/rel_tol explícitas); banda pública
+1e-7 em aritmética inteira exata; GT truncado de mpmath 40 dps a 15 casas (erro ~1e-15 ≪ banda).
+
+| Método | y(1) decay vs e⁻² | x(1) rot vs cos(1) | y(1) rot vs −sin(1) | steps decay/rot | witness | origin |
+|---|---|---|---|---|---|---|
+| AdaptiveRungeKutta (DP5) | DENTRO | DENTRO | DENTRO | 72/41 | 0.740 | machine-approximation |
+| RungeKuttaFehlberg45 | DENTRO | DENTRO | DENTRO | 19/11 | 0.596 | machine-approximation |
+| Adams (fixo) | FORA | FORA | FORA | 10/10 | 0.000 | machine-approximation |
+
+Leitura honesta: Adams permanece FORA das bandas **por construção** — multistep de passo fixo sem
+estimativa de erro local NÃO promete tolerância nenhuma (§F17: "pedir é aceitável; prometer seria
+fingir"); pedir goals nele não minte ninguém porque `error_witness=0.0` declara "não medido". O que
+a paridade entrega nesta rodada é: (1) nos métodos adaptativos, um goal nomeado passa a CONTROLAR a
+tolerância do canal correspondente (RED→GREEN pinado: `precision_digits=4` afrouxa o controle);
+(2) toda trajetória sai rotulada (`origin=machine-approximation`, Append-only DEC-35) com a
+testemunha do maior erro local escalado aceito (≤ 1 = dentro das tolerâncias vigentes).
+
+Risco ROM:增量 do lote é comentário+dois campos double/enum+lambda de resolução por canal — ordem de
+bytes por objeto (estimado, não medido formalmente: baseline pré existe apenas como ledger geral em
+docs/size_ledger.md); nada de tabela/coeficiente novo entra na lib. Guard
+tools/check_internal_strings.sh verde após o commit.
