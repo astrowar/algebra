@@ -98,6 +98,7 @@ add_library(symmath
   src/internal/fn_catalog.cpp
   src/internal/notable_angles.cpp
   src/internal/linear_form.cpp          # [DESIG-FASE2/REUSE] dono único da leitura afim a·v+b
+  src/internal/dense_rat_poly.cpp       # [SPRINT-2] utilitários densos racionais exatos compartilhados (F2/F3)
   src/internal/trig_identities.cpp
   src/core/node_invariants.cpp
   src/algebra/expand.cpp
@@ -158,6 +159,7 @@ add_library(symmath
   src/solver/trig_solve.cpp
   src/solver/ode_exact.cpp
   src/solver/ode_special.cpp
+  src/solver/recurrence.cpp          # [SPRINT-2/F3] solve_linear_recurrence (D1 cap 6)
   src/numeric/value.cpp
   src/numeric/result.cpp
   src/numeric/roots.cpp
@@ -341,7 +343,8 @@ add_dependencies(check ${SYMMATH_MODULE_TEST_TARGETS})
 # é âncora R3; suítes solver_* futuras entram neste mesmo add_executable (regra das famílias).
 add_executable(symmath_math_solver
   tests/runner_math_solver.cpp            # entry-point LOCAL da família (regra do runner_math_algebra)
-  tests/solver_numeric_injection_test.cpp)   # [inject] canais estruturais vs portões de decisão
+  tests/solver_numeric_injection_test.cpp   # [inject] canais estruturais vs portões de decisão
+  tests/solver_recurrence_test.cpp)         # [SPRINT-2/F3] solve_linear_recurrence (pins D1 cap 6)
 target_link_libraries(symmath_math_solver PRIVATE symmath)
 add_test(NAME math_solver COMMAND symmath_math_solver solver)
 set_tests_properties(math_solver PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")

@@ -1,0 +1,311 @@
+// recurrence.cpp — solve_linear_recurrence: recorrências lineares coef-constantes (D1 cap 6)
+// [SPRINT-2 F3]; pins: tests/solver_recurrence_test.cpp.
+//
+// MESMA ÁLGEBRA do dsolve constcoef (ode_exact): charpoly montado dos coeficientes, raízes
+// RACIONAIS exatas pela varredura compartilhada (internal/dense_rat_poly — dono único com F2),
+// constantes fixadas pelas condições iniciais via linear_solve (linalg existente — sem segunda
+// verdade aritmética) e VERIFICAÇÃO POR SUBSTITUIÇÃO: termos gerados EXATAMENTE pela própria
+// recorrência comparados à forma fechada publicada nos primeiros terms_checked casos.
+//
+// PARTICULAR (Prop 6.17) em DOIS estágios exatos — o forçante c·sⁿ NÃO é constante livre:
+//   1) coeficientes B_i de P(n)=ΣB_i n^i (grau μ = multiplicidade de s na charpoly, ou 0)
+//      por substituição do ansatz u_n = sⁿP(n) na regra e multiplicação por s^k:
+//        Σ_i B_i·[s^k·n₀^i − Σ_j c_j·s^{k−j}·(n₀−j)^i] = c·s^k  para n₀ = 0..μ;
+//      sistema QUADRADO decidido por linear_solve em Q exato (μ=0 colapsa para B = c·s^k/χ(s));
+//   2) constantes homogêneas A_j pelas condições iniciais DESLOCADAS pelo particular:
+//        Σ_j A_j·φ_j(n) = a_n − sⁿP(n),  n = 0..k−1 — pitfall Ex 6.18 do livro respeitado
+//        (as condições se aplicam à solução COMPLETA u_n + particular).
+#include "symmath/solver/recurrence.hpp"
+
+#include <algorithm>
+#include <optional>
+#include <utility>
+#include <vector>
+
+#include "internal/dense_rat_poly.hpp"       // scan densos EXATOS (dono único F2/F3)
+#include "internal/poly_canon.hpp"           // canon_rat_* — aritmética canônica ÚNICA
+#include "symmath/algebra/structural.hpp"    // substitute: avaliação da forma publicada
+#include "symmath/algebra/simplify.hpp"      // simplify: dobra numérica das substituições
+#include "symmath/linalg/matrix.hpp"         // Matrix/Vector: sistemas das condições
+#include "symmath/linalg/solve.hpp"          // linear_solve EXATO (Gauss/Bareiss em Q)
+
+namespace symmath {
+
+const char* recurrence_verdict_name(RecurrenceVerdict verdict) {
+  switch (verdict) {
+    case RecurrenceVerdict::Solved: return "solved";
+    case RecurrenceVerdict::InitialCountMismatch: return "initial_count_mismatch";
+    case RecurrenceVerdict::OrderUnsupported: return "order_unsupported";
+    case RecurrenceVerdict::CharacteristicRootsIncomplete: return "characteristic_roots_incomplete";
+    case RecurrenceVerdict::LinearSystemUndetermined: return "linear_system_undetermined";
+    case RecurrenceVerdict::NonRationalInitialValue: return "non_rational_initial_value";
+  }
+  return "?";
+}
+
+namespace {
+
+// Janela de verificação por substituição: quantos termos consecutivos a forma fechada deve
+// reproduzir EXATAMENTE antes de alegar rule_verified (custo O(janela·k) em Q).
+constexpr std::size_t kVerifyTerms = 12;
+
+// Limite de busca de PERÍODO pura: repetição da janela inicial (a₀..a_{k−1}) dentro deste
+// número de passos alega período (dinâmica determinística para frente prova a_{n+p}=a_n);
+// não encontrado no limite NÃO alega não-periodicidade — honestidade por ausência.
+constexpr std::size_t kMaxPeriodSearch = 64;
+
+RecurrenceSolutionResult refused(RecurrenceVerdict verdict, FailureKind failure) {
+  RecurrenceSolutionResult result;
+  result.verdict = verdict;
+  result.failure = failure;
+  result.origin = ProofOrigin::Unverified;   // recusa não fecha origem de prova
+  return result;
+}
+
+// Potência racional exata base^exponent por multiplicação canônica iterada (expoente >= 0).
+Rational rational_pow(const Rational& base, long long exponent) {
+  Rational result(1LL);
+  for (long long i = 0; i < exponent; ++i) result = canon_rat_mul(result, base);
+  return result;
+}
+
+// Geração EXATA dos primeiros `count` termos pela PRÓPRIA recorrência (+forçante c·sⁿ com
+// potência acumulada por multiplicação canônica — nenhum double em lugar nenhum). Quando
+// `search_period`, estende até o limite da busca e preenche `period` na primeira repetição
+// da janela inicial (prova por determinismo para frente).
+std::vector<Rational> generate_terms(const RecurrenceSpec& spec,
+                                     const std::vector<Rational>& initials,
+                                     std::size_t count, bool search_period,
+                                     std::optional<long long>* period_out) {
+  const std::size_t order = spec.coefficients.size();
+  std::vector<Rational> terms = initials;
+  const std::size_t limit =
+      search_period ? std::max(count, kMaxPeriodSearch + order) : count;
+
+  std::vector<Rational> powers{Rational(1LL)};   // s⁰, s¹, … por multiplicação canônica
+  auto power_of_s = [&](std::size_t n) {
+    while (powers.size() <= n) {
+      const Rational last = powers.back();
+      powers.push_back(spec.forcing ? canon_rat_mul(last, spec.forcing->base) : last);
+    }
+  };
+
+  const auto window_matches_start = [&](std::size_t start) {
+    for (std::size_t j = 0; j < order; ++j)
+      if (!(terms[start + j] == terms[j])) return false;
+    return true;
+  };
+
+  while (terms.size() < limit) {
+    const std::size_t n = terms.size();
+    Rational value(0LL);
+    for (std::size_t j = 0; j < order; ++j)
+      value = canon_rat_add(value, canon_rat_mul(spec.coefficients[j], terms[n - 1 - j]));
+    if (spec.forcing && !spec.forcing->coefficient.is_zero()) {
+      power_of_s(n);
+      value = canon_rat_add(value, canon_rat_mul(spec.forcing->coefficient, powers[n]));
+    }
+    terms.push_back(value);
+
+    if (search_period && period_out && !period_out->has_value() && terms.size() > order) {
+      for (std::size_t p = 1; p <= kMaxPeriodSearch && p + order <= terms.size(); ++p)
+        if (window_matches_start(p)) { *period_out = static_cast<long long>(p); break; }
+    }
+  }
+  if (terms.size() > count) terms.resize(count);
+  return terms;
+}
+
+}  // namespace
+
+RecurrenceSolutionResult solve_linear_recurrence(const RecurrenceSpec& spec) {
+  const std::size_t order = spec.coefficients.size();
+  if (order == 0) return refused(RecurrenceVerdict::OrderUnsupported, FailureKind::InvalidArgument);
+  if (spec.initial_values.size() != order)
+    return refused(RecurrenceVerdict::InitialCountMismatch, FailureKind::InvalidArgument);
+
+  std::vector<Rational> initials;
+  initials.reserve(order);
+  for (const Expression& initial : spec.initial_values) {
+    const std::optional<Rational> value = initial.try_rational();
+    if (!value) return refused(RecurrenceVerdict::NonRationalInitialValue, FailureKind::InvalidArgument);
+    initials.push_back(*value);
+  }
+  if (spec.forcing && spec.forcing->base.is_zero())
+    return refused(RecurrenceVerdict::OrderUnsupported, FailureKind::InvalidArgument);   // 0ⁿ fora da família
+
+  // --- polinômio CARACTERÍSTICO χ(r) = r^k − c₁r^{k−1} − … − c_k (denso ascendente) -----
+  densepoly::Dense characteristic;
+  characteristic.reserve(order + 1);
+  for (std::size_t m = 0; m < order; ++m)
+    characteristic.push_back(canon_rat_neg(spec.coefficients[order - 1 - m]));
+  characteristic.push_back(Rational(1LL));
+
+  const densepoly::RootScanResult scan = densepoly::scan_rational_roots(characteristic);
+  const bool split_complete =
+      scan.complete && scan.residual.has_value() && scan.residual->size() <= 1;
+
+  // --- geração exata + detecção de período (roda SEMPRE: pin ω precisa mesmo sem forma) --
+  const std::size_t verify_len = order + kVerifyTerms;
+  std::optional<long long> period;
+  std::vector<Rational> terms = generate_terms(spec, initials, verify_len, true, &period);
+
+  RecurrenceSolutionResult result;
+  result.generated_terms = terms;
+  result.period = period;
+
+  if (!split_complete) {
+    // Par complexo/irracional ou factor residual além da varredura: NENHUMA forma fechada é
+    // inventada (ausência nomeada). Periodicidade medida continua publicável.
+    result.verdict = RecurrenceVerdict::CharacteristicRootsIncomplete;
+    result.failure = FailureKind::None;
+    result.origin = period ? ProofOrigin::ExhaustiveEnumeration : ProofOrigin::Unverified;
+    return result;
+  }
+
+  const long long degree = static_cast<long long>(order);   // k para potências s^k
+
+  // --- ESTÁGIO 1: particulares B_i de P(n) = Σ B_i·n^i (ansatz u_n = sⁿP(n), Prop 6.17) --
+  std::vector<Rational> particular_coefficients;                 // B_0..B_μ (vazio sem forcing)
+  unsigned particular_power = 0;                                 // μ
+  if (spec.forcing && !spec.forcing->coefficient.is_zero()) {
+    const Rational s = spec.forcing->base;
+    const Rational c = spec.forcing->coefficient;
+    unsigned multiplicity_of_s = 0;
+    for (const auto& [root, mult] : scan.roots)
+      if (root == s) multiplicity_of_s = mult;
+    particular_power = multiplicity_of_s;                        // μ=0 fora das raízes
+
+    const std::size_t unknowns = static_cast<std::size_t>(particular_power) + 1;
+    std::vector<std::vector<Expression>> rows;
+    Vector right_hand_side;
+    const Rational rhs_constant = canon_rat_mul(c, rational_pow(s, degree));   // c·s^k
+    for (long long n0 = 0; n0 < static_cast<long long>(unknowns); ++n0) {
+      Vector entries;
+      for (std::size_t i = 0; i < unknowns; ++i) {
+        // coeficiente de B_i: s^k·n₀^i − Σ_j c_j·s^{k−j}·(n₀−j)^i
+        Rational coeff = canon_rat_mul(rational_pow(s, degree),
+                                       rational_pow(Rational(n0), static_cast<long long>(i)));
+        for (std::size_t j = 0; j < order; ++j) {
+          const long long shift = static_cast<long long>(j) + 1;               // a_{n−shift}
+          coeff = densepoly::rat_sub(coeff,
+              canon_rat_mul(spec.coefficients[j],
+                  canon_rat_mul(rational_pow(s, degree - shift),
+                                rational_pow(Rational(n0 - shift), static_cast<long long>(i)))));
+        }
+        entries.push_back(canon_rat_expr(coeff));
+      }
+      rows.push_back(entries);
+      right_hand_side.push_back(canon_rat_expr(rhs_constant));
+    }
+    const LinearSolution solved_particular =
+        linear_solve(Matrix::from_rows(rows), right_hand_side);
+    if (!solved_particular.unique())
+      return refused(RecurrenceVerdict::LinearSystemUndetermined,
+                     solved_particular.failure == FailureKind::None
+                         ? FailureKind::NotSupported : solved_particular.failure);
+    for (const Expression& coefficient : solved_particular.particular) {
+      const std::optional<Rational> value = simplify(coefficient).try_rational();
+      if (!value)
+        return refused(RecurrenceVerdict::LinearSystemUndetermined, FailureKind::NotSupported);
+      particular_coefficients.push_back(*value);
+    }
+  }
+
+  // Valor EXATO do particular em n: sⁿ·P(n) (desloca as condições iniciais — pitfall 6.18).
+  const auto particular_at = [&](std::size_t n) {
+    Rational value(0LL);
+    for (std::size_t i = 0; i < particular_coefficients.size(); ++i) {
+      if (particular_coefficients[i].is_zero()) continue;
+      value = canon_rat_add(value,
+          canon_rat_mul(particular_coefficients[i],
+                        canon_rat_mul(rational_pow(spec.forcing->base, static_cast<long long>(n)),
+                                      rational_pow(Rational(static_cast<long long>(n)),
+                                                   static_cast<long long>(i)))));
+    }
+    return value;
+  };
+
+  // --- ESTÁGIO 2: bases homogêneas n^i·r^n e constantes A_j pelas condições deslocadas ----
+  struct HomogeneousTerm { Rational root; unsigned power; };
+  std::vector<HomogeneousTerm> homogeneous;
+  for (const auto& [root, multiplicity] : scan.roots)
+    for (unsigned i = 0; i < multiplicity; ++i) homogeneous.push_back(HomogeneousTerm{root, i});
+
+  std::vector<std::vector<Expression>> rows;
+  rows.reserve(initials.size());
+  for (std::size_t row = 0; row < initials.size(); ++row) {
+    Vector entries;
+    entries.reserve(homogeneous.size());
+    for (const HomogeneousTerm& term : homogeneous) {
+      // φ(row) = row^power · root^row — aritmética canônica exata (0^positive=0 incluído).
+      Rational value = rational_pow(term.root, static_cast<long long>(row));
+      if (term.power > 0)
+        value = canon_rat_mul(value, rational_pow(Rational(static_cast<long long>(row)),
+                                                  static_cast<long long>(term.power)));
+      entries.push_back(canon_rat_expr(value));
+    }
+    rows.push_back(entries);
+  }
+  Vector right_hand_side;
+  right_hand_side.reserve(initials.size());
+  for (std::size_t n = 0; n < initials.size(); ++n)
+    right_hand_side.push_back(canon_rat_expr(densepoly::rat_sub(initials[n], particular_at(n))));
+
+  const LinearSolution solved = linear_solve(Matrix::from_rows(rows), right_hand_side);
+  if (!solved.unique())
+    return refused(RecurrenceVerdict::LinearSystemUndetermined,
+                   solved.failure == FailureKind::None ? FailureKind::NotSupported : solved.failure);
+
+  std::vector<Rational> constants;
+  constants.reserve(solved.particular.size());
+  for (const Expression& coefficient : solved.particular) {
+    const std::optional<Rational> value = simplify(coefficient).try_rational();
+    if (!value)
+      return refused(RecurrenceVerdict::LinearSystemUndetermined, FailureKind::NotSupported);
+    constants.push_back(*value);
+  }
+
+  // --- publicação da forma fechada em símbolo livre "n" ----------------------------------
+  const Expression n_symbol = symbol("n");
+  std::vector<Expression> summands;
+  const auto add_term = [&](const Rational& coeff, const Rational& root, unsigned power) {
+    if (coeff.is_zero()) return;   // termo de coeficiente nulo não entra na publicação
+    std::vector<Expression> factors;
+    factors.push_back(canon_rat_expr(coeff));
+    if (power > 0)
+      factors.push_back(make_pow(n_symbol, number(static_cast<long long>(power))));
+    // r=1 folda para parte polynomial pura (pow(1,n) simbólico seria átomo opaco indecente).
+    if (!root.is_one()) factors.push_back(make_pow(canon_rat_expr(root), n_symbol));
+    summands.push_back(factors.size() == 1 ? factors[0] : make_mul(factors));
+  };
+  for (std::size_t j = 0; j < homogeneous.size(); ++j)
+    add_term(constants[j], homogeneous[j].root, homogeneous[j].power);
+  for (std::size_t i = 0; i < particular_coefficients.size(); ++i)
+    add_term(particular_coefficients[i], spec.forcing->base, static_cast<unsigned>(i));
+
+  if (summands.empty()) result.closed_form = number(0);
+  else if (summands.size() == 1) result.closed_form = simplify(summands[0]);
+  else result.closed_form = simplify(make_add(summands));
+
+  // --- VERIFICAÇÃO POR SUBSTITUIÇÃO: termos gerados vs forma publicada -------------------
+  const std::size_t verification_budget = std::min(terms.size(), verify_len);
+  std::size_t checked = 0;
+  bool all_matched = verification_budget > 0;
+  for (std::size_t n = 0; n < verification_budget; ++n) {
+    const Expression at_n = simplify(
+        substitute(result.closed_form, {{n_symbol, number(static_cast<long long>(n))}}));
+    const std::optional<Rational> evaluated = at_n.try_rational();
+    if (!evaluated || !(*evaluated == terms[n])) { all_matched = false; break; }
+    ++checked;
+  }
+  result.rule_verified = all_matched && checked == verification_budget;
+  result.terms_checked = checked;
+  result.verdict = RecurrenceVerdict::Solved;
+  result.origin = result.rule_verified ? ProofOrigin::VerificationBySubstitution
+                                       : (period ? ProofOrigin::ExhaustiveEnumeration
+                                                 : ProofOrigin::Unverified);
+  return result;
+}
+
+}  // namespace symmath

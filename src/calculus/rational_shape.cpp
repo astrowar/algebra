@@ -20,6 +20,7 @@
 #include "calc_detail.hpp"             // fold_exact: dobra das formas publicadas (só produção exata)
 #include "internal/atom_intern.hpp"    // atom_intern + canon_atom_key -> AtomId transportado
 #include "internal/poly_canon.hpp"     // CanonPoly/canon_rat_*/CanonBudget (aritmética canônica ÚNICA)
+#include "internal/dense_rat_poly.hpp" // scan/gcd/divisão densa EXATOS (dono único, F2/F3)
 #include "limit_detail.hpp"            // split_rat: decomposição sintática num/den canônica
 #include "symmath/calculus/limit.hpp"  // limit()/limit_point/Direction: lados certificados
 
@@ -60,190 +61,19 @@ const char* real_root_completeness_name(RealRootCompleteness k) {
 
 namespace {
 
-using Dense = std::vector<Rational>;   // coeficientes ASCENDENTES c0..cn
-
-// Subtracao canonica (a - b): soma com o simetrico — mesma aritmetica unica da casa.
-Rational rat_sub(const Rational& a, const Rational& b) { return canon_rat_add(a, canon_rat_neg(b)); }
-
-
-// Cota da varredura de divisores (parede NOMEADA, não silêncio): trial division é O(√m);
-// acima disto a ausência vira ResidualOutOfScanScope em vez de travar o embedder.
-constexpr long long kMaxDivisorMagnitude = 1'000'000LL;
-
-struct RootScanResult {
-  bool complete = false;               // true <=> a varredura FEBOU sem cota (restante sem raíz racional)
-  bool aborted = false;                // cota/tipo estourou: sem veredicto de completude
-  std::vector<std::pair<Rational, unsigned>> roots;   // (raiz, multiplicidade acumulada)
-};
-
-void trim_high(Dense& v) { while (!v.empty() && v.back().is_zero()) v.pop_back(); }
-
-// Horner EXATO (canon_rat_*; nenhum double em lugar nenhum).
-Rational horner(const Dense& coeffs, const Rational& t) {
-  if (coeffs.empty()) return Rational(0LL);
-  Rational acc = coeffs.back();
-  for (std::size_t k = coeffs.size() - 1; k-- > 0;)
-    acc = canon_rat_add(canon_rat_mul(acc, t), coeffs[k]);
-  return acc;
-}
-
-// Deflação por Ruffini: quociente de coeffs por (x − r), EXATO (resto zero garantido).
-Dense ruffini_deflate(const Dense& coeffs, const Rational& r) {
-  Dense q(coeffs.size() - 1);
-  q.back() = coeffs.back();
-  for (std::size_t k = coeffs.size() - 2; k-- > 0;)
-    q[k] = canon_rat_add(coeffs[k + 1], canon_rat_mul(q[k + 1], r));
-  return q;
-}
-
-// Varredura COMPLETA por teorema da raíz racional: p | a0, q | an (|a0|,|an| dentro da cota);
-// candidatos avaliados por Horner exato; cada ocorrência removida por deflação e re-varrida
-// (raízes repetidas saem como entradas separadas, agregadas abaixo). Ausência != palpite.
-RootScanResult scan_rational_roots(Dense coeffs) {
-  RootScanResult result;
-  while (true) {
-    trim_high(coeffs);
-    if (coeffs.size() <= 1) {           // constante (inclusive zero): nada mais a deflar
-      result.complete = true;
-      break;
-    }
-    const Rational a0 = coeffs.front();
-    const Rational an = coeffs.back();
-    if (!a0.is_integer() || !an.is_integer()) { result.aborted = true; break; }
-    const Integer ia0 = a0.numerator();
-    const Integer ian = an.numerator();
-    if (!ia0.fits_long_long() || !ian.fits_long_long()) { result.aborted = true; break; }
-    const long long A0 = ia0.to_long_long();
-    const long long AN = ian.to_long_long();
-    if (A0 == 0) {                      // raiz zero: defla imediatamente e re-varre
-      coeffs.erase(coeffs.begin());
-      result.roots.push_back({Rational(0LL), 1});
-      continue;
-    }
-    const long long magA0 = A0 < 0 ? -A0 : A0;
-    const long long magAN = AN < 0 ? -AN : AN;
-    if (magA0 > kMaxDivisorMagnitude || magAN > kMaxDivisorMagnitude) {
-      result.aborted = true;            // parede nomeada: sem veredicto, nunca chute
-      break;
-    }
-    std::vector<long long> divA0, divAN;
-    for (long long d = 1; d * d <= magA0; ++d)
-      if (magA0 % d == 0) { divA0.push_back(d); if (d != magA0 / d) divA0.push_back(magA0 / d); }
-    for (long long d = 1; d * d <= magAN; ++d)
-      if (magAN % d == 0) { divAN.push_back(d); if (d != magAN / d) divAN.push_back(magAN / d); }
-
-    bool found_any = false;
-    for (const long long p : divA0) {
-      if (found_any) break;
-      for (const long long q : divAN) {
-        if (found_any) break;
-        for (const int sign : {1, -1}) {
-          const Rational cand(static_cast<long long>(sign) * p, q);
-          if (!horner(coeffs, cand).is_zero()) continue;
-          coeffs = ruffini_deflate(coeffs, cand);   // remove UMA ocorrência
-          result.roots.push_back({cand, 1});
-          found_any = true;
-          break;
-        }
-      }
-    }
-    if (!found_any) {                   // sem raiz racional neste restante
-      result.complete = true;
-      break;
-    }
-  }
-  // Agregação determinística: mesma raiz vira uma entrada com multiplicidade somada,
-  // na ordem canônica Crescente de Rational (determinismo léxico da casa).
-  std::sort(result.roots.begin(), result.roots.end(),
-            [](const auto& left, const auto& right) { return left.first < right.first; });
-  std::vector<std::pair<Rational, unsigned>> merged;
-  for (const auto& entry : result.roots) {
-    if (!merged.empty() && merged.back().first == entry.first) merged.back().second += entry.second;
-    else merged.push_back(entry);
-  }
-  result.roots.swap(merged);
-  return result;
-}
-
-// Euclides EXATO em Rational para densos ascendentes; devolve o gcd MÔNICO.
-Dense poly_gcd_monic(Dense a, Dense b) {
-  trim_high(a);
-  trim_high(b);
-  auto monic = [](Dense v) {
-    trim_high(v);
-    if (v.empty()) return v;
-    const Rational lead = v.back();
-    // lead foi provado nao-nulo pelo trim: divisao sempre definida.
-    for (Rational& c : v) c = *canon_rat_div(c, lead);
-    return v;
-  };
-  if (a.empty()) return monic(b);
-  if (b.empty()) return monic(a);
-  Dense rem;
-  while (true) {
-    trim_high(a);
-    trim_high(b);
-    if (b.empty()) return monic(a);
-    rem = a;
-    const Rational lead_b = b.back();
-    while (rem.size() > b.size()) {
-      const long long shift = static_cast<long long>(rem.size()) - static_cast<long long>(b.size());
-      const Rational factor = *canon_rat_div(rem.back(), lead_b);   // lead_b nao-nulo (trim)
-      for (std::size_t j = 0; j < b.size(); ++j) {
-        const std::size_t idx = j + static_cast<std::size_t>(shift);
-        if (idx < rem.size())
-          rem[idx] = rat_sub(rem[idx], canon_rat_mul(factor, b[j]));
-      }
-      trim_high(rem);
-    }
-    if (rem.size() == b.size() && !rem.back().is_zero()) {
-      // grau igual sobrou: um passo de eliminação a mais resolve (lead/lead_b constante)
-      const Rational factor = *canon_rat_div(rem.back(), lead_b);   // lead_b nao-nulo (trim)
-      for (std::size_t j = 0; j < b.size(); ++j)
-        rem[j] = rat_sub(rem[j], canon_rat_mul(factor, b[j]));
-      trim_high(rem);
-    }
-    if (rem.empty()) { a.swap(b); break; }
-    a.swap(b);
-    b.swap(rem);
-  }
-  return monic(a);
-}
-
-// Divisão polinomial EXATA com resto (densos ascendentes; deg a >= deg b exigido pelo chamador).
-struct DivWithRemainder { Dense quotient; Dense remainder; };
-
-std::optional<DivWithRemainder> poly_div(Dense a, const Dense& bb_src) {
-  trim_high(a);
-  Dense bb = bb_src;
-  trim_high(bb);
-  if (bb.empty()) return std::nullopt;
-  if (a.size() < bb.size()) return std::nullopt;
-  const std::size_t db = bb.size() - 1;
-  Dense work = a;
-  Dense quotient(a.size() - bb.size() + 1, Rational(0LL));
-  for (long long i = static_cast<long long>(a.size()) - 1; i >= static_cast<long long>(db); --i) {
-    const Rational c = *canon_rat_div(work[static_cast<std::size_t>(i)], bb.back());   // bb.back() nao-nulo (trim)
-    const std::size_t k = static_cast<std::size_t>(i) - db;
-    quotient[k] = c;
-    for (std::size_t j = 0; j <= db; ++j)
-      work[k + j] = rat_sub(work[k + j], canon_rat_mul(c, bb[j]));
-  }
-  DivWithRemainder out;
-  out.quotient = quotient;
-  trim_high(out.quotient);
-  out.remainder.assign(work.begin(), work.begin() + static_cast<long long>(db) + 1);
-  trim_high(out.remainder);
-  return out;
-}
-
-// Quociente EXATO (resto deve zerar; uso com gcd). nullopt se não divide exatamente.
-std::optional<Dense> poly_exact_quotient(const Dense& a, const Dense& b) {
-  const auto div = poly_div(a, b);
-  if (!div || !div->remainder.empty()) return std::nullopt;
-  if (div->quotient.empty()) return std::nullopt;
-  return div->quotient;
-}
+// [SPRINT-2] utilitários densos extraídos para o dono INTERNAL compartilhado
+// (internal/dense_rat_poly) — solver/recurrence reusa a MESMA varredura/gcd/divisão.
+using densepoly::Dense;
+using densepoly::RootScanResult;
+using densepoly::horner;
+using densepoly::rat_sub;
+using densepoly::ruffini_deflate;
+using densepoly::scan_rational_roots;
+using densepoly::trim_high;
+using densepoly::poly_gcd_monic;
+using densepoly::DivWithRemainder;
+using densepoly::poly_div;
+using densepoly::poly_exact_quotient;
 
 // CanonPoly (monômios {(var,e)}) -> denso ascendente; nullopt fora do domínio univariado.
 std::optional<Dense> dense_from_canon(const CanonPoly& poly, AtomId var_atom) {

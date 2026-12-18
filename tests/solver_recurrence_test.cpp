@@ -1,0 +1,160 @@
+// solver_recurrence -- SPRINT-2 F3 [RECURRENCE]: solve_linear_recurrence (D1 cap 6).
+//
+// WHY THIS FILE EXISTS (pins reais citados; docs/livros/insights_fundamentos_features.md P1;
+// D1 cap 6 Thm 6.8 + Sec 6.3-6.4 + gabarito ch018):
+//   * Ex 6.9 a_n = a_{n-1} + 6 a_{n-2}, a0=1, a1=8 => a_n = 2*3^n - (-2)^n
+//     (checagem do proprio livro: a2 = 14 em ambas as vias);
+//   * Ex 6.12 raiz dupla: a_n = 6 a_{n-1} - 9 a_{n-2}, a0=2, a1=3 => (2-n)*3^n;
+//   * Ex 6.13 raiz 1 tripla => numeros triangulares (n+1)(n+2)/2;
+//   * Prop 6.1 Hanoi T_n = 2 T_{n-1} + 1, T_0=0 => 2^n - 1 (box Lean rec_hanoi_moves);
+//   * Ex 6.20 forcante geometrico: a_n = 3 a_{n-1} + 2^n, a0=0 => 2*3^n - 2^(n+1);
+//   * Ex 6.10 par complexo omega: a_n = a_{n-1} - a_{n-2} TEM PERIODO 6 -- medido por
+//     repeticao de pares na geracao exata (ExhaustiveEnumeration); forma fechada real do par
+//     fica fora desta fatia (ausencia nomeada honesta, jamais chute);
+//   * VERIFICACAO por substituicao/residuo: termos gerados EXATAMENTE pela propria recorrencia
+//     comparados a forma fechada publicada -- mesmo padrão do gate de resíduo do dsolve
+//     constcoef (sem segunda verdade aritmetica: canon_rat_*/Integer/Rational existentes).
+#include "harness.hpp"
+
+#include <symmath/algebra/simplify.hpp>
+#include <symmath/core/equivalence.hpp>
+#include <symmath/core/format.hpp>
+#include <symmath/core/proof_origin.hpp>
+#include <symmath/solver/recurrence.hpp>
+
+#include <cstring>
+
+using namespace symmath;
+using namespace symmath::testing;
+
+namespace {
+
+static bool closed_form_matches(const Expression& form, long long n, const Rational& expected) {
+  // Avaliacao EXATA da forma publicada em n = inteiro: substituir, dobrar e comparar em Q.
+  const Expression at_n = simplify(substitute(form, {{symbol("n"), number(n)}}));
+  const std::optional<Rational> got = at_n.try_rational();
+  return got.has_value() && *got == expected;
+}
+
+static bool proved_equal(const Expression& left, const Expression& right) {
+  // Idoma da casa (precedente parity/continuity): prova por DIFERENCA dobrando em zero —
+  // equivalent(l, r) direto sofre com ordem de atomos em somas; diff+simplify e decisivo.
+  return equivalent(simplify(make_add({left, make_mul({number(-1), right})})), number(0));
+}
+
+static int symmath_suite_solver_recurrence() {
+  scenario("ex_6_9_raizes_distintas_com_checagem_do_livro", [&] {
+    // a_n = a_{n-1} + 6 a_{n-2}, a0=1, a1=8 => 2*3^n - (-2)^n
+    const RecurrenceSpec spec{std::vector<Rational>{Rational(1LL), Rational(6LL)},
+                              std::nullopt, {number(1), number(8)}};
+    const RecurrenceSolutionResult r = solve_linear_recurrence(spec);
+    check(r.verdict == RecurrenceVerdict::Solved && !r.closed_form.is_null(),
+          "Ex 6.9 resolvido (premissa)");
+    check(r.origin == ProofOrigin::VerificationBySubstitution,
+          "verificacao por substituicao nos termos gerados => verification_by_substitution");
+    check(r.rule_verified && r.terms_checked >= 3u,
+          "residuo fecha nos primeiros termos (visivel: terms_checked)");
+    const Expression book = make_add({make_mul({number(2), make_pow(number(3), symbol("n"))}),
+                                     make_mul({number(-1), make_pow(number(-2), symbol("n"))})});
+    check(proved_equal(r.closed_form, book),
+          "Ex 6.9: forma fechada == 2*3^n - (-2)^n PROVADA (diff dobra em zero)");
+    // Checagem do próprio livro: a2 = 14 em ambas as vias (geração e forma fechada).
+    check(closed_form_matches(r.closed_form, 2, Rational(14LL)),
+          "Ex 6.9 gabarito do livro: a2 = 14 na forma fechada");
+    check(r.generated_terms.size() >= 3u && r.generated_terms[2] == Rational(14LL),
+          "a2 = 14 tambem na geracao exata pela recorrencia");
+  });
+
+  scenario("ex_6_12_raiz_dupla", [&] {
+    // a_n = 6 a_{n-1} - 9 a_{n-2}, a0=2, a1=3 => (2-n)*3^n (raiz 3 multiplicidade 2)
+    const RecurrenceSpec spec{std::vector<Rational>{Rational(6LL), Rational(-9LL)},
+                              std::nullopt, {number(2), number(3)}};
+    const RecurrenceSolutionResult r = solve_linear_recurrence(spec);
+    check(r.verdict == RecurrenceVerdict::Solved, "raiz dupla resolvida (premissa)");
+    const Expression book = make_mul({make_add({number(2), make_mul({number(-1), symbol("n")})}),
+                                      make_pow(number(3), symbol("n"))});
+    check(!r.closed_form.is_null() && proved_equal(r.closed_form, book),
+          "Ex 6.12: forma fechada == (2-n)*3^n PROVADA");
+    check(closed_form_matches(r.closed_form, 5, Rational(-729LL)),
+          "(2-5)*3^5 = -729 na forma fechada (coerente com a geracao)");
+  });
+
+  scenario("ex_6_13_raiz_tripla_triangulares", [&] {
+    // a_n = 3 a_{n-1} - 3 a_{n-2} + a_{n-3} (chi = (r-1)^3), a0=1,a1=3,a2=6 => (n+1)(n+2)/2
+    const RecurrenceSpec spec{std::vector<Rational>{Rational(3LL), Rational(-3LL), Rational(1LL)},
+                              std::nullopt, {number(1), number(3), number(6)}};
+    const RecurrenceSolutionResult r = solve_linear_recurrence(spec);
+    check(r.verdict == RecurrenceVerdict::Solved, "raiz tripla resolvida (premissa)");
+    const Expression triangular =
+        make_mul({rational(1, 2), make_add({symbol("n"), number(1)}),
+                  make_add({symbol("n"), number(2)})});
+    check(!r.closed_form.is_null() && proved_equal(r.closed_form, triangular),
+          "Ex 6.13: forma fechada == (n+1)(n+2)/2 PROVADA");
+    check(closed_form_matches(r.closed_form, 10, Rational(66LL)),
+          "T_10 = 66 (triangulares) na forma fechada");
+  });
+
+  scenario("prop_6_1_hanoi_forcamento_constante", [&] {
+    // Hanoi: T_n = 2 T_{n-1} + 1, T_0 = 0 => 2^n - 1 (Prop 6.1, box Lean rec_hanoi_moves).
+    const ForcingTerm forcing{Rational(1LL), Rational(1LL)};   // c*s^n com s=1: constante
+    const RecurrenceSpec spec{std::vector<Rational>{Rational(2LL)}, forcing, {number(0)}};
+    const RecurrenceSolutionResult r = solve_linear_recurrence(spec);
+    check(r.verdict == RecurrenceVerdict::Solved, "Hanoi resolvido (premissa)");
+    const Expression hanoi = make_add({make_pow(number(2), symbol("n")), number(-1)});
+    check(!r.closed_form.is_null() && proved_equal(r.closed_form, hanoi),
+          "Prop 6.1: T_n == 2^n - 1 PROVADO");
+    check(closed_form_matches(r.closed_form, 10, Rational(1023LL)),
+          "T_10 = 1023 moves na forma fechada");
+  });
+
+  scenario("ex_6_20_forcamento_geometrico", [&] {
+    // a_n = 3 a_{n-1} + 2^n, a0=0 => 2*3^n - 2^(n+1); s=2 nao é raiz de r-3 (Particular puro C*s^n).
+    const ForcingTerm forcing{Rational(1LL), Rational(2LL)};
+    const RecurrenceSpec spec{std::vector<Rational>{Rational(3LL)}, forcing, {number(0)}};
+    const RecurrenceSolutionResult r = solve_linear_recurrence(spec);
+    check(r.verdict == RecurrenceVerdict::Solved, "Ex 6.20 resolvido (premissa)");
+    const Expression book =
+        make_add({make_mul({number(2), make_pow(number(3), symbol("n"))}),
+                  make_mul({number(-2), make_pow(number(2), symbol("n"))})});
+    check(!r.closed_form.is_null() && proved_equal(r.closed_form, book),
+          "Ex 6.20: forma fechada == 2*3^n - 2*2^n PROVADA");
+    check(closed_form_matches(r.closed_form, 3, Rational(38LL)),
+          "a3 = 38 na forma fechada (3*10 + 8; coerente com a geracao)");
+  });
+
+  scenario("ex_6_10_periodicidade_de_raiz_complexa", [&] {
+    // a_n = a_{n-1} - a_{n-2}: chi = r^2 - r + 1 (par complexo no círculo unitário);
+    // sequência 1,1,0,-1,-1,0,... TEM PERÍODO 6 — medido por repetição de pares exatos.
+    const RecurrenceSpec spec{std::vector<Rational>{Rational(1LL), Rational(-1LL)},
+                              std::nullopt, {number(1), number(1)}};
+    const RecurrenceSolutionResult r = solve_linear_recurrence(spec);
+    check(r.period.has_value() && *r.period == 6LL,
+          "Ex 6.10: periodo 6 DETECTADO por enumeracao exata de pares");
+    check(r.origin == ProofOrigin::ExhaustiveEnumeration,
+          "periodicidade medida por busca finita completa => exhaustive_enumeration");
+    check(r.closed_form.is_null(),
+          "forma fechada real do par complexo fica FORA desta fatia (ausencia nomeada)");
+  });
+
+  scenario("recusas_nomeadas_append_only", [&] {
+    // ordem declarada != número de condições iniciais: recusa tipada (não silêncio).
+    const RecurrenceSpec bad{std::vector<Rational>{Rational(1LL), Rational(6LL)},
+                             std::nullopt, {number(1)}};
+    const RecurrenceSolutionResult r = solve_linear_recurrence(bad);
+    check(r.verdict == RecurrenceVerdict::InitialCountMismatch,
+          "condicoes != ordem => initial_count_mismatch (canal tipado)");
+    check(r.origin == ProofOrigin::Unverified, "recusa nao fecha origem de prova");
+    // literais canônicos de ponto único
+    check(std::strcmp(recurrence_verdict_name(RecurrenceVerdict::Solved), "solved") == 0,
+          "literal 'solved'");
+    check(std::strcmp(recurrence_verdict_name(RecurrenceVerdict::InitialCountMismatch),
+                      "initial_count_mismatch") == 0,
+          "literal 'initial_count_mismatch'");
+  });
+
+  return report("recurrence: solve_linear_recurrence fecha os pins do D1 cap 6");
+}
+
+}  // namespace
+
+SYM_MATH_REGISTER("solver_recurrence", "solver", symmath_suite_solver_recurrence)
