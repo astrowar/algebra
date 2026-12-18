@@ -61,6 +61,7 @@ pelo MESMO parser antes de chegar ao motor.
 | `eval(e)` | 1 | SYM_OP_EVAL |
 | `diff(f,x[,n])` | 2–3 | differentiate |
 | `intg(f,x)` / `intg(f,x,a,b)` | 2 ou 4 | integrate / integrate_definite (aridade 3 recusada com motivo — [SHC-221]) |
+| `intg` RANGES-LISTA ([UIW/G2/E6]) | 2–5 | superfície E6 (`api_propostas_calculo.md` §2.E6): R1 `intg(f,[v,lo,hi],…)` (listas completas de 3, ≥1, convenção WL) ou R2 `intg(f,v,[lo,hi],…)` (pares); UMA faixa ≡ integrate_definite, MULTIFAIXAS → integrate_iterated (domínio Real; slot `@spec` NÃO existe no modo ranges); forma malformada/mista ⇒ `<intg_range_shape_invalid>` |
 | `lim(f,x,a)` / `lim(f,x,a,d)` | 3–4 | limit; `[DESIG-REPL/b2-audit]` slot OPCIONAL `d` = direção lateral na convenção Wolfram (`limit.hpp`): `-1` pela esquerda (x→a⁻), `+1` pela direita (x→a⁺), `0` bilateral explícito; fora de {-1,0,1} ⇒ `<limit_direction_invalid>` |
 | `series(f,x,a,n)` | 4 | series+taylor path |
 | `simplify(e) expand(e) factor(e) together(e) cancel(e) texp(e) treduce(e) numv(e)` | 1 | fronteira algébrica |
@@ -261,6 +262,9 @@ RECUSA: ela passou a nomear o que falta, distinguindo as duas situações em vez
 | hipótese declarada e mesmo assim sem regra | `quadratic_rule_absent` | ausência de REGRA proponente (não de verificação) |
 | substituição formal publicada | `formal_substitution` | não é recusa: expressão condicional |
 | argumento-de-ordem de `diff` não é inteiro positivo (`diff(x,x,x)`, `diff(f,x,y)`) | `diff_order_not_positive_int` | paridade CMD≡expressão ([UIW/G1]): as duas portas publicam o MESMO literal; characterization cru anterior pinado em 330 foi re-pinado legitimamente. Pedido-de-lib registrado: canal tipado na lib para esta causa (hoje vive só na borda) |
+| faixas de dependência INVERTIDA em ranges-lista (`intg(x*y,[y,0,x],[x,0,1])`) | `iter_range_inverted` | literal VERBATIM da lib (IntegrationRefusal); recusa nomeada nas duas portas — o valor condicional mudo (1/4·x²) deixou de ser publicado (E6 §5.2 pin RED-first atendido) |
+| variável de faixa DUPLICADA (`intg(f,[x,0,1],[x,0,2])`) | `duplicate_range_variable` | literal VERBATIM da lib (append-only SPRINT-2/L1) |
+| forma de range malformada no modo ranges-lista | `intg_range_shape_invalid` | lista ≠3 elementos (R1)/≠2 (R2), mistura R1+R2, slot '@' no modo ranges — validação de FORMA na borda; matemática continua sendo da lib |
 
 Dois incidentes medidos dentro desta classe, ambos corrigidos: devolver `mentioned` no lugar de
 "detectado" fazia a recusa SEM hipótese cair sem nome — justamente o caso que mais precisa dele; e o

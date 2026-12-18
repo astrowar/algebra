@@ -1677,6 +1677,10 @@ Pins dos 5 literais SPRINT-0 NA PORTA (characterization-first, pedido de lib reg
   e a recusa NOMEADA <nonlinear_system_out_of_slice> (constancia sprint-0 fiada na borda).
 - **333_pin_sprint0_intg_ranges_lista** — `intg(f,x,[a,b])` cai CRU; a superfície ranges-lista E6 foi
   COMMITADA na lib pelo irmão sprint2-lib (57f929e) mas a FACE REPL é onda seguinte — pin characterizer.
+  Nota onda uiW (ui-wave-fecho): RE-PIN legitimo — a face RANGES-LISTA ([UIW/G2/E6]: formatos R1
+  `[v,lo,hi]` e R2 `v,[lo,hi]`) foi fiada consumindo integrate_iterated/integrate_definite; este caso
+  agora sai `[exato] <closed> 1/3`. Literais verbatim da lib nesta face: iter_range_inverted /
+  duplicate_range_variable; forma malformada ⇒ `<intg_range_shape_invalid>` (borda).
 - **334_pin_sprint0_relacao_gt0_canal** — relação >0 fora de polinômio JÁ tem literal canônico nesta
   porta: `<non_polynomial_inequality>` (sin(x)>0 e 1/x>2 medidos idênticos). Pin de anti-regressão verde.
 

@@ -387,6 +387,43 @@ bool conv_int_arg(const Expression& e, long lo, long* out) {
   return true;
 }
 
+/* [UIW/G2/E6] Construtor de ranges para a forma-RANGES-LISTA do intg (forma-expressão).
+ * Recebe SOMENTE os argumentos-de-ranges (o integrando NÃO está nesta lista — as duas portas
+ * cortam ele antes de chamar). Dois formatos fechados (docs ui/docs/grammar.md): R1 listas
+ * completas [v,lo,hi] (>=1); R2 pares (variável, [lo,hi]). Mistura/tamanho/slot '@' ⇒ false +
+ * causa nomeada append-only da borda (literal ≤ SYM_UI_MAX_QUAL=64 medido). Nada decide matemática:
+ * só forma; ordem/validade das faixas são da lib (integrate_iterated), cujos literais tipados
+ * chegam verbatim à tela. */
+bool conv_ranges_from_call_args(const std::vector<Expression>& range_args,
+                                std::vector<IteratedRange>* ranges,
+                                const char** refusal) {
+  ranges->clear();
+  if (refusal != nullptr) *refusal = "intg_range_shape_invalid";
+  if (range_args.empty()) return false;
+  const bool r1 = is_list(range_args[0]) && range_args[0].args().size() == 3u;
+  if (r1) {
+    for (std::size_t k = 0u; k < range_args.size(); k++) {
+      if (!is_list(range_args[k]) || range_args[k].args().size() != 3u) return false;
+      const std::vector<Expression> items = range_args[k].args(); /* cópia nomeada: lição FIX-UAF */
+      ranges->push_back(IteratedRange{items[0], items[1], items[2]});
+    }
+    return !ranges->empty();
+  }
+  /* R2: pares (var, [lo,hi]) cobrindo TODOS os argumentos-de-ranges */
+  std::size_t k = 0u;
+  while (k < range_args.size()) {
+    if (k + 1u >= range_args.size()) return false;
+    if (is_list(range_args[k]) || !is_list(range_args[k + 1u]) ||
+        range_args[k + 1u].args().size() != 2u) {
+      return false;
+    }
+    const std::vector<Expression> bounds = range_args[k + 1u].args();
+    ranges->push_back(IteratedRange{range_args[k], bounds[0], bounds[1]});
+    k += 2u;
+  }
+  return !ranges->empty();
+}
+
 /* Tabela das ops-de-expressao registradas nesta fatia; espelha o catalogo do parser.
  * A ANTI-regressao (test_universal_expr) percorre comando×catalogo×tabela e cobra paridade. */
 bool is_expression_op_name(const std::string& n) {
@@ -965,6 +1002,48 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
       /* MESMA politica do CMD intg: dominio Real declarado por este chamador ([QUAD-PARAM/2a]). */
       IntegrateOptions opts;
       opts.domain = AntiderivativeDomain::Real;
+      /* [UIW/G2/E6] RANGES-LISTA como FORMA-EXPRESSÃO da superfície E6 já pública na lib
+       * (integrate_iterated; specs/docs/design/api_propostas_calculo.md §2.E6). DOIS formatos
+       * fechados, detectados pela FORMA dos argumentos (nada de adivinhação):
+       *   R1 — intg(f,[v,lo,hi],...): listas completas de 3 (>=1), convenção WL;
+       *   R2 — intg(f,v,[lo,hi],...): pares variável+lista-de-bordas de 2 (>=1 par);
+       * forma mista/tamanho errado/slot '@' ⇒ recusa nomeada append-only da borda.
+       * Causas tipadas da lib chegam VERBATIM (iter_range_inverted / duplicate_range_variable —
+       * integração_refusal_name é o canal único); recusa nomeada ⇒ recusa nomeada AQUI nas duas
+       * portas (parity CMD≡expr), incluindo a lista invertida que antes publicava 1/4·x² mudo. */
+      const bool looks_like_ranges =
+          args.size() >= 2u &&
+          ((is_list(args[1]) && args[1].args().size() == 3u) ||
+           (!is_list(args[1]) && args.size() >= 3u && is_list(args.back()) &&
+            args.back().args().size() == 2u));
+      if (looks_like_ranges) {
+        std::vector<IteratedRange> ranges;
+        const char* shape_refusal = nullptr;
+        std::vector<Expression> range_args(args.begin() + 1, args.end()); /* sem o integrando */
+        if (!conv_ranges_from_call_args(range_args, &ranges, &shape_refusal)) {
+          return conv_refuse(shape_refusal != nullptr ? shape_refusal
+                                                      : "intg_range_shape_invalid");
+        }
+        /* UMA faixa ⇒ integrate_definite (paridade byte-a-byte com a forma legacy plana: mesmos
+         * gates de borda simbólica/domínio; integrate_iterated com 1 range NÃO gateia bordas —
+         * medido: intg(y,[x,0,x]) publicava x·y formal onde intg(y,x,0,x) recusa
+         * <symbolic_bounds_not_rational>). Multifaixas é o território exclusivo da E6. */
+        IntegrationResult r =
+            ranges.size() == 1u ? integrate_definite(args[0], ranges[0], Assumptions(), opts)
+                                : integrate_iterated(args[0], ranges, Assumptions(), opts);
+        if (!r.resolved()) {
+          return conv_refuse(r.refusal != IntegrationRefusal::None
+                                 ? integration_refusal_name(r.refusal)
+                                 : "intg_definite_unresolved");
+        }
+        if (r.refusal == IntegrationRefusal::IterRangeInverted) {
+          /* dependência invertida NÃO publica valor: a causa tipada da lib é a resposta
+           * (E6 §5.2 pin RED-first exigido exatamente por isto; literal verbatim da lib). */
+          return conv_refuse(integration_refusal_name(r.refusal));
+        }
+        *out = r.value;
+        return true;
+      }
       if (args.size() == 2u) {
         IntegrationResult r = integrate(args[0], args[1], Assumptions(), opts);
         if (!r.resolved()) return conv_refuse("intg_no_closed_form");
@@ -2490,7 +2569,56 @@ sm_status op_integrate(const char* const* argv, int argc, sm_result* out) {
    *   4 -> integrate_definite(f,x,lo,hi)                    sem hipoteses
    *   5 -> integrate_definite(f,x,lo,hi,@spec)              COM hipoteses
    * Qualquer outro argc (ou spec mal formado) cai no canal nomeado de entrada invalida — nunca
-   * leitura alem do contrato nem silencio sobre argumento ignorado (heranca direta do SHC-221). */
+   * leitura alem do contrato nem silencio sobre argumento ignorado (heranca direta do SHC-221).
+   * [UIW/G2/E6] FORMA-RANGES-LISTA (superfície E6; docs ui/docs/grammar.md): quando Algum
+   * argumento após f começa com '[', a porta troca para o modo ranges (R1 listas [v,lo,hi] ou
+   * R2 pares var+[lo,hi]) ANTES do contrato legacy — as formas antiguas (sem '[') seguem
+   * BYTE-A-BYTE. Slot '@spec' NÃO existe no modo ranges (forma inválida nomeada). */
+  bool any_list_arg = false;
+  for (int i = 1; i < argc; i++) {
+    if (argv[i][0] == '[') { any_list_arg = true; break; }
+  }
+  if (any_list_arg) {
+    std::vector<Expression> parsed;
+    for (int i = 1; i < argc; i++) {
+      Expression a;
+      if (!text_to_expr(argv[i], &a, &cat)) {
+        copy_capped("intg_range_shape_invalid", out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+        return SYM_OP_INVALID_ARG;
+      }
+      parsed.push_back(a);
+    }
+    std::vector<IteratedRange> ranges;
+    const char* shape_refusal = nullptr;
+    if (!conv_ranges_from_call_args(parsed, &ranges, &shape_refusal)) {
+      copy_capped(shape_refusal != nullptr ? shape_refusal : "intg_range_shape_invalid",
+                  out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+      return SYM_OP_INVALID_ARG;
+    }
+    Expression body;
+    if (!text_to_expr(argv[0], &body, &cat)) {
+      return SYM_OP_INVALID_ARG;
+    }
+    IntegrateOptions opts;
+    opts.domain = AntiderivativeDomain::Real;   /* mesma política das faces irmãs ([QUAD-PARAM/2a]) */
+    try {
+      /* UMA faixa ⇒ integrate_definite: mesma paridade da forma-expressão com a forma legacy
+       * plana (gate de bordas simbólicas idêntico; ver nota na rota expressão). */
+      IntegrationResult r =
+          ranges.size() == 1u ? integrate_definite(body, ranges[0], Assumptions(), opts)
+                              : integrate_iterated(body, ranges, Assumptions(), opts);
+      /* lista de dependência INVERTIDA: recusa nomeada com o literal VERBATIM da lib em vez do
+       * valor condicional mudo (E6 §5.2 pediu exatamente este diagnóstico; parity CMD≡expr). */
+      if (r.resolved() && r.refusal == IntegrationRefusal::IterRangeInverted) {
+        copy_capped(integration_refusal_name(r.refusal), out->qualifier, sizeof(out->qualifier),
+                    NULL_BOOL());
+        return SYM_OP_NOT_SUPPORTED;
+      }
+      return integrate_one(r, out, &too_big);
+    } catch (...) {
+      return SYM_OP_INVALID_ARG;
+    }
+  }
   if (argc < 2 || argc > 5) {
     return SYM_OP_INVALID_ARG;
   }
