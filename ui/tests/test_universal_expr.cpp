@@ -374,6 +374,54 @@ void pin_linalg_geometry_family() {
   }
 }
 
+/* ---- pins da família PARIDADE/CONTINUIDADE (SPRINT-1 F2 [PARITY]) ----
+ * Pins do gabarito escolar (docs/livros/insights_analise_escola_features.md P-E/P-F):
+ * Ex 11.27 EVEN, Ex 11.23 ODD e a fronteira honesta dos transcendentes; classificação em ponto
+ * com sin(1/x) ⇒ undetermined HONESTO (pin I-3 da leitura: jamais chute de "oscilatória").
+ * Vereditos publicam como átomo-símbolo estável (parity_name/continuity_class_name da lib). */
+void pin_parity_continuity_family() {
+  sm_result ev{};
+  HT_CHECK(invoke_eval("parity((x^2)/(x^2-1),x)", &ev));
+  printf("parity Ex 11.27 = [%s]\n", ev.text);
+  HT_CHECK(std::strcmp(ev.text, "even") == 0);
+  HT_CHECK(invoke_eval("parity(x+1/x,x)", &ev));
+  printf("parity Ex 11.23 = [%s]\n", ev.text);
+  HT_CHECK(std::strcmp(ev.text, "odd") == 0);
+  /* fronteira medida: paridade trig não é provável hoje — veredicto unknown nomeado, nunca
+   * 'neither' fingindo refutação (ausência informada > ausência muda) */
+  HT_CHECK(invoke_eval("parity(sin(x)+x,x)", &ev));
+  printf("parity/trig = [%s]\n", ev.text);
+  HT_CHECK(std::strcmp(ev.text, "unknown") == 0);
+  HT_CHECK(invoke_eval("classify_continuity_at(x^2,x,2)", &ev));
+  printf("classify x^2@2 = [%s]\n", ev.text);
+  HT_CHECK(std::strcmp(ev.text, "continuous") == 0);
+  HT_CHECK(invoke_eval("classify_continuity_at(sin(x)/x,x,0)", &ev));
+  printf("classify sin(x)/x@0 = [%s]\n", ev.text);
+  HT_CHECK(std::strcmp(ev.text, "removable") == 0);
+  HT_CHECK(invoke_eval("classify_continuity_at(1/x,x,0)", &ev));
+  printf("classify 1/x@0 = [%s]\n", ev.text);
+  HT_CHECK(std::strcmp(ev.text, "infinite") == 0);
+  /* PIN DE HUMILDADE (I-3): sin(1/x) em 0 — laterais Bounded medidos ⇒ undetermined honesto */
+  HT_CHECK(invoke_eval("classify_continuity_at(sin(1/x),x,0)", &ev));
+  printf("classify sin(1/x)@0 = [%s]\n", ev.text);
+  HT_CHECK(std::strcmp(ev.text, "undetermined") == 0);
+  /* bordas: aridade recusa nomeada (append-only) */
+  {
+    const char* argv_p[1] = {"parity(x)"};
+    sm_result br{};
+    std::memset(&br, 0, sizeof(br));
+    HT_CHECK(g_engine.invoke(g_engine.user, SYM_OP_EVAL, argv_p, 1, &br) == SYM_OP_INVALID_ARG);
+    printf("parity/1 arg qualifier=[%s]\n", br.qualifier);
+    HT_CHECK(std::strcmp(br.qualifier, "parity_arity") == 0);
+    const char* argv_c[1] = {"classify_continuity_at(1/x,x)"};
+    sm_result bc{};
+    std::memset(&bc, 0, sizeof(bc));
+    HT_CHECK(g_engine.invoke(g_engine.user, SYM_OP_EVAL, argv_c, 1, &bc) == SYM_OP_INVALID_ARG);
+    printf("classify/2 args qualifier=[%s]\n", bc.qualifier);
+    HT_CHECK(std::strcmp(bc.qualifier, "classify_continuity_at_arity") == 0);
+  }
+}
+
 }  // namespace
 
 int main() {
@@ -384,6 +432,7 @@ int main() {
   HT_RUN(pin_algebra_family);
   HT_RUN(pin_numeric_family);
   HT_RUN(pin_linalg_geometry_family);
+  HT_RUN(pin_parity_continuity_family);
   HT_RUN(pin_cmd_expr_equivalence_top5);
   HT_RUN(pin_owner_solve_value_pipeline);
   HT_RUN(pin_owner_solve_value_bordas);

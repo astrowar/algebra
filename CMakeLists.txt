@@ -109,6 +109,7 @@ add_library(symmath
   src/algebra/trigonometric.cpp
   src/algebra/complex.cpp
   src/algebra/structural.cpp
+  src/algebra/parity.cpp            # [SPRINT-1/F2] parity via substitute+together+equivalent (produto cruzado)
   src/inequalities/inequality.cpp      # [DESIG-FASE1] módulo dedicado de desigualdades (spec do dono)
   src/inequalities/analysis.cpp        # SignAnalysis (§13) + verificação por instanciação
   src/inequalities/transformations.cpp # regras §3/§4/§5/§11 com condições suficientes publicadas
@@ -124,6 +125,7 @@ add_library(symmath
   src/calculus/diff_detail.cpp
   src/calculus/integrate.cpp
   src/calculus/limit.cpp
+  src/calculus/continuity.cpp      # [SPRINT-1/F2] classify_continuity_at sobre limit+laterais existentes
   src/calculus/limit_detail.cpp
   src/calculus/series.cpp
   src/calculus/calc_detail.cpp
@@ -411,7 +413,8 @@ set_tests_properties(gaussian PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO
 add_executable(symmath_math_calculus
   tests/runner_math_calculus.cpp        # entry-point LOCAL da família (mesma regra do runner_math_algebra)
   tests/calculus_pole_audit_test.cpp
-  tests/numeric_result_test.cpp)         # [F2] contrato unificado NumericalResult + pontes witness
+  tests/numeric_result_test.cpp         # [F2] contrato unificado NumericalResult + pontes witness
+  tests/calculus_continuity_parity_test.cpp)  # [SPRINT-1/F2] parity + classify_continuity_at (pins P-E/P-F)
 target_link_libraries(symmath_math_calculus PRIVATE symmath)
 add_test(NAME math_calculus COMMAND symmath_math_calculus calculus)
 set_tests_properties(math_calculus PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")

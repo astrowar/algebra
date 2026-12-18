@@ -367,11 +367,12 @@ static void test_banner(void) {
    * saída de um solve e aplicá-la a uma função); e em [FASE-ALGEBRAICA] com as dez faces de
    * normalização/numérica/substitute); e em [FASE-NUMÉRICA] com a ilha numérica (roots/find_root/
    * n_sum/n_product/n_integrate/optimize); e em [SPRINT-1/F1 LINALG-CROSS] com a geometria de
-   * vetores (cross/norm_sq/norm/angle_cos/project_onto — forma-expressão sobre listas literais).
+   * vetores (cross/norm_sq/norm/angle_cos/project_onto — forma-expressão sobre listas literais);
+   * e em [SPRINT-1/F2 PARITY] com parity/classify_continuity_at (vereditos-átomo P-E/P-F).
    * O pin fixa o numero ATUAL;
    * qualquer outra adicao ao catalogo tem de atualiza-lo aqui de proposito,
    * nunca por regeneracao silenciosa. */
-  HT_CHECK(strstr(buf, "45 funcs") != NULL);
+  HT_CHECK(strstr(buf, "47 funcs") != NULL);
   HT_CHECK(strstr(buf, "3 consts") != NULL);
   HT_CHECK(strstr(buf, ":help") != NULL);
   /* overflow devolve apresentacao vazia, nunca truncamento/lixo */

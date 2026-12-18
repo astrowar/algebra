@@ -28,11 +28,13 @@
 
 #include "symmath/algebra/expand.hpp"
 #include "symmath/algebra/factor.hpp"
+#include "symmath/algebra/parity.hpp"      /* [SPRINT-1/F2] parity via substitute+equivalent */
 #include "symmath/algebra/rational.hpp"
 #include "symmath/algebra/simplify.hpp"
 #include "symmath/algebra/structural.hpp"
 #include "symmath/algebra/trigonometric.hpp"
 #include "symmath/calculus/differentiate.hpp"
+#include "symmath/calculus/continuity.hpp" /* [SPRINT-1/F2] classify_continuity_at sobre limit+laterais */
 #include "symmath/calculus/integrate.hpp"
 #include "symmath/calculus/limit.hpp"
 #include "symmath/calculus/series.hpp"
@@ -248,7 +250,9 @@ bool is_expression_op_name(const std::string& n) {
                                          "roots", "find_root", "n_sum", "n_product",
                                          "n_integrate", "optimize",
                                          /* [SPRINT-1/F1] geometria de vetores (lista literal [a,b,c]) */
-                                         "cross", "norm_sq", "norm", "angle_cos", "project_onto"};
+                                         "cross", "norm_sq", "norm", "angle_cos", "project_onto",
+                                         /* [SPRINT-1/F2] paridade/continuidade (veredito-átomo) */
+                                         "parity", "classify_continuity_at"};
   for (const char* k : kExprOps) {
     if (n == k) return true;
   }
@@ -650,6 +654,36 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
         return conv_refuse("project_onto_pivot_unverified");
       }
       *out = list(std::vector<Expression>(r.value.begin(), r.value.end()));
+      return true;
+    }
+    /* [SPRINT-1/F2 PARITY] paridade provada + continuidade em ponto como FORMA-EXPRESSÃO.
+     * Vereditos publicam o átomo canônico da lib (parity_name/continuity_class_name): even/odd /
+     * unknown e continuous/removable/jump/infinite/undetermined. UNKNOWN/UNDETERMINED são
+     * vereditos de AUSÊNCIA de prova (I-3), nunca refutação fingida; falhas estruturadas do motor
+     * de limites propagam pelo canal qualifier (ausência NOMEADA). */
+    if (name == "parity") {
+      if (args.size() != 2u) return conv_refuse("parity_arity");
+      const ParityReport rep = symmath::parity(args[0], args[1]);
+      if (rep.kind != Parity::Even && rep.kind != Parity::Odd) {
+        /* nem Even/Odd PROVADOS: o átomo publicado é 'unknown' (Neither fica reservado na lib);
+         * falha estruturada, se houver, vira recusa com motivo nomeado. */
+        if (rep.failure != FailureKind::None) {
+          return conv_refuse(rep.reason != nullptr ? rep.reason : failure_kind_name(rep.failure));
+        }
+        *out = symbol(parity_name(rep.kind));
+        return true;
+      }
+      *out = symbol(parity_name(rep.kind));
+      return true;
+    }
+    if (name == "classify_continuity_at") {
+      if (args.size() != 3u) return conv_refuse("classify_continuity_at_arity");
+      const ContinuityReport rep =
+          classify_continuity_at(args[0], args[1], args[2]);
+      if (rep.failure != FailureKind::None) {
+        return conv_refuse(rep.reason != nullptr ? rep.reason : failure_kind_name(rep.failure));
+      }
+      *out = symbol(continuity_class_name(rep.kind));
       return true;
     }
   } catch (...) {
