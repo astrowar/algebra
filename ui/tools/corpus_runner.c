@@ -216,6 +216,55 @@ int main(int argc, char** argv) {
     got.len = strlen(norm);
   }
 
+  /* [DETERMINISMO] Segunda execucao obrigatoria do MESMO stdin: o stdout normalizado deve ser
+   * BYTE-A-BYTE identico ao da primeira (regra da missao de expansao do corpus). Ruído de
+   * apresentacao ja foi normalizado antes desta comparacao; o que sobra e conteudo puro do REPL.
+   * Falha aqui reprova o caso com diagnostico proprio (divergencia entre duas executacoes do
+   * mesmo processo sobre a mesma entrada nunca e aceita como dourado). */
+  {
+    char cmd2[MAXPATH * 4 + 128];
+    char out2_path[MAXPATH + 32];
+    char err2_path[MAXPATH + 32];
+    blob got2;
+    blob err2;
+    int rc2;
+    sprintf(out2_path, "corpus_out2_%s.tmp", suffix);
+    sprintf(err2_path, "corpus_err2_%s.tmp", suffix);
+    sprintf(cmd2, "\"\"%s\" < \"%s\" > \"%s\" 2> \"%s\"\"",
+            exe_path, in_path, out2_path, err2_path);
+    rc2 = system(cmd2);
+    got2 = read_file(out2_path);
+    err2 = read_file(err2_path);
+    remove(out2_path);
+    remove(err2_path);
+    if (rc2 != 0) {
+      printf("FALHA DETERMINISMO: segunda execucao terminou com codigo %d (primeira: %d)\n", rc2, rc);
+      return 1;
+    }
+    if (got2.data == NULL) {
+      die("nao foi possivel ler a captura de stdout da segunda execucao");
+    }
+    {
+      char* norm2 = normalize(got2.data);
+      free(got2.data);
+      got2.data = norm2;
+    }
+    if (strcmp(got.data, got2.data) != 0) {
+      printf("FALHA DETERMINISMO: stdout Normalizado difere entre duas executacoes da mesma entrada\n");
+      report_first_divergence(got.data, got2.data);
+      if (err2.data != NULL && err2.len > 0) {
+        printf("--- stderr da segunda execucao ---\n%s\n--------------------------\n", err2.data);
+      }
+      free(got.data);
+      free(got2.data);
+      free(err.data);
+      if (err2.data != NULL) free(err2.data);
+      return 1;
+    }
+    free(got2.data);
+    if (err2.data != NULL) free(err2.data);
+  }
+
   if (record) {
     FILE* f = fopen(expect_path, "wb");
     if (f == NULL) {
