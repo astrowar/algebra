@@ -139,6 +139,69 @@ void test_red_precision_goal_alimenta_controlador() {
         "[CONTRACT] goal frouxo continua convergindo (paridade, não regressão de qualidade)");
 }
 
+// [GREEN de G2] Rótulos da trajetória (append-only em OdeSolution): origem MachineApproximation
+// sempre publicada (nós são digitizações racionais de amostras machine — promoção silenciosa a
+// Exact não existe); métodos FIXOS não medem erro local logo witness fica 0.0 (nada fabricado).
+void test_rotulo_trajetoria_origin_e_testemunha() {
+  group("ndsp05_rotulo_trajetoria_origin_e_testemunha");
+  OdeOptions fixed;
+  const OdeSolution rk4 = n_ode_solve(decay_system(), OdeRange{number(0), number(1)}, fixed);
+  check(rk4.origin == NumericOrigin::MachineApproximation,
+        "[CONTRACT] trajetória rotulada MachineApproximation (digitização honesta dos nós)");
+  check(rk4.error_witness == 0.0,
+        "[CONTRACT] RK4 fixo NÃO mede erro local: witness=0.0 (ausência, nunca valor inventado)");
+  OdeOptions adaptive;
+  adaptive.method = OdeMethod::AdaptiveRungeKutta;
+  adaptive.abs_tol = pow10(8);
+  adaptive.rel_tol = pow10(8);
+  const OdeSolution dp5 = n_ode_solve(rotation_system(), OdeRange{number(0), number(1)}, adaptive);
+  check(dp5.origin == NumericOrigin::MachineApproximation,
+        "[CONTRACT] adaptativo também sai rotulado MachineApproximation");
+  check(dp5.error_witness > 0.0 && dp5.error_witness <= 1.0,
+        "[CONTRACT] testemunha alcançada medida: 0 < witness ≤ 1 dentro das tolerâncias vigentes");
+}
+
+// Portas de validação dos goals nomeados: goal ≤ 0 é ENTRADA INVÁLIDA tipada (mesmo canal das
+// tolerâncias não-positivas) — jamais "ignorar" silencioso nem integração fingida.
+void test_goals_invalidos_recusam_tipados() {
+  group("ndsp06_goals_invalidos_recusam_tipados");
+  OdeOptions zero_precision;
+  zero_precision.method = OdeMethod::AdaptiveRungeKutta;
+  zero_precision.goals.precision_digits = 0;
+  const OdeSolution by_precision =
+      n_ode_solve(decay_system(), OdeRange{number(0), number(1)}, zero_precision);
+  check(by_precision.status == NumericStatus::NotConverged &&
+            by_precision.failure == FailureKind::InvalidArgument && by_precision.branches.empty(),
+        "[CONTRACT] precision_digits=0 => InvalidArgument estruturado, sem branches fabricados");
+  OdeOptions negative_accuracy;
+  negative_accuracy.method = OdeMethod::AdaptiveRungeKutta;
+  negative_accuracy.goals.accuracy_digits = -3;
+  const OdeSolution by_accuracy =
+      n_ode_solve(decay_system(), OdeRange{number(0), number(1)}, negative_accuracy);
+  check(by_accuracy.failure == FailureKind::InvalidArgument,
+        "[CONTRACT] accuracy_digits negativo => mesmo canal InvalidArgument");
+}
+
+// Prioridade POR CANAL documentada: tolerância EXPLÍCITA manda sobre o goal nomeado do MESMO canal
+// (accuracy_digits=14 com abs_tol=1e-8 explícita ⇒ comportamento idêntico ao run só-explícito).
+void test_explicita_sobre_goal_no_mesmo_canal() {
+  group("ndsp07_explicita_sobre_goal_no_mesmo_canal");
+  OdeOptions explicit_only;
+  explicit_only.method = OdeMethod::AdaptiveRungeKutta;
+  explicit_only.abs_tol = pow10(8);
+  explicit_only.rel_tol = pow10(8);
+  OdeOptions with_goal = explicit_only;
+  with_goal.goals.accuracy_digits = 14;   // ignorado: abs_tol explícita vence o canal absoluto
+  const OdeSolution reference =
+      n_ode_solve(decay_system(), OdeRange{number(0), number(1)}, explicit_only);
+  const OdeSolution overridden =
+      n_ode_solve(decay_system(), OdeRange{number(0), number(1)}, with_goal);
+  check(reference.steps == overridden.steps,
+        "[CONTRACT] goal nomeado NÃO sobrepõe tolerância explícita do mesmo canal (prioridade pinada)");
+  check(overridden.error_witness > 0.0 && overridden.error_witness <= 1.0,
+        "[CONTRACT] testemunha continua publicada quando o controlador usa a explícita");
+}
+
 }  // namespace
 
 int symmath_suite_ndsolve_parity() {
@@ -146,6 +209,9 @@ int symmath_suite_ndsolve_parity() {
   scenario("gt_bands_com_tolerancias_explicitas", test_gt_bands_com_tolerancias_explicitas);
   scenario("accuracy_goal_named_parity", test_accuracy_goal_named_parity);
   scenario("red_precision_goal_alimenta_controlador", test_red_precision_goal_alimenta_controlador);
+  scenario("rotulo_trajetoria_origin_e_testemunha", test_rotulo_trajetoria_origin_e_testemunha);
+  scenario("goals_invalidos_recusam_tipados", test_goals_invalidos_recusam_tipados);
+  scenario("explicita_sobre_goal_no_mesmo_canal", test_explicita_sobre_goal_no_mesmo_canal);
   return report("paridade NDSolve (tolerâncias nomeadas + GT bands) valido");
 }
 

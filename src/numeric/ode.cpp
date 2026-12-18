@@ -318,6 +318,9 @@ struct WalkState {
   std::optional<Rational> step_ceiling;         // EDO-001: magnitude máxima por passo declarada
   double tol_abs = 0.0;                         // EDO-001: tolerâncias da norma local (double)
   double tol_rel = 0.0;
+  // [NDSOLVE-PARITY] testemunha: maior erro local escalado ACEITO até aqui (≤1 por construção do
+  // controlador); rejeições não contam — elas NÃO publicam solução, apenas cobram passo menor.
+  double witness = 0.0;
 };
 
 // Declaração adiantada: o CORTE DE FRONTEIRA é o MESMO mecanismo já validado nas famílias
@@ -693,6 +696,9 @@ Advance advance_stepper(WalkState& walk, const CoupledShape& shape, const RkFami
     return Advance::Shrink;
   }
   dp_commit(walk, step, attempt->next, *right);
+  // [NDSOLVE-PARITY] testemunha alcançada: só etapas ACEITAS contam (ratio ≤ 1 na aceitação por
+  // construção do controlador; rejeições pagam passo menor e nunca publicam solução).
+  if (attempt->error_ratio > walk.witness) walk.witness = attempt->error_ratio;
   double grown = dp_control_factor(attempt->error_ratio);
   if (walk.step_ceiling && walk.current != walk.target) {
     const double limit = double_of(*walk.step_ceiling) / std::fabs(h);
@@ -702,19 +708,29 @@ Advance advance_stepper(WalkState& walk, const CoupledShape& shape, const RkFami
   return Advance::Done;
 }
 
-// Tolerâncias POR CHAMADA (COB-06): declaradas explicitamente ou derivadas dos dígitos com piso de
-// certificação 12 — estágios em double não provam menos que isso; zero/negativo é InvalidArgument.
+// Tolerâncias POR CHAMADA (COB-06): explícitas explicitamente, OU derivadas dos goals NOMEADOS
+// (NDSOLVE-PARITY: AccuracyGoal→abs via goals.accuracy_digits, PrecisionGoal→rel via
+// goals.precision_digits — dígitos de acurácia ABSOLUTA/precisão RELATIVA buscados), OU das
+// dígitas dos nós com piso de certificação 12 — estágios em double não provam menos que isso.
+// Prioridade POR CANAL: explícita > goal > deriva-de-dígitos. Sem nada declarado o caminho é o
+// HISTÓRICO (byte-a-byte). Zero/negativo/goal≤0/conversão-impossível => ausência tipada InvalidArgument.
 bool read_tolerance(const OdeOptions& options, WalkState& walk) {
   const long long certified = walk.digits < 12 ? walk.digits : 12;
-  const auto resolve = [&](const std::optional<Rational>& declared) -> std::optional<double> {
-    const Rational value = declared.value_or(decimal_unit(certified));
-    if (value.sign() <= 0) return std::nullopt;       // zero/negativo => ausência tipada
-    const auto converted = num_detail::rational_to_double(value);
+  const auto resolve = [&](const std::optional<Rational>& declared,
+                           const std::optional<long long>& goal) -> std::optional<double> {
+    std::optional<Rational> value = declared;
+    if (!value && goal) {
+      if (*goal <= 0) return std::nullopt;          // goal ≤ 0 não é "ignorar": é entrada inválida
+      value = decimal_unit(static_cast<unsigned>(*goal));
+    }
+    if (!value) value = decimal_unit(certified);    // caminho histórico inalterado
+    if (value->sign() <= 0) return std::nullopt;    // zero/negativo => ausência tipada
+    const auto converted = num_detail::rational_to_double(*value);
     if (!converted || !std::isfinite(*converted)) return std::nullopt;
     return *converted;
   };
-  const auto absolute = resolve(options.abs_tol);
-  const auto relative = resolve(options.rel_tol);
+  const auto absolute = resolve(options.abs_tol, options.goals.accuracy_digits);
+  const auto relative = resolve(options.rel_tol, options.goals.precision_digits);
   if (!absolute || !relative) return false;
   walk.tol_abs = *absolute;
   walk.tol_rel = *relative;
@@ -763,6 +779,10 @@ OdeSolution run_adaptive(const CoupledShape& shape, const InitialValues& initial
   solution.evaluations =
       (walk.attempts * static_cast<long long>(family.stages) + per_step) *
       static_cast<long long>(initial.values.size());
+  // [NDSOLVE-PARITY] rótulo da trajetória: origem machine (digitização honesta dos nós) +
+  // testemunha do maior erro local escalado ACEITO (0.0 quando nada foi medido/aceito ainda).
+  solution.origin = NumericOrigin::MachineApproximation;
+  solution.error_witness = walk.witness;
   solution.failure =
       status == NumericStatus::Converged ? FailureKind::None : FailureKind::ResourceLimit;
   return solution;
