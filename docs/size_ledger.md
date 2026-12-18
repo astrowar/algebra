@@ -1762,3 +1762,22 @@ Leitura honesta: a costura puxa a pilha de derivação/matricial que qualquer ap
 (solve/expand/differentiate); o delta marginal medido acima é o pior caso de um consumidor mínimo
 que usa as 8 portas. Para alvos ESP32 que exponham multivariado, recomendar perfil próprio antes do
 gate de aceitação (R-wave). Nada excedeu goldens; nenhum byte removido de código existente.
+
+## §20 — SPRINT-2 lib: E6 ranges-lista + n_integrate multidimensional — dez/2026
+
+Medição [MEDIR-DEPOIS] conforme lição ROM-04 (slice total > 0,5 KiB ⇒ registrado). Nível OBJETO
+(-Os -ffunction-sections, TU a TU, base HEAD cfff4da vs pós-slice; sonda em tmp/s2lib_rom_base/):
+
+| TU | .text antes | .text depois | Δ |
+|---|---|---|---|
+| `src/numeric/integrate.cpp` | 11.932 B | 20.560 B | **+8.628 B** (motor aninhado N-dim) |
+| `src/numeric/num_detail.cpp` | 12.420 B | 12.484 B | +64 B (amostragem com bindings parciais) |
+| `src/calculus/integrate.cpp` | 108.180 B | 108.324 B | +144 B (recusa duplicate_range_variable + literal) |
+| **Total objeto** | — | — | **≈ +8,8 KiB** |
+
+Nível HOST (.text -O3, mesma base): num/integrate +14.800 B; num_detail +348 B;
+calculus/integrate +480 B ⇒ ≈ +15,6 KiB. Post-link de consumidor mínimo (probe isolado
+gc-sections, metodologia §14/§19) FICA PARA O GATE DO DONO (R-wave): o caminho é aditivo por
+chamada — consumidores que NÃO usam n_integrate com ranges≥2 nem integrate_iterated mantêm
+behavior idêntico e gc-sections tem precedente de remover código não-consumido (§19: tour Δ0B).
+Nenhum byte removido de código existente; defaults/goldens preservados byte-a-byte.
