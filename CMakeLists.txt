@@ -432,6 +432,8 @@ target_sources(symmath_math_calculus PRIVATE
 target_sources(symmath_math_calculus PRIVATE
   tests/sprint0_reliability_test.cpp           # [SPRINT-0] defectos RED-first do audit repl_gap_audit (n_integrate borda pi / iter_range_inverted / SolveRefusal)
   tests/calculus_vector_ops_test.cpp)          # [SPRINT-1] pins N1/N2/N10 (GT Wolfram medido + recusas nomeadas; append-only)
+target_sources(symmath_math_calculus PRIVATE
+  tests/calculus_blocked_cause_test.cpp)       # [ONDA-1/LIB itens 1+3] motivo tipado ComponentBlockCause (OAD-103 intacta) + recusa nomeada diff_order_not_positive_int
 target_link_libraries(symmath_math_calculus PRIVATE symmath)
 add_test(NAME math_calculus COMMAND symmath_math_calculus calculus)
 set_tests_properties(math_calculus PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")

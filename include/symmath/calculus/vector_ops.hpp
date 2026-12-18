@@ -12,6 +12,11 @@
 //     motivo (verbatim o contrato de DerivativeVectorResult) — jamais placeholder silencioso;
 //   * entrada estruturalmente inválida (campo não é nó List, nº de variáveis errado, dimensão
 //     do ponto ≠ nº de variáveis) segue a política de dot/matmul/cross: reject() nomeado;
+//   * [ONDA-1/LIB item3] DiffVar com ordem NÃO inteira-não-negativa (negativa/fracionária/
+//     simbólica/nula/fora-do-intervalo) é RECUSA NOMEADA 'diff_order_not_positive_int'
+//     (Calculus×InvalidArgument; zero permanece identidade legítima ∂⁰f=f) — nas portas
+//     multivariadas o caso negativo NÃO lança mais domain_error (contrato escalar de
+//     differentiate(expr,var,long long) mantém o reject original);
 //   * exatidão preservada quando exata: componentes saem como árvores Q-exatas (canon_rat_*
 //     dentro do motor de derivação); nada aproxima nem decimaliza (D29/T02);
 //   * simetria SCHWARZ visível: hessian publica VerifiedSymmetric somente sob PROVA
@@ -61,6 +66,10 @@ struct GradientResult {
   std::optional<std::size_t> blocked_at;       // índice do 1º componente bloqueado
   FailureKind failure = FailureKind::None;
   const char* reason = nullptr;                // literal da failure_matrix (borda única)
+  // [ONDA-1/LIB item1] APPEND-ONLY no FIM (DEC-35): motivo TIPADO do bloqueio (canal sem
+  // literal novo — OAD-103 intacta). Preenchido SOMENTE quando blocked_at está presente e não há
+  // reason dedicada; Unknown mantém o contrato kind-only antigo idêntico byte-a-byte.
+  ComponentBlockCause block_cause = ComponentBlockCause::Unknown;
 
   // Completo = nenhum componente bloqueou E nenhum motivo estruturado foi declarado.
   SYMMATH_API bool complete() const {
@@ -85,6 +94,8 @@ struct JacobianResult {
   std::optional<std::size_t> blocked_row;     // linha (campo) cuja componente bloqueou
   FailureKind failure = FailureKind::None;
   const char* reason = nullptr;
+  // [ONDA-1/LIB item1] APPEND-ONLY no FIM — ver GradientResult.block_cause (mesmo contrato).
+  ComponentBlockCause block_cause = ComponentBlockCause::Unknown;
 
   SYMMATH_API bool complete() const {
     return !blocked_row.has_value() && failure == FailureKind::None;
@@ -116,6 +127,8 @@ struct HessianResult {
   HessianCertainty certainty = HessianCertainty::ReportedUnverified;
   FailureKind failure = FailureKind::None;
   const char* reason = nullptr;
+  // [ONDA-1/LIB item1] APPEND-ONLY no FIM — ver GradientResult.block_cause (mesmo contrato).
+  ComponentBlockCause block_cause = ComponentBlockCause::Unknown;
 };
 
 SYMMATH_API HessianResult hessian(const Expression& f,
@@ -135,6 +148,8 @@ struct VectorFieldOutcome {
   std::vector<Expression> value;              // componentes (vazio sob recusa total)
   FailureKind failure = FailureKind::None;
   const char* reason = nullptr;
+  // [ONDA-1/LIB item1] APPEND-ONLY no FIM — ver GradientResult.block_cause (mesmo contrato).
+  ComponentBlockCause block_cause = ComponentBlockCause::Unknown;
 
   SYMMATH_API bool ok() const { return failure == FailureKind::None && !value.empty(); }
 };

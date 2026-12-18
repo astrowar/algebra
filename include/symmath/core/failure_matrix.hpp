@@ -374,6 +374,16 @@ inline constexpr FailureMatrixEntry kFailureMatrix[] = {
     {FailureFamily::Calculus, FailureKind::InvalidArgument, "vector_field_length_mismatch",
      "divergence"},
     {FailureFamily::Calculus, FailureKind::None, "hessian_symmetry_unchecked", "hessian"},
+    // [ONDA-1/LIB item3] ordem do DiffVar fora do domínio das portas multivariadas: negativa/
+    // fracionária/simbólica/nula/fora-do-intervalo (zero permanece identidade legítima ∂⁰f=f).
+    // Antes: negative LANÇAVA domain_error e fracionária sumia em ausência silenciosa (medido
+    // tmp/onda1_red_measure.txt); agora recusa NOMEADA antes da derivação. Consumidores da borda
+    // REPL (gate diff(x,x,x)) podem fiar este literal verbatim — ponto único da norma.
+    // OAD-103 INTACTA: par Calculus×NotSupported continua com zero literais; o motivo tipado
+    // estrutural de componentes bloqueados (ComponentBlockCause + *_name) viaja por enum de
+    // diagnóstico, nunca por linha desta tabela.
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, "diff_order_not_positive_int",
+     "gradient/jacobian/hessian/divergence/curl (DiffVar.order); gate REPL diff (borda ui)"},
 };
 
 /// Nome da família para diagnostico (devolve "?" para valor fora de faixa — nunca string nula).

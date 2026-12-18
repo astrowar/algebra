@@ -1,0 +1,13 @@
+grad abs sem hypothesis           blocked_at=0 kind=not-supported reason=<nullptr>
+       lookup(reason)=FORA-da-norma/null
+grad floor fora das regras        blocked_at=0 kind=not-supported reason=<nullptr>
+jac  jac floor(linha0)            blocked_row=0 kind=not-supported reason=<nullptr>
+hess hess floor+yy                kind=not-supported reason=<nullptr> certainty=reported_unverified
+div  div floor                    kind=not-supported reason=<nullptr>
+grad controle D(y,1)*x wrt-x?     blocked_at=0 kind=invalid-argument reason=derivative_chain_undetermined
+grad ordem 1/2 (fracionaria)      blocked_at=0 kind=not-supported reason=<nullptr>
+grad ordem -2: EXCECAO [domain_error] differentiate: ordem negativa — use integrate()
+grad ordem 0 (identidade legitima?) blocked_at=999 kind=none reason=<nullptr>
+       components=1 complete=1
+grad ordem simbolica n            blocked_at=0 kind=not-supported reason=<nullptr>
+norma diff_order_not_positive_int: AUSENTE

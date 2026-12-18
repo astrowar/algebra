@@ -8,6 +8,7 @@
 
 #include <string>
 
+#include "calculus/diff_detail.hpp"          // classify_component_block (motivo tipado, item1)
 #include "symmath/algebra/expand.hpp"        // expand — achata potencias antes da canonizacao
 #include "symmath/algebra/structural.hpp"    // substitute + n_evaluate (avaliacao local T02/COR-03)
 #include "symmath/core/equivalence.hpp"      // equivalent — prova, nunca palpite
@@ -27,14 +28,37 @@ std::vector<DiffVar> normalized_vars(const std::vector<DiffVar>& vars) {
   return vars;
 }
 
-// D[e, vars] com motivo honesto: null => (ausência, kind, motivo opcional).
+// [ONDA-1/LIB item3] Ordem do DiffVar precisa ser inteiro NÃO-NEGATIVO: zero é identidade
+// legítima (∂⁰f = f, contrato do differentiate escalar), negativo/fracionário/simbólico/nulo/
+// fora-do-intervalo são entrada inválida. Nas portas multivariadas isso vira RECUSA NOMEADA
+// 'diff_order_not_positive_int' (canal Calculus×InvalidArgument) ANTES de alcançar o
+// differentiate — o caso negativo não atravessa mais a borda como domain_error cru (as portas
+// escalares mantêm o reject() original; medido RED em tmp/onda1_red_measure.txt).
+bool well_formed_order(const DiffVar& entry) {
+  if (entry.variable.is_null() || entry.order.is_null()) return false;
+  const auto order_value = entry.order.try_rational();
+  if (!order_value || !order_value->is_integer()) return false;
+  if (!order_value->numerator().fits_long_long()) return false;
+  return order_value->sign() >= 0;
+}
+
+// D[e, vars] com motivo honesto: null => (ausência, kind, motivo opcional, causa tipada).
 // REGRA 4 da matriz normativa: calculus é família de CANAL TIPADO — a ausência genérica das
 // regras NÃO nasce literal novo em NotSupported (pin OAD-103 em core_failure_matrix_test):
-// reason permanece nullptr e o consumidor reporta por kind. Quando existe motivo próprio
-// normatizado ('derivative_chain_undetermined', par InvalidArgument precedentado por
-// DIFF-OP), ele propaga COM o kind do seu par na norma.
+// reason permanece nullptr e o consumidor reporta por kind + block_cause (enum diagnóstico
+// append-only — OAD-103 intacta). Quando existe motivo próprio normatizado
+// ('derivative_chain_undetermined', par InvalidArgument precedentado por DIFF-OP), ele propaga
+// COM o kind do seu par na norma.
 Expression diff_component(const Expression& expression, const DiffVar& entry,
-                          FailureKind& kind, const char** reason) {
+                          FailureKind& kind, const char** reason,
+                          ComponentBlockCause* cause) {
+  if (!well_formed_order(entry)) {
+    // [item3] recusa nomeada da ORDEM antes de qualquer derivação (ordem negativa deixava
+    // lançar domain_error; fracionária/simbólica sumia em ausência silenciosa — ambos medidos).
+    kind = FailureKind::InvalidArgument;
+    *reason = "diff_order_not_positive_int";
+    return Expression();
+  }
   Expression result = differentiate(expression, {entry});
   if (!result.is_null()) return result;
   const char* specific = nullptr;
@@ -47,6 +71,9 @@ Expression diff_component(const Expression& expression, const DiffVar& entry,
   } else {
     kind = FailureKind::NotSupported;      // canal tipado: ausência nomeada por.kind, sem literal
     *reason = nullptr;
+    // [item1] motivo TIPADO estrutural (floor/gamma ⇒ OutsideDerivationRules; |u| sem hipótese
+    // ⇒ SignHypothesisUndeclared) — diagnostico append-only; o par family×kind NÃO muda.
+    *cause = classify_component_block(expression, entry.variable);
   }
   return Expression();
 }
@@ -62,7 +89,8 @@ std::vector<Expression> field_elements(const Expression& field_or_list) {
 // Hessiana no ponto: H[i][j] = ∂ⱼ(∂ᵢf) — diferenciacao APLICADA em sequencia (arvore
 // avaliada, nao no sintetico), mesma convencao do mixed_partial aplicado das maes.
 bool hessian_entries(const Expression& f, const std::vector<DiffVar>& vars, Matrix& out,
-                     std::optional<std::size_t>& blocked, FailureKind& kind, const char** reason) {
+                     std::optional<std::size_t>& blocked, FailureKind& kind, const char** reason,
+                     ComponentBlockCause* cause) {
   const auto elements = normalized_vars(vars);
   std::vector<Vector> rows(elements.size());
   for (std::size_t i = 0; i < elements.size(); ++i) {
@@ -70,17 +98,21 @@ bool hessian_entries(const Expression& f, const std::vector<DiffVar>& vars, Matr
     for (std::size_t j = 0; j < elements.size(); ++j) {
       // ∂ⱼ aplicada duas vezes: primeiro ∂ᵢ, depois ∂ⱼ (ordem literal da linha/coluna).
       const char* reason_i = nullptr;
-      const Expression fi = diff_component(f, elements[i], kind, &reason_i);
+      ComponentBlockCause cause_i = ComponentBlockCause::Unknown;
+      const Expression fi = diff_component(f, elements[i], kind, &reason_i, &cause_i);
       if (fi.is_null()) {
         blocked = i * elements.size() + j;
         *reason = reason_i;
+        *cause = cause_i;
         return false;
       }
       const char* reason_j = nullptr;
-      const Expression fij = diff_component(fi, elements[j], kind, &reason_j);
+      ComponentBlockCause cause_j = ComponentBlockCause::Unknown;
+      const Expression fij = diff_component(fi, elements[j], kind, &reason_j, &cause_j);
       if (fij.is_null()) {
         blocked = i * elements.size() + j;
         *reason = reason_j;
+        *cause = cause_j;
         return false;
       }
       row[j] = fij;
@@ -136,11 +168,13 @@ GradientResult gradient_impl(const Expression& f, const std::vector<DiffVar>& va
   for (std::size_t i = 0; i < entries.size(); ++i) {
     FailureKind kind = FailureKind::NotSupported;
     const char* reason = nullptr;
-    const Expression component = diff_component(f, entries[i], kind, &reason);
+    ComponentBlockCause cause = ComponentBlockCause::Unknown;
+    const Expression component = diff_component(f, entries[i], kind, &reason, &cause);
     if (component.is_null()) {
       result.blocked_at = i;
       result.failure = kind;
       result.reason = reason;
+      result.block_cause = cause;   // [item1] canal tipado append-only (OAD-103 intacta)
       return result;   // prefixo calculado permanece (contrato DerivativeVectorResult)
     }
     result.components.push_back(component);
@@ -170,11 +204,13 @@ JacobianResult jacobian_impl(const Expression& field_or_list, const std::vector<
     for (std::size_t j = 0; j < entries.size(); ++j) {
       FailureKind kind = FailureKind::NotSupported;
       const char* reason = nullptr;
-      const Expression entry = diff_component(fields[i], entries[j], kind, &reason);
+      ComponentBlockCause cause = ComponentBlockCause::Unknown;
+      const Expression entry = diff_component(fields[i], entries[j], kind, &reason, &cause);
       if (entry.is_null()) {
         result.blocked_row = i;
         result.failure = kind;
         result.reason = reason;
+        result.block_cause = cause;   // [item1] canal tipado append-only
         return result;
       }
       row[j] = entry;
@@ -196,9 +232,11 @@ HessianResult hessian_impl(const Expression& f, const std::vector<DiffVar>& vars
   Matrix matrix;
   FailureKind kind = FailureKind::NotSupported;
   const char* block_reason = nullptr;
-  if (!hessian_entries(f, vars, matrix, blocked, kind, &block_reason)) {
+  ComponentBlockCause block_cause = ComponentBlockCause::Unknown;
+  if (!hessian_entries(f, vars, matrix, blocked, kind, &block_reason, &block_cause)) {
     result.failure = kind;
     result.reason = block_reason;   // canal tipado: pode ser nullptr sem literal novo (OAD-103)
+    result.block_cause = block_cause;   // [item1] motivo estrutural append-only
     return result;
   }
   result.hessian = matrix;
@@ -248,10 +286,12 @@ VectorFieldOutcome divergence_impl(const Expression& field, const std::vector<Di
   for (std::size_t i = 0; i < components.size(); ++i) {
     FailureKind kind = FailureKind::NotSupported;
     const char* reason = nullptr;
-    const Expression partial = diff_component(components[i], entries[i], kind, &reason);
+    ComponentBlockCause cause = ComponentBlockCause::Unknown;
+    const Expression partial = diff_component(components[i], entries[i], kind, &reason, &cause);
     if (partial.is_null()) {
       outcome.failure = kind;
       outcome.reason = reason;
+      outcome.block_cause = cause;   // [item1] canal tipado append-only
       return outcome;
     }
     total = total.is_null() ? partial : make_add({total, partial});
@@ -290,18 +330,22 @@ VectorFieldOutcome curl_impl(const Expression& field, const std::vector<DiffVar>
   for (const auto& pair : kPairs) {
     FailureKind kind_a = FailureKind::NotSupported;
     const char* reason_a = nullptr;
-    const Expression da = diff_component(components[pair.first], entries[pair.second], kind_a, &reason_a);
+    ComponentBlockCause cause_a = ComponentBlockCause::Unknown;
+    const Expression da = diff_component(components[pair.first], entries[pair.second], kind_a, &reason_a, &cause_a);
     if (da.is_null()) {
       outcome.failure = kind_a;
       outcome.reason = reason_a;
+      outcome.block_cause = cause_a;   // [item1] canal tipado append-only
       return outcome;
     }
     FailureKind kind_b = FailureKind::NotSupported;
     const char* reason_b = nullptr;
-    const Expression db = diff_component(components[pair.second], entries[pair.first], kind_b, &reason_b);
+    ComponentBlockCause cause_b = ComponentBlockCause::Unknown;
+    const Expression db = diff_component(components[pair.second], entries[pair.first], kind_b, &reason_b, &cause_b);
     if (db.is_null()) {
       outcome.failure = kind_b;
       outcome.reason = reason_b;
+      outcome.block_cause = cause_b;   // [item1] canal tipado append-only
       return outcome;
     }
     outcome.value.push_back(make_add({da, make_mul({number(-1), db})}));
@@ -358,8 +402,9 @@ CriticalPointReport classify_critical_point_impl(const Expression& f, const Vect
   std::optional<std::size_t> blocked;
   FailureKind hessian_kind = FailureKind::NotSupported;
   const char* hessian_reason = nullptr;
+  ComponentBlockCause hessian_cause = ComponentBlockCause::Unknown;   // [item1] não publicado aqui
   const bool hessian_ok = hessian_entries(f, vars, hessian_at_point, blocked, hessian_kind,
-                                            &hessian_reason);
+                                            &hessian_reason, &hessian_cause);
   if (hessian_ok) {
     // Avaliação pontual da árvore hessiana (linhas × colunas, ordem determinística).
     std::vector<Vector> rows(hessian_at_point.rows());
@@ -380,7 +425,8 @@ CriticalPointReport classify_critical_point_impl(const Expression& f, const Vect
   for (std::size_t i = 0; i < entries.size(); ++i) {
     FailureKind kind = FailureKind::NotSupported;
     const char* reason = nullptr;
-    const Expression derivative = diff_component(f, entries[i], kind, &reason);
+    ComponentBlockCause cause = ComponentBlockCause::Unknown;   // classificador não expõe causa
+    const Expression derivative = diff_component(f, entries[i], kind, &reason, &cause);
     if (derivative.is_null()) {
       report.klass = CriticalPointClass::Unverified;
       return report;

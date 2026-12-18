@@ -440,4 +440,59 @@ std::optional<Expression> diff_core(const Expression& expression, const Expressi
   }
 }
 
+// --- [ONDA-1/LIB item1] classificador PRIVADO do motivo do bloqueio ----------------------
+// Espelho DIAGNOSTICO do dispatch acima (mesmas decisãoes POR FORMA — nenhuma segunda verdade
+// aritmética): em pré-ordem, o primeiro nó que bloqueia a derivação nomeia a causa. As folds de
+// |u| REUSAM os helpers já existentes (rational_slope_of) — mesma régua do diff_abs.
+namespace {
+
+bool abs_fold_available(const Expression& u, const Expression& var, const Assumptions& hyp) {
+  if (hyp.has_nonzero(var)) return rational_slope_of(u, var).has_value();
+  return hyp.has_positive(var) && same_var(u, var);
+}
+
+ComponentBlockCause classify_node(const Expression& expression, const Expression& variable,
+                                  const Assumptions& assumptions) {
+  if (expression.is_null() || variable.is_null()) return ComponentBlockCause::Unknown;
+  switch (expression.type()) {
+    case NodeType::Fn: {
+      const auto args = expression.args();
+      // Função ABSTRATA: aridade ≠ 1 não tem forma derivada DEC-D=D1 — mesmo sitio semântico
+      // de "fora das regras" para fins de diagnóstico.
+      if (!expression.node()->fn_payload.identity.empty())
+        return args.size() == 1 ? ComponentBlockCause::Unknown
+                                : ComponentBlockCause::OutsideDerivationRules;
+      if (args.size() != 1) return ComponentBlockCause::OutsideDerivationRules;
+      if (expression.fn_kind() == FnKind::Abs) {
+        if (!abs_fold_available(args[0], variable, assumptions))
+          return ComponentBlockCause::SignHypothesisUndeclared;   // falta nonzero/positive
+        break;                                                     // fold existe: desce aos filhos
+      }
+      const internal::FnSpec* spec = internal::fn_spec(expression.fn_kind());
+      if (!spec || spec->derivative == internal::DerivShape::None)
+        return ComponentBlockCause::OutsideDerivationRules;       // família sem regra no catálogo
+      break;
+    }
+    case NodeType::Derivative:
+      // Átomos Derivative têm canal DEDEDICADO ('derivative_chain_undetermined' via
+      // differentiate_with_reason) — quando chegam aqui sem reason, nada estrutural adicional
+      // a atribuir: Unknown mantém o contrato kind-only INTACTO.
+      return ComponentBlockCause::Unknown;
+    default:
+      break;
+  }
+  for (const Expression& child : expression.args()) {
+    const ComponentBlockCause cause = classify_node(child, variable, assumptions);
+    if (cause != ComponentBlockCause::Unknown) return cause;
+  }
+  return ComponentBlockCause::Unknown;
+}
+
+}  // namespace
+
+ComponentBlockCause classify_component_block(const Expression& expression,
+                                             const Expression& variable) {
+  return classify_node(expression, variable, Assumptions{});
+}
+
 }  // namespace symmath

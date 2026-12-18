@@ -125,6 +125,17 @@ Expression differentiate_with_reason(const Expression& expression, const Express
   return or_null(result);
 }
 
+// [ONDA-1/LIB item1] Nomes de diagnóstico do motivo tipado do bloqueio de componente (molde
+// hessian_certainty_name: ASCII estável, nunca literal da failure_matrix — OAD-103 intacta).
+const char* component_block_cause_name(ComponentBlockCause cause) {
+  switch (cause) {
+    case ComponentBlockCause::Unknown: return "unknown";
+    case ComponentBlockCause::OutsideDerivationRules: return "outside_derivation_rules";
+    case ComponentBlockCause::SignHypothesisUndeclared: return "sign_hypothesis_undeclared";
+  }
+  return "unknown";
+}
+
 Expression differentiate(const Expression& expression, const Expression& variable, long long order) {
   if (order < 0)
     reject("differentiate: ordem negativa — use integrate(); ordem zero eh identidade");

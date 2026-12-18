@@ -113,6 +113,23 @@ struct DerivativeVectorResult {
 SYMMATH_API DerivativeVectorResult derive_vector(const Expression& vector_expression,
                                                 const Expression& variable);
 
+// --- [ONDA-1/LIB item1] motivo TIPADO do bloqueio de componente -------------------------
+// CANAL TIPADO SEM LITERAL NOVO: os nomes abaixo são diagnostico ASCII estável no molde de
+// hessian_certainty_name()/critical_point_class_name() — jamais viram literal de recusa na
+// failure_matrix. A trava [OAD-103] PERMANECE INTACTA: o par Calculus×NotSupported segue com
+// ZERO literais (a ausência geral das regras continua nomeada por kind + reason nullptr); o que
+// muda é que o consumidor passa a DISTINGUIR por que o componente bloqueou sem abrir mão desse
+// contrato. APPEND-ONLY (DEC-35): valores podem ser acrescentados no fim.
+enum class ComponentBlockCause {
+  Unknown,                  // ausência não atribuída estruturalmente — canal kind-only intacto
+  OutsideDerivationRules,   // família funcional sem forma derivada no catálogo (floor/gamma/…)
+  SignHypothesisUndeclared  // |u| sem nonzero/positive declarado — falta INFO na entrada (prova)
+};
+
+/// Nome diagnóstico estável (borda; nunca semântica): "unknown" /
+/// "outside_derivation_rules" / "sign_hypothesis_undeclared".
+SYMMATH_API const char* component_block_cause_name(ComponentBlockCause cause);
+
 // --- derivada como operador --------------------------------------------------
 
 // Derivative[n1, n2, ...][f]; ordens zero em tudo devolvem f (identidade por construcao).
