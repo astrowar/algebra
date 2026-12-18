@@ -372,10 +372,12 @@ static void test_banner(void) {
    * e em [HYP-ALIAS] com coth/sech/csch (aliases definicionais do calc-cot-sech, lib 6b3b786).
    * e em [SPRINT-2] com analyze_rational/recurrence (faces REPL de F2/F3 — atualização
    * PROPOSITAIS deste lote: 50→52 funcs, comentário abaixo).
+   * e em [UI-FACEMAT/gap7] com det/dot/matmul/inverse/transpose (núcleo matricial sobre
+   * listas-aninhadas — atualização PROPOSITAIS deste lote: 52→57 funcs; sem CMDs novos).
    * O pin fixa o numero ATUAL;
    * qualquer outra adicao ao catalogo tem de atualiza-lo aqui de proposito,
    * nunca por regeneracao silenciosa. */
-  HT_CHECK(strstr(buf, "52 funcs") != NULL);
+  HT_CHECK(strstr(buf, "57 funcs") != NULL);
   HT_CHECK(strstr(buf, "3 consts") != NULL);
   HT_CHECK(strstr(buf, ":help") != NULL);
   /* overflow devolve apresentacao vazia, nunca truncamento/lixo */

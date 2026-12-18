@@ -51,6 +51,7 @@
 #include "symmath/numeric/sum.hpp"         /* [MISSÃO repl-expand item 2] n_sum/n_product               */
 #include "symmath/inequalities/transformations.hpp" /* [DESIG] auto-redução afim no REPL ('2*k+1>0'→'k>-1/2') */
 #include "symmath/linalg/matrix.hpp"          /* [SPRINT-1/F1] Vector/ponte lista↔matriz */
+#include "symmath/linalg/solve.hpp"        /* [UI-FACEMAT] gap nº7 audit: determinant/inverse (DetResult/InverseResult) */
 #include "symmath/linalg/vector_geometry.hpp" /* [SPRINT-1/F1] cross/norm/angle_cos/project_onto */
 #include "symmath/numeric/integrate.hpp"   /* [MISSÃO repl-expand item 2] n_integrate                   */
 #include "symmath/numeric/optimize.hpp"    /* [MISSÃO repl-expand item 2] find/n_minimize              */
@@ -396,7 +397,12 @@ bool is_expression_op_name(const std::string& n) {
                                          /* [SPRINT-1/F2] paridade/continuidade (veredito-átomo) */
                                          "parity", "classify_continuity_at",
                                          /* [SPRINT-2] analyze_rational + recurrence (forma-expressão das faces novas) */
-                                         "analyze_rational", "recurrence"};
+                                         "analyze_rational", "recurrence",
+                                         /* [UI-FACEMAT/gap7] núcleo matricial sobre listas-aninhadas
+                                          * (det/dot/matmul/inverse/transpose): Expressão-própria sem CMD histórico —
+                                          * MESMA classificação de cross/norm/geometria (não-comando ⇒ fora da tabela
+                                          * exportada comando-espelho; visível no doc ui/docs/grammar.md). */
+                                         "det", "dot", "matmul", "inverse", "transpose"};
   for (const char* k : kExprOps) {
     if (n == k) return true;
   }
@@ -407,6 +413,61 @@ bool is_expression_op_name(const std::string& n) {
 sm_status map_failure(FailureKind f);
 /* adiantamento: classificador π/e definido na seção numv (mesmo critério de causa tipada) */
 bool carries_symbolic_constant(const Expression& e);
+
+/* [UI-FACEMAT/gap7] LEITURA DECLARADA lista-aninhada → Matrix nas faces do núcleo matricial.
+ * BUG-07 proíbe ler List-aninhada SEM tag sob hipótese NÃO declarada — aqui a sintaxe DECLAREA o
+ * contrato: nestas cinco faces ([det/dot/matmul/inverse/transpose]) uma nested-list é UMA MATRIZ,
+ * publicado como lista-aninhada. A validação AQUI (mesma disciplina de cross/norm: "dimensões e tamanhos são
+ * validados AQUI antes da face pública") existe porque Matrix::from_rows REJEITA por trap (abort) em
+ * entrada irregular — chegar lá seria morte da sessão, não recusa nomeada:
+ *   arg não-list/vazio          → matrix_required
+ *   linha que não é lista       → matrix_row_not_a_list   (lista rasante pinada no corpus)
+ *   larguras desiguais          → matrix_rows_not_uniform
+ * Após este gate from_rows NÃO pode trapar (retangularidade já provada na borda). */
+bool conv_matrix_arg(const Expression& e, Matrix* out, const char** refusal) {
+  if (!is_list(e) || e.args().empty()) {
+    *refusal = "matrix_required";
+    return false;
+  }
+  const std::vector<Expression> rows_in = e.args(); /* UM temporário por chamada (trap do cross: args()
+                                                     * devolve vector POR VALOR — dois chamados dariam origens distintas) */
+  std::vector<Vector> rows;
+  rows.reserve(rows_in.size());
+  std::size_t width = 0;
+  bool first = true;
+  for (const Expression& row_expr : rows_in) {
+    if (!is_list(row_expr) || row_expr.args().empty()) {
+      *refusal = "matrix_row_not_a_list";
+      return false;
+    }
+    const std::vector<Expression> items = row_expr.args();
+    if (first) {
+      width = items.size();
+    } else if (items.size() != width) {
+      *refusal = "matrix_rows_not_uniform";
+      return false;
+    }
+    rows.emplace_back(items.begin(), items.end());
+    first = false;
+  }
+  /* from_rows REVALIDA retangularidade e traparia em irregular — mas este gate já provou
+   * larguras uniformas + linhas não-vazias, logo o caminho de rejeição é inatingível daqui. */
+  *out = Matrix::from_rows(rows);
+  return true;
+}
+
+/* FORMA DE PUBLICAÇÃO do resultado matricial: List-aninhada canônica list(list(..),list(..)) —
+ * a MESMA apresentação das geometrias de vetor (cross devolve list(...)); o nó autodescritivo
+ * Matrix(r,c,..) é detalhe interno da ponte lib↔AST, não é superfície REPL. */
+Expression matrix_as_nested_list(const Matrix& m) {
+  std::vector<Expression> data;
+  const std::vector<Vector>& rows = m.rows_data();
+  data.reserve(rows.size());
+  for (const Vector& r : rows) {
+    data.push_back(list(std::vector<Expression>(r.begin(), r.end())));
+  }
+  return list(data);
+}
 /* adiantamentos da ilha numérica (definidos na seção das portas CMD; mesmas fábricas) */
 Expression approx_to_expr(const Approximation& a);
 Expression complex_point_expr(const ComplexApproximation& c);
@@ -858,6 +919,91 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
         return conv_refuse("project_onto_pivot_unverified");
       }
       *out = list(std::vector<Expression>(r.value.begin(), r.value.end()));
+      return true;
+    }
+    /* [UI-FACEMAT/gap7 audit §5 linhas a1–a3] NÚCLEO MATRICIAL como FORMA-EXPRESSÃO sobre listas-
+     * aninhadas: det([[1,2],[3,4]])==-2; inverse fecha A·A⁻¹=I exato; dot([1,2],[3,4])==10;
+     * matmul costura dimensões; transpose inverte linhas×colunas. Vetores seguem a convenção de
+     * cross (lista literal plana); matrizes seguem o gate declarado conv_matrix_arg acima (recusas
+     * nomeadas append-only: matrix_required/matrix_row_not_a_list/matrix_rows_not_uniform/
+     * matmul_dim_mismatch/dot_*). ausências da lib propagam pelo canal qualifier (literal canônico:
+     * Bareiss fora de Q-aritmética além do teto de cofatores etc.) — ausência ≠ palpite. */
+    if (name == "det") {
+      if (args.size() != 1u) return conv_refuse("det_arity");
+      const char* why = nullptr;
+      Matrix m;
+      if (!conv_matrix_arg(args[0], &m, &why)) return conv_refuse(why);
+      /* require_square da lib TRAPA em forma não-quadrada — a fronteira publica causa tipada antes
+       * (medido: det([[1,2],[3]]) sem guard caía em <expression_op_trap> genérico). */
+      if (m.rows() != m.cols())
+        return conv_refuse("det_requires_square");
+      const DetResult r = symmath::determinant(m);
+      if (r.failure != FailureKind::None)
+        return conv_refuse(failure_kind_name(r.failure));
+      *out = r.value;
+      return true;
+    }
+    if (name == "inverse") {
+      if (args.size() != 1u) return conv_refuse("inverse_arity");
+      const char* why = nullptr;
+      Matrix m;
+      if (!conv_matrix_arg(args[0], &m, &why)) return conv_refuse(why);
+      if (m.rows() != m.cols())
+        return conv_refuse("inverse_requires_square"); /* idem: guard de forma ANTES do trap da lib */
+      const InverseResult r = symmath::inverse(m);
+      if (r.failure != FailureKind::None)
+        return conv_refuse(failure_kind_name(r.failure));
+      if (r.status == MatrixStatus::Singular)
+        return conv_refuse("matrix_singular_proved"); /* prova de singularidade é PROVA: jamais publica a entrada */
+      if (r.status != MatrixStatus::Invertible)
+        return conv_refuse("inverse_conditions_unverified"); /* pivô simbólico não-decidido: precedente
+                                                              * project_onto_pivot_unverified — valor condicional mudo não sai */
+      if (!r.conditions.is_null())
+        return conv_refuse("inverse_conditions_unverified");
+      *out = matrix_as_nested_list(r.value);
+      return true;
+    }
+    if (name == "matmul") {
+      if (args.size() != 2u) return conv_refuse("matmul_arity");
+      const char* why_l = nullptr;
+      const char* why_r = nullptr;
+      Matrix left;
+      Matrix right;
+      if (!conv_matrix_arg(args[0], &left, &why_l)) return conv_refuse(why_l);
+      if (!conv_matrix_arg(args[1], &right, &why_r)) return conv_refuse(why_r);
+      if (left.cols() != right.rows())
+        return conv_refuse("matmul_dim_mismatch"); /* dimensão incompatível é VALIDADA aqui: matmul da lib
+                                                    * exige cols==rows e a borda publica causa tipada antes */
+      *out = matrix_as_nested_list(symmath::matmul(left, right));
+      return true;
+    }
+    if (name == "dot") {
+      if (args.size() != 2u) return conv_refuse("dot_arity");
+      for (std::size_t k = 0; k < 2u; k++) {
+        if (!is_list(args[k]) || args[k].args().empty())
+          return conv_refuse("vector_required"); /* mesma letra de cross/norm */
+      }
+      if (args[0].args().size() != args[1].args().size())
+        return conv_refuse("dot_dim_mismatch");
+      for (std::size_t k = 0; k < 2u; k++) { /* vetor é PLANO: elemento que é lista denuncia erro de digitação
+                                              * (matriz passada onde vetor se espera) com causa nomeada */
+        for (const Expression& el : args[k].args()) {
+          if (is_list(el)) return conv_refuse("dot_element_not_scalar");
+        }
+      }
+      const std::vector<Expression> u_items = args[0].args();
+      const std::vector<Expression> v_items = args[1].args();
+      const Vector u(u_items.begin(), u_items.end());
+      const Vector v(v_items.begin(), v_items.end());
+      *out = symmath::dot(u, v);
+      return true;
+    }
+    if (name == "transpose") {
+      if (args.size() != 1u) return conv_refuse("transpose_arity");
+      const char* why = nullptr;
+      Matrix m;
+      if (!conv_matrix_arg(args[0], &m, &why)) return conv_refuse(why);
+      *out = matrix_as_nested_list(m.transpose());
       return true;
     }
     /* [SPRINT-1/F2 PARITY] paridade provada + continuidade em ponto como FORMA-EXPRESSÃO.

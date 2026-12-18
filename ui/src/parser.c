@@ -97,7 +97,15 @@ static const char* const catalog_fns[] = {
    * (assintotas/buracos/cruzamentos do S17 cap 11); recurrence(c-list, init-list[, [c,s]])
    * fecha solve_linear_recurrence (D1 cap 6) — periódicas sem forma fechada saem como
    * list(periodic, p). Recusas seguem os literais canônicos da lib (append-only). */
-  "analyze_rational", "recurrence"
+  "analyze_rational", "recurrence",
+  /* [UI-FACEMAT/gap7 audit §5 linhas a1–a3] núcleo matricial: det/inverse/matmul/transpose sobre
+   * listas-aninhadas retangulares ([[..],[..]]) e dot sobre vetores-lista planos. Só aqui no parser
+   * entra o NOME para a tabela fechada admitir a chamada; a costura (validação de dimensões + faces
+   * linalg da lib) vive no tradutor (symmath_adapter.cpp eval_expression_op, bloco UI-FACEMAT).
+   * Sem CMD histórico — superfície Expressão-própria como cross/norm/geometria (guard
+   * test_universal_expr cobre a paridade comando↔expressão; estas não-comando seguem fora da tabela
+   * exportada comando-espelho). */
+  "det", "dot", "matmul", "inverse", "transpose"
 };
 static const char* const catalog_consts[] = { "pi", "e", "i" };
 
