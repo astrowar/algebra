@@ -124,6 +124,14 @@ enum class IntegrationRefusal {
   QuadraticSignUndetermined,   /* denominador quadrático c/ parâmetro; nenhum sinal declarado */
   NegativeParameterBranch,     /* sinal negativo declarado: falta a família log/artanh */
   QuadraticRuleAbsent,         /* hipótese declarada; nenhuma regra verificada cobre o formato */
+
+  /* [SPRINT-0/DEF-2] NÃO é recusa (mesma semântica de FormalSubstitutionUnverified): em faixas
+   * iteradas com dependência INVERTIDA — a borda de uma faixa externa referencia variável de faixa
+   * mais interna já consumida (ex.: {y∈[0,x]},{x∈[0,1]}: x some antes de y fechar) — a forma
+   * ConditionalUnchecked continua publicada HONRADAMENTE, mas agora com a causa TIPADA: quem lê
+   * distingue "ordem impossível" de "pendência genérica de convergência" (defeito §6.4 do audit
+   * repl_gap_audit: refusal=None indistinguível). Append-only no fim (DEC-35). */
+  IterRangeInverted,
 };
 
 /* Nome canonico mantido estavel: 'DefiniteRefusal' descrevia so a face definida, mas o canal passou a
