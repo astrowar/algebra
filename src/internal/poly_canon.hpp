@@ -26,6 +26,7 @@
 
 #include "internal/atom_intern.hpp"
 #include "internal/canon_flat_map.hpp"
+#include "internal/folly_vec.hpp"   // F2b: small_vector nos achatos locais quentes
 
 #include "symmath/core/assumptions.hpp"
 #include "symmath/core/expression.hpp"
@@ -153,6 +154,19 @@ canon_tower_read(const Expression& expr, const Rational& outer_exponent);
 // (fatores). Única definição do achatamento; consumido pela normalização abaixo e por
 // quem monta somas/produtos a partir de árvores (sem segunda verdade sobre a forma).
 void canon_flatten(const Expression& expr, NodeType flatten_head, std::vector<Expression>& out);
+
+// Fatia F2b (docs/portabilidade_stdcpp.md §3): MESMA semântica do achatamento para contêineres
+// internos com push_back (symmath::internal::small_vector). A sobrecarga exata acima continua
+// sendo a única verdade para std::vector; esta apenas espelha ordem/recursão idênticas.
+template <class Out>
+  requires(!std::is_same_v<std::remove_cvref_t<Out>, std::vector<Expression>>)
+void canon_flatten(const Expression& expr, NodeType flatten_head, Out& out) {
+  if (expr.type() != flatten_head) {
+    out.push_back(expr);
+    return;
+  }
+  for (const Expression& part : expr.args()) canon_flatten(part, flatten_head, out);
+}
 
 // Renderização DETERMINÍSTICA de um CanonPoly concreto: uma única implementação compartilhada
 // por expand/factor e pela camada racional (antes havia duas cópias com ordens distintas).
