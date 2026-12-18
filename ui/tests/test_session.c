@@ -369,10 +369,11 @@ static void test_banner(void) {
    * n_sum/n_product/n_integrate/optimize); e em [SPRINT-1/F1 LINALG-CROSS] com a geometria de
    * vetores (cross/norm_sq/norm/angle_cos/project_onto — forma-expressão sobre listas literais);
    * e em [SPRINT-1/F2 PARITY] com parity/classify_continuity_at (vereditos-átomo P-E/P-F).
+   * e em [HYP-ALIAS] com coth/sech/csch (aliases definicionais do calc-cot-sech, lib 6b3b786).
    * O pin fixa o numero ATUAL;
    * qualquer outra adicao ao catalogo tem de atualiza-lo aqui de proposito,
    * nunca por regeneracao silenciosa. */
-  HT_CHECK(strstr(buf, "47 funcs") != NULL);
+  HT_CHECK(strstr(buf, "50 funcs") != NULL);
   HT_CHECK(strstr(buf, "3 consts") != NULL);
   HT_CHECK(strstr(buf, ":help") != NULL);
   /* overflow devolve apresentacao vazia, nunca truncamento/lixo */

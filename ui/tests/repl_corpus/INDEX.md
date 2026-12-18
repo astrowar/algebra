@@ -917,6 +917,41 @@ Causa-raiz medida e fix em ui/adapter/symmath_adapter.cpp (detalhe: tmp/nested_d
   `derivative(sin(x),list(1))` é o dump correto do nó (ordem=1 dobrada certo; a variável independente
   não vive no nó Derivative por construção da lib — nodes.cpp derivative_term).
 
-Estado DESTES pins nesta fase: characterization — expects capturam o comportamento ATUAL (bugado) do
-binário pré-fix, verdes **BUG** registrado acima; serão INVERTIDOS no commit do fix com a justificativa
-definitiva por caso (disciplina: pin verde documentando o estado medido em cada fase).
+Estado DESTES pins: foram gravados PRIMEIRO com o binário pré-fix (characterization verde do estado
+bugado, commit 9a05289) e INVERTIDOS no commit do fix — cada expect abaixo documenta o comportamento
+definitivo medido, com GT Wolfram respondendo em todos os casos traduzíveis.
+
+- **155_dsolve_nested_forcado** — O CASO EXATO DO DONO: `dsolve(D(D(y,x),x) + 1 ==0 ,y)`. Antes do
+  fix publicava `[exato] <direct> -x + C1` (família de ORDEM ERRADA: a cadeia aninhada era contada
+  como ordem 1). Depois: `-1/2 * x^2 + C1 + C2 * x` — IDÊNTICO à forma canonical
+  `D(y,x,2)+1==0` (paridade medida, duas constantes como exige y''=-1). GT medido
+  `DSolve[y''[x]+1==0,y[x],x]` → `{{y[x] -> -1/2*x^2 + C[1] + x*C[2]}}` — MESMA família
+  (convenção da tabela: C#k↔C[k], ordem decrescente na impressão do WM). PASS pós-fix.
+- **156_dsolve_nested_homogenea** — `dsolve(D(D(y,x),x)==0,y)`: antes `C1` (perdia uma grau inteiro —
+  a constante da 1ª integração sumia); depois `C1 + C2 * x` = paridade exata com `D(y,x,2)==0`
+  (corpus 38/113). GT `C[1] + x*C[2]`. PASS pós-fix.
+- **157_dsolve_nested_tripla** — `dsolve(D(D(D(y,x),x),x)==0,y)`: antes `C1`; depois
+  `C1 + C2 * x + C3 * x^2` — paridade com `D(y,x,3)==0`. A varredura confirmou que a sintaxe correta
+  de tripla é BINÁRIA em cada nível (`D(D(D(y,x),x),x)`); `D(D(y,x))` unário continua recusa de
+  aridade {2,3} (registrado, fora deste bug). GT `C[1] + x*C[2] + x^2*C[3]`. PASS pós-fix.
+- **158_D_avulso_linha** — arbitragem NOVA do dono: linha avulsa `D(sin(x),x)` agora publica
+  `cos(x)` (rota EXPRESSÃO avaliada op_eval: D dobra em derivação REAL pela MESMA face de diff);
+  antes publicava dump do nó formal `derivative(sin(x),list(1))`. Cobertura: sin/cos/x²/exp +
+  aninhada `D(D(sin(x),x),x)`→`-sin(x)` + símbolo livre `D(y,x)`→`0` (semântica WM D[y,x]=0).
+  NÃO há cablagem de args (medido): o dump antigo era o nó correto — a variável independente não vive
+  no nó Derivative por construção da lib (nodes.cpp derivative_term guarda só função+lista de ordens).
+  GT medido `{Cos[x],-Sin[x],2*x,E^x,-Sin[x],0}` — IDÊNTICO elemento a elemento. PASS pós-fix.
+- **159_containers_formais** — fronteira FORMAL pinada (a arbitragem [DSOLVE/D] anterior PERMANECE
+  válida onde a estrutura é consumida): `expand(D(sin(x),x))` segue imprimindo o nó formal
+  `derivative(sin(x),list(1))`; `intg(D(D(y,x),x),x)` segue recusa nomeada
+  `<no_verified_primitive>`; `substitute(...)` mudou de dump para `0` porque NÃO tem CMD dedicado
+  (superfície expressão-própria) — passa pela rota avaliada e, sob a arbitragem nova, D calcula
+  (diferenciação de símbolo livre dá 0, idêntico ao diff). no-gt: contrato de porta (dump/recusa),
+  sem tradução direta. PASS.
+
+Varredura completa operação×profundidade (duplo/tripla) registrada em tmp/nested_d_progress.md:
+SÓ dsolve consumia D-aninhado para CLASSIFICAR (correção aqui); diff/intg/series/lim/eq tratam o nó
+Derivative uniformemente nas formas nested e canonical (comportamento idêntico antes=e depois —
+nenhuma rota extra afetada). Nota de borda honesta (pré-existente, fora deste escopo):
+`dsolve(D(D(y,x),x)-D(y,x,2)==0,y)` (operador identicamente nulo) cai em recusa nomeada
+`<invalid-argument>` do motor — ausência honesta, jamais família silenciosa.

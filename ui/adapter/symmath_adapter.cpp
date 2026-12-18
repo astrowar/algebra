@@ -213,6 +213,15 @@ bool conv_refuse(const char* qualifier) {
   return false;
 }
 
+/* [D-AVULSO] Arbitragem NOVA do dono (relato direto): na rota de expressao AVULSA — linha sem comando
+ * e eval(...), isto é, op_eval — D(f,x[,n]) CALCULA a derivada pela MESMA face da lib que diff usa
+ * (differentiate), então 'D(sin(x),x)' publica cos(x) em vez do dump de nó formal. A arbitragem anterior
+ * ([DSOLVE/D]: nó FORMAL, nunca valor calculado) permanece LITERALMENTE INTACTA em todas as rotas que
+ * consomem EQUAÇÃO estruturalmente (dsolve/solve/eq/intg/...): esses ops parseiam os próprios argumentos
+ * nas portas dedicadas e deixam esta flag FALSE — a árvore da EDO chega ao classificador aninhada e formal.
+ * Modelo de processo único: mesmo documentado em g_conv_outcome/text_to_expr. */
+bool g_derivative_computed_mode = false;
+
 /* Coleta os argumentos de uma chamada ja convertidos (criancas do no FN). */
 bool collect_call_args(const sm_parse_ctx& pc, const sm_node& nd,
                        std::vector<Expression>& args) {
@@ -739,6 +748,18 @@ bool convert_fn(const sm_parse_ctx& pc, const sm_node& nd, Expression* out) {
       if (order < 0) return false;
     }
     if (func.is_null() || variable.is_null()) return false;
+    if (g_derivative_computed_mode) {
+      /* [D-AVULSO] rota de EXPRESSÃO avaliada: D dobra em derivação REAL (mesma fábrica de diff).
+       * ordem 0 é identidade por construção; ausência da prova vai pelo canal nomeado (nunca palpite). */
+      if (order == 0) {
+        *out = func;
+        return true;
+      }
+      Expression r = differentiate(func, variable, order);
+      if (r.is_null()) return conv_refuse("differentiate_absent");
+      *out = r;
+      return true;
+    }
     *out = derivative_term(func, {order});
     return true;
   }
@@ -753,6 +774,31 @@ bool convert_fn(const sm_parse_ctx& pc, const sm_node& nd, Expression* out) {
    * decidido pelo dono depois de dois relatos. Nada de semântica paralela — mesma fábrica, mesma prova. */
   if (kind == FnKind::None && fn_name == "ln") {
     kind = FnKind::Log;
+  }
+  /* [HYP-ALIAS] coth/sech/csch: aliases DEFINICIONAIS dos hiperbólicos faltantes (spec calc-cot-sech,
+   * commit lib 6b3b786; mesmo padrão do [LN-ALIAS] acima mas com construção estrutural — são OUTROS
+   * objetos que cosh/sinh, só definidos por eles). ZERO nó/enum novo na AST (arquitetura-int §3):
+   *   coth(a) ≡ cosh(a)·sinh(a)^(-1)   sech(a) ≡ cosh(a)^(-1)   csch(a) ≡ sinh(a)^(-1)
+   * Aridade monocular ESTRITA (n_kids==1): qualquer outra aridade cai fora deste bloco e segue para
+   * a recusa de aridade já publicada hoje por sin/tanh — nenhum literal novo inventado. A forma
+   * canônica publicada é a estrutural acima (a própria lib fecha intg(coth(x),x)=log(sinh(x))+C
+   * com nonzero(sinh(x)) — medido no oráculo da casa e no Wolfram Log[Sinh[x]]). */
+  if (kind == FnKind::None && nd.n_kids == 1u) {
+    Expression a;
+    if (!convert(pc, pc.kids[nd.kids_off], &a)) return false;
+    if (fn_name == "coth") {
+      *out = make_mul({make_fn(FnKind::Cosh, {a}),
+                       make_pow(make_fn(FnKind::Sinh, {a}), number(-1))});
+      return true;
+    }
+    if (fn_name == "sech") {
+      *out = make_pow(make_fn(FnKind::Cosh, {a}), number(-1));
+      return true;
+    }
+    if (fn_name == "csch") {
+      *out = make_pow(make_fn(FnKind::Sinh, {a}), number(-1));
+      return true;
+    }
   }
   if (kind == FnKind::None) {
     return false; /* catalogo fechado: nome fora vira recusa, nao palpite */
@@ -962,7 +1008,14 @@ sm_status op_eval(const char* const* argv, int argc, sm_result* out) {
   } else if (argc != 1) {
     return SYM_OP_INVALID_ARG;
   }
-  if (!text_to_expr(expression_text, &e, &cat)) {
+  /* [D-AVULSO] linha avulsa/eval(...) é a rota de EXPRESSÃO Avaliada: D(f,x[,n]) calcula aqui
+   * (ver flag); restore do modo anterior mantém o contrato de processo único se algum dia houver
+   * reentrada — hoje inexistente por construction (op_eval não recursiva). */
+  const bool prev_deriv_mode = g_derivative_computed_mode;
+  g_derivative_computed_mode = true;
+  const bool converted = text_to_expr(expression_text, &e, &cat);
+  g_derivative_computed_mode = prev_deriv_mode;
+  if (!converted) {
     /* [REPL-UNIVERSAL] recusa DE-AVALIACAO dentro da expressao ganha causa tipada no qualifier
      * (DIR-8): 'entrada invalida' mudo diria que a SINTAXE falhou quando a gramatica aceitou tudo e
      * quem faltou foi a prova (forma fechada/ausencia). Sintaxe/argv continuam sem qualifier. */
@@ -1518,7 +1571,19 @@ bool deq_is_dependent(const Expression& e, const Expression& dependent) {
          e.symbol_identity() == dependent.symbol_identity();
 }
 
-/* Termo derivado formal da dependente? Estrutura medida: derivative(y, list(k)). */
+/* Termo derivado formal da dependente? Estrutura medida: derivative(y, list(k)).
+ * [DSOLVE/D-ANINHADO] Bug do dono medido e corrigido: 'dsolve(D(D(y,x),x)+1==0,y)' publicava '-x + C1'
+ * sob <direct>. A ÁRVORE chega certa (medido: expand imprime o nó ANINHADO correto
+ * derivative(derivative(y,list(1)),list(1)); não há achatamento indevido em lugar algum), mas esta função
+ * lia APENAS a ordem do nó EXTERNO e classificava y''+1=0 como y'+1=0 — família de ordem errada
+ * publicada sob <direct> sem prova de resíduo sobre a equação REAL. Correção no ponto culpado DA CAMADA (classificação do adapter, não o motor nem o parser):
+ * ACUMULAR as ordens ao longo da cadeia de derivação que cala na dependente.
+ * Semântica medida: as ordens se SOMAM nos níveis (d/dx·d^n/dx^n = d^(1+n)/dx^(1+n));
+ * produto seria errado para D(D(y,x),x) = ordem 2 (1+1), não 1. (d/dx(d^n y) = d^(m+n) y).
+ * Sem aninhamento o valor é IDÊNTICO ao antigo — goldens das formas canon D(y,x,n) inalterados.
+ * Limite honesto do formato (registrado): o nó Derivative da lib guarda só função+lista de ordens, sem a
+ * variável independente — chains aninhadas são a única representação possible de ordem>1 na forma-nested,
+ * igual à canonical; variantes de variável mista caem no MESMO limite que D(y,x,n) já tem hoje. */
 bool deq_derivative_order(const Expression& term, const Expression& dependent, long long* order) {
   if (!is_derivative(term)) return false;
   const std::vector<Expression> items = term.args();
@@ -1528,8 +1593,19 @@ bool deq_derivative_order(const Expression& term, const Expression& dependent, l
   if (!is_list(orders) || orders.args().empty()) return false;
   const auto k = orders.args().front().try_rational();
   if (!k || !k->is_integer() || !k->numerator().fits_long_long()) return false;
-  *order = k->numerator().to_long_long();
-  return *order >= 0;
+  long long outer = k->numerator().to_long_long();
+  if (outer < 0) return false;
+  if (is_derivative(items[0])) {
+    /* cadeia aninhada: SOME os níveis (d/dx aplica uma unidade sobre a ordem interna);
+     * overflow adversarial vira RECUSA NOMEADA (propaga false para o classificador ⇒ nota
+     * 'no_derivative_terms'/'nonlinear', jamais ordem silenciosamente errada) */
+    long long inner = 0;
+    if (!deq_derivative_order(items[0], dependent, &inner)) return false;
+    if (inner > LLONG_MAX - outer) return false;
+    outer += inner;
+  }
+  *order = outer;
+  return true;
 }
 
 /* REMOVIDO: NodeType não tem Neg — medido em 'format canonical': eval(x-y) = add(x,mul(-1,y)). (contrato do parser:

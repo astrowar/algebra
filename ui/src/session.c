@@ -1579,7 +1579,7 @@ static bool run_session_cmd(sm_session* s, const char* line) {
                "  avaliacao:  eval(e); linha isolada tambem avalia; \n"
                "lhs == rhs decide equivalencia\n"
                "funcoes: sin cos tan exp log gamma abs arcsin arccos arctan ln sinh cosh tanh "
-               "erf floor sign   |   operador: D(f,x[,n]) derivada formal\n"
+               "coth sech csch erf floor sign   |   operador: D(f,x[,n]) derivada formal\n"
                "constantes: pi e i (simbolos; o motor decide valores)\n"
                "sessao: help version format linear|2d|pretty|canonical width N height N clear "
                "quit exit vars hist banner\n");

@@ -1,1 +1,1 @@
-dsolve(D(D(y,x),x)==0,y)[exato] <direct> C1
+dsolve(D(D(y,x),x)==0,y)[exato] <direct> C1 + C2 * x

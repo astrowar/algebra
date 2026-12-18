@@ -455,7 +455,11 @@ int main() {
     /* Nao-regressao: outras recusas mantem o literal anterior (o diagnostico novo nao rouba classes). */
     sm_result other{};
     HT_CHECK(invoke_list(SYM_OP_INTEGRATE, {"exp(x^2)", "x"}, &other) == SYM_OP_NOT_SUPPORTED);
-    HT_CHECK(other.qualifier[0] == '\0');   /* caso desconhecido continua SEM nome inventado */
+    /* [D1/6b3b786] ATUALIZADO DE PROPOSITO: o fix do irmão calc-cot-sech passou a classificar a
+     * recusa generica de intg-indefinida como NoVerifiedPrimitive — o literal canônico EXISTENTE
+     * 'no_verified_primitive' (failure_matrix append-only) agora viaja no canal; o pin antigo
+     * ('qualifier vazio = SEM nome') pré-dava desta mudança. Espelho do corpus 11 regravado. */
+    HT_CHECK(std::strcmp(other.qualifier, "no_verified_primitive") == 0);
 
     /* Sucesso permanece sucesso: a deteccao e só diagnostico de recusa, nunca muda resultado bom. */
     sm_result solved{};

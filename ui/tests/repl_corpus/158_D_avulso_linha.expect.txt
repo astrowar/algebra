@@ -1,6 +1,6 @@
-D(sin(x),x)[exato] derivative(sin(x),list(1))
-D(cos(x),x)[exato] derivative(cos(x),list(1))
-D(x^2,x)[exato] derivative(x^2,list(1))
-D(exp(x),x)[exato] derivative(exp(x),list(1))
-D(D(sin(x),x),x)[exato] derivative(derivative(sin(x),list(1)),list(1))
-D(y,x)[exato] derivative(y,list(1))
+D(sin(x),x)[exato] cos(x)
+D(cos(x),x)[exato] -sin(x)
+D(x^2,x)[exato] 2 * x
+D(exp(x),x)[exato] exp(x)
+D(D(sin(x),x),x)[exato] -sin(x)
+D(y,x)[exato] 0

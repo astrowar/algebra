@@ -84,7 +84,14 @@ static const char* const catalog_fns[] = {
    * FORMA-EXPRESSÃO (docs/livros/insights_analise_escola_features.md P-E/P-F): vereditos saem
    * como átomo-símbolo estável (parity_name/continuity_class_name); unknown/undetermined são
    * vereditos honestos de AUSÊNCIA de prova, nunca refutação fingida. */
-  "parity", "classify_continuity_at"
+  "parity", "classify_continuity_at",
+  /* [HYP-ALIAS] Aliases DEFINICIONAIS dos hiperbólicos faltantes (spec do irmão calc-cot-sech,
+   * commit lib 6b3b786; padrão [LN-ALIAS] append-only): coth/sech/csch NÃO ganham nó novo na AST —
+   * a conversão no tradutor (symmath_adapter.cpp convert_fn) dobra definicionalmente em
+   * cosh/sinh/tanh + inverso multiplicativo antes de montar o nó (arquitetura-int §3 do dono:
+   * conhecimento nos mecanismos gerais, zero enum novo). Aridade monocular estrita: outra aridade
+   * cai na MESMA recusa de aridade que sin/tanh publicam hoje. */
+  "coth", "sech", "csch"
 };
 static const char* const catalog_consts[] = { "pi", "e", "i" };
 
