@@ -380,10 +380,12 @@ static void test_banner(void) {
    * atualização PROPOSITAIS deste lote: 58→65 funcs; sem CMDs novos).
    * e em [UIW/G4] com 'numeric' — alias LONGO append-only de numv (repl_evolution_spec
    * §5-alt-1, padrão [LN-ALIAS]); atualização PROPOSITAIS deste lote: 65→66 funcs.
+   * e em [AUDIT-a9/TAYLOR-FACE] com 'taylor' — face-alias de series em torno de 0
+   * (gap a9 da auditoria REPL; sem CMD novo); atualização PROPOSITAIS deste lote: 66→67 funcs.
    * O pin fixa o numero ATUAL;
    * qualquer outra adicao ao catalogo tem de atualiza-lo aqui de proposito,
    * nunca por regeneracao silenciosa. */
-  HT_CHECK(strstr(buf, "66 funcs") != NULL);
+  HT_CHECK(strstr(buf, "67 funcs") != NULL);
   HT_CHECK(strstr(buf, "3 consts") != NULL);
   HT_CHECK(strstr(buf, ":help") != NULL);
   /* overflow devolve apresentacao vazia, nunca truncamento/lixo */

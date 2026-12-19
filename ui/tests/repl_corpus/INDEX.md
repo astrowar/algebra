@@ -1906,3 +1906,26 @@ sessão; espelho do pin 350 standard≡linear).
 `format bogus` → recusa lista os SEIS nomes aceitos com anotação dos aliases ('standard' = linear,
 'debug' = canonical): a mensagem é contrato append-only — consumidores novos leem a lista completa
 e drift de nomes quebra este pin primeiro. no-gt.
+
+Lote TAYLOR (auditoria §5 linha a9: 'taylor/series extensions — alias/face barata sobre SeriesData';
+aritmética de Taylor = material clássico de qualquer texto de análise):
+
+## 371_taylor_exp_paridade
+`taylor(exp(x),x,3)` sai BYTE-IDÊNTICO a `series(exp(x),x,0,3)`: o alias consume a MESMA máquina
+SeriesData com ponto fixo 0 (nenhum motor novo). Semântica de n documentada honestamente: truncamento
+`O(x^n)` DA CASA (aqui 1 + x + x²/2; a convenção WL inclusive-da-ordem publicaria também x³/6 —
+diferença registrada para não confundir leitor). Prova a mao: eˣ = Σ xᵏ/k!, termos até x² =
+1 + x + 1/2x². no-gt (paridade interna CMD≡expr já coberta pelo guard; aqui a equivalência é
+entre DUAS formas-expressão).
+
+## 372_taylor_aninhado_simplify
+Três faces numa sessão: `taylor(sin(x),x,5)` → `x - 1/6*x^3` (sen = x - x³/6 + ..., termo de x⁴
+nulo — coerente com O(x⁵)); `simplify(1+taylor(cos(x),x,3))` → `2 - 1/2*x^2` (ANINHAMENTO sob
+simplify — diretriz 'tudo é expressão'; cos = 1 - x²/2 + ... e 1+1=2 fundido pelo simplify, nunca
+pela borda); `taylor(1/(1-x),x,4)` → `1 + x + x^2 + x^3` (geométrica finite truncation, Thm 5.2 da
+casa). Todos conferidas a mao contra as séries clássicas. no-gt.
+
+## 373_taylor_recusas_nomeadas
+Bordas de contrato com literais append-only próprios: argc≠3 → `<taylor_arity>`; ordem não-postiva
+→ `<taylor_order_not_positive_int>` (espelho literal do diff_order_not_positive_int já landado).
+Ausência sobre palpite: ordem 0 não vira série vazia fingida. no-gt.

@@ -181,6 +181,16 @@ nenhum nó/enum novo. Aridade monocular estrita; equivalência pinada: `sqrt(2)`
 `2^(1/2)` e `simplify(sqrt(2)-2^(1/2))` → `0`. Aninhável em tudo (`diff`, `intg`, `numv` —
 `numv(sqrt(2))` → `~1.414214`). Corpus 254.
 
+### Alias de FACE `[AUDIT-a9/TAYLOR-FACE]` — `taylor(f,x,n) ≡ series(f,x,0,n)` (gap a9)
+
+Face Expressão-própria sobre a MESMA máquina `SeriesData` da casa (nenhum motor novo; sem CMD
+histórico). A semântica de `n` é a DA CASA — truncamento em `O(x^n)` idêntica à de `series`
+(não a convenção WL inclusive-da-ordem): `taylor(exp(x),x,3)` → `1 + x + 1/2*x^2`, byte-idêntico a
+`series(exp(x),x,0,3)` (pin de paridade corpus 371). Aninhável em tudo (`simplify(1+taylor(cos(x),x,3))`
+→ `2 - 1/2*x^2`; geométrica `taylor(1/(1-x),x,4)` → `1 + x + x^2 + x^3`). Recusas nomeadas
+append-only espelhando as de series: `taylor_arity` · `taylor_order_not_positive_int` ·
+`taylor_absent`. Catálogo 66→67 funcs (bump PROPOSITAIS em test_session.c).
+
 ### Cálculo multivariado — `[UI-R1/MULTIVAR]` onda R1 (grad/jac/hess/divergence/curl/scalar_curl/classify_critical_point)
 
 Faces Expressão-própria das 8 portas do SPRINT-1 lib (`include/symmath/calculus/vector_ops.hpp`),

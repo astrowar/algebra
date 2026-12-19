@@ -1,0 +1,2 @@
+taylor(exp(x),x)
+taylor(exp(x),x,0)

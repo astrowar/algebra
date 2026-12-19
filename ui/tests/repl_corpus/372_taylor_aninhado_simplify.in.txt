@@ -1,0 +1,3 @@
+taylor(sin(x),x,5)
+simplify(1+taylor(cos(x),x,3))
+taylor(1/(1-x),x,4)

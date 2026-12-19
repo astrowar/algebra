@@ -121,7 +121,13 @@ static const char* const catalog_fns[] = {
    * admitir a chamada; a costura (validação de vars/point + faces da lib) vive no tradutor
    * (symmath_adapter.cpp eval_expression_op, bloco UI-R1/MULTIVAR). Sem CMD histórico —
    * superfície Expressão-própria como cross/norm/matriz. */
-  "grad", "jac", "hess", "divergence", "curl", "scalar_curl", "classify_critical_point"
+  "grad", "jac", "hess", "divergence", "curl", "scalar_curl", "classify_critical_point",
+  /* [AUDIT-a9/TAYLOR-FACE] taylor(f,x,n) ≡ series(f,x,0,n): alias de FACE sobre a MESMA máquina
+   * SeriesData da casa (docs/design/repl_gap_audit.md §5 linha a9: 'taylor/series extensions —
+   * alias/face barata sobre SeriesData'). Só aqui no parser entra o NOME para a tabela fechada
+   * admitir a chamada; a costura vive no tradutor. Sem CMD histórico — superfície Expressão-própria
+   * como grad/det (aritmética de Taylor clássico: qualquer texto de análise elementar). */
+  "taylor"
 };
 static const char* const catalog_consts[] = { "pi", "e", "i" };
 

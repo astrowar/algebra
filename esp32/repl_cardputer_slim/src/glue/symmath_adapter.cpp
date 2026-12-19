@@ -475,7 +475,11 @@ bool is_expression_op_name(const std::string& n) {
                                           * de cross/norm/matriz (não-comando ⇒ fora da tabela exportada
                                           * comando-espelho; visível no doc ui/docs/grammar.md). */
                                          "grad", "jac", "hess", "divergence", "curl",
-                                         "scalar_curl", "classify_critical_point"};
+                                         "scalar_curl", "classify_critical_point",
+                                         /* [AUDIT-a9/TAYLOR-FACE] alias de face de series em torno de 0:
+                                         * taylor(f,x,n) ≡ series(f,x,0,n) — mesma máquina SeriesData,
+                                         * zero motor novo (gap a9 da auditoria REPL). */
+                                         "taylor"};
   for (const char* k : kExprOps) {
     if (n == k) return true;
   }
@@ -1291,6 +1295,20 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
       SeriesData data = series(args[0], args[1], n, args[2]);
       Expression poly = normal_series(data);
       if (poly.is_null()) return conv_refuse("series_absent");
+      *out = poly;
+      return true;
+    }
+    if (name == "taylor") {
+      /* [AUDIT-a9/TAYLOR-FACE] taylor(f,x,n) ≡ series(f,x,0,n): MESMA porta de series com ponto
+       * fixo 0 (aritmética de Taylor clássica). A semântica de 'n' é a DA CASA (nº de termos de
+       * SeriesData/normal_series — idêntica à de series, nunca inventar outra). Recusas espelham
+       * as de series com prefixo próprio (append-only). */
+      if (args.size() != 3u) return conv_refuse("taylor_arity");
+      long n = 0;
+      if (!conv_int_arg(args[2], 1, &n)) return conv_refuse("taylor_order_not_positive_int");
+      SeriesData data = series(args[0], args[1], n, number(0));
+      Expression poly = normal_series(data);
+      if (poly.is_null()) return conv_refuse("taylor_absent");
       *out = poly;
       return true;
     }
