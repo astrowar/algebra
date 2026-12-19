@@ -210,7 +210,9 @@ static void check_capacity_counts(const char* open_tok, const char* close_tok,
  * Flip = trocar a macro 0→1 no commit-da-arbitragem (o bloco LANDADO vira assert-duro).
  */
 #define SMU_PREP_SHC173_LANDADO 0   /* 1 quando a arbitragem DEC-49-Q2 landear */
-#define SMU_PREP_SHC174_LANDADO 0   /* 1 quando Q1/Q3 (faixa+bignum+diagnóstico-posicional) landear */
+#define SMU_PREP_SHC174_LANDADO 1   /* LANDEDO: arbitragem do dono = SEM big decimal exato;
+                                       canal posicional (qualifier + coluna em conditions) aterrissou
+                                       na conversao; evidencia fim-a-fim no corpus 359. */
 
 static int ht_pendentes_registrados = 0;   /* limitações registradas ≠ cobertura fingida */
 
