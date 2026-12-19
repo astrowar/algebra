@@ -346,7 +346,8 @@ add_dependencies(check ${SYMMATH_MODULE_TEST_TARGETS})
 add_executable(symmath_math_solver
   tests/runner_math_solver.cpp            # entry-point LOCAL da família (regra do runner_math_algebra)
   tests/solver_numeric_injection_test.cpp   # [inject] canais estruturais vs portões de decisão
-  tests/solver_recurrence_test.cpp)         # [SPRINT-2/F3] solve_linear_recurrence (pins D1 cap 6)
+  tests/solver_recurrence_test.cpp        # [SPRINT-2/F3] solve_linear_recurrence (pins D1 cap 6)
+  tests/solver_canon_nonzero_test.cpp)    # [CANON-NONZERO-SOLVER] forma canônica nonzero(b) no canal de condições
 target_link_libraries(symmath_math_solver PRIVATE symmath)
 add_test(NAME math_solver COMMAND symmath_math_solver solver)
 set_tests_properties(math_solver PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")

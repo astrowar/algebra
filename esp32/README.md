@@ -76,17 +76,20 @@ porta-app não responde, entrar em modo download pelo botão físico. Gravar o c
 COMPLETO acima: gravar só 0x10000 pode ser ignorado pelo boot com otadata próprio —
 `NOTES.md` §6.)
 
-## Desvios deliberados vs o repo (auditoria de drift 2026-12-18)
+## Desvios deliberados vs o repo (auditoria de drift 2026-12-18, atualizada na upstreamização)
 
 As cópias em `src/lib/` e `src/ui/` NÃO são espelhos byte-a-byte do repo — os desvios
 abaixo são decisões de port/tiering e DEVEM permanecer:
 
-- `[PORT-ESP32]` lazy-init (function-local static) de globais com ctor não-trivial:
-  `calculus/integ_detail.cpp` (kPiLo/kPiHi), `internal/notable_angles.cpp`; scratches
-  `thread_local`→`static` em `core/integer.cpp` e `internal/poly_canon.cpp`
-  (ctors globais rodavam pré-scheduler e crashavam — `NOTES.md` §3/§4).
-- `[PORT-32]` em `core/expression.hpp`: limite de refcount reescrito em `uint64_t`
-  explícito (`size_t{1}<<32` não é constante válida em-alvo).
+- **UPSTREAMIZADO (não é mais desvio)** — os consertos pré-scheduler foram levados para o
+  repo no commit `889958e`, logo os arquivos voltaram a ser IDÊNTICOS nos dois lados
+  (`cmp` limpo): `[PORT-ESP32]` lazy-init (function-local static) dos globais com ctor
+  não-trivial (`calculus/integ_detail.cpp` kPiLo/kPiHi, `internal/notable_angles.cpp`
+  kQuarterMarks/kTanMarks/kSixthSin/kSixthCos), scratches `thread_local`→`static` em
+  `core/integer.cpp` (5) e `internal/poly_canon.cpp` (2), e `[PORT-32]` em
+  `core/expression.hpp` (limite de refcount em `uint64_t` explícito — `size_t{1}<<32`
+  não é constante válida em-alvo). As notas que documentam o porquê vivem no código
+  (`NOTES.md` §3/§4 continua valendo como registro de hardware).
 - `ui/src/render_result.c`: rótulos `[exato]`/`<qualifier>` removidos + wrap automático
   ~19 cols (tela pequena).
 - TUs excluídos (tiering Round 1): `solver/ode_exact.cpp`, `ode_families.cpp`,
@@ -94,5 +97,14 @@ abaixo são decisões de port/tiering e DEVEM permanecer:
   `linalg/eigen.cpp`, `linear_programming.cpp`, `lp_detail.cpp` — substituídos pelas
   recusas nomeadas de `slim_stubs.cpp`. Restos da lib (sturm/isolate_real_roots,
   matrix/solve/vector_geometry, interval) estão PRESENTES e idênticos ao repo.
+- `glue/symmath_adapter.cpp` NÃO é desvio: é cópia integral do `ui/adapter/symmath_adapter.cpp`
+  do repo (verificado idêntico por `diff`, 5871 linhas). Consequência prática: qualquer
+  edição no adaptador host deve ser replicada aqui para os dois lados continuarem alinhados.
 - A correção `[CANON-NONZERO]` de `integ_detail.cpp` (poles publicam a base profunda:
-  `nonzero(x^2)`→`nonzero(x)`) está APLICADA nos dois lados (repo e sketch).
+  `nonzero(x^2)`→`nonzero(x)`) está APLICADA nos dois lados (repo e sketch, arquivo
+  idêntico). A fatia `[CANON-NONZERO-SOLVER]` (mesma série de commits desta sessão) também: a leitura
+  do expoente passou pelo canal compartilhado `internal/nonzero_canon.hpp` (presente nos
+  dois lados), cobrindo o expoente que o parser entrega NÃO dobrado (`sqrt(a)` →
+  `pow(a, mul(1,pow(2,-1)))`), e os emissores inferidos do solver (`solve.cpp`,
+  `solve_detail.cpp`, `trig_solve.cpp` — presentes e idênticos ao repo) publicam agora a
+  forma canônica `nonzero(b)` em vez de `nonzero(b^e)`.

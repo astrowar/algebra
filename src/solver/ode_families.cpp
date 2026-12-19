@@ -21,6 +21,7 @@
 #include "symmath/calculus/integrate.hpp"      // oraculo de primitivas (ConstantPolicy::None)
 #include "symmath/core/identifier_generator.hpp"
 #include "symmath/solver/solve.hpp"            // solve(): zeros de F(v)−v para as singularidades
+#include "internal/nonzero_canon.hpp"          // [CANON-NONZERO] forma canônica do sujeito nonzero(...)
 
 namespace symmath {
 
@@ -381,7 +382,7 @@ SymbolicOdeResult solve_homogeneous(const OdeHomogeneousSpec& spec) {
   result.family = relation;
   result.implicit_form = true;
   result.constants = general.constants;
-  result.conditions = general.conditions.with(nonzero(x_variable));
+  result.conditions = general.conditions.with(detail::nonzero_canonical(x_variable));
 
   // Solucoes perdidas pela divisao por (F(v)−v): cada raiz RACIONAL v₀ gera y = v₀·x, publicada so
   // depois de re-provar a propria relacao pelo teste de derivada total (nada de lista decorativa).
@@ -739,7 +740,7 @@ SymbolicOdeResult solve_logistic(const OdeLogisticSpec& spec) {
     result.family = cond_equal(y_variable, F_of_x);
     result.implicit_form = false;               // atribuição direta PROVADA, não equação oculta
     result.constants.push_back(constant_id);
-    result.conditions = general.conditions.with(nonzero(spec.carrying_capacity));
+    result.conditions = general.conditions.with(detail::nonzero_canonical(spec.carrying_capacity));
     if (verify_equilibrium(number(0))) push_singular(number(0));                     // limite de C→∞
     if (verify_equilibrium(spec.carrying_capacity)) push_singular(spec.carrying_capacity);  // C=0
     result.residual_verified = true;
@@ -757,7 +758,7 @@ SymbolicOdeResult solve_logistic(const OdeLogisticSpec& spec) {
   result.family = general.family;
   result.implicit_form = general.implicit_form;
   result.constants = general.constants;
-  result.conditions = general.conditions.with(nonzero(spec.carrying_capacity));
+  result.conditions = general.conditions.with(detail::nonzero_canonical(spec.carrying_capacity));
   if (verify_equilibrium(number(0))) push_singular(number(0));
   if (verify_equilibrium(spec.carrying_capacity)) push_singular(spec.carrying_capacity);
   result.residual_verified = general.residual_verified;

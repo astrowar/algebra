@@ -14,6 +14,7 @@
 #include "internal/ast_args.hpp"
 #include "internal/poly_canon.hpp"    /* [REUSE] canon_rat_* — aritmética canônica ÚNICA */
 #include "internal/sqrt_detail.hpp"   /* [REUSE] detail::exact_sqrt — raiz exata compartilhada */
+#include "internal/nonzero_canon.hpp"  /* [CANON-NONZERO] forma canônica do sujeito nonzero(...) */
 #include "symmath/solver/ode_exact.hpp"
 
 #include <algorithm>
@@ -629,7 +630,7 @@ SymbolicOdeResult solve_separable(const OdeSpec& spec, const Expression& variabl
   result.constants.push_back(constants[0].first);
   result.singular = singular_constants(spec.gy, unknown_symbol);
   result.conditions = conjunction(g_integral.conditions, f_integral.conditions)
-                          .with(nonzero(spec.gy));
+                          .with(detail::nonzero_canonical(spec.gy));
   result.residual_verified = true;
   result.origin = ProofOrigin::VerificationBySubstitution;   // [SPRINT-2/F1] resíduo exato substituído na regra fecha VerificationBySubstitution
   result.status = SolveStatus::Generic;   // divisão perde ramos: completude NUNCA alegada
@@ -2047,7 +2048,7 @@ SymbolicOdeResult solve_parametric_coefficients(const OdeSpec& spec, const Expre
         SymbolicOdeResult candidate;
         candidate.family = assemble_constant_family(spec, basis, names);
         // Independência da base exige u≠0 (Wronskiano ∝ u / ∓2u): condição append-only.
-        candidate.conditions = Assumptions{}.with(nonzero(square.base));
+        candidate.conditions = Assumptions{}.with(detail::nonzero_canonical(square.base));
         if (parametric_residual_proven(spec, candidate.family, variable)) {
           candidate.constants.swap(names);
           candidate.residual_verified = true;
@@ -2070,7 +2071,7 @@ SymbolicOdeResult solve_parametric_coefficients(const OdeSpec& spec, const Expre
     std::vector<Identifier> names;
     SymbolicOdeResult candidate;
     candidate.family = assemble_constant_family(spec, basis, names);
-    candidate.conditions = Assumptions{}.with(nonzero(monic));
+    candidate.conditions = Assumptions{}.with(detail::nonzero_canonical(monic));
     if (parametric_residual_proven(spec, candidate.family, variable)) {
       candidate.constants.swap(names);
       candidate.residual_verified = true;

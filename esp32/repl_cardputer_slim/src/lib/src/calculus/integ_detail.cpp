@@ -9,6 +9,7 @@
 
 #include "calc_detail.hpp"
 #include "internal/poly_canon.hpp"
+#include "internal/nonzero_canon.hpp"   // [CANON-NONZERO] leitura do expoente + teto compartilhados
 #include "internal/fn_catalog.hpp"
 #include "internal/trace.hpp"
 #include "solver/solve_detail.hpp"
@@ -828,11 +829,15 @@ std::optional<Expression> restricted_pole_source(const Expression& node, bool re
 // Corrente de potências aninhadas: zeros de b^(e2) com e2 ≠ 0 SÃO os zeros de b — descer à
 // base profunda preserva o conjunto de singularidades (superconjunto honesto; cobre 1/√x =
 // pow(pow(x,1/2),-1), cujo polo x=0 antes escapava por expoente fracionário intermediário).
+// [CANON-NONZERO/expoente] A leitura do expoente agora passa pelo MESMO canal compartilhado
+// (internal/nonzero_canon.hpp): o parser do REPL entrega 'sqrt(x)' como pow(x, mul(1,pow(2,-1)))
+// — aritmética exacta NÃO dobrada cujo try_rational() é NULL (medido: intg(log(sqrt(x)),x)
+// publicava nonzero(x^(1/2))). Com a dobra canônica a forma peelável não escapa do canal.
 Expression peel_power_base(const Expression& base) {
   Expression current = base;
-  for (int depth = 0; depth < 4 && current.type() == NodeType::Pow &&
+  for (int depth = 0; depth < detail::kPeelDepthLimit && current.type() == NodeType::Pow &&
        ast_arg_count(current) == 2; ++depth) {
-    const auto inner_exp = ast_arg_at(current, 1).try_rational();
+    const auto inner_exp = detail::exact_rational_exponent(ast_arg_at(current, 1));
     if (!inner_exp || inner_exp->is_zero()) break;
     current = ast_arg_at(current, 0);
   }

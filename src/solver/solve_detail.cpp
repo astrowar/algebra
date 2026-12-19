@@ -8,6 +8,7 @@
 #include "internal/poly_canon.hpp"
 #include "internal/rat_detail.hpp"
 #include "internal/small_sort.hpp"
+#include "internal/nonzero_canon.hpp"   /* [CANON-NONZERO] forma canônica do sujeito nonzero(...) */
 
 namespace symmath {
 namespace solver_detail {
@@ -397,7 +398,9 @@ bool leading_nonzero_condition(const Expression& leading, const Assumptions& ass
   collect_symbol_leaves(leading, symbols);
   if (symbols.empty()) return true;
   if (!assumptions.has_nonzero(leading)) return false;
-  *conditions = conditions->with(nonzero(leading));
+  // [CANON-NONZERO] publica a forma canônica dos zeros do líder (b^e -> b); o portão acima
+  // continua lendo a forma DECLARADA pelo chamador (hipóteses não são reescritas aqui).
+  *conditions = conditions->with(detail::nonzero_canonical(leading));
   return true;
 }
 
@@ -500,7 +503,7 @@ std::optional<Assumptions> parametric_formal_conditions(const Expression& expr,
   if (symbols.empty() && !contains_numeric_leaf((*coeffs)[2]))
     return Assumptions{};   // lider sem parâmetros nem aproximação: sem valor degenerado pendente
   Assumptions conditions;
-  return conditions.with(nonzero((*coeffs)[2]));
+  return conditions.with(detail::nonzero_canonical((*coeffs)[2]));
 }
 
 // [F1-2] Caso degenerado grau-1 da Bhaskara formal: A·x+B=0 com A símbolo livre ⇒ raiz única
@@ -524,7 +527,7 @@ std::optional<ParametricLinearRoot> parametric_linear_root(const Expression& exp
   collect_symbol_leaves(leading, symbols);   // líder com símbolo livre ⇒ caso degenerado possível
   /* [FOLLOW-UP/nonzero-pivô] ~payload também exige a obrigação: double opaco não prova ≠0. */
   if (!symbols.empty() || contains_numeric_leaf(leading))
-    result.conditions = result.conditions.with(nonzero(leading));
+    result.conditions = result.conditions.with(detail::nonzero_canonical(leading));
   return result;
 }
 

@@ -38,6 +38,7 @@
 #include "solver/trig_solve.hpp"   // F2 sub-lotes B+C: famílias trig n∈ℤ (unidade privada)
 #include "symmath/linalg/solve.hpp"
 #include "internal/small_sort.hpp"
+#include "internal/nonzero_canon.hpp"   /* [CANON-NONZERO] forma canônica do sujeito nonzero(...) */
 
 namespace symmath {
 
@@ -374,10 +375,14 @@ bool root_at_pole(const Expression& root, const Expression& denom, const Express
 
 // Domínio da solução: nonzero(denom_i) por denominador ORIGINAL coletado (anti-SOLV-003:
 // coletado via AST, jamais hardcode). Literais ≠ 0 já são não-nulos por aritmética (sem ruído).
+// [CANON-NONZERO] o sujeito VIAJA na forma canônica dos zeros: denom = b^e (e racional ≠ 0)
+// publica nonzero(b), mesma regra do calculus (integ_detail.cpp peel_power_base, 632e9c6) —
+// medido antes: solve(sin(sqrt(k)*x)==0,x) publicava nonzero(k^(1/2)).
 void publish_domain_condition(Assumptions* conditions, const Expression& denom) {
   if (denom.type() == NodeType::Rational) return;
-  if (conditions->has_nonzero(denom)) return;   // dedup estrutural antes de publicar
-  *conditions = conditions->with(nonzero(denom));
+  // dedup compara pela MESMA forma publicada: variantes que pelejam para b não duplicam.
+  if (conditions->has_nonzero(detail::peel_nonzero_subject(denom))) return;
+  *conditions = conditions->with(detail::nonzero_canonical(denom));
 }
 
 // Filtra candidatos que caem IDENTICAMENTE no locus polo de algum denominador (raiz estranha
@@ -1133,7 +1138,7 @@ std::optional<SolutionSet> power_value_route(const Expression& equation, const E
   Assumptions traveled;
   if (!base_literal) {
     merge_travel_conditions(&traveled, traveling_symbol_hypotheses(assumptions, base));
-    merge_travel_conditions(&traveled, Assumptions({nonzero(base - number(1))}));
+    merge_travel_conditions(&traveled, Assumptions({detail::nonzero_canonical(base - number(1))}));
   }
   if (!rhs.try_rational())
     merge_travel_conditions(&traveled, traveling_symbol_hypotheses(assumptions, rhs));
@@ -1414,7 +1419,7 @@ std::optional<SolutionSet> sld05_parametric_square(const std::vector<Expression>
   SolutionSet result = closed_set(std::move(solution));
   // nonzero(det) só quando há símbolo livre (precedente parametric_linear_root: lider literal
   // tem não-nulidade já PROVADA por aritmética — nada a publicar).
-  if (sld05_has_symbol(det.value)) result.conditions = Assumptions{}.with(nonzero(det.value));
+  if (sld05_has_symbol(det.value)) result.conditions = Assumptions{}.with(detail::nonzero_canonical(det.value));
   TRACE_STEP("solve/sld05_parametric_square", equations.front(), list(solved.particular),
              "[DEC-27] sistema quadrado Q(atomos) fecha sob Cramer/RREF landed com nonzero(det)");
   return result;

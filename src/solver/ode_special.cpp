@@ -32,6 +32,7 @@
 #include <vector>
 
 #include "internal/canon_flat_map.hpp"   // [MAP-VECTOR] contêiner da casa (vector ordenado de pairs)
+#include "internal/nonzero_canon.hpp"    // [CANON-NONZERO] forma canônica do sujeito nonzero(...)
 
 #include "symmath/algebra/expand.hpp"          // segunda chance da prova de zero (distributiva)
 #include "symmath/algebra/simplify.hpp"        // full_simplify: oráculo primário de zero
@@ -1215,7 +1216,7 @@ SymbolicOdeResult solve_airy_layer(const OdeSpec& spec, bool* shape_matched) {
   result.family = make_add(terms);
   for (const auto& constant : constants) result.constants.push_back(constant.first);
   if (!literal_unit)
-    result.conditions = Assumptions().with(nonzero(slope_used));   // condicionante (a): append-only
+    result.conditions = Assumptions().with(detail::nonzero_canonical(slope_used));   // condicionante (a): append-only
   if (!airy_residual_proven(result.family, spec, variable)) {
     result.family = Expression();                    // sem prova: nada publicado
     result.constants.clear();

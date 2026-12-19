@@ -16,6 +16,7 @@
 
 #include "internal/poly_canon.hpp"   // canon_flatten/canon_rat_* — mesma base do matcher DEC-04=B
 #include "internal/trace.hpp"
+#include "internal/nonzero_canon.hpp"   // [CANON-NONZERO] forma canônica do sujeito nonzero(...)
 #include "symmath/algebra/simplify.hpp"   // dobra de sinal exata da forma simbólica de c
 #include "symmath/algebra/expand.hpp"     // [G1] distribuição pública p/ retry do menos-unário não dobrado
 #include "symmath/core/constants.hpp"     // pi() opaco + is_constant_named (folhas permitidas em b)
@@ -592,13 +593,16 @@ void collect_denominators(const Expression& node, std::vector<Expression>& out) 
 
 // Ordem DECLARADA de determinismo C1: integer(param) primeiro, depois nonzero dos fatores da
 // slope, depois denominadores simbólicos da slope e por fim os do offset (ordem de travessia).
+// [CANON-NONZERO] cada divisor é publicado na forma CANÔNICA dos seus zeros (b^e -> b): medido
+// antes, sin(sqrt(k)*x)=0 publicava nonzero(k^(1/2)) enquanto o calculus já publicava nonzero(x).
 Assumptions zeros_conditions(const Expression& param, const SymbolicLinear& linear) {
   Assumptions conditions = Assumptions{}.with(integer(param));
   std::vector<Expression> divisors;
   collect_factors(linear.slope, divisors);
   collect_denominators(linear.slope, divisors);
   if (!linear.offset.is_null()) collect_denominators(linear.offset, divisors);
-  for (const Expression& divisor : divisors) conditions = conditions.with(nonzero(divisor));
+  for (const Expression& divisor : divisors)
+    conditions = conditions.with(detail::nonzero_canonical(divisor));
   return conditions;
 }
 
