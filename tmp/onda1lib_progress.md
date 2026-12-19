@@ -46,4 +46,20 @@ C1 acrescenta campo APPEND-ONLY no FIM de GradientResult/JacobianResult/HessianR
 VectorFieldOutcome (layout muda ⇒ rebuild necessário em quem linka a lib — política vigente).
 
 ## Log
-- [t0] baseline + probes RED acima. Push NÃO autorizado. Nenhum golden alterado até agora.
+- [t0] baseline + probes RED acima. Push NÃO autorizado. Nenhum golden alterado até agora.- [C2 FECHADO] tests/algebra_rational_reduce_test.cpp (83 vérifs / 6 grupos, GREEN): goldens dos 4
+  componentes Ex6.7 conferidos contra EXPANSÃO MANUAL à mão (f_xx=(−4x³y³+12xy⁵)/D³ etc.) + veredicto
+  @(1,2) 352/125 via substitute+n_evaluate com igualdade estrutural exata (rota CRU concordante =
+  prova cruzada do certificado); tamanhos crus 487/477/477/527B INTACTOS → reduzidos 135/167/167/135B
+  (<SYM_UI_MAX_TEXT=256); idempotência byte-a-byte; equivalência DEC-01(B) com condições Nonzero;
+  recusas null_expression/outside_polynomial_domain (cotas |k|≤64, bases≤8, folhas≤64) + eco D14 +
+  paridade runtime↔norma (failure_matrix_lookup, zero literais novos). Wiring append-only: target_sources
+  no symmath_math_algebra + add_test PRÓPRIA math_algebra_rational_reduce (ctest 29→30). Sonda da face
+  pública final: tmp/onda1lib_c2_probe.cpp → tmp/onda1lib_c2_measure.txt (reproduz protoGREEN byte-a-byte).
+  ctest raiz 30/30 verde; baseline 29/29 MEDIDO pré-suíte neste worktree. NOTA processo: configure SEM
+  -DSYMMATH_ALLOW_EXCEPTIONS=ON não compila tests/alloc_stress_test.cpp (operator new lança) — config
+  canônica do repo host é ALLOW_EXCEPTIONS=ON + DEV_OPT=ON (espelha build principal).
+- [C3 FECHADO] docs/size_ledger.md §21 (NOVA seção apêndice, §§ existentes intactos): .text
+  src/algebra/rational.cpp.obj embed -Os -ffunction-sections 14.092B (base 26ae0f2) → 21.360B
+  (da2a491) = +7.268B (~7,1KiB) — EXCEDE 0,5KiB ⇒ destacado na seção conforme plano; atribuição limpa
+  (poly_canon.hpp intocado entre base/pós; só declarações+produtores mudaram ao lado). Toolchain
+  MinGW-w64 GCC 16.2.0; sonda git-archive em tmp/rom_c2 (descartada pós-medição). Push NÃO autorizado.
