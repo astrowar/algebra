@@ -240,10 +240,10 @@ void pin_algebra_family() {
   sm_result ev{};
   /* simplify como subárvore dentro de aritmética (rota EXPRESSÃO).
    * Hand-check: (x+1)²−x²−2x = 1 (NÃO zero — o primeiro cálculo deste pin estava errado e o
-   * motor provou: 1+simplify(...) vale 'add(1,1)' = 2). */
+   * motor provou: 1+simplify(...) vale 2 — o fold F1 de op_eval dobra a soma numérica fechada). */
   HT_CHECK(invoke_eval("1+simplify((x+1)^2-x^2-2*x)", &ev));
   printf("simplify aninhado = [%s]\n", ev.text);
-  HT_CHECK(std::strcmp(ev.text, "add(1,1)") == 0);
+  HT_CHECK(std::strcmp(ev.text, "2") == 0);
   /* factor + expand aninhados em aritmética */
   HT_CHECK(invoke_eval("1*factor(x^2-4)+0", &ev));
   printf("factor aninhado = [%s]\n", ev.text);
@@ -524,12 +524,11 @@ void pin_linalg_matrix_core_family() {
   HT_CHECK(invoke_eval("transpose([[1,2],[3,4]])", &ev));
   printf("transpose = [%s]\n", ev.text);
   HT_CHECK(std::strcmp(ev.text, "list(list(1,3),list(2,4))") == 0);
-  /* aninhamento livre (diretriz 'tudo eh expressao'): det entra em aritmética; o fold é do
-   * simplify (a casa NÃO dobra constantes sozinha — política medida; dump canônico do guard:
-   * add(-2,2), presentation infix fica para o corpus 241+) */
+  /* aninhamento livre (diretriz 'tudo eh expressao'): det entra em aritmética; o fold F1 de
+   * op_eval dobra a soma numérica fechada (-2+2 -> 0; antes: dump cru add(-2,2)) */
   HT_CHECK(invoke_eval("det([[1,2],[3,4]])+2", &ev));
   printf("det aninhado = [%s]\n", ev.text);
-  HT_CHECK(std::strcmp(ev.text, "add(-2,2)") == 0);
+  HT_CHECK(std::strcmp(ev.text, "0") == 0);
   HT_CHECK(invoke_eval("simplify(det([[1,2],[3,4]])+2)", &ev));
   printf("det aninhado fechado = [%s]\n", ev.text);
   HT_CHECK(std::strcmp(ev.text, "0") == 0);
@@ -661,11 +660,11 @@ void pin_uiwave_e6_numeric_faces_family() {
   HT_CHECK(invoke_eval("intg(x*y,[x,0,1],[y,0,x])", &ev));
   printf("intg fubini = [%s]\n", ev.text);
   HT_CHECK(std::strcmp(ev.text, "1/8") == 0);
-  /* TUDO É EXPRESSÃO: ranges-lista DENTRO de aritmética e sob simplify (o simplifier preserva
-   * o átomo racional medido 'add(1,1/8)' — o pin cobra a SUBÁRVORE viva, não dobra hypothética) */
+  /* TUDO É EXPRESSÃO: ranges-lista DENTRO de aritmética e sob simplify (o fold F1 de op_eval
+   * dobra 1+1/8 -> 9/8; antes o pin cobrava o átomo cru 'add(1,1/8)') */
   HT_CHECK(invoke_eval("1+simplify(intg(x*y,[x,0,1],[y,0,x]))", &ev));
   printf("intg fubini aninhado = [%s]\n", ev.text);
-  HT_CHECK(std::strcmp(ev.text, "add(1,1/8)") == 0);
+  HT_CHECK(std::strcmp(ev.text, "9/8") == 0);
   /* tripla aninhada com dependência entre faixas */
   HT_CHECK(invoke_eval("intg(x*y*z,[z,0,1],[y,0,1],[x,0,y])", &ev));
   printf("intg tripla = [%s]\n", ev.text);

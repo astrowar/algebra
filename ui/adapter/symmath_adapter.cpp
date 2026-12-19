@@ -5332,6 +5332,8 @@ sm_status op_eval_at(const char* const* argv, int argc, sm_result* out) {
     copy_capped(why ? why : "at_refused", out->qualifier, sizeof(out->qualifier), NULL_BOOL());
     return SYM_OP_INVALID_ARG;
   }
+  result = fold_numeric_subtrees(result); /* [REPL-EVAL/FOLD] comando ≡ expressão: mesmo
+                                            fold que op_eval aplica à rota EXPRESSÃO */
   out->n_entries = 1;
   out->exact = true;
   if (!expr_to_text(result, out, &too_big)) {

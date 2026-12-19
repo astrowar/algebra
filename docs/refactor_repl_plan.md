@@ -165,4 +165,15 @@ curto; comportamento idêntico.
 
 ## Baseline
 
-A preencher na Fase 0 (comando, data, commit, contagens).
+Fase 0 concluída em 19/dez/2026:
+
+- Commits: `b5ff7ca` (F1–F4 + docs de auditoria) e `cf063ea` (este plano).
+- `tools/full_check.sh`: **lib 30/30, UI 329/329, guard de strings OK**.
+- Achado da Fase 0: o `ctest` anterior reportava 329/329 com binário
+  `test_universal_expr` desatualizado (rebuild só de `smu_adapter`). Com o
+  rebuild completo, 4 expectativas em `test_universal_expr` pinavam a política
+  pré-F1 (corrigidas: `add(1,1)`→`2`, `add(-2,2)`→`0`, `add(1,1/8)`→`9/8`) e
+  `op_eval_at` (CMD) não aplicava o fold que `op_eval` aplicava à rota
+  expressão — fold adicionado em `op_eval_at`, restaurando comando ≡
+  expressão e exigindo 1 pin novo (85 `list(3,3)`). Fix commitado em
+  `fix(repl): baseline Fase 0` (ver `git log`).

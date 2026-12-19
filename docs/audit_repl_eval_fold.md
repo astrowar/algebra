@@ -52,7 +52,7 @@ formatador imprime como `- u` / `u^(-1)`; dobrar gerava `+ -1` e `1/2` em golden
 **Limite deliberado:** `x+1+1` continua `x + 1 + 1` — soma mista não é subárvore
 fechada; combinar só os termos numéricos de um `Add` fica para uma rodada futura.
 
-**Pins regenerados** (12, via `corpus_runner --record`, diffs revisados um a um):
+**Pins regenerados** (12, via `corpus_runner --record`, diffs revisados um a um; mais o pin 85 na Fase 0 do refactor, quando o fold foi estendido a `op_eval_at`):
 `03_eval_estrutura`, `52_linhas_em_branco`, `54_binding_slot_menor`,
 `83_lim_aninhado_expr`, `90_numera_island_aninhada`, `144_borda_tokens_orfaos`,
 `148_borda_unicode_descarte`, `149_borda_quit_colon_form`,
@@ -182,7 +182,10 @@ publica `<complete> x: qualquer valor` (identidade = todos os valores).
   exigiram mudança de golden; F3 alterou 1 pin; F4 quebrou 4 pins
   intermediariamente — 191/194/197/198 — e os restaurou sem tocar nos goldens).
 - Arquivos alterados: `ui/adapter/symmath_adapter.cpp`, `ui/src/session.c`
-  + 13 `.expect.txt` do corpus.
+  + 13 `.expect.txt` do corpus (14º pin, 85, na Fase 0 do refactor —
+  `op_eval_at` ganhou o mesmo fold de `op_eval`, restaurando comando ≡ expressão).
+  Na mesma fase, 3 expectativas de `test_universal_expr` que pinavam a política
+  pré-F1 foram atualizadas (`add(1,1)`→`2`, `add(-2,2)`→`0`, `add(1,1/8)`→`9/8`).
 
 ## Achados NÃO corrigidos (lacunas conhecidas)
 
