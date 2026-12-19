@@ -23,7 +23,7 @@ namespace symmath {
 // adversariais consolidadas (DAS-001/DAS-comb/COMB-001/integrações trig+recorrência+N2 backlog),
 // ProofOrigin nos Results, analyze_rational, recorrências lineares, faces list/map/apply/at/plot,
 // numv distributivo com Q(i) e FTC paramétrico, desigualdades completas (spec §14 do dono).
-const char* symmath_version() { return "0.5.0"; }
+const char* symmath_version() { return "0.6.0"; }
 
 // [META-LEGACY] Semantica honesta: NAO ha mais esqueleto fiel algum no catalogo apos os
 // lotes reais; o estado TRUE por operacao vive em declared_operations()/operation_is_stub().

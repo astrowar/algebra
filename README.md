@@ -43,7 +43,7 @@ Requirements: CMake ≥ 3.16, a C++17 compiler (validated on MinGW-w64 GCC 16.2 
 ```sh
 cmake -S . -B build                      # host build, exception-free by default
 cmake --build build -j
-ctest --test-dir build                   # 13 registered tests (suites + examples/demos)
+ctest --test-dir build                   # 29 registered tests (suites + examples/demos)
 ./build/symmath_api_tour.exe             # executable tour of the public surface
 ```
 
@@ -211,6 +211,7 @@ src/internal/        shared machinery, not part of the public surface: poly_cano
 tests/               three-runner layout, one file per area, self-registering suites
 examples/            consumers that double as regression tests
 ui/                  standalone C99 text layer + optional C++ adapter (unidirectional dependency)
+esp32/               Arduino sketches: SymMath REPL for M5Stack Cardputer ADV (ESP32-S3); self-contained copies of lib/ui sources + measured port notes (NOTES.md/README.md)
 ```
 
 Dependency direction is strictly outward: modules may depend on `internal`, never the reverse, and `ui/` includes library headers while the library never includes anything from `ui/`.
@@ -227,7 +228,7 @@ Four consolidated binaries carry the suite registrations; the examples run as te
 | `math_ode_advanced` | advanced ODE face contracts (events, shooting, stiffness, Jacobian) | 1 | 61 | 0 |
 | `api_tour`, `embedded_min`, `physics_example`, `wolfram_recipes`, `quartic_oscillator`, `demo_*` | examples and demos as executable specifications | 9 binaries | — | 0 |
 
-Host total: 13/13 tests passing, 1,265 assertions across the four suite binaries. The UI project reports 10/10 (8 C99 core suites plus `smoke_adapter` and the adapter-layer regression binary `test_regressions_c45`).
+Host total measured at HEAD (post rewrite-wave): **29/29 ctest entries passing** — the per-binary table above predates the family re-registration wave (algebra/engine/solver families were re-activated with new targets; current registrations live in `CMakeLists.txt`). The UI project reports 10/10 core suites and the adapter project 305/305 (repl_corpus cases + regression pins).
 
 Coverage of the registered targets is partial and stated explicitly: the ctest names for the algebra, engine, solver, adversarial, linalg and cross-domain families are commented out in `CMakeLists.txt` while their test sources still exist under `tests/`, awaiting re-registration per family. No assertion is skipped silently — an unregistered family simply produces no ctest entry.
 
@@ -256,6 +257,7 @@ Only files present in the tree are listed here.
 | `docs/archive/**` | retired designs and questionnaires, kept for history |
 | `tests/CONVENTIONS.md` | naming, methodology and API-usage conventions |
 | `ui/README.md`, `ui/docs/*.md` | text-layer contract, grammar, CLI extensions, limits, measurements, porting notes |
+| `esp32/NOTES.md`, `esp32/README.md` | measured ESP32-S3 port pitfalls (-Oz boot break, 8KB loop-stack, pre-scheduler TLS) + portable build/flash commands |
 
 ## Known limitations
 
@@ -270,8 +272,8 @@ Stated plainly, because the absence channel is part of the product:
 - **Arena/pool ownership was refused with measurement.** Every public result escapes as an independently owned node (conditions, provenance, auxiliary expressions), so a slab backend would carry two representations through the heaviest path while the entire `shared_ptr` machinery measures under 2 KB in the image. The lifetime contract cannot be stated at operation boundaries without a collector.
 - **Further flash reduction requires a capability decision.** Removing one heavy integration family (principal-value path, trigonometric solve families, trigonometric identity engine, or integral families) lands the pinned consumer under 500 KiB; removing none keeps it at 451,598 bytes. That tiering is an owner decision (INT-SZ-5 / R3 in the ledger).
 - **Approximate numerics are opt-in and bounded.** Only `find_root_bracketed` carries a genuine proof path (sign change plus continuity). Other approximate faces report how their error bound was obtained (`Rigorous` requires exact or proven arithmetic; `Estimated` marks classical adaptive estimation); an estimate is not reported as a proof.
-- **Version string lag — reconciled.** `symmath_version()` returns `"0.5.0"`, aligned with the CMake `project(symmath VERSION 0.5.0)` and the tag `v0.5.0`. The lag recorded here earlier (`0.3.0` against `0.4.0`) was closed in code rather than papered over; the rule that remains is unchanged: a version bump has to move all three surfaces (code, CMake, tag) in the same commit.
+- **Version string lag — reconciled, and the rule keeps it that way.** `symmath_version()`, the CMake `project(symmath VERSION …)` and the release tag move together in the same commit; at this release all three read **0.6.0 / v0.6.0**. The lag recorded here earlier (`0.3.0` against `0.4.0`) was closed in code rather than papered over.
 
 ## Versioning
 
-Current release tag: **v0.4.0**. Measurement history, per-intervention deltas and the reasoning behind each size or behaviour decision live in `docs/size_ledger.md`; API renames are tabulated in `docs/MIGRATION.md`. House rules for contributors — additive-only public headers, golden data never loosened, pending decisions never taken by an executor, measure before claiming — are in `agents.txt`.
+Current release tag: **v0.6.0**. Measurement history, per-intervention deltas and the reasoning behind each size or behaviour decision live in `docs/size_ledger.md`; API renames are tabulated in `docs/MIGRATION.md`. House rules for contributors — additive-only public headers, golden data never loosened, pending decisions never taken by an executor, measure before claiming — are in `agents.txt`.
