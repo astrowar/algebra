@@ -421,7 +421,11 @@ std::optional<Expression> fold_power_tower(const Expression& base, const Express
   const auto inner_base = ast_arg_at(base, 0).try_rational();
   const auto inner_exponent = ast_arg_at(base, 1).try_rational();
   const auto outer_exponent = exponent.try_rational();
-  if (!inner_base || !outer_exponent) return std::nullopt;
+  // [BUG-SQRT2] inner_exponent tambem precisa de guarda: expoente nao-racional (ex.
+  // sqrt(2) no residuo de y''+sqrt(2)y=0) deixava o optional desengajado e o deref abaixo
+  // assertava (host debug) ou lia memoria indefinida (NDEBUG). nullopt aqui e a ausencia
+  // honesta: a torre nao folda e a rota generica segue.
+  if (!inner_base || !inner_exponent || !outer_exponent) return std::nullopt;
   if (inner_base->is_zero() || inner_base->is_negative()) return std::nullopt;
   const Rational merged = rational_product(*inner_exponent, *outer_exponent);
   return make_pow(ast_arg_at(base, 0), expression_of_rational(merged));

@@ -1795,3 +1795,12 @@ PROPOSITAIS em test_session.c). Runner duplo IDEMPOTENTE verificado (re-record s
 gravados não muda byte nenhum; segunda passada do ctest idêntica). Push NÃO autorizado.
 
 Nota pós-merge: pins STORM renumerados 335-337 → 355-357 (colisão de faixa com lote UIW 335-354; renumeração mecânica, conteúdo intacto).
+
+## 358_dsolve_sqrt2_residuo
+`dsolve(D(y,x,2)+sqrt(2)*y==0,y)` — regressão do BUG-SQRT2: o residuo da verificacao
+normalizava potencias com expoente irracional (sqrt(2)) e fold_power_tower dereferenciava
+optional<Rational> desengajado (assert host / UB em NDEBUG). Correcao: guarda completa dos
+tres optionals em ode_exact.cpp fold_power_tower (~L421). O caso agora publica a familia
+parametrica correta (omega = 2^(1/4) = raiz de sqrt(2)) sem assert. Condicao nonzero(2) e
+vacua (constante nunca nula) — registrada como comportamento atual honesto; follow-up CANON
+pode descarta-la e re-anchorar este golden com justificativa.
