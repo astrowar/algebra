@@ -133,11 +133,21 @@ if(SMU_BUILD_ADAPTER)
       OUTPUT_STRIP_TRAILING_WHITESPACE
       ERROR_QUIET)
   endif()
+  # [REFACTOR/Fase 3] adaptador dividido por assunto (convert/ineq/expr_ops/
+  # dsolve/ops) numa biblioteca estatica: smu_adapter e os testes de regressao
+  # linkam a biblioteca em vez de compilar o TU inteiro cada um.
+  add_library(symmath_adapter_lib STATIC
+    adapter/adapter_convert.cpp
+    adapter/adapter_ineq.cpp
+    adapter/adapter_expr_ops.cpp
+    adapter/adapter_dsolve.cpp
+    adapter/adapter_ops.cpp)
+  target_include_directories(symmath_adapter_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include PRIVATE ${SYMMATH_INCLUDE})
+  set_target_properties(symmath_adapter_lib PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
   add_executable(smu_adapter
-    adapter/symmath_adapter.cpp
     adapter/adapter_main.c)
   target_include_directories(smu_adapter PRIVATE ${SYMMATH_INCLUDE})
-  target_link_libraries(smu_adapter PRIVATE sym_ui_core ${SYMMATH_LIB})
+  target_link_libraries(smu_adapter PRIVATE symmath_adapter_lib sym_ui_core ${SYMMATH_LIB})
   if(NOT SMU_GIT_REV STREQUAL "")
     target_compile_definitions(sym_ui_core PUBLIC SMU_REV="${SMU_GIT_REV}")
   endif()
@@ -165,19 +175,19 @@ if(SMU_BUILD_ADAPTER)
 
   # [BATCH-ui-fixes / cases-c45] adapter-layer regression pins (CTest obligation: registered via
   # add_test under the same guarded profile; links sym_ui_core + libsymmath like the adapter itself).
-  add_executable(test_regressions_c45 tests/test_regressions_c45.cpp adapter/symmath_adapter.cpp)
+  add_executable(test_regressions_c45 tests/test_regressions_c45.cpp)
   # [QUAD-PARAM/2a] O pin de confirmacao usa o provador privado do modulo calculus (src/), porque e
   # ele que prova a identidade radical sem passar pelo oraculo que ja confirmou a publicacao.
   target_include_directories(test_regressions_c45 PRIVATE ${SYMMATH_INCLUDE} ${CMAKE_CURRENT_SOURCE_DIR}/../src)
-  target_link_libraries(test_regressions_c45 PRIVATE sym_ui_core ${SYMMATH_LIB})
+  target_link_libraries(test_regressions_c45 PRIVATE symmath_adapter_lib sym_ui_core ${SYMMATH_LIB})
   set_target_properties(test_regressions_c45 PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
   add_test(NAME test_regressions_c45 COMMAND test_regressions_c45)
 
   # [REPL-UNIVERSAL] Guard anti-regressao 'tudo eh expressao' + pins de avaliacao aninhada
   # (diretriz do dono): mesmo perfil do c45 — linka sym_ui_core + libsymmath como o adaptador.
-  add_executable(test_universal_expr tests/test_universal_expr.cpp adapter/symmath_adapter.cpp)
+  add_executable(test_universal_expr tests/test_universal_expr.cpp)
   target_include_directories(test_universal_expr PRIVATE ${SYMMATH_INCLUDE})
-  target_link_libraries(test_universal_expr PRIVATE sym_ui_core ${SYMMATH_LIB})
+  target_link_libraries(test_universal_expr PRIVATE symmath_adapter_lib sym_ui_core ${SYMMATH_LIB})
   set_target_properties(test_universal_expr PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
   add_test(NAME test_universal_expr COMMAND test_universal_expr)
 

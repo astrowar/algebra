@@ -137,6 +137,20 @@ na Fase 5, não nesta.
 
 **Saída:** `full_check` verde, zero diff no corpus.
 
+**Concluída em 19/dez/2026** (`refactor(repl): Fase 3`): `symmath_adapter_lib`
+(STATIC) com `adapter_convert.cpp` (18), `adapter_ineq.cpp` (10),
+`adapter_expr_ops.cpp` (5), `adapter_dsolve.cpp` (32) e `adapter_ops.cpp` (39)
++ `adapter_common.h` (includes, globais, structs de trabalho e declarações
+cruzadas); `smu_adapter`, `test_regressions_c45` e `test_universal_expr`
+linkam a biblioteca. `symmath_adapter.cpp` removido. O `namespace {` anônimo
+saiu (funções cruzadas ganharam linkage externo via header). `full_check`:
+lib 30/30, UI **333/333**, guard OK; zero diff em `.expect.txt`.
+
+**Adiado da Fase 3 (registrado, não esquecido):** converter a cadeia de 43 `if`
+de `eval_expression_op` em tabela de dispatch nome → handler. O split foi
+mecânico e seguro; a conversão da cadeia muda o corpo de cada ramo e exige
+uma rodada própria com verificação por família (pins de `test_universal_expr`).
+
 ## Fase 4 — Fonte única de metadados de comandos (1 dia)
 
 Hoje aridade/designador vivem em 3 lugares. Consolidação **sem fundir os

@@ -1,0 +1,224 @@
+/* adapter_common.h - header interno do adaptador (Fase 3 do refactor do
+ * REPL): includes, globais e declaracoes cruzadas entre os modulos
+ * adapter_{convert,ineq,expr_ops,dsolve,ops}.cpp. Nao e API publica. */
+#ifndef SYMMATH_ADAPTER_COMMON_H
+#define SYMMATH_ADAPTER_COMMON_H
+
+#include "sym/engine.h"
+
+#include <algorithm>
+#include <climits>
+#include <cstdlib>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <string>
+#include <vector>
+
+#include "sym/parser.h"
+#include "sym/util.h"
+
+#include "symmath/algebra/complex.hpp"     /* [AUDIT-a11] complex_conjugate/complex_abs (faces conj/abs_c) */
+#include "symmath/algebra/expand.hpp"
+#include "symmath/algebra/factor.hpp"
+#include "symmath/algebra/parity.hpp"      /* [SPRINT-1/F2] parity via substitute+equivalent */
+#include "symmath/algebra/rational.hpp"
+#include "symmath/algebra/simplify.hpp"
+#include "symmath/algebra/structural.hpp"
+#include "symmath/algebra/trigonometric.hpp"
+#include "symmath/calculus/differentiate.hpp"
+#include "symmath/calculus/continuity.hpp" /* [SPRINT-1/F2] classify_continuity_at sobre limit+laterais */
+#include "symmath/calculus/integrate.hpp"
+#include "symmath/calculus/limit.hpp"
+#include "symmath/calculus/rational_shape.hpp" /* [SPRINT-2/F2] analyze_rational: assintotas/buracos (S17 cap 11) */
+#include "symmath/calculus/series.hpp"
+#include "symmath/calculus/vector_ops.hpp"  /* [UI-R1/MULTIVAR] ondas R1: as 8 portas do SPRINT-1 */
+#include "symmath/core/constants.hpp"
+#include "symmath/core/equivalence.hpp"
+#include "symmath/core/expression.hpp"
+#include "symmath/core/format.hpp"
+#include "symmath/core/failure.hpp"
+#include "symmath/engine/composition.hpp"  /* [MAP/APPLY] map_list/try_map_list + recusas nomeadas */
+#include "symmath/numeric/roots.hpp"       /* [MISSÃO repl-expand item 2] n_roots/find_root_bracketed */
+#include "symmath/numeric/transcendent.hpp" /* [TRANSCENDENTES] passo 3: numv(pi)/numv(e) digitados c/ origem rotulada */
+#include "symmath/numeric/sum.hpp"         /* [MISSÃO repl-expand item 2] n_sum/n_product               */
+#include "symmath/inequalities/transformations.hpp" /* [DESIG] auto-redução afim no REPL ('2*k+1>0'→'k>-1/2') */
+#include "symmath/linalg/matrix.hpp"          /* [SPRINT-1/F1] Vector/ponte lista↔matriz */
+#include "symmath/linalg/solve.hpp"        /* [UI-FACEMAT] gap nº7 audit: determinant/inverse (DetResult/InverseResult) */
+#include "symmath/linalg/vector_geometry.hpp" /* [SPRINT-1/F1] cross/norm/angle_cos/project_onto */
+#include "symmath/numeric/integrate.hpp"   /* [MISSÃO repl-expand item 2] n_integrate                   */
+#include "symmath/numeric/optimize.hpp"    /* [MISSÃO repl-expand item 2] find/n_minimize              */
+#include "symmath/solver/ode_exact.hpp"
+#include "symmath/solver/root_isolation.hpp" /* [STORM] pontos críticos algébricos isolados nas desigualdades */
+#include "symmath/solver/ode_families.hpp"
+#include "symmath/solver/recurrence.hpp" /* [SPRINT-2/F3] recurrence: solve_linear_recurrence (D1 cap 6) */
+#include "symmath/solver/solve.hpp"
+#include "symmath/algebra/polynomial.hpp"      /* [DESIG-REPL/INEQ-FACE] degree(): gate polinomial */
+#include "symmath/inequalities/inequality.hpp" /* [DESIG-REPL/INEQ-FACE] Relation/constraint bridge */
+
+using namespace symmath;
+
+#ifndef LONG_MAX_C
+#define LONG_MAX_C LONG_MAX
+#endif
+
+#ifndef LONG_MAX_C
+#define LONG_MAX_C LONG_MAX
+#endif
+
+#define NULL_BOOL() ((bool*)0)
+
+/* structs de trabalho compartilhadas (definidas aqui na Fase 3; antes viviam
+ * no meio de symmath_adapter.cpp, fora de qualquer header) */
+struct InequalitySolution {
+  std::vector<Expression> pieces; /* união disjuntiva: átomo/conjunção por trecho */
+  bool empty_proven = false;      /* relação FALSA em toda reta: conjunto vazio PROVADO */
+};
+struct CriticalBoundary {
+  Rational sort_lo;
+  Rational sort_hi;
+  Expression expr;
+  bool point_exact = false;
+};
+struct DeqClassification {
+  bool ok = false;
+  OdeClass kind = OdeClass::Unspecified;
+  long long order = 0;
+  std::vector<Expression> coeffs;   /* p_k por ordem crescente */
+  Expression fx;                    /* DirectIntegrate: y^(n) = f(x) */
+  Expression px, qx;                /* FirstOrderLinear: y' + p(x)*y = q(x) */
+  Expression cond_nonzero;
+  std::string note;
+};
+
+/* globais de estado do adaptador (definidos nos modulos; escopo de processo,
+ * como antes da Fase 3 — modelo de processo unico documentado em cada uso) */
+extern char g_conv_detail[96];
+extern const char* g_conv_detail_ptr;
+enum NumFail { NF_NONE = 0, NF_FORMAT, NF_RANGE };
+extern NumFail g_num_fail;
+enum ConvOutcome { CONV_OK = 0, CONV_OP_REFUSED };
+extern ConvOutcome g_conv_outcome;
+extern const char* g_conv_qualifier;
+extern bool g_derivative_computed_mode;
+extern const char* g_declared_functions[64];
+extern const char* g_declared_vars[64];
+extern unsigned g_n_declared_functions;
+extern long long g_precision_setting_digits;
+
+bool name_span_eq(const char* a, unsigned la, const char* b);
+std::string span_to_string(const sm_parse_ctx& ctx, const sm_node& nd);
+bool copy_capped(const std::string& s, char* dst, size_t cap, bool* truncated);
+Expression number_from_text(const std::string& t, bool* ok);
+bool conv_refuse(const char* qualifier);
+bool formal_differentiation_extend(const Expression& e, long long extra,
+                                   const Expression& variable, Expression* out);
+
+/* [DECL-FIRST/F2] protótipo: definição na seção das portas de EDO (usa o registro acima). */
+bool declared_hypothesized_diff(const Expression& e, const Expression& variable,
+                                long long order, Expression* out, const char** reason,
+                                bool* var_covered);
+
+bool declared_function_name(const Expression& e);
+sm_status op_declare_fn(const char* const* argv, int argc, sm_result* out);
+bool collect_call_args(const sm_parse_ctx& pc, const sm_node& nd,
+                       std::vector<Expression>& args);
+bool conv_int_arg(const Expression& e, long lo, long* out);
+bool conv_ranges_from_call_args(const std::vector<Expression>& range_args,
+                                std::vector<IteratedRange>* ranges,
+                                const char** refusal);
+bool is_expression_op_name(const std::string& n);
+bool conv_matrix_arg(const Expression& e, Matrix* out, const char** refusal);
+bool conv_vars_arg(const Expression& vars_node, std::vector<DiffVar>* out_vars, const char** refusal);
+Expression matrix_as_nested_list(const Matrix& m);
+bool carries_approximate(const Expression& e);
+bool eval_at_core(const Expression& target, const Expression& sol,
+                  Expression* out, const char** refusal);
+bool solve_inequality_core(const Expression& relation_node, const Expression& variable,
+                           InequalitySolution* out_sol, const char** refusal);
+Expression fold_if_pure_numeric(const Expression& e);
+bool subtree_is_closed_numeric(const Expression& e);
+Expression fold_numeric_subtrees(const Expression& e, bool in_add = false);
+bool system_has_equation(const std::vector<Expression>& equations);
+bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
+                        const sm_node& nd, Expression* out);
+bool convert_number(const sm_parse_ctx& pc, const sm_node& nd, Expression* out);
+bool convert_symbol(const sm_parse_ctx& pc, const sm_node& nd, Expression* out);
+bool convert_fn(const sm_parse_ctx& pc, const sm_node& nd, Expression* out);
+bool convert(const sm_parse_ctx& pc, sm_u16 idx, Expression* out);
+bool text_to_expr(const char* text, Expression* out, sm_err_cat* err_cat);
+bool expr_to_text(const Expression& e, sm_result* res, bool* too_big);
+sm_status map_failure(FailureKind f);
+void collect_free_symbols(const Expression& expression, std::vector<Expression>& acc);
+bool parse_assume_spec(const char* spec, Assumptions* out);   // protótipo: spec viaja antes da definição
+
+sm_status op_eval(const char* const* argv, int argc, sm_result* out);
+sm_status op_diff(const char* const* argv, int argc, sm_result* out);
+sm_status integrate_one(const IntegrationResult& r, sm_result* out, bool* too_big);
+bool parse_assume_spec(const char* spec, Assumptions* out);
+sm_status op_integrate(const char* const* argv, int argc, sm_result* out);
+bool deq_rational_is_square(const Rational& value);
+Expression deq_drop_zero_terms(const Expression& e);
+bool deq_symbol_text(const Expression& head, std::string* out);
+std::optional<std::string> deq_class_name_of(const char* const* argv, int argc);
+void deq_refuse_qualifier(const char* reason, sm_result* out);
+sm_status deq_publish(const SymbolicOdeResult& r, sm_result* out, bool* too_big);
+bool contains_symbol_of(const Expression& expr, const Expression& target);
+Expression deq_fold(const Expression& e);
+Expression deq_add(const Expression& a, const Expression& b);
+bool deq_is_dependent(const Expression& e, const Expression& dependent);
+void deq_collect_factors(const Expression& node, std::vector<Expression>* out);
+bool deq_monomial(const Expression& node, const Expression& dependent, const Expression& variable,
+                  bool constants_only, Expression* coeff, long long* order);
+bool deq_derivative_term(const Expression& term, const Expression& dependent,
+                         const Expression& variable, Expression* coeff, long long* order);
+bool expr_is_declared_symbol(const Expression& e);
+bool declared_hypothesized_diff(const Expression& e, const Expression& variable,
+                                long long order, Expression* out, const char** reason,
+                                bool* var_covered);
+bool formal_differentiation_extend(const Expression& e, long long extra,
+                                   const Expression& variable, Expression* out);
+long long deq_binomial_small(long long n, long long k);
+bool deq_expand_from_base(const Expression& base, long long k, const Expression& dependent,
+                          const Expression& variable, Expression* out);
+bool deq_expand_deriv_node(const Expression& node, const Expression& dependent,
+                           const Expression& variable, Expression* out);
+bool deq_preexpand_tree(const Expression& in, const Expression& dependent,
+                        const Expression& variable, Expression* out);
+bool deq_contains_approximation(const Expression& node);
+DeqClassification classify_deq_equation(const Expression& eq, const Expression& dependent,
+                                       const Expression& variable);
+bool deq_parse_relation(const char* text, Expression* lhs, Expression* rhs,
+                        bool* parsed_as_expression);
+Expression free_side_of(const DeqClassification& found);
+Expression deq_nonzero_or_null(const Expression& value);
+sm_status deq_equation_route(const char* const* argv, int argc, sm_result* out);
+sm_status op_deq(const char* const* argv, int argc, sm_result* out);
+sm_status op_limit(const char* const* argv, int argc, sm_result* out);
+sm_status op_series(const char* const* argv, int argc, sm_result* out);
+bool carries_symbolic_constant(const Expression& e);
+sm_status op_numeric(const char* const* argv, int argc, sm_result* out);
+Expression approx_to_expr(const Approximation& a);
+Expression im_factor_expr(const Approximation& im);
+Expression complex_point_expr(const ComplexApproximation& c);
+bool point_is_exact(const ComplexApproximation& c);
+sm_status op_roots(const char* const* argv, int argc, sm_result* out);
+sm_status op_find_root(const char* const* argv, int argc, sm_result* out);
+sm_status op_n_series(const char* const* argv, int argc, sm_result* out, bool is_product);
+sm_status op_n_integrate(const char* const* argv, int argc, sm_result* out);
+sm_status op_optimize(const char* const* argv, int argc, sm_result* out);
+sm_status op_eval_at(const char* const* argv, int argc, sm_result* out);
+sm_status op_equivalent(const char* const* argv, int argc, sm_result* out);
+sm_status op_solve(const char* const* argv, int argc, sm_result* out);
+FnKind map_head_kind(const char* name);
+sm_status op_list(const char* const* argv, int argc, sm_result* out);
+sm_status op_map(const char* const* argv, int argc, sm_result* out);
+sm_status op_apply(const char* const* argv, int argc, sm_result* out);
+bool has_free_symbol_other_than(const Expression& e, const Identifier& var);
+bool plot_form_check(const Expression& e, const Identifier& var);
+std::optional<double> plot_eval(const Expression& e, const Identifier& var, double x_value);
+sm_status op_sample(const char* const* argv, int argc, sm_result* out);
+sm_status dispatch(void* user, sm_op op, const char* const* argv, int argc,
+                   sm_result* out);
+
+#endif /* SYMMATH_ADAPTER_COMMON_H */

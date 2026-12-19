@@ -1,0 +1,2064 @@
+/* adapter_ops.cpp - handlers op_* (eval/diff/intg/solve/...), dispatch e
+ * engine (extraido de symmath_adapter.cpp na Fase 3 do refactor do REPL). */
+#include "adapter_common.h"
+
+long long g_precision_setting_digits = 0;
+extern "C" void symmath_engine_init(sm_engine* eng) {
+  eng->user = NULL;             /* stateless: sem heap, sem destroy */
+  eng->invoke = dispatch;
+  eng->destroy = NULL;
+}
+
+/* [REPL-UNIVERSAL] Tabela EXPORTADA das ops-de-expressao registradas no tradutor: o guard
+ * anti-regressao (test_universal_expr) percorre comando(session.c) × catalogo(parser.c) × tabela
+ * daqui e cobra paridade nome-a-nome — a direcao do dono vira lei mecanica da casa. A tabela e
+ * FECHADA: so le; espelhar catalog_fns do parser (drift visível pelo guard, nunca silencioso). */
+extern "C" unsigned smu_expr_op_count(void);
+extern "C" const char* smu_expr_op_name(unsigned i);
+namespace {
+const char* const kExportedExprOps[] = {"diff", "intg", "lim", "series", "solve", "at",
+                                        "simplify", "expand", "factor", "together", "apart",
+                                        "cancel", "texp", "treduce", "numv",
+                                        /* [SPEC-A4/LN-ALIAS] alias longo append-only de numv */
+                                        "numeric", "substitute",
+                                        "roots", "find_root", "n_sum", "n_product",
+                                        "n_integrate", "optimize"};
+}  // namespace
+unsigned smu_expr_op_count(void) {
+  return static_cast<unsigned>(sizeof(kExportedExprOps) / sizeof(kExportedExprOps[0]));
+}
+const char* smu_expr_op_name(unsigned i) {
+  return i < smu_expr_op_count() ? kExportedExprOps[i] : nullptr;
+}
+
+/* [FASE-ALGEBRAICA] Aproximação dentro de CONTÊINER (add/mul em volta de ~valor) também conta para
+ * o RÓTULO de apresentação: '0 + ~1.414214' não pode dizer [exato] sobre um dígito estimado.
+ * Recursão puramente de apresentação — nada matemático é decidido aqui. */
+bool carries_approximate(const Expression& e) {
+  if (e.is_null()) return false;
+  if (is_approximate(e)) return true;
+  for (const Expression& child : e.args()) {
+    if (carries_approximate(child)) return true;
+  }
+  return false;
+}
+
+/* [SOLVAL] Núcleo compartilhado CMD≡expressão de at(expr, sol): aplica a expressão em CADA regra
+ * da lista de soluções (um valor por solução — semântica de ALTERNATIVAS, que é exatamente o caso
+ * de solve(eq,x); sistemas simultâneos seguem pela rota CMD com publicação rica). Cada elemento de
+ * sol precisa ser uma equação reparseável xi==valor ( nó EvEqual da própria lib — nenhum Rule novo).
+ * A substituição usa a face pública substitute(vector<Replacement>) — a MESMA que consome os elos
+ * de SolutionSet (overload da ponte SOLVE→substitute, gr-X03). Simplificação é camada de APRESENTAÇÃO
+ * (mesma disciplina de [SOLVE-SIMP]): nunca decide nada matemático. O motivo da recusa sai por
+ * ponteiro nomeado (canal qualifier DIR-8), jamais silêncio. */
+bool eval_at_core(const Expression& target, const Expression& sol,
+                  Expression* out, const char** refusal) {
+  if (!is_list(sol)) {
+    *refusal = "at_sol_not_a_list";
+    return false;
+  }
+  const std::vector<Expression> elems = sol.args();
+  if (elems.empty()) {
+    *refusal = "at_sol_empty";
+    return false;
+  }
+  std::vector<Expression> values;
+  for (const Expression& rule : elems) {
+    if (rule.is_null() || rule.type() != NodeType::Fn ||
+        rule.fn_kind() != FnKind::EvEqual || rule.args().size() != 2u) {
+      *refusal = "at_rule_not_equation";
+      return false;
+    }
+    const std::vector<Expression> sides = rule.args();
+    /* substituição por elemento via a sobrecarga vector<Replacement> (ponte SOLVE→substitute) */
+    Expression sub = substitute(
+        target, std::vector<Replacement>{Replacement{sides[0], sides[1]}});
+    if (sub.is_null()) {
+      *refusal = "at_substitute_absent";
+      return false;
+    }
+    const Expression simp = simplify(sub);
+    values.push_back(simp.is_null() ? sub : simp);
+  }
+  *out = list(values);
+  return true;
+}
+
+sm_status map_failure(FailureKind f) {
+  switch (f) {
+    case FailureKind::NotSupported: return SYM_OP_NOT_SUPPORTED;
+    case FailureKind::InvalidArgument: return SYM_OP_INVALID_ARG;
+    case FailureKind::ResourceLimit: return SYM_OP_RESOURCE_LIMIT;
+    default: return SYM_OP_OK;
+  }
+}
+
+void collect_free_symbols(const Expression& expression, std::vector<Expression>& acc) {
+  if (expression.is_null()) return;
+  if (expression.type() == NodeType::Symbol) {
+    for (const Expression& seen : acc)
+      if (seen == expression) return;
+    acc.push_back(expression);
+    return;
+  }
+  for (const Expression& child : expression.args()) collect_free_symbols(child, acc);
+}
+
+bool parse_assume_spec(const char* spec, Assumptions* out);   // protótipo: spec viaja antes da definição
+
+sm_status op_eval(const char* const* argv, int argc, sm_result* out) {
+  Expression e;
+  sm_err_cat cat = SYM_ERR_NONE;
+  bool too_big = false;
+  /* [DESIG-REPL] Slot opcional de hipóteses de sessão (mesmo transporte do intg — sem '@/':
+   * o slot é posicional, como documentado no contrato de argc de op_integrate):
+   * 'k*a+1 > 0' com 'assume a > 0' declarado passa a REDUZIR sob positive(a) — o sinal viaja
+   * como hipótese nomeada, nunca como palpite. argc==1 permanece a forma histórica intact;
+   * argc==2 só chega desta injeção (a tabela CMD("eval",…,1,1) fecha a forma pública). */
+  Assumptions eval_hypotheses;
+  const char* expression_text = argv[0];
+  if (argc == 2) {
+    const char* spec_text = argv[1][0] == '@' ? argv[1] + 1 : argv[1];
+    if (!parse_assume_spec(spec_text, &eval_hypotheses)) {
+      return SYM_OP_INVALID_ARG;
+    }
+  } else if (argc != 1) {
+    return SYM_OP_INVALID_ARG;
+  }
+  /* [D-AVULSO] linha avulsa/eval(...) é a rota de EXPRESSÃO Avaliada: D(f,x[,n]) calcula aqui
+   * (ver flag); restore do modo anterior mantém o contrato de processo único se algum dia houver
+   * reentrada — hoje inexistente por construction (op_eval não recursiva). */
+  const bool prev_deriv_mode = g_derivative_computed_mode;
+  g_derivative_computed_mode = true;
+  const bool converted = text_to_expr(expression_text, &e, &cat);
+  g_derivative_computed_mode = prev_deriv_mode;
+  if (!converted) {
+    /* [REPL-UNIVERSAL] recusa DE-AVALIACAO dentro da expressao ganha causa tipada no qualifier
+     * (DIR-8): 'entrada invalida' mudo diria que a SINTAXE falhou quando a gramatica aceitou tudo e
+     * quem faltou foi a prova (forma fechada/ausencia). Sintaxe/argv continuam sem qualifier. */
+    if (argc == 1 && g_conv_outcome == CONV_OP_REFUSED && g_conv_qualifier != nullptr) {
+
+      copy_capped(g_conv_qualifier, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+      if (g_conv_detail_ptr != nullptr) {
+        copy_capped(g_conv_detail_ptr, out->conditions, sizeof(out->conditions), NULL_BOOL());
+      }
+    }
+    return SYM_OP_INVALID_ARG;
+  }
+  /* [DESIG-REPL/feedback do dono] Auto-redução de desigualdade atômica com UMA única variável
+   * livre: '2*k+1 > 0' REDUZ para 'k > -1/2' via normalize_linear da lib (dono único
+   * internal::linear_form). DISCIPLINA DE APRESENTAÇÃO (lei da casa nas duas direções):
+   *   * condições PROVÁVEIS internamente são DESCARGADAS — a base do sinal sai como parte da
+   *     JUSTIFICATIVA no qualifier ('regra:normalize_linear(divisor_positivo)'), nunca como AST
+   *     crua nem como obrigação pendente ao usuário (o traço de prova registra a descarga);
+   *   * o canal 'condicoes' só publicaria obrigações genuinamente não-demonstradas — e toda rota
+   *     de aceitação desta regra as establish POR CONSTRUÇÃO (recusa nomeada caso contrário),
+   *     portanto aqui ele fica VAZIO por design;
+   *   * recusa da regra ⇒ forma ORIGINAL honesta preservada (nunca inversão/palpite silencioso). */
+  {
+    InequalityConstraint constraint;
+    if (constraint_from_expression(e, &constraint)) {
+      std::vector<Expression> symbols;
+      collect_free_symbols(constraint.lhs, symbols);
+      collect_free_symbols(constraint.rhs, symbols);
+      if (!symbols.empty()) {
+        /* [DESIG-REPL] Escolha DA DESCONHECIDA entre os símbolos livres: parâmetros legítimos
+         * moram nos coeficientes ('k*a+1': isola k sob hipótese sobre a; wrt a o sinal de k é
+         * desconhecido ⇒ recusa), então testamos CADA candidato via normalize_linear e só
+         * publicamos quando EXATAMENTE UM reduz (ambiguidade real, ex. 'x > y', onde dois
+         * candidatos reduzem => recusa nomeada 'variable_ambiguous'; nenhum => forma original
+         * honesta preservada — ausência ≠ palpite). Ordem determinística: structural_order. */
+        std::stable_sort(symbols.begin(), symbols.end(),
+                         [](const Expression& l, const Expression& r) {
+                           return structural_order(l, r) < 0;
+                         });
+        bool any_success = false;
+        bool ambiguous = false;   // dois candidatos reduzem: NÃO adivinhamos qual publicar
+        RuleOutcome chosen;
+        for (const Expression& candidate : symbols) {
+          const RuleOutcome outcome = normalize_linear(constraint, candidate, eval_hypotheses);
+          if (outcome.ok() && !outcome.result.constraints.empty()) {
+            if (any_success) {
+              ambiguous = true;
+              break;
+            }
+            any_success = true;
+            chosen = outcome;
+          }
+        }
+        if (any_success && !ambiguous) {
+          e = constraint_to_expression(chosen.result.constraints[0]);
+          if (chosen.rule != nullptr && chosen.sign_basis != nullptr) {
+            /* [DESIG-PROVA/arbitragem final do dono] A trilha da prova sai NO CANAL CONDITIONS,
+             * em português legível (nomes de regra em literal canônico; base do sinal escrita):
+             *   'regra:normalize_linear; divide pelo lider preserva o sentido ...; condicao discharged'
+             * A SESSÃO supime este canal no modo padrão de resultados EVAL (saída limpa — só
+             * obrigações genuínas aparecem no default); o verbo 'verbose on' expõe a trilha.
+             * Semântica idêntica nos dois modos (só verbosidade de fronteira muda). */
+            std::string justification = std::string("regra:") + chosen.rule;
+            justification += "; ";
+            const std::string basis = chosen.sign_basis;
+            if (basis == "divisor_positivo") {
+              justification += "divide pelo lider positivo preserva o sentido";
+            } else if (basis == "divisor_negativo_inverteu") {
+              justification += "divide pelo lider negativo e INVERTE o sentido";
+            } else if (basis == "sinal_via_hipotese") {
+              justification += "sinal do lider estabelecido pela hipotese declarada";
+            } else {
+              justification += "sinal do lider demonstrado internamente";
+            }
+            justification += "; condicao discharged por prova interna (traço consultavel via trace)";
+            copy_capped(justification, out->conditions, sizeof(out->conditions), NULL_BOOL());
+          }
+        }
+      }
+    }
+  }
+  e = fold_numeric_subtrees(e); /* [REPL-EVAL/FOLD] '1+1' -> 2 (só subárvores numéricas fechadas) */
+  out->n_entries = 1;
+  /* [FASE-ALGEBRAICA] rótulo fiel: valor APROXIMADO (direto ou dentro de contêiner) que atravessa
+   * a rota EXPRESSÃO nunca pode ser exibido como [exato] — regra da trindade. */
+  out->exact = !carries_approximate(e);
+  out->approximate = carries_approximate(e);
+  if (!expr_to_text(e, out, &too_big)) {
+    return SYM_OP_RESOURCE_LIMIT;
+  }
+  return SYM_OP_OK;
+}
+
+sm_status op_diff(const char* const* argv, int argc, sm_result* out) {
+  Expression f, x;
+  sm_err_cat cat = SYM_ERR_NONE;
+  bool too_big = false;
+  long order = 1;
+  Expression result;
+  if (argc < 2 || argc > 3) {
+    return SYM_OP_INVALID_ARG;
+  }
+  if (!text_to_expr(argv[0], &f, &cat) || !text_to_expr(argv[1], &x, &cat)) {
+    return SYM_OP_INVALID_ARG;
+  }
+  if (argc == 3) {
+    char* endp = NULL;
+    order = strtol(argv[2], &endp, 10);
+    if (endp == argv[2] || *endp != '\0' || order < 1) {
+      /* [UIW/G1] PARIDADE CMD≡expressão do literal já público da forma-expressão
+       * (diff_order_not_positive_int): 'diff(x,x,x)' caía CRU aqui (recusa SEM qualifier —
+       * audit §6 mediu esta classe; pin characterize 330_pin_sprint0_diff_xxx), enquanto
+       * eval(diff(x,x,x)) já publicava o nome. A causa tipada vive na BORDA (a lib não expõe
+       * canal próprio para argumento-de-ordem não-inteiro — pedido registrado no anti-bloqueio
+       * evidence/uiW_progress.md); o literal é o MESMO das duas portas, append-only ≤ MAX_QUAL(64). */
+      copy_capped("diff_order_not_positive_int", out->qualifier, sizeof(out->qualifier),
+                  NULL_BOOL());
+      return SYM_OP_INVALID_ARG;
+    }
+  }
+  try {
+    /* [D-ZERO-BLINDAGEM] mesmo critério/literal do gate da forma-expressão (paridade):
+     * derivar símbolo livre puro vira recusa acionável, nunca zero silencioso; símbolo
+     * DECLARADO na sessão expõe o nó FORMAL derivative(f,{ordem}) (refinamento do dono —
+     * estrutura verdadeira a publicar, não ausência). */
+    if (f.type() == NodeType::Symbol) {
+      if (declared_function_name(f)) {
+        /* [DECL-FIRST/F2] símbolo declarado COM variável segue pela via lib (decisão vem da
+         * hypothesis FunctionOf — paridade dos gates); sem variável: nó local legítimo. */
+        const char* rsn1 = nullptr;
+        bool cov1 = false;
+        Expression ext1;
+        if (declared_hypothesized_diff(f, x, order, &ext1, &rsn1, &cov1) && cov1) {
+          if (!expr_to_text(ext1, out, &too_big)) return SYM_OP_RESOURCE_LIMIT;
+          out->exact = true; /* resultado da lib sob FunctionOf */
+          out->n_entries = 1;
+          return SYM_OP_OK;
+        }
+        if (cov1) {
+          copy_capped(rsn1 != nullptr ? rsn1 : "differentiate_absent",
+                      out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+          return SYM_OP_NOT_SUPPORTED;
+        }
+        Expression formal = derivative_term(f, {order});
+        if (!expr_to_text(formal, out, &too_big)) {
+          return SYM_OP_RESOURCE_LIMIT; /* overflow já nomeado em expr_to_text (canal TEXTCAP) */
+        }
+        out->exact = true; /* a ESTRUTURA é exata por construção (nó formal publicado como tal) */
+        out->n_entries = 1;
+        return SYM_OP_OK;
+      }
+      copy_capped("function_status_undeclared", out->qualifier, sizeof(out->qualifier),
+                  NULL_BOOL());
+      return SYM_OP_NOT_SUPPORTED;
+    }
+    /* [DECL-FIRST/F2] paridade dos três gates: via lib com hypotheses explícitas;construction
+       * local só p/ declarações antigas sem variável (compat retroativa). */
+    {
+      const char* rsn = nullptr;
+      bool covered = false;
+      Expression ext;
+      if (declared_hypothesized_diff(f, x, order, &ext, &rsn, &covered)) {
+        if (!expr_to_text(ext, out, &too_big)) return SYM_OP_RESOURCE_LIMIT;
+        out->exact = true; /* resultado da lib sob FunctionOf: resíduo-provado pela face */
+        out->n_entries = 1;
+        return SYM_OP_OK;
+      }
+      if (!covered && formal_differentiation_extend(f, order, x, &ext)) {
+        if (!expr_to_text(ext, out, &too_big)) return SYM_OP_RESOURCE_LIMIT;
+        out->exact = true; /* ESTRUTURA exata por construção */
+        out->n_entries = 1;
+        return SYM_OP_OK;
+      }
+      if (rsn != nullptr) {
+        copy_capped(rsn, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+        return SYM_OP_NOT_SUPPORTED;
+      }
+    }
+    result = differentiate(f, x, order);
+  } catch (...) {
+    return SYM_OP_INVALID_ARG; /* trap/exception = entrada invalida, nunca palpite */
+  }
+  out->n_entries = 1;
+  out->exact = true;
+  if (result.is_null()) {
+    return SYM_OP_ABSENT;
+  }
+  if (!expr_to_text(result, out, &too_big)) {
+    return SYM_OP_RESOURCE_LIMIT;
+  }
+  return SYM_OP_OK;
+}
+
+sm_status integrate_one(const IntegrationResult& r, sm_result* out, bool* too_big) {
+  sm_status fs = map_failure(r.failure);
+  if (fs != SYM_OP_OK) {
+    /* [DEFNAMED] A recusa passa a carregar o PORQUÊ: antes este ramo devolvia sem qualifier e a
+     * tela mostrava apenas 'operacao nao suportada', igual para limites simbolicos, falta de
+     * primitiva verificada ou dominio real nao certificavel. O literal vem do canal tipado da
+     * biblioteca (definite_refusal_name); quando a causa ainda nao é classificada (None) nada é
+     * publicado — ausencia de nome nao vira texto inventado. */
+    if (r.refusal != DefiniteRefusal::None) {
+      copy_capped(std::string(definite_refusal_name(r.refusal)), out->qualifier,
+                  sizeof(out->qualifier), NULL_BOOL());
+    }
+    return fs;
+  }
+  out->n_entries = 1;
+  copy_capped(std::string(integration_status_name(r.status)), out->qualifier,
+              sizeof(out->qualifier), NULL_BOOL());
+  /* [FORMAL] Substituição formal F(b)-F(a) publicada como EXPRESSAO: o rotulo mais específico ganha
+   * o canal de qualifier e a pendencia vai nomeada para as condicoes. Motivo: 'conditional-unchecked'
+   * sozinho nao diz O que ficou por provar; quem le precisa ver 'formal_substitution' + o dominio real
+   * nao provado, em vez de um rotulo generico sobre uma expressao com parametro livre. */
+  if (r.refusal == DefiniteRefusal::FormalSubstitutionUnverified) {
+    copy_capped(std::string(definite_refusal_name(r.refusal)), out->qualifier,
+                sizeof(out->qualifier), NULL_BOOL());
+  }
+  if (!r.resolved()) {
+    return SYM_OP_ABSENT;
+  }
+  out->exact = (r.status == IntegrationStatus::Closed);
+  if (!r.conditions.empty() || r.refusal == DefiniteRefusal::FormalSubstitutionUnverified) {
+    std::string conds = format(r.conditions);
+    if (r.refusal == DefiniteRefusal::FormalSubstitutionUnverified) {
+      if (!conds.empty()) {
+        conds += "\n";
+      }
+      conds += "dominio_real_nao_provedo (substituicao formal; o integrando pode nao ser real na faixa)";
+    }
+    copy_capped(conds, out->conditions, sizeof(out->conditions), NULL_BOOL());
+  }
+  if (!expr_to_text(r.value, out, too_big)) {
+    return SYM_OP_RESOURCE_LIMIT;
+  }
+  return SYM_OP_OK;
+}
+
+/* [ASSUME] Traduz o slot textual de hipoteses ("a>0;b!=0") em Assumptions da biblioteca.
+ * Regras desta fatia (registradas para nao virarem magica):
+ *   'nome >  rhs'  -> greater(nome, rhs)     ('rhs' == 0 vira positive(), forma mais forte do vocabulario)
+ *   'nome <  rhs'  -> less(nome, rhs)
+ *   'nome != rhs'  -> nonzero(nome)          (rhs precisa ser 0; outra forma ainda nao é vocabulário)
+ * Qualquer outra coisa devolve false e a porta recusa pelo canal NOMEADO de entrada invalida:
+ * hipotese mal escrita nunca e ignorada em silencio. */
+bool parse_assume_spec(const char* spec, Assumptions* out) {
+  std::vector<Assumption> items;
+  const char* p = spec;
+  while (*p != '\0') {
+    const char* semi = p;
+    while (*semi != '\0' && *semi != ';') {
+      semi++;
+    }
+    std::string one(p, semi);
+    /* localiza o operador dentro do fragmento */
+    size_t op_pos = std::string::npos;
+    size_t op_len = 0;
+    {
+      size_t neq = one.find("!=");
+      size_t gt = one.find('>');
+      size_t lt = one.find('<');
+      if (neq != std::string::npos) {
+        op_pos = neq;
+        op_len = 2;
+      } else if (gt != std::string::npos) {
+        op_pos = gt;
+        op_len = 1;
+      } else if (lt != std::string::npos) {
+        op_pos = lt;
+        op_len = 1;
+      }
+    }
+    if (op_pos == std::string::npos) {
+      return false;
+    }
+    std::string lhs = one.substr(0, op_pos);
+    std::string rhs = one.substr(op_pos + op_len);
+    auto trim = [](std::string& t) {
+      size_t b = t.find_first_not_of(" 	");
+      size_t e = t.find_last_not_of(" 	");
+      t = (b == std::string::npos) ? std::string() : t.substr(b, e - b + 1);
+    };
+    trim(lhs);
+    trim(rhs);
+    Expression l, r;
+    sm_err_cat cat = SYM_ERR_NONE;
+    if (lhs.empty() || rhs.empty() || !text_to_expr(lhs.c_str(), &l, &cat) ||
+        !text_to_expr(rhs.c_str(), &r, &cat)) {
+      return false;
+    }
+    if (op_len == 2) {
+      Rational zero(0);
+      const auto rz = r.try_rational();
+      if (!rz.has_value() || rz->is_zero()) {
+        items.push_back(nonzero(l));
+      } else {
+        return false; /* '!= expressao' fora do vocabulario desta fatia: recusa nomeada */
+      }
+    } else if (one[op_pos] == '>') {
+      const auto rz = r.try_rational();
+      if (rz.has_value() && rz->is_zero()) {
+        items.push_back(positive(l));
+      } else {
+        items.push_back(greater(l, r));
+      }
+    } else {
+      items.push_back(less(l, r));
+    }
+    p = (*semi == '\0') ? semi : semi + 1;
+  }
+  if (items.empty()) {
+    return false;
+  }
+  /* Assumptions é imutavel por contrato (nada de add()): a atribuicao por MOVES o vector coletado
+   * para o parametro de saida — uma única via, sem destruir/reconstruir na mão. */
+  *out = Assumptions(std::move(items));
+  return true;
+}
+
+sm_status op_integrate(const char* const* argv, int argc, sm_result* out) {
+  Expression f, x;
+  sm_err_cat cat = SYM_ERR_NONE;
+  bool too_big = false;
+  /* [ASSUME] Contrato de argc desta porta, DOCUMENTADO e fechado:
+   *   2 -> integrate(f,x)                                   sem hipoteses
+   *   3 -> integrate(f,x,@spec)                             COM hipoteses (slot extra)
+   *   4 -> integrate_definite(f,x,lo,hi)                    sem hipoteses
+   *   5 -> integrate_definite(f,x,lo,hi,@spec)              COM hipoteses
+   * Qualquer outro argc (ou spec mal formado) cai no canal nomeado de entrada invalida — nunca
+   * leitura alem do contrato nem silencio sobre argumento ignorado (heranca direta do SHC-221).
+   * [UIW/G2/E6] FORMA-RANGES-LISTA (superfície E6; docs ui/docs/grammar.md): quando Algum
+   * argumento após f começa com '[', a porta troca para o modo ranges (R1 listas [v,lo,hi] ou
+   * R2 pares var+[lo,hi]) ANTES do contrato legacy — as formas antiguas (sem '[') seguem
+   * BYTE-A-BYTE. Slot '@spec' NÃO existe no modo ranges (forma inválida nomeada). */
+  bool any_list_arg = false;
+  for (int i = 1; i < argc; i++) {
+    if (argv[i][0] == '[') { any_list_arg = true; break; }
+  }
+  if (any_list_arg) {
+    std::vector<Expression> parsed;
+    for (int i = 1; i < argc; i++) {
+      Expression a;
+      if (!text_to_expr(argv[i], &a, &cat)) {
+        copy_capped("intg_range_shape_invalid", out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+        return SYM_OP_INVALID_ARG;
+      }
+      parsed.push_back(a);
+    }
+    std::vector<IteratedRange> ranges;
+    const char* shape_refusal = nullptr;
+    if (!conv_ranges_from_call_args(parsed, &ranges, &shape_refusal)) {
+      copy_capped(shape_refusal != nullptr ? shape_refusal : "intg_range_shape_invalid",
+                  out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+      return SYM_OP_INVALID_ARG;
+    }
+    Expression body;
+    if (!text_to_expr(argv[0], &body, &cat)) {
+      return SYM_OP_INVALID_ARG;
+    }
+    IntegrateOptions opts;
+    opts.domain = AntiderivativeDomain::Real;   /* mesma política das faces irmãs ([QUAD-PARAM/2a]) */
+    try {
+      /* UMA faixa ⇒ integrate_definite: mesma paridade da forma-expressão com a forma legacy
+       * plana (gate de bordas simbólicas idêntico; ver nota na rota expressão). */
+      IntegrationResult r =
+          ranges.size() == 1u ? integrate_definite(body, ranges[0], Assumptions(), opts)
+                              : integrate_iterated(body, ranges, Assumptions(), opts);
+      /* lista de dependência INVERTIDA: recusa nomeada com o literal VERBATIM da lib em vez do
+       * valor condicional mudo (E6 §5.2 pediu exatamente este diagnóstico; parity CMD≡expr). */
+      if (r.resolved() && r.refusal == IntegrationRefusal::IterRangeInverted) {
+        copy_capped(integration_refusal_name(r.refusal), out->qualifier, sizeof(out->qualifier),
+                    NULL_BOOL());
+        return SYM_OP_NOT_SUPPORTED;
+      }
+      return integrate_one(r, out, &too_big);
+    } catch (...) {
+      return SYM_OP_INVALID_ARG;
+    }
+  }
+  if (argc < 2 || argc > 5) {
+    return SYM_OP_INVALID_ARG;
+  }
+  Assumptions assumed;
+  bool have_assumptions = false;
+  if (argc == 3 || argc == 5) {
+    if (!parse_assume_spec(argv[argc - 1], &assumed)) {
+      return SYM_OP_INVALID_ARG;
+    }
+    have_assumptions = true;
+    (void)have_assumptions;
+  }
+  if (!text_to_expr(argv[0], &f, &cat) || !text_to_expr(argv[1], &x, &cat)) {
+    return SYM_OP_INVALID_ARG;
+  }
+  try {
+    if (argc == 2 || argc == 3) {
+      /* [QUAD-PARAM/2a] DOMINIO declarado pelo chamador: a interface smu e uma interface REAL — as
+       * mensagens falam de dominio real, e o canal Assumptions carrega os sinais. O default da
+       * biblioteca e Complex, o que deixava invisiveis todas as linhas gated em Real (DEC-29 e a
+       * linha nova de radical). Declarar aqui e decisão deste chamador, nao da biblioteca: nenhum
+       * resultado existente mudou (medido: lote de 14 integrais byte-idêntico antes/depois). */
+      IntegrateOptions opts;
+      opts.domain = AntiderivativeDomain::Real;
+      return integrate_one(integrate(f, x, assumed, opts), out, &too_big);
+    }
+    // [SHC-221 / BATCH-ui-fixes member 1] Bound argument consumption by argc AT THE DOOR: the
+    // former code read argv[3] whenever argc > 2, so an argc==3 call consumed an UNINITIALIZED
+    // POINTER beyond the array (canary proof: the published value depended on the garbage slot).
+    // Arity 3 is not a documented form (intg(f,x) indefinite or intg(f,x,a,b) definite); it now
+    // refuses with the named invalid-input channel instead of reading past the contract.
+    if (argc != 4 && argc != 5) {
+      return SYM_OP_INVALID_ARG;
+    }
+    Expression lo, hi;
+    if (!text_to_expr(argv[2], &lo, &cat) || !text_to_expr(argv[3], &hi, &cat)) {
+      return SYM_OP_INVALID_ARG;
+    }
+    IteratedRange range{x, lo, hi};
+    /* [QUAD-PARAM/2a] Mesmo dominio declarado na face indefinida: as duas faces precisam concordar,
+     * senão intg(f,x) e intg(f,x,lo,hi) responderiam com politicas diferentes para o mesmo integrando. */
+    IntegrateOptions opts;
+    opts.domain = AntiderivativeDomain::Real;
+    return integrate_one(integrate_definite(f, range, assumed, opts), out, &too_big);
+  } catch (...) {
+    return SYM_OP_INVALID_ARG;
+  }
+}
+
+/* ======================= [DSOLVE/D] sintaxe D(f,x[,n]) e rota por equação =====================
+ * Arbitragem do dono: D(f(x),x) é a PRIMEIRA derivada formal; D(f,x,n) é a enésima. O parser admite o
+ * nome no catálogo (fecha nomes por tabela) e a conversão produz o NÓ DE DERIVAÇÃO da biblioteca via
+ * derivative_term — nunca um valor calculado: numa EDO a derivada da dependente é FORMAL até a classe
+ * ser resolvida, e avaliá-la aqui a zeraria, destruindo exatamente a estrutura que o classificador
+ * consome. Quem quer valor computado continua tendo diff(), que é a rota de derivação de verdade.
+ */
+bool contains_symbol_of(const Expression& expr, const Expression& target) {
+  if (expr.is_null() || target.is_null()) return false;
+  if (expr.type() == NodeType::Symbol && target.type() == NodeType::Symbol &&
+      expr.symbol_identity() == target.symbol_identity()) {
+    return true;
+  }
+  for (const auto& arg : expr.args()) {
+    if (contains_symbol_of(arg, target)) return true;
+  }
+  return false;
+}
+
+/* Lado direito da equação tal como as classes a consomem: negativo da parcela livre de eq. */
+Expression free_side_of(const DeqClassification& found) {
+  const Expression free_part =
+      (found.kind == OdeClass::DirectIntegrate) ? found.fx : found.qx;
+  if (free_part.is_null()) return number(0);
+  return expand(make_mul({number(-1), free_part}));
+}
+
+sm_status op_limit(const char* const* argv, int argc, sm_result* out) {
+  Expression f, x, at;
+  sm_err_cat cat = SYM_ERR_NONE;
+  bool too_big = false;
+  LimitResult r;
+  /* [DESIG-REPL/b2-audit] argc 3..4: slot OPCIONAL de direção lateral na convenção Wolfram
+   * registrada em limit.hpp ('direcao por cima/por baixo codificada como -1/+1'):
+   *   -1 = pela ESQUERDA (x -> a-, FromBelow); +1 = pela DIREITA (x -> a+, FromAbove);
+   *    0 = bilateral EXPLÍCITO (idêntico ao argc==3 histórico — goldens intactos).
+   * Sem lib-change: Direction{}/LimitPoint já são face pública; a borda só transporte-a. */
+  if (argc != 3 && argc != 4) {
+    return SYM_OP_INVALID_ARG;
+  }
+  Direction direction; /* default TwoSided: rota histórica byte-idêntica */
+  if (argc == 4) {
+    char* endp = NULL;
+    long dir = strtol(argv[3], &endp, 10);
+    if (endp == argv[3] || *endp != '\0' || dir < -1 || dir > 1) {
+      copy_capped("limit_direction_invalid", out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+      return SYM_OP_INVALID_ARG;
+    }
+    if (dir < 0) {
+      direction.kind = DirectionKind::FromBelow;
+    } else if (dir > 0) {
+      direction.kind = DirectionKind::FromAbove;
+    }
+  }
+  if (!text_to_expr(argv[0], &f, &cat) || !text_to_expr(argv[1], &x, &cat) ||
+      !text_to_expr(argv[2], &at, &cat)) {
+    return SYM_OP_INVALID_ARG;
+  }
+  try {
+    r = limit(f, limit_point(x, at, direction));
+  } catch (...) {
+    return SYM_OP_INVALID_ARG;
+  }
+  out->n_entries = 1;
+  copy_capped(std::string(limit_status_name(r.status)), out->qualifier,
+              sizeof(out->qualifier), NULL_BOOL());
+  {
+    sm_status fs = map_failure(r.failure);
+    if (fs != SYM_OP_OK) {
+      return fs;
+    }
+  }
+  if (!r.resolved()) {
+    return SYM_OP_ABSENT; /* ausencia OU DoesNotExist: canal de ausencia fiel */
+  }
+  out->exact = (r.status == LimitStatus::Exists);
+  if (!r.conditions.empty()) {
+    std::string conds = format(r.conditions);
+    copy_capped(conds, out->conditions, sizeof(out->conditions), NULL_BOOL());
+  }
+  if (!expr_to_text(r.value, out, &too_big)) {
+    return SYM_OP_RESOURCE_LIMIT;
+  }
+  return SYM_OP_OK;
+}
+
+sm_status op_series(const char* const* argv, int argc, sm_result* out) {
+  Expression f, x, at;
+  sm_err_cat cat = SYM_ERR_NONE;
+  bool too_big = false;
+  if (argc != 4) {
+    return SYM_OP_INVALID_ARG;
+  }
+  if (!text_to_expr(argv[0], &f, &cat) || !text_to_expr(argv[1], &x, &cat) ||
+      !text_to_expr(argv[2], &at, &cat)) {
+    return SYM_OP_INVALID_ARG;
+  }
+  {
+    char* endp = NULL;
+    long n = strtol(argv[3], &endp, 10);
+    if (endp == argv[3] || *endp != '\0' || n < 1) {
+      return SYM_OP_INVALID_ARG;
+    }
+    try {
+      SeriesData data = series(f, x, n, at);
+      Expression poly = normal_series(data);
+      out->n_entries = 1;
+      out->exact = true;
+      if (poly.is_null()) {
+        return SYM_OP_ABSENT;
+      }
+      if (!expr_to_text(poly, out, &too_big)) {
+        return SYM_OP_RESOURCE_LIMIT;
+      }
+    } catch (...) {
+      return SYM_OP_INVALID_ARG;
+    }
+  }
+  return SYM_OP_OK;
+}
+
+static sm_status emit_frontier_report(const FrontierReport& rep, sm_result* out) {
+  bool too_big = false;
+  out->n_entries = 1;
+  out->exact = true;
+  if (rep.failed()) {
+    sm_status fs = map_failure(rep.failure);
+    if (rep.reason != nullptr) {
+      copy_capped(std::string(rep.reason), out->qualifier, sizeof(out->qualifier),
+                  NULL_BOOL());
+    }
+    return fs; /* .expression sob recusa ecoa a ENTRADA: jamais e resultado */
+  }
+  if (rep.expression.is_null()) {
+    return SYM_OP_ABSENT;
+  }
+  if (!expr_to_text(rep.expression, out, &too_big)) {
+    return SYM_OP_RESOURCE_LIMIT;
+  }
+  return SYM_OP_OK;
+}
+
+template <typename Fn>
+sm_status run_frontier_report(Fn fn, const char* text_arg, sm_result* out) {
+  Expression e;
+  sm_err_cat cat = SYM_ERR_NONE;
+  FrontierReport rep;
+  if (!text_to_expr(text_arg, &e, &cat)) {
+    return SYM_OP_INVALID_ARG;
+  }
+  try {
+    rep = fn(e);
+  } catch (...) {
+    return SYM_OP_INVALID_ARG;
+  }
+  return emit_frontier_report(rep, out);
+}
+
+/* [NUMV/NOME] A ausência de digitização ganha NOME quando a árvore carrega π/e como constantes
+ * simbólicas (missão repl-expand item 4: semântica nomeada honesta). MEDIDO (evidence/probe_pi.cpp):
+ * n_value(pi,n)/n_value(e,n) devolvem BoundKind::Unknown — contrato de numeric/value.hpp exige
+ * AUSÊNCIA fora da aritmética exata em Q; fabricar dígitos nesta borda seria aproximação
+ * silenciosa proibida. O nome diz POR QUE não há número, sem afirmar mais do que a lib garante;
+ * expressões exatas racionais (numv(1/3), corpus 33) seguem com qualificador vazio — a causa
+ * ali é outra (o motor devolve o próprio valor) e não se inventa nome para ela aqui.
+ * [TRANSCENDENTES/atualização] op_numeric agora ANTECEDE esta recusa com a digitização DA LIB
+ * (transcendental_digits): π/e BRUTOS publicam aproximação rotulada; o nome histórico sobrevive
+ * SOMENTE nas formas compostas ([ADIADO] docs/transcendentes_digitados.md §4) e na rota
+ * expressão aninhada ('1+numv(pi)', pin em test_universal_expr). */
+bool carries_symbolic_constant(const Expression& e) {
+  if (e.is_null()) return false;
+  if (expr_equal(e, pi()) || expr_equal(e, euler())) return true;
+  for (const Expression& child : e.args()) {
+    if (carries_symbolic_constant(child)) return true;
+  }
+  return false;
+}
+
+sm_status op_numeric(const char* const* argv, int argc, sm_result* out) {
+  Expression e;
+  sm_err_cat cat = SYM_ERR_NONE;
+  bool too_big = false;
+  /* [DESIG-REPL/b1-audit] argc 1..2: segundo slot OPCIONAL = dígitos SOLICITADOS
+   * (numv(pi,50)); a lib sempre rotulou solicitada-vs-efetiva, então pedir mais do que a
+   * máquina representa é honestidade, não erro. <=0/não-inteiro vira recusa nomeada própria
+   * da borda (espelho do InvalidDigitsRequest da lib).
+   * [SPEC-A4/LN-ALIAS] esta porta serve ALSO 'numeric(e[,N])' — o alias LONGO append-only;
+   * numv permanece a forma canônica documentada (mesma porta, mesmo contrato). */
+  if (argc < 1 || argc > 2) {
+    return SYM_OP_INVALID_ARG;
+  }
+  long long requested_digits = static_cast<long long>(machine_precision().decimal_digits);
+  /* [SPEC-A4/§5-alt-2] procedência VISÍVEL: dígitos explícitos vencem (fonte:explicita); sem
+   * eles, o setting da sessão ('precision N') vale e é rotulado (fonte:session) — nunca silêncio;
+   * sem nenhum dos dois, o laudo mantém o formato histórico (precisão de trabalho da máquina). */
+  const char* digits_fonte = nullptr;
+  if (g_precision_setting_digits > 0) {
+    requested_digits = g_precision_setting_digits;
+    digits_fonte = "session";
+  }
+  if (argc == 2) {
+    char* endp = NULL;
+    long long digits = strtoll(argv[1], &endp, 10);
+    if (endp == argv[1] || *endp != '\0' || digits < 1) {
+      copy_capped("numv_digits_invalid", out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+      return SYM_OP_INVALID_ARG;
+    }
+    requested_digits = digits;
+    digits_fonte = "explicita";
+  }
+  if (!text_to_expr(argv[0], &e, &cat)) {
+    return SYM_OP_INVALID_ARG;
+  }
+  try {
+    Expression val = n_evaluate(e);
+    out->n_entries = 1;
+    /* [P1-a/Lote-2] Trajetória GAUSSIANA genuína: quando o motor real está ausente E a face irmã
+     * n_value_complex fecha em Q(i) com parte imaginária NÃO-ZERO, publica o par exato (re/im
+     * Rigorous erro zero). Racionais puros seguem pela rota ANTIGA (goldens bit-a-bit: o caso do
+     * corpus 33 continua recusando); sem prova segue a ausência tipada de antes — nunca aproximação
+     * silenciosa (ausência != palpite). */
+    auto gauss = n_value_complex(e, 16);
+    const bool gauss_genuino =
+        gauss.re.trustworthy() && gauss.im.trustworthy() && !gauss.im.value.is_zero();
+    if (gauss_genuino) {
+      Expression pub = complex_point_expr(gauss);
+      if (!expr_to_text(pub, out, &too_big)) return SYM_OP_RESOURCE_LIMIT;
+      out->exact = gauss.re.exact() && gauss.im.exact();   // rótulo honesto: Rigorous+erro zero em ambos
+      out->approximate = false;
+      copy_capped("metodo:trajetoria_exata_qi", out->conditions, sizeof(out->conditions), NULL_BOOL());
+      return SYM_OP_OK;
+    }
+    if (val.is_null()) {
+      return SYM_OP_ABSENT;
+    }
+    if (!is_approximate(val)) {
+      /* o motor devolveu a propria entrada: nao houve avaliacao numerica.
+       * Rotular como aproximado afirmaria mais do que o motor disse. */
+      /* [TRANSCENDENTES] R2 do dono (roadmap passo 3): π/e BRUTOS ganham DIGITIZAÇÃO na lib
+       * (transcendental_digits), publicada como aproximação ROTULADA — origin no qualifier (visível)
+       * e solicitada-vs-efetiva/arredondamento/cota de erro nas condicoes (§4). A promoção
+       * silenciosa para [exato] continua PROIBIDA: exact=false por construção. Compostas
+       * (pi*pi, 2*pi…) seguem com a recusa nomeada histórica ([ADIADO] documentado). */
+      const TranscendentDigits dig =
+          transcendental_digits(val, requested_digits);
+      if (dig.available) {
+        Expression pub = approximate(Numeric{dig.value});
+        char line_prec[96];
+        if (digits_fonte != nullptr) {
+          std::snprintf(line_prec, sizeof(line_prec),
+                        "precisao:solicitada=%lld;fonte:%s;efetiva=%lld",
+                        dig.requested_digits, digits_fonte, dig.effective_digits);
+        } else {
+          std::snprintf(line_prec, sizeof(line_prec), "precisao:solicitada=%lld;efetiva=%lld",
+                        dig.requested_digits, dig.effective_digits);
+        }
+        char line_err[96];
+        std::snprintf(line_err, sizeof(line_err), "erro_acotado:max=%.1e", dig.achieved_error);
+        const std::string conds = std::string("metodo:") + dig.method + "\n" + line_prec +
+                                  "\narredondamento:" + dig.rounding + "\n" + line_err;
+        out->n_entries = 1;
+        out->approximate = true;   /* ilha Numeric sempre APROXIMADO na apresentacao */
+        out->exact = false;        /* REGRA INEGOCIÁVEL (R3): aprox. jamais publica [exato] */
+        copy_capped(numeric_origin_name(dig.origin), out->qualifier, sizeof(out->qualifier),
+                    NULL_BOOL());
+        copy_capped(conds, out->conditions, sizeof(out->conditions), NULL_BOOL());
+        if (!expr_to_text(pub, out, &too_big)) return SYM_OP_RESOURCE_LIMIT;
+        return SYM_OP_OK;
+      }
+      /* [NUMV-DISTRIB] lote pós-revisão (dono: 'numv(x*y)=numv(x)*numv(y)… propriedades
+       * distributivas muito simples'): o AVALIADOR RECURSIVO ESTRUTURAL da lib fecha as COMPOSTAS
+       * com π/e como aproximação ROTULADA (promoção composition-wise do passo 3: qualquer folha
+       * aproximada torna o resultado aproximado — R3 nos dois sentidos nunca promociona).
+       * Aqui só se publica a trilha MachineApproximation; o puro-exato continua na recusa
+       * histórica acima (corpus 33: qualificador vazio é OUTRA causa) e o símbolo livre ganha
+       * nome próprio (symbol_not_bound — ausência legítima). */
+      const NumvEvaluated rec =
+          numv_eval(e, requested_digits);
+      if (rec.available && rec.origin == NumericOrigin::MachineApproximation) {
+        Expression pub = approximate(Numeric{rec.value.to_double().value_or(0.0)});
+        char line_prec[96];
+        if (digits_fonte != nullptr) {
+          std::snprintf(line_prec, sizeof(line_prec),
+                        "precisao:solicitada=%lld;fonte:%s;efetiva=%lld",
+                        rec.requested_digits, digits_fonte, rec.effective_digits);
+        } else {
+          std::snprintf(line_prec, sizeof(line_prec), "precisao:solicitada=%lld;efetiva=%lld",
+                        rec.requested_digits, rec.effective_digits);
+        }
+        char line_err[96];
+        std::snprintf(line_err, sizeof(line_err), "erro_acotado:max=%.1e", rec.absolute_error_bound);
+        const std::string conds = std::string("metodo:") + rec.method + "\n" + line_prec +
+                                  "\narredondamento:" + rec.rounding + "\n" + line_err;
+        out->n_entries = 1;
+        out->approximate = true;   /* ilha Numeric sempre APROXIMADO na apresentacao */
+        out->exact = false;        /* REGRA INEGOCIÁVEL (R3): aprox. jamais publica [exato] */
+        copy_capped(numeric_origin_name(rec.origin), out->qualifier, sizeof(out->qualifier),
+                    NULL_BOOL());
+        copy_capped(conds, out->conditions, sizeof(out->conditions), NULL_BOOL());
+        if (!expr_to_text(pub, out, &too_big)) return SYM_OP_RESOURCE_LIMIT;
+        return SYM_OP_OK;
+      }
+      if (!rec.available) {
+        /* Ausência com CAUSA NOMEADA POR CASO: o resíduo de <transcendent_not_digitized> encolhe
+         * ao que é genuinamente não-numérico — função bloqueando árvore com π/e (motivo via
+         * fn_name nas condições); símbolo livre/divisão/expoente têm nomes próprios append-only.
+         * Demais formas seguem a recusa histórica SEM qualificador (goldens byte-a-byte). */
+        if (rec.refusal == NumvRefusal::SymbolNotBound ||
+            rec.refusal == NumvRefusal::DivisionByZero ||
+            rec.refusal == NumvRefusal::DenominatorNearZero ||
+            rec.refusal == NumvRefusal::ExponentBeyondCap ||
+            rec.refusal == NumvRefusal::BindingCycle ||
+            rec.refusal == NumvRefusal::MagnitudeOutsideDouble ||
+            rec.refusal == NumvRefusal::NonIntegerExponent) {
+          copy_capped(numv_refusal_name(rec.refusal), out->qualifier, sizeof(out->qualifier),
+                      NULL_BOOL());
+          return SYM_OP_NOT_SUPPORTED;
+        }
+        if (rec.refusal == NumvRefusal::FunctionOutsideRoute && carries_symbolic_constant(val) &&
+            rec.fn_name != nullptr) {
+          /* resíduo REAL do rótulo histórico: transcendente de forma não-numérica (sin(π), exp(π)…) */
+          copy_capped("transcendent_not_digitized", out->qualifier, sizeof(out->qualifier),
+                      NULL_BOOL());
+          const std::string cause = std::string("causa:funcao=") + rec.fn_name;
+          copy_capped(cause, out->conditions, sizeof(out->conditions), NULL_BOOL());
+          return SYM_OP_NOT_SUPPORTED;
+        }
+      }
+      if (carries_symbolic_constant(val)) {
+        /* [NUMV/NOME] π/e simbólicos: a causa tipada viaja no canal qualifier (27+NUL cabe nos 32). */
+        copy_capped("transcendent_not_digitized", out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+      }
+      return SYM_OP_NOT_SUPPORTED;
+    }
+    out->approximate = true; /* ilha Numeric sempre APROXIMADO na apresentacao */
+    out->exact = false;
+    if (!expr_to_text(val, out, &too_big)) {
+      return SYM_OP_RESOURCE_LIMIT;
+    }
+  } catch (...) {
+    return SYM_OP_INVALID_ARG;
+  }
+  return SYM_OP_OK;
+}
+
+/* Rational do Approximation vira Expressão exata (Integer→rational: sem perda de precisão). */
+Expression approx_to_expr(const Approximation& a) {
+  return rational(a.value.numerator(), a.value.denominator());
+}
+
+/* Raiz complexa como Expressão publicável: parte real + im·i, com poda de parcelas nulas e
+ * coeficiente unitário omitido ('i' em vez de '1*i') — identidades de APRESENTAÇÃO puras, mesma
+ * disciplina de deq_drop_zero_terms (o valor já foi decidido pelo motor). */
+Expression im_factor_expr(const Approximation& im) {
+  if (im.exact() && im.value.numerator().fits_long_long()) {
+    const long long v = im.value.numerator().to_long_long();
+    if (v == 1) return imaginary_unit();
+    if (v == -1) return make_mul({number(-1), imaginary_unit()});
+    return make_mul({number(v), imaginary_unit()});
+  }
+  return make_mul({approx_to_expr(im), imaginary_unit()});
+}
+
+Expression complex_point_expr(const ComplexApproximation& c) {
+  std::vector<Expression> parts;
+  const bool re_nula = c.re.value.is_zero() && c.re.error.is_zero();
+  const bool im_nula = c.im.value.is_zero() && c.im.error.is_zero();
+  if (!re_nula) parts.push_back(approx_to_expr(c.re));
+  if (!im_nula) parts.push_back(im_factor_expr(c.im));
+  if (parts.empty()) return number(0);
+  if (parts.size() == 1u) return parts[0];
+  return make_add(parts);
+}
+
+/* Rótulo honesto do par complexo: [exato] somente quando AMBOS os componentes são Rigorous com
+ * erro zero; qualquer outra coisa é [aproximado] (a ilha numérica é aproximada por contrato —
+ * mesma regra do op_numeric). */
+bool point_is_exact(const ComplexApproximation& c) {
+  return c.re.exact() && c.im.exact();
+}
+
+sm_status op_roots(const char* const* argv, int argc, sm_result* out) {
+  /* Contrato fechado: roots(polinomio, var). Nada de slot extra nesta fatia. */
+  if (argc != 2) return SYM_OP_INVALID_ARG;
+  Expression poly, var;
+  sm_err_cat cat = SYM_ERR_NONE;
+  bool too_big = false;
+  if (!text_to_expr(argv[0], &poly, &cat) || !text_to_expr(argv[1], &var, &cat)) {
+    return SYM_OP_INVALID_ARG;
+  }
+  RootsResult r;
+  try {
+    r = n_roots(poly, var);
+  } catch (...) {
+    return SYM_OP_INVALID_ARG;
+  }
+  const sm_status fs = map_failure(r.failure);
+  if (fs != SYM_OP_OK) {
+    deq_refuse_qualifier(failure_kind_name(r.failure), out);
+    return fs;
+  }
+  if (r.roots.empty()) {
+    return SYM_OP_ABSENT; /* nada encontrado sem prova de completude: ausencia honesta */
+  }
+  /* Linhas de resultado no padrão de op_solve (n_entries + texto '\n'-separado); multiplicidade
+   * acima de 1 entra NOMEADA na própria linha — soma das multiplicações == grau é a definição
+   * de completude da lib, e quem lê precisa ver a contabilidade. */
+  std::string joined;
+  bool all_exact = true;
+  for (size_t k = 0; k < r.roots.size(); k++) {
+    if (k > 0) joined += "\n";
+    Expression val = complex_point_expr(r.roots[k]);
+    std::size_t need = format_into(val, nullptr, 0);
+    std::string piece(need + 1u, '\0');
+    format_into(val, piece.data(), piece.size());
+    piece.resize(need);
+    if (k < r.multiplicities.size() && r.multiplicities[k] > 1) {
+      piece += " (mult:" + std::to_string(r.multiplicities[k]) + ")";
+    }
+    if (joined.size() + piece.size() + 1u > SYM_UI_MAX_TEXT) {
+      return SYM_OP_RESOURCE_LIMIT; /* nunca trunca no meio */
+    }
+    joined += piece;
+    if (!point_is_exact(r.roots[k])) all_exact = false;
+  }
+  out->n_entries = (sm_u16)r.roots.size();
+  copy_capped(joined, out->text, sizeof(out->text), &too_big);
+  if (too_big) {
+    return SYM_OP_RESOURCE_LIMIT;
+  }
+  out->exact = all_exact;
+  out->approximate = !all_exact;
+  copy_capped(numeric_status_name(r.status), out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+  /* COMPLETUDE é fato matemático do resultado, não apresentação: viaja nomeada nas condicoes
+   * (mesmo canal onde dsolve deposita solucoes_singulares — facts do motor nunca somem). */
+  copy_capped(std::string("completude:") + (r.complete ? "completa" : "parcial"),
+              out->conditions, sizeof(out->conditions), NULL_BOOL());
+  return SYM_OP_OK;
+}
+
+sm_status op_find_root(const char* const* argv, int argc, sm_result* out) {
+  /* Contrato fechado: find_root(expr, var, inferior, superior). Bordas PRECISAM ser racionais:
+   * a prova da bisseção da casa é racional (mudança de sinal nas bordas + continuidade ⇒ cota
+   * rigorosa), então borda simbólica/decimal-exótica cai no canal nomeado de entrada inválida —
+   * nunca se chuta um intervalo. Forma estilo Wolfram FindRoot[{f,x,a,b}] transportada com a
+   * aridade explícita desta porta. */
+  if (argc != 4) return SYM_OP_INVALID_ARG;
+  Expression f, var, lo_e, hi_e;
+  sm_err_cat cat = SYM_ERR_NONE;
+  bool too_big = false;
+  if (!text_to_expr(argv[0], &f, &cat) || !text_to_expr(argv[1], &var, &cat) ||
+      !text_to_expr(argv[2], &lo_e, &cat) || !text_to_expr(argv[3], &hi_e, &cat)) {
+    return SYM_OP_INVALID_ARG;
+  }
+  const auto lo = expand(lo_e).try_rational();
+  const auto hi = expand(hi_e).try_rational();
+  if (!lo.has_value() || !hi.has_value()) {
+    return SYM_OP_INVALID_ARG; /* borda nao-racional: fora do dominio da prova */
+  }
+  FindRootResult r;
+  try {
+    r = find_root_bracketed(f, var, *lo, *hi);
+  } catch (...) {
+    return SYM_OP_INVALID_ARG;
+  }
+  const sm_status fs = map_failure(r.failure);
+  if (fs != SYM_OP_OK) {
+    deq_refuse_qualifier(failure_kind_name(r.failure), out);
+    return fs;
+  }
+  if (r.point.empty()) {
+    return SYM_OP_ABSENT; /* sem testemunha: ausencia honesta, nunca zero mudo */
+  }
+  out->n_entries = 1;
+  Expression val = complex_point_expr(r.point[0]);
+  if (!expr_to_text(val, out, &too_big)) {
+    return SYM_OP_RESOURCE_LIMIT;
+  }
+  const bool exacto = point_is_exact(r.point[0]);
+  out->exact = exacto;
+  out->approximate = !exacto;
+  copy_capped(numeric_status_name(r.status), out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+  /* O MÉTODO é o porquê da confiança: bisseção racional exige sinal trocado nas bordas e devolve
+   * cota RIGOROSA — quem lê precisa saber que esta ilha veio provada (contra as demais rotas
+   * estimadas da mesma biblioteca, registradas em numeric/roots.hpp). */
+  copy_capped("metodo:bissecao_racional", out->conditions, sizeof(out->conditions), NULL_BOOL());
+  return SYM_OP_OK;
+}
+
+/* n_sum/n_product compartilham a porta (mesmo resultado NSumResult na lib): 'is_product' só
+ * escolhe a fábrica. Contrato fechado: nome(termo|fator, indice, primeira, ultima[, passo]).
+ * Honestidade da ilha (numeric/sum.hpp): o MÉTODO usado viaja no qualifier; convergência e
+ * avisos viram condicoes NOMEADAS — warnings são dados da lib, nunca texto silencioso. */
+sm_status op_n_series(const char* const* argv, int argc, sm_result* out, bool is_product) {
+  if (argc < 4 || argc > 5) return SYM_OP_INVALID_ARG;
+  Expression term, index, first, last;
+  Expression step = number(1);
+  sm_err_cat cat = SYM_ERR_NONE;
+  bool too_big = false;
+  if (!text_to_expr(argv[0], &term, &cat) || !text_to_expr(argv[1], &index, &cat) ||
+      !text_to_expr(argv[2], &first, &cat) || !text_to_expr(argv[3], &last, &cat)) {
+    return SYM_OP_INVALID_ARG;
+  }
+  if (argc == 5 && !text_to_expr(argv[4], &step, &cat)) {
+    return SYM_OP_INVALID_ARG;
+  }
+  NSumResult r;
+  try {
+    r = is_product ? n_product(term, index, first, last, step)
+                   : n_sum(term, index, first, last, step);
+  } catch (...) {
+    return SYM_OP_INVALID_ARG;
+  }
+  const sm_status fs = map_failure(r.failure);
+  if (fs != SYM_OP_OK) {
+    deq_refuse_qualifier(failure_kind_name(r.failure), out);
+    return fs;
+  }
+  if (!r.value.trustworthy()) {
+    /* ausência tipada do método (Zero mágico do default jamais publicado — DEC-07/F10). */
+    copy_capped(numeric_status_name(r.status), out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+    return SYM_OP_ABSENT;
+  }
+  out->n_entries = 1;
+  Expression val = approx_to_expr(r.value);
+  if (!expr_to_text(val, out, &too_big)) {
+    return SYM_OP_RESOURCE_LIMIT;
+  }
+  const bool exacto = r.value.exact();   /* Rigorous com erro zero ⇒ valor EXATO (soma direta) */
+  out->exact = exacto;
+  out->approximate = !exacto;
+  copy_capped(sum_method_name(r.method_used), out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+  std::string conds = std::string("convergencia:") +
+                      (r.convergence_verified ? "verificada" : "assumida");
+  for (const NumericWarning w : r.warnings) {
+    conds += "\naviso:";
+    conds += numeric_warning_name(w);
+  }
+  copy_capped(conds, out->conditions, sizeof(out->conditions), NULL_BOOL());
+  return SYM_OP_OK;
+}
+
+/* n_integrate(f,var,a,b): QUADRATURA numérica (NIntegrate da casa). DISTINTA do intg: este
+ * comando NÃO exige primitiva elementar — amostra a função e devolve valor±raio. Por contrato
+ * (numeric/value.hpp) resultados vindos de método adaptativo são Estimated: aqui o rótulo é
+ * SEMPRE [aproximado], jamais [exato]; avisos (singularidade interior etc.) viram condicoes
+ * nomeadas — dados da lib, nunca texto silencioso. */
+sm_status op_n_integrate(const char* const* argv, int argc, sm_result* out) {
+  /* [UIW/G3] CONTRATO DE ARIDADE desta porta (documentado e fechado):
+   *   4 -> n_integrate(f,var,lo,hi)                  forma plana LEGADA (byte-a-byte intacta)
+   *   k -> n_integrate(f,[v1,l1,h1],...,[vk,lk,hk])  RANGES-LISTA (R1; k-1 faixas, Fubini da lib)
+   * Forma malformada no modo ranges ⇒ <n_integrate_range_shape_invalid>. O gate de aridade da
+   * sessão entrega 2..9 (f + até 8 faixas = teto declarado pela lib); quem valida é a porta. */
+  bool list_mode = argc >= 2 && argv[1][0] == '[';
+  if (!list_mode && argc != 4) return SYM_OP_INVALID_ARG;
+  if (list_mode && (argc < 2 || argc > 9)) return SYM_OP_INVALID_ARG;
+  Expression f, var, lo, hi;
+  sm_err_cat cat = SYM_ERR_NONE;
+  bool too_big = false;
+  NIntegrationResult r;
+  try {
+    if (list_mode) {
+      std::vector<IteratedRange> ranges;
+      for (int i = 1; i < argc; i++) {
+        Expression a;
+        if (!text_to_expr(argv[i], &a, &cat) || !is_list(a) || a.args().size() != 3u) {
+          copy_capped("n_integrate_range_shape_invalid", out->qualifier, sizeof(out->qualifier),
+                      NULL_BOOL());
+          return SYM_OP_INVALID_ARG;
+        }
+        const std::vector<Expression> items = a.args(); /* cópia nomeada: lição FIX-UAF */
+        /* [UIW/G3/BORDAS] mesma dobra de bordas da forma-expressão (paridade CMD≡expr): bordas
+         * puramente numéricas viram racionais canônicos; dependentes/símbolos intactos. */
+        ranges.push_back(IteratedRange{items[0], fold_if_pure_numeric(items[1]),
+                                       fold_if_pure_numeric(items[2])});
+      }
+      if (!text_to_expr(argv[0], &f, &cat)) {
+        copy_capped("n_integrate_range_shape_invalid", out->qualifier, sizeof(out->qualifier),
+                    NULL_BOOL());
+        return SYM_OP_INVALID_ARG;
+      }
+      r = n_integrate(f, ranges);
+    } else {
+      if (!text_to_expr(argv[0], &f, &cat) || !text_to_expr(argv[1], &var, &cat) ||
+          !text_to_expr(argv[2], &lo, &cat) || !text_to_expr(argv[3], &hi, &cat)) {
+        return SYM_OP_INVALID_ARG;
+      }
+      /* [UIW/G3/BORDAS] paridade com o modo ranges: bordas numéricas dobradas antes da porta
+       * (entradas que antes recusavam agora resolvem; goldens existentes byte-a-byte — nenhum usa
+       * borda não-reduzida, medição pós-fiação). */
+      lo = fold_if_pure_numeric(lo);
+      hi = fold_if_pure_numeric(hi);
+      r = n_integrate(f, {IteratedRange{var, lo, hi}});
+    }
+  } catch (...) {
+    return SYM_OP_INVALID_ARG;
+  }
+  const sm_status fs = map_failure(r.failure);
+  if (fs != SYM_OP_OK) {
+    deq_refuse_qualifier(failure_kind_name(r.failure), out);
+    return fs;
+  }
+  if (!r.value.trustworthy()) {
+    copy_capped(numeric_status_name(r.status), out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+    return SYM_OP_ABSENT;
+  }
+  out->n_entries = 1;
+  Expression val = approx_to_expr(r.value);
+  if (!expr_to_text(val, out, &too_big)) {
+    return SYM_OP_RESOURCE_LIMIT;
+  }
+  out->exact = r.value.exact();   /* quadratura adaptativa não é Rigorous por construção; a gate
+                                  * existe para o dia em que uma rota exata aparecer */
+  out->approximate = !out->exact;
+  copy_capped(numeric_status_name(r.status), out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+  std::string conds;
+  /* [UIW/G3] WITNESS DA ORIGEM (molde OdeSolution.origin de n_ode / transcendental_digits): todo
+   * caminho de n_integrate é AMOSTRAGEM — a origem viaja como DADO visível ('origem:...'), nunca
+   * silêncio. Só no modo RANGES-LISTA: a forma plana legada mantém seus goldens byte-a-byte. */
+  if (list_mode) {
+    conds += "origem:";
+    conds += numeric_origin_name(r.origin);
+  }
+  for (const NumericWarning w : r.warnings) {
+    if (!conds.empty()) conds += "\n";
+    conds += "aviso:";
+    conds += numeric_warning_name(w);
+  }
+  if (!conds.empty()) {
+    copy_capped(conds, out->conditions, sizeof(out->conditions), NULL_BOOL());
+  }
+  return SYM_OP_OK;
+}
+
+/* optimize(objetivo,var): mínimo NUMÉRICO (NMinimize da casa). Escopo é fato do resultado e
+ * viaja NOMEADO (optimization_scope_name: local|global_attempt) — a própria Wolfram declara que
+ * não garante o global, e aqui isso vira dado, não documentação. Por contrato da ilha
+ * n_minimize JAMAIS devolve BoundKind::Rigorous (otimalidade por amostragem não se prova):
+ * rótulo sempre [aproximado]; o ponto do mínimo vai nas condicoes junto do escopo. */
+sm_status op_optimize(const char* const* argv, int argc, sm_result* out) {
+  if (argc != 2) return SYM_OP_INVALID_ARG;
+  Expression obj, var;
+  sm_err_cat cat = SYM_ERR_NONE;
+  bool too_big = false;
+  if (!text_to_expr(argv[0], &obj, &cat) || !text_to_expr(argv[1], &var, &cat)) {
+    return SYM_OP_INVALID_ARG;
+  }
+  OptimizationResult r;
+  try {
+    r = n_minimize(obj, {var});
+  } catch (...) {
+    return SYM_OP_INVALID_ARG;
+  }
+  const sm_status fs = map_failure(r.failure);
+  if (fs != SYM_OP_OK) {
+    deq_refuse_qualifier(failure_kind_name(r.failure), out);
+    return fs;
+  }
+  if (!r.value.trustworthy()) {
+    copy_capped(numeric_status_name(r.status), out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+    return SYM_OP_ABSENT;
+  }
+  out->n_entries = 1;
+  Expression val = approx_to_expr(r.value);
+  if (!expr_to_text(val, out, &too_big)) {
+    return SYM_OP_RESOURCE_LIMIT;
+  }
+  out->exact = r.value.exact(); /* contratualmente falso hoje; o gate existe para rotas futuras */
+  out->approximate = !out->exact;
+  copy_capped(numeric_status_name(r.status), out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+  std::string conds = "minimo_em:";
+  if (!r.point.empty()) {
+    std::size_t need = format_into(complex_point_expr(r.point[0]), nullptr, 0);
+    std::string pt(need + 1u, '\0');
+    format_into(complex_point_expr(r.point[0]), pt.data(), pt.size());
+    pt.resize(need);
+    conds += pt;
+  } else {
+    conds += "nao_localizado";
+  }
+  conds += "\nescopo:";
+  conds += optimization_scope_name(r.scope);
+  for (const NumericWarning w : r.warnings) {
+    conds += "\naviso:";
+    conds += numeric_warning_name(w);
+  }
+  copy_capped(conds, out->conditions, sizeof(out->conditions), NULL_BOOL());
+  return SYM_OP_OK;
+}
+
+/* [SOLVAL] Porta CMD de at(expr, sol): transporta argv textual para o MESMO núcleo
+ * eval_at_core da forma-expressão — comando ≡ expressão por construção, não por conveniência. */
+sm_status op_eval_at(const char* const* argv, int argc, sm_result* out) {
+  Expression target, sol, result;
+  sm_err_cat cat = SYM_ERR_NONE;
+  bool too_big = false;
+  if (argc != 2 || !text_to_expr(argv[0], &target, &cat) ||
+      !text_to_expr(argv[1], &sol, &cat)) {
+    return SYM_OP_INVALID_ARG;
+  }
+  const char* why = nullptr;
+  if (!eval_at_core(target, sol, &result, &why)) {
+    copy_capped(why ? why : "at_refused", out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+    return SYM_OP_INVALID_ARG;
+  }
+  result = fold_numeric_subtrees(result); /* [REPL-EVAL/FOLD] comando ≡ expressão: mesmo
+                                            fold que op_eval aplica à rota EXPRESSÃO */
+  out->n_entries = 1;
+  out->exact = true;
+  if (!expr_to_text(result, out, &too_big)) {
+    return SYM_OP_RESOURCE_LIMIT;
+  }
+  return SYM_OP_OK;
+}
+
+sm_status op_equivalent(const char* const* argv, int argc, sm_result* out) {
+  Expression l, r;
+  sm_err_cat cat = SYM_ERR_NONE;
+  bool decided = false;
+  bool too_big = false;
+  if (argc != 2 || !text_to_expr(argv[0], &l, &cat) ||
+      !text_to_expr(argv[1], &r, &cat)) {
+    return SYM_OP_INVALID_ARG;
+  }
+  try {
+    decided = equivalent(l, r);
+  } catch (...) {
+    return SYM_OP_INVALID_ARG;
+  }
+  out->n_entries = 1;
+  out->exact = true;
+  if (decided) {
+    copy_capped("verdadeiro", out->text, sizeof(out->text), NULL_BOOL());
+    copy_capped("decidido", out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+    return SYM_OP_OK;
+  }
+  /* [EQ-NAO-PROVADO] `equivalent` devolve false quando NAO PROVA — ausencia de prova
+   * nunca e' palpite (contrato da lib, equivalence.hpp). Publicar <decidido> falso para
+   * 'x==0' / 'x*x==0' afirmava x != 0 para todo x: errado. So' decide falso quando a
+   * diferenca canonicaliza para racional NAO nulo (1==2); caso contrario preserva a
+   * equacao nao decidida, como as desigualdades ('1 < 2'). */
+  try {
+    const Expression diff = simplify(expand(l - r));
+    if (const auto rat = diff.try_rational(); rat.has_value() && !rat->is_zero()) {
+      copy_capped("falso", out->text, sizeof(out->text), NULL_BOOL());
+      copy_capped("decidido", out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+      return SYM_OP_OK;
+    }
+  } catch (...) {
+    /* sem prova de diferenca: cai na forma nao decidida abaixo */
+  }
+  if (!expr_to_text(cond_equal(l, r), out, &too_big)) {
+    return SYM_OP_RESOURCE_LIMIT;
+  }
+  return SYM_OP_OK;
+}
+
+/* Publicação comum da face de desigualdades (gap nº6): lista de peças + laudo de método no
+ * canal conditions. Espelha a publicação histórica do op_solve (rótulo <complete>, ausência
+ * provada com texto dedicado). Define-se AQUI (depois de expr_to_text/copy_capped) para as
+ * duas rotas: CMD op_solve e forma-expressão eval_expression_op." */
+static void publish_inequality_solution(const InequalitySolution& solution, sm_result* out,
+                                        bool* too_big) {
+  out->n_entries = 1;
+  out->exact = true; /* decisão 100% em Q (ordem canônica) — rótulo fiel */
+  copy_capped(solve_status_name(SolveStatus::Complete), out->qualifier, sizeof(out->qualifier),
+              NULL_BOOL());
+  copy_capped("metodo:amostragem_exata_entre_criticos;criticos:enumeracao_completa_do_solver",
+              out->conditions, sizeof(out->conditions), NULL_BOOL());
+  if (solution.empty_proven) {
+    /* espelho exato da ausência-provada histórica do op_solve (corpus 15/86) */
+    copy_capped("sem solucoes (conjunto vazio provado)", out->text, sizeof(out->text),
+                NULL_BOOL());
+    return;
+  }
+  expr_to_text(list(solution.pieces), out, too_big);
+}
+
+sm_status op_solve(const char* const* argv, int argc, sm_result* out) {
+  /* Formas: solve(eq,x) ou solve([eq1,eq2],[x,y]) */
+  std::vector<Expression> eqs, unk;
+  sm_parse_ctx ctx;
+  sm_u16 root;
+  bool too_big = false;
+  SolutionSet set;
+  // [SHC-222 / BATCH-ui-fixes member 3] Extra arguments beyond the documented surfaces
+  // (solve(eq,x) or solve([eq...],[x...])) were SILENTLY ignored: parse nothing, publish complete.
+  // Aligned with the named-refusal family (DIR-8 lean; the session's "too many arguments in call"
+  // diagnostic precedent): refuse upfront through the named invalid-input channel.
+  /* [AUDIT-REPL/E1] Recusa de ARIDADE agora sai NOMEADA. Zero literal novo: 'solve_arity' JA
+   * existe e ja e publicado pela rota forma-expressao para exatamente este fato (args.size() != 2)
+   * — a CONTRACTO documentado em ui/docs/grammar.md e 'solve(eq,x)' / 'solve([eq..],[x..])',
+   * aridade 2. Precedente direto da mesma classe: dsolve_arg_count (9d39f87). Antes: argc 3..4
+   * chegava cru (medido RED: 'solve(x==y,x,y)' sem <token>). */
+  if (argc != 2) {
+    copy_capped("solve_arity", out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+    return SYM_OP_INVALID_ARG;
+  }
+  memset(&ctx, 0, sizeof(ctx));
+  root = sm_parse(&ctx, argv[0]);
+  if (root == (sm_u16)-1) {
+    return SYM_OP_INVALID_ARG;
+  }
+  {
+    Expression head_e;
+    if (!convert(ctx, root, &head_e)) {
+      return SYM_OP_INVALID_ARG;
+    }
+    if (is_list(head_e)) {
+      auto items = head_e.args();
+      eqs.assign(items.begin(), items.end());
+    } else {
+      eqs.push_back(head_e);
+    }
+  }
+  memset(&ctx, 0, sizeof(ctx));
+  root = sm_parse(&ctx, argv[1]);
+  if (root == (sm_u16)-1) {
+    return SYM_OP_INVALID_ARG;
+  }
+  {
+    Expression head_e;
+    if (!convert(ctx, root, &head_e)) {
+      return SYM_OP_INVALID_ARG;
+    }
+    if (is_list(head_e)) {
+      auto items = head_e.args();
+      unk.assign(items.begin(), items.end());
+    } else {
+      unk.push_back(head_e);
+    }
+  }
+  if (unk.empty()) {
+    return SYM_OP_INVALID_ARG;
+  }
+  /* [DESIG-REPL/INEQ-FACE] Gate da face de desigualdades (gap nº6 do audit — antes caía em
+   * recusa CRUA do motor). Intercepta SOMENTE sistemas com relações PURAS (sem equação ==):
+   * sistemas MISTOS [equação, desigualdade] seguem para o motor histórico, que já filtra
+   * raízes pela relação (pins corpus 107/127 — '[x^2-2==0, x>0]'→'x=2^(1/2)' permanece). */
+  {
+    bool saw_pure_relation = false;
+    bool saw_equation_or_other = false;
+    Expression relation_node;
+    for (const Expression& eq : eqs) {
+      InequalityConstraint probe;
+      if (constraint_from_expression(eq, &probe) && probe.relation != Relation::Equal) {
+        saw_pure_relation = true;
+        relation_node = eq;
+      } else {
+        saw_equation_or_other = true;
+      }
+    }
+    if (saw_pure_relation && !saw_equation_or_other) {
+      if (eqs.size() != 1u) {
+        copy_capped("inequality_system_unsupported", out->qualifier, sizeof(out->qualifier),
+                    NULL_BOOL());
+        return SYM_OP_NOT_SUPPORTED;
+      }
+      if (unk.size() != 1u) {
+        copy_capped("solve_needs_single_variable", out->qualifier, sizeof(out->qualifier),
+                    NULL_BOOL());
+        return SYM_OP_NOT_SUPPORTED;
+      }
+      InequalitySolution solution;
+      const char* why = nullptr;
+      if (!solve_inequality_core(relation_node, unk[0], &solution, &why)) {
+        copy_capped(why, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+        return SYM_OP_NOT_SUPPORTED;
+      }
+      bool too_big_pub = false;
+      publish_inequality_solution(solution, out, &too_big_pub);
+      if (too_big_pub) {
+        return SYM_OP_RESOURCE_LIMIT;
+      }
+      return SYM_OP_OK;
+    }
+  }
+  /* [AUDIT-REPL/E1] Gate de ENTRADA apos a face de desigualdades (que ja saiu por seu proprio
+   * literal): se NENHUM membro do sistema e equacao ('=='), o que chegou nao e um problema de
+   * resolucao — falta a relacao. Causa append-only 'solve_requires_relation' em vez do canal cru
+   * (medido RED: 'solve(x,y)' -> 'recusado: entrada invalida para esta operacao' sem <token>).
+   * STATUS preservado: InvalidArgument, exatamente o que a lib ja devolvia por validate_solve_
+   * equations — unica diferenca visivel e o token, para nada mudar byte-a-byte alem dele.
+   * Evidencia de que a causa e a RELAÇÃO (e nao a multiplicidade de simbolos): 'solve(x==y,x)'
+   * resolve normalmente ('x=y'). */
+  if (!system_has_equation(eqs)) {
+    copy_capped("solve_requires_relation", out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+    return SYM_OP_INVALID_ARG;
+  }
+  /* [SOLVE-IDENTIDADE] equacao unica provadamente identica (equivalent sob prova:
+   * 'x==x', 'x+1==x+1', '2==2') tem solucao TODOS os valores da desconhecida — o
+   * motor devolvia <unknown> (ausencia de prova de vazio/nao-vazio). Identidade
+   * provada e fato completo: publica 'qualquer valor de <var>' em vez de <unknown>. */
+  if (eqs.size() == 1u && unk.size() == 1u && unk[0].type() == NodeType::Symbol) {
+    InequalityConstraint identity;
+    if (constraint_from_expression(eqs[0], &identity) && identity.relation == Relation::Equal) {
+      try {
+        if (equivalent(identity.lhs, identity.rhs)) {
+          std::size_t need = format_into(unk[0], nullptr, 0);
+          std::string var(need + 1u, '\0');
+          format_into(unk[0], var.data(), var.size());
+          var.resize(need);
+          out->n_entries = 1;
+          out->exact = true;
+          copy_capped("complete", out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+          copy_capped(var + ": qualquer valor", out->text, sizeof(out->text), NULL_BOOL());
+          return SYM_OP_OK;
+        }
+      } catch (...) {
+        /* sem prova de identidade: segue para o motor */
+      }
+    }
+  }
+  try {
+    SolveOptions opts; /* Complete por padrao: conjunto completo com condicoes */
+    set = solve(eqs, unk, Assumptions(), opts);
+  } catch (...) {
+    return SYM_OP_INVALID_ARG;
+  }
+  out->n_entries = 1;
+  {
+    sm_status fs = map_failure(set.failure);
+    if (fs != SYM_OP_OK) {
+      /* [SPRINT-0/RECUSAS-CRUAS fiada] o núcleo agora NOMEIA sua recusa estruturada
+       * (SolutionSet.refusal, canal tipado append-only): o literal canônico da lib vale mais que
+       * o palpite local de 'transcendental' e é publicado quando existe. Medido antes da fiação:
+       * 'solve([x*y==1,x+y==3],[x,y])' caía CRUO ('entrada invalida', audit §6.2/b7). */
+      if (set.refusal != SolveRefusal::None) {
+        copy_capped(solve_refusal_name(set.refusal), out->qualifier, sizeof(out->qualifier),
+                    NULL_BOOL());
+        return fs;
+      }
+      /* [SOLVE-NAMED] Recusa genérica ganhando causa quando a FORMA explica o motivo: equação com função
+       * transcendental fora das regras algébricas fecha em NotSupported sem dizer nada. Diagnóstico é
+       * feito sobre o input (presença de Log/Exp/arco-trig/etc.), nunca sobre resultado inventado. */
+      bool transcendental = false;
+      for (const Expression& eq : eqs) {
+        /* [SOLVE/UAF] mesmo padrão do classificador: args() é temporário, ponteiros não sobrevivem à
+         * iteração. Worklist por valor. */
+        std::vector<Expression> stack;
+        stack.push_back(eq);
+        while (!stack.empty()) {
+          const Expression node = stack.back();
+          stack.pop_back();
+          if (node.is_null()) continue;
+          if (node.type() == NodeType::Fn) {
+            const auto k = node.fn_kind();
+            if (k == FnKind::Log || k == FnKind::Exp || k == FnKind::ArcSin || k == FnKind::ArcCos ||
+                k == FnKind::ArcTan || k == FnKind::Sinh || k == FnKind::Cosh || k == FnKind::Tanh ||
+                k == FnKind::Erf || k == FnKind::Gamma) {
+              transcendental = true;
+              break;
+            }
+          }
+          const std::vector<Expression> children = node.args();
+          for (const Expression& child : children) stack.push_back(child);
+        }
+        if (transcendental) break;
+      }
+      if (transcendental) {
+        /* 23 bytes: cabe no canal de 32 com NUL sem cortar nenhuma palavra (lição já registrada nesta classe). */
+        copy_capped("transcendental_unsolved", out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+      }
+      return fs;
+    }
+  }
+  copy_capped(std::string(solve_status_name(set.status)), out->qualifier,
+              sizeof(out->qualifier), NULL_BOOL());
+  if (!set.conditions.empty()) {
+    std::string conds = format(set.conditions);
+    copy_capped(conds, out->conditions, sizeof(out->conditions), NULL_BOOL());
+  }
+  if (set.proven_empty()) {
+    /* Ausencia PROVADA != lista vazia silenciosa: fato declarado pelo motor. Medido antes desta linha:
+     * o rótulo saía [estado-desconhecido] ao lado de <complete> "conjunto vazio provado" — a apresentação
+     * afirmava ignorância onde o motor entregou PROVA. O flag 'exact' significa "o motor garantiu forma
+     * exata fechada", e a prova de que o conjunto é vazio é exatamente isso sobre o conjunto; por isso
+     * ele passa a true e o texto continua dizendo O QUE foi provado, nunca "zero soluções" mudo. */
+    out->exact = true;
+    copy_capped("sem solucoes (conjunto vazio provado)", out->text,
+                sizeof(out->text), NULL_BOOL());
+    out->n_entries = 1;
+    return SYM_OP_OK;
+  }
+  if (set.solutions.empty()) {
+    return SYM_OP_ABSENT; /* nada encontrado sem prova de vazio: ausencia honesta */
+  }
+  out->exact = (set.status == SolveStatus::Complete);
+  {
+    std::string joined;
+    size_t k;
+    for (k = 0; k < set.solutions.size(); k++) {
+      if (k > 0) {
+        joined += "\n";
+      }
+      const auto& sol = set.solutions[k];
+      size_t j;
+      for (j = 0; j < sol.size(); j++) {
+        if (j > 0) {
+          joined += ", ";
+        }
+        /* [SOLVE-SIMP] O valor publicado vinha na forma bruta do motor: medido em 'solve(exp(x)==1,x)',
+         * que imprmia x=mul(mul(-1,mul(-1,log(1))),pow(1,-1)) — vale 0, mas ninguém lê "x = 0". A camada
+         * de simplificação é pública e NÃO decide nada matemático: apenas reescreve a mesma expressão. */
+        /* Ausência nunca vira vazio mudo: se a simplificação devolver nó nulo, o valor BRUTO do motor
+         * continua sendo publicado (medido: 'solve(exp(x)==1,x)' imprmia "x=" sem nada depois). */
+        const Expression simplified = simplify(sol[j].to);
+        const Expression to_value = simplified.is_null() ? sol[j].to : simplified;
+        const Expression from_value = sol[j].from;
+        std::size_t need = format_into(from_value, nullptr, 0);
+        std::string a(need + 1u, '\0');
+        format_into(sol[j].from, a.data(), a.size());
+        a.resize(need);
+        joined += a;
+        joined += "=";
+        need = format_into(to_value, nullptr, 0);
+        std::string b(need + 1u, '\0');
+        /* Medido: dimensionar o buffer pela forma normalizada e preencher com a BRUTA (ou vice-versa)
+         * produzia "x=" vazio em solve(exp(x)==1,x). Uma única expressão alimenta tamanho E conteúdo. */
+        format_into(to_value, b.data(), b.size());
+        b.resize(need);
+        joined += b;
+      }
+      if (joined.size() + 1u > SYM_UI_MAX_TEXT) {
+        return SYM_OP_RESOURCE_LIMIT; /* nunca trunca no meio */
+      }
+    }
+    out->n_entries = (sm_u16)set.solutions.size();
+    copy_capped(joined, out->text, sizeof(out->text), &too_big);
+    if (too_big) {
+      return SYM_OP_RESOURCE_LIMIT;
+    }
+  }
+  return SYM_OP_OK;
+}
+
+/* [MAP/APPLY] Resolve o nome de funcao da cabeca no catalogo CONFIRMADO, seguindo as MESMAS
+ * regras de convert_fn ('ln' e alias de 'log'). Nome fora do catalogo => FnKind::None: a porta
+ * e nomeada pelo chamador (ausencia != palpite; parser de nomes fechados continua unico). */
+FnKind map_head_kind(const char* name) {
+  FnKind kind = fn_kind_of(std::string_view(name));
+  if (kind == FnKind::None && std::strcmp(name, "ln") == 0) {
+    kind = FnKind::Log;
+  }
+  return kind;
+}
+
+/* list(a,b,..): cada elemento vira expressao pelo parser do nucleo; o no List e montado pela
+ * fabrica da biblioteca (ordem literal = ordem dos argumentos; determinismo preservado). */
+sm_status op_list(const char* const* argv, int argc, sm_result* out) {
+  if (argc < 1) {
+    return SYM_OP_INVALID_ARG;
+  }
+  std::vector<Expression> items;
+  sm_err_cat cat = SYM_ERR_NONE;
+  bool too_big = false;
+  for (int i = 0; i < argc; i++) {
+    Expression e;
+    if (!text_to_expr(argv[i], &e, &cat)) {
+      return SYM_OP_INVALID_ARG;
+    }
+    items.push_back(e);
+  }
+  Expression seq = list(items);
+  out->n_entries = 1;
+  out->exact = true;
+  if (!expr_to_text(seq, out, &too_big)) {
+    return SYM_OP_RESOURCE_LIMIT;
+  }
+  return SYM_OP_OK;
+}
+
+/* map(f,[e1,..]): Map sobre os ELEMENTOS (M1 medido no oraculo: {f[a],f[b],f[c]}). A funcao
+ * e uma do catalogo confirmado aplicada por elemento; recusas nomeadas atravessam pelo canal
+ * try_map_list da biblioteca (qualifier carrega o literal canonico — paridade integrate/intg). */
+sm_status op_map(const char* const* argv, int argc, sm_result* out) {
+  if (argc != 2) {
+    return SYM_OP_INVALID_ARG;
+  }
+  const FnKind kind = map_head_kind(argv[0]);
+  if (kind == FnKind::None) {
+    /* cabeca fora do catalogo confirmado: recusa NOMEADA propria da borda (o vocabulário
+     * canonico da lib nao tem motivo 'head': aqui a porta e a tabela de nomes da sessao). */
+    copy_capped("map_head_not_in_catalog", out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+    return SYM_OP_INVALID_ARG;
+  }
+  Expression seq;
+  sm_err_cat cat = SYM_ERR_NONE;
+  bool too_big = false;
+  if (!text_to_expr(argv[1], &seq, &cat)) {
+    return SYM_OP_INVALID_ARG;
+  }
+  std::vector<Expression> results;
+  FrontierReport report;
+  try {
+    ExprFunction f = [kind](const Expression& e) { return make_fn(kind, {e}); };
+    if (!try_map_list(f, seq, results, report)) {
+      if (report.reason != NULL) {
+        copy_capped(report.reason, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+      }
+      return map_failure(report.failure);
+    }
+  } catch (...) {
+    return SYM_OP_INVALID_ARG; /* aridade/etc. validado pelo nuclea: trap = entrada invalida */
+  }
+  out->n_entries = 1;
+  out->exact = true;
+  if (!expr_to_text(list(results), out, &too_big)) {
+    return SYM_OP_RESOURCE_LIMIT;
+  }
+  return SYM_OP_OK;
+}
+
+/* apply(g,[a1,..]): TROCA DE CABECA (M3 medido: f[a,b,c]). Alvo precisa ser List — a porta
+ * espelha o literal canonico da biblioteca (apply_fn_target_not_a_list). Cabeca do catalogo
+ * respeita a aridade validada pelo nuclea (make_fn); identificador-as vira custom_function —
+ * identidade viaja no no, colisoes com o catalogo seguem recusadas pelo gate da fabrica. */
+sm_status op_apply(const char* const* argv, int argc, sm_result* out) {
+  if (argc != 2) {
+    return SYM_OP_INVALID_ARG;
+  }
+  Expression args;
+  sm_err_cat cat = SYM_ERR_NONE;
+  bool too_big = false;
+  if (!text_to_expr(argv[1], &args, &cat) || !is_list(args)) {
+    copy_capped("apply_fn_target_not_a_list", out->qualifier, sizeof(out->qualifier),
+                NULL_BOOL());
+    return SYM_OP_INVALID_ARG;
+  }
+  const std::vector<Expression> elems = args.args();
+  try {
+    Expression applied;
+    const FnKind kind = map_head_kind(argv[0]);
+    if (kind != FnKind::None) {
+      applied = make_fn(kind, elems); /* aridade POR ESPECIE validada pelo nuclea */
+    } else {
+      applied = custom_function(Identifier(argv[0]), elems);
+    }
+    if (applied.is_null()) {
+      return SYM_OP_ABSENT;
+    }
+    out->n_entries = 1;
+    out->exact = true;
+    if (!expr_to_text(applied, out, &too_big)) {
+      return SYM_OP_RESOURCE_LIMIT;
+    }
+  } catch (...) {
+    return SYM_OP_INVALID_ARG; /* colisão de nome / aridade: recusa nomeada da fabrica */
+  }
+  return SYM_OP_OK;
+}
+
+bool has_free_symbol_other_than(const Expression& e, const Identifier& var) {
+  if (e.is_null()) return false;
+  switch (e.type()) {
+    case NodeType::Add:
+    case NodeType::Mul:
+    case NodeType::Pow:
+    case NodeType::Fn: {
+      for (const Expression& child : e.args()) {
+        if (has_free_symbol_other_than(child, var)) return true;
+      }
+      return false;
+    }
+    case NodeType::Symbol:
+      return e.symbol_identity() != var;
+    default:
+      return false;
+  }
+}
+
+/* ===================== [SPRINT-1/F3 PLOT-FACE] amostragem da face-ploto =====================
+ * SYM_OP_SAMPLE(expr, var, xv): avalia a expressao em UM ponto e publica a aproximação decimal
+ * fixa (rotulada approximate na apresentacao). A COLETA das amostras e o DESENHO da grade vivem
+ * na sessao/ui (plot.c) — ZERO ROM nova na lib: este avaliador percorre a AST publica existente.
+ * Recusas NOMEADAS append-only no canal qualifier:
+ *   sample_arity / sample_expr_syntax / sample_point_invalid  — contrato da porta;
+ *   symbol_not_bound         — simbolo livre alem de 'var' (mesma disciplina do numv);
+ *   plot_constant_not_supported — 'i' e afins: face real, sem parte imaginaria;
+ *   plot_form_unsupported    — no fora da rota numerica desta porta (List, derivadas...);
+ *   sample_not_finite        — o PONTO nao tem valor publicavel (polo, log<=0, overflow):
+ *                              ausencia de ponto, e a sessao publica celula '?' NUNCA linha. */
+bool plot_form_check(const Expression& e, const Identifier& var) {
+  if (e.is_null()) return false;
+  switch (e.type()) {
+    case NodeType::Rational:
+      return true;
+    case NodeType::Add:
+    case NodeType::Mul:
+    case NodeType::Pow: {
+      for (const Expression& child : e.args()) {
+        if (!plot_form_check(child, var)) return false;
+      }
+      return true;
+    }
+    case NodeType::Fn: {
+      const FnKind kind = e.fn_kind();
+      switch (kind) {
+        case FnKind::Sin: case FnKind::Cos: case FnKind::Tan:
+        case FnKind::ArcSin: case FnKind::ArcCos: case FnKind::ArcTan:
+        case FnKind::Sinh: case FnKind::Cosh: case FnKind::Tanh:
+        case FnKind::Exp: case FnKind::Log: case FnKind::Abs:
+        case FnKind::Floor: case FnKind::Sign: case FnKind::Erf:
+          break;
+        default:
+          return false;
+      }
+      for (const Expression& child : e.args()) {
+        if (!plot_form_check(child, var)) return false;
+      }
+      return true;
+    }
+    case NodeType::Symbol:
+      return e.symbol_identity() == var;   /* outro simbolo = recusa nomeada na chamada */
+    case NodeType::Constant:
+      return is_constant_named(e, "pi") || is_constant_named(e, "e");
+    case NodeType::Extended:
+      return true;   /* +-inf/indeterminado avaliam como ausencia de ponto (celula '?') */
+    default:
+      return false;
+  }
+}
+
+std::optional<double> plot_eval(const Expression& e, const Identifier& var, double x_value) {
+  if (e.is_null()) return std::nullopt;
+  switch (e.type()) {
+    case NodeType::Rational: {
+      const auto rat = e.try_rational();
+      if (!rat || !rat->numerator().fits_long_long() || !rat->denominator().fits_long_long()) {
+        return std::nullopt;
+      }
+      return static_cast<double>(rat->numerator().to_long_long()) /
+             static_cast<double>(rat->denominator().to_long_long());
+    }
+    case NodeType::Symbol:
+      return e.symbol_identity() == var ? std::optional<double>(x_value) : std::nullopt;
+    case NodeType::Constant:
+      if (is_constant_named(e, "pi")) return std::optional<double>(3.14159265358979323846);
+      if (is_constant_named(e, "e")) return std::optional<double>(2.71828182845904523536);
+      return std::nullopt;
+    case NodeType::Extended:
+      return std::nullopt;   /* ausencia de ponto: a sessao publica '?' na celula */
+    case NodeType::Add:
+    case NodeType::Mul: {
+      double acc = (e.type() == NodeType::Add) ? 0.0 : 1.0;
+      for (const Expression& child : e.args()) {
+        const auto v = plot_eval(child, var, x_value);
+        if (!v) return std::nullopt;
+        acc = (e.type() == NodeType::Add) ? acc + *v : acc * *v;
+      }
+      return acc;
+    }
+    case NodeType::Pow: {
+      const std::vector<Expression> parts = e.args();
+      if (parts.size() != 2u) return std::nullopt;
+      const auto base = plot_eval(parts[0], var, x_value);
+      const auto expo = plot_eval(parts[1], var, x_value);
+      if (!base || !expo) return std::nullopt;
+      return std::pow(*base, *expo);
+    }
+    case NodeType::Fn: {
+      const std::vector<Expression> args = e.args();
+      if (args.size() != 1u) return std::nullopt;
+      const auto v = plot_eval(args[0], var, x_value);
+      if (!v) return std::nullopt;
+      switch (e.fn_kind()) {
+        case FnKind::Sin: return std::sin(*v);
+        case FnKind::Cos: return std::cos(*v);
+        case FnKind::Tan: return std::tan(*v);
+        case FnKind::ArcSin: return (*v >= -1.0 && *v <= 1.0) ? std::optional<double>(std::asin(*v)) : std::nullopt;
+        case FnKind::ArcCos: return (*v >= -1.0 && *v <= 1.0) ? std::optional<double>(std::acos(*v)) : std::nullopt;
+        case FnKind::ArcTan: return std::atan(*v);
+        case FnKind::Sinh: return std::sinh(*v);
+        case FnKind::Cosh: return std::cosh(*v);
+        case FnKind::Tanh: return std::tanh(*v);
+        case FnKind::Exp: return std::exp(*v);
+        case FnKind::Log: return (*v > 0.0) ? std::optional<double>(std::log(*v)) : std::nullopt;
+        case FnKind::Abs: return std::fabs(*v);
+        case FnKind::Floor: return std::floor(*v);
+        case FnKind::Sign: return (*v > 0.0) ? 1.0 : ((*v < 0.0) ? -1.0 : 0.0);
+        case FnKind::Erf: return std::erf(*v);
+        default: return std::nullopt;
+      }
+    }
+    default:
+      return std::nullopt;
+  }
+}
+
+sm_status op_sample(const char* const* argv, int argc, sm_result* out) {
+  if (argc != 3 || argv == nullptr) {
+    copy_capped(std::string("sample_arity"), out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+    return SYM_OP_INVALID_ARG;
+  }
+  Expression expr;
+  sm_err_cat cat = SYM_ERR_NONE;
+  bool too_big = false;
+  if (!text_to_expr(argv[0], &expr, &cat) || expr.is_null()) {
+    copy_capped(std::string("sample_expr_syntax"), out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+    return SYM_OP_INVALID_ARG;
+  }
+  const Identifier var(argv[1]);
+  char* endp = nullptr;
+  const double x_value = std::strtod(argv[2], &endp);
+  if (endp == argv[2] || *endp != '\0' || !std::isfinite(x_value)) {
+    copy_capped(std::string("sample_point_invalid"), out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+    return SYM_OP_INVALID_ARG;
+  }
+  try {
+    if (!plot_form_check(expr, var)) {
+      /* causa tipada por caso: simbolo livre vs forma fora da rota (mensagens distintas) */
+      const char* why = "plot_form_unsupported";
+      if (has_free_symbol_other_than(expr, var)) why = "symbol_not_bound";
+      copy_capped(std::string(why), out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+      return SYM_OP_INVALID_ARG;
+    }
+    const std::optional<double> value = plot_eval(expr, var, x_value);
+    if (!value || !std::isfinite(*value)) {
+      copy_capped(std::string("sample_not_finite"), out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+      return SYM_OP_INVALID_ARG;
+    }
+    std::snprintf(out->text, sizeof(out->text), "%.6f", *value);
+    out->n_entries = 1;
+    out->exact = false;
+    out->approximate = true;   /* rotulo honesto: a ilha dupla nunca diz 'exato' */
+    (void)too_big;
+    return SYM_OP_OK;
+  } catch (...) {
+    copy_capped(std::string("sample_trap"), out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+    return SYM_OP_INVALID_ARG;
+  }
+}
+
+sm_status dispatch(void* user, sm_op op, const char* const* argv, int argc,
+                   sm_result* out) {
+  (void)user;
+  if (out == NULL) {
+    return SYM_OP_OK;
+  }
+  // [UIF-F2 / BATCH-ui-followups member 2] Uniform entry guard: eight frontier doors
+  // (simplify, expand, factor, together, apart, cancel, trig_expand, trig_reduce) dereference
+  // argv[0] before any arity check, so a direct engine call with argc=0/argv=NULL segfaulted. The
+  // session door never produced this shape, but the public entry point exists; every affected door
+  // now refuses through the named invalid-input channel BEFORE any argv access (same convention
+  // family as SHC-221/SHC-222). Ops that already validated internally keep identical behavior.
+  if (argc < 1 || argv == NULL) {
+    return SYM_OP_INVALID_ARG;
+  }
+  memset(out, 0, sizeof(*out));
+  out->n_entries = 1;
+  switch (op) {
+    case SYM_OP_EVAL: return op_eval(argv, argc, out);
+    case SYM_OP_SAMPLE: return op_sample(argv, argc, out);
+    case SYM_OP_DIFF: return op_diff(argv, argc, out);
+    case SYM_OP_INTEGRATE: return op_integrate(argv, argc, out);
+    case SYM_OP_LIMIT: return op_limit(argv, argc, out);
+    case SYM_OP_SERIES: return op_series(argv, argc, out);
+    case SYM_OP_SIMPLIFY:
+      return run_frontier_report<>([](const Expression& e) { return simplify_report(e); },
+                                   argv[0], out);
+    case SYM_OP_EXPAND: {
+      try {
+        Expression e;
+        sm_err_cat cat = SYM_ERR_NONE;
+        bool big = false;
+        if (!text_to_expr(argv[0], &e, &cat)) {
+          return SYM_OP_INVALID_ARG;
+        }
+        out->exact = true;
+        Expression r = expand(e);
+        if (r.is_null()) {
+          return SYM_OP_ABSENT;
+        }
+        if (!expr_to_text(r, out, &big)) {
+          return SYM_OP_RESOURCE_LIMIT;
+        }
+        return SYM_OP_OK;
+      } catch (...) {
+        return SYM_OP_INVALID_ARG;
+      }
+    }
+    case SYM_OP_FACTOR:
+      // [SHC-226 / BATCH-ui-seam-fixes member 1] The factor door now routes through the PUBLIC
+      // factor_report sibling (SHC-195) instead of pure factor(): interrupted scans and domain
+      // refusals reach the user as typed statuses with named reasons via the SAME emission helper
+      // extracted for SHC-223 (that extraction was built for exactly this moment). The report's
+      // expression echoes the INPUT under refusal and is never published as an outcome.
+      return run_frontier_report<>(
+          [](const Expression& e) { return factor_report(e); }, argv[0], out);
+    case SYM_OP_TOGETHER:
+      return run_frontier_report<>(
+          [](const Expression& e) { return together_report(e); }, argv[0], out);
+    case SYM_OP_APART: {
+      // [SHC-223 / BATCH-ui-fixes member 2] apart(e[,x]): the second variable is advertised by
+      // grammar.md and the CMD table but was silently dropped; the library's two-argument overload
+      // (apart_report(expr, var), rational.hpp) existed unwired. Wiring the documented behavior is
+      // the honest direction; shapes the overload refuses keep their named absence channel (DIR-8:
+      // no lib capacity expansion in this batch).
+      Expression apart_e, apart_v;
+      sm_err_cat apart_cat = SYM_ERR_NONE;
+      if (!text_to_expr(argv[0], &apart_e, &apart_cat)) {
+        return SYM_OP_INVALID_ARG;
+      }
+      FrontierReport apart_rep;
+      try {
+        if (argc >= 2 && !text_to_expr(argv[1], &apart_v, &apart_cat)) {
+          // [UIF-F1 / BATCH-ui-followups member 1] An UNPARSEABLE slot-2 is a documented refusal,
+          // not a silent downgrade to the one-argument form: the verdict's faces (apart(e, 3+),
+          // apart(e, @@)) previously fell back and published OK. Named invalid-input refusal, same
+          // channel family and diagnostic style as SHC-222; parseable slots keep their exact paths.
+          return SYM_OP_INVALID_ARG;
+        }
+        apart_rep = argc >= 2 ? apart_report(apart_e, apart_v) : apart_report(apart_e);
+      } catch (...) {
+        return SYM_OP_INVALID_ARG;
+      }
+      return emit_frontier_report(apart_rep, out);
+    }
+    case SYM_OP_CANCEL:
+      return run_frontier_report<>(
+          [](const Expression& e) { return cancel_report(e); }, argv[0], out);
+    case SYM_OP_NUMERIC: return op_numeric(argv, argc, out);
+    case SYM_OP_EQUIVALENT: return op_equivalent(argv, argc, out);
+    case SYM_OP_SOLVE: return op_solve(argv, argc, out);
+    case SYM_OP_DEQ: return op_deq(argv, argc, out);
+    case SYM_OP_LIST: return op_list(argv, argc, out);
+    case SYM_OP_MAP: return op_map(argv, argc, out);
+    case SYM_OP_APPLY: return op_apply(argv, argc, out);
+    case SYM_OP_ROOTS: return op_roots(argv, argc, out);
+    case SYM_OP_FIND_ROOT: return op_find_root(argv, argc, out);
+    case SYM_OP_N_SUM: return op_n_series(argv, argc, out, false);
+    case SYM_OP_N_PRODUCT: return op_n_series(argv, argc, out, true);
+    case SYM_OP_N_INTEGRATE: return op_n_integrate(argv, argc, out);
+    case SYM_OP_OPTIMIZE: return op_optimize(argv, argc, out);
+    case SYM_OP_EVAL_AT: return op_eval_at(argv, argc, out);
+    case SYM_OP_TRIG_EXPAND: {
+      try {
+        Expression e;
+        sm_err_cat cat = SYM_ERR_NONE;
+        bool big = false;
+        if (!text_to_expr(argv[0], &e, &cat)) {
+          return SYM_OP_INVALID_ARG;
+        }
+        out->exact = true;
+        Expression r = trig_expand(e);
+        if (r.is_null()) {
+          return SYM_OP_ABSENT;
+        }
+        if (!expr_to_text(r, out, &big)) {
+          return SYM_OP_RESOURCE_LIMIT;
+        }
+        return SYM_OP_OK;
+      } catch (...) {
+        return SYM_OP_INVALID_ARG;
+      }
+    }
+    case SYM_OP_TRIG_REDUCE: {
+      try {
+        Expression e;
+        sm_err_cat cat = SYM_ERR_NONE;
+        bool big = false;
+        if (!text_to_expr(argv[0], &e, &cat)) {
+          return SYM_OP_INVALID_ARG;
+        }
+        out->exact = true;
+        Expression r = trig_reduce(e);
+        if (r.is_null()) {
+          return SYM_OP_ABSENT;
+        }
+        if (!expr_to_text(r, out, &big)) {
+          return SYM_OP_RESOURCE_LIMIT;
+        }
+        return SYM_OP_OK;
+      } catch (...) {
+        return SYM_OP_INVALID_ARG;
+      }
+    }
+    case SYM_OP_DECLARE_FN:
+      return op_declare_fn(argv, argc, out); /* [DECL-FIRST] registro de declarações */
+    case SYM_OP_SET_PRECISION: {
+      /* [SPEC-A4/§5-alt-2] Setting de precisão da sessão (molde do transporte SYM_OP_DECLARE_FN:
+       * a sessão notifica, o motor guarda). 'off' limpa; inteiro >=1 configura. A validação dura
+       * é da borda numv (que rotula fonte:session|explicita); aqui só se guardava o dado. */
+      if (argc != 1) return SYM_OP_INVALID_ARG;
+      if (strcmp(argv[0], "off") == 0) {
+        g_precision_setting_digits = 0;
+        return SYM_OP_OK;
+      }
+      char* endp = NULL;
+      const long long digits = strtoll(argv[0], &endp, 10);
+      if (endp == argv[0] || *endp != '\0' || digits < 1) {
+        return SYM_OP_INVALID_ARG;
+      }
+      g_precision_setting_digits = digits;
+      return SYM_OP_OK;
+    }
+    default:
+      return SYM_OP_NOT_SUPPORTED; /* operacao fora do contrato: nunca palpite */
+  }
+}
+
