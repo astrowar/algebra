@@ -1,0 +1,1 @@
+dsolve(y+y,y)recusado: entrada invalida para esta operacao <dsolve_equation_form_requires_relation>

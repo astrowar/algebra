@@ -1869,3 +1869,26 @@ divide como x + x/(x^2-1) → ASSÍNTOTA OBLÍQUA y=x com RESTO x/(x^2-1) que AN
 publica `crosses_asymptote,list(0)`: quem lê sabe que "assíntota" aqui NÃO implica "nunca toca".
 Polos ±1 com lados ±∞ (numerador não-nulo nas bordas ✓). Prova aritmética completa à mão; sem
 oracle WL necessário (Thm do livro + divisão polinomial verificável). no-gt.
+
+Lote RECUSA-NOMEADA dsolve (auditoria §6.2 gap-1 — último ponto CRU da lista de cinco;
+four dos cinco já foram nomeados em sprints anteriores: diff_order_not_positive_int,
+nonlinear_system_out_of_slice, intg-ranges virou face, integer_fora_do_alcance/SHC-174):
+
+## 366_dsolve_forma_eq_aridade
+`dsolve(x+y==1,y,z,w)` → `<dsolve_arg_count>`. A forma-equação aceita 2..3 args (convenção
+DSolve[eq,y,x]); com 4 argv a causa honesta é ARIDADE DA FORMA. Literal append-only sugerido
+pela própria auditoria (§5 tabela b8 / §6.2 item 1: candidato `dsolve_arg_count`). Antes: recusa
+CRUA 'entrada invalida' sem qualifier. K2 respeitado: recusas existentes NÃO foram rebatizadas.
+no-gt.
+
+## 367_dsolve_sonda_audit_crua
+`dsolve(y+y,y,z,w)` — a SONDA EXATA da auditoria (§6.2 item 1, primeira linha) agora sai
+nomeada `<dsolve_arg_count>` em vez do canal cru. Cabeça parseável + argc>3 + cabeça-não-classe
+e uma única condição detectável na borda (op_deq): sem inspeção de conteúdo além do parse. no-gt.
+
+## 368_dsolve_sem_relacao
+`dsolve(y+y,y)` → `<dsolve_equation_form_requires_relation>`. argc=2 cai na rota de equação, que
+consome APENAS nó SYM_N_EQ ('lhs==rhs'); 'y+y' parsea como expressão mas não é relação → causa
+nomeável e acionável (use '=='). Distingue-se de no_derivative_terms (que exige RELAÇÃO sem
+derivada): aqui nem a forma de equação foi atingida. Conversão-refused (g_conv) mantém prioridade
+sobre o novo literal — precedência DIR-8 intacta. no-gt.

@@ -4059,7 +4059,9 @@ DeqClassification classify_deq_equation(const Expression& eq, const Expression& 
 
 /* argv[0] é relação 'lhs == rhs'? Senão esta rota não se aplica e a porta segue pelo vocabulário de
  * classes — ausência nomeada em vez de exceção atravessando borda. */
-bool deq_parse_relation(const char* text, Expression* lhs, Expression* rhs) {
+bool deq_parse_relation(const char* text, Expression* lhs, Expression* rhs,
+                        bool* parsed_as_expression) {
+  if (parsed_as_expression != nullptr) *parsed_as_expression = false;
   sm_parse_ctx ctx;
   memset(&ctx, 0, sizeof(ctx));
   /* [D-RECUSA-NOMEADA/CMD] esta porta usa o PRÓPRIO contexto e chamava convert direto — a causa
@@ -4071,7 +4073,13 @@ bool deq_parse_relation(const char* text, Expression* lhs, Expression* rhs) {
   const sm_u16 root = sm_parse(&ctx, text);
   if (root == (sm_u16)-1) return false;
   const sm_node& node = ctx.nodes[root];
-  if (node.kind != SYM_N_EQ || node.n_kids != 2u) return false;
+  if (node.kind != SYM_N_EQ || node.n_kids != 2u) {
+    /* [AUDIT-§6.2/GAP-1] parseou como EXPRESSÃO mas não é RELAÇÃO ('y+y' em dsolve(y+y,y)): a
+     * causa é nomeável e acionável — a forma-equação da porta consome apenas 'lhs==rhs'. O flag
+     * deixa o chamador publicar o literal certo no qualifier (ausência sobre silêncio). */
+    if (parsed_as_expression != nullptr) *parsed_as_expression = true;
+    return false;
+  }
   Expression left, right;
   if (!convert(ctx, ctx.kids[node.kids_off], &left)) return false;
   if (!convert(ctx, ctx.kids[node.kids_off + 1], &right)) return false;
@@ -4211,7 +4219,8 @@ sm_status deq_equation_route(const char* const* argv, int argc, sm_result* out) 
     }
   }
   Expression lhs, rhs;
-  if (!deq_parse_relation(eq_src, &lhs, &rhs)) {
+  bool parsed_as_expression = false;
+  if (!deq_parse_relation(eq_src, &lhs, &rhs, &parsed_as_expression)) {
     /* [D-RECUSA-NOMEADA/CMD] recusa DE-CONVERSÃO dentro da equação ganha a causa tipada no
      * qualifier (mesmo padrão DIR-8 do op_eval); sintaxe/argv continuam sem qualifier. */
     if (g_conv_outcome == CONV_OP_REFUSED && g_conv_qualifier != nullptr) {
@@ -4219,6 +4228,11 @@ sm_status deq_equation_route(const char* const* argv, int argc, sm_result* out) 
       if (g_conv_detail_ptr != nullptr) {
         copy_capped(g_conv_detail_ptr, out->conditions, sizeof(out->conditions), NULL_BOOL());
       }
+    } else if (parsed_as_expression) {
+      /* [AUDIT-§6.2/GAP-1] cabeça parseável mas SEM '==' → a forma-equação exige relacao:
+       * literal append-only no canal qualifier (antes: recusa crua 'entrada invalida'). */
+      copy_capped("dsolve_equation_form_requires_relation", out->qualifier,
+                  sizeof(out->qualifier), NULL_BOOL());
     }
     return SYM_OP_INVALID_ARG;
   }
@@ -4335,7 +4349,28 @@ sm_status op_deq(const char* const* argv, int argc, sm_result* out) {
     if (routed != SYM_OP_INVALID_ARG) return routed;
   }
   const auto cls = deq_class_name_of(argv, argc);
-  if (!cls) return SYM_OP_INVALID_ARG;
+  if (!cls) {
+    /* [AUDIT-§6.2/GAP-1] Candidato do audit materializado: 'dsolve(x+y==1,y,z,w)' e
+     * 'dsolve(y+y,y,z,w)' recusavam CRUO. Com argc>3 a forma-equação (2..3 args) nem chega a
+     * ser tentada; e a cabeça não é nome-de-classe. Se a cabeça PARSA como expressão, a causa honesta é
+     * ARIDADE DA FORMA (literal append-only dsolve_arg_count); lixo não-parseável segue no
+     * canal mudo histórico (sintaxe não é problema desta porta). K2 respeitado: nenhuma recusa
+     * existente é rebatizada — só pontos CRUDOS ganham nome. */
+    if (argc > 3) {
+      sm_parse_ctx ctx;
+      memset(&ctx, 0, sizeof(ctx));
+      g_conv_outcome = CONV_OK;
+      g_conv_qualifier = nullptr;
+      const sm_u16 root = sm_parse(&ctx, argv[0]);
+      if (root != (sm_u16)-1) {
+        Expression head;
+        if (convert(ctx, root, &head) && !head.is_null()) {
+          copy_capped("dsolve_arg_count", out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+        }
+      }
+    }
+    return SYM_OP_INVALID_ARG;
+  }
   try {
     auto parse_arg = [&](int index, Expression* target) -> bool {
       sm_err_cat cat = SYM_ERR_NONE;

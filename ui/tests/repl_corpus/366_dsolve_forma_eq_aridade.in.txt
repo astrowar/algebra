@@ -1,0 +1,1 @@
+dsolve(x+y==1,y,z,w)
