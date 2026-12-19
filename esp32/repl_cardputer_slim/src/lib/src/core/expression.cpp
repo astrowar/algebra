@@ -1,0 +1,548 @@
+// Nucleo: construcao da AST e igualdade estrutural. Nenhum texto participa da
+// semantica; a impressao vive em core/format.cpp.
+#include "symmath/core/expression.hpp"
+#include "symmath/core/trap.hpp"
+#include "internal/node_build.hpp"
+
+#include <algorithm>
+#include <cstring>
+#include <cstdint>
+#include <optional>
+#include <stdexcept>
+
+namespace symmath {
+
+namespace {
+
+// Bits do payload Numeric: comparação bit-exata faz dois NaN com os mesmos bits serem iguais
+// entre si (reflexiva), alinhada com a regra documentada em core/equivalence.hpp.
+std::uint64_t numeric_payload_bits(double value) {
+  std::uint64_t bits = 0;
+  std::memcpy(&bits, &value, sizeof bits);
+  return bits;
+}
+
+}  // namespace
+
+const char* node_type_name(NodeType type) {
+  switch (type) {
+    case NodeType::Rational: return "rational";
+    case NodeType::Symbol: return "symbol";
+    case NodeType::Constant: return "constant";
+    case NodeType::Add: return "add";
+    case NodeType::Mul: return "mul";
+    case NodeType::Pow: return "pow";
+    case NodeType::Fn: return "fn";
+    case NodeType::Lambda: return "lambda";
+    case NodeType::Apply: return "apply";
+    case NodeType::Hold: return "hold";
+    case NodeType::List: return "list";
+    case NodeType::Derivative: return "derivative";
+    case NodeType::RootOf: return "rootof";
+    case NodeType::Complex: return "complex";
+    case NodeType::Numeric: return "numeric";
+    case NodeType::Extended: return "extended";
+    case NodeType::Piecewise: return "piecewise";
+    case NodeType::Inactive: return "inactive";
+  }
+  return "?";
+}
+
+const char* extended_kind_name(ExtendedKind kind) {
+  switch (kind) {
+    case ExtendedKind::PosInfinity: return "+infinity";
+    case ExtendedKind::NegInfinity: return "-infinity";
+    case ExtendedKind::ComplexInfinity: return "complex-infinity";
+    case ExtendedKind::Indeterminate: return "indeterminate";
+  }
+  return "?";
+}
+
+std::string_view fn_kind_name(FnKind kind) {
+  switch (kind) {
+    case FnKind::None: return "";
+    case FnKind::Sin: return "sin";
+    case FnKind::Cos: return "cos";
+    case FnKind::Tan: return "tan";
+    case FnKind::Exp: return "exp";
+    case FnKind::Log: return "log";
+    case FnKind::Gamma: return "gamma";
+    case FnKind::Abs: return "abs";
+    case FnKind::ArcSin: return "arcsin";
+    case FnKind::ArcCos: return "arccos";
+    case FnKind::ArcTan: return "arctan";
+    case FnKind::Sinh: return "sinh";
+    case FnKind::Cosh: return "cosh";
+    case FnKind::Tanh: return "tanh";
+    case FnKind::Erf: return "erf";
+    case FnKind::Floor: return "floor";
+    case FnKind::Sign: return "sign";
+    case FnKind::EvEqual: return "==";
+    case FnKind::EvNotEqual: return "!=";
+    case FnKind::EvLess: return "<";
+    case FnKind::EvGreater: return ">";
+    case FnKind::EvGreaterEq: return ">=";
+    case FnKind::EvLessEq: return "<=";
+    case FnKind::EvAnd: return "and";
+    case FnKind::EvOr: return "or";
+    case FnKind::EvNot: return "not";
+    case FnKind::BigO: return "O";
+  }
+  return "?";
+}
+
+std::vector<std::string_view> catalog_fn_names() {
+  // Lista derivada do mesmo switch que imprime: não há uma segunda verdade sobre nomes.
+  std::vector<std::string_view> names;
+  for (int k = static_cast<int>(FnKind::None) + 1;   // pula None (sem nome)
+       k <= static_cast<int>(FnKind::EvLessEq); ++k) {   // [DESIG-FASE1] ultimo do catalogo
+    const std::string_view text = fn_kind_name(static_cast<FnKind>(k));
+    if (!text.empty()) names.push_back(text);
+  }
+  return names;
+}
+
+FnKind fn_kind_of(std::string_view name) {
+  // SHC-024/GAP-N: inversao DERIVADA do MESMO switch que imprime (simetrica de
+  // catalog_fn_names, mesma regra "nao ha uma segunda verdade sobre nomes"). Antes era uma
+  // cadeia de ifs manual que omitia exatamente "and"/"or"/"not" — roundtrip quebrado nos dois
+  // sentidos contra tudo que format()/catalog_fn_names() emitem. Com a inversao, a bijecao
+  // nome<->kind vale por construcao; nomes fora do catalogo seguem mapeando para None.
+  for (int k = static_cast<int>(FnKind::None) + 1;   // pula None (sem nome)
+       k <= static_cast<int>(FnKind::EvLessEq); ++k) {   // [DESIG-FASE1] ate o fim do catalogo
+    const std::string_view text = fn_kind_name(static_cast<FnKind>(k));
+    if (!text.empty() && text == name) return static_cast<FnKind>(k);
+  }
+  return FnKind::None;
+}
+
+// QV2 elo 1 — DESTRUIÇÃO ITERATIVA da floresta de filhos (arbitragem VIA D ratificada;
+// ver declaração em include/symmath/core/expression.hpp para a impossibilidade demonstrada
+// do critério-letra intrusivo e as condições E1-E3 que esta implementação resolve).
+//
+// Heap ±0 POR CONSTRUÇÃO: a worklist é um array de handles IntrusivePtr VAZIOS na PILHA (antes
+// shared_ptr; [INTRUSIVE-RC] a semântica de movimento é idêntica); mover posse para dentro nunca aloca (assign sobre slot vazio = roubo de ponteiro). O único heap tocado é o FREE dos buffers vector já alocados em construção — idêntico ao caminho anterior.
+//
+// Condições da arbitragem:
+//  (1) DAG-safe: cada aresta é movida EXATAMENTE UMA vez do seu vetor dono (pop/move na fonte);
+//  (2) posse movida nunca escrita em nó-const compartilhado: só drenamos quando use_count()==1
+//      (dono exclusivo PROVADO nesse instante — ninguém mais lê/escreve aquela floresta); nós
+//      genuinamente compartilhados mantém suas arestas e caem no teardown por refcount normal
+//      (status quo, acotado pelo teto de construção CORE-DEPTH);
+//  (3) lifetime-sound: todo filho extraído vive em posse real (slot da pilha) até sua liberação
+//      ordenada; nenhum acesso a memória já liberada (slots movidos-from ficam vazios);
+//  (4) overflow além de K => as arestas remanescentes PERMANEM no victim e sua própria liberação
+//      recursiva é ACOTADA pelo teto CORE-DEPTH — nunca pior que o status quo pré-VIA-D;
+//  (5) fluxo excepcional: nada neste corpo lança (moves de handles IntrusivePtr e pop_back não falham),
+//      de modo que o unwind RAII dos slots vacila-trivialmente sem vazamento/double-free.
+
+/* [NODE-UNION] Ciclo de vida do payload ativo por tipo. Tipos estruturais (Add/Mul/Pow/List/
+ * Derivative/Piecewise/RootOf/Lambda/Apply/Inactive/Complex) NÃO têm membro escalar: a união
+ * vive em storage cru e nada é construído/destruído além de args. Numeric/Extended são triviais
+ * mas inicializados por forma; Rational/Symbol/Constant/Fn têm membros não-triviais e seguem
+ * placement-new explícito — atribuições posteriores das fábricas (node->rational = …) acontecem
+ * sobre membro JÁ-construído, exatamente como no layout antigo. */
+namespace {
+void node_construct_payload(Node* node, NodeType type) {
+  switch (type) {
+    case NodeType::Rational:
+    case NodeType::Numeric: new (&node->value) NumericValue(); break;   // [F6] um campo, dois tipos
+    case NodeType::Symbol:
+    case NodeType::Constant: new (&node->symbol_id) Identifier(); break;
+    case NodeType::Fn: new (&node->fn_payload) FnPayload(); break;
+    case NodeType::Extended: new (&node->extended) ExtendedKind(ExtendedKind::Indeterminate); break;
+    default: break;   // storage cru: payload inexistente para este tipo
+  }
+}
+void node_destroy_payload(Node* node) {
+  switch (node->type) {
+    case NodeType::Rational:
+    case NodeType::Numeric: node->value.~NumericValue(); break;         // [F6] simétrico ao ctor
+    case NodeType::Symbol:
+    case NodeType::Constant: node->symbol_id.~Identifier(); break;
+    case NodeType::Fn: node->fn_payload.~FnPayload(); break;
+    default: break;   // triviais ou sem membro: nada a destruir
+  }
+}
+}  // namespace
+
+Node::Node(NodeType node_type) : type(node_type) {
+  node_construct_payload(this, type);
+}
+
+Node::Node(const Node& other) : type(other.type), args(other.args) {
+  node_construct_payload(this, type);
+  switch (type) {
+    case NodeType::Rational:
+    case NodeType::Numeric: new (&value) NumericValue(other.value); break;   // [F6]
+    case NodeType::Symbol:
+    case NodeType::Constant: new (&symbol_id) Identifier(other.symbol_id); break;
+    case NodeType::Fn: new (&fn_payload) FnPayload(other.fn_payload); break;
+    case NodeType::Extended: new (&extended) ExtendedKind(other.extended); break;
+    default: break;
+  }
+}
+
+Node::Node(Node&& other) noexcept : type(other.type), args(std::move(other.args)) {
+  node_construct_payload(this, type);
+  switch (type) {
+    case NodeType::Rational:
+    case NodeType::Numeric: new (&value) NumericValue(std::move(other.value)); break;   // [F6]
+    case NodeType::Symbol:
+    case NodeType::Constant: new (&symbol_id) Identifier(std::move(other.symbol_id)); break;
+    case NodeType::Fn: new (&fn_payload) FnPayload(std::move(other.fn_payload)); break;
+    case NodeType::Extended: new (&extended) ExtendedKind(other.extended); break;
+    default: break;
+  }
+}
+
+Node::~Node() {
+  node_destroy_payload(this);
+  constexpr std::size_t kCapacity = 64;
+  if (args.size() > kCapacity) return;   // cond. (4): status quo documentado
+
+  NodePtr pending[kCapacity];            // slots VAZIOS: pilha, zero heap
+  std::size_t top = 0;
+  for (NodePtr& child : args) pending[top++] = std::move(child);   // cond. (1)
+  args.clear();                          // libera o buffer (free, não alloc)
+
+  while (top != 0) {
+    --top;
+    NodePtr victim = std::move(pending[top]);   // posse real até aqui (cond. 3)
+    const auto& kids = victim->args;
+    if (kids.empty() || victim.use_count() != 1) continue;         // cond. (2)
+    auto& mutable_kids = const_cast<std::vector<NodePtr>&>(kids);  // dono exclusivo provado
+    while (!mutable_kids.empty() && top < kCapacity) {
+      pending[top++] = std::move(mutable_kids.back());             // cond. (1)
+      mutable_kids.pop_back();
+    }
+    // Fim do escopo: victim liberado com args já drenados => liberação O(1), sem recurse.
+  }
+}
+
+NodeType Expression::type() const {
+  static const NodeType kDefault = NodeType::Rational;
+  if (node_ == nullptr) return kDefault;
+  return node_->type;
+}
+
+Rational Expression::rational_value() const {
+  if (node_ == nullptr || node_->type != NodeType::Rational) return Rational();
+  /* [F6] nó Rational SEMPRE carrega a alternativa Rational do variant — value_or nunca dispara;
+   * o portão por tipo acima continua sendo o que garante isso. */
+  auto exact = node_->value.to_rational();
+  return exact ? *exact : Rational();
+}
+
+Identifier Expression::symbol_identity() const {
+  if (node_ == nullptr) return Identifier();
+  if (node_->type != NodeType::Symbol && node_->type != NodeType::Constant)
+    return Identifier();
+  return node_->symbol_id;
+}
+
+FnKind Expression::fn_kind() const {
+  if (node_ == nullptr || node_->type != NodeType::Fn) return FnKind::None;
+  return node_->fn_payload.kind;
+}
+
+std::optional<Rational> Expression::try_rational() const {
+  if (node_ == nullptr || node_->type != NodeType::Rational) return std::nullopt;
+  return node_->value.to_rational();
+}
+
+std::optional<Identifier> Expression::try_symbol_identity() const {
+  if (node_ == nullptr) return std::nullopt;
+  if (node_->type != NodeType::Symbol && node_->type != NodeType::Constant)
+    return std::nullopt;
+  return node_->symbol_id;
+}
+
+std::optional<FnKind> Expression::try_fn_kind() const {
+  if (node_ == nullptr || node_->type != NodeType::Fn) return std::nullopt;
+  return node_->fn_payload.kind;
+}
+
+// [B2] Mesma disciplina dos tres irmaos defensivos: presenca == "o no é desse tipo".
+// A fonte do valor é o MESMO campo que numeric_payload() lê — nenhuma segunda verdade aritmética.
+std::optional<double> Expression::try_numeric_payload() const {
+  if (node_ == nullptr || node_->type != NodeType::Numeric) return std::nullopt;
+  /* [F6] MESMA porta do irmão (to_double do campo único): paridade bit-a-bit do [B2] preservada —
+   * round-trip Rational/double dentro do variant não altera bits de double. */
+  return node_->value.to_double();
+}
+
+std::vector<Expression> Expression::args() const {
+  std::vector<Expression> out;
+  if (node_ == nullptr) return out;
+  out.reserve(node_->args.size());
+  for (const auto& arg : node_->args) out.emplace_back(arg);
+  return out;
+}
+
+bool Expression::operator==(const Expression& other) const {
+  return expr_equal(*this, other);
+}
+
+// [ROM-01] Definicoes fora de linha dos membros especiais declarados no cabecalho.
+Expression::~Expression() = default;
+// [ROM-01 C] Construtor NodePtr fora de linha.
+Expression::Expression(NodePtr node) : node_(std::move(node)) {}
+Expression::Expression(const Expression&) = default;
+Expression::Expression(Expression&&) = default;
+Expression& Expression::operator=(const Expression&) = default;
+Expression& Expression::operator=(Expression&&) = default;
+
+namespace {
+
+// [ROM-03] Nucleo privado de construcao n-aria: um unico corpo para Add/Mul/Pow/Complex/Fn.
+// O intervalo de operandos e consumido sincronicamente (push_operand copia o NodePtr); nenhum
+// ponteiro do chamador e retido. Rejeicao de operando nulo, limites e diagnosticos permanecem
+// nos helpers existentes (new_node/push_operand/adopt).
+Expression build_nary(NodeType type, FnKind fn_kind, const Expression* operands,
+                      std::size_t count, const char* context) {
+  auto node = new_node(type);
+  if (fn_kind != FnKind::None) node->fn_payload.kind = fn_kind;
+  for (std::size_t index = 0; index < count; ++index) push_operand(node, operands[index], context);
+  return Expression(adopt(std::move(node)));
+}
+
+Expression build_add(const std::vector<Expression>& terms) {
+  return build_nary(NodeType::Add, FnKind::None, terms.data(), terms.size(), "add");
+}
+
+Expression build_mul(const std::vector<Expression>& factors) {
+  return build_nary(NodeType::Mul, FnKind::None, factors.data(), factors.size(), "mul");
+}
+
+}  // namespace
+
+// --- Construtores -----------------------------------------------------------
+
+Expression symbol(std::string_view name) {
+  // '#' marca sufixo GERADO (renomeação alfa, C#N de condições); usuário não usa.
+  if (std::string_view(name).find('#') != std::string_view::npos)
+    reject("symbol: nome de usuario nao pode conter '#' — pertence ao gerador");
+  auto node = new_node(NodeType::Symbol);
+  node->symbol_id = Identifier(name);
+  return Expression(adopt(std::move(node)));
+}
+
+Expression symbol(const Identifier& id) {
+  auto node = new_node(NodeType::Symbol);
+  node->symbol_id = id;
+  return Expression(adopt(std::move(node)));
+}
+
+Expression constant(std::string_view name) {
+  auto node = new_node(NodeType::Constant);
+  node->symbol_id = Identifier(name);
+  return Expression(adopt(std::move(node)));
+}
+
+Expression approximate(Numeric value) {
+  auto node = new_node(NodeType::Numeric);
+  // O double viaja como Rational de bits? Não: guardamos o valor em campo próprio para que a
+  // fronteira permaneça visível no tipo do nó (é "numeric", nunca "rational").
+  node->value = NumericValue(value.value());   // ctor implícito double → MachineReal
+  return Expression(adopt(std::move(node)));
+}
+
+bool is_approximate(const Expression& value) {
+  return !value.is_null() && value.type() == NodeType::Numeric;
+}
+
+Numeric numeric_value_of(const Expression& value) {
+  if (!is_approximate(value)) return Numeric{};
+  return Numeric{value.numeric_payload()};
+}
+
+Expression complex_number(const Expression& real_part, const Expression& imaginary_part) {
+  const Expression parts[] = {real_part, imaginary_part};
+  // Operando nulo e entrada invalida (D17); a rejeicao vive em push_operand.
+  return build_nary(NodeType::Complex, FnKind::None, parts, 2, "complex_number");
+}
+
+bool is_complex_number(const Expression& value) {
+  return !value.is_null() && value.type() == NodeType::Complex;
+}
+
+Expression complex_real_part(const Expression& value) {
+  if (!is_complex_number(value)) return Expression();
+  const auto parts = value.args();
+  return parts.empty() ? Expression() : parts[0];
+}
+
+Expression complex_imaginary_part(const Expression& value) {
+  if (!is_complex_number(value)) return Expression();
+  const auto parts = value.args();
+  return parts.size() < 2 ? Expression() : parts[1];
+}
+
+Expression number(long long value) {
+  auto node = new_node(NodeType::Rational);
+  node->value = NumericValue(Rational(value));
+  return Expression(adopt(std::move(node)));
+}
+
+Expression rational(long long numerator, long long denominator) {
+  auto node = new_node(NodeType::Rational);
+  node->value = NumericValue(Rational(numerator, denominator));
+  return Expression(adopt(std::move(node)));
+}
+
+// Coeficientes arbitrários (D7): mesma construção, corpo vindo de Integer.
+Expression number(const Integer& value) {
+  auto node = new_node(NodeType::Rational);
+  node->value = NumericValue(Rational(value));
+  return Expression(adopt(std::move(node)));
+}
+
+Expression rational(const Integer& numerator, const Integer& denominator) {
+  auto node = new_node(NodeType::Rational);
+  node->value = NumericValue(Rational(numerator, denominator));
+  return Expression(adopt(std::move(node)));
+}
+
+Expression make_add(const std::vector<Expression>& terms) { return build_add(terms); }
+
+Expression make_mul(const std::vector<Expression>& factors) { return build_mul(factors); }
+
+Expression make_pow(const Expression& base, const Expression& exponent) {
+  const Expression operands[] = {base, exponent};
+  return build_nary(NodeType::Pow, FnKind::None, operands, 2, "pow");
+}
+
+Expression make_fn(FnKind kind, const std::vector<Expression>& args) {
+  return build_nary(NodeType::Fn, kind, args.data(), args.size(), "make_fn");
+}
+
+Expression lambda(const std::vector<Identifier>& parameters, const Expression& body) {
+  auto node = new_node(NodeType::Lambda);
+  // Parametros sao identidades atomicas, guardadas como nos Symbol folha.
+  for (const auto& parameter : parameters) {
+    auto leaf = new_node(NodeType::Symbol);
+    leaf->symbol_id = parameter;
+    node->args.push_back(adopt(std::move(leaf)));
+  }
+  push_operand(node, body, "lambda");
+  return Expression(adopt(std::move(node)));
+}
+
+Expression apply_function(const Expression& function_term,
+                          const std::vector<Expression>& arguments) {
+  auto node = new_node(NodeType::Apply);
+  push_operand(node, function_term, "apply_function");
+  for (const auto& argument : arguments) push_operand(node, argument, "apply_function");
+  return Expression(adopt(std::move(node)));
+}
+
+NodeType expression_head(const Expression& expression) {
+  if (expression.is_null()) return NodeType::Rational;
+  return expression.type();
+}
+
+Expression add(std::initializer_list<Expression> terms) {
+  return build_add(std::vector<Expression>(terms));
+}
+
+Expression mul(std::initializer_list<Expression> factors) {
+  return build_mul(std::vector<Expression>(factors));
+}
+
+// --- Operadores -------------------------------------------------------------
+
+Expression operator+(Expression a) { return a; }
+Expression operator-(const Expression& a) { return mul({number(-1), a}); }   // [CONSTREF] sem cópia do parâmetro
+
+Expression operator+(const Expression& a, const Expression& b) { return add({a, b}); }
+Expression operator-(const Expression& a, const Expression& b) { return add({a, -b}); }
+Expression operator*(const Expression& a, const Expression& b) { return mul({a, b}); }
+Expression operator/(const Expression& a, const Expression& b) {
+  return mul({a, pow(b, -1LL)});
+}
+Expression operator^(const Expression& a, const Expression& b) { return pow(a, b); }
+
+Expression pow(const Expression& base, const Expression& exponent) {
+  return make_pow(base, exponent);
+}
+
+Expression pow(const Expression& base, long long exponent) {
+  return make_pow(base, number(exponent));
+}
+
+#define SYMMATH_FN(kind, fname) \
+  Expression fname(const Expression& x) { return make_fn(FnKind::kind, {x}); }
+
+SYMMATH_FN(Sin, sin)
+SYMMATH_FN(Cos, cos)
+SYMMATH_FN(Tan, tan)
+SYMMATH_FN(ArcSin, arcsin)
+SYMMATH_FN(ArcCos, arccos)
+SYMMATH_FN(ArcTan, arctan)
+SYMMATH_FN(Erf, erf)
+SYMMATH_FN(Floor, floor)
+SYMMATH_FN(Sign, sign)
+SYMMATH_FN(Sinh, sinh)
+SYMMATH_FN(Cosh, cosh)
+SYMMATH_FN(Tanh, tanh)
+SYMMATH_FN(Exp, exp)
+SYMMATH_FN(Log, log)
+SYMMATH_FN(Gamma, gamma)
+SYMMATH_FN(Abs, abs)
+
+#undef SYMMATH_FN
+
+Expression sqrt(const Expression& x) { return pow(x, rational(1, 2)); }
+
+// Açúcar estructural DEC-06=B: los cuatro recíprocos son POW con expoente −1 sobre la función
+// análoga — nada de enum, nada de estado; pura construcción (ver doc del header para sus
+// implicaciones en matching/impresión).
+Expression sec(const Expression& x) { return pow(cos(x), number(-1)); }
+Expression csc(const Expression& x) { return pow(sin(x), number(-1)); }
+Expression sech(const Expression& x) { return pow(cosh(x), number(-1)); }
+Expression csch(const Expression& x) { return pow(sinh(x), number(-1)); }
+
+// --- Utilitarios ------------------------------------------------------------
+
+// Igualdade estrutural COMPLETA: além de tipo e operandos, le os payloads discriminantes que
+// structural_order já usa (extended_kind, numeric_payload bit-exato, fn_payload.identity) — F1:
+// +inf nunca pode ser igual a Indeterminate, approx(0.5) != approx(0.25), f != g.
+bool expr_equal(const Expression& a, const Expression& b) {
+  if (a.is_null() || b.is_null()) return a.is_null() && b.is_null();
+  if (a.type() != b.type()) return false;
+  switch (a.type()) {
+    case NodeType::Rational: return a.rational_value() == b.rational_value();
+    case NodeType::Symbol:
+    case NodeType::Constant: return a.symbol_identity() == b.symbol_identity();
+    case NodeType::Extended: return a.node()->extended == b.node()->extended;
+    case NodeType::Numeric:
+      return numeric_payload_bits(a.numeric_payload()) == numeric_payload_bits(b.numeric_payload());
+    case NodeType::Fn: {
+      if (a.fn_kind() != b.fn_kind()) return false;
+      if (a.node()->fn_payload.identity != b.node()->fn_payload.identity) return false;   // funções custom
+      break;
+    }
+    default: break;
+  }
+  const auto left = a.args();
+  const auto right = b.args();
+  if (left.size() != right.size()) return false;
+  for (std::size_t i = 0; i < left.size(); ++i)
+    if (!expr_equal(left[i], right[i])) return false;
+  return true;
+}
+
+std::size_t count_nodes(const Expression& e) {
+  if (e.is_null()) return 0;
+  std::size_t total = 1;
+  for (const auto& arg : e.args()) total += count_nodes(arg);
+  return total;
+}
+
+}  // namespace symmath
+
+// [ROM-02] Instancias explicitas dos vetores do nucleo (par com os extern template dos headers);
+// fora do namespace symmath, como exige a regra de instancia explicita para templates da std.
+template class std::vector<symmath::Expression>;
+template class std::vector<symmath::NodePtr>;

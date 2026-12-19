@@ -1,0 +1,226 @@
+// Limites REAL por avaliacao exata + analise racional (calculo/limit_detail): pontos de
+// continuidade viram valor direto; 0/0 racionais saem por cancel()/gcd; polos resolvem por
+// paridade de multiplicidade nas laterais; +-infinito comparando grau-vs-grau. Oscilacao
+// detectada sintaticamente vira Bounded ("tem cotas"); qualquer forma fora desses dominios
+// devolve Unknown SEM valor — "não sei" nunca vira numero fabricado nem "não existe".
+#include "internal/ast_args.hpp"
+#include "symmath/calculus/limit.hpp"
+#include "calculus/calc_detail.hpp"
+#include <functional>
+
+#include "calculus/limit_detail.hpp"
+#include "internal/trace.hpp"
+
+namespace symmath {
+
+namespace {
+
+LimitResult make_unknown() {
+  LimitResult result;
+  result.status = LimitStatus::Unknown;
+  result.failure = FailureKind::None;
+  return result;
+}
+
+// Contrato do header: limit NUNCA aceita entrada aproximada (exatidade racional evita o
+// cancelamento numerico documentado em "Possible Issues"). Varredura estrutural barata.
+bool carries_approximation(const Expression& expression) {
+  if (expression.is_null()) return false;
+  if (expression.type() == NodeType::Numeric) return true;
+  for (const Expression& child : expression.args())
+    if (carries_approximation(child)) return true;
+  return false;
+}
+
+LimitResult from_point(const limit_detail::PointResult& point) {
+  LimitResult result;
+  result.status = point.status;
+  result.failure = point.failure;
+  if (point.value) result.value = *point.value;
+  /* [SPRINT-2/F1] chokepoint único PointResult->LimitResult: Exists sem falha estruturada é
+   * decisão EXATA da rota racional/estendida (canon_rat / limites estendidos provados em
+   * limit_detail) => ExactComputation. Demais statuses (DoesNotExist/Bounded/Unknown) não alegam
+   * origem de validação: permanecem no default Unverified (ausência != palpite). */
+  if (result.status == LimitStatus::Exists && result.failure == FailureKind::None)
+    result.origin = ProofOrigin::ExactComputation;
+  return result;
+}
+
+// Condicoes so quando a politica pede explicitamente (Always) e o caminho usou cancelamento:
+// registra var- != alvo. Automatic/Never nao fabricam condicao alguma (contrato do header).
+Assumptions conditions_for(const Expression& variable, const Expression& target, bool cancelled,
+                           ConditionPolicy policy) {
+  Assumptions conditions;
+  if (!cancelled || policy != ConditionPolicy::Always) return conditions;
+  Assumption item;
+  item.kind = PredicateKind::Nonzero;
+  item.subject = make_add({variable, make_mul({number(-1), target})});
+  return Assumptions{std::vector<Assumption>{item}};
+}
+
+LimitResult apply_point(const Expression& expression, const LimitPoint& point,
+                        ConditionPolicy policy, CanonBudget& budget) {
+  const DirectionKind direction = point.direction.kind;
+  if (direction == DirectionKind::Complex || direction == DirectionKind::Angle) {
+    TRACE_STEP("limit/direction_unsupported", expression, Expression(),
+               "direcao Complex/Angle sem algoritmo aqui: Unknown honesto, nunca palpite");
+    return make_unknown();   // modos sem algoritmo aqui: ausencia honesta
+  }
+  if (is_extended(point.target)) {
+    const ExtendedKind kind = extended_kind_of(point.target);
+    if (kind != ExtendedKind::PosInfinity && kind != ExtendedKind::NegInfinity)
+      return make_unknown();
+    return from_point(limit_detail::infinite_limit(expression, point.variable, kind, budget));
+  }
+  const auto target = point.target.try_rational();
+  if (!target) return make_unknown();
+  const auto point_result =
+      limit_detail::finite_limit(expression, point.variable, *target, direction, budget);
+  LimitResult result = from_point(point_result);
+  result.conditions = conditions_for(point.variable, point.target, point_result.used_cancellation,
+                                     policy);
+  if (result.status == LimitStatus::Unknown && result.failure == FailureKind::None)
+    TRACE_STEP("limit/status_decision", expression, result.value,
+               "nenhuma regra cobriu a forma (continuidade/cancelamento/polo/grau): Unknown honesto");
+  return result;
+}
+
+// --- helpers do canal componente-a-componente [N4=A] -------------------------------------
+
+// Motivo nomeado para o bloqueio: falha estruturada do escalar propaga verbatim; sem valor e
+// sem falha declarada = as regras nao cobrem a forma => NotSupported (categoria do enum).
+FailureKind blocking_kind(const LimitResult& component) {
+  return is_failure(component.failure) ? component.failure : FailureKind::NotSupported;
+}
+
+LimitVectorResult invalid_container() {
+  LimitVectorResult result;   // entrada sem no List: motivo nomeado, nunca vazio mudo
+  result.failure = FailureKind::InvalidArgument;
+  return result;
+}
+
+}  // namespace
+
+const char* direction_kind_name(DirectionKind kind) {
+  switch (kind) {
+    case DirectionKind::TwoSided: return "two-sided";
+    case DirectionKind::FromAbove: return "from-above";
+    case DirectionKind::FromBelow: return "from-below";
+    case DirectionKind::Complex: return "complex";
+    case DirectionKind::Angle: return "angle";
+  }
+  return "?";
+}
+
+const char* limit_status_name(LimitStatus status) {
+  switch (status) {
+    case LimitStatus::Exists: return "exists";
+    case LimitStatus::DoesNotExist: return "does-not-exist";
+    case LimitStatus::Bounded: return "bounded";
+    case LimitStatus::Unknown: return "unknown";
+  }
+  return "?";
+}
+
+namespace {
+// [SHC-233] Local named guard mirroring the integrate/series family: counts two logarithm nodes whose
+// constant argument folds to a negative rational (outside the real domain). Same conservative scope as
+// documented at the integration site; existing refusal channel reused (InvalidArgument structured result).
+bool limit_detail_carries_duplicate_literal_invalid_log(const Expression& expression) {
+  if (expression.is_null()) return false;
+  // [ROM-08] Shared traversal owner in calc_detail (identical body to the integration site);
+  // threshold stays here.
+  const long long occurrences = calc_detail::count_literal_invalid_log_nodes(expression);
+  return occurrences >= 2;
+}
+}  // namespace
+
+LimitResult limit(const Expression& expression, const LimitPoint& point,
+                  const Assumptions&, const LimitOptions& options) {
+  if (expression.is_null() || point.variable.type() != NodeType::Symbol) {
+    LimitResult result;
+    result.failure = FailureKind::InvalidArgument;
+    return result;
+  }
+  // [SHC-233] Symmetric literal duplicate-invalid-log guard at the entry: the constant pair
+  // log(-1) - log(-1) evaluated to Exists 0 (measured) while series refuses the class since B-03.
+  // Conservative scope: CONSTANT arguments folding to a negative rational only (see integrate.cpp note).
+  if (limit_detail_carries_duplicate_literal_invalid_log(expression)) {
+    LimitResult result;
+    result.failure = FailureKind::InvalidArgument;
+    return result;
+  }
+  if (carries_approximation(expression)) {   // F6/gap anterior: contrato "nunca aproxima" agora VALIDADO
+    LimitResult result;
+    result.failure = FailureKind::InvalidArgument;
+    return result;
+  }
+  if (limit_detail::oscillatory(expression, point.variable)) {
+    TRACE_STEP("limit/oscillatory_bounded", expression, Expression(),
+               "oscilacao detectada SINTATICAMENTE (sin/cos de argumento nao limitado): Bounded");
+    LimitResult result;
+    result.status = LimitStatus::Bounded;
+    return result;
+  }
+  CanonBudget budget{options.limits.max_nodes == 0 ? 4096 : options.limits.max_nodes};
+  return apply_point(expression, point, options.conditions, budget);
+}
+
+LimitResult limit_nested(const Expression& expression, const std::vector<LimitPoint>& points,
+                         const Assumptions&, const LimitOptions& options) {
+  // Ordem aplicada LITERALMENTE: points[0] primeiro, cada passo sobre o resultado anterior.
+  // Um passo nao resolvido propaga seu status — a ordem interna/externa jamais se perde.
+  if (points.empty()) {
+    LimitResult result;
+    result.failure = FailureKind::InvalidArgument;
+    return result;
+  }
+  LimitResult current = limit(expression, points[0], {}, options);
+  for (std::size_t i = 1; i < points.size() && current.resolved(); ++i)
+    current = limit(current.value, points[i], {}, options);
+  return current;
+}
+
+LimitResult limit_multivariate(const Expression&, const std::vector<LimitPoint>&,
+                               const Assumptions&, const LimitOptions&) {
+  // GAP documentado: existencia simultanea nao decorre dos iterados e os caminhos especiais
+  // exigem deteccao explicita que ainda nao ha — permanece ausencia honesta.
+  LimitResult result;
+  result.failure = FailureKind::NotSupported;
+  return result;
+}
+
+// [N4=A] Canal vetor-like: o MESMO ponto vale para todos os elementos do List, em ordem
+// literal. O primeiro componente sem valor bloqueia o canal com motivo nomeado; os resolvidos
+// ate ai permanecem reportáveis em `.components` (o bloqueante entra com seu proprio status).
+LimitVectorResult limit_vector(const Expression& vector_expression, const LimitPoint& point,
+                               const Assumptions& assumptions, const LimitOptions& options) {
+  if (!is_list(vector_expression)) return invalid_container();
+  const std::vector<Expression> elements = vector_expression.args();
+  LimitVectorResult result;
+  for (std::size_t index = 0; index < elements.size(); ++index) {
+    const LimitResult component = limit(elements[index], point, assumptions, options);
+    result.components.push_back(component);
+    if (!component.resolved()) {
+      TRACE_STEP("limit/vector_blocked", elements[index], Expression(),
+                 "componente sem valor: canal bloqueado com motivo nomeado (N4=A)");
+      result.blocked_at = index;
+      result.failure = blocking_kind(component);
+      return result;
+    }
+  }
+  return result;
+}
+
+
+// [ROM-PAS-6] Out-of-line definitions of the public result special members declared in
+// include/symmath/calculus/limit.hpp and include/symmath/solver/solve.hpp.
+
+LimitResult::LimitResult() = default;
+LimitResult::~LimitResult() = default;
+LimitResult::LimitResult(const LimitResult&) = default;
+LimitResult::LimitResult(LimitResult&&) noexcept = default;
+LimitResult& LimitResult::operator=(const LimitResult&) = default;
+LimitResult& LimitResult::operator=(LimitResult&&) noexcept = default;
+
+}  // namespace symmath

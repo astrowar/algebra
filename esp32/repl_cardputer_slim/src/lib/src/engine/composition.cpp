@@ -1,0 +1,593 @@
+// Composicao e operacoes funcions REAIS: map/nest/fold/select sobre a AST via o walker
+// compartilhado (internal/walk.hpp) e reducao beta na unidade privada engine/term_apply.
+//
+// CONTRATO DE PARADA das rotas iterativas (fixed_point / nest_while): as assinaturas publicas
+// puras devolvem apenas Expression; os limites defensivos vem de default_limits() e o estouro
+// devolve a ultima forma observavel sem sinalizar erro (gap historico documentado no relatorio).
+// [BUG-11/DEC-24(5)] As rotas ITERATIVAS ganharam irmaS com canal de falha NOMEADO
+// (*_report / try_*): mesmo nucleo compartilhado => a API antiga permanece byte-idêntica
+// por construcao; o struct CompositionOutcome carrega converged/steps_used/FailureKind/reason.
+// [BUG-11b (=F13)] compose/nest_list/fold_left (rotas NAO iterativas) ganharam irmaS
+// *_report por ADICAO pura: as APIs puras ficam textualmente intactas e cada nucleo
+// nomeia a propria ausencia (FailureKind + reason ASCII); ver include/.../composition.hpp.
+#include "internal/ast_args.hpp"
+#include "engine/term_apply.hpp"
+
+#include "internal/walk.hpp"
+#include "symmath/core/complexity.hpp"  // [MEM-BUDGET] estimate_footprint da cobrança pré-alocação
+#include "symmath/core/trap.hpp"
+#include "symmath/engine/composition.hpp"
+#include "symmath/engine/limits.hpp"
+#include "symmath/engine/patterns.hpp"  // [DEC-FUT-03] match(): matcher REAL reaproveitado, nao reescrito
+
+#include <optional>
+#include <vector>
+
+namespace symmath {
+
+namespace {
+
+bool positive_count(long long times) {
+  if (times < 0) reject("nest/nest_list: contagem negativa nao tem dominio");
+  return true;
+}
+
+// [MEM-BUDGET/R4(1)(2)] Cobranca PREFEITURA das alocacoes: estimate_footprint(form) ×
+// kFootprintSafetyFactor (fator documentado em limits.hpp: subestimação medida ~1,6x no caso
+// pesado) contra o orcamento de default_limits(). A recusa e NOMEADA (FailureKind::ResourceLimit
+// + reason ASCII por operacao) — forma parcial jamais publicada como sucesso; `expression` do
+// outcome conserva a ultima forma observavel, como ja faz o teto de nos.
+bool over_memory_budget(const ResourceLimits& limits, const Expression& form) {
+  return limits.exceeds_memory_estimate(estimate_footprint(form));
+}
+
+void collect_matching(const Expression& expression, const ExpressionPredicate& predicate,
+                      std::vector<Expression>& out) {
+  if (expression.is_null()) return;
+  if (predicate(expression)) out.push_back(expression);
+  for (const Expression& child : expression.args()) collect_matching(child, predicate, out);
+}
+
+// [DEC-FUT-03] Mesma coleta pre-order da irma acima com o casamento do motor de padroes no lugar
+// do predicado tipado: ordem canonica documentada no header (no corrente antes dos filhos).
+void collect_pattern_matches(const Expression& expression, const Pattern& pattern,
+                             std::vector<Expression>& out) {
+  if (expression.is_null()) return;
+  if (match(expression, pattern)) out.push_back(expression);
+  for (const Expression& child : expression.args()) collect_pattern_matches(child, pattern, out);
+}
+
+bool all_lists(const std::initializer_list<Expression>& operands) {
+  for (const Expression& operand : operands)
+    if (!is_list(operand)) return false;
+  return true;
+}
+
+std::size_t list_size(const Expression& operand) { return ast_arg_count(operand); }
+
+bool aligned_lengths(const std::initializer_list<Expression>& operands) {
+  std::size_t expected = 0;
+  bool first = true;
+  for (const Expression& operand : operands) {
+    if (first) { expected = list_size(operand); first = false; continue; }
+    if (list_size(operand) != expected) return false;
+  }
+  return true;
+}
+
+// Classificacao unica dos operandos do MapThread: motivo literal nomeado para o canal try_*
+// (paridade com a recusa silenciosa da API antiga via mesmo predicado).
+bool map_thread_classify(const std::initializer_list<Expression>& operands, const char*& refusal) {
+  if (!all_lists(operands)) { refusal = "map_thread_operand_not_a_list"; return false; }
+  if (!aligned_lengths(operands)) { refusal = "map_thread_lists_length_mismatch"; return false; }
+  return true;
+}
+
+// Nucleo com canal estruturado — UNICA fonte verdade da rota (a API pura devolve apenas
+// .expression; paridade byte-idêntica por construcao). Paradas nomeadas:
+//   functor devolve ausencia -> InvalidArgument; node ceiling / teto de iteracoes -> ResourceLimit;
+//   reaparecencia estrutural (ciclo) -> converged=false + reason, failure permanece None
+//   (nenhuma categoria da casa descreve orbita periodica; o veredito vive em `converged`).
+CompositionOutcome fixed_point_core(const Expression& expression, const ExprFunction& function) {
+  const ResourceLimits limits = default_limits();
+  std::vector<Expression> seen{expression};
+  Expression current = expression;
+  CompositionOutcome outcome;
+  for (long long step = 0; step < limits.iterations; ++step) {
+    if (over_memory_budget(limits, current)) {  // ANTES de alocar dentro do functor (R4(1))
+      outcome.failure = FailureKind::ResourceLimit;
+      outcome.reason = "fixed_point_memory_budget_exceeded";
+      return outcome;
+    }
+    Expression next = function(current);
+    outcome.expression = next;
+    outcome.steps_used = step + 1;
+    if (next.is_null()) {
+      outcome.failure = FailureKind::InvalidArgument;
+      outcome.reason = "fixed_point_functor_returns_absence";
+      return outcome;
+    }
+    if (next == current) { outcome.converged = true; return outcome; }
+    if (limits.exceeds(count_nodes(next))) {
+      outcome.failure = FailureKind::ResourceLimit;
+      outcome.reason = "fixed_point_node_ceiling_exceeded";
+      return outcome;
+    }
+    // Cobranca tambem na ADOCAO: um unico passo pode explodir alem do orcamento mesmo partindo
+    // de uma forma dentro dele — adotar sem cobrar publicaria resultado estourado como sucesso.
+    if (over_memory_budget(limits, next)) {
+      outcome.failure = FailureKind::ResourceLimit;
+      outcome.reason = "fixed_point_memory_budget_exceeded";
+      return outcome;
+    }
+    for (const Expression& form : seen)
+      if (form == next) { outcome.reason = "fixed_point_structural_cycle"; return outcome; }
+    seen.push_back(next);
+    current = next;
+  }
+  outcome.failure = FailureKind::ResourceLimit;
+  outcome.reason = "fixed_point_iteration_ceiling_exceeded";
+  return outcome;
+}
+
+// Saida pelo teto de iteracoes implica predicado AINDA verdadeiro na ultima avaliacao (a condicao
+// `step < iterations` falhou antes do teste do predicado) => nao-convergencia e deterministica.
+CompositionOutcome nest_while_core(const Expression& expression, const ExpressionPredicate& keep_going,
+                                   const ExprFunction& function) {
+  const ResourceLimits limits = default_limits();
+  Expression current = expression;
+  CompositionOutcome outcome;
+  outcome.expression = expression;
+  long long step = 0;
+  for (; step < limits.iterations && keep_going(current); ++step) {
+    if (over_memory_budget(limits, current)) {  // ANTES do predicado e do functor alocarem
+      outcome.failure = FailureKind::ResourceLimit;
+      outcome.reason = "nest_while_memory_budget_exceeded";
+      return outcome;
+    }
+    current = function(current);
+    outcome.expression = current;
+    outcome.steps_used = step + 1;
+    if (over_memory_budget(limits, current)) {  // cobranca na adocao do passo
+      outcome.failure = FailureKind::ResourceLimit;
+      outcome.reason = "nest_while_memory_budget_exceeded";
+      return outcome;
+    }
+  }
+  if (step < limits.iterations) {
+    outcome.converged = true;
+    return outcome;
+  }
+  outcome.failure = FailureKind::ResourceLimit;
+  outcome.reason = "nest_while_predicate_holds_at_iteration_limit";
+  return outcome;
+}
+
+Expression zip_positions(ExprMultiFunction function,
+                         const std::initializer_list<Expression>& operands, std::size_t length) {
+  std::vector<Expression> results;
+  for (std::size_t position = 0; position < length; ++position) {
+    std::vector<Expression> tuple;
+    for (const Expression& operand : operands) tuple.push_back(operand.args()[position]);
+    results.push_back(function(tuple));
+  }
+  return list(results);
+}
+
+// [BUG-11b (=F13)] Nucleos com canal estruturado das rotas NAO iterativas — adicao pura: as APIs
+// puras de compose/nest_list/fold_left permanecem com o codigo historico intacto (inclusive os
+// traps de contagem negativa); aqui a ausencia vira FailureKind + reason ASCII nomeados.
+// Recusaveis comuns: functor incapaz (!std::function) detectado ANTES de ser chamado (regra
+// NO_EXCEPTIONS: nunca chamar alvo vazio); ausencia devolvida pelo functor => InvalidArgument;
+// excecoes de funtores de usuario propagam sem catch (regra da casa).
+CompositionOutcome compose_core(const Expression& expression,
+                                const std::initializer_list<ExprFunction>& steps) {
+  CompositionOutcome outcome;
+  outcome.expression = expression;
+  if (steps.size() == 0) {
+    outcome.failure = FailureKind::InvalidArgument;
+    outcome.reason = "compose_empty_step_list";
+    return outcome;
+  }
+  Expression current = expression;
+  long long applied = 0;
+  for (const ExprFunction& step : steps) {
+    if (!step) {
+      outcome.failure = FailureKind::InvalidArgument;
+      outcome.reason = "compose_null_functor";
+      break;
+    }
+    Expression next = step(current);
+    if (next.is_null()) {
+      outcome.failure = FailureKind::InvalidArgument;
+      outcome.reason = "compose_step_returns_absence";
+      break;
+    }
+    current = next;
+    ++applied;
+  }
+  outcome.expression = current;
+  outcome.steps_used = applied;
+  outcome.converged = !is_failure(outcome.failure);
+  return outcome;
+}
+
+CompositionOutcome nest_list_core(const Expression& expression, long long times,
+                                  const ExprFunction& function, std::vector<Expression>& history) {
+  const ResourceLimits limits = default_limits();
+  CompositionOutcome outcome;
+  outcome.expression = expression;
+  history.assign(1, expression);  // minimo coerente {e}; recusas antes do loop nao avaliam nada
+  if (times < 0) {
+    outcome.failure = FailureKind::InvalidArgument;
+    outcome.reason = "nest_list_negative_times";
+    return outcome;
+  }
+  if (times > limits.iterations) {
+    outcome.failure = FailureKind::ResourceLimit;
+    outcome.reason = "nest_list_iteration_ceiling_exceeded";
+    return outcome;
+  }
+  if (!function) {
+    outcome.failure = FailureKind::InvalidArgument;
+    outcome.reason = "nest_list_null_functor";
+    return outcome;
+  }
+  for (long long step = 0; step < times; ++step) {
+    if (over_memory_budget(limits, history.back())) {  // ANTES de alocar dentro do functor
+      outcome.steps_used = static_cast<long long>(history.size() - 1);  // etapas validas executadas
+      outcome.failure = FailureKind::ResourceLimit;
+      outcome.reason = "nest_list_memory_budget_exceeded";
+      return outcome;
+    }
+    Expression next = function(history.back());
+    if (next.is_null()) {
+      outcome.steps_used = static_cast<long long>(history.size() - 1);  // etapas validas executadas
+      outcome.failure = FailureKind::InvalidArgument;
+      outcome.reason = "nest_list_functor_returns_absence";
+      return outcome;  // history nunca recebe a ausencia: so etapas validas executadas
+    }
+    if (over_memory_budget(limits, next)) {  // cobranca antes de history crescer
+      outcome.steps_used = static_cast<long long>(history.size() - 1);  // etapas validas executadas
+      outcome.failure = FailureKind::ResourceLimit;
+      outcome.reason = "nest_list_memory_budget_exceeded";
+      return outcome;  // history nunca recebe a forma acima do orcamento
+    }
+    history.push_back(next);
+  }
+  outcome.expression = history.back();
+  outcome.steps_used = times;
+  outcome.converged = true;  // times==0 -> {e} com sucesso explicito (paridade gr-F13)
+  return outcome;
+}
+
+}  // namespace
+
+ExprFunction apply_term(const Expression& function_term) {
+  return [function_term](const Expression& argument) {
+    return term_apply(function_term, argument);
+  };
+}
+
+CompositionOutcome apply_term_report(const Expression& function_term,
+                                          const Expression& argument) {
+  // [SHC-205] Named-exceedance channel: mirrors the *_report family semantics (expression keeps
+  // the last observable form; converged/failure/reason carry the truth about the stop).
+  CompositionOutcome outcome;
+  if (function_term.is_null()) return outcome;
+  const TermApplyOutcome run = term_apply_outcome(function_term, argument);
+  outcome.expression = run.expression;
+  outcome.converged = run.converged;
+  outcome.steps_used = run.rounds_used;
+  if (!run.converged) {
+    outcome.failure = FailureKind::ResourceLimit;
+    outcome.reason = "beta reduction reached the internal round ceiling (kBetaRounds)";
+  } else {
+    outcome.failure = FailureKind::None;
+  }
+  return outcome;
+}
+
+Expression map_terms(const Expression& expression, ExprFunction function) {
+  return map_at_levels(expression, std::move(function), first_level());
+}
+
+Expression map_at_levels(const Expression& expression, ExprFunction function, LevelSpec levels) {
+  if (expression.is_null()) return expression;
+  // [SHC-234] Honest absence must not be reinterpreted as corrupt construction. Measured red state
+  // before this fix (probe tmp/probe_s234.*): the beta-ceiling absence of SHC-205 (a faithful null from
+  // the functor) flowed into this wrapper, where an optional-wrapped NULL counted as a replacement and
+  // the parent rebuild hit the push_operand named reject — leaking a construction error through the pure
+  // face, and aborting under the NO_EXCEPTIONS profile (exit 127 measured). The walk now records any
+  // element-wise absence and propagates honest absence for the WHOLE mapped tree instead of attempting
+  // a rebuild around a null operand; refusal beats publication (owner directive DIR-8). Semantics note
+  // registered: an element that cannot be mapped makes the entire mapping absent rather than silently
+  // publishing the unmapped neighbours as if complete.
+  bool element_absent = false;
+  const Expression rebuilt = rewrite_levels(expression, levels,
+      [&](const Expression& node, long long) -> std::optional<Expression> {
+        const Expression applied = function(node);
+        if (applied.is_null()) {
+          element_absent = true;
+          return std::nullopt;   // local no-op keeps the walk well-formed; absence travels upward
+        }
+        return std::optional<Expression>(applied);
+      });
+  if (element_absent) return Expression();
+  return rebuilt;
+}
+
+Expression compose(const Expression& expression, const std::initializer_list<ExprFunction>& steps) {
+  Expression current = expression;
+  for (const ExprFunction& step : steps) current = step(current);
+  return current;
+}
+
+ExprFunction compose_functions(ExprFunction outer, ExprFunction inner) {
+  return [outer = std::move(outer), inner = std::move(inner)](const Expression& expression) {
+    return outer(inner(expression));
+  };
+}
+
+Expression nest(const Expression& expression, long long times, ExprFunction function) {
+  if (!positive_count(times)) return expression;  // unreachable: reject eh [[noreturn]]
+  Expression current = expression;
+  for (long long step = 0; step < times; ++step) current = function(current);
+  return current;
+}
+
+std::vector<Expression> nest_list(const Expression& expression, long long times,
+                                  ExprFunction function) {
+  if (!positive_count(times)) return {expression};
+  std::vector<Expression> history{expression};
+  for (long long step = 0; step < times; ++step) history.push_back(function(history.back()));
+  return history;
+}
+
+Expression nest_while(const Expression& expression, ExpressionPredicate keep_going,
+                      ExprFunction function) {
+  return nest_while_core(expression, std::move(keep_going), std::move(function)).expression;
+}
+
+CompositionOutcome nest_while_report(const Expression& expression, ExpressionPredicate keep_going,
+                                          ExprFunction function) {
+  return nest_while_core(expression, std::move(keep_going), std::move(function));
+}
+
+Expression fold_left(const Expression& initial, const std::vector<Expression>& elements,
+                     ExprBinary operation) {
+  Expression accumulator = initial;
+  for (const Expression& element : elements) accumulator = operation(accumulator, element);
+  return accumulator;
+}
+
+// [BUG-11b] Recusas estruturais antes de avaliar; lista vazia e sucesso classe-L (fold definido
+// com 0 aplicacoes, expression == inicial) — decisao registrada no header e nos testes.
+CompositionOutcome fold_left_core(const Expression& initial,
+                                  const std::vector<Expression>& elements,
+                                  const ExprBinary& operation) {
+  const ResourceLimits limits = default_limits();
+  CompositionOutcome outcome;
+  outcome.expression = initial;
+  if (initial.is_null()) {
+    outcome.failure = FailureKind::InvalidArgument;
+    outcome.reason = "fold_left_null_initial";
+    return outcome;
+  }
+  if (!operation) {
+    outcome.failure = FailureKind::InvalidArgument;
+    outcome.reason = "fold_left_null_operation";
+    return outcome;
+  }
+  if (elements.size() > static_cast<std::size_t>(limits.iterations)) {
+    outcome.failure = FailureKind::ResourceLimit;
+    outcome.reason = "fold_left_iteration_ceiling_exceeded";
+    return outcome;
+  }
+  Expression accumulator = initial;
+  long long applied = 0;
+  for (const Expression& element : elements) {
+    if (element.is_null()) {
+      outcome.steps_used = applied;
+      outcome.failure = FailureKind::InvalidArgument;
+      outcome.reason = "fold_left_null_element";
+      return outcome;
+    }
+    if (over_memory_budget(limits, accumulator)) {  // ANTES de alocar dentro da operacao
+      outcome.steps_used = applied;
+      outcome.failure = FailureKind::ResourceLimit;
+      outcome.reason = "fold_left_memory_budget_exceeded";
+      return outcome;
+    }
+    Expression next = operation(accumulator, element);
+    if (next.is_null()) {
+      outcome.steps_used = applied;
+      outcome.failure = FailureKind::InvalidArgument;
+      outcome.reason = "fold_left_operation_returns_absence";
+      return outcome;
+    }
+    if (over_memory_budget(limits, next)) {  // cobranca antes de adotar o acumulado
+      outcome.steps_used = applied;
+      outcome.failure = FailureKind::ResourceLimit;
+      outcome.reason = "fold_left_memory_budget_exceeded";
+      return outcome;
+    }
+    accumulator = next;
+    ++applied;
+  }
+  outcome.expression = accumulator;
+  outcome.steps_used = applied;
+  outcome.converged = true;
+  return outcome;
+}
+
+CompositionOutcome compose_report(const Expression& expression,
+                                       const std::initializer_list<ExprFunction>& steps) {
+  return compose_core(expression, steps);
+}
+
+CompositionOutcome nest_list_report(const Expression& expression, long long times,
+                                         ExprFunction function, std::vector<Expression>& history) {
+  return nest_list_core(expression, times, function, history);
+}
+
+CompositionOutcome fold_left_report(const Expression& initial,
+                                         const std::vector<Expression>& elements,
+                                         ExprBinary operation) {
+  return fold_left_core(initial, elements, operation);
+}
+
+Expression fixed_point(const Expression& expression, ExprFunction function) {
+  return fixed_point_core(expression, std::move(function)).expression;
+}
+
+CompositionOutcome fixed_point_report(const Expression& expression, ExprFunction function) {
+  return fixed_point_core(expression, std::move(function));
+}
+
+std::vector<Expression> select_subexpressions(const Expression& expression,
+                                              ExpressionPredicate predicate) {
+  std::vector<Expression> matches;
+  collect_matching(expression, predicate, matches);
+  return matches;
+}
+
+bool try_select_subexpressions(const Expression& expression, ExpressionPredicate predicate,
+                               std::vector<Expression>& matches, FrontierReport& report) {
+  matches.clear();
+  if (expression.is_null()) {
+    report = FrontierReport{Expression(), FailureKind::InvalidArgument, "select_null_expression"};
+    return false;
+  }
+  collect_matching(expression, predicate, matches);
+  report = FrontierReport{expression, FailureKind::None, nullptr};  // vazio legitimo = classe-L
+  return true;
+}
+
+// [DEC-FUT-03] Face por PADRAO ESTRUTURAL: reusa o traversal pre-order acima + match() real de
+// patterns.hpp; `Pattern` é tipo-valor sem estado nulo => nenhum motivo novo nasceu aqui (ver
+// bloco normativo em composition.hpp e docs/MIGRATION.md). Gate/relatorio idênticos à irma.
+std::vector<Expression> select_subexpressions(const Expression& expression, const Pattern& pattern) {
+  std::vector<Expression> matches;
+  collect_pattern_matches(expression, pattern, matches);
+  return matches;
+}
+
+bool try_select_subexpressions(const Expression& expression, const Pattern& pattern,
+                               std::vector<Expression>& matches, FrontierReport& report) {
+  matches.clear();
+  if (expression.is_null()) {
+    report = FrontierReport{Expression(), FailureKind::InvalidArgument, "select_null_expression"};
+    return false;
+  }
+  collect_pattern_matches(expression, pattern, matches);
+  report = FrontierReport{expression, FailureKind::None, nullptr};  // vazio legitimo = classe-L
+  return true;
+}
+
+Expression map_thread(ExprMultiFunction function,
+                      const std::initializer_list<Expression>& operand_lists) {
+  const char* refusal = nullptr;
+  if (!map_thread_classify(operand_lists, refusal)) return Expression();
+  std::size_t length = 0;
+  for (const Expression& operand : operand_lists) { length = list_size(operand); break; }
+  return zip_positions(function, operand_lists, length);
+}
+
+bool try_map_thread(ExprMultiFunction function, const std::initializer_list<Expression>& operand_lists,
+                    std::vector<Expression>& results, FrontierReport& report) {
+  results.clear();
+  const char* refusal = nullptr;
+  if (!map_thread_classify(operand_lists, refusal)) {
+    report = FrontierReport{Expression(), FailureKind::InvalidArgument, refusal};
+    return false;
+  }
+  std::size_t length = 0;
+  for (const Expression& operand : operand_lists) { length = list_size(operand); break; }
+  Expression zipped = zip_positions(function, operand_lists, length);
+  report = FrontierReport{zipped, FailureKind::None, nullptr};
+  results = zipped.args();
+  return true;
+}
+
+// [MAP/APPLY] Núcleo compartilhado do mapa por ELEMENTOS de um nó List — ÚNICA fonte de
+// verdade da rota (a face pura devolve apenas o list() construído; paridade por construção,
+// padrão DEC-15/DES12-F). Determinismo de ordem: a saída segue a ordem literal dos args do
+// List (M1 medido no oráculo); lista vazia percorre zero passos e publica list() legítimo
+// (sucesso classe-L, M7={}). Ausência honesta de elemento aborta a rota inteira com vetor
+// limpo — vizinhos mapas jamais são publicados como se completos (DIR-8/[SHC-234]).
+namespace {
+
+bool map_list_core(const ExprFunction& fn, const Expression& seq,
+                   std::vector<Expression>& results, const char*& refusal) {
+  if (!fn) { refusal = "map_list_null_functor"; return false; }
+  if (!is_list(seq)) { refusal = "map_list_operand_not_a_list"; return false; }
+  results.clear();
+  for (const Expression& element : seq.args()) {
+    const Expression applied = fn(element);
+    if (applied.is_null()) {
+      refusal = "map_list_element_returns_absence";
+      results.clear();
+      return false;
+    }
+    results.push_back(applied);
+  }
+  return true;
+}
+
+}  // namespace
+
+Expression map_list(ExprFunction fn, const Expression& seq) {
+  std::vector<Expression> results;
+  const char* refusal = nullptr;
+  if (!map_list_core(std::move(fn), seq, results, refusal)) return Expression();
+  return list(results);
+}
+
+bool try_map_list(ExprFunction fn, const Expression& seq,
+                  std::vector<Expression>& results, FrontierReport& report) {
+  results.clear();
+  const char* refusal = nullptr;
+  if (!map_list_core(std::move(fn), seq, results, refusal)) {
+    report = FrontierReport{Expression(), FailureKind::InvalidArgument, refusal};
+    return false;
+  }
+  report = FrontierReport{list(results), FailureKind::None, nullptr};
+  return true;
+}
+
+Expression map_term(const Expression& function_term, const Expression& seq) {
+  if (function_term.is_null()) return Expression();  // porta: "map_term_null_function_term"
+  // Redução beta delegada à MESMA unidade da casa (apply_term/term_apply): nenhuma segunda
+  // implementacao de substituicao nasce aqui. As recusas do alvo (nao-List, elemento ausente)
+  // atravessam pelo núcleo nomeado do mapa puro — mesmo vocabulário canônico, sem alias.
+  std::vector<Expression> results;
+  FrontierReport report;
+  if (!try_map_list(apply_term(function_term), seq, results, report)) return Expression();
+  return list(results);
+}
+
+Expression apply_fn(const Expression& function_term, const Expression& args) {
+  FrontierReport report;
+  if (!try_apply_fn(function_term, args, report)) return Expression();
+  return report.expression;
+}
+
+bool try_apply_fn(const Expression& function_term, const Expression& args,
+                  FrontierReport& report) {
+  if (function_term.is_null()) {
+    report = FrontierReport{Expression(), FailureKind::InvalidArgument, "apply_fn_null_term"};
+    return false;
+  }
+  if (!is_list(args)) {
+    report = FrontierReport{Expression(), FailureKind::InvalidArgument,
+                            "apply_fn_target_not_a_list"};
+    return false;
+  }
+  // Forma estrutural IDÊNTICA à de apply_to_args (troca de cabeca sobre os argumentos da
+  // lista; nada reduzido nesta etapa — D10). Sem segunda verdade: o core do node é reusado.
+  report = FrontierReport{apply_to_args(function_term, args), FailureKind::None, nullptr};
+  return true;
+}
+
+}  // namespace symmath

@@ -1,0 +1,769 @@
+// Raízes por método numérico — implementações da FASE 5b. Ver include/symmath/numeric/roots.hpp.
+//
+// Caminho com PROVA: bisseção racional sobre bordas de sinal trocado (Bolzano: mudança de sinal +
+// continuidade pressuposta e documentada dá cota RIGOROSA = meia-largura do intervalo final). Os
+// demais caminhos são Unknown por construção: Newton devolve a testemunha com o último passo a
+// título informativo e BoundKind::Unknown — sem cota posterior justificada não há Rigorous alegável
+// (D10/D29). Zero EXATO encontrado em qualquer caminho é verificável por substituição direta e sai
+// como cota zero Rigorous.
+//
+// RAÍZES MÚLTIPLAS (deflation): um toque (x-1)² NÃO troca sinal e some da varredura. Antes de
+// amostrar, g = gcd(f, f′) (módulo algebra-poly-core, chamado sem edição) é calculado; se g é não
+// trivial, a bisseção/varredura rodam sobre f/g (uma cópia por raiz múltipla vira simples com troca
+// de sinal visível). A multiplicidade reportada vem de divisão sintética exata no polinômio ORIGINAL;
+// completude vale quando Σ multiplicidades == grau. Limites honestos: witness aproximado (erro != 0)
+// conta como simples — se a deflation falhou em expor todas as cópias, a soma fica < grau e a
+// completude NÃO é alegada (nunca mágica).
+//
+// SISTEMAS (n_roots_system): redução a univariado coordenado — cada equação é lida na SUA variável
+// (univariate_view exige monômio unitário), resolvida por n_roots interno e combinada por produto
+// cartesiano com teto explícito. Completude só quando TODAS as coordenadas provaram distintas==grau
+// e o produto coube no teto. Sistemas acoplados genuinely multivariados seguem fora (ausência tipada).
+#include "symmath/numeric/roots.hpp"
+#include "symmath/core/machine_precision.hpp"   // teto de dígitos derivado da config única
+
+#include <utility>
+#include <vector>
+
+#include "internal/poly_canon.hpp"
+#include "internal/rat_detail.hpp"
+#include "internal/trace.hpp"
+#include "num_detail.hpp"
+#include "internal/sqrt_detail.hpp"   // [D6-move] exact_sqrt migrated to shared internal code (called, not edited)
+#include "symmath/algebra/polynomial.hpp"   // polynomial_gcd/polynomial_quotient (chamados, não editados)
+#include "symmath/calculus/differentiate.hpp"
+#include "symmath/core/assumptions.hpp"
+#include "symmath/core/gaussian_value.hpp"   // [P1-b] reticulado Q(i): dona única da aritmética do par
+
+namespace symmath {
+
+namespace {
+
+using num_detail::eval_exact;
+using num_detail::equation_as_function;
+using num_detail::free_symbol_ids;
+
+Rational rat_abs(const Rational& value) { return value.is_negative() ? canon_rat_neg(value) : value; }
+
+
+long long effective_digits(const NumericOptions& options) {
+  long long digits = options.working_digits;
+  if (digits < 1) digits = 1;
+  const long long working_cap = machine_working_digits();   // binary64 → 15 histórico
+  if (digits > working_cap) digits = working_cap;
+  return digits;
+}
+
+Rational decimal_unit(long long digits) {
+  const Integer scale = Integer(10).pow(static_cast<unsigned>(digits));
+  return Rational(Integer(1), scale);
+}
+
+
+ComplexApproximation real_witness(const Rational& value, const Rational& error, BoundKind kind) {
+  const Approximation re{value, error, kind};
+  const Approximation im{Rational(0), Rational(0), BoundKind::Rigorous};
+  return ComplexApproximation{re, im};
+}
+
+FindRootResult witness_result(const Rational& value, const Rational& error, BoundKind kind,
+                              NumericStatus status, FailureKind failure, long long evaluations) {
+  FindRootResult result;
+  result.point.push_back(real_witness(value, error, kind));
+  result.iterations = evaluations;
+  result.evaluations = evaluations;
+  result.status = status;
+  result.failure = failure;
+  return result;
+}
+
+FindRootResult absent_root(FailureKind failure, NumericStatus status, long long evaluations) {
+  FindRootResult result;
+  result.status = status;
+  result.failure = failure;
+  result.evaluations = evaluations;
+  return result;
+}
+
+// [Lote-0/§5.0] Irmandade de absent_root com o canal reason da matriz normativa: recusa de ENTRADA
+// nomeada por literal canônico (append-only em core/failure_matrix.hpp).
+FindRootResult absent_named(FailureKind failure, NumericStatus status, long long evaluations,
+                            const char* reason) {
+  FindRootResult result = absent_root(failure, status, evaluations);
+  result.reason = reason;
+  return result;
+}
+
+// Passo da bisseção no canal de tracing (compila a nada fora do build diagnostico — ver
+// docs/trace_design.md): input = intervalo corrente [lo, hi, mid]; output = f(mid) quando exato.
+#if defined(SYMMATH_TRACE) && SYMMATH_TRACE
+void trace_bisection(bool on, const Rational& lo, const Rational& hi, const Rational& mid,
+                     const std::optional<Rational>& fmid, const char* note) {
+  if (!on) return;
+  TRACE_STEP("numeric/bisection_step",
+             list({internal::trace_expression(lo), internal::trace_expression(hi),
+                   internal::trace_expression(mid)}),
+             fmid ? internal::trace_expression(*fmid) : Expression(), note);
+}
+#else
+inline void trace_bisection(bool, const Rational&, const Rational&, const Rational&,
+                            const std::optional<Rational>&, const char*) {}
+#endif
+
+// Bisseção clássica com invariante f(lo)*f(hi) < 0 garantido pelo chamador. Zero exato encerra com
+// cota zero (raiz EXATA). Orçamento esgotado preserva a cota (ainda é o intervalo corrente).
+struct BracketWitness {
+  Rational value;
+  Rational error;                 // |raiz - value| <= error, PROVADO sob continuidade + sinal trocado
+  long long evaluations = 0;
+  bool budget_hit = false;
+};
+
+BracketWitness bisect(const Expression& func, const Expression& var, Rational lo, Rational hi,
+                      Rational flo, const Rational& tol, long long& budget, bool traced) {
+  const Rational two(2);
+  BracketWitness witness;
+  witness.value = detail::rat_half(canon_rat_add(lo, hi));
+  witness.error = detail::rat_half(detail::rat_sub(hi, lo));
+  while (!(detail::rat_sub(hi, lo) <= tol) && budget > 0) {
+    const Rational mid = detail::rat_half(canon_rat_add(lo, hi));
+    const auto fmid = eval_exact(func, var, mid);
+    --budget;
+    witness.evaluations++;
+    if (!fmid) { trace_bisection(traced, lo, hi, mid, std::nullopt, "nao-amostravel: para com cota atual"); witness.budget_hit = true; break; }     // não amostrável: para com a cota atual
+    if (fmid->is_zero()) {
+      trace_bisection(traced, lo, hi, mid, *fmid, "zero exato em mid: cotas zero Rigorous");
+      // F1-fixforward ([SHC-176+177-ff], qa-s1fix): a testemunha publica a POSIÇÃO da raiz — `mid` —
+      // nunca o VALOR-da-função (*fmid==0): defecto-medido-publicava-0-como-LOCAL-em-todo-bracket-que-
+      //achasse-zero-exato-no-midpoint(H1:x²−1/[−2,0]→witness-0±0-Rigorous-em-vez-de−1; H6:n_roots-
+      //contaminação-{0,1}-em-vez-de-{1/8,1}-com-complete-falso). Uma-palavra:`*fmid`→`mid`; o-resíduo-
+      //gate-de-find_root_bracketed-CERTIFICAVA-o-defeito(capa×4-pontas-passava)| resíduo=f(0)=1≤cap=12. */
+      return BracketWitness{mid, Rational(0), witness.evaluations, false};
+    }
+    if (flo.is_negative() == fmid->is_negative()) {
+      trace_bisection(traced, lo, hi, mid, *fmid, "mantem [mid,hi]: mesmo sinal em lo e mid");
+      lo = mid;
+      flo = *fmid;
+    } else {
+      trace_bisection(traced, lo, hi, mid, *fmid, "mantem [lo,mid]: sinal troca em mid");
+      hi = mid;
+    }
+    witness.value = detail::rat_half(canon_rat_add(lo, hi));
+    witness.error = detail::rat_half(detail::rat_sub(hi, lo));
+  }
+  witness.budget_hit = witness.budget_hit || !(detail::rat_sub(hi, lo) <= tol);
+  return witness;
+}
+
+// Polinômio univariado lido pela camada canônica compartilhada: grau + expoente -> coeficiente.
+std::optional<std::pair<long long, flat_ordered_map<long long, Rational>>>
+univariate_view(const Expression& polynomial, const Expression& variable) {
+  CanonBudget budget{4096};
+  const auto key = canon_atom_key(variable, budget);
+  if (!key) return std::nullopt;
+  const auto poly = canon_polynomial(polynomial, Assumptions{}, budget);
+  if (!poly) return std::nullopt;
+  flat_ordered_map<long long, Rational> coeffs;
+  for (const auto& entry : *poly) {
+    const MonoKey& mono = entry.first;
+    if (mono.empty()) { coeffs[0] = entry.second; continue; }   // termo constante
+    // [ALLOC-R1] borda string<->id via tabela inversa do interner.
+    if (mono.size() != 1 || atom_key_text(mono[0].first) != *key)
+      return std::nullopt;   // multivariado: fora
+    coeffs[static_cast<long long>(mono[0].second)] = entry.second;
+  }
+  if (coeffs.empty()) return std::nullopt;
+  return std::make_pair(coeffs.rbegin()->first, coeffs);
+}
+
+// Cota de Cauchy: toda raiz satisfaz |x| <= 1 + max|a_i/a_n|. Delimita a varredura de sinais.
+std::optional<Rational> cauchy_bound(long long degree, const flat_ordered_map<long long, Rational>& coeffs) {
+  const auto lead = coeffs.find(degree);
+  if (lead == coeffs.end() || lead->second.is_zero()) return std::nullopt;
+  // [SHC-239] The stated theorem is |x| <= 1 + max |a_i / a_n|; the old loop compared SIGNED ratios,
+  // so negative coefficient ratios could never win the maximum and the bound collapsed below its own
+  // declared value (measured: n_roots(x^2 - 10^6) published zero roots although +-1000 are exact;
+  // n_roots(x^2 - 3x - 4) dropped integer root 4). Taking rat_abs BEFORE the comparison aligns the
+  // implementation with the function's own contract; rat_abs is this TU's existing helper.
+  Rational spread;
+  for (const auto& entry : coeffs) {
+    if (entry.first == degree) continue;
+    const auto ratio = canon_rat_div(entry.second, lead->second);
+    if (!ratio) continue;
+    const Rational magnitude = rat_abs(*ratio);
+    if (magnitude > spread) spread = magnitude;
+  }
+  return canon_rat_add(Rational(1), spread);
+}
+
+// ---- View polinomial para aritmética exata (deflation e multiplicidade) ----
+using CoeffMap = flat_ordered_map<long long, Rational>;   // [MAP-VECTOR]
+
+Rational coeff_at(const CoeffMap& coeffs, long long exponent) {
+  const auto found = coeffs.find(exponent);
+  return found == coeffs.end() ? Rational() : found->second;
+}
+
+Rational poly_value(const CoeffMap& coeffs, const Rational& x) {
+  Rational acc;
+  for (auto it = coeffs.rbegin(); it != coeffs.rend(); ++it)
+    acc = canon_rat_add(canon_rat_mul(acc, x), it->second);
+  return acc;
+}
+
+// Divisão por (x - r) (síntese de Ruffini); o resíduo é conferido pelo termo constante.
+std::optional<CoeffMap> synth_divide(const CoeffMap& coeffs, const Rational& r) {
+  const long long top = coeffs.rbegin()->first;
+  if (top < 1) return std::nullopt;
+  CoeffMap quotient;
+  Rational prev;                        // q_k (q_top não existe: começa em zero)
+  for (long long k = top; k >= 1; --k) {
+    prev = canon_rat_add(coeff_at(coeffs, k), canon_rat_mul(r, prev));
+    if (!prev.is_zero()) quotient[k - 1] = prev;
+  }
+  if (canon_rat_neg(canon_rat_mul(r, prev)) != coeff_at(coeffs, 0)) return std::nullopt;
+  return quotient;                      // resto zero: divisão exata em Q
+}
+
+// Multiplicidade da raiz EXATA r em f: quantas vezes (x-r) divide f. Teto de 64 passos.
+long long multiplicity_of(const CoeffMap& coeffs, const Rational& root) {
+  CoeffMap current = coeffs;
+  long long count = 0;
+  while (count < 64 && current.size() > 1) {
+    if (!poly_value(current, root).is_zero()) break;
+    const auto next = synth_divide(current, root);
+    if (!next) break;
+    current = *next;
+    ++count;
+  }
+  return count < 1 ? 1 : count;
+}
+
+// ===== [P1-b] Reticulado GAUSSIANO em Q(i) ================================================
+// A grade REAL cega para pares complexos SEM MOTIVO declarado (gap R3 da análise §2). Este
+// reticulado percorre a caixa de Cauchy nos eixos re/im com o MESMO passo 1/4 da grade real e
+// avalia o polinômio EM Q(i) pela dona única da aritmética (gaussian_* sobre canon_rat_* — sem
+// segunda verdade): zero-exato ⇒ testemunha Rigorous erro zero. O que fica FORA (partes não
+// racionais) ganha causa tipada no chamador — ausência != palpite.
+
+using GaussCoeffMap = flat_ordered_map<long long, GaussianValue>;   // [MAP-VECTOR]
+
+GaussianValue gauss_coeff_at(const GaussCoeffMap& coeffs, long long exponent) {
+  const auto found = coeffs.find(exponent);
+  return found == coeffs.end() ? gaussian_value(Rational{}, Rational{}) : found->second;
+}
+
+// Horner em Q(i) sobre coeficientes JÁ gaussianos (quocientes da síntese podem ter im!=0).
+GaussianValue gauss_poly_value(const GaussCoeffMap& coeffs, const GaussianValue& point) {
+  const long long top = coeffs.rbegin()->first;
+  GaussianValue acc = gauss_coeff_at(coeffs, top);
+  for (long long k = top - 1; k >= 0; --k)
+    acc = gaussian_add(gaussian_mul(acc, point), gauss_coeff_at(coeffs, k));
+  return acc;
+}
+
+// Avaliação do MESMO polinômio numa grade a partir de coeficientes RACIONAIS (run_gauss_scan):
+// ponto e coeficientes em Q, acumulador em Q(i) — aritmética pela fachada única.
+GaussianValue gauss_poly_value_rational(const CoeffMap& coeffs, const GaussianValue& point) {
+  GaussCoeffMap lifted;
+  for (const auto& entry : coeffs) lifted[entry.first] = gaussian_value(entry.second, Rational{});
+  return gauss_poly_value(lifted, point);
+}
+
+// Multiplicidade de raiz gaussiana EXATA: síntese de Ruffini EM Q(i) (espelho honesto de
+// multiplicity_of — quocientes com partes gaussianas exigem mapa gaussiano; mesmo teto 64).
+long long multiplicity_of_gauss(const CoeffMap& coeffs, const GaussianValue& root) {
+  GaussCoeffMap current;
+  for (const auto& entry : coeffs)
+    current[entry.first] = gaussian_value(entry.second, Rational{});
+  long long count = 0;
+  while (count < 64 && current.size() > 1) {
+    if (!gauss_poly_value(current, root).is_zero()) break;
+    const long long top = current.rbegin()->first;
+    GaussCoeffMap quotient;
+    GaussianValue prev = gaussian_value(Rational{}, Rational{});
+    for (long long k = top; k >= 1; --k) {
+      prev = gaussian_add(gauss_coeff_at(current, k), gaussian_mul(root, prev));
+      if (!prev.is_zero()) quotient[k - 1] = prev;
+    }
+    const GaussianValue residue = gaussian_neg(gaussian_mul(root, prev));
+    if (residue != gauss_coeff_at(current, 0)) break;   // resto não-zero: para honestamente
+    if (quotient.empty()) break;
+    current.swap(quotient);
+    ++count;
+  }
+  return count < 1 ? 1 : count;
+}
+
+struct GaussScanOutcome {
+  std::vector<std::pair<Rational, Rational>> zeros;   // (re, im) exatos, cada ponto uma vez
+  long long evaluations = 0;
+  bool stopped = false;
+};
+
+// Varredura do reticulado (passo 1/4 nos DOIS eixos) dentro da caixa de Cauchy; mesma guarda de
+// tamanho da grade real (caixa enorme = inviável) e orçamento COMPARTILHADO com a varredura real
+// — esgotado = parada honesta (EvaluationLimit), nunca parcial mudo.
+GaussScanOutcome run_gauss_scan(long long degree, const CoeffMap& coeffs, const Rational& bound,
+                                long long& budget) {
+  GaussScanOutcome outcome;
+  if (degree < 3 || bound.numerator().bit_length() > 40) return outcome;   // política de run_scan
+  const Rational step(1, 4);
+  const long long cells = bound.numerator().to_long_long() * 8 / bound.denominator().to_long_long();
+  for (long long p = -cells; p <= cells && budget > 0; ++p) {
+    for (long long q = -cells; q <= cells && budget > 0; ++q) {
+      const GaussianValue point =
+          gaussian_value(canon_rat_mul(step, Rational(p)), canon_rat_mul(step, Rational(q)));
+      const GaussianValue value = gauss_poly_value_rational(coeffs, point);
+      --budget;
+      outcome.evaluations++;
+      if (value.is_zero())
+        outcome.zeros.emplace_back(point.real_part(), point.imaginary_part());
+    }
+  }
+  outcome.stopped = budget <= 0;
+  return outcome;
+}
+
+// g = gcd(f, f′) não trivial => varredura/bisseção rodam sobre f/g (raiz de toque vira simples
+// com troca de sinal visível). qualquer etapa fora de alcance mantém o ORIGINAL: ausência honesta
+// a jusante, nunca palpite. O gcd vem do algebra-poly-core (chamado, nunca editado aqui).
+Expression multiple_root_deflation(const Expression& poly, const Expression& var) {
+  const Expression derived = differentiate(poly, var);
+  const Expression shared = polynomial_gcd(poly, derived);
+  if (shared.is_null()) return poly;
+  const auto shared_view = univariate_view(shared, var);
+  if (!shared_view || shared_view->first < 1) return poly;   // gcd trivial: todas simples
+  const auto deflated = polynomial_quotient(poly, shared, var);
+  if (deflated.is_null()) return poly;
+  const auto deflated_view = univariate_view(deflated, var);
+  return deflated_view ? deflated : poly;
+}
+
+void fill_multiplicities(RootsResult& result, const CoeffMap& original) {
+  for (const auto& root : result.roots)
+    // Witness aproximado conta como SIMPLES: sem substituição exata não há prova de multiplicidade
+    // maior — se faltar cópia, a soma fica < grau e completude não é alegada (nunca mágica).
+    if (!root.re.error.is_zero()) {
+      result.multiplicities.push_back(1);
+    } else if (root.im.value.is_zero() && root.im.error.is_zero() &&
+               root.im.bound == BoundKind::Rigorous) {
+      result.multiplicities.push_back(multiplicity_of(original, root.re.value));
+    } else {
+      // [P1-b] Testemunha GAUSSIANA exata: multiplicidade por síntese de Ruffini em Q(i).
+      result.multiplicities.push_back(
+          multiplicity_of_gauss(original, gaussian_value(root.re.value, root.im.value)));
+    }
+}
+
+long long sum_multiplicities(const RootsResult& result) {
+  long long total = 0;
+  for (const long long multiplicity : result.multiplicities) total += multiplicity;
+  return total;
+}
+
+struct ScanState {
+  std::vector<ComplexApproximation> roots;
+  Rational previous_value;
+  Rational previous_x;
+  int previous_sign = 0;
+  bool have_previous = false;
+  long long evaluations = 0;
+  bool stopped = false;
+};
+
+struct ScanOutcome {
+  std::vector<ComplexApproximation> roots;
+  long long evaluations = 0;
+  bool stopped = false;
+};
+
+void record_root(ScanState& state, const Rational& value, const Rational& error) {
+  for (const auto& root : state.roots)
+    if (root.re.value == value) return;                  // célula vizinha do mesmo zero: deduplica
+  state.roots.push_back(real_witness(value, error, BoundKind::Rigorous));
+}
+
+// Uma amostra da grade: zero => raiz exata; troca de sinal => bisseção entre as duas amostras.
+// A cadeia anterior é SEMPRE atualizada (inclusive nos zeros): zero quebra o par de bisseção,
+// evitando flips espúrios contra uma amostra antiga.
+void consume_sample(ScanState& state, const Expression& func, const Expression& var,
+                    const Rational& x, const Rational& fx, const Rational& tol, long long& budget,
+                    bool traced) {
+  const bool flip = state.have_previous && state.previous_sign != 0 && !fx.is_zero() &&
+                    fx.sign() != state.previous_sign;
+  if (flip && budget > 0) {
+    const BracketWitness witness =
+        bisect(func, var, state.previous_x, x, state.previous_value, tol, budget, traced);
+    state.evaluations += witness.evaluations;
+    record_root(state, witness.value, witness.error);
+    if (witness.budget_hit) state.stopped = true;
+  }
+  if (fx.is_zero()) record_root(state, x, Rational(0));
+  state.previous_value = fx;
+  state.previous_x = x;
+  state.previous_sign = fx.sign();
+  state.have_previous = true;
+}
+
+// Varredura de sinais em grade racional de passo 1/2 dentro da caixa de Cauchy. Zeros racionais
+// caem em células exatas; o que a grade NÃO vê (múltiplas pareadas, pares complexos de grau >= 3)
+// fica de fora — completude só é alegada pelo critério distinto==grau no chamador. Pares
+// complexos de QUADRÁTICAS (D-complex-2/NUM-04) fecham por fórmula em n_roots, não pela grade.
+ScanOutcome run_scan(const Expression& func, const Expression& var, const Rational& bound,
+                     const Rational& tol, long long& budget, bool traced) {
+  ScanState state;
+  const Rational step(1, 4);                            // grade 1/4: pares próximos de raízes visíveis
+  if (bound.numerator().bit_length() > 40) {             // caixa enorme: varredura inviável
+    state.stopped = true;
+    return ScanOutcome{{}, 0, true};
+  }
+  const long long cells = bound.numerator().to_long_long() * 8 / bound.denominator().to_long_long();
+  for (long long cell = -cells; cell <= cells; ++cell) {
+    if (budget <= 0) { state.stopped = true; break; }
+    const Rational x = canon_rat_mul(step, Rational(cell));
+    const auto fx = eval_exact(func, var, x);
+    --budget;
+    state.evaluations++;
+    if (!fx) { state.stopped = true; break; }            // forma não amostrável: para honestamente
+    consume_sample(state, func, var, x, *fx, tol, budget, traced);
+  }
+  return ScanOutcome{state.roots, state.evaluations, state.stopped || budget <= 0};
+}
+
+// Par complexo conjugado fecha por FÓRMULA FECHADA quando √(-disc) ∈ Q (NUM-04/D-complex-2):
+// raízes (-b ± i√(-disc))/(2a) com ambas as partes racionais => testemunhas EXATAS (Rigorous,
+// erro zero), NÃO amostradas — complementam o que a grade de sinais jamais vê. Se a raiz cai
+// fora de Q (ex.: disc=-5): nada é acrescentado — a grade segue cega e a completude NÃO é
+// alegada (ausência honesta, nunca aproximação silenciosa).
+std::optional<std::pair<Rational, Rational>> quadratic_complex_pair(const CoeffMap& coeffs) {
+  const auto lead = coeffs.find(2);
+  if (lead == coeffs.end() || lead->second.is_zero()) return std::nullopt;
+  const Rational a = lead->second;
+  const Rational b = coeff_at(coeffs, 1);   // ausente na forma canônica == zero
+  const Rational c = coeff_at(coeffs, 0);
+  const Rational disc = detail::rat_sub(canon_rat_mul(b, b),
+                                canon_rat_mul(Rational(4), canon_rat_mul(a, c)));
+  if (!disc.is_negative()) return std::nullopt;                     // só pares puramente complexos
+  const auto square = detail::exact_sqrt(canon_rat_neg(disc));
+  if (!square) return std::nullopt;                                 // √(-disc) fora de Q: ausência
+  const auto denom = canon_rat_mul(a, Rational(2));
+  const auto re = canon_rat_div(canon_rat_neg(b), denom);
+  const auto im = canon_rat_div(*square, denom);
+  if (!re || !im) return std::nullopt;
+  return std::make_pair(*re, *im);
+}
+
+// Acrescenta o par (+im, -im — mesma ordem do conjugate_pair de solve_detail) ao resultado.
+void append_quadratic_pair(RootsResult& result, const CoeffMap& coeffs) {
+  const auto pair = quadratic_complex_pair(coeffs);
+  if (!pair) return;
+  for (const Rational& sign : {Rational(1), Rational(-1)})
+    result.roots.push_back(ComplexApproximation{
+        Approximation{pair->first, Rational(0), BoundKind::Rigorous},
+        Approximation{canon_rat_mul(sign, pair->second), Rational(0), BoundKind::Rigorous}});
+}
+
+// Newton racional: iteratas exatas em Q; converge quando |passo| <= tol. O bound fica Unknown — o
+// último passo é informativo, não é cota demonstrada (D10/D29). Teto de 64 iterações + guarda de
+// crescimento de bits (divergência em Q explode o denominador).
+enum class NewtonStep { Advance, Converged, ExactZero, Stalled };
+
+struct NewtonState {
+  Rational start;
+  Rational last_step;
+  long long iterations = 0;
+  long long evaluations = 0;
+};
+
+NewtonStep newton_once(NewtonState& state, const Expression& func, const Expression& derived,
+                       const Expression& var, const Rational& tol, long long& budget) {
+  const auto fx = eval_exact(func, var, state.start);
+  const auto dx = eval_exact(derived, var, state.start);
+  state.evaluations += 2;
+  budget -= 2;
+  if (!fx || !dx || dx->is_zero()) return NewtonStep::Stalled;
+  if (fx->is_zero()) return NewtonStep::ExactZero;
+  const auto step = canon_rat_div(*fx, *dx);
+  if (!step) return NewtonStep::Stalled;
+  state.last_step = *step;
+  state.start = detail::rat_sub(state.start, *step);
+  state.iterations++;
+  return rat_abs(*step) <= tol ? NewtonStep::Converged : NewtonStep::Advance;
+}
+
+}  // namespace
+
+RootsResult n_roots(const Expression& polynomial, const Expression& variable,
+                   ClosedFormPolicy, const NumericOptions& options) {
+  const auto view = univariate_view(polynomial, variable);
+  if (!view) return RootsResult{};                       // não polinomial/univariado: ausência
+  const auto bound = cauchy_bound(view->first, view->second);
+  if (!bound) return RootsResult{};
+  long long budget = options.limits.max_evaluations;
+  const Expression deflated_poly = multiple_root_deflation(polynomial, variable);
+  const ScanOutcome scanned =
+      run_scan(deflated_poly, variable, *bound,
+               decimal_unit(effective_digits(options)), budget, options.record_trace);
+  RootsResult result;
+  result.roots = scanned.roots;
+  if (view->first == 2) append_quadratic_pair(result, view->second);   // D-complex-2: grau 2
+
+  // [P1-b] Reticulado Q(i): quando a varredura REAL não fechou e o grau admite pares complexos,
+  // a caixa de Cauchy é varrida nos eixos re/im com resíduo zero-exato em Q(i) (sobre o polinômio
+  // DEFLADO — toques já simplificados). Orçamento compartilhado; pontos reais do reticulado que a
+  // grade já viu são deduplicados (cada raiz entra UMA vez).
+  const auto deflated_view = univariate_view(deflated_poly, variable);
+  if (view->first >= 3 && !scanned.stopped && deflated_view && budget > 0) {
+    const GaussScanOutcome gauss = run_gauss_scan(view->first, deflated_view->second, *bound, budget);
+    for (const auto& zero : gauss.zeros) {
+      bool ja_presente = false;
+      for (const auto& raiz : result.roots)
+        if (raiz.re.value == zero.first && raiz.im.value == zero.second) { ja_presente = true; break; }
+      if (ja_presente) continue;
+      result.roots.push_back(ComplexApproximation{
+          Approximation{zero.first, Rational(0), BoundKind::Rigorous},
+          Approximation{zero.second, Rational(0), BoundKind::Rigorous}});
+    }
+  }
+
+  fill_multiplicities(result, view->second);
+  result.complete = !result.roots.empty() && sum_multiplicities(result) == view->first;
+  result.status = scanned.stopped ? NumericStatus::EvaluationLimit : NumericStatus::Converged;
+  result.failure = scanned.stopped ? FailureKind::ResourceLimit : FailureKind::None;
+  // [P1-b] CAUSA TIPADA da incompletude: varreduras COMPLETARAM (sem limite de recursos), mas
+  // restou massa — o par remanescente está fora do alcance do método (não-gaussiano-racional).
+  // Ausência ≠ palpite: agora a ausência diz POR QUE.
+  if (!result.complete && !scanned.stopped && result.failure == FailureKind::None)
+    result.reason = "non_gaussian_root_pair";
+  return result;
+}
+
+namespace {
+
+// Varredura coordenada de UMA equação na SUA variável (redução a univariado do sistema).
+struct CoordinateSweep {
+  std::vector<ComplexApproximation> witnesses;
+  bool proved_complete = false;   // distintas == grau PROVADO nesta coordenada
+  bool unsupported = false;       // equação fora da forma polinomial univariada amostrável
+};
+
+CoordinateSweep sweep_coordinate(const Expression& poly, const Expression& var,
+                                 const NumericOptions& options, long long& budget) {
+  const auto view = univariate_view(poly, var);
+  if (!view) return {{}, false, true};
+  const auto bound = cauchy_bound(view->first, view->second);
+  if (!bound) return {{}, false, true};
+  const ScanOutcome scanned =
+      run_scan(multiple_root_deflation(poly, var), var, *bound,
+               decimal_unit(effective_digits(options)), budget, options.record_trace);
+  CoordinateSweep coord;
+  coord.witnesses = scanned.roots;
+  coord.proved_complete = !scanned.roots.empty() &&
+                          static_cast<long long>(scanned.roots.size()) == view->first;
+  return coord;
+}
+
+constexpr long long kMaxSystemPoints = 4096;
+
+// Produto cartesiano incremental com teto explícito: combinations além do teto disparam `capped`
+// (o chamador transforma em completude NÃO alegada + ResourceLimit — nunca recorte silencioso).
+void extend_product(std::vector<std::vector<ComplexApproximation>>& points,
+                    const std::vector<ComplexApproximation>& coord, bool& capped) {
+  std::vector<std::vector<ComplexApproximation>> grown;
+  for (const auto& point : points) {
+    if (capped) break;
+    for (const auto& witness : coord) {
+      auto next = point;
+      next.push_back(witness);
+      grown.push_back(next);
+      if (static_cast<long long>(grown.size()) >= kMaxSystemPoints) { capped = true; break; }
+    }
+  }
+  points.swap(grown);
+}
+
+}  // namespace
+
+RootsResult n_roots_system(const std::vector<Expression>& polynomials,
+                          const std::vector<Expression>& variables, const NumericOptions& options) {
+  if (polynomials.empty() || polynomials.size() != variables.size()) return RootsResult{};
+  if (polynomials.size() == 1)   // sistema de uma coordenada: delega ao caminho univariado completo
+    return n_roots(polynomials.front(), variables.front(), ClosedFormPolicy::RootObjects, options);
+  long long budget = options.limits.max_evaluations;
+  std::vector<CoordinateSweep> coords;
+  bool unsupported_any = false;
+  for (std::size_t i = 0; i < polynomials.size(); ++i) {
+    coords.push_back(sweep_coordinate(polynomials[i], variables[i], options, budget));
+    unsupported_any = unsupported_any || coords.back().unsupported;
+  }
+  RootsResult result;
+  bool capped = false;
+  std::vector<std::vector<ComplexApproximation>> points{{}};
+  for (const auto& coord : coords) extend_product(points, coord.witnesses, capped);
+  result.points = points;
+  bool all_proved = !capped && !points.empty();
+  for (const auto& coord : coords) all_proved = all_proved && coord.proved_complete;
+  result.complete = all_proved;
+  result.status = capped || budget <= 0 ? NumericStatus::EvaluationLimit : NumericStatus::Converged;
+  result.failure = unsupported_any ? FailureKind::NotSupported
+                                   : (capped || budget <= 0 ? FailureKind::ResourceLimit
+                                                            : FailureKind::None);
+  return result;
+}
+
+namespace {
+
+// Newton por componente de sistema DIAGONAL: iteratas exatas em Q, veredito honesto por
+// componente. Cota segue Unknown exceto zero EXATO verificado (política D10/D29 do módulo).
+struct ComponentNewton {
+  ComplexApproximation witness;
+  bool converged = false;   // convergiu (inclusive zero exato)
+  bool exact = false;       // zero exato => cota zero Rigorous
+  bool stalled = false;     // não amostrável/derivada nula: ausência honesta
+  long long iterations = 0;
+  long long evaluations = 0;
+};
+
+ComponentNewton newton_component(const Expression& func, const Expression& var, Rational start,
+                                 const Rational& tol, long long& budget) {
+  ComponentNewton outcome;
+  NewtonState state;
+  state.start = start;
+  const Expression derived = differentiate(func, var);
+  while (budget > 0 && state.iterations < 64) {
+    const NewtonStep step = newton_once(state, func, derived, var, tol, budget);
+    if (step == NewtonStep::ExactZero) {
+      outcome.witness = real_witness(state.start, Rational(0), BoundKind::Rigorous);
+      outcome.exact = outcome.converged = true;
+      break;
+    }
+    if (step == NewtonStep::Converged) { outcome.converged = true; break; }
+    if (step == NewtonStep::Stalled) { outcome.stalled = true; break; }
+    if (state.start.numerator().bit_length() > 8192) break;   // divergência: Q explode, para honesto
+  }
+  outcome.iterations = state.iterations;
+  outcome.evaluations = state.evaluations;
+  if (!outcome.exact && !outcome.stalled)
+    outcome.witness = real_witness(state.start, rat_abs(state.last_step), BoundKind::Unknown);
+  return outcome;
+}
+
+// Plano diagonal: cada equação depende da SUA variável (uma única), variáveis pairwise distintas
+// e ponto inicial racional. Sistema acoplado genuinamente multivariado fica FORA (ausência tipada,
+// nunca palpite): a diagonal é a estrutura que a redução a univariado cobre honestamente.
+bool diagonal_plan(const std::vector<Expression>& equations, const std::vector<StartPoint>& starts,
+                   std::vector<Expression>& funcs_out) {
+  std::vector<Identifier> seen;
+  for (std::size_t i = 0; i < equations.size(); ++i) {
+    const auto func = equation_as_function(equations[i]);
+    // [Lote-0/§5.0] O PLANO não valida o ponto de partida: start NÃO-racional NÃO derruba a forma
+    // (era aqui que a im era descartada); a recusa nomeada acontece no laço, uma por função.
+    if (!func) return false;   // forma não amostrável
+    const auto ids = free_symbol_ids(*func);
+    const Identifier var = starts[i].variable.symbol_identity();
+    if (ids.size() != 1 || ids[0] != var) return false;           // variável extra/diferente
+    for (const Identifier& prior : seen)
+      if (prior == var) return false;             // variável reusada: equações podem conflitar
+    seen.push_back(var);
+    funcs_out.push_back(*func);
+  }
+  return true;
+}
+
+}  // namespace
+
+FindRootResult find_root(const std::vector<Expression>& equations_or_functions,
+                         const std::vector<StartPoint>& starts, const NumericOptions& options) {
+  // Escopo: uma função escalar por chamada ou SISTEMA DIAGONAL (cada equação na sua variável,
+  // resolvida por Newton racional independente). Transcendentes fora dos pontos notáveis não são
+  // amostráveis — ausência honesta nesse caso. Equações acopladas: fora (gap declarado).
+  if (equations_or_functions.empty() || starts.empty()) return FindRootResult{};
+  std::vector<StartPoint> used_starts = starts;
+  if (used_starts.size() != equations_or_functions.size()) {
+    if (equations_or_functions.size() != 1) return FindRootResult{};   // forma desconhecida
+    used_starts.resize(1);   // projeção legada: equação única usa o primeiro ponto de partida
+  }
+  std::vector<Expression> funcs;
+  if (!diagonal_plan(equations_or_functions, used_starts, funcs)) return FindRootResult{};
+  long long budget = options.limits.max_evaluations;
+  const Rational tol = decimal_unit(effective_digits(options));
+  FindRootResult result;
+  bool all_converged = true;
+  for (std::size_t i = 0; i < funcs.size(); ++i) {
+    // [Lote-0/§5.0 docs/analise_complex_como_valor] Start NÃO-racional é RECUSA NOMEADA: o código
+    // antigo fazia try_rational().value_or(Rational()) e descartava a parte imaginária EM SILÊNCIO
+    // (medido tmp/cplx_route_probe.cpp R4: Newton partia de 0 como se o usuário digitara 0).
+    // Ausência ≠ palpite vale também para ponto de partida; Newton em Q(i) é a fase P2b.
+    const auto rational_start = used_starts[i].start.try_rational();
+    if (!rational_start)
+      return absent_named(FailureKind::InvalidArgument, NumericStatus::GoalNotReached,
+                          result.evaluations, "find_root_start_not_rational");
+    const ComponentNewton run =
+        newton_component(funcs[i], used_starts[i].variable, *rational_start, tol, budget);
+    if (run.stalled)
+      return absent_root(FailureKind::NotSupported, NumericStatus::GoalNotReached,
+                         result.evaluations + run.evaluations);
+    all_converged = all_converged && run.converged;
+    result.point.push_back(run.witness);
+    result.iterations += run.iterations;
+    result.evaluations += run.evaluations;
+  }
+  result.status = all_converged ? NumericStatus::Converged : NumericStatus::GoalNotReached;
+  result.failure = FailureKind::None;
+  return result;
+}
+
+FindRootResult find_root_bracketed(const Expression& function, const Expression& variable,
+                                   const Rational& lower, const Rational& upper,
+                                   const NumericOptions& options) {
+  if (!(lower < upper)) reject("find_root_bracketed: exige lower < upper");
+  const auto flo = eval_exact(function, variable, lower);
+  const auto fup = eval_exact(function, variable, upper);
+  if (!flo || !fup) return absent_root(FailureKind::NotSupported, NumericStatus::NotConverged, 2);
+  if (flo->is_zero() || fup->is_zero())
+    return witness_result(flo->is_zero() ? lower : upper, Rational(0), BoundKind::Rigorous,
+                          NumericStatus::Converged, FailureKind::None, 2);
+  if (flo->sign() == fup->sign())
+    return absent_root(FailureKind::InvalidArgument, NumericStatus::GoalNotReached, 2);
+  long long budget = options.limits.max_evaluations;
+  const BracketWitness witness =
+      bisect(function, variable, lower, upper, *flo, decimal_unit(effective_digits(options)), budget,
+             options.record_trace);
+  // SHC-177: Bolzano exige CONTINUIDADE — a premissa nunca-verificada do caminho ('pressuposta e
+  // documentada', cabeçalho deste TU) falha em POLOS internos: o flip-de-sinal de 1/(x-c) rotulava
+  // testemunha como Rigorous/Converged sem que f(w)=0 (medido c33: f(witness)=3·2^51≈6.8e15 numa
+  // equação SEM raiz). Verificação mínima-correta da CASA (precedente 'zero exato verificável por
+  // substituição direta' na bisseção acima): substitui a testemunha na equação ORIGINAL e só rotula
+  // prova quando o resíduo é zero-exato OU pequeno NA ESCALA DAS PRÓPRIAS PONTAS DO BRACKET (polos
+  // divergem para lá; raízes contínuas ficam aquém). Falhando: testemunha preservada mas SEM prova —
+  // Bound Unknown + GoalNotReached (nunca status>provado; faces polinomiais contínuas legítimas não
+  // são tocadas POR CONSTRUÇÃO: resíduo-en-especial-menor-que-as-pontas). Limitação honesta registrada:
+  // brackets já-já-apertados-em-torno-de-pollo são indistinguíveis-de-inclinação-extrema-por-valores
+  // (fechar exigiria aritmética-de-intervalos/Kahan — maquinaria-nova-fora-deste-lote); FailureKind
+  // dedicado-a-polo não existe no enum público (adição-é-request-compartilhado) — InvalidArgument é o
+  // membro-existing-mais-próximo; nota-ao-dono-registrada-no-package.
+  FindRootResult result;
+  const auto residual = eval_exact(function, variable, witness.value);
+  Rational ponta_cap = rat_abs(*flo);
+  if (rat_abs(*fup) > ponta_cap) ponta_cap = rat_abs(*fup);
+  ponta_cap = canon_rat_mul(ponta_cap, Rational{4});   // margem-de-política documentada (×4)
+  const bool residue_verificado =
+      residual && (residual->is_zero() || rat_abs(*residual) <= ponta_cap);
+  if (!residue_verificado) {
+    result.point.push_back(real_witness(witness.value, witness.error, BoundKind::Unknown));
+    result.iterations = witness.evaluations;
+    result.evaluations = witness.evaluations;
+    result.status = NumericStatus::GoalNotReached;
+    result.failure = FailureKind::InvalidArgument;
+    return result;
+  }
+  result.point.push_back(real_witness(witness.value, witness.error, BoundKind::Rigorous));
+  result.iterations = witness.evaluations;
+  result.evaluations = witness.evaluations;
+  result.status = witness.budget_hit ? NumericStatus::EvaluationLimit : NumericStatus::Converged;
+  result.failure = witness.budget_hit ? FailureKind::ResourceLimit : FailureKind::None;
+  return result;
+}
+
+}  // namespace symmath

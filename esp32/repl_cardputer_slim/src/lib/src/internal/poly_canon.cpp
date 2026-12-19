@@ -1,0 +1,1058 @@
+// Normalizador polinomial privado do core-integrity: forma canônica exata para provas de
+// equivalência (equivalent(l,r) ⟺ canônico(l - r) == 0). Autocontido em core: nenhuma
+// dependência de src/algebra (regra de direção de dependência).
+//
+// Honestidade estrutural: tudo que NÃO é polynomializável devolve std::nullopt
+// (Numeric aproximado, expoente fraco/negativo, Lambda/Apply/Hold/List/Derivative/
+// Extended/Piecewise/Inactive/RootOf/Complex). Ausência ≠ palpite: quem chama decide o fallback.
+#include "internal/poly_canon.hpp"
+
+#include <algorithm>
+#include <cstdint>
+#include <cstring>
+#include <iterator>
+
+#include "symmath/core/identifier.hpp"
+#include "internal/small_sort.hpp"
+
+namespace symmath {
+
+bool canon_budget_spend(CanonBudget& budget, std::size_t units) {
+  if (units > budget.limit - std::min(budget.used, budget.limit)) return false;
+  budget.used += units;
+  return budget.used <= budget.limit;
+}
+
+namespace {
+
+constexpr int kMaxDepth = 64;            // profundidade máxima da chave estrutural
+constexpr long long kMaxMonomialExponent = 1000000;   // trava anti-soufflement
+
+// --- Aritmética rational privada (Rational não expõe operadores aritméticos) ---
+
+Rational rat_one() { return Rational(static_cast<long long>(1)); }
+
+Rational rat_neg(const Rational& a) { return Rational(-a.numerator(), a.denominator()); }
+
+// A normalização vive UMA vez no construtor de Rational: pré-reduzir com igcd seria dupla redução.
+Rational rat_add(const Rational& a, const Rational& b) {
+  return Rational(a.numerator() * b.denominator() + b.numerator() * a.denominator(),
+                  a.denominator() * b.denominator());
+}
+
+Rational rat_mul(const Rational& a, const Rational& b) {
+  return Rational(a.numerator() * b.numerator(), a.denominator() * b.denominator());
+}
+
+bool rat_is_nonneg_integer(const Rational& r, long long* out) {
+  if (r.denominator() != rat_one()) return false;
+  const Integer& n = r.numerator();
+  if (n.sign() < 0 || !n.fits_long_long()) return false;
+  *out = n.to_long_long();
+  return true;
+}
+
+// Expoente INTEIRO (sinal livre): expoente negativo de base literal é ARITMÉTICA em Q, não regra de
+// domínio — por isso aqui NÃO se consulta Assumptions (diferente de fold_power_of_power).
+bool rat_is_integer(const Rational& r, long long* out) {
+  if (r.denominator() != rat_one()) return false;
+  const Integer& n = r.numerator();
+  if (!n.fits_long_long()) return false;
+  *out = n.to_long_long();
+  return true;
+}
+
+// Potência inteira exata de uma base RATIONAL literal (2^-3 -> 1/8; (-2)^3 -> -8).
+// Ausência honesta nos dois casos indeterminados: 0^0 e base zero com expoente negativo.
+std::optional<Rational> rat_pow_integer(const Rational& base, long long exponent) {
+  if (exponent == 0) return base.is_zero() ? std::nullopt : std::optional<Rational>{rat_one()};
+  const long long magnitude = exponent < 0 ? -exponent : exponent;
+  if (magnitude > kMaxMonomialExponent || base.numerator().is_zero()) return std::nullopt;
+  // Sinal preservado NATIVAMENTE por Integer::pow (expoente ímpar mantém negativo, par vira
+  // positivo) — sem abs+flip manual: única verdade de potência de inteiro no repo.
+  const Rational value{base.numerator().pow(static_cast<unsigned>(magnitude)),
+                       base.denominator().pow(static_cast<unsigned>(magnitude))};
+  return exponent < 0 ? std::optional<Rational>{Rational(value.denominator(), value.numerator())}
+                      : std::optional<Rational>{value};
+}
+
+// --- Chaves determinísticas de átomos -----------------------------------------
+//
+// expressao_key produz um texto INJETIVO sobre os campos semânticos do nó (não depende de
+// hash nem de float): mesma árvore => mesma chave; árvores distintas => chaves distintas.
+// Falha explícita por budget/profundidade (retorna false), nunca truncamento.
+//
+// [ALLOC-R5 / FRENTE A] A derivação NÃO re-materia mais uma std::string por ocorrência: os bytes
+// são ACUMULADOS num único buffer thread_local reaproveitado entre átomos (padrão ÚNICO de buffer
+// temporário da casa — mesma disciplina do scratch de R3 em core/integer.cpp; docs/plano_alocacao.md
+// R5). O texto que vive após o internamento é a cópia do interner (ciclo de vida = processo);
+// nada transitório entra na AST pública (regra do dono).
+static std::string atom_key_scratch;
+
+constexpr char kKeyHex[] = "0123456789abcdef";
+
+// 16 dígitos hex fixos dos bits do double — MESMO formato do antigo numeric_bits_key.
+void append_numeric_bits(double value, std::string& out) {
+  std::uint64_t bits = 0;
+  std::memcpy(&bits, &value, sizeof(bits));
+  const std::size_t base = out.size();
+  out.resize(base + 16);
+  for (int i = 15; i >= 0; --i) {
+    out[base + static_cast<std::size_t>(i)] = kKeyHex[bits & 0xF];
+    bits >>= 4;
+  }
+}
+
+bool append_args_key(const Expression& expr, CanonBudget& budget, int depth,
+                     std::string& out);
+
+// Folhas: byte stream IDÊNTICO ao antigo leaf_key (prefixo, separadores e campos na mesma ordem).
+// FALSE quando o tipo não é folha suportada (cai no caminho de node_key, como antes); nesse caso
+// NENHUM byte foi escrito.
+bool append_leaf_key(const Expression& expr, std::string& out) {
+  switch (expr.type()) {
+    case NodeType::Rational: {
+      const Rational r = expr.rational_value();
+      out += 'R';
+      out += r.numerator().to_decimal();
+      out += '/';
+      out += r.denominator().to_decimal();
+      return true;
+    }
+    case NodeType::Symbol:
+    case NodeType::Constant: {
+      const Identifier id = expr.symbol_identity();
+      out += expr.type() == NodeType::Symbol ? 'S' : 'C';
+      out += '#';
+      out.append(id.text());   // string_view direto: sem cópia transitória (antes: std::string(...))
+      out += '@';
+      out += std::to_string(static_cast<int>(id.origin()));
+      return true;
+    }
+    case NodeType::Numeric:
+      out += "N#";
+      append_numeric_bits(expr.numeric_payload(), out);
+      return true;
+    case NodeType::Extended:
+      out += "X#";
+      out += std::to_string(static_cast<int>(extended_kind_of(expr)));
+      return true;
+    default:
+      return false;
+  }
+}
+
+bool append_node_key(const Expression& expr, CanonBudget& budget, int depth,
+                     std::string& out) {
+  if (!canon_budget_spend(budget, 1) || depth > kMaxDepth) return false;
+  const auto type = expr.type();
+  out += std::to_string(static_cast<int>(type));
+  if (type == NodeType::Fn) {
+    // Fn carrega DOIS discriminantes além do tipo: catálogo (enum) e identidade de usuário.
+    out += '#';
+    out += std::to_string(static_cast<int>(expr.fn_kind()));
+    out += '#';
+    out.append(expr.node()->fn_payload.identity.text());
+  }
+  out += '(';
+  // [ALLOC-R5] iteração DIRETA sobre o vetor de filhos do nó: args() materializava um
+  // vector<Expression> heap por visita; embrulhar NodePtr → Expression copia só o shared_ptr.
+  for (const NodePtr& child : expr.node()->args) {
+    const Expression wrapped{child};
+    if (!append_args_key(wrapped, budget, depth + 1, out)) return false;
+    out += ',';
+  }
+  out += ')';
+  return true;
+}
+
+bool append_args_key(const Expression& expr, CanonBudget& budget, int depth,
+                     std::string& out) {
+  if (append_leaf_key(expr, out)) return true;
+  return append_node_key(expr, budget, depth, out);
+}
+
+// [ALLOC-R5 / FRENTE A] Derivação memoizada de átomo (porta única das duas entradas antigas:
+// atom_key — gate Symbol/Constant/Fn feito pelo chamador — e opaque_atom — forma arbitrária).
+// Memo keyed pela IDENTIDADE do nó, sempre a partir de profundidade 0 (todos os sítios antigos
+// iniciavam args_key(…, 0, …)): a fronteira kMaxDepth nunca difere entre hits, logo a identidade
+// sozinha é sound. Contabilidade de budget REPLAYADA exatamente (entry.spent) — recusas por
+// esgotamento mantêm a mesma trajetória pré-R5 (política completa em poly_canon.hpp §CanonBudget).
+std::optional<AtomId> derive_atom_id(const Expression& expr, CanonBudget& budget,
+                                     CanonAtoms* registry) {
+  const void* identity = expr.node().get();
+  // Busca linear no armazenamento plano (dezenas de entradas por operação — regime medido;
+  // ver política §CanonBudget em poly_canon.hpp).
+  for (const CanonMemoEntry& entry : budget.atom_memo) {
+    if (entry.identity != identity) continue;
+    if (!canon_budget_spend(budget, entry.spent)) return std::nullopt;   // replay da contabilidade
+    if (!entry.ok) return std::nullopt;                                 // falha original reproduzida
+    // [extensão p3a-expand-factor] registro opcional: o texto canônico vive PARA SEMPRE no
+    // interner — recomponê-lo aqui seria a segunda verdade que R5 eliminou.
+    if (registry != nullptr) registry->emplace(atom_key_text(entry.id), expr);
+    return entry.id;
+  }
+  const std::size_t used_before = budget.used;
+  atom_key_scratch.clear();
+  const bool ok = append_args_key(expr, budget, 0, atom_key_scratch);
+  const std::size_t spent = budget.used - used_before;   // soma EXATA do percurso original
+  const AtomId id = ok ? atom_intern(std::string_view(atom_key_scratch)) : AtomId{};
+  // Âncora mantém o nó vivo enquanto a memo viver: o endereço jamais é reutilizado por outro nó
+  // dentro da operação (soundness contra falso-hit pós-morte).
+  budget.atom_memo.push_back(CanonMemoEntry{identity, Expression(expr.node()), id, ok, spent});
+  if (!ok) return std::nullopt;
+  if (registry != nullptr) registry->emplace(atom_key_text(id), expr);
+  return id;
+}
+
+// --- Operações sobre monômios -------------------------------------------------
+
+// [ALLOC-R5] monômio SINGLE átomo direto do AtomId: a construção já não passa por string — quem
+// deriva o átomo (derive_atom_id) o internou; o texto só ressurge nas bordas legítimas isoladas
+// (renderização/diagnóstico/contrato público optional<string> de canon_atom_key).
+MonoKey mono_single(AtomId atom) { return MonoKey{{atom, 1u}}; }
+
+CanonPoly poly_one() { return CanonPoly{{MonoKey{}, rat_one()}}; }
+
+// [ALLOC-R1] expoentes agora são u32 na chave; a trava anti-soufflement permanece a MESMA
+// (soma computada em largo e comparada com kMaxMonomialExponent) — comportamento idêntico.
+bool exponent_overflow(std::uint32_t current, std::uint32_t added) {
+  const long long total = static_cast<long long>(current) + static_cast<long long>(added);
+  return total > kMaxMonomialExponent;
+}
+
+// Produto de dois monômios ordenados (fusão de duas sequências ordenadas por chave).
+//
+// [ALLOC-R5 / FRENTE B] Reuso de scratch (padrão ÚNICO da casa — mesma disciplina do scratch de
+// R3 em core/integer.cpp e do buffer de derivação desta unidade): a fusão vive num MonoKey
+// thread_local REUSADO entre pares; só o par que INSERE um monômio novo materializa cópia própria
+// (o resultado precisa possuir as chaves — AST/polinyômio são imutáveis, scratch nunca entra neles).
+// Regras de uso: engine single-thread (sem lock — 902a475) e NÃO-reentrância (canon_poly_mul não
+// chama canon_poly_mul aninhado; os chamadores — int_pow/division_step/rat_add_forms — usam em série).
+// Semântica IDÊNTICA à fusão antiga: mesma ordem de comparação (atom_key_before reproduz o <
+// histórico das strings), mesmo ponto de falha por expoente estourado.
+static MonoKey merge_scratch;
+
+bool mono_mul_into(const MonoKey& left, const MonoKey& right, MonoKey& out) {
+  out.clear();
+  std::size_t i = 0;
+  std::size_t j = 0;
+  while (i < left.size() || j < right.size()) {
+    // [ALLOC-R1] ordem léxica por CONTEÚDO de chave (atom_key_before reproduz o < histórico das
+    // strings entre átomos distintos); átomos IGUAIS (mesmo id) caem sempre no ramo de fusão,
+    // somando expoentes — mesma semântica da fusão ordenada antiga.
+    const bool left_only =
+        j >= right.size() || (i < left.size() && atom_key_before(left[i].first, right[j].first));
+    const bool right_only =
+        i >= left.size() || (j < right.size() && atom_key_before(right[j].first, left[i].first));
+    if (left_only) {
+      out.emplace_back(left[i].first, left[i].second);
+      ++i;
+    } else if (right_only) {
+      out.emplace_back(right[j].first, right[j].second);
+      ++j;
+    } else {
+      if (exponent_overflow(left[i].second, right[j].second)) return false;
+      out.emplace_back(left[i].first,
+                       static_cast<std::uint32_t>(left[i].second + right[j].second));
+      ++i;
+      ++j;
+    }
+  }
+  return true;
+}
+
+CanonPoly prune_zero(CanonPoly poly) {
+  for (auto it = poly.begin(); it != poly.end();)
+    it = it->second.is_zero() ? poly.erase(it) : std::next(it);
+  return poly;
+}
+
+// --- Recursão principal --------------------------------------------------------
+
+std::optional<CanonPoly> atom_poly(const Expression& expr, CanonBudget& budget,
+                                   CanonAtoms* registry) {
+  const auto type = expr.type();
+  if (type != NodeType::Symbol && type != NodeType::Constant && type != NodeType::Fn)
+    return std::nullopt;   // gate histórico de atom_key, preservado
+  const auto atom = derive_atom_id(expr, budget, registry);
+  if (!atom) return std::nullopt;
+  CanonPoly poly;
+  poly.emplace(mono_single(*atom), rat_one());
+  return poly;
+}
+
+std::optional<CanonPoly> sum_poly(const std::vector<Expression>& terms,
+                                  const Assumptions& assumptions, CanonBudget& budget,
+                                  CanonAtoms* registry) {
+  CanonPoly acc;
+  for (const Expression& term : terms) {
+    const auto part = canon_polynomial(term, assumptions, budget, registry);
+    if (!part) return std::nullopt;
+    acc = canon_poly_add(acc, *part);
+  }
+  return acc;
+}
+
+std::optional<CanonPoly> product_poly(const std::vector<Expression>& factors,
+                                      const Assumptions& assumptions, CanonBudget& budget,
+                                      CanonAtoms* registry) {
+  CanonPoly acc = poly_one();
+  for (const Expression& factor : factors) {
+    const auto part = canon_polynomial(factor, assumptions, budget, registry);
+    if (!part) return std::nullopt;
+    // SOMENTE com todos os fatores validados o zero pode absorver: pular a checagem dos
+    // demais proveria 0*(1/x) == 0 — mentira de domínio (a forma fora do polinômio deixa
+    // de ser vista). Validação primeiro, absorção depois.
+    if (acc.empty()) continue;
+    const auto next = canon_poly_mul(acc, *part, budget);
+    if (!next) return std::nullopt;
+    acc = *next;
+  }
+  return acc;
+}
+
+// (b^m)^q -> b^(m*q) apenas com positive(b) declarado: sob hipótese falsa ((-2)^2)^(1/2)=2≠-2.
+std::optional<Expression> fold_power_of_power(const Expression& base, const Rational& outer,
+                                             const Assumptions& assumptions) {
+  if (base.type() != NodeType::Pow) return std::nullopt;
+  const auto inner = base.args();
+  if (inner.size() != 2 || inner[1].type() != NodeType::Rational) return std::nullopt;
+  if (!assumptions.has_positive(inner[0])) return std::nullopt;
+  const Rational combined = rat_mul(inner[1].rational_value(), outer);
+  long long exponent = 0;
+  if (!rat_is_nonneg_integer(combined, &exponent)) return std::nullopt;
+  return make_pow(inner[0], number(exponent));
+}
+
+std::optional<std::pair<Expression, long long>> pow_normalized(const Expression& expr,
+                                                              const Assumptions& assumptions) {
+  const auto args = expr.args();
+  if (args.size() != 2) return std::nullopt;
+  long long direct = 0;
+  if (args[1].type() == NodeType::Rational && rat_is_nonneg_integer(args[1].rational_value(), &direct)) {
+    if (direct > kMaxMonomialExponent) return std::nullopt;   // trava anti-soufflement
+    return std::make_pair(args[0], direct);
+  }
+  if (args[1].type() != NodeType::Rational) return std::nullopt;
+  const auto folded = fold_power_of_power(args[0], args[1].rational_value(), assumptions);
+  if (!folded) return std::nullopt;
+  const auto inner_args = folded->args();
+  long long merged = 0;
+  if (!rat_is_nonneg_integer(inner_args[1].rational_value(), &merged)) return std::nullopt;
+  if (merged > kMaxMonomialExponent) return std::nullopt;
+  return std::make_pair(inner_args[0], merged);
+}
+
+std::optional<CanonPoly> int_pow(const CanonPoly& base, long long exponent, CanonBudget& budget) {
+  if (exponent == 0) return base.empty() ? std::optional<CanonPoly>{} : poly_one();   // 0^0 é indeterminado
+  CanonPoly result = poly_one();
+  CanonPoly factor = base;
+  unsigned long long rem = static_cast<unsigned long long>(exponent);
+  while (rem > 0) {
+    if (!canon_budget_spend(budget, 1)) return std::nullopt;
+    if ((rem & 1ULL) != 0) {
+      const auto next = canon_poly_mul(result, factor, budget);
+      if (!next) return std::nullopt;
+      result = *next;
+    }
+    rem >>= 1;
+    if (rem == 0) break;
+    const auto squared = canon_poly_mul(factor, factor, budget);
+    if (!squared) return std::nullopt;
+    factor = *squared;
+  }
+  return result;
+}
+
+// Expoente literal avaliável SEM simbolo livre (CONV-20d/#9): ou é Rational direto, ou é uma
+// torre de UM nível Pow(literal, inteiro) reavaliada em Q exato — 2^(3^2) precisa disso para
+// fechar como 512. Profundidade finita por construcao (o expoente interno so aceita Rational),
+// sem cache e sem double; qualquer outra forma devolve ausencia honesta.
+std::optional<Rational> literal_exponent(const Expression& expr) {
+  if (expr.type() == NodeType::Rational) return expr.rational_value();
+  if (expr.type() != NodeType::Pow) return std::nullopt;
+  const auto inner = expr.args();
+  if (inner.size() != 2 || inner[0].type() != NodeType::Rational) return std::nullopt;
+  // try_rational OBRIGATORIO: rational_value() devolve 0/1 default para nos nao-Rational e
+  // transformaria uma torre de TRES níveis em expoente-zero FABRICADO (pow(2,pow(3,pow(5,2)))
+  // valeria 2). Ausência honesta quando o expoente interno não é Rational direto.
+  const auto inner_exp = inner[1].try_rational();
+  if (!inner_exp) return std::nullopt;
+  long long exponent = 0;
+  if (!rat_is_integer(*inner_exp, &exponent)) return std::nullopt;
+  return rat_pow_integer(inner[0].rational_value(), exponent);
+}
+
+// pow(base literal, expoente inteiro) é CONSTANTE exata: sai direto como polinômio constante,
+// sem passar pelo caminho de expoente não-negativo (que recusava o sinal negativo).
+// [CONV-20d] o expoente pode ser uma torre literal aninhada (literal_exponent): base continua
+// exigindo NodeType::Rational puro — nunca há símbolo livre no caminho, logo o colapso é
+// aritmética exata em Q (mesma política ratificada de constant_pow), sem palpite.
+std::optional<CanonPoly> constant_pow(const Expression& expr, CanonBudget& budget) {
+  const auto args = expr.args();
+  if (args.size() != 2 || args[0].type() != NodeType::Rational || !canon_budget_spend(budget, 1))
+    return std::nullopt;
+  const auto evaluated = literal_exponent(args[1]);
+  if (!evaluated) return std::nullopt;
+  long long exponent = 0;
+  if (!rat_is_integer(*evaluated, &exponent)) return std::nullopt;
+  const auto value = rat_pow_integer(args[0].rational_value(), exponent);
+  if (!value) return std::nullopt;
+  CanonPoly poly;
+  if (!value->is_zero()) poly.emplace(MonoKey{}, *value);
+  return poly;
+}
+
+// [DEC-09=A docs/TODO.md §DEC] Recursão pura sobre args() (AST imutável e acíclica): há símbolo
+// livre na base? Sem cache e sem estado global — contrato C1 preservado.
+bool has_free_symbol(const Expression& expr) {
+  if (expr.is_null()) return false;
+  if (expr.type() == NodeType::Symbol) return true;
+  for (const auto& arg : expr.args())
+    if (has_free_symbol(arg)) return true;
+  return false;
+}
+
+std::optional<CanonPoly> poly_pow(const Expression& expr, const Assumptions& assumptions,
+                                  CanonBudget& budget, CanonAtoms* registry) {
+  if (const auto constant = constant_pow(expr, budget)) return constant;   // base literal + expoente
+  const auto normalized = pow_normalized(expr, assumptions);
+  if (!normalized) return std::nullopt;
+  // [DEC-09=A docs/TODO.md §DEC §DEC-09/GAP-01] x^0≡1 vale SOMENTE com Nonzero(base) declarado:
+  // sem hipótese é AUSÊNCIA honesta (em x=0, 0^0 é indeterminado — coerência com o gate de
+  // literais EQU-002). Base literal não passa por aqui: constant_pow/rat_pow_integer seguem
+  // como antes (0^0 recusado; b≠0 raised a 0 vira 1).
+  if (normalized->second == 0 && has_free_symbol(normalized->first) &&
+      !assumptions.has_nonzero(normalized->first))
+    return std::nullopt;
+  const auto base = canon_polynomial(normalized->first, assumptions, budget, registry);
+  if (!base) return std::nullopt;
+  return int_pow(*base, normalized->second, budget);
+}
+
+}  // namespace
+
+bool canon_is_zero(const CanonPoly& poly) {
+  for (const auto& entry : poly)
+    if (!entry.second.is_zero()) return false;
+  return true;
+}
+
+std::optional<CanonPoly> canon_polynomial(const Expression& expr, const Assumptions& assumptions,
+                                          CanonBudget& budget) {
+  return canon_polynomial(expr, assumptions, budget, nullptr);
+}
+
+std::optional<CanonPoly> canon_polynomial(const Expression& expr, const Assumptions& assumptions,
+                                          CanonBudget& budget, CanonAtoms* registry) {
+  if (expr.is_null() || !canon_budget_spend(budget, 1)) return std::nullopt;
+  switch (expr.type()) {
+    case NodeType::Rational: {
+      const Rational value = expr.rational_value();
+      CanonPoly poly;
+      if (!value.is_zero()) poly.emplace(MonoKey{}, value);
+      return poly;
+    }
+    case NodeType::Symbol:
+    case NodeType::Constant:
+    case NodeType::Fn:
+      return atom_poly(expr, budget, registry);
+    case NodeType::Add: {
+      std::vector<Expression> terms;
+      canon_flatten(expr, NodeType::Add, terms);
+      return sum_poly(terms, assumptions, budget, registry);
+    }
+    case NodeType::Mul: {
+      std::vector<Expression> factors;
+      canon_flatten(expr, NodeType::Mul, factors);
+      return product_poly(factors, assumptions, budget, registry);
+    }
+    case NodeType::Pow:
+      return poly_pow(expr, assumptions, budget, registry);
+    default:
+      return std::nullopt;   // forma fora do domínio polinomial: ausência honesta
+  }
+}
+
+CanonPoly canon_poly_add(const CanonPoly& left, const CanonPoly& right) {
+  CanonPoly merged = left;
+  for (const auto& [mono, coeff] : right) {
+    auto slot = merged.find(mono);
+    if (slot == merged.end()) merged.emplace(mono, coeff);
+    else slot->second = rat_add(slot->second, coeff);
+  }
+  return prune_zero(merged);
+}
+
+CanonPoly canon_poly_sub(const CanonPoly& left, const CanonPoly& right) {
+  CanonPoly negated;
+  for (const auto& [mono, coeff] : right) negated.emplace(mono, rat_neg(coeff));
+  return canon_poly_add(left, negated);
+}
+
+std::optional<CanonPoly> canon_poly_mul(const CanonPoly& left, const CanonPoly& right,
+                                        CanonBudget& budget) {
+  if (left.empty() || right.empty()) return CanonPoly{};   // zero absorve
+  CanonPoly acc;
+  for (const auto& [mono_l, coeff_l] : left) {
+    for (const auto& [mono_r, coeff_r] : right) {
+      if (!canon_budget_spend(budget, 1)) return std::nullopt;
+      // [ALLOC-R5 / FRENTE B] fusão no scratch reusado: colisão (slot existente) custa ZERO
+      // alocação; acerto novo materializa UMA copia (era duas: fusão + cópia na inserção).
+      if (!mono_mul_into(mono_l, mono_r, merge_scratch)) return std::nullopt;
+      const Rational coefficient = rat_mul(coeff_l, coeff_r);
+      auto slot = acc.find(merge_scratch);
+      if (slot == acc.end()) acc.emplace(merge_scratch, coefficient);
+      else slot->second = rat_add(slot->second, coefficient);
+    }
+  }
+  return prune_zero(acc);
+}
+
+// --- Helpers privados das extensões aditivas ---------------------------------------
+
+namespace {
+
+// Termo líder: máximo MonoKey na ordem léxica do vetor (para univariado é o maior expoente).
+const MonoKey* lead_mono(const CanonPoly& poly) {
+  if (poly.empty()) return nullptr;
+  const MonoKey* best = &poly.begin()->first;
+  for (const auto& [mono, coeff] : poly)
+    if (*best < mono) best = &mono;
+  return best;
+}
+
+// `divisor` divide `dividendo` expoente a expoente? (ambos ordenados por chave)
+bool mono_divides(const MonoKey& divisor, const MonoKey& dividend) {
+  std::size_t cursor = 0;
+  for (const auto& [atom, needed] : divisor) {
+    bool found = false;
+    while (cursor < dividend.size()) {
+      const auto& [candidate_atom, candidate_exp] = dividend[cursor];
+      // [ALLOC-R1] "não antes" com átomos internados: ordem por conteúdo de chave (atom_key_before
+      // reproduz o < histórico); igualdade segue sendo igualdade de id (unívoca na tabela).
+      if (!atom_key_before(candidate_atom, atom)) {
+        found = candidate_atom == atom && candidate_exp >= needed;
+        break;
+      }
+      ++cursor;
+    }
+    if (!found) return false;
+    ++cursor;
+  }
+  return true;
+}
+
+MonoKey mono_quotient(const MonoKey& dividend, const MonoKey& divisor) {
+  MonoKey diff;
+  std::size_t cursor = 0;
+  for (const auto& [atom, needed] : divisor) {
+    while (cursor < dividend.size() &&
+           atom_key_before(dividend[cursor].first, atom)) ++cursor;
+    // Expoente zerado não entra na chave: x^0 não é monômio (seria segunda verdade).
+    if (static_cast<long long>(dividend[cursor].second) - needed > 0)
+      diff.emplace_back(atom, static_cast<std::uint32_t>(dividend[cursor].second - needed));
+    ++cursor;
+  }
+  for (; cursor < dividend.size(); ++cursor) diff.push_back(dividend[cursor]);
+  return diff;
+}
+
+CanonPoly single_monomial(const MonoKey& mono, const Rational& coeff) {
+  CanonPoly poly;
+  if (!coeff.is_zero()) poly.emplace(mono, coeff);
+  return poly;
+}
+
+Rational rat_div(const Rational& a, const Rational& b) {
+  return Rational(a.numerator() * b.denominator(), a.denominator() * b.numerator());
+}
+
+}  // namespace
+
+Rational canon_rat_add(const Rational& a, const Rational& b) { return rat_add(a, b); }
+
+Rational canon_rat_neg(const Rational& a) { return rat_neg(a); }
+
+Rational canon_rat_mul(const Rational& a, const Rational& b) { return rat_mul(a, b); }
+
+std::optional<Rational> canon_rat_div(const Rational& a, const Rational& b) {
+  if (b.is_zero()) return std::nullopt;
+  return rat_div(a, b);
+}
+
+std::optional<std::string> canon_atom_key(const Expression& atom, CanonBudget& budget) {
+  const auto type = atom.type();
+  if (type != NodeType::Symbol && type != NodeType::Constant && type != NodeType::Fn)
+    return std::nullopt;   // gate histórico de atom_key, preservado
+  const auto id = derive_atom_id(atom, budget, nullptr);
+  if (!id) return std::nullopt;
+  // Borda string ISOLADA: contrato público optional<string> inalterado; o texto vem da tabela
+  // inversa do interner (única verdade), não de recomposição.
+  return std::string(atom_key_text(*id));
+}
+
+std::optional<std::pair<Expression, Rational>>
+canon_tower_read(const Expression& expr, const Rational& outer_exponent) {
+  const auto args = expr.args();
+  if (args.size() != 2 || args[0].type() != NodeType::Pow) return std::nullopt;
+  const auto inner_args = args[0].args();
+  if (inner_args.size() != 2) return std::nullopt;
+  const auto inner_exp = inner_args[1].try_rational();
+  if (!inner_exp) return std::nullopt;
+  return std::make_pair(inner_args[0], canon_rat_mul(*inner_exp, outer_exponent));
+}
+
+// Um passo da divisão: zera o termo líder de `remainder` com um termo de quociente.
+// Falso quando o líder de den não divide o de remainder (a divisão para aí).
+bool division_step(CanonPoly& quotient, CanonPoly& remainder, const CanonPoly& denominator,
+                   CanonBudget& budget) {
+  const MonoKey* rest_lead = lead_mono(remainder);
+  const MonoKey* den_lead = lead_mono(denominator);
+  if (rest_lead == nullptr || den_lead == nullptr) return false;
+  if (!mono_divides(*den_lead, *rest_lead)) return false;
+  const Rational scale = rat_div(remainder.at(*rest_lead), denominator.at(*den_lead));
+  const MonoKey shift = mono_quotient(*rest_lead, *den_lead);
+  quotient = canon_poly_add(quotient, single_monomial(shift, scale));
+  const auto product = canon_poly_mul(single_monomial(shift, scale), denominator, budget);
+  if (!product) return false;
+  remainder = canon_poly_sub(remainder, *product);
+  return true;
+}
+
+std::optional<std::pair<CanonPoly, CanonPoly>>
+canon_poly_div(const CanonPoly& numerator, const CanonPoly& denominator, CanonBudget& budget) {
+  if (canon_is_zero(denominator) || !canon_budget_spend(budget, 1)) return std::nullopt;
+  CanonPoly quotient;
+  CanonPoly remainder = numerator;
+  // Cada passo destrói o termo líder em ordem léxica decrescente; o budget contém o laço.
+  long long guard = static_cast<long long>(budget.limit) + 1;
+  while (!canon_is_zero(remainder) && guard-- > 0) {
+    if (!division_step(quotient, remainder, denominator, budget)) break;
+  }
+  return std::make_pair(prune_zero(quotient), remainder);
+}
+
+Expression canon_rat_expr(const Rational& value) {
+  return value.is_integer() ? number(value.numerator())
+                            : rational(value.numerator(), value.denominator());
+}
+
+void canon_flatten(const Expression& expr, NodeType flatten_head, std::vector<Expression>& out) {
+  if (expr.type() != flatten_head) {
+    out.push_back(expr);
+    return;
+  }
+  for (const Expression& part : expr.args()) canon_flatten(part, flatten_head, out);
+}
+
+namespace {
+
+long long total_degree_of(const MonoKey& mono) {
+  long long degree = 0;
+  for (const auto& pair : mono) degree += pair.second;
+  return degree;
+}
+
+// Um monômio como produto concreto; nullopt quando algum átomo não está registrado.
+std::optional<Expression> render_monomial(const MonoKey& mono, const Rational& coeff,
+                                          const CanonAtoms& atoms) {
+  std::vector<Expression> factors;
+  if (!coeff.is_one()) factors.push_back(canon_rat_expr(coeff));
+  for (const auto& pair : mono) {
+    // [ALLOC-R1] registro CanonAtoms permanece keyed por string (contrato dos consumidores);
+    // a chave do monômio resolve o texto pela tabela inversa do interner.
+    const auto found = atoms.find(atom_key_text(pair.first));
+    if (found == atoms.end()) return std::nullopt;
+    factors.push_back(pair.second == 1u ? found->second
+                                       : make_pow(found->second, number(static_cast<long long>(pair.second))));
+  }
+  if (factors.empty()) return number(1);
+  if (factors.size() == 1) return factors.front();
+  return make_mul(factors);
+}
+
+}  // namespace
+
+std::optional<Expression> canon_render(const CanonPoly& poly, const CanonAtoms& atoms,
+                                       CanonRenderOrder order) {
+  if (canon_is_zero(poly)) return number(0);
+  std::vector<std::pair<MonoKey, Rational>> ordered(poly.begin(), poly.end());
+  if (order == CanonRenderOrder::DegreeDesc)
+    internal::small_sort(ordered.begin(), ordered.end(),
+                     [](const auto& left, const auto& right) {
+                       const long long by_degree =
+                           total_degree_of(left.first) - total_degree_of(right.first);
+                       return by_degree != 0 ? by_degree > 0 : left.first > right.first;
+                     });
+  std::vector<Expression> terms;
+  for (const auto& entry : ordered) {
+    const auto rendered = render_monomial(entry.first, entry.second, atoms);
+    if (!rendered) return std::nullopt;
+    terms.push_back(*rendered);
+  }
+  if (terms.size() == 1) return terms.front();
+  return make_add(terms);
+}
+
+// --- [extensão integracoes-tecnicas L1] Funções racionais canônicas num/den -----------------
+//
+// decomposição SOMENTE por formas exatas: átomos e somas/produtos/potências INTEIRAS de
+// polynomializáveis. Expoente fracionário/irracional vira átomo opaco (a chave estrutural do nó
+// inteiro entra na chave-átomo), preservando soundness por homomorfismo de substituição.
+namespace {
+
+// Expoente inteiro cabível em monômio (sinal livre; trava anti-soufflement como canon).
+bool rat_is_integer_exp(const Rational& value, long long* out) {
+  if (!(value.denominator() == rat_one())) return false;
+  const Integer& n = value.numerator();
+  if (!n.fits_long_long()) return false;
+  *out = n.to_long_long();
+  return *out >= -kMaxMonomialExponent && *out <= kMaxMonomialExponent;
+}
+
+// Nó não-decomponível como átomo opaco: falha quando a chave estrutural esgota o budget.
+// [BUG-19/BUG-20] registry opcional: registra chave -> nó concreto (premissa da renderização
+// concreta da forma canônica; mesmo padrão do registro de canon_polynomial).
+// [ALLOC-R5] mesma porta memoizada de atom_poly: zero string transitório por ocorrência.
+std::optional<CanonPoly> opaque_atom(const Expression& expr, CanonBudget& budget,
+                                     CanonAtoms* registry) {
+  const auto atom = derive_atom_id(expr, budget, registry);
+  if (!atom) return std::nullopt;
+  CanonPoly result;
+  result.emplace(mono_single(*atom), rat_one());
+  return result;
+}
+
+// (na/da) + (nb/db) = (na*db + nb*da) / (da*db); nulo sob esgotamento de budget.
+std::optional<CanonRatForm> rat_add_forms(const CanonRatForm& left, const CanonRatForm& right,
+                                          CanonBudget& budget) {
+  const auto numer = canon_poly_mul(left.num, right.den, budget);
+  const auto cross = canon_poly_mul(right.num, left.den, budget);
+  const auto denom = canon_poly_mul(left.den, right.den, budget);
+  if (!numer || !cross || !denom) return std::nullopt;
+  CanonRatForm merged;
+  merged.num = canon_poly_add(*numer, *cross);
+  merged.den = prune_zero(*denom);
+  return merged;
+}
+
+CanonRatForm rat_unit(const Rational& value) {   // [CONSTREF] só lê; cópia do param eliminada (emplace copia uma vez)
+  CanonRatForm form;
+  if (!value.is_zero()) form.num.emplace(MonoKey{}, value);
+  form.den = poly_one();
+  return form;
+}
+
+std::optional<CanonRatForm> rat_of(const Expression& expr, const Assumptions& assumptions,
+                                   CanonBudget& budget, CanonAtoms* registry);
+
+std::optional<CanonRatForm> rat_of_sum(const std::vector<Expression>& terms,
+                                       const Assumptions& assumptions, CanonBudget& budget,
+                                       CanonAtoms* registry) {
+  CanonRatForm acc = rat_unit(Rational{0});   // zero: {vazio, um}
+  for (const Expression& term : terms) {
+    const auto part = rat_of(term, assumptions, budget, registry);
+    if (!part) return std::nullopt;
+    const auto merged = rat_add_forms(acc, *part, budget);
+    if (!merged) return std::nullopt;
+    acc = *merged;
+  }
+  return acc;
+}
+
+std::optional<CanonRatForm> rat_of_product(const std::vector<Expression>& factors,
+                                           const Assumptions& assumptions, CanonBudget& budget,
+                                           CanonAtoms* registry) {
+  CanonRatForm acc;
+  acc.num = poly_one();
+  acc.den = poly_one();
+  for (const Expression& factor : factors) {
+    const auto part = rat_of(factor, assumptions, budget, registry);
+    if (!part) return std::nullopt;           // TODOS os fatores validados antes de absorver zero
+    const auto numer = canon_poly_mul(acc.num, part->num, budget);
+    const auto denom = canon_poly_mul(acc.den, part->den, budget);
+    if (!numer || !denom) return std::nullopt;
+    acc.num = prune_zero(*numer);
+    acc.den = prune_zero(*denom);
+  }
+  return acc;
+}
+
+// --- [BUG-21] Fusão base^a·base^b → base^{a+b} com expoentes RACIONAIS da MESMA base --------
+// SOMNESSSE: vale INCONDICIONALMENTE DENTRO do domínio declarado positive(base): lá todas as
+// convenções de potência coincidem (x^r = e^{r·ln x}), a soma de expoentes é EXATA
+// (canon_rat_add) e positive ⇒ nonzero — cobre base=0 e a armadilha DEC-09/x^0 (u^0=1 só com
+// Nonzero(u); a hipótese positiva o fornece). SEM hypothesis não funde: fora de ℝ⁺ as
+// convenções de ramo podem divergir entre fatores (raiz real ímpar × principal), exatamente a
+// regra pré-ratificada da fusão de torres BUG-20 (expoente fracionário exige positive(base)).
+struct PowGroup {
+  std::vector<std::size_t> slots; // TODAS as posições dos fatores da mesma base na saída
+  Expression base;         // base comum (estrutura igual via expr_equal)
+  Rational sum{0};         // soma exata dos expoentes do grupo
+  bool fraction_seen;      // só com ≥1 expoente NÃO-inteiro o grupo commita (inteiros já
+                           // fundem via int_pow — goldens inteiros intactos)
+};
+
+// Fator participável do grupo: Pow com expoente Racional, ou Symbol/Constant como expoente
+// IMPLÍCITO 1 (sem isto x^(1/2)·x NÃO case com pow(x,3/2) direto e a chave-átomo fragmenta —
+// medida no resíduo de y''+x²y=0: x^{-1/2}·x⁹ vs x^{1/2}·x⁸ continuam átomos distintos).
+std::optional<std::pair<Expression, Rational>> rational_pow_parts(const Expression& factor) {
+  if (factor.type() == NodeType::Symbol || factor.type() == NodeType::Constant)
+    return std::make_pair(factor, Rational{1});
+  if (factor.type() != NodeType::Pow) return std::nullopt;
+  const auto args = factor.args();
+  if (args.size() != 2) return std::nullopt;
+  const auto exponent = args[1].try_rational();
+  if (!exponent) return std::nullopt;
+  return std::make_pair(args[0], *exponent);
+}
+
+bool base_is_zero_literal(const Expression& base) {
+  const auto value = base.try_rational();
+  return value && value->is_zero();   // 0^{a}·0^{b}: fora do domínio mesmo sob hypothesis
+}
+
+// Fator fundido: soma 1 devolve a base (MESMA chave-átomo de um x direto — fecha a prova
+// x^(1/2)·x^(1/2) ≡ x); soma 0 devolve 1 (sound sob positive ⇒ nonzero); senão pow(base, Σ).
+Expression merged_power_factor(const Expression& base, const Rational& total) {
+  if (total.is_one()) return base;
+  if (total.is_zero()) return number(1);
+  return make_pow(base, canon_rat_expr(total));
+}
+
+// Achata grupos de mesma base nos fatores já achatados de um Mul (O(n²); n é o aridade —
+// contida pela construção da AST). Gate por grupo: positive(base) DECLARADA + base ≠ literal 0.
+std::vector<Expression> fold_same_base_powers(const std::vector<Expression>& factors,
+                                              const Assumptions& assumptions) {
+  std::vector<Expression> out = factors;
+  std::vector<PowGroup> groups;
+  for (std::size_t index = 0; index < factors.size(); ++index) {
+    const auto parts = rational_pow_parts(factors[index]);
+    if (!parts) continue;
+    PowGroup* group = nullptr;
+    for (PowGroup& candidate : groups)
+      if (expr_equal(candidate.base, parts->first)) group = &candidate;
+    if (group == nullptr) {
+      groups.push_back(PowGroup{std::vector<std::size_t>{index}, parts->first,
+                                parts->second, !parts->second.is_integer()});
+      continue;
+    }
+    if (!assumptions.has_positive(group->base) || base_is_zero_literal(group->base)) continue;
+    group->slots.push_back(index);
+    group->sum = canon_rat_add(group->sum, parts->second);
+    group->fraction_seen = group->fraction_seen || !parts->second.is_integer();
+  }
+  // Commit: PRIMEIRO slot recebe o fator fundido; demais viram 1 (absorvidos pelo produto).
+  for (PowGroup& group : groups)
+    if (group.slots.size() >= 2 && group.fraction_seen) {
+      out[group.slots.front()] = merged_power_factor(group.base, group.sum);
+      for (std::size_t i = 1; i < group.slots.size(); ++i) out[group.slots[i]] = number(1);
+    }
+  return out;
+}
+
+// u^m com expoente inteiro: m >= 0 eleva num e den; m < 0 inverte (u^-m = den^m/num^m).
+// Um denominador resultante ZERO (0^-m) é recusa honesta — divisão por zero nunca publica.
+std::optional<CanonRatForm> rat_of_pow(const Expression& expr, const Assumptions& assumptions,
+                                       CanonBudget& budget, CanonAtoms* registry) {
+  const auto args = expr.args();
+  // [BUG-22] Fold LITERAL: base 0 com expoente RACIONAL > 0 vale 0 em QUALQUER ramo
+  // (0^{p/q}=0 e incondicional p/ p/q>0). Expoente <= 0 segue intacto (0^0 pertence a
+  // DEC-09/DEC-13 — recusado em toda parte; 0^{-n} permanece ausencia honesta); base
+  // simbolica nao e tocada aqui (zero-set de radicais vive no canal cond_equal do solver).
+  if (args.size() == 2 && base_is_zero_literal(args[0])) {
+    const auto value = args[1].try_rational();
+    if (value && value->sign() > 0) return CanonRatForm{CanonPoly{}, poly_one()};
+  }
+  long long exponent = 0;
+  if (args.size() != 2 || args[1].type() != NodeType::Rational ||
+      !rat_is_integer_exp(args[1].rational_value(), &exponent)) {
+    const auto atom = opaque_atom(expr, budget, registry);
+    if (!atom) return std::nullopt;
+    return CanonRatForm{*atom, poly_one()};   // expoente fracionário: átomo opaco
+  }
+  // Fusão de torre ((u^r)^n ≡ u^{r·n}): sound INCONDICIONAL porque n é INTEIRO (não cruza
+  // cortes de ramo). Expoente fundido inteiro reescreve a base; o fracionário vira átomo com a
+  // MESMA chave estrutural de pow(u, r·n) direto — fecha a prova (√Q)^{-1} ≡ Q^{-1/2} que as
+  // primitivas arcsin/log com raiz produzem ao derivar (G&R 2.2xx / níveis L6).
+  // A LEITURA da torre é única: canon_tower_read (compartilhada com o motor transcendental).
+  Expression base_node = args[0];
+  if (const auto tower = canon_tower_read(expr, Rational(exponent))) {
+    const Rational merged = tower->second;
+    if (merged.is_integer() && merged.numerator().fits_long_long()) {
+      base_node = tower->first;
+      exponent = merged.numerator().to_long_long();
+    } else if (const auto atom =
+                   opaque_atom(make_pow(tower->first, canon_rat_expr(merged)), budget, registry))
+      return CanonRatForm{*atom, poly_one()};
+  }
+  const auto base = rat_of(base_node, assumptions, budget, registry);
+  if (!base) return std::nullopt;
+  const long long magnitude = exponent < 0 ? -exponent : exponent;
+  const auto up = int_pow(exponent < 0 ? base->den : base->num, magnitude, budget);
+  const auto down = int_pow(exponent < 0 ? base->num : base->den, magnitude, budget);
+  if (!up || !down || down->empty()) return std::nullopt;
+  CanonRatForm powered;
+  powered.num = prune_zero(*up);
+  powered.den = prune_zero(*down);
+  return powered;
+}
+
+std::optional<CanonRatForm> rat_of(const Expression& expr, const Assumptions& assumptions,
+                                   CanonBudget& budget, CanonAtoms* registry) {
+  if (expr.is_null() || !canon_budget_spend(budget, 1)) return std::nullopt;
+  switch (expr.type()) {
+    case NodeType::Rational:
+      return rat_unit(expr.rational_value());
+    case NodeType::Symbol:
+    case NodeType::Constant:
+    case NodeType::Fn: {
+      const auto atom = atom_poly(expr, budget, registry);
+      if (!atom) return std::nullopt;
+      return CanonRatForm{*atom, poly_one()};
+    }
+    case NodeType::Add: {
+      std::vector<Expression> terms;
+      canon_flatten(expr, NodeType::Add, terms);
+      return rat_of_sum(terms, assumptions, budget, registry);
+    }
+    case NodeType::Mul: {
+      std::vector<Expression> factors;
+      canon_flatten(expr, NodeType::Mul, factors);
+      // [BUG-21] fusão de potências fracionárias da mesma base sob positive(base) DECLARADA
+      // (camada única: a forma normalizada já nasce com os expoentes somados — sem segunda verdade).
+      return rat_of_product(fold_same_base_powers(factors, assumptions), assumptions, budget,
+                            registry);
+    }
+    case NodeType::Pow:
+      return rat_of_pow(expr, assumptions, budget, registry);
+    default:
+      return std::nullopt;   // Numeric/Lambda/Apply/Hold/...: ausência honesta (NS-05)
+  }
+}
+
+}  // namespace
+
+std::optional<CanonRatForm> canon_rational_form(const Expression& expr,
+                                                const Assumptions& assumptions,
+                                                CanonBudget& budget) {
+  return rat_of(expr, assumptions, budget, nullptr);
+}
+
+std::optional<CanonRatForm> canon_rational_form(const Expression& expr,
+                                                const Assumptions& assumptions,
+                                                CanonBudget& budget, CanonAtoms* registry) {
+  return rat_of(expr, assumptions, budget, registry);
+}
+
+// --- [CONS-01] Aritmética num/den canônica: único conjunto público sobre CanonRatForm ------
+// Wrappers finos sobre canon_poly_* — mesma aritmética que a camada interna já usava; nenhum
+// comportamento novo, apenas dono único (eliminacão paramétrica SLD-05 migrou para cá).
+bool canon_rat_form_is_zero(const CanonRatForm& form) { return canon_is_zero(form.num); }
+
+CanonRatForm canon_rat_form_from_poly(const CanonPoly& numerator) {
+  return CanonRatForm{numerator, poly_one()};
+}
+
+std::optional<CanonRatForm>
+canon_rat_form_product(const CanonRatForm& left, const CanonRatForm& right, CanonBudget& budget) {
+  auto numer = canon_poly_mul(left.num, right.num, budget);
+  auto denom = canon_poly_mul(left.den, right.den, budget);
+  if (!numer || !denom) return std::nullopt;
+  return CanonRatForm{*numer, *denom};
+}
+
+std::optional<CanonRatForm>
+canon_rat_form_quotient(const CanonRatForm& left, const CanonRatForm& right, CanonBudget& budget) {
+  if (canon_rat_form_is_zero(right)) return std::nullopt;   // divisão por zero: ausência
+  auto numer = canon_poly_mul(left.num, right.den, budget);
+  auto denom = canon_poly_mul(left.den, right.num, budget);
+  if (!numer || !denom) return std::nullopt;
+  return CanonRatForm{*numer, *denom};
+}
+
+std::optional<CanonRatForm>
+canon_rat_form_difference(const CanonRatForm& left, const CanonRatForm& right,
+                          CanonBudget& budget) {
+  auto lhs = canon_poly_mul(left.num, right.den, budget);   // L − R sobre denominador comum
+  auto rhs = canon_poly_mul(right.num, left.den, budget);
+  auto denom = canon_poly_mul(left.den, right.den, budget);
+  if (!lhs || !rhs || !denom) return std::nullopt;
+  return CanonRatForm{canon_poly_sub(*lhs, *rhs), *denom};
+}
+
+bool canon_rat_functions_equal(const Expression& left, const Expression& right,
+                               const Assumptions& assumptions, CanonBudget& budget) {
+  const auto lhs = rat_of(left, assumptions, budget, nullptr);
+  const auto rhs = rat_of(right, assumptions, budget, nullptr);
+  if (!lhs || !rhs) return false;
+  const auto across = canon_poly_mul(lhs->num, rhs->den, budget);
+  const auto back = canon_poly_mul(rhs->num, lhs->den, budget);
+  if (!across || !back) return false;
+  return canon_is_zero(canon_poly_sub(*across, *back));
+}
+
+}  // namespace symmath
+
+// --- [ALLOC-R1] Interner de átomos: IMPLEMENTAÇÃO ÚNICA (declaração em internal/atom_intern.hpp;
+// política de identidade/ciclo de vida documentada lá).
+namespace symmath {
+
+AtomInterner& AtomInterner::global() {
+  static AtomInterner instance;   // ciclo de vida = processo; destruído na saída do programa
+  return instance;
+}
+
+AtomId AtomInterner::intern(std::string_view key) {
+  // [DONO] sem lock: engine single-thread, ESP32 não paga sincronização (contrato em atom_intern.hpp).
+  const auto found = index_.find(std::string(key));
+  if (found != index_.end()) return found->second;
+  // ids monotônicos NUNCA reutilizados; o ponteiro para a chave mora num nó do unordered_map,
+  // que nunca se move (rehash invalida iteradores, não referências a elementos) — estável.
+  const AtomId id = static_cast<AtomId>(keys_.size());
+  const auto inserted = index_.emplace(std::string(key), id);
+  keys_.push_back(&inserted.first->first);
+  return id;
+}
+
+std::optional<AtomId> AtomInterner::find(std::string_view key) const {
+  const auto found = index_.find(std::string(key));
+  if (found == index_.end()) return std::nullopt;
+  return found->second;
+}
+
+const std::string& AtomInterner::key_of(AtomId id) const {
+  if (id >= keys_.size()) reject("internal/atom_intern: AtomId fora do domínio da tabela");
+  return *keys_[id];
+}
+
+bool AtomInterner::atom_less(AtomId left, AtomId right) const {
+  // MESMA ordem léxica histórica: operador< de std::string sobre as chaves internadas.
+  return *keys_[left] < *keys_[right];
+}
+
+AtomId atom_intern(std::string_view key) { return AtomInterner::global().intern(key); }
+
+std::optional<AtomId> atom_id_of(std::string_view key) { return AtomInterner::global().find(key); }
+
+const std::string& atom_key_text(AtomId id) { return AtomInterner::global().key_of(id); }
+
+bool atom_key_less(AtomId left, AtomId right) { return AtomInterner::global().atom_less(left, right); }
+
+bool atom_key_before(AtomId left, AtomId right) {
+  return left != right && AtomInterner::global().atom_less(left, right);
+}
+
+}  // namespace symmath
+
+
+// [ROM-PAS-8] Explicit instantiation matching the `extern template` declared in
+// internal/poly_canon.hpp: one definition of the most duplicated internal container shape instead
+// of a copy per translation unit.
+template class std::vector<symmath::MonoEntry>;   // [ALLOC-R1] par-chave agora {AtomId,uint32}
+template class std::vector<std::pair<symmath::MonoKey, symmath::Rational>>;
+template class symmath::flat_ordered_map<symmath::MonoKey, symmath::Rational>;
+template class symmath::flat_ordered_map<std::string, symmath::Expression>;
+template class std::vector<symmath::CanonMemoEntry>;   // [ALLOC-R5] memo de derivação

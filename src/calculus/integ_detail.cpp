@@ -845,7 +845,11 @@ void publish_restricted_pole(const std::optional<Expression>& source, const Expr
                              Assumptions& conditions, std::size_t& found) {
   if (!source || calc_detail::free_of(*source, var)) return;
   if (found >= kMaxPoleConditions) return;
-  const Expression folded = calc_detail::fold_exact(*source);
+  // [CANON-NONZERO] zeros de b^e (e racional nao-zero) SÃO os zeros de b: publicar a base
+  // profunda canonicaliza nonzero(x^2) -> nonzero(x) sem perder singularidade (mesma regra
+  // ja documentada em peel_power_base acima; aqui ela agora e aplicada de fato).
+  const Expression peeled = peel_power_base(*source);
+  const Expression folded = calc_detail::fold_exact(peeled);
   if (conditions.has_nonzero(folded)) return;
   conditions = conditions.with(nonzero(folded));
   ++found;

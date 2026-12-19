@@ -1,0 +1,1232 @@
+// limit_detail.cpp — ver limit_detail.hpp. Aritmetica racional via internal/poly_canon
+// (campos canon_rat_* e CanonPoly); nenhuma segunda verdade numerica vive aqui.
+#include "internal/ast_args.hpp"
+#include "calculus/limit_detail.hpp"
+
+#include <algorithm>
+
+#include "numeric/num_detail.hpp"   // tabela ÚNICA de pontos notáveis (compartilhada com calc_detail)
+#include "calc_detail.hpp"          // affine_shape: leitura ÚNICA da forma a·x+b
+#include "internal/trace.hpp"
+#include "symmath/algebra/rational.hpp"   // cancel():gcd real da camada algebraica
+#include "symmath/calculus/differentiate.hpp"   // [CPL-10] coeficientes assintóticos via o próprio motor
+
+namespace symmath {
+namespace limit_detail {
+
+namespace {
+
+bool same_var(const Expression& a, const Expression& b) { return expr_equal(a, b); }
+
+EvVal ev_value(const Rational& value) { return EvVal{EvStatus::Value, value}; }
+EvVal unsupported() { return EvVal{}; }
+
+// Potência exata de base racional com expoente inteiro: implementação ÚNICA vive em
+// numeric/num_detail::exact_power (sinal preservado por Integer::pow; sem flips locais —
+// um flip extra aqui invertia bases negativas de expoente ímpar). Delegação direta.
+
+bool status_is(const EvVal& value, EvStatus status) { return value.status == status; }
+
+EvVal merge_status(const EvVal& left, const EvVal& right) {
+  // Indeterminate vence Unsupported: "0 por zero" informa mais que "nao sei" generico.
+  return left.status != EvStatus::Unsupported ? left : right;
+}
+
+// Tabela de valores EXATOS em pontos notaveis: delega ao PONTO ÚNICO do projeto
+// (num_detail::fn_notable_value, consumido também por calc_detail::fold_exact); ausente =>
+// Unsupported (honestidade de dominio).
+std::optional<Rational> fn_exact_value(FnKind kind, const Rational& argument) {
+  return num_detail::fn_notable_value(kind, argument);
+}
+
+EvVal eval_add(const std::vector<Expression>& terms, const Expression& var, const Rational& target) {
+  Rational total(0);
+  EvVal failure;
+  bool complete = true;
+  for (const Expression& term : terms) {
+    const EvVal part = eval_at(term, var, target);
+    if (!status_is(part, EvStatus::Value)) { complete = false; failure = merge_status(failure, part); }
+    else total = canon_rat_add(total, part.value);
+  }
+  return complete ? ev_value(total) : EvVal{failure.status, total};
+}
+
+EvVal eval_mul(const std::vector<Expression>& factors, const Expression& var, const Rational& target) {
+  Rational product(1);
+  EvVal failure;
+  bool complete = true;
+  for (const Expression& factor : factors) {
+    const EvVal part = eval_at(factor, var, target);
+    if (!status_is(part, EvStatus::Value)) { complete = false; failure = merge_status(failure, part); }
+    else product = canon_rat_mul(product, part.value);
+  }
+  return complete ? ev_value(product) : EvVal{failure.status, product};
+}
+
+EvVal eval_pow(const Expression& expression, const Expression& var, const Rational& target) {
+  const auto operands = expression.args();
+  const EvVal base = eval_at(operands[0], var, target);
+  if (!status_is(base, EvStatus::Value)) return base;   // base desconhecida: propaga a ausencia
+  const auto exponent = operands[1].try_rational();
+  // Expoente nao racional (parametrico/simbolico) e CASUS PARTIDO sobre a base avaliada:
+  // 0^n depende do sinal de n (0, 1 ou +infinito). Herdar o valor da base publicaria palpite
+  // (foi exatamente o bug de sonoridade CONV-40a L9/L18-p: x^x em 0+/bilateral saia 0).
+  // Regra da casa: ausencia > palpite — aqui vira Unsupported (Unknown estruturado).
+  if (!exponent) return unsupported();
+  if (exponent->denominator() == Integer(1) && exponent->numerator().fits_long_long()) {
+    const long long power = exponent->numerator().to_long_long();
+    if (base.value.is_zero() && power < 0)
+      return EvVal{EvStatus::Indeterminate, Rational(0)};   // sonda de polo: n/0
+    const auto powered = num_detail::exact_power(base.value, power);
+    if (powered) return ev_value(*powered);
+    return unsupported();
+  }
+  // Expoente fracao: so 0^(+) e 1^qualquer tem valor racional garantido; resto = ausencia.
+  if (base.value.is_zero() && !exponent->is_negative()) return ev_value(Rational(0));
+  if (base.value.is_one()) return ev_value(Rational(1));
+  return unsupported();
+}
+
+EvVal eval_fn(const Expression& expression, const Expression& var, const Rational& target) {
+  const auto args = expression.args();
+  if (args.size() != 1 || !expression.node()->fn_payload.identity.empty()) return unsupported();
+  const EvVal inner = eval_at(args[0], var, target);
+  if (!status_is(inner, EvStatus::Value)) return inner;
+  const auto exact = fn_exact_value(expression.fn_kind(), inner.value);
+  return exact ? ev_value(*exact) : unsupported();
+}
+
+}  // namespace
+
+EvVal eval_at(const Expression& expression, const Expression& variable, const Rational& target) {
+  switch (expression.type()) {
+    case NodeType::Rational:
+      return ev_value(expression.rational_value());
+    case NodeType::Symbol:
+    case NodeType::Constant:
+      return same_var(expression, variable) ? ev_value(target) : unsupported();
+    case NodeType::Add:
+      return eval_add(expression.args(), variable, target);
+    case NodeType::Mul:
+      return eval_mul(expression.args(), variable, target);
+    case NodeType::Pow:
+      return ast_arg_count(expression) == 2 ? eval_pow(expression, variable, target) : unsupported();
+    case NodeType::Fn:
+      return eval_fn(expression, variable, target);
+    default:
+      return unsupported();
+  }
+}
+
+namespace {
+
+// --- Decomposicao racional em num/den (CanonPoly, unica variavel) ----------------------
+
+using Parts = std::pair<CanonPoly, CanonPoly>;   // {numerador, denominador}
+
+CanonPoly poly_const(const Rational& value) {
+  CanonPoly poly;
+  poly[MonoKey{}] = value;
+  return poly;
+}
+
+CanonPoly poly_one() { return poly_const(Rational(1)); }
+
+CanonPoly poly_zero() { return poly_const(Rational(0)); }
+
+bool single_variable(const CanonPoly& poly, AtomId var_atom) {
+  for (const auto& [mono, coeff] : poly)
+    // [POLÍTICA-STRINGS docs/politica_strings.md] comparação por ID internado — mesma ordem/semântica
+    // léxica histórica (atom_key_less ≡ < das strings); sem materializar texto.
+    if (mono.size() > 1 || (!mono.empty() && mono[0].first != var_atom)) return false;
+  return true;
+}
+
+std::optional<Parts> parts_of(const Expression& expression, const Expression& var,
+                              AtomId var_atom, CanonBudget& budget) {
+  if (expression.type() == NodeType::Rational)
+    return Parts{poly_const(expression.rational_value()), poly_one()};
+  if (expression.type() == NodeType::Symbol && same_var(expression, var)) {
+    CanonPoly poly;
+    poly[MonoKey{{var_atom, 1u}}] = Rational(1);   // [POLÍTICA-STRINGS] id transportado direto
+    return Parts{poly, poly_one()};
+  }
+  (void)budget;
+  return std::nullopt;   // Constant/Fn/outras formas: fora do dominio da analise racional
+}
+
+std::optional<Parts> pair_pow(const Parts& base, long long exponent, CanonBudget& budget) {
+  const bool inverted = exponent < 0;
+  const long long magnitude = inverted ? -exponent : exponent;
+  if (magnitude > 32) return std::nullopt;
+  Parts result{poly_one(), poly_one()};
+  for (long long step = 0; step < magnitude; ++step) {
+    auto numer = canon_poly_mul(result.first, base.first, budget);
+    auto denom = canon_poly_mul(result.second, base.second, budget);
+    if (!numer || !denom) return std::nullopt;
+    result = Parts{*numer, *denom};
+  }
+  return inverted ? Parts{result.second, result.first} : result;
+}
+
+std::optional<Parts> parse_expr(const Expression& expression, const Expression& var,
+                                AtomId var_atom, CanonBudget& budget);
+
+// Soma de fracoes: n_a/d_a + n_b/d_b = (n_a d_b + n_b d_a)/(d_a d_b), tudo canonico.
+std::optional<Parts> parse_sum(const std::vector<Expression>& terms, const Expression& var,
+                               AtomId var_atom, CanonBudget& budget) {
+  Parts total{poly_zero(), poly_one()};
+  for (const Expression& term : terms) {
+    auto part = parse_expr(term, var, var_atom, budget);
+    if (!part) return std::nullopt;
+    auto left = canon_poly_mul(total.first, part->second, budget);
+    auto right = canon_poly_mul(part->first, total.second, budget);
+    auto denom = canon_poly_mul(total.second, part->second, budget);
+    if (!left || !right || !denom) return std::nullopt;
+    total = Parts{canon_poly_add(*left, *right), *denom};
+  }
+  return total;
+}
+
+std::optional<Parts> parse_product(const std::vector<Expression>& factors, const Expression& var,
+                                   AtomId var_atom, CanonBudget& budget) {
+  Parts total{poly_one(), poly_one()};
+  for (const Expression& factor : factors) {
+    auto part = parse_expr(factor, var, var_atom, budget);
+    if (!part) return std::nullopt;
+    auto numer = canon_poly_mul(total.first, part->first, budget);
+    auto denom = canon_poly_mul(total.second, part->second, budget);
+    if (!numer || !denom) return std::nullopt;
+    total = Parts{*numer, *denom};
+  }
+  return total;
+}
+
+std::optional<Parts> parse_power(const Expression& expression, const Expression& var,
+                                 AtomId var_atom, CanonBudget& budget) {
+  const auto operands = expression.args();
+  const auto exponent = operands[1].try_rational();
+  if (!exponent || !exponent->is_integer()) return std::nullopt;   // fracionaria: fora
+  const Integer power = exponent->numerator();
+  if (!power.fits_long_long()) return std::nullopt;
+  auto base = parse_expr(operands[0], var, var_atom, budget);
+  if (!base) return std::nullopt;
+  return pair_pow(*base, power.to_long_long(), budget);
+}
+
+std::optional<Parts> parse_expr(const Expression& expression, const Expression& var,
+                                AtomId var_atom, CanonBudget& budget) {
+  switch (expression.type()) {
+    case NodeType::Add:
+      return parse_sum(expression.args(), var, var_atom, budget);
+    case NodeType::Mul:
+      return parse_product(expression.args(), var, var_atom, budget);
+    case NodeType::Pow:
+      return ast_arg_count(expression) == 2 ? parse_power(expression, var, var_atom, budget)
+                                           : std::nullopt;
+    default:
+      return parts_of(expression, var, var_atom, budget);
+  }
+}
+
+std::optional<Rational> up_eval(const CanonPoly& poly, const Rational& target) {
+  Rational total(0);
+  for (const auto& [mono, coeff] : poly) {
+    const long long exponent = mono.empty() ? 0 : mono[0].second;
+    const auto powered = num_detail::exact_power(target, exponent);
+    if (!powered) return std::nullopt;
+    total = canon_rat_add(total, canon_rat_mul(coeff, *powered));
+  }
+  return total;
+}
+
+int up_degree(const CanonPoly& poly) {
+  int degree = -1;
+  for (const auto& [mono, coeff] : poly)
+    if (!coeff.is_zero())
+      degree = std::max(degree, mono.empty() ? 0
+                                               : static_cast<int>(mono[0].second));   // [ALLOC-R1] u32 na chave
+  return degree;
+}
+
+Rational leading_coefficient(const CanonPoly& poly, AtomId var_atom, int degree) {
+  for (const auto& [mono, coeff] : poly) {
+    const bool empty_mono = mono.empty();
+    if (coeff.is_zero()) continue;
+    if (empty_mono && degree == 0) return coeff;
+    // [POLÍTICA-STRINGS] id internado comparado direto (mesma semântica da borda string histórica);
+    // expoente u32 comparado em largo.
+    if (mono.size() == 1 && mono[0].first == var_atom &&
+        static_cast<long long>(mono[0].second) == degree) return coeff;
+  }
+  return Rational(0);
+}
+
+CanonPoly linear_factor(AtomId var_atom, const Rational& target) {
+  CanonPoly factor;
+  factor[MonoKey{{var_atom, 1u}}] = Rational(1);   // [POLÍTICA-STRINGS] id transportado direto
+  const Rational constant = canon_rat_neg(target);
+  if (!constant.is_zero()) factor[MonoKey{}] = constant;   // sem termo de coeficiente nulo
+  return factor;
+}
+
+bool divides_exactly(const CanonPoly& numerator, const CanonPoly& factor, CanonBudget& budget,
+                     CanonPoly* quotient) {
+  auto division = canon_poly_div(numerator, factor, budget);
+  if (!division || !canon_is_zero(division->second)) return false;
+  *quotient = division->first;
+  return true;
+}
+
+constexpr int kMaxCancellationRounds = 32;
+constexpr int kMaxPoleMultiplicity = 64;
+
+// Remove raizes comuns de num e den em t (cancelamento interno, exato). Falso quando o
+// processo excede o teto ou esbarra em divisao nao exata — ausencia honesta.
+bool cancel_common_roots(CanonPoly& num, CanonPoly& den, const CanonPoly& factor,
+                         const Rational& target, CanonBudget& budget, bool* cancelled) {
+  for (int round = 0; round < kMaxCancellationRounds; ++round) {
+    const auto nv = up_eval(num, target);
+    const auto dv = up_eval(den, target);
+    if (!nv || !dv || !nv->is_zero() || !dv->is_zero()) return true;
+    CanonPoly next_num, next_den;
+    if (!divides_exactly(num, factor, budget, &next_num)) return false;
+    if (!divides_exactly(den, factor, budget, &next_den)) return false;
+    num = next_num;
+    den = next_den;
+    *cancelled = true;
+  }
+  return false;
+}
+
+Expression extreme_for(int sign) { return sign > 0 ? positive_infinity() : negative_infinity(); }
+
+// Polo de multiplicidade m em t: remove todas as raizes (x-t) do denominador e devolve o
+// resto com resto(t) != 0; nullopt quando o teto de multiplicidade estoura.
+std::optional<CanonPoly> strip_pole_roots(const CanonPoly& den, const CanonPoly& factor,
+                                          const Rational& target, CanonBudget& budget,
+                                          int* multiplicity) {
+  CanonPoly rest = den;
+  *multiplicity = 0;
+  for (int step = 0; step < kMaxPoleMultiplicity; ++step) {
+    const auto value = up_eval(rest, target);
+    if (!value) return std::nullopt;
+    if (!value->is_zero()) return rest;
+    CanonPoly next;
+    if (!divides_exactly(rest, factor, budget, &next)) return std::nullopt;
+    rest = next;
+    ++(*multiplicity);
+  }
+  return std::nullopt;
+}
+
+// O signo C do polo eh sign(num(t)/rest(t)); por cima (x-t>0) o sinal eh C, por baixo inverte
+// quando m eh impar; dois lados só fecham quando m eh par (laterais discordam -> DoesNotExist).
+PointResult lateral_sign(int sign, int multiplicity, DirectionKind direction) {
+  PointResult result;
+  const bool flip_below = multiplicity % 2 != 0;
+  switch (direction) {
+    case DirectionKind::FromAbove:
+      result.status = LimitStatus::Exists;
+      result.value = extreme_for(sign);
+      return result;
+    case DirectionKind::FromBelow:
+      result.status = LimitStatus::Exists;
+      result.value = extreme_for(flip_below ? -sign : sign);
+      return result;
+    default:   // TwoSided
+      if (multiplicity % 2 == 0) {
+        result.status = LimitStatus::Exists;
+        result.value = extreme_for(sign);
+      } else {
+        result.status = LimitStatus::DoesNotExist;
+      }
+      return result;
+  }
+}
+
+// Rota racional de um alvo finito: cancelamento de raizes comuns; depois polo puro.
+PointResult pole_route(const CanonPoly& numerator, const CanonPoly& denominator,
+                       AtomId var_atom, const Rational& target, DirectionKind direction,
+                       CanonBudget& budget) {
+  PointResult result;
+  bool cancelled = false;
+  const CanonPoly factor = linear_factor(var_atom, target);
+  CanonPoly num = numerator, den = denominator;
+  if (!cancel_common_roots(num, den, factor, target, budget, &cancelled)) return result;
+  const auto nv = up_eval(num, target);
+  const auto dv = up_eval(den, target);
+  if (!nv || !dv) return result;
+  const auto value = dv->is_zero() ? std::nullopt : canon_rat_div(*nv, *dv);
+  if (value) {
+    result.status = LimitStatus::Exists;
+    result.value = canon_rat_expr(*value);
+    result.used_cancellation = cancelled;
+    return result;
+  }
+  if (nv->is_zero()) {
+    result.status = LimitStatus::Exists;
+    result.value = number(0);
+    result.used_cancellation = cancelled;
+    return result;
+  }
+  int multiplicity = 0;
+  const auto rest = strip_pole_roots(den, factor, target, budget, &multiplicity);
+  if (!rest) return result;
+  const auto rv = up_eval(*rest, target);
+  if (!rv || rv->is_zero()) return result;
+  TRACE_STEP("limit/pole_parity", internal::trace_expression(target), Expression(),
+             std::string("polo de multiplicidade ") + std::to_string(multiplicity) +
+                 ": lateral fecha sempre; dois lados so quando par (impar => DoesNotExist)");
+  return lateral_sign(nv->sign() * rv->sign(), multiplicity, direction);
+}
+
+// Detector SINTATICO de oscilacao: sin/cos cujo argumento contem a variavel E um fator de
+// expoente negativo (nao limitado no alvo). Estreito de proposito: so afirma Bounded quando
+// a expressao INTEIRA eh esse sin/cos; qualquer outra forma segue para Unknown.
+bool contains_var(const Expression& expression, const Expression& var) {
+  if (same_var(expression, var)) return true;
+  for (const Expression& kid : expression.args())
+    if (contains_var(kid, var)) return true;
+  return false;
+}
+
+bool has_unbounded_factor(const Expression& expression, const Expression& var) {
+  if (expression.type() == NodeType::Pow && ast_arg_count(expression) == 2) {
+    const auto exponent = ast_arg_at(expression, 1).try_rational();
+    if (exponent && exponent->is_negative() && contains_var(ast_arg_at(expression, 0), var))
+      return true;
+  }
+  for (const Expression& kid : expression.args())
+    if (has_unbounded_factor(kid, var)) return true;
+  return false;
+}
+
+// --- Esmagamento por fator principal [CPL-08]: sin(monomio-linear) por monomio ------------
+// Estrutura, nao lookup: classe anti-SOLV-003 da casa — PROIBIDO tabela de formas famosas
+// ("sin(x)/x => 1" hardcoded seria falha grave). A regra sai da estrutura do fator principal:
+// atomo Sin cujo argumento colapsa em coeficientes livres-da-var X x^1, vezes um residuo que
+// tambem colapsa (coeficientes X x^-1); publica o produto dos coeficientes.
+// ARGUMENTO DE SONORIDADE (encadeamento aceito):
+//   * |sin u| <= |u| e sin(u)/u -> 1 quando u -> 0;
+//   * se o resto do quoiciente converge para L != 0 entao u != 0 eventualmente e o
+//     faturamento sin(u)/w = (sin(u)/u)·(u/w) vale limite-L;
+//   * quando L = 0, os zeros isolados de u dao sin(u)/w = 0, consistente com o limite.
+// Para monomio linear NAO se maquina serie: fold_sum/N3/BigO (classe das integrais) nao sao
+// necessarios aqui e reimplementa-los seria redundância (decisão registrada no relatório).
+// LIMITE CONHECIDO DECLARADO do faturamento: denominadores com sinal negativo no quociente
+// canônico (ex.: sin(x)/(-3x)@0, real -1/3) fogem do padrão faturado e seguem Ausentes —
+// ausência honesta, não falha sonora; fronteira registrada para o próximo leitor.
+// GATE DE VARIAVEL LIVRE (precedente DEC-11=A): toda ocorrencia da variavel do limite dentro
+// de u e do resíduo deve ser a própria variável (simbolo puro ou potencia inteira dela);
+// qualquer outro conteudo com a variavel derruba a regra para ausencia. Simbolos DISTINTOS
+// entram apenas como paramêtros multiplicativeos livres-da-var (e' o mesmo papel de 'a').
+
+bool is_sin_atom(const Expression& expression) {
+  return expression.type() == NodeType::Fn && expression.fn_kind() == FnKind::Sin &&
+         ast_arg_count(expression) == 1 && expression.node()->fn_payload.identity.empty();
+}
+
+struct FactorMono {
+  std::vector<Expression> coeff;
+  long long power = 0;
+};
+
+// Consome o fator como potencia inteira da propria variavel; falso => candidato a coeficiente.
+bool take_var_power(const Expression& factor, const Expression& var, long long* power) {
+  if (same_var(factor, var)) { *power += 1; return true; }
+  if (factor.type() == NodeType::Pow && ast_arg_count(factor) == 2) {
+    const auto exponent = ast_arg_at(factor, 1).try_rational();
+    if (exponent && exponent->is_integer() && same_var(ast_arg_at(factor, 0), var) &&
+        exponent->numerator().fits_long_long()) {
+      *power += exponent->numerator().to_long_long();
+      return true;
+    }
+  }
+  return false;
+}
+
+std::optional<FactorMono> collapse_factors(const std::vector<Expression>& factors,
+                                           const Expression& var);
+
+// Absorve um fator achatando produto aninhado (sin(mul(3,x)) chega com o argumento Mul);
+// falso => conteudo com a variavel fora do padrão monomial (gate de variável livre).
+bool absorb_factor(const Expression& factor, const Expression& var, FactorMono* mono) {
+  if (factor.type() == NodeType::Mul) {
+    auto nested = collapse_factors(factor.args(), var);
+    if (!nested) return false;
+    mono->power += nested->power;
+    for (const Expression& coeff : nested->coeff) mono->coeff.push_back(coeff);
+    return true;
+  }
+  if (take_var_power(factor, var, &mono->power)) return true;
+  if (contains_var(factor, var)) return false;   // gate de variavel livre
+  mono->coeff.push_back(factor);
+  return true;
+}
+
+std::optional<FactorMono> collapse_factors(const std::vector<Expression>& factors,
+                                           const Expression& var) {
+  FactorMono mono;
+  for (const Expression& factor : factors)
+    if (!absorb_factor(factor, var, &mono)) return std::nullopt;
+  return mono;
+}
+
+// Combina os coeficientes publicados: racionais dobrados EXATOS via canon_rat_mul (única
+// verdade numérica do caminho),零 quando o produto é zero, símbolo/termo único devolvido
+// direto e cadeia make_mul apenas quando há mais de um fator não-racional restante.
+Expression combine_coefficients(std::vector<Expression> coeffs) {
+  Rational factor(1);
+  std::vector<Expression> rest;
+  for (Expression& coeff : coeffs) {
+    const auto as_rat = coeff.try_rational();
+    if (as_rat && as_rat->is_one()) continue;
+    if (as_rat) { factor = canon_rat_mul(factor, *as_rat); continue; }
+    rest.push_back(coeff);
+  }
+  if (factor.is_zero()) return number(0);
+  if (rest.empty()) return factor.is_one() ? number(1) : canon_rat_expr(factor);
+  if (rest.size() == 1 && factor.is_one()) return rest[0];
+  std::vector<Expression> terms;
+  if (!factor.is_one()) terms.push_back(canon_rat_expr(factor));
+  terms.insert(terms.end(), rest.begin(), rest.end());
+  return make_mul(terms);
+}
+
+// Zero estrutural no alvo: t=0 garante (u = coef*x); fora disso exige avaliacao exata 0 —
+// sem esta guarda, sin(x)/x em x->2 publicaria 1 (insound; o real la e sen(2)/2).
+bool structural_zero(const Expression& inner, const Expression& var, const Rational& target) {
+  if (target.is_zero()) return true;
+  const EvVal evaluated = eval_at(inner, var, target);
+  return status_is(evaluated, EvStatus::Value) && evaluated.value.is_zero();
+}
+
+bool find_single_sin(const std::vector<Expression>& factors, const Expression** atom,
+                     std::vector<Expression>* rest) {
+  for (const Expression& factor : factors) {
+    if (!is_sin_atom(factor)) { rest->push_back(factor); continue; }
+    if (*atom) return false;   // dois atomos Sen: fora da classe documentada
+    *atom = &factor;
+  }
+  return *atom != nullptr;
+}
+
+// Regra CPL-08: expr = sin(u)·R, u = coef·x^1, R colapsavel, expoente liquido zero e u(t)=0.
+std::optional<Expression> squeeze_sin_linear(const Expression& expression, const Expression& var,
+                                             const Rational& target) {
+  if (expression.type() != NodeType::Mul) return std::nullopt;
+  const auto factors = expression.args();
+  std::vector<Expression> rest;
+  const Expression* atom = nullptr;
+  if (!find_single_sin(factors, &atom, &rest)) return std::nullopt;
+  const auto inner = collapse_factors((*atom).args(), var);
+  const auto residue = collapse_factors(rest, var);
+  if (!inner || !residue || inner->power != 1 || inner->power + residue->power != 0)
+    return std::nullopt;
+  if (!structural_zero((*atom).args()[0], var, target)) return std::nullopt;
+  std::vector<Expression> coeffs = inner->coeff;
+  coeffs.insert(coeffs.end(), residue->coeff.begin(), residue->coeff.end());
+  return combine_coefficients(std::move(coeffs));
+}
+
+// --- Fator principal de Exp [CPL-09] — família Ex3.1.4-d -------------------------------------
+// ESTRUTURA, nao lookup (classe anti-SOLV-003): nada de "(e^{ax}-1)/x => a" hardcoded nem tabela
+// de derivadas famosas como resposta. A regra sai do FATOR PRINCIPAL de Taylor do atomo Exp:
+//   e^u = 1 + u + O(u²) perto de u=0  (cota padrão |e^u - 1 - u| <= u²·e^{|u|}/2);
+// escrevendo o quociente como s·(e^u − 1)/w com w = dv·x¹ (resíduo estritamente constante),
+//   numer/den = s·dv^{-1}·[(e^u − 1)/u]·[u/x] ,
+// onde (e^u − 1)/u → 1 é o QUOCIENTE DIFERENCIAL de exp em 0 (fato formal, não entrada de
+// tabela) e u/x → cu pelo colapso monomial; produto de limites publica s·cu/dv.
+// PRE-CONDICOES explicitadas (R1 da campanha — falha qualquer uma ⇒ AUSÊNCIA honesta):
+//   (i) diferenciabilidade no entorno do alvo: a forma reconhecida vive dentro da dobra
+//       diferencável do motor (Add/Mul/Pow-int/Fn-Exp); gate contains_var à la DEC-11=A rejeita
+//       |x|, piecewise e afins — só potências inteiras da variável entram como base;
+//   (ii) zero ESTRUTURAL duplo cancelado: u(t)=0 (alvo zero ou avaliação exata zero) E o termo
+//       constante s+S == 0 EXATO em Q (S = resíduos LIVRES-da-var avaliáveis exatamente) — sem
+//       isso o numerador não zera e a regra não dispara (ex. e^x/x@0 fica Ausente);
+//   (iii) denominador monômio-linear com coeficiente RACIONAL não-nulo; resíduo do numerador
+//       apenas CONSTANTES literais (guarda de ordem: termo do mesmo grau que u, ex. +x em
+//       e^{3x}−1+x, contaminaria o fator principal e fica fora da classe documentada).
+// Coerência degenerada (R3): a=0 literal publica 0 — o fator principal cu vale 0, exatamente o
+// que a fórmula geral dá; nenhum caso especial hardcoded existe para isso.
+// PRECEDÊNCIA vs CPL-08 (escolha consciente registrada): classes estruturalmente DISJUNTAS —
+// esta regra exige um átomo Exp no numerador; sen(x)/x continua disparando em squeeze_sin_linear
+// (hook anterior, golden CPL-08 intacto). Nenhum golden do CPL-08 regrediu (suíte verde).
+bool is_exp_atom(const Expression& expression) {
+  return expression.type() == NodeType::Fn && expression.fn_kind() == FnKind::Exp &&
+         ast_arg_count(expression) == 1 && expression.node()->fn_payload.identity.empty();
+}
+
+struct ExpTerm {
+  Rational scale{1};                    // multiplicador RACIONAL externo do átomo (3 de 3·e^{3x})
+  std::vector<Expression> inner_args;   // argumentos do átomo Exp(u)
+};
+
+// Termo = fatores RACIONAIS × UM átomo Exp; qualquer outra forma (coeficiente-paramétrico
+// externo, segundo átomo, Fn misto) cai fora da classe documentada.
+std::optional<ExpTerm> as_exp_term(const Expression& term) {
+  std::vector<Expression> factors;
+  if (term.type() == NodeType::Mul) canon_flatten(term, NodeType::Mul, factors);
+  else factors.push_back(term);
+  ExpTerm extracted;
+  bool atom_seen = false;
+  for (const Expression& factor : factors) {
+    if (is_exp_atom(factor)) {
+      if (atom_seen) return std::nullopt;
+      extracted.inner_args = factor.args();
+      atom_seen = true;
+      continue;
+    }
+    const auto rational = factor.try_rational();
+    if (!rational) return std::nullopt;
+    extracted.scale = canon_rat_mul(extracted.scale, *rational);
+  }
+  return atom_seen ? std::optional<ExpTerm>{extracted} : std::nullopt;
+}
+
+// Um único fator recíproco Pow(den,-1) separa o quociente; dois polos ficam fora da classe.
+struct QuotientShape {
+  std::vector<Expression> rest;
+  Expression denominator;
+};
+
+std::optional<QuotientShape> split_reciprocal_factor(const Expression& expression) {
+  if (expression.type() != NodeType::Mul) return std::nullopt;
+  QuotientShape shape;
+  bool denominator_seen = false;
+  for (const Expression& factor : expression.args()) {
+    const auto power =
+        factor.type() == NodeType::Pow ? ast_arg_at(factor, 1).try_rational() : std::nullopt;
+    if (power && *power == Rational{-1}) {
+      if (denominator_seen) return std::nullopt;   // dois polos: fora da classe documentada
+      denominator_seen = true;
+      shape.denominator = ast_arg_at(factor, 0);
+      continue;
+    }
+    shape.rest.push_back(factor);
+  }
+  if (!denominator_seen) return std::nullopt;
+  return std::optional<QuotientShape>{shape};
+}
+
+// Coeficientes do monômio colapsado como escala RACIONAL única (guarda da pre-condição (ii)/(iii)).
+std::optional<Rational> rational_scale_of(const FactorMono& mono) {
+  Rational scale{1};
+  for (const Expression& coeff : mono.coeff) {
+    const auto rational = coeff.try_rational();
+    if (!rational) return std::nullopt;
+    scale = canon_rat_mul(scale, *rational);
+  }
+  return scale;
+}
+
+// Regra CPL-09: numer/den com numer = s·Exp(u) + S (S constante literal exata, s+S == 0),
+// u = cu·x¹ colapsável, den = dv·x¹ com dv racional ≠ 0 ⇒ publica s·cu/dv (fator principal de Exp).
+std::optional<Expression> squeeze_exp_principal(const Expression& expression, const Expression& var,
+                                               const Rational& target) {
+  const auto quotient = split_reciprocal_factor(expression);
+  if (!quotient) return std::nullopt;
+  // Um único fator numérateur já vem com a forma própria (embrulhá-lo em Mul reenrolaria o Add
+  // e o gate contains_var veria x DENTRO de mul(add(...)) — envolver só com >= 2 fatores).
+  const Expression numer = quotient->rest.size() == 1 ? quotient->rest[0]
+                            : quotient->rest.empty()
+                                ? number(1)
+                                : make_mul(quotient->rest);
+  const auto denominator = collapse_factors({quotient->denominator}, var);
+  if (!denominator || denominator->power != 1) return std::nullopt;
+  const auto den_scale = rational_scale_of(*denominator);
+  if (!den_scale || den_scale->is_zero()) return std::nullopt;
+  std::vector<Expression> terms;
+  if (numer.type() == NodeType::Add) canon_flatten(numer, NodeType::Add, terms);
+  else terms.push_back(numer);
+  std::optional<ExpTerm> exp_term;
+  Rational offset{0};
+  for (const Expression& term : terms) {
+    if (const auto extracted = as_exp_term(term)) {
+      if (exp_term) return std::nullopt;   // dois átomos Exp: fora da classe documentada
+      exp_term = extracted;
+      continue;
+    }
+    if (contains_var(term, var)) return std::nullopt;   // guarda de ordem: termo vivo cai fora
+    const EvVal constant = eval_at(term, var, target);  // resíduo livre-da-var avaliado EXATO
+    if (!status_is(constant, EvStatus::Value)) return std::nullopt;
+    offset = canon_rat_add(offset, constant.value);
+  }
+  if (!exp_term) return std::nullopt;
+  const Expression inner_expr = exp_term->inner_args.size() == 1
+                                    ? exp_term->inner_args[0]
+                                    : make_mul(exp_term->inner_args);
+  const auto inner = collapse_factors(exp_term->inner_args, var);
+  if (!inner || inner->power != 1) return std::nullopt;
+  if (!structural_zero(inner_expr, var, target)) return std::nullopt;
+  if (!canon_rat_add(exp_term->scale, offset).is_zero()) return std::nullopt;   // e^u não começa cancelado
+  const auto scale = canon_rat_div(exp_term->scale, *den_scale);
+  if (!scale) return std::nullopt;
+  std::vector<Expression> coeffs{canon_rat_expr(*scale)};
+  coeffs.insert(coeffs.end(), inner->coeff.begin(), inner->coeff.end());
+  return combine_coefficients(std::move(coeffs));
+}
+
+// --- ∞−∞ ordem-2 por coeficientes diferenciais [CPL-10] — família Ex3.1.4-f --------------
+// Classe [DEC-36-B: generalizada de DOIS para N>=2 — ver a regra difference_of_reciprocals]:
+// soma de recíprocos escalados s_i/D_i (sinais já embutidos nos escalares) cujos DENOMINADORES
+// compartilham um zero SIMPLES exato no alvo — todos os termos divergem e o cancelamento do
+// dominante é isolado por expansão aditiva multi-singular até o termo constante.
+// ESTRUTURA, nao lookup (classe anti-SOLV-003): nada de "1/ln x − 1/(x−1) => 1/2" nem tabela
+// de formas famosas hardcoded. Os coeficientes assintóticos SAEM das derivadas do PRÓPRIO motor
+// (differentiate público duas vezes, avaliadas EXATAMENTE no alvo por eval_at — sem segunda
+// verdade derivativa, mesma filosofia do oráculo de integração).
+// ARGUMENTO DE SONORIDADE (encadeamento aceito):
+//   * D_i(h) = a_i·h + (c_i/2)·h² + O(h³) perto de t, com a_i = D_i'(t) ≠ 0 (zero simples
+//     EXATO em Q ⇒ D_i não volta a zero em vizinhança perfurada: o quociente está definido);
+//   * numerador comum M = s1·D2 + s2·D1 satisfaz M(t) = 0 (ambos os denominadores zeram) e
+//     M'(t) = s1·a2 + s2·a1 == 0 — GUARD exato em Q análogo ao s+S==0 do CPL-09: sem ele o
+//     termo se comporta como C/h e vale AUSÊNCIA honesta (divergência/lateralidade);
+//   * com o guard, M = (M''(t)/2)·h² + O(h³) e D1·D2 = a1·a2·h² + O(h³), logo o quociente
+//     converge para (M''(t)/2)/(a1·a2): cociente dos coeficientes líderes de Taylor, aritmética
+//     racional exata em todo o caminho (canon_rat_*, zero ponto-flutuante);
+//   * a paridade par h²/h² torna o valor publicado INDEPENDENTE da lateral (vale para
+//     TwoSided/FromAbove/FromBelow igualmente);
+//   * fronteiras da classe (ausências honestas documentadas): resíduo não-racional em algum
+//     termo (ex. sen x/x³ — ordem 3, fora da dobra), zero de ordem ≠ 1 ou potência recíproca
+//     ≠ −1, SOMENTE um somando na soma, qualquer somando regular/não-divergente (classe ∞−∞
+//     PURA; mistas ficam candidatas GAP-G), avaliação inexata no alvo, diferenciabilidade falhando
+//     (Expressão nula).
+// PRECEDÊNCIA vs CPL-08/CPL-09 (escolha consciente registrada — classes estruturalmente
+// DISJUNTAS pelo tipo do nó-raiz): CPL-08 reconhece Mul com átomo Sin + monômio-linear; CPL-09
+// reconhece Mul com átomo Exp sobre denominador recíproco linear; CPL-10 reconhece ADD de dois
+// recíprocos escalados. O gancho em finite_limit preserva as duas regras anteriores primeiro;
+// sobposição é IMPOSSÍVEL pela disjunção de tipos (Mul × Add), mas a ordem fica documentada.
+// Consequências registradas NO CÓDIGO (não só no relatório):
+//   * sen x/x³ − sen x/x² permanece AUSENTE: resíduos racionais por termo quebram a classe
+//     (assim como o próprio CPL-09 não cobre sen(x²)/x — fator principal quadrático);
+//   * 2/(x−1) − 1/(x−1)@1+ cai na rota DE CANCELAMENTO DE RAÍZES COMUNS (+∞ hoje) justamente
+//     porque o guard M'(t) = s1·a2 + s2·a1 = 3 ≠ 0 recusa publicar aqui — a rota racional
+//     pré-existente responde, sem preempção nem regressão.
+struct ReciprocalData {
+  Rational scale;      // s_i: multiplicador RACIONAL externo, não-nulo
+  Rational slope;      // a_i = D_i'(t), NÃO-nulo (zero simples exato)
+  Rational curvature;  // c_i = D_i''(t), pode ser zero
+};
+
+// Termo = fatores racionais × UM Pow(D,−1); dois polos ou resíduo vivo caem fora da classe.
+std::optional<std::pair<Rational, Expression>> split_scaled_pole(const Expression& term) {
+  std::vector<Expression> factors;
+  if (term.type() == NodeType::Mul) canon_flatten(term, NodeType::Mul, factors);
+  else factors.push_back(term);
+  Rational scale{1};
+  std::optional<Expression> denominator;
+  for (const Expression& factor : factors) {
+    const auto power =
+        factor.type() == NodeType::Pow ? ast_arg_at(factor, 1).try_rational() : std::nullopt;
+    if (power && *power == Rational{-1}) {
+      if (denominator) return std::nullopt;   // dois polos: fora da classe documentada
+      denominator = ast_arg_at(factor, 0);
+      continue;
+    }
+    const auto rational = factor.try_rational();
+    if (!rational) return std::nullopt;       // resíduo vivo (não-racional): fora da classe
+    scale = canon_rat_mul(scale, *rational);
+  }
+  if (!denominator || scale.is_zero()) return std::nullopt;
+  return std::make_pair(scale, *denominator);
+}
+
+// Dados exatos de um recíproco: zero estrutural em t, inclinação a_i ≠ 0 e curvatura c_i —
+// tudo via eval_at/differentiate do motor (Q exato; qualquer inexatidão ⇒ ausência).
+std::optional<ReciprocalData> reciprocal_term(const Expression& term, const Expression& var,
+                                              const Rational& target) {
+  const auto split = split_scaled_pole(term);
+  if (!split) return std::nullopt;
+  const EvVal zero = eval_at(split->second, var, target);
+  if (!status_is(zero, EvStatus::Value) || !zero.value.is_zero()) return std::nullopt;
+  const Expression slope_expr = differentiate(split->second, var);
+  if (slope_expr.is_null()) return std::nullopt;
+  const EvVal slope = eval_at(slope_expr, var, target);
+  if (!status_is(slope, EvStatus::Value) || slope.value.is_zero()) return std::nullopt;
+  const Expression curve_expr = differentiate(slope_expr, var);
+  if (curve_expr.is_null()) return std::nullopt;
+  const EvVal curvature = eval_at(curve_expr, var, target);
+  if (!status_is(curvature, EvStatus::Value)) return std::nullopt;
+  return ReciprocalData{split->first, slope.value, curvature.value};
+}
+
+// Regra CPL-10 [DEC-36 FATIA-B — GENERALIZADA para expansão aditiva multi-singular]:
+// soma de N>=2 recíprocos escalados s_i/D_i, CADA UM com zero SIMPLES exato no alvo
+// (D_i(t)=0, a_i=D_i'(t)≠0 em Q, curvatura c_i=D_i''(t) avaliada exatamente).
+// Guarda geral: Σ s_i/a_i == 0 EXATO cancela o dominante h⁻¹; o constante restante é
+// Σ −s_i·c_i/(2·a_i²) e é ISSO que se publica (aritmética canon_rat_* integral, Q exato).
+// SUBSUME O ORIGINAL (não duplica): para N=2, Σ s_i/a_i = (s₁a₂+s₂a₁)/(a₁a₂) — guard
+// EQUIVALENTE ao M'(t)=s₁a₂+s₂a₁==0 antigo (a_i≠0 permite cruzar por a₁a₂); e sob o guard,
+// −s₁c₁/(2a₁²) − s₂c₂/(2a₂²) = (s₁c₂+s₂c₁)/(2a₁a₂) (substituindo s₂=−s₁a₂/a₁ e somando:
+// diferença ×2a₁²a₂² = −s₁a₂(c₁a₂+a₁c₂) + s₁a₂(c₂a₁+a₂c₁) = 0). Logo nenhum valor publicado
+// muda — oráculo vinculante "pins verdes byte-a-byte" satisfazido POR CONSTRUÇÃO.
+// SONORIDADE COM POLOS COINCIDENTES (classe de risco mapeada pela arbitragem): sen/tan/etc.
+// podem compartilhar TODOS os zeros no alvo; a técnica permanece SOM porque expande cada
+// 1/D_i INDEPENDENTEMENTE a partir das próprias derivadas do motor — frações nunca são fundidas,
+// então não existe intersecção de polos a resolver. A fronteira fail-closed declarada é outra:
+// qualquer somando fora da dobra (termo REGULAR que não diverge, potência ≠ −1, zero de ordem
+// ≠ 1, resíduo não-racional, avaliação inexata em Q) derruba o TODO para AUSÊNCIA nomeada —
+// jamis publicação parcial (mesma disciplina RefusedDivergent da DEC-36 fatia-A1; mantém o pin
+// CPL10-C5 verde e registra classes mistas como candidatas GAP-G com esperados medidos).
+// Paridade lateral preservada: todos os coeficientes vêm de Taylor PAR em t (derivadas avaliadas
+// no ponto), logo o valor é independente da direção — mesmo argumento do original.
+std::optional<Expression> difference_of_reciprocals(const Expression& expression,
+                                                    const Expression& var, const Rational& target) {
+  if (expression.type() != NodeType::Add) return std::nullopt;
+  std::vector<Expression> terms;
+  canon_flatten(expression, NodeType::Add, terms);
+  if (terms.size() < 2) return std::nullopt;                 // >=2 somandos: classe multi-singular
+  std::vector<ReciprocalData> parts;
+  for (const Expression& term : terms) {
+    const auto data = reciprocal_term(term, var, target);
+    if (!data) return std::nullopt;              // somando fora da dobra: AUSÊNCIA do todo (C5)
+    parts.push_back(*data);
+  }
+  Rational guard{0};                             // Σ s_i/a_i == 0 cancela o dominante h⁻¹
+  Rational total{0};                            // constante publicada: Σ −s_i·c_i/(2·a_i²)
+  for (const ReciprocalData& part : parts) {
+    const auto share = canon_rat_div(part.scale, part.slope);
+    if (!share) return std::nullopt;             // inalcançável (inclinação ≠ 0): guarda honesta
+    guard = canon_rat_add(guard, *share);
+    const auto piece =
+        canon_rat_div(canon_rat_mul(part.scale, part.curvature),
+                      canon_rat_mul(Rational(2), canon_rat_mul(part.slope, part.slope)));
+    if (!piece) return std::nullopt;             // inalcançável (denominador 2·a_i² ≠ 0)
+    total = canon_rat_add(total, canon_rat_mul(*piece, Rational(-1)));
+  }
+  if (!guard.is_zero()) return std::nullopt;     // dominante não cancelado: C/h ⇒ ausência
+  return canon_rat_expr(total);
+}
+
+// --- [GLD-01] Técnica GERAL série+termo-líder: cociente dos líderes de Taylor ----------------
+// Uma regra única que SUBSUME CPL-08/CPL-09 como casos particulares e fecha a vizinhança que
+// eles mascaravam (SHC-LIM-01/02, §3 #4 do shortcut_masking_report): perto do alvo t, com
+// h = x − t, escreve N = a·hⁿ + O(hⁿ⁺¹) e D = b·hᵐ + O(hᵐ⁺¹) com a,b ≠ 0 EXATOS em Q e
+// publica  lim N/D = a/b (n=m) · 0 (n>m) · AUSÊNCIA honesta (n<m: divergente ±∞ lateral).
+// COEFICIENTES SAEM DO ORÁCULO DO PRÓPRIO MOTOR — itera differentiate() PÚBLICO e avalia cada
+// derivada EXATAMENTE no alvo (eval_at); é o MESMO contrato de derivative_terms() de
+// src/calculus/series.cpp (c_k = f⁽ᵏ⁾(t)/k!), nenhuma tabela de formas famosas ou derivada
+// hardcoded existe aqui. Fatoriais CANCELAM quando as ordens coincidem, logo o quociente BRUTO
+// das derivadas basta; aritmética integralmente em canon_rat_* (Q exato, zero ponto-flutuante).
+// INDEPENDÊNCIA DE DIREÇÃO: a paridade de hⁿ/hᵐ só afeta sinal/módulo; a/b e 0 valem para
+// TwoSided e laterais igualmente (mesmo argumento de sonoridade do CPL-10).
+// FAST-PATHS PERMANENTES ACIMA DESTA REGRA (decisão registrada): CPL-08/CPL-09 colapsam
+// coeficientes SIMBÓLICOS Estruturalmente (sin(a·x)/x → a), classe onde eval_at não reduz a Q
+// e por isso GLD-01 cai em ausência honesta — os dois ganchos sobrevivem como caminho rápido
+// estrutural sobre a rota geral coberta por testes; nada publicável divergente entre eles
+// (ambos computam o MESMO limite verdadeiro; podem só diferir em presença/forma).
+// FRONTEIRAS (ausências honestas): parâmetro não atribuível em Q ('a' simbólico), forma não
+// diferenciável pelo catálogo do motor, chatidão além de kMaxSeriesOrder, qualquer coeficiente
+// inexato/no-racional no caminho.
+constexpr long long kMaxSeriesOrder = 8;   // teto local: séries são consultas pequenas
+
+struct LeadingTerm {
+  long long order;    // n = primeira derivada não-nula avaliada exatamente no alvo
+  Rational lead;      // a = f⁽ⁿ⁾(t), NÃO-nulo por construção
+};
+
+std::optional<LeadingTerm> leading_term(const Expression& expression, const Expression& var,
+                                        const Rational& target) {
+  Expression derived = expression;
+  for (long long order = 0; order <= kMaxSeriesOrder; ++order) {
+    const EvVal value = eval_at(derived, var, target);
+    if (!status_is(value, EvStatus::Value)) return std::nullopt;   // inexatidão: ausência total
+    if (!value.value.is_zero()) return LeadingTerm{order, value.value};
+    const Expression next = differentiate(derived, var);
+    if (next.is_null()) return std::nullopt;                       // forma não diferenciável
+    derived = next;
+  }
+  return std::nullopt;   // chata até o teto: termo líder não demonstrado
+}
+
+// Reconstrói o numerador a partir dos fatores restantes (mesma política de embrulho do CPL-09:
+// fator único NÃO é reenrolado em Mul — o gate.contains_var de outra camada veria x aninhado).
+Expression rebuild_numerator(const std::vector<Expression>& rest) {
+  if (rest.empty()) return number(1);
+  return rest.size() == 1 ? rest[0] : make_mul(rest);
+}
+
+// Regra GLD-01: numerador por UM denominador recíproco simples; ordem de anulação igual ⇒ razão
+// dos líderes; numerador vence ⇒ 0; denominador vence ⇒ divergente ⇒ AUSÊNCIA (nunca palpite ±∞).
+std::optional<Expression> leading_quotient_limit(const Expression& expression, const Expression& var,
+                                                const Rational& target) {
+  const auto quotient = split_reciprocal_factor(expression);
+  if (!quotient) return std::nullopt;
+  const auto numerator = leading_term(rebuild_numerator(quotient->rest), var, target);
+  const auto denominator = leading_term(quotient->denominator, var, target);
+  if (!numerator || !denominator) return std::nullopt;
+  if (numerator->order < denominator->order) return std::nullopt;   // C/hᵏ: divergente, ausência
+  if (numerator->order > denominator->order) return number(0);      // numerador anula o pólo
+  const auto value = canon_rat_div(numerator->lead, denominator->lead);
+  return value ? std::optional<Expression>{canon_rat_expr(*value)} : std::nullopt;
+}
+
+}  // namespace
+
+std::optional<RatParts> split_rat(const Expression& expression, const Expression& variable,
+                                  CanonBudget& budget) {
+  const auto key = canon_atom_key(variable, budget);
+  if (!key) return std::nullopt;
+  // [POLÍTICA-STRINGS] conversão texto→ID UMA única vez na borda deste subsistema; daqui em diante
+  // o AtomId é transportado (chaves canônicas já são AtomId no MonoKey desde R1).
+  const AtomId var_atom = atom_intern(*key);
+  auto parts = parse_expr(expression, variable, var_atom, budget);
+  if (!parts) return std::nullopt;
+  if (!single_variable(parts->first, var_atom) || !single_variable(parts->second, var_atom))
+    return std::nullopt;
+  return RatParts{parts->first, parts->second};
+}
+
+PointResult finite_limit(const Expression& expression, const Expression& variable,
+                         const Rational& target, DirectionKind direction, CanonBudget& budget) {
+  PointResult result;
+  const EvVal direct = eval_at(expression, variable, target);
+  if (direct.status == EvStatus::Value) {
+    TRACE_STEP("limit/exact_continuity", expression,
+               internal::trace_expression(direct.value),
+               "ponto de continuidade: avaliacao exata em Q pelo catalogo unico de pontos notaveis");
+    result.status = LimitStatus::Exists;
+    result.value = canon_rat_expr(direct.value);
+    return result;
+  }
+  // Reutiliza o gcd REAL da camada algebraica antes da analise propia.
+  const Expression reduced = cancel(expression);
+  if (reduced != expression) {
+    const EvVal again = eval_at(reduced, variable, target);
+    if (again.status == EvStatus::Value) {
+      TRACE_STEP("limit/rational_cancellation", expression,
+                 internal::trace_expression(again.value),
+                 "0/0 resolvido por cancelamento real (gcd da camada algebraica); var != alvo publicado sob Always");
+      result.status = LimitStatus::Exists;
+      result.value = canon_rat_expr(again.value);
+      result.used_cancellation = true;
+      return result;
+    }
+  }
+  // [CPL-08] Esmagamento por fator principal (0/0 com atomo Sen de fator linear):
+  // sen(a·x)/(b·x) -> a/b por sin(u)/u -> 1; fronteira exata nos comentarios da regra.
+  if (auto squeezed = squeeze_sin_linear(expression, variable, target)) {
+    TRACE_STEP("limit/squeeze_principal", expression, *squeezed,
+               "sin(coef*x) pelo fator principal x: sin(u)/u -> 1; publica produto dos coeficientes");
+    PointResult squeezed_result;
+    squeezed_result.status = LimitStatus::Exists;
+    squeezed_result.value = *squeezed;
+    return squeezed_result;
+  }
+  // [CPL-09] Fator principal de Exp (família Ex3.1.4-d): (e^{cu·x}−1)/(dv·x) -> cu/dv por
+  // e^u = 1+u+O(u²); pre-condições e precedência vs CPL-08 comentadas na regra.
+  if (auto squeezed = squeeze_exp_principal(expression, variable, target)) {
+    TRACE_STEP("limit/exp_principal", expression, *squeezed,
+               "(s·e^u+S)/w com s+S=0: fator principal de Taylor de exp; publica s·cu/dv");
+    PointResult squeezed_result;
+    squeezed_result.status = LimitStatus::Exists;
+    squeezed_result.value = *squeezed;
+    return squeezed_result;
+  }
+  // [CPL-10 · DEC-36-B] ∞−∞ ordem-N (família Ex3.1.4-f): soma de recíprocos com zero simples
+  // comum e guard Σs_i/a_i==0 exato; coeficientes assintóticos vêm das próprias derivadas do
+  // motor. Pre-condições, prova de subsumição do par original e argumento de sonoridade com
+  // polos coincidentes comentados na regra.
+  if (auto cancelled = difference_of_reciprocals(expression, variable, target)) {
+    TRACE_STEP("limit/asymptotic_difference", expression, *cancelled,
+               "s_i/D_i multi-singular com zero simples comum e soma(s_i/a_i)=0: "
+               "constante -soma(s_i*c_i/(2*a_i^2))");
+    PointResult difference_result;
+    difference_result.status = LimitStatus::Exists;
+    difference_result.value = *cancelled;
+    return difference_result;
+  }
+  // [GLD-01] Técnica geral série+termo-líder: cociente dos líderes de Taylor de numerador e
+  // denominador em torno do alvo (N=a·hⁿ, D=b·hᵐ ⇒ a/b, 0 ou ausência se n<m). Subsume
+  // CPL-08/CPL-09 como casos particulares; eles permanecem acima como fast-path estrutural
+  // para coeficientes simbólicos (preconditions e decisão registradas na regra).
+  if (auto leading = leading_quotient_limit(expression, variable, target)) {
+    TRACE_STEP("limit/leading_quotient", expression, *leading,
+               "serie+termo-lider: N=a·h^n, D=b·h^m => a/b (n=m), 0 (n>m), ausencia (n<m)");
+    PointResult leading_result;
+    leading_result.status = LimitStatus::Exists;
+    leading_result.value = *leading;
+    return leading_result;
+  }
+  auto parts = split_rat(expression, variable, budget);
+  if (!parts || canon_is_zero(parts->den)) {
+    if (parts && canon_is_zero(parts->den)) result.failure = FailureKind::InvalidArgument;
+    return result;
+  }
+  const auto key = canon_atom_key(variable, budget);
+  if (!key) return result;
+  return pole_route(parts->num, parts->den, atom_intern(*key), target, direction, budget);
+}
+
+// [DEF-INF] cauda exponencial fechada: f = c·e^{a·x+b} com u afim em x (a ≠ 0). Em ±∞ o expoente
+// diverge; e^t → 0 quando t→−∞, → +∞ quando t→+∞. Arg NÃO-affim (e^{−x²}) cai fora — ausência
+// honesta preservada; o coeficiente literal c só inverte o sinal do infinito.
+// Fator POLINOMIAL em var (coeficientes racionais): aceita Symbol da variável, racionais e
+// somas/produtos/potências INTEIRAS NÃO-NEGATIVAS desses átomos. Qualquer outra forma (Fn,
+// expoente fraco/negativo, símbolos estrangeiros) cai fora — ausência antes de afirmação.
+bool polynomial_factor(const Expression& expression, const Expression& variable) {
+  if (expression.is_null()) return false;
+  if (expr_equal(expression, variable)) return true;
+  if (expression.type() == NodeType::Numeric) return true;
+  if (expression.try_rational()) return true;
+  if (expression.type() == NodeType::Add || expression.type() == NodeType::Mul) {
+    const std::vector<Expression> children = expression.args();   // args() POR VALOR (lição pinada)
+    for (const auto& child : children)
+      if (!polynomial_factor(child, variable)) return false;
+    return !children.empty();
+  }
+  if (expression.type() == NodeType::Pow && ast_arg_count(expression) == 2u) {
+    const auto power = ast_arg_at(expression, 1).try_rational();
+    if (!power || !power->is_integer()) return false;
+    const auto exponent = *power;
+    if (exponent.is_negative()) return false;
+    return polynomial_factor(ast_arg_at(expression, 0), variable);
+  }
+  return false;
+}
+
+std::optional<Expression> exponential_tail(const Expression& expression, const Expression& variable,
+                                           ExtendedKind kind) {
+  /* [GAMMA-TAIL] soma de caudas: primitivas por partes chegam como ADD de termos dominados
+     ((−x−1)e^{−x} = −x·e^{−x} − e^{−x}); cada termo vale 0 ⇒ a soma vale 0. Qualquer termo fora
+     da classe ou com cauda não-nula devolve ausência — somas mistas 0/±∞ exigem análise de sinal
+     que não existe nesta fatia (fail-closed). */
+  if (expression.type() == NodeType::Add) {
+    const std::vector<Expression> terms = expression.args();
+    if (terms.empty()) return std::nullopt;
+    for (const auto& term : terms) {
+      const auto part = exponential_tail(term, variable, kind);
+      if (!part) return std::nullopt;
+      const auto value = part->try_rational();
+      if (!value || !value->is_zero()) return std::nullopt;
+    }
+    return number(0);
+  }
+  std::vector<Expression> factors;
+  canon_flatten(expression, NodeType::Mul, factors);
+  if (factors.empty()) factors.push_back(expression);
+  Rational scale(1);
+  const Expression* tail = nullptr;
+  for (const Expression& factor : factors) {
+    const auto literal = factor.try_rational();
+    if (literal) { scale = canon_rat_mul(scale, *literal); continue; }
+    /* [GAMMA-TAIL] fator polinomial aceito na classe: e^{ax} domina TODO polinômio em ±∞
+     * (n aplicações de l'Hôpital reduzem o grau até constante/e^{|a|x}). Antes estes shapes
+     * caíam em Unknown (split_rat rejeita átomos Fn); nenhum caso já RESOLVIDO muda — a regra
+     * só converte ausências em fatos provados. */
+    if (polynomial_factor(factor, variable)) continue;
+    if (tail || factor.type() != NodeType::Fn || factor.fn_kind() != FnKind::Exp ||
+        ast_arg_count(factor) != 1)
+      return std::nullopt;
+    tail = &factor;
+  }
+  if (!tail) return std::nullopt;
+  const auto shape = calc_detail::affine_shape(tail->args()[0], variable);
+  if (!shape || shape->slope.is_zero()) return std::nullopt;
+  if (scale.is_zero()) return number(0);
+  const int direction = kind == ExtendedKind::PosInfinity ? 1 : -1;
+  if (shape->slope.sign() * direction < 0) return number(0);      // expoente → −∞: e^t → 0
+  return extreme_for(scale.is_negative() ? -1 : 1);               // expoente → +∞: ±∞
+}
+
+// [DEC-34-R1] cauda de arco-tangente: f = c·arctan(u) com u AFIM em x (inclinação ≠ 0). Em ±∞ o
+// argumento diverge e o RAMO PRINCIPAL unívoco do arctan em ℝ fecha o limite: +π/2 em +∞ e −π/2
+// em −∞, girado pelo sinal da inclinação. UNCONDITIONAL em Real SEM hypothesis do chamador:
+// ±π/2 são fatos incondicionais da análise real — ramo principal não depende de corte como log
+// (diferente do DEC-29) — logo condições vazias-provadas na publicação; NADA de BranchLimited.
+// Gate estrutural NO PADRÃO dos átomos Sen (:419)/Exp (:550): átomo ArcTan de arg único com
+// fn_identity vazio, fatores externos racionais concretos (estilo FactorMono) e affine_shape com
+// slope ≠ 0. ARGUMENTO OPCAO ⇒ AUSÊNCIA honesta, jamais palpite: arg não-affim (x²), coeficiente
+// simbólico ('a' não atribuível em Q), variável distinta ou inclinação zero seguem Unknown.
+// Domínio: este módulo é REAL por contrato (include/symmath/calculus/limit.hpp); direções
+// Complex/Angle são barradas ANTES daqui em limit.cpp::apply_point (medido: sin@0 resolve sob
+// TwoSided e cai em Unknown sob Complex — a barra precede todo dispatch), coerência com o gate
+// Real da injetividade exp (solve.cpp SOLV-F3): fora de ℝ não se publica limite de arctan.
+// Classe disjunta de exponential_tail ([DEF-INF]) pelo fn_kind (Exp × ArcTan); ordem registrada
+// mesmo assim depois dela.
+std::optional<Expression> arctan_tail(const Expression& expression, const Expression& variable,
+                                      ExtendedKind kind) {
+  std::vector<Expression> factors;
+  canon_flatten(expression, NodeType::Mul, factors);
+  if (factors.empty()) factors.push_back(expression);
+  Rational scale(1);
+  const Expression* tail = nullptr;
+  for (const Expression& factor : factors) {
+    const auto literal = factor.try_rational();
+    if (literal) { scale = canon_rat_mul(scale, *literal); continue; }
+    if (tail || factor.type() != NodeType::Fn || factor.fn_kind() != FnKind::ArcTan ||
+        ast_arg_count(factor) != 1 || !factor.node()->fn_payload.identity.empty())
+      return std::nullopt;   // segundo átomo ou forma estranha: fora da classe documentada
+    tail = &factor;
+  }
+  if (!tail) return std::nullopt;
+  const auto shape = calc_detail::affine_shape(tail->args()[0], variable);
+  if (!shape || shape->slope.is_zero()) return std::nullopt;   // opaco/invariante: ausência
+  if (scale.is_zero()) return number(0);
+  const int side = kind == ExtendedKind::PosInfinity ? 1 : -1;
+  const auto signed_coeff =
+      canon_rat_div(canon_rat_mul(scale, Rational(shape->slope.sign() * side)), Rational(2));
+  if (!signed_coeff) return std::nullopt;   // inalcançável (denominador=2): guarda honesta
+  std::vector<Expression> terms{canon_rat_expr(*signed_coeff), constant("pi")};
+  return combine_coefficients(std::move(terms));
+}
+
+// [DI-INTEG/gap-D02] c·log(a·x+b) com argumento AFIM crescendo em +∞ diverge para +∞ (log não
+// limitado — fato elementar, sem claim assintótico novo). Argumento decrescente/zero cai fora do
+// domínio real ou para 0⁻: AUSÊNCIA honesta. Fecha a lacuna registrada no ledger: com esta regra,
+// ∫₁^∞ dx/x passa de ausência a Divergent PROVADO (improper_upper_limit já trata tail estendida).
+std::optional<Expression> log_tail(const Expression& expression, const Expression& variable,
+                                   ExtendedKind kind) {
+  if (kind != ExtendedKind::PosInfinity) return std::nullopt;   // fatia mínima registrada
+  std::vector<Expression> factors;
+  canon_flatten(expression, NodeType::Mul, factors);
+  if (factors.empty()) factors.push_back(expression);
+  Rational scale(1);
+  const Expression* tail = nullptr;
+  for (const Expression& factor : factors) {
+    const auto literal = factor.try_rational();
+    if (literal) { scale = canon_rat_mul(scale, *literal); continue; }
+    if (tail || factor.type() != NodeType::Fn || factor.fn_kind() != FnKind::Log ||
+        ast_arg_count(factor) != 1)
+      return std::nullopt;
+    tail = &factor;
+  }
+  if (!tail) return std::nullopt;
+  const auto shape = calc_detail::affine_shape(tail->args()[0], variable);
+  if (!shape || shape->slope.is_zero()) return std::nullopt;
+  if (scale.is_zero()) return number(0);                        // c=0: log vira nulo
+  if (shape->slope.sign() > 0) return positive_infinity();      // argumento → +∞: log → +∞
+  return std::nullopt;                                          // argumento → −∞: domínio real
+}
+
+// [ERF/caudas] DONA ÚNICA do fato matemático "constante positiva conhecida": pi>0 e e>0 são
+// DEFINIDOS positivos — dado, não palpite. Escopo mínimo fechado: os próprios átomos e POTÊNCIAS
+// delas (base positiva elevada a qualquer expoente racional permanece positiva). Qualquer outra
+// forma cai fora (fail-closed). Consumido SOMENTE pela regra nova erf_tail abaixo — nenhuma regra
+// pré-existente de cauda é tocada (bytes estáveis preservados por decisão registrada).
+bool known_positive_constant(const Expression& expression) {
+  if (expression.is_null()) return false;
+  if (expr_equal(expression, constant("pi")) || expr_equal(expression, constant("e")))
+    return true;
+  if (expression.type() == NodeType::Pow && ast_arg_count(expression) == 2u)
+    return known_positive_constant(ast_arg_at(expression, 0));
+  return false;
+}
+
+// [ERF] c·erf(a·x+b) em ±∞: erf é ímpar, monótona e limitada — vale ±1 quando o argumento vai a
+// ±∞ (fato elementar da função especial do catálogo; sem claim assintórico novo). A escala pode
+// conter constantes positivas conhecidas (√π/2 da gaussiana) — o sinal vem só dos racionais e da
+// inclinação do argumento; resto reconstruído simbolicamente e dobrado na camada compartilhada.
+std::optional<Expression> erf_tail(const Expression& expression, const Expression& variable,
+                                   ExtendedKind kind) {
+  std::vector<Expression> factors;
+  canon_flatten(expression, NodeType::Mul, factors);
+  if (factors.empty()) factors.push_back(expression);
+  Rational scale(1);
+  std::vector<Expression> rest;
+  const Expression* tail = nullptr;
+  for (const Expression& factor : factors) {
+    if (const auto literal = factor.try_rational()) { scale = canon_rat_mul(scale, *literal); continue; }
+    if (known_positive_constant(factor)) { rest.push_back(factor); continue; }
+    if (tail || factor.type() != NodeType::Fn || factor.fn_kind() != FnKind::Erf ||
+        ast_arg_count(factor) != 1)
+      return std::nullopt;
+    tail = &factor;
+  }
+  if (!tail) return std::nullopt;
+  const auto shape = calc_detail::affine_shape(tail->args()[0], variable);
+  if (!shape || shape->slope.is_zero()) return std::nullopt;
+  if (scale.is_zero()) return number(0);
+  const int side = kind == ExtendedKind::PosInfinity ? 1 : -1;
+  const Rational signed_scale = canon_rat_mul(scale, Rational(shape->slope.sign() * side));
+  std::vector<Expression> terms;
+  terms.push_back(canon_rat_expr(signed_scale));
+  for (const Expression& extra : rest) terms.push_back(extra);
+  if (terms.size() == 1u) return canon_rat_expr(signed_scale);
+  return calc_detail::fold_exact(make_mul(terms));
+}
+
+PointResult infinite_limit(const Expression& expression, const Expression& variable,
+                           ExtendedKind kind, CanonBudget& budget) {
+  PointResult result;
+  // [DEF-INF] cauda exponencial: f = c·e^{a·x+b} com expoente AFIN em x — em ±∞ o expoente
+  // diverge; e^t → 0 quando t→−∞ e → +∞ quando t→+∞ (única regra transcendental fechada deste
+  // ponto; arg não-affim como e^{−x²} segue Ausência honesta — sem claim assintótico novo).
+  if (const auto decay = exponential_tail(expression, variable, kind)) {
+    result.status = LimitStatus::Exists;
+    result.value = *decay;
+    TRACE_STEP("limit/exp_tail", expression, *decay,
+               "cauda exponencial: e^{a.x+b} em +-inf vale 0 (expoente->-inf) ou +inf (expoente->+inf)");
+    return result;
+  }
+  // [DEC-34-R1] cauda de arco-tangente: c·arctan(a·x+b) fecha em c·(±π/2) pelo ramo principal
+  // unívoco em Real — regra UNCONDITIONAL (sem hypothesis do chamador); gates de ausência e o
+  // argumento de sonoridade completos comentados na regra.
+  if (const auto arcto = arctan_tail(expression, variable, kind)) {
+    result.status = LimitStatus::Exists;
+    result.value = *arcto;
+    TRACE_STEP("limit/arctan_tail", expression, *arcto,
+               "cauda arctan: c·arctan(a.x+b) em +-inf vale c·(+/-pi/2) (ramo principal Real)");
+    return result;
+  }
+  if (const auto lgrow = log_tail(expression, variable, kind)) {
+    result.status = LimitStatus::Exists;
+    result.value = *lgrow;
+    TRACE_STEP("limit/log_tail", expression, *lgrow,
+               "cauda log: c·log(a.x+b) com argumento afim crescente em +inf diverge para +inf");
+    return result;
+  }
+  if (const auto erft = erf_tail(expression, variable, kind)) {
+    result.status = LimitStatus::Exists;
+    result.value = *erft;
+    TRACE_STEP("limit/erf_tail", expression, *erft,
+               "cauda erf: c·erf(a.x+b) em ±inf vale ±c (erf ímpar/monótona/limitada; escala com "
+               "constantes positivas conhecidas permitida)");
+    return result;
+  }
+  auto parts = split_rat(expression, variable, budget);
+  const auto key = canon_atom_key(variable, budget);
+  if (!parts || !key || canon_is_zero(parts->den)) {
+    if (parts && key && canon_is_zero(parts->den)) result.failure = FailureKind::InvalidArgument;
+    return result;
+  }
+  if (canon_is_zero(parts->num)) {
+    result.status = LimitStatus::Exists;
+    result.value = number(0);
+    return result;
+  }
+  const int deg_num = up_degree(parts->num), deg_den = up_degree(parts->den);
+  if (deg_num < deg_den) {
+    result.status = LimitStatus::Exists;
+    result.value = number(0);
+    return result;
+  }
+  const Rational lc_num = leading_coefficient(parts->num, atom_intern(*key), deg_num);
+  const Rational lc_den = leading_coefficient(parts->den, atom_intern(*key), deg_den);
+  const auto ratio = canon_rat_div(lc_num, lc_den);
+  if (!ratio) return result;
+  int sign = lc_num.sign() * lc_den.sign();
+  const bool neg_target = kind == ExtendedKind::NegInfinity;
+  if (neg_target && (deg_num - deg_den) % 2 != 0) sign = -sign;
+  TRACE_STEP("limit/infinite_degree", expression, Expression(),
+             std::string("grau-vs-grau: ") + std::to_string(deg_num) + " vs " +
+                 std::to_string(deg_den) + " com coeficientes dominantes -> " +
+                 (deg_num < deg_den ? "0" : deg_num > deg_den ? "±infinito"
+                                                              : "razao dos lideres"));
+  result.status = LimitStatus::Exists;
+  result.value = deg_num > deg_den ? extreme_for(sign) : canon_rat_expr(*ratio);
+  return result;
+}
+
+bool oscillatory(const Expression& expression, const Expression& variable) {
+  if (expression.fn_kind() != FnKind::Sin && expression.fn_kind() != FnKind::Cos)
+    return false;
+  const auto args = expression.args();
+  if (args.size() != 1) return false;
+  return contains_var(args[0], variable) && has_unbounded_factor(args[0], variable);
+}
+
+}  // namespace limit_detail
+}  // namespace symmath

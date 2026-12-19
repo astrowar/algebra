@@ -1,0 +1,231 @@
+// Integracao REAL (superficie da pagina de referencia de Integrate), validada por
+// derivação no oráculo interno; sem fallback numerico silencioso.
+//
+// Fonte: https://reference.wolfram.com/language/ref/Integrate.html (conteudo real).
+// O que a pagina documenta e vira contrato aqui:
+//
+//   Assumptions         -> condicoes sobre parametros para garantir convergencia
+//   GenerateConditions  -> Automatic por padrao; Always gera, Never acelera
+//   PrincipalValue      -> valor principal de Cauchy quando ha singularidade interior
+//   GeneratedParameters -> constante da indeterminada (C | C[i] | None)
+//   regioes/iteradas    -> limites aninhados, PRIMEIRA variavel = MAIS EXTERNA
+//
+// Duas decisoes que saem do escopo deliberado do Wolfram:
+//   * nao ha fallback numerico silencioso (NIntegrate): quando o simbolico falha o status e
+//     Unevaluated e a avaliacao numerica vive em solver/numeric.hpp, separada;
+//
+// [NUMERIC-TYPES] Tipos numéricos ACEITOS e porquê (arbitragem do dono — API genérica):
+//   Rational/Integer : aceitos; tabela de linhas (primitivas notáveis) roda em aritmética exata.
+//   Constant (pi,e,i): aceitos nas formas cobertas pela tabela/closure.
+//   Numeric (ilha D29): aceito ESTRUTURALMENTE pela linearity — a prova de primitiva deriva o
+//     resultado e diff_core propaga constantes de qualquer tipo (DIFF-GENERIC). Antes, o nó
+//     Numeric derrubava a PROVA (null silencioso) e a recusa caía em not-supported: um choke
+//     point em diff travava integrate junto (medido em numeric_injection).
+// Motivo geral: integrar é busca de forma + PROVA por derivação; a prova é que exigia Q, não a
+// integral — com diff genérico, a linha também fica.
+//   * integrais sobre regioes, de linha/superficie e funcoes generalizadas (DiracDelta)
+//     ficam FORA deste estagio.
+#pragma once
+#include "symmath/core/api.hpp"
+
+#include <string>
+#include <vector>
+
+#include "symmath/core/assumptions.hpp"          // ConditionPolicy, Assumptions
+#include "symmath/core/expression.hpp"
+#include "symmath/core/identifier.hpp"
+#include "symmath/core/failure.hpp"               // FailureKind em todo resultado estruturado
+#include "symmath/core/proof_origin.hpp"          // [SPRINT-2/F1] ProofOrigin append-only
+#include "symmath/core/identifier_generator.hpp" // constante deterministica, sem estado global
+#include "symmath/engine/limits.hpp"
+
+namespace symmath {
+
+enum class ConstantPolicy { NamedConstant, IndexedConstants, None };  // GeneratedParameters
+SYMMATH_API const char* constant_policy_name(ConstantPolicy policy);   // diagnostico
+
+// Primitiva complexa ou real: a mesma formula pode valer em dominios diferentes
+// (ex.: Tan), entao o dominio e escolha explicita, nunca silenciosa.
+enum class AntiderivativeDomain { Complex, Real };
+
+SYMMATH_API const char* antiderivative_domain_name(AntiderivativeDomain domain);   // diagnostico
+
+enum class IntegrationStatus {
+  Unresolved,             // nada calculado (estagio atual)
+  Closed,                 // forma fechada, convergencia verificada
+  Conditional,            // valida sob condicoes geradas
+  ConditionalUnchecked,   // convergencia assumida (hazard documentado na pagina)
+  PrincipalValueOnly,     // vale apenas como valor principal de Cauchy
+  Divergent,              // divergencia declarada explicitamente
+  ProvenNonElementary,    // sem primitiva elementar demonstrada
+  Unevaluated             // motor não resolveu; o caminho numérico vive em solver/numeric.hpp
+};
+
+SYMMATH_API const char* integration_status_name(IntegrationStatus status);   // diagnostico
+
+struct IntegrateOptions {
+  ConditionPolicy conditions = ConditionPolicy::Automatic;
+  ConstantPolicy constants = ConstantPolicy::NamedConstant;
+  AntiderivativeDomain domain = AntiderivativeDomain::Complex;
+  // [DEC-FUT-01 etapa 3] Opt-in do canal PV LARGO: com true, integrais definidas com polo real
+  // interno PROVADO tentam valor principal de Cauchy por parciais Q (todos os polos racionais
+  // internos simples => valor EXATO PrincipalValueOnly; ordem>=2/borda => Divergent mesmo-PV;
+  // caudas irredutíveis sobre Q => recusa tipada). Default false: comportamento antigo intacto
+  // (a fatia recíproca-linear c/(ax+b) segue publica na política C — ver docs/bugfix_shc248.md §8).
+  // [OAD-104] Capacity boundary of that opt-in: catalog TRANSCENDENTAL lattice poles (tan, sec, csc, cot
+  // and their products/powers) have no exact-form coverage here, so under this flag they return the named
+  // refusal `Unevaluated` + `NotSupported` instead of `Divergent`; an EVEN pole order diverges even under
+  // the principal value and keeps publishing `Divergent`. Without the flag nothing changes.
+  bool principal_value = false;
+  ResourceLimits limits;
+};  // [A3-unificação] Assumptions NÃO moram em options: o canal canônico é o parâmetro
+      // POSICIONAL imediatamente antes de options nas três faces abaixo (mesma convenção
+      // de solve()/limit(); o campo legado IntegrateOptions::assumptions foi removido).
+
+// Um intervalo iterado. Ordem em listas: a PRIMEIRA entrada eh a mais externa, feita por
+// ultimo (documentado aqui porque e facil inverter).
+struct IteratedRange {
+  Expression variable;             // variavel como Expressao: comparacao estrutural, coerente
+                                   // com series/solve e com D[f, f[x]] das paginas
+  Expression lower;
+  Expression upper;
+};
+
+/// CAUSA estruturada de recusa em integral DEFINIDA (append-only: nunca renumerar valores).
+/// Cada valor tem UM literal canonico em definite_refusal_name(); consumidor presentation publica
+/// esse literal, nunca inventa texto proprio.
+enum class IntegrationRefusal {
+  None = 0,               /// sem recusa definida (ou causa ainda nao classificada por esta face)
+  /* [FTC-PARAM] Recusa reservada aos caminhos SEM prova da classe paramétrica: sem primitiva
+   * verificada pelo oráculo, malha de polos de catálogo (veto DEC-55), colisão de borda, bordas
+   * infinitas/autorreferência. Com prova existe, a substituição F(b)−F(a) é PUBLICADA como Expressão
+   * paramétrica (Closed quando o gate estrutural prueba continuidade em toda R; caso contrário
+   * ConditionalUnchecked + FormalSubstitutionUnverified) — ver docs/ftc_symbolic_bounds.md. */
+  SymbolicBounds,         /// limites simbólicos cujos F(b)-F(a) NÃO foram prováveis aqui
+  NoVerifiedPrimitive,    /// integrando sem primitiva verificada pelo oraculo de derivacao
+  PolePlacementInconclusive, /// polo interior nao decidivel exatamente ou budget do walk estourado
+  ClosedFormNotCertified, /// ha candidatas, mas o valor nao foi certificado bem-definido em R
+  /* [FORMAL] NAO eh recusa: a substituicao formal F(b)-F(a) FOI obtida e publicada como EXPRESSAO,
+   * com status ConditionalUnchecked. A causa fica tipada para presentation rotular e nomear a pendencia
+   * (dominio real nao provado quando sobram parametros livres). Append-only no fim. */
+  FormalSubstitutionUnverified,
+
+  /* [QUAD-PARAM] Recusas DIAGNOSTICAS de denominador quadrático com parâmetro livre. Três causas, uma
+   * por fato distinto — cada uma aponta uma ação diferente para quem lê:
+   *   QuadraticSignUndetermined -> nenhum predicado menciona o parâmetro; declarar o sinal é acionável;
+   *   NegativeParameterBranch   -> o sinal foi declarado NEGATIVO: a primitiva pertence à família
+   *     log/artanh, ainda sem linha nesta fatia (medido: atan sob p<0 seria falso);
+   *   QuadraticRuleAbsent       -> hipótese declarada e ainda assim nenhuma regra verificada cobre o
+   *     formato (ex.: lead não-quadrado-perfeito): ausência de REGRA, não de verificação.
+   * Histórico honesto: a segunda causa chamava-se QuadraticParamSqrtUnsupported com literal
+   * "symbolic_sqrt_unverified", alegando incapacidade de verificar radices simbólicas. MEDIDO depois:
+   * o provador de radicais (Q(atom)[S]/(S²−b)) PROVA essas identidades hoje — a limitação era da
+   * linha proponente, não do verificador. Um literal que deixa de ser verdade é corrigido aqui. */
+  QuadraticSignUndetermined,   /* denominador quadrático c/ parâmetro; nenhum sinal declarado */
+  NegativeParameterBranch,     /* sinal negativo declarado: falta a família log/artanh */
+  QuadraticRuleAbsent,         /* hipótese declarada; nenhuma regra verificada cobre o formato */
+
+  /* [SPRINT-0/DEF-2] NÃO é recusa (mesma semântica de FormalSubstitutionUnverified): em faixas
+   * iteradas com dependência INVERTIDA — a borda de uma faixa externa referencia variável de faixa
+   * mais interna já consumida (ex.: {y∈[0,x]},{x∈[0,1]}: x some antes de y fechar) — a forma
+   * ConditionalUnchecked continua publicada HONRADAMENTE, mas agora com a causa TIPADA: quem lê
+   * distingue "ordem impossível" de "pendência genérica de convergência" (defeito §6.4 do audit
+   * repl_gap_audit: refusal=None indistinguível). Append-only no fim (DEC-35). */
+  IterRangeInverted,
+
+  /* [SPRINT-2/L1] Variável DE faixas DUPLICADA: duas entradas da lista repetem o mesmo símbolo
+   * ({x∈[0,1]},{x∈[0,2]}). Medido antes do fix: o motor dobrava as faixas como se fosse um binding
+   * só e PUBLICAVA um número Closed sem validação de domínio (f=x ⇒ 2) — input semanticamente
+   * ambíguo (WL também não define a forma: devolve 2·y para x·y). Domínio coerente exige recusa:
+   * ausência estruturada InvalidArgument com causa tipada. Append-only no fim (nunca renumerar). */
+  DuplicateRangeVariable,
+};
+
+/* Nome canonico mantido estavel: 'DefiniteRefusal' descrevia so a face definida, mas o canal passou a
+ * decorrer tambem da via INDEFINIDA (mesma recusa, mesma causa). O alias preserva cada consumidor
+ * existente bit-a-bit; codigo novo usa IntegrationRefusal. */
+using DefiniteRefusal = IntegrationRefusal;
+
+struct IntegrationResult {
+  Expression value;                       // forma encontrada; vazia se nao resolvida
+  IntegrationStatus status = IntegrationStatus::Unresolved;
+  Assumptions conditions;                 // condicoes de validade
+  bool has_free_constant = false;         // +C conforme ConstantPolicy
+  IdentifierGenerator next_generator;     // gerador avancado: pureza preservada
+  FailureKind failure = FailureKind::None;   // limite/nao-suportado reportado explicitamente
+  /* [DEFNAMED] CAUSA nomeada da recusa DEFINIDA — canal TIPADO, como manda a norma da familia
+   * Calculus na matriz normativa de motivos (kFailureMatrix: row Calculus/NotSupported declara
+   * 'canal tipado, sem literal'; aqui o literal vive apenas em definite_refusal_name(), um unico
+   * ponto). Sem este campo a recusa chegava ao usuario como 'operacao nao suportada' SEM dizer
+   * por que — medido na tela do dono com intg(log(x^2-a^2),x,0,2), cujo diagnostico real
+   * (forma fechada nao certificavel em R por causa de parametro simbolico) era identico ao de
+   * 'faixa cruza singularidade'. Append-only: membro novo no fim dos dados do agregado. */
+  IntegrationRefusal refusal = IntegrationRefusal::None;
+  /* [SPRINT-2/F1] ORIGEM DA VALIDAÇÃO — campo append-only no fim do agregado (DEC-35).
+   * Default Unverified preserva o comportamento antigo byte-a-byte; a wiring publica origem
+   * somente onde a casa JÁ prova (primitiva verificada por derivação => VerificationBySubstitution;
+   * FTC-paramétrica sob FormalSubstitutionUnverified permanece Unverified — Def 9.1 do F4:
+   * verificar a prova não valida o enunciado). Literal canônico público: proof_origin_name(). */
+  ProofOrigin origin = ProofOrigin::Unverified;
+
+SYMMATH_API bool resolved() const { return !value.is_null(); }
+  SYMMATH_API bool needs_conditions() const { return !conditions.empty(); }
+  SYMMATH_API bool unverified() const { return status == IntegrationStatus::ConditionalUnchecked; }
+
+  // [ROM-PAS-6] Membros especiais fora de linha (corpo em integrate.cpp). Explicitly defaulted,
+  // therefore NOT user-provided: the struct remains an aggregate and every brace initialization
+  // keeps compiling unchanged. Motivation: a consumer that copies or destroys one result no longer
+  // instantiates the destruction of Expression/Assumptions/IdentifierGenerator in its own unit.
+  SYMMATH_API IntegrationResult();
+  SYMMATH_API ~IntegrationResult();
+  SYMMATH_API IntegrationResult(const IntegrationResult&);
+  SYMMATH_API IntegrationResult(IntegrationResult&&) noexcept;
+  SYMMATH_API IntegrationResult& operator=(const IntegrationResult&);
+  SYMMATH_API IntegrationResult& operator=(IntegrationResult&&) noexcept;
+};
+
+/* [DEFNAMED] Nome canonico (ASCII snake_case) da causa de recusa definida. Funcao pura e TOTAL: todo
+ * valor do enum tem literal, inclusive None ("none") — ausencia de nome nunca vira string nula na
+ * cara do consumidor. Fora de faixa devolve "unclassified_definite_refusal": diagnostico honesto em
+ * vez de pointer nulo que presentation trataria como silencio. */
+SYMMATH_API const char* integration_refusal_name(IntegrationRefusal cause);
+/* Legacy: mesmo canal, nome historico. Mantido para consumidores ja escritos. */
+inline const char* definite_refusal_name(IntegrationRefusal cause) {
+  return integration_refusal_name(cause);
+}
+
+/// Primitiva (antiderivada) em relação a `variable`, com status tipado do que foi provado.
+/// AUSÊNCIA estruturada, nunca exceção de fluxo: quando não resolvido, `value` é nulo e
+/// `status`/`failure` nomeiam por que (Unresolved/Unevaluated + NotSupported etc.).
+/// Convenção A3: `assumptions` é posicional e vem IMEDIATAMENTE ANTES de `options` —
+/// nunca dentro de IntegrateOptions (campo legado removido na unificação).
+/// Ex.: `integrate(sin(x), x).value` vale `-cos(x)` como árvore, com has_free_constant conforme policy.
+SYMMATH_API IntegrationResult integrate(const Expression& expression, const Expression& variable,
+                            const Assumptions& assumptions = {},
+                            const IntegrateOptions& options = {});
+
+/// Integral definida sobre um intervalo simples; convergência segue ConditionPolicy
+/// (`options.conditions`). Ausência: mesma disciplina de integrate() — o canal carrega motivo.
+/// Convenção A3: `assumptions` posicional imediatamente antes de `options`.
+/// [FTC-PARAM] Bordas COM SÍMBOLO LIVRE ('a','b','x'): sob primitiva confirmada pelo oráculo e sem
+/// veto de polo de catálogo/colisão de borda, publica F(upper)−F(lower) como Expressão paramétrica —
+/// status Closed quando o integrando é estruturalmente contínuo em toda R (ex.: polinômios, sin/cos,
+/// exp); caso contrário ConditionalUnchecked + FormalSubstitutionUnverified (convergência assumida).
+/// Sem prova qualquer, a recusa atual SymbolicBounds permanece intacta. Matriz completa:
+/// docs/ftc_symbolic_bounds.md.
+/// Ex.: `integrate_definite(exp, {{x, 0, 1}}).status == IntegrationStatus::Closed` quando provado.
+SYMMATH_API IntegrationResult integrate_definite(const Expression& expression, const IteratedRange& range,
+                                     const Assumptions& assumptions = {},
+                                     const IntegrateOptions& options = {});
+
+/// Integrais iteradas/aninhadas: a PRIMEIRA entrada é a mais externa (feita por último).
+/// Limites internos podem depender das externas ({x,0,1},{y,0,x}).
+/// Ausência estruturada idêntica às irmãs — nada de palpite sobre ordem de integração.
+/// Convenção A3: `assumptions` posicional imediatamente antes de `options`.
+SYMMATH_API IntegrationResult integrate_iterated(const Expression& expression,
+                                     const std::vector<IteratedRange>& ranges,
+                                     const Assumptions& assumptions = {},
+                                     const IntegrateOptions& options = {});
+
+
+}  // namespace symmath

@@ -4,6 +4,10 @@ Testing/
 *.a
 *.o
 *.lib
+# artefatos arduino-cli/esptool fora de dirs build* (cobertos tambem por build*/)
+*.elf
+*.map
+*.bin
 CMakeFiles/
 cmake_install.cmake
 Makefile

@@ -1,0 +1,504 @@
+// Desigualdades — SignAnalysis (§13) e verificação por instanciação (fase 1b).
+//
+// DECISÃO FUNDAMENTAL (spec §13/§objetivo final): nenhuma inversão de sentido nasce sem
+// condição de sinal ESTABELECIDA. sign_of é CONSERVADOR por construção: mistura de sentidos
+// sem dominância, operadores fora do domínio real ou folhas sem hipótese devolvem Unknown —
+// que significa "o sistema NÃO determinou", nunca "é indeterminado".
+//
+// Domínio: estas regras valem em ℝ (totalidade falha em ℂ, spec §2). Operandos que contenham
+// nós Complex devolvem Unknown em vez de herdar ordem/positividade dos reais.
+//
+// Camadas EXATAS da verificação reusam machinery existente da casa (nenhuma aritmética dupla):
+//   * aritmética racional canônica: internal/poly_canon.hpp canon_rat_* (kernel único);
+//   * ângulos notáveis: internal/notable_angles.hpp pi_special_at (DONA ÚNICA dos dados TRG-03
+//     + lattice sextos-racionais [SHC-132]); este TU mantém APENAS o leitor do ângulo, no padrão
+//     já practicado por trig_identities/calc_detail (leitor local + tabela emprestada);
+//   * ordenação: compare_values (ordem canônica Rational, core/equivalence.hpp);
+//   * dobra algébrica pós-substituição: simplify (algebra/simplify.hpp).
+// A camada DOUBLE é rotulada honestamente (exact=false nos witnesses): promoção silenciosa
+// entre mundos exato/aproximado permanece proibida (lei D29).
+#include "symmath/inequalities/analysis.hpp"
+
+#include <cmath>
+#include <limits>
+#include <optional>
+#include <utility>
+
+#include "symmath/algebra/simplify.hpp"
+#include "symmath/core/constants.hpp"
+#include "symmath/core/equivalence.hpp"
+#include "symmath/core/machine_precision.hpp"
+#include "internal/notable_angles.hpp"
+#include "internal/poly_canon.hpp"
+
+namespace symmath {
+
+namespace {
+
+constexpr int kMaxPower = 64;   // teto local de expoentes inteiros avaliados (guarda de recursos)
+
+// --- Leitor do ângulo c·π (local, padrão da casa) ------------------------------------------
+// Reconhece arg = c·π com c ∈ ℚ: folha pi sozinha (c=1), Mul{pi, racional...} e seu simétrico
+// via Mul(-1,...). Somente MUL/leaf — somas de ângulos ficam fora (ausência honesta).
+std::optional<Rational> angle_coefficient(const Expression& argument) {
+  if (argument.is_null()) return std::nullopt;
+  if (is_constant_named(argument, "pi")) return Rational(1);
+  if (argument.type() == NodeType::Mul) {
+    Rational factor(1);
+    bool saw_pi = false;
+    for (const Expression& piece : argument.args()) {
+      if (is_constant_named(piece, "pi")) {
+        saw_pi = true;
+      } else if (const auto literal = piece.try_rational()) {
+        factor = canon_rat_mul(factor, *literal);
+      } else {
+        return std::nullopt;   // símbolo livre ou outra folha: fora do domínio
+      }
+    }
+    if (saw_pi) return factor;
+  }
+  return std::nullopt;
+}
+
+// Resíduo mod período em [0, período), com guarda de overflow idêntica à disciplina dos
+// leitores vizinhos (denominadores pequenos; numerador cabível em long long).
+std::optional<Rational> residue_mod(const Rational& value, int period) {
+  const long long denominator = value.denominator().to_long_long();
+  if (!value.numerator().fits_long_long() || denominator > (std::numeric_limits<long long>::max() / period))
+    return std::nullopt;
+  const long long scale = denominator * period;
+  long long rem = value.numerator().to_long_long() % scale;
+  if (rem < 0) rem += scale;
+  return Rational(rem, denominator);
+}
+
+// Evaluator EXATO: expr -> Rational canônico quando a forma DOBRA em ℚ por prova estrutural.
+// Cobre: literais racionais; Add/Mul/Pow(inteiro pequeno)/Div sobre racionais; sen/cos/tan em
+// múltiplos racionais de π presentes na tabela canônica. Tudo fora => nullopt (ausência).
+std::optional<Rational> eval_exact(const Expression& expression) {
+  if (expression.is_null()) return std::nullopt;
+  if (const auto literal = expression.try_rational()) return *literal;
+  switch (expression.type()) {
+    case NodeType::Add: {
+      Rational total(0);
+      for (const Expression& term : expression.args()) {
+        const auto part = eval_exact(term);
+        if (!part) return std::nullopt;
+        total = canon_rat_add(total, *part);
+      }
+      return total;
+    }
+    case NodeType::Mul: {
+      Rational product(1);
+      for (const Expression& factor : expression.args()) {
+        const auto part = eval_exact(factor);
+        if (!part) return std::nullopt;
+        product = canon_rat_mul(product, *part);
+      }
+      return product;
+    }
+    case NodeType::Pow: {
+      const auto args = expression.args();
+      if (args.size() != 2) return std::nullopt;
+      const auto base = eval_exact(args[0]);
+      const auto exponent = args[1].try_rational();
+      if (!base || !exponent || !exponent->is_integer()) return std::nullopt;
+      if (!exponent->numerator().fits_long_long()) return std::nullopt;
+      const long long k = exponent->numerator().to_long_long();
+      if (k < -kMaxPower || k > kMaxPower) return std::nullopt;
+      // Expoente negativo exige base nao-nula (canon_rat_div devolve ausencia nesse caso).
+      std::optional<Rational> step = *base;
+      if (k < 0) {
+        step = canon_rat_div(Rational(1), *base);
+        if (!step) return std::nullopt;
+      }
+      Rational acc(1);
+      for (long long i = 0; i < (k < 0 ? -k : k); ++i)
+        acc = canon_rat_mul(acc, *step);
+      return acc;
+    }
+    case NodeType::Fn: {
+      const auto args = expression.args();
+      if (args.size() != 1) return std::nullopt;
+      const FnKind kind = expression.fn_kind();
+      if (kind != FnKind::Sin && kind != FnKind::Cos && kind != FnKind::Tan)
+        return std::nullopt;
+      const auto coefficient = angle_coefficient(args[0]);
+      if (!coefficient) return std::nullopt;
+      const auto residue = residue_mod(*coefficient, kind == FnKind::Tan ? 1 : 2);
+      if (!residue) return std::nullopt;
+      const std::optional<Expression> value = internal::pi_special_at(kind, *residue);
+      if (!value) return std::nullopt;   // fora das marcas (polos, sextos-radiciais...): AUSÊNCIA
+      return value->try_rational();
+    }
+    default:
+      return std::nullopt;
+  }
+}
+
+// Evaluator aproximado HONESTO (camada rotulada): recursão fechada sobre formas suportadas;
+// qualquer folha fora disto (símbolos, complexos, Extended) => nullopt. π/e são CALCULADOS
+// aqui por séries canônicas da casa (Machin para π, série factorial para e — mesma matemática
+// de examples/transcendent_digits.cpp, em double porque ESTA camada é rotulada approximate).
+double machin_pi() {
+  static const double value = 16.0 * std::atan(1.0 / 5.0) - 4.0 * std::atan(1.0 / 239.0);
+  return value;
+}
+
+double series_e() {
+  static const double value = [] {
+    double acc = 1.0;      // 1/0!
+    double term = 1.0;
+    for (int k = 1; k <= 20; ++k) {
+      term /= static_cast<double>(k);
+      acc += term;
+    }
+    return acc;
+  }();
+  return value;
+}
+
+std::optional<double> eval_double(const Expression& expression) {
+  if (expression.is_null()) return std::nullopt;
+  if (expression.type() == NodeType::Numeric) return expression.numeric_payload();
+  if (is_constant_named(expression, "pi")) return machin_pi();
+  if (is_constant_named(expression, "e")) return series_e();
+  if (is_constant_named(expression, "i")) return std::nullopt;   // iota: fora da reta real
+  if (const auto literal = expression.try_rational()) {
+    if (!literal->numerator().fits_long_long() || !literal->denominator().fits_long_long())
+      return std::nullopt;
+    return static_cast<double>(literal->numerator().to_long_long()) /
+           static_cast<double>(literal->denominator().to_long_long());
+  }
+  const auto args = expression.args();
+  switch (expression.type()) {
+    case NodeType::Add: {
+      double acc = 0.0;
+      for (const Expression& term : args) {
+        const auto part = eval_double(term);
+        if (!part) return std::nullopt;
+        acc += *part;
+      }
+      return acc;
+    }
+    case NodeType::Mul: {
+      double acc = 1.0;
+      for (const Expression& factor : args) {
+        const auto part = eval_double(factor);
+        if (!part) return std::nullopt;
+        acc *= *part;
+      }
+      return acc;
+    }
+    case NodeType::Pow: {
+      if (args.size() != 2) return std::nullopt;
+      const auto base = eval_double(args[0]);
+      const auto exponent = eval_double(args[1]);
+      if (!base || !exponent) return std::nullopt;
+      return std::pow(*base, *exponent);
+    }
+    case NodeType::Fn: {
+      if (args.size() != 1) return std::nullopt;
+      const auto arg = eval_double(args[0]);
+      if (!arg) return std::nullopt;
+      switch (expression.fn_kind()) {
+        case FnKind::Sin: return std::sin(*arg);
+        case FnKind::Cos: return std::cos(*arg);
+        case FnKind::Tan: return std::tan(*arg);
+        case FnKind::Exp: return std::exp(*arg);
+        case FnKind::Log: return std::log(*arg);
+        case FnKind::Abs: return std::fabs(*arg);
+        case FnKind::ArcSin: return std::asin(*arg);
+        case FnKind::ArcCos: return std::acos(*arg);
+        case FnKind::ArcTan: return std::atan(*arg);
+        case FnKind::Sinh: return std::sinh(*arg);
+        case FnKind::Cosh: return std::cosh(*arg);
+        case FnKind::Tanh: return std::tanh(*arg);
+        default: return std::nullopt;   // relacional/logico/BigO/etc.: fora desta camada
+      }
+    }
+    default:
+      return std::nullopt;   // Symbol/Complex/Extended/List/...: ausência honesta
+  }
+}
+
+// Mapeia a ordenação canônica para o veredicto de UMA relação dados os três casos comparáveis.
+bool decide_by_order(OrderResult order, Relation relation, RelationVerdict* out) {
+  if (order == OrderResult::NotComparable) return false;   // sem prova de ordem: cai de camada
+  const bool less = order == OrderResult::Less;
+  const bool equal = order == OrderResult::Equal;
+  switch (relation) {
+    case Relation::Equal: *out = equal ? RelationVerdict::True_ : RelationVerdict::False_; return true;
+    case Relation::NotEqual: *out = equal ? RelationVerdict::False_ : RelationVerdict::True_; return true;
+    case Relation::Less: *out = less ? RelationVerdict::True_ : RelationVerdict::False_; return true;
+    case Relation::LessEqual: *out = less || equal ? RelationVerdict::True_ : RelationVerdict::False_; return true;
+    case Relation::Greater: *out = !less && !equal ? RelationVerdict::True_ : RelationVerdict::False_; return true;
+    case Relation::GreaterEqual: *out = !less ? RelationVerdict::True_ : RelationVerdict::False_; return true;
+  }
+  return false;
+}
+
+// Combinação conservadora de sinais em somas/produtos (§13: UNKNOWN = não determinado).
+Sign combine_sum(const std::vector<Sign>& parts) {
+  bool any_positive = false, any_negative = false, any_nonpositive = false,
+       any_nonnegative = false, all_zero = true;
+  for (const Sign part : parts) {
+    if (part == Sign::Unknown) return Sign::Unknown;   // um filho indeciso contamina
+    switch (part) {
+      case Sign::Zero: break;
+      case Sign::Positive: any_positive = true; all_zero = false; break;
+      case Sign::Negative: any_negative = true; all_zero = false; break;
+      case Sign::NonNegative: any_nonnegative = true; all_zero = false; break;
+      case Sign::NonPositive: any_nonpositive = true; all_zero = false; break;
+      case Sign::NonZero: return Sign::Unknown;   // |valor|!=0 sem direção: soma vira indecisa
+      default: break;
+    }
+  }
+  if (all_zero) return Sign::Zero;
+  const bool pos_family = any_positive || any_nonnegative;
+  const bool neg_family = any_negative || any_nonpositive;
+  if (pos_family && !neg_family) return any_positive ? Sign::Positive : Sign::NonNegative;
+  if (neg_family && !pos_family) return any_negative ? Sign::Negative : Sign::NonPositive;
+  return Sign::Unknown;   // sentidos mistos sem dominância provada
+}
+
+Sign combine_product(const std::vector<Sign>& parts) {
+  bool seen_zero = false;
+  bool negative = false;          // paridade de fatores estritamente negativos
+  bool any_strict = false;        // algum fator Positive/Negative estrito
+  bool all_nonzero = true;        // todos os fatores NonZero => produto NonZero (sonoro em ℝ)
+  for (const Sign part : parts) {
+    switch (part) {
+      case Sign::Zero: seen_zero = true; break;
+      case Sign::Positive: any_strict = true; break;
+      case Sign::Negative: negative = !negative; any_strict = true; break;
+      case Sign::NonNegative:
+      case Sign::NonPositive:
+      case Sign::NonZero: all_nonzero = false; break;
+      case Sign::Unknown: return Sign::Unknown;
+      default: break;
+    }
+  }
+  if (seen_zero) return Sign::Zero;
+  // Fator fraco (>=0 / <=0 / !=0 sem direção): o produto não ganha estricteza extra e, fora
+  // do caso todo-NonZero (produto de nao-nulos é nao-nulo), não há regra geral sonora (§5).
+  if (!any_strict) return all_nonzero && !parts.empty() ? Sign::NonZero : Sign::Unknown;
+  return negative ? Sign::Negative : Sign::Positive;
+}
+
+// Hipóteses declaradas (§13): positive/nonzero/greater-vs-zero/less-vs-zero/equal-vs-zero.
+Sign sign_from_hypotheses(const Expression& expression, const Assumptions& hypotheses) {
+  if (hypotheses.has_positive(expression)) return Sign::Positive;
+  if (hypotheses.has_nonzero(expression)) return Sign::NonZero;
+  const Expression zero = number(0);
+  for (const Assumption& item : hypotheses.items()) {
+    if (item.kind == PredicateKind::Greater && item.lhs == expression &&
+        item.rhs.try_rational() && item.rhs.try_rational()->is_zero())
+      return Sign::Positive;
+    if (item.kind == PredicateKind::Less && item.lhs == expression &&
+        item.rhs.try_rational() && item.rhs.try_rational()->is_zero())
+      return Sign::Negative;
+    if (item.kind == PredicateKind::Equal &&
+        ((item.lhs == expression && item.rhs.try_rational() && item.rhs.try_rational()->is_zero()) ||
+         (item.rhs == expression && item.lhs.try_rational() && item.lhs.try_rational()->is_zero())))
+      return Sign::Zero;
+  }
+  return Sign::Unknown;
+}
+
+// Percorre a árvore procurando nó Complex: a totalidade (§2) NÃO vale em ℂ e estas regras
+// devem devolver Unknown ali em vez de herdar ordem/positividade dos reais.
+bool contains_complex(const Expression& expression) {
+  if (expression.is_null()) return false;
+  if (is_complex_number(expression)) return true;
+  for (const Expression& child : expression.args())
+    if (contains_complex(child)) return true;
+  return false;
+}
+
+Sign classify(const Expression& expression, const Assumptions& hypotheses) {
+  if (expression.is_null()) return Sign::Unknown;
+  const Sign hypothesized = sign_from_hypotheses(expression, hypotheses);
+  if (hypothesized != Sign::Unknown) return hypothesized;
+  if (expression.type() == NodeType::Rational) {
+    const Rational& value = *expression.try_rational();
+    if (value.is_zero()) return Sign::Zero;
+    return value.is_negative() ? Sign::Negative : Sign::Positive;
+  }
+  if (contains_complex(expression)) return Sign::Unknown;   // rota Complex fora destas regras
+  switch (expression.type()) {
+    case NodeType::Add: {
+      if (const auto folded = eval_exact(expression))
+        return folded->is_zero() ? Sign::Zero
+                                 : (folded->is_negative() ? Sign::Negative : Sign::Positive);
+      std::vector<Sign> parts;
+      for (const Expression& term : expression.args()) parts.push_back(classify(term, hypotheses));
+      return combine_sum(parts);
+    }
+    case NodeType::Mul: {
+      if (const auto folded = eval_exact(expression))
+        return folded->is_zero() ? Sign::Zero
+                                 : (folded->is_negative() ? Sign::Negative : Sign::Positive);
+      std::vector<Sign> parts;
+      for (const Expression& factor : expression.args()) parts.push_back(classify(factor, hypotheses));
+      return combine_product(parts);
+    }
+    case NodeType::Pow: {
+      const auto args = expression.args();
+      if (args.size() != 2) return Sign::Unknown;
+      // Raiz quadrada principal (forma canônica pow(x,1/2)): ramo não-negativo em ℝ.
+      if (args[1] == rational(1, 2)) return Sign::NonNegative;
+      const auto exponent = args[1].try_rational();
+      if (!exponent || !exponent->is_integer() || !exponent->numerator().fits_long_long())
+        return Sign::Unknown;
+      const long long k = exponent->numerator().to_long_long();
+      if (k < -kMaxPower || k > kMaxPower || k == 0) return Sign::Unknown;
+      const Sign base = classify(args[0], hypotheses);
+      if (base == Sign::Zero) return Sign::Zero;
+      if (k % 2 == 0) return Sign::NonNegative;   // par: paridade even ⇒ >=0 em ℝ (spec §6)
+      return base;                               // ímpar: mesmo sinal da base (crescente strict)
+    }
+    case NodeType::Fn: {
+      const auto args = expression.args();
+      if (args.empty()) return Sign::Unknown;
+      if (expression.fn_kind() == FnKind::Abs) {
+        const Sign arg = classify(args[0], hypotheses);
+        if (arg == Sign::Zero) return Sign::Zero;
+        if (arg == Sign::Unknown) return Sign::NonNegative;   // |x| >= 0 sempre (spec §8)
+        return Sign::Positive;                                // |±algo≠0| > 0
+      }
+      if (expression.fn_kind() == FnKind::Exp && args.size() == 1)
+        return Sign::Positive;   // e^x > 0 para todo x real (spec §7: exp é ℝ↑ sempre positiva)
+      return Sign::Unknown;      // sin/cos/log/... sem prova local: AUSÊNCIA honesta
+    }
+    default:
+      return Sign::Unknown;      // Symbol/Constant(pi,e sem prova aqui)/List/...: ausência
+  }
+}
+
+}  // namespace
+
+std::string_view sign_name(Sign sign) {
+  switch (sign) {
+    case Sign::Negative: return "negative";
+    case Sign::NonPositive: return "nonpositive";
+    case Sign::Zero: return "zero";
+    case Sign::NonNegative: return "nonnegative";
+    case Sign::Positive: return "positive";
+    case Sign::NonZero: return "nonzero";
+    case Sign::Unknown: return "unknown";
+  }
+  return "unknown";
+}
+
+bool sign_implies(Sign known, Sign wanted) {
+  if (known == wanted) return true;
+  if (wanted == Sign::Unknown) return true;   // toda classificação é compatível com "não sei"
+  if (known == Sign::Unknown) return false;   // Unknown NÃO implica nada (nem outro Unknown)
+  switch (known) {
+    case Sign::Positive:
+      return wanted == Sign::NonNegative || wanted == Sign::NonZero;
+    case Sign::Negative:
+      return wanted == Sign::NonPositive || wanted == Sign::NonZero;
+    case Sign::Zero:
+      return wanted == Sign::NonNegative || wanted == Sign::NonPositive;
+    default:
+      return false;   // NonPositive/NonZero não enfraquecem para classes estritas
+  }
+}
+
+Sign sign_of(const Expression& expression, const Assumptions& hypotheses) {
+  return classify(expression, hypotheses);
+}
+
+const char* relation_verdict_name(RelationVerdict verdict) {
+  switch (verdict) {
+    case RelationVerdict::True_: return "true";
+    case RelationVerdict::False_: return "false";
+    case RelationVerdict::Undecided: return "undecided";
+  }
+  return "undecided";
+}
+
+RelationWitness verify_relation(const Expression& relation,
+                                const std::vector<Replacement>& bindings) {
+  RelationWitness witness;
+  Relation parsed;
+  if (!relation_from_expression(relation, &parsed)) {
+    witness.reason = "relation_expected";   // entrada fora do domínio: node relacional binário
+    return witness;
+  }
+  for (const Replacement& binding : bindings) {
+    if (binding.from.is_null() || binding.to.is_null()) {
+      witness.reason = "binding_incomplete";
+      return witness;
+    }
+  }
+  const auto sides = relation.args();
+  const Expression lhs = simplify(substitute(sides[0], bindings));
+  const Expression rhs = simplify(substitute(sides[1], bindings));
+
+  // CAMADA 1 — EXATA: ambos os lados dobram em ℚ ⇒ ordem canônica decide (com prova).
+  if (const auto left = eval_exact(lhs)) {
+    if (const auto right = eval_exact(rhs)) {
+      RelationVerdict verdict;
+      // A ordenação recai sobre os VALORES avaliados (nós racionais canônicos), nunca sobre
+      // as formas simbólicas — sin(π/6) e 1/2 são o MESMO valor para compare_values.
+      if (decide_by_order(compare_values(canon_rat_expr(*left), canon_rat_expr(*right)), parsed,
+                          &verdict)) {
+        witness.verdict = verdict;
+        witness.exact = true;
+        return witness;
+      }
+    }
+  }
+  // Reflexividade/identidade estrutural após dobra (§2): lados IGUAIS decidem sem avaliação.
+  if (lhs == rhs) {
+    witness.verdict = (parsed == Relation::Equal || parsed == Relation::LessEqual ||
+                       parsed == Relation::GreaterEqual)
+                          ? RelationVerdict::True_
+                          : RelationVerdict::False_;
+    witness.exact = true;
+    return witness;
+  }
+
+  // CAMADA 2 — DOUBLE ROTULADO: decisão com folga derivada da config de precisão da máquina;
+  // exact=false carrega o rótulo honesto (valores em lhs/rhs são a base usada). NUNCA promotion
+  // silenciosa: quem lê o witness sabe que a base foi approximate.
+  const std::optional<double> left = eval_double(lhs);
+  const std::optional<double> right = eval_double(rhs);
+  if (left && right) {
+    const double tolerance =
+        machine_default_tolerance() *
+        std::max(1.0, std::max(std::fabs(*left), std::fabs(*right)));
+    if (std::fabs(*left - *right) > tolerance) {
+      witness.lhs = *left;
+      witness.rhs = *right;
+      witness.exact = false;
+      const bool less = *left < *right;
+      const bool equal = *left == *right;
+      switch (parsed) {
+        case Relation::Equal: witness.verdict = equal ? RelationVerdict::True_ : RelationVerdict::False_; break;
+        case Relation::NotEqual: witness.verdict = equal ? RelationVerdict::False_ : RelationVerdict::True_; break;
+        case Relation::Less: witness.verdict = less ? RelationVerdict::True_ : RelationVerdict::False_; break;
+        case Relation::LessEqual: witness.verdict = less || equal ? RelationVerdict::True_ : RelationVerdict::False_; break;
+        case Relation::Greater: witness.verdict = !less && !equal ? RelationVerdict::True_ : RelationVerdict::False_; break;
+        case Relation::GreaterEqual: witness.verdict = !less ? RelationVerdict::True_ : RelationVerdict::False_; break;
+      }
+      return witness;
+    }
+    witness.reason = "comparison_within_machine_tolerance";
+    return witness;
+  }
+
+  // CAMADA 3 — AUSÊNCIA nomeada: nem ℚ nem double cobriram os lados.
+  witness.reason = "ordering_not_decidable";
+  return witness;
+}
+
+RelationWitness verify_constraint(const InequalityConstraint& constraint,
+                                  const std::vector<Replacement>& bindings) {
+  return verify_relation(constraint_to_expression(constraint), bindings);
+}
+
+}  // namespace symmath

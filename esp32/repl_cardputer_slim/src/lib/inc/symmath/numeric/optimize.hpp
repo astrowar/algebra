@@ -1,0 +1,53 @@
+// Otimização numérica — com o ALCANCE declarado no resultado.
+//
+// FindMinimum acha um mínimo LOCAL e NMinimize "não garante" o global, segundo a própria página. Aqui
+// isso não fica na documentação: OptimizationScope diz qual dos dois foi tentado, e n_minimize jamais
+// devolve BoundKind::Rigorous — não existe prova de otimalidade por amostragem.
+#pragma once
+
+#include <vector>
+
+#include "symmath/core/api.hpp"
+#include "symmath/core/expression.hpp"
+#include "symmath/core/failure.hpp"
+#include "symmath/numeric/roots.hpp"   // StartPoint
+#include "symmath/numeric/value.hpp"
+
+namespace symmath {
+
+enum class OptimizationScope { Local, GlobalAttempt };
+
+SYMMATH_API const char* optimization_scope_name(OptimizationScope scope);
+
+struct OptimizationResult {
+  Approximation value;
+  std::vector<ComplexApproximation> point;
+  OptimizationScope scope = OptimizationScope::Local;
+  NumericStatus status = NumericStatus::NotConverged;
+  FailureKind failure = FailureKind::NotSupported;
+  // [follow-up] avisos viram DADOS (§princípio 4): estimativa sem prova viaja rotulada.
+  std::vector<NumericWarning> warnings;
+};
+
+SYMMATH_API OptimizationResult find_minimum(const Expression& objective,
+                                            const std::vector<StartPoint>& starts,
+                                            const std::vector<Expression>& constraints = {},
+                                            const NumericOptions& options = {});
+
+SYMMATH_API OptimizationResult n_minimize(const Expression& objective,
+                                          const std::vector<Expression>& variables,
+                                          const std::vector<Expression>& constraints = {},
+                                          const NumericOptions& options = {});
+
+// Projeções finas: maximizar é minimizar o negativo. Existem separadas só por legibilidade.
+SYMMATH_API OptimizationResult find_maximum(const Expression& objective,
+                                            const std::vector<StartPoint>& starts,
+                                            const std::vector<Expression>& constraints = {},
+                                            const NumericOptions& options = {});
+
+SYMMATH_API OptimizationResult n_maximize(const Expression& objective,
+                                          const std::vector<Expression>& variables,
+                                          const std::vector<Expression>& constraints = {},
+                                          const NumericOptions& options = {});
+
+}  // namespace symmath

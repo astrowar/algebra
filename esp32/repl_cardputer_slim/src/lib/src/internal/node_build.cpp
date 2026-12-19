@@ -1,0 +1,80 @@
+// Definicoes dos helpers privados de construcao — ver internal/node_build.hpp.
+#include "internal/node_build.hpp"
+#include "internal/stack_budget.hpp"
+
+#include "symmath/core/trap.hpp"
+
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace symmath {
+
+// [INTRUSIVE-RC] Adocao: move o handle mutavel para a forma const SEM recontar (transferencia de
+// posse — o rc nasceu 1 na fabrica). Equivalente semantico ao antigo shared_ptr<Node>→const.
+NodePtr adopt(MutableNode node) { return NodePtr(std::move(node)); }
+
+namespace {
+
+// CORE-DEPTH-ABORT — teto defensivo compartilhado de PROFUNDIDADE da AST.
+// Por que AQUI: todo operando entra na arvore pelas fabricas via push_operand; com a
+// profundidade limitada NA CONSTRUCAO, todos os consumers recursivos (~Node implicito com handles
+// encadeados, expr_equal, format/dump_arguments, canon) ficam acotados e o abort
+// por estouro de pilha deixa de ser alcancavel — inclusive embarcado, onde a pilha de tarefa
+// e pequena (medicao: sob pilha de 8 KiB, format ja aborta em ~1.8k niveis e a destruição
+// recursiva em ~3.2k; sem limite, N arbitrario aborta o processo).
+// Zero superfície pública nova: vive inteiro nesta unidade privada. O redesign maior
+// (arena/nó compacto/traversal iterativo) é DES-04/LONG-03 — decisão deliberada fora deste lote.
+// [PONTE CONSUMIDA] O constexpr kMaxExpressionDepth que vivia aqui foi substituído pela leitura
+// DIRETA do canal único symmath::internal::stack_budget_max_depth() em operand_at_depth_ceiling —
+// nenhum número literal duplicado entre lib e testes por construção. Origem dos números por modo:
+// docs/size_ledger.md §8 (commit 7c424ce, frames esp-13.2.0) + src/internal/stack_budget.hpp.
+
+// True quando `operand` NÃO PODE ser filho: sua própria profundidade já esbarra no teto
+// (encaixá-lo criaria depth+1 > limite). DFS ITERATIVO com poda antecipada — qualquer nó
+// no limite encerra a busca (falha fechada); folha sem argumentos responde em O(1), então
+// árvores LARGAS (o caminho ratificado por COR-02) não pagam custo perceptível.
+bool operand_at_depth_ceiling(const Expression& operand) {
+  const NodePtr& root = operand.node();
+  if (!root || root->args.empty()) return false;   // folha: nunca excede
+  std::vector<std::pair<const Node*, long long>> stack{{root.get(), 1}};
+  while (!stack.empty()) {
+    const auto entry = stack.back();
+    stack.pop_back();
+    if (entry.second >= internal::stack_budget_max_depth()) return true;
+    for (const NodePtr& child : entry.first->args)
+      stack.emplace_back(child.get(), entry.second + 1);
+  }
+  return false;
+}
+
+}  // namespace
+
+void push_operand(const MutableNode& node, const Expression& operand,
+                  const char* context) {
+  if (operand.is_null())
+    reject(std::string("construção inválida: operando nulo em ") + context);
+  // Limite de recurso atingido => REJEIÇÃO NOMEADA (canal reject_overflow), jamais um abort
+  // silencioso por stack overflow nem uma árvore parcial publicada como sucesso.
+  if (operand_at_depth_ceiling(operand))
+    reject_overflow("construcao recusada: profundidade acima do limite defensivo da AST");
+  node->args.push_back(operand.node());
+}
+
+MutableNode new_node(NodeType type) {
+  /* [NODE-UNION] O construtor tipado placement-new o membro ativo do pedido — fábricas
+   * continuam atribuindo campos SOBRE membro já-construído (mesma forma do layout antigo).
+   * [INTRUSIVE-RC] Uma única alocação [rc=1][Node] substitui make_shared (sem controle block). */
+  return IntrusivePtr<Node>::make(type);
+}
+
+NodePtr rebuild_node(const Expression& source, const std::vector<Expression>& children,
+                     const char* context) {
+  // Cópia fiel do nó-fonte movida para uma NOVA caixa própria (rc=1); operands trocados abaixo.
+  auto node = IntrusivePtr<Node>::make(Node(*source.node()));
+  node->args.clear();
+  for (const Expression& child : children) push_operand(node, child, context);
+  return node;
+}
+
+}  // namespace symmath

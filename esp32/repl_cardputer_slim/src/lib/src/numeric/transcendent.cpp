@@ -1,0 +1,669 @@
+// transcendent.cpp — DIGITIZAÇÃO de pi/e com aritmética EXATA de inteiros e cota honesta.
+// Ver include/symmath/numeric/transcendent.hpp para o contrato amarrado (pins: td01..td09).
+//
+// Trajetória (mesma disciplina do examples/transcendent_digits.cpp, agora DENTRO da lib):
+//   pi = 16·arctan(1/5) − 4·arctan(1/239)   (Machin, 1706); séries alternantes de Leibniz:
+//        truncagem tem erro < primeiro termo NÃO somado ⇒ cota RIGOROSA de truncamento;
+//   e  = soma_k 1/k!                        resto majorado pela geométrica de razão ≤ 1/(k+2):
+//        rest < u·(m+2)/(m+1), u = primeiro termo omitido ⇒ cota RIGOROSA também;
+// A referência é calculada em Fraction (Integer arbitrário) com H = decimal_digits(config)+8 casas
+// — a margem de 8 é guarda da casa (mesmo espírito do fator conservativo 2 do memory budget), não
+// política de precisão: a política vem SEMPRE de machine_precision() (docs/machine_precision.md).
+// O double publicado é o ARREDONDAMENTO binário correto da referência (round-nearest construído
+// por divisão inteira exata + ldexp — determinístico entre plataformas IEEE). Erro de
+// representação é MEDIDO como |double − referência| em Q exato; achieved_error = trunc+rep contém
+// o erro real por construção: |d − π| ≤ |d − ref| + |ref − π|.
+#include "symmath/numeric/transcendent.hpp"
+
+#include "symmath/core/constants.hpp"          // is_constant_named(pi()/euler())
+#include "symmath/core/machine_precision.hpp"  // config única de precisão (consultada, nunca hardcoded)
+
+#include <algorithm>
+#include <cmath>
+
+namespace symmath {
+
+const char* transcendent_refusal_name(TranscendentRefusal refusal) {
+  switch (refusal) {
+    case TranscendentRefusal::ComposedDeferred: return "composed_transcendent_deferred";
+    case TranscendentRefusal::InvalidDigitsRequest: return "digits_invalid_request";
+  }
+  return "?";
+}
+
+namespace {
+
+// Fração p/q com q > 0 sempre normalizado (gcd aplicado; sinal mora no numerador).
+struct Frac {
+  Integer num{0};
+  Integer den{1};
+};
+
+Frac make_frac(Integer num, Integer den) {
+  if (den.is_negative()) { num = -num; den = -den; }
+  const Integer g = igcd(num.abs(), den);   // gcd(0,x)=x; denominadores nunca são zero aqui
+  if (!g.is_zero()) { num = num / g; den = den / g; }
+  return Frac{num, den};
+}
+
+Frac frac_of(long long value) { return Frac{Integer(value), Integer(1)}; }
+
+Frac fadd(const Frac& a, const Frac& b) {
+  return make_frac(a.num * b.den + b.num * a.den, a.den * b.den);
+}
+
+Frac fsub(const Frac& a, const Frac& b) {
+  return make_frac(a.num * b.den - b.num * a.den, a.den * b.den);
+}
+
+Frac fmul(const Frac& a, const Frac& b) {
+  return make_frac(a.num * b.num, a.den * b.den);
+}
+
+Integer pow2(int exponent) { return Integer(2).pow(static_cast<unsigned>(exponent)); }
+
+// Converte Integer em double sem passar por long long: corta os bits altos (top < 2^53, exato em
+// double) e soma o resíduo escalarado. Perda relativa ~1 ulp — SUFICIENTE porque este caminho só
+// reporta COTAS de erro, nunca publica dígitos do valor.
+double int_to_double(const Integer& v) {
+  if (v.is_zero()) return 0.0;
+  const bool negative = v.is_negative();
+  const Integer magnitude = v.abs();
+  const int bits = magnitude.bit_length();
+  if (bits <= 53) {
+    const double result = static_cast<double>(magnitude.to_long_long());
+    return negative ? -result : result;
+  }
+  const int shift = bits - 53;
+  const Integer top = magnitude / pow2(shift);            // < 2^53: conversão exacta
+  const Integer rest = magnitude % pow2(shift);
+  const double high = std::ldexp(static_cast<double>(top.to_long_long()), shift);
+  /* resíduo recursivo: rest < magnitude mas pode ter MAIS de 63 bits (shift grande) — a própria
+   * decomposição binária o resolve; ldexp(1,shift) estoura p/ shift > 1023 ⇒ low vira 0,Contribuição
+   * abaixo de qualquer ulp publicável (caminho só reporta cotas). */
+  const double low = int_to_double(rest) / std::ldexp(1.0, shift);
+  const double result = high + low;
+  return negative ? -result : result;
+}
+
+double frac_to_double(const Integer& num, const Integer& den) {
+  if (num.is_zero()) return 0.0;
+  return int_to_double(num) / int_to_double(den);
+}
+
+double frac_to_double(const Frac& f) { return frac_to_double(f.num, f.den); }
+
+// arctan(1/x) truncado na soglia 10^-scale. Série ALTERNANTE decrescente (Leibniz): ao parar,
+// *tail recebe o PRIMEIRO termo não somado e |série−truncada| < |tail| (critério de Leibniz).
+Frac arctan_inverse(long long x, unsigned scale, Frac* tail) {
+  const Integer ten_scale = Integer(10).pow(scale);
+  const Integer base(x);
+  Frac sum = frac_of(0);
+  for (unsigned k = 0;; ++k) {
+    const Integer xp = base.pow(2 * k + 1);
+    const Integer den = xp * Integer(static_cast<long long>(2 * k + 1));
+    Frac term{(k % 2 == 0) ? Integer(1) : Integer(-1), den};
+    if (term.num.abs() * ten_scale < term.den) {   // |term| < 10^-scale ⇒ para (resto < |term|)
+      *tail = term;
+      break;
+    }
+    sum = fadd(sum, term);
+  }
+  return sum;
+}
+
+// e = soma_k 1/k!: devolve a soma truncada; *bound = cota rigorosa do resto (geométrica:
+// rest < u·(k+1)/k com u = 1/k! o primeiro termo omitido — razões subsequentes ≤ 1/(k+1)).
+Frac exp_series(unsigned scale, Frac* bound) {
+  const Integer ten_scale = Integer(10).pow(scale);
+  Frac sum = frac_of(1);            // termo k=0: 1
+  Integer factorial(1);             // k! corrente
+  unsigned k = 1;                   // índice do candidato a próximo termo
+  for (;;) {
+    factorial = factorial * Integer(static_cast<long long>(k));
+    Frac term{Integer(1), factorial};           // 1/k!
+    if (term.num * ten_scale < term.den) {      // 1/k! < 10^-scale ⇒ primeiro omitido é u = 1/k!
+      *bound = make_frac(term.num * Integer(static_cast<long long>(k + 1)),
+                         term.den * Integer(static_cast<long long>(k)));
+      break;
+    }
+    sum = fadd(sum, term);
+    ++k;
+  }
+  return sum;
+}
+
+// Arredondamento binário CORRETO (round-nearest) de uma fração positiva p/q para double,
+// construído por aritmética inteira: M = round(p·2^e / q) com p/q ≈ M·2^(k−52), M ∈ [2^52, 2^53].
+// Determinístico entre plataformas IEEE (ldexp exato); empates-exatos não ocorrem para pi/e
+// (referência com H dígitos decimais; tie exigiria terminação binária exata — measure-zero).
+double rounded_double_from_positive_frac(const Frac& p) {
+  // Expoente k tal que 2^k ≤ p/q < 2^(k+1): partida por bit_length, ajuste por comparação exacta.
+  int k = p.num.bit_length() - p.den.bit_length();
+  for (;;) {
+    if (k + 1 >= 0 && p.num >= p.den * pow2(k + 1)) {   // p ≥ 2^(k+1)?
+      ++k;
+      continue;
+    }
+    const bool below = (k >= 0) ? (p.num < p.den * pow2(k))                    // p < 2^k?
+                                : (p.num * pow2(-k) < p.den);                  // p·2^(−k) < d?
+    if (below) { --k; continue; }
+    break;
+  }
+  const int e = 52 - k;
+  Integer numer_scaled = (e >= 0) ? p.num * pow2(e) : p.num;
+  Integer den_scaled = (e < 0) ? p.den * pow2(-e) : p.den;
+  Integer quotient = numer_scaled / den_scaled;
+  const Integer remainder = numer_scaled % den_scaled;
+  if (remainder * Integer(2) >= den_scaled) quotient = quotient + Integer(1);   // round-nearest
+  if (quotient.bit_length() > 53) {   // arredondamento atingiu 2^53: renormaliza (q par, divisão exata)
+    quotient = quotient / Integer(2);
+    ++k;
+  }
+  return std::ldexp(static_cast<double>(quotient.to_long_long()), k - 52);
+}
+
+}  // namespace
+
+TranscendentDigits transcendental_digits(const Expression& expression, long long requested_digits) {
+  TranscendentDigits out;
+  if (requested_digits <= 0) {
+    out.refusal = TranscendentRefusal::InvalidDigitsRequest;
+    return out;
+  }
+  const bool is_pi = is_constant_named(expression, "pi");
+  const bool is_e = is_constant_named(expression, "e");
+  if (!is_pi && !is_e) {
+    // [ADIADO R6] Composição exigiria reabrir numeric_from_expression (pin [F1/rollout]) ou uma
+    // segunda verdade de avaliação — recusa nomeada é a semântica honesta deste passo.
+    out.refusal = TranscendentRefusal::ComposedDeferred;
+    return out;
+  }
+
+  // Precisão CONSULTADA da config viva (machine_precision.hpp) — nenhum literal de política aqui.
+  const MachinePrecision cfg = machine_precision();
+  out.requested_digits = requested_digits;
+  out.effective_digits =
+      std::min(requested_digits, static_cast<long long>(machine_working_digits()));
+  out.mantissa_bits = cfg.mantissa_bits;
+  out.decimal_digits = cfg.decimal_digits;
+
+  // Referência H-dígitos: distinguibilidade da config + guarda de 8 casas (guarda da casa, análoga
+  // ao fator 2 do footprint — margem de segurança, não política de publicação).
+  const unsigned scale = static_cast<unsigned>(cfg.decimal_digits) + 8u;
+
+  Frac reference{};
+  Frac truncation_bound{};
+  if (is_pi) {
+    Frac tail_five{};
+    Frac tail_239{};
+    const Frac a5 = arctan_inverse(5, scale, &tail_five);
+    const Frac a239 = arctan_inverse(239, scale, &tail_239);
+    reference = fsub(fmul(frac_of(16), a5), fmul(frac_of(4), a239));
+    truncation_bound = fadd(fmul(frac_of(16), tail_five), fmul(frac_of(4), tail_239));
+    out.symbol = "pi";
+    out.method = "machin_leibniz";
+  } else {
+    Frac bound{};
+    reference = exp_series(scale, &bound);
+    truncation_bound = bound;
+    out.symbol = "e";
+    out.method = "series_fatorial";
+  }
+
+  out.value = rounded_double_from_positive_frac(reference);
+  out.truncation_error_bound = frac_to_double(truncation_bound);
+
+  // Erro de representação MEDIDO em Q exato: frexp dá a decomposição binária EXATA do double
+  // (value = M·2^(ex−53), M inteiro < 2^53); diff = |D(double) − referência| como Fraction.
+  int exponent = 0;
+  const double mantissa = std::frexp(out.value, &exponent);
+  const Integer mant_integer(static_cast<long long>(std::ldexp(mantissa, 53)));   // exact
+  Frac double_fraction = (exponent >= 53)
+                             ? Frac{mant_integer * pow2(exponent - 53), Integer(1)}
+                             : Frac{mant_integer, pow2(53 - exponent)};
+  const Frac diff = fsub(double_fraction, reference);
+  out.representation_error = frac_to_double(diff.num.abs(), diff.den);
+  out.achieved_error = out.truncation_error_bound + out.representation_error;
+
+  out.origin = NumericOrigin::MachineApproximation;   // rótulo obrigatório (R1/R2)
+  out.available = true;
+  return out;
+}
+
+// ===== [NUMV-DISTRIB] avaliador recursivo estrutural ==========================================
+// Ver o contrato no header (homomorfismo do dono + propagação de erro documentada por operador).
+const char* numv_refusal_name(NumvRefusal refusal) {
+  switch (refusal) {
+    case NumvRefusal::SymbolNotBound: return "symbol_not_bound";
+    case NumvRefusal::DivisionByZero: return "division_by_zero";
+    case NumvRefusal::DenominatorNearZero: return "denominator_near_zero";
+    case NumvRefusal::FunctionOutsideRoute: return "function_outside_route";
+    case NumvRefusal::NonIntegerExponent: return "non_integer_exponent";
+    case NumvRefusal::ExponentBeyondCap: return "exponent_beyond_recursive_cap";
+    case NumvRefusal::BindingCycle: return "binding_cycle";
+    case NumvRefusal::MagnitudeOutsideDouble: return "magnitude_outside_double";
+    case NumvRefusal::InvalidDigitsRequest: return "digits_invalid_request";
+    case NumvRefusal::UnsupportedForm: return "unsupported_form";
+  }
+  return "?";
+}
+
+namespace {
+
+/* Cap de workload da potência iterada: |n| acima disto já não é homomorfismo simples — recusa
+ * NOMEADA em vez de laço silencioso (outra frente seria exponentação por quadratura com cota
+ * própria; fora da fatia "distributivas muito simples" do dono). */
+constexpr long long kNumvPowerIterationCap = 1024;
+
+/* Estado das DUAS trilhas de um nó. exact_ok marca se a trilha exato ainda vale (todas as folhas
+ * até aqui dobram em Q); approx_* carrega valor+cota da trilha double (quando as folhas coubem).
+ * method carrega a ÚLTIMA regra aplicada — rótulo auditável da trajetória (witness pattern R5). */
+struct NumvTrack {
+  bool exact_ok = true;
+  Rational exact_value{};
+  bool approx_ok = true;
+  double approx_value = 0.0;
+  double approx_error = 0.0;   // cota ABSOLUTA pior-caso (witness R5)
+  const char* method = nullptr;
+};
+
+struct NumvContext {
+  long long digits = 0;
+  const std::vector<Replacement>* bindings = nullptr;
+  std::vector<Expression> resolving;   // pilha de símbolos em resolução (guarda de ciclo)
+};
+
+/* Recusa ou track: struct única de retorno dos helpers recursivos (ok ⇒ track válido). */
+struct NumvStep {
+  bool ok = false;
+  NumvTrack track;
+  long long integer_value = 0;   // carregado apenas nos passos de expoente inteiro
+  NumvRefusal refusal = NumvRefusal::UnsupportedForm;
+  const char* fn_name = nullptr;
+};
+
+NumvStep numv_step_fail(NumvRefusal refusal, const char* fn_name = nullptr) {
+  NumvStep out;
+  out.ok = false;
+  out.refusal = refusal;
+  out.fn_name = fn_name;
+  return out;
+}
+
+NumvStep numv_step_ok(const NumvTrack& track) {
+  NumvStep out;
+  out.ok = true;
+  out.track = track;
+  return out;
+}
+
+NumvStep numv_step_exponent(long long value) {
+  NumvStep out;
+  out.ok = true;
+  out.integer_value = value;
+  return out;
+}
+
+NumvEvaluated numv_refuse_eval(NumvRefusal refusal, const char* fn_name = nullptr) {
+  NumvEvaluated out;
+  out.available = false;
+  out.refusal = refusal;
+  out.fn_name = fn_name;
+  return out;
+}
+
+/* Regras de propagação — UMA verdade: as fórmulas documentadas no header vivem AQUI. Pior-caso afim
+ * + passo de arredondamento da máquina eps·|saída| em cada lançamento (config consultada, nunca
+ * literal solto). */
+double numv_sum_bound(double a_value, double b_value, double a_error, double b_error) {
+  return std::fabs(a_value) * b_error + std::fabs(b_value) * a_error + a_error * b_error +
+         machine_eps() * std::fabs(a_value + b_value);
+}
+
+/* produto: cota VIA VALORES PARCIAIS (molde pedido pelo dono na missão). */
+double numv_product_bound(double a_value, double b_value, double a_error, double b_error) {
+  return std::fabs(a_value) * b_error + std::fabs(b_value) * a_error + a_error * b_error +
+         machine_eps() * std::fabs(a_value * b_value);
+}
+
+double numv_quotient_bound(double a_value, double b_value, double a_error, double b_error) {
+  const double scale = b_value * b_value;
+  if (!(scale > 0.0)) return HUGE_VAL;   // inalcançável: combinador chamou APÓS a guarda de denom.≈0
+  return (std::fabs(a_value) * b_error + std::fabs(b_value) * a_error + a_error * b_error) / scale +
+         machine_eps() * std::fabs(a_value / b_value);
+}
+
+/* Guarda honesta denominador≈0: abaixo da resolução distinguível da config, o denominador é
+ * INDISTINGUÍVEL de zero nesta máquina — publicar quociente seria fingir precisão. */
+bool numv_denominator_indistinguishable_from_zero(double denominator, double numerator_scale) {
+  const double threshold = machine_eps() * std::fmax(std::fabs(numerator_scale), 1.0);
+  return std::fabs(denominator) <= threshold || !std::isfinite(denominator);
+}
+
+NumvEvaluated numv_finish_exact(NumvContext& ctx, const Rational& exact_value, const char* method) {
+  NumvEvaluated out;
+  out.available = true;
+  out.value = NumericValue(exact_value);
+  out.origin = numeric_origin_of(out.value);          // rótulo DERIVADO — sem segunda verdade
+  out.absolute_error_bound = 0.0;                     // trilha exata: cota ZERO por construção
+  out.requested_digits = ctx.digits;
+  out.effective_digits = std::min(ctx.digits, static_cast<long long>(machine_working_digits()));
+  out.mantissa_bits = machine_precision().mantissa_bits;
+  out.decimal_digits = machine_precision().decimal_digits;
+  out.method = method;
+  return out;
+}
+
+NumvEvaluated numv_finish_approx(NumvContext& ctx, double value, double error, const char* method) {
+  NumvEvaluated out;
+  out.available = true;
+  out.value = NumericValue::machine(value);
+  out.origin = numeric_origin_of(out.value);          // MachineApproximation por derivação
+  out.absolute_error_bound = error;
+  out.requested_digits = ctx.digits;
+  /* Dígitos significativos CORRETOS: clamp(floor(log10(|v|/Δ)), 0, working) — definição clássica.
+   * Δ==0 ⇒ todos os dígitos de trabalho; |v|==0 com Δ>0 ⇒ 0 dígitos relativos declarados. */
+  const long long working = static_cast<long long>(machine_working_digits());
+  long long correct = working;
+  if (error > 0.0 && value != 0.0) {
+    const double relative = std::fabs(value) / error;
+    const long long floored = static_cast<long long>(std::floor(std::log10(relative)));
+    correct = std::max(0LL, std::min(floored, working));
+  } else if (error > 0.0) {
+    correct = 0;
+  }
+  out.effective_digits = std::min(correct, std::min(ctx.digits, working));
+  out.mantissa_bits = machine_precision().mantissa_bits;
+  out.decimal_digits = machine_precision().decimal_digits;
+  out.method = method;
+  return out;
+}
+
+NumvEvaluated numv_assemble(NumvContext& ctx, const NumvTrack& track) {
+  /* REGRA INEGOCIÁVEL nos dois sentidos: trilha exata disponível ⇒ publica EXATO (promoção
+   * silenciosa aprox→exato jamais existe); caso contrário approx ROTULADO (folha aproximada torna
+   * o resultado aproximado composition-wise — promoção exato→aprox também não é silenciosa: o kind
+   * DERIVA do variant da facade). Sem nenhuma das duas ⇒ ausência nomeada. */
+  const char* method = track.method != nullptr ? track.method : "structural_recursive";
+  if (track.exact_ok) return numv_finish_exact(ctx, track.exact_value, method);
+  if (track.approx_ok)
+    return numv_finish_approx(ctx, track.approx_value, track.approx_error, method);
+  return numv_refuse_eval(NumvRefusal::MagnitudeOutsideDouble);
+}
+
+/* Combina dois tracks por um operador aritmético ('+' '-' '*' '/'). A facade NUMERIC É a dona da
+ * aritmética exata (canon_rat_* implícito — sem segunda verdade); a trilha double aplica as regras
+ * de propagação documentadas; divisão por zero (exata ou ≈0) é AUSÊNCIA NOMEADA, jamais Inf. */
+NumvStep numv_combine(char op, const NumvTrack& left, const NumvTrack& right) {
+  NumvTrack out;
+  if (left.exact_ok && right.exact_ok) {
+    const NumericValue l(left.exact_value);
+    const NumericValue r(right.exact_value);
+    NumericValue result{};
+    switch (op) {
+      case '+': result = numeric_add(l, r); break;
+      case '-': result = numeric_sub(l, r); break;
+      case '*': result = numeric_mul(l, r); break;
+      default: {
+        const auto quotient = numeric_div(l, r);
+        if (!quotient.has_value()) return numv_step_fail(NumvRefusal::DivisionByZero);
+        result = *quotient;
+      }
+    }
+    const auto rational_result = result.to_rational();   // exato+exato nunca promote (tabela §10)
+    out.exact_ok = rational_result.has_value();
+    if (out.exact_ok) {
+      out.exact_value = *rational_result;
+    } else {
+      out.approx_ok = result.to_double().has_value();
+      if (out.approx_ok) out.approx_value = *result.to_double();
+    }
+  } else {
+    out.exact_ok = false;
+  }
+  if (left.approx_ok && right.approx_ok) {
+    out.approx_ok = true;
+    switch (op) {
+      case '+':
+        out.approx_value = left.approx_value + right.approx_value;
+        out.approx_error = numv_sum_bound(left.approx_value, right.approx_value, left.approx_error,
+                                          right.approx_error);
+        out.method = "soma_cotas";
+        break;
+      case '-':
+        out.approx_value = left.approx_value - right.approx_value;
+        out.approx_error = numv_sum_bound(left.approx_value, -right.approx_value, left.approx_error,
+                                          right.approx_error);
+        out.method = "soma_cotas";
+        break;
+      case '*':
+        out.approx_value = left.approx_value * right.approx_value;
+        out.approx_error = numv_product_bound(left.approx_value, right.approx_value,
+                                              left.approx_error, right.approx_error);
+        out.method = "produto_valores_parciais";
+        break;
+      default: {
+        /* GUARDA HONESTA denominador≈0 (dono): recusa NOMEADA, jamais inf/NaN disfarçado. */
+        if (numv_denominator_indistinguishable_from_zero(right.approx_value, left.approx_value))
+          return numv_step_fail(NumvRefusal::DenominatorNearZero);
+        out.approx_value = left.approx_value / right.approx_value;
+        out.approx_error = numv_quotient_bound(left.approx_value, right.approx_value,
+                                               left.approx_error, right.approx_error);
+        out.method = "quociente_guarda_eps";
+      }
+    }
+  } else {
+    out.approx_ok = false;
+  }
+  return numv_step_ok(out);
+}
+
+/* Um racional dobra em double SEM perda quando sua forma binária cabe na mantissa: den==1 dentro
+ * dos bits da mantissa, ou denominador potência-de-2 (díadico) com numerador dentro da mantissa.
+ * Fora disso, convenção ulp honesta (eps·|v|) documentada — a cota NUNCA é menor que o desvio real
+ * da representação, nem mudo. */
+bool numv_rational_is_double_exact(const Rational& value) {
+  if (!value.numerator().fits_long_long() || !value.denominator().fits_long_long()) return false;
+  const Integer numerator = value.numerator().abs();
+  const Integer denominator = value.denominator();
+  const long long mantissa = static_cast<long long>(machine_precision().mantissa_bits);
+  if (denominator == Integer{1})
+    return numerator.bit_length() <= static_cast<int>(mantissa);
+  // denominador díadico: potências de 2 puras (divide por 2 enquanto for par)
+  Integer shifted = denominator;
+  int twos = 0;
+  while (!shifted.is_zero() && (shifted % Integer{2}) == Integer{0}) {
+    shifted = shifted / Integer{2};
+    ++twos;
+  }
+  if ((shifted * Integer{2}) != denominator) return false;   // não era potência de 2 pura
+  return numerator.bit_length() + twos <= static_cast<int>(mantissa);
+}
+
+NumvStep numv_leaf(const Expression& node, NumvContext& ctx);   // adiantamento (uso em bindings)
+NumvStep numv_evaluate_node(const Expression& node, NumvContext& ctx);   // adiantamento (bindings)
+
+/* Folha decidida por quem a POSSUI: Rational dobra exato; π/e vêm da infra de digitação
+ * (machine_precision consultada — commit bdf3f2f, nunca hardcoded); ilha Numeric entra pela
+ * convenção ulp; símbolo resolve pelos bindings recebidos (ciclo ⇒ ausência nomeada; livre ⇒
+ * symbol_not_bound — ausência legítima, não é palpite). */
+NumvStep numv_leaf(const Expression& node, NumvContext& ctx) {
+  NumvTrack track;
+  switch (node.type()) {
+    case NodeType::Rational: {
+      const std::optional<Rational> rat = node.try_rational();
+      if (!rat.has_value()) return numv_step_fail(NumvRefusal::UnsupportedForm);
+      track.exact_ok = true;
+      track.exact_value = *rat;
+      const std::optional<double> as_double = NumericValue(*rat).to_double();
+      track.approx_ok = as_double.has_value();
+      if (track.approx_ok) {
+        track.approx_value = *as_double;
+        track.approx_error = numv_rational_is_double_exact(*rat)
+                                 ? 0.0
+                                 : machine_eps() * std::fabs(*as_double) + machine_eps();
+        track.method = "folha_exata";
+      }
+      return track.approx_ok ? numv_step_ok(track)
+                             : numv_step_fail(NumvRefusal::MagnitudeOutsideDouble);
+    }
+    case NodeType::Numeric: {
+      const std::optional<double> payload = node.try_numeric_payload();
+      if (!payload.has_value()) return numv_step_fail(NumvRefusal::UnsupportedForm);
+      /* Ilha opt-in de D29: origem desconhecida ⇒ cota por CONVENÇÃO ulp (eps·|v| + eps): tudo que
+       * esta casa sabe sobre o payload é que é um double honestamente rotulado ~. */
+      track.exact_ok = false;                       // ilha é APROXIMADA por tipo — sem volta mágica
+      track.approx_ok = std::isfinite(*payload);
+      track.approx_value = *payload;
+      track.approx_error = machine_eps() * std::fabs(*payload) + machine_eps();
+      track.method = "folha_ilha";
+      return track.approx_ok ? numv_step_ok(track)
+                             : numv_step_fail(NumvRefusal::MagnitudeOutsideDouble);
+    }
+    case NodeType::Constant: {
+      /* π/e BRUTOS: digitização pela infra existente (transcendental_digits — config consultada). */
+      const TranscendentDigits d = transcendental_digits(node, ctx.digits);
+      if (!d.available) {
+        return numv_step_fail(d.refusal == TranscendentRefusal::InvalidDigitsRequest
+                                  ? NumvRefusal::InvalidDigitsRequest
+                                  : NumvRefusal::UnsupportedForm);
+      }
+      track.exact_ok = false;
+      track.approx_ok = true;
+      track.approx_value = d.value;
+      track.approx_error = d.achieved_error;   // witness trunc+rep da folha digitada
+      track.method = "folha_digitada";
+      return numv_step_ok(track);
+    }
+    case NodeType::Symbol: {
+      if (ctx.bindings == nullptr) return numv_step_fail(NumvRefusal::SymbolNotBound);
+      for (const Replacement& binding : *ctx.bindings) {
+        if (!expr_equal(binding.from, node)) continue;
+        for (const Expression& resolving_symbol : ctx.resolving) {
+          if (expr_equal(resolving_symbol, node))
+            return numv_step_fail(NumvRefusal::BindingCycle);   // laço evitado por AUSÊNCIA
+        }
+        ctx.resolving.push_back(node);
+        NumvStep resolved = numv_evaluate_node(binding.to, ctx);   // o BINDING usa o valor dele
+        ctx.resolving.pop_back();
+        return resolved;
+      }
+      return numv_step_fail(NumvRefusal::SymbolNotBound);
+    }
+    default:
+      return numv_step_fail(NumvRefusal::UnsupportedForm);
+  }
+}
+
+/* Operando de exponenciação: expoente INTEIRO (fatia do dono '^ inteiro'); qualquer outra forma é
+ * recusa NOMEADA (não é chute nem aproximação silenciosa). */
+NumvStep numv_integer_exponent(const Expression& exponent) {
+  const std::optional<Rational> rat = exponent.try_rational();
+  if (!rat.has_value() || !rat->is_integer())
+    return numv_step_fail(NumvRefusal::NonIntegerExponent);
+  if (!rat->numerator().fits_long_long()) return numv_step_fail(NumvRefusal::ExponentBeyondCap);
+  const long long value = rat->numerator().to_long_long();
+  const long long magnitude = value < 0 ? -value : value;
+  if (magnitude > kNumvPowerIterationCap)
+    return numv_step_fail(NumvRefusal::ExponentBeyondCap);
+  return numv_step_exponent(value);
+}
+
+NumvStep numv_fold_children(char op, const std::vector<Expression>& children, NumvContext& ctx) {
+  if (children.empty()) return numv_step_fail(NumvRefusal::UnsupportedForm);
+  NumvStep accumulator = numv_evaluate_node(children[0], ctx);
+  for (std::size_t k = 1u; accumulator.ok && k < children.size(); ++k) {
+    const NumvStep operand = numv_evaluate_node(children[k], ctx);
+    if (!operand.ok) return operand;
+    accumulator = numv_combine(op, accumulator.track, operand.track);
+  }
+  return accumulator;
+}
+
+/* Potência inteira: produto ITERADO |n| vezes aplicando a regra do produto (cotas acumuladas passo
+ * a passo — a fórmula do header exercida literally); negativo fecha com 1/base^|n| pela MESMA rota
+ * divisiva (a guarda denominador≈0 alcança o inverso). t^0 = 1 é identidade (exata mesmo sobre base
+ * aproximada: multiplicar por 1 não introduz erro). */
+NumvStep numv_power(const NumvTrack& base, long long exponent) {
+  if (exponent == 0) {
+    /* identidade t^0 = 1 (EXATA mesmo sobre base aproximada: multiplicar por 1 não introduz erro) */
+    NumvTrack identity;
+    identity.exact_ok = true;
+    identity.exact_value = Rational{1};
+    identity.method = "identidade_potencia_zero";
+    return numv_step_ok(identity);
+  }
+  const bool negative = exponent < 0;
+  const long long iterations = negative ? -exponent : exponent;
+  /* base^n = PRODUTÓRIO de n cópias da base: acumula a partir da identidade multiplicando pela
+   * base `iterations` vezes — cada lançamento aplica a regra do produto (cotas documentadas). */
+  NumvTrack accumulator;
+  accumulator.exact_ok = true;
+  accumulator.exact_value = Rational{1};
+  accumulator.approx_ok = true;
+  accumulator.approx_value = 1.0;
+  accumulator.approx_error = 0.0;
+  for (long long k = 0; k < iterations; ++k) {
+    const NumvStep step = numv_combine('*', accumulator, base);
+    if (!step.ok) return step;
+    accumulator = step.track;
+  }
+  if (!negative) return numv_step_ok(accumulator);
+  NumvTrack one;
+  one.exact_ok = true;
+  one.exact_value = Rational{1};
+  one.approx_ok = true;
+  one.approx_value = 1.0;
+  one.approx_error = 0.0;
+  return numv_combine('/', one, accumulator);
+}
+
+NumvStep numv_evaluate_node(const Expression& node, NumvContext& ctx) {
+  if (node.is_null()) return numv_step_fail(NumvRefusal::UnsupportedForm);
+  switch (node.type()) {
+    case NodeType::Add:
+      return numv_fold_children('+', node.args(), ctx);
+    case NodeType::Mul:
+      return numv_fold_children('*', node.args(), ctx);
+    case NodeType::Pow: {
+      const std::vector<Expression> parts = node.args();
+      if (parts.size() != 2u) return numv_step_fail(NumvRefusal::UnsupportedForm);
+      const NumvStep exponent_step = numv_integer_exponent(parts[1]);
+      if (!exponent_step.ok) return exponent_step;
+      const NumvStep base_step = numv_evaluate_node(parts[0], ctx);
+      if (!base_step.ok) return base_step;
+      NumvStep powered = numv_power(base_step.track, exponent_step.integer_value);
+      if (powered.ok && powered.track.method != nullptr)
+        powered.track.method = "potencia_inteira_iterada";
+      return powered;
+    }
+    case NodeType::Fn: {
+      /* Nó de função fora da rota numérica ESTRUTURAL: o resíduo REAL onde
+       * <transcendent_not_digitized> sobrevive — motivo NOMEADO POR CASO via fn_name
+       * ("sin", "exp", "log"…; string_view canônico do catálogo, storage estático). */
+      const std::string_view name = fn_kind_name(node.fn_kind());
+      return numv_step_fail(NumvRefusal::FunctionOutsideRoute,
+                            name.empty() ? nullptr : name.data());
+    }
+    default:
+      /* Folhas (Rational/Numeric/Constant/Symbol) são decididas por quem as POSSUI — o dispatch
+       * acima cobre só os operadores do homomorfismo; qualquer outra forma segue ausência nomeada. */
+      return numv_leaf(node, ctx);
+  }
+}
+
+}  // namespace
+
+NumvEvaluated numv_eval(const Expression& root, long long requested_digits,
+                        const std::vector<Replacement>* bindings) {
+  if (requested_digits <= 0) return numv_refuse_eval(NumvRefusal::InvalidDigitsRequest);
+  NumvContext ctx;
+  ctx.digits = requested_digits;
+  ctx.bindings = bindings;
+  const NumvStep evaluated = numv_evaluate_node(root, ctx);
+  if (!evaluated.ok) return numv_refuse_eval(evaluated.refusal, evaluated.fn_name);
+  return numv_assemble(ctx, evaluated.track);
+}
+
+}  // namespace symmath

@@ -1,0 +1,465 @@
+// num_detail.cpp — implementação dos helpers privados do eixo numérico. Ver num_detail.hpp.
+#include "num_detail.hpp"
+#include "symmath/core/machine_precision.hpp"   // tetos derivam da config única
+
+#include <cmath>
+#include <limits>
+#include <vector>
+
+#include "internal/poly_canon.hpp"
+#include "internal/fn_catalog.hpp"
+#include "symmath/core/constants.hpp"   // [P1-a] is_constant_named(value, "i")
+
+namespace symmath {
+namespace num_detail {
+
+std::optional<Rational> fn_notable_value(FnKind kind, const Rational& argument) {
+  // [CAT-C] Pontos notáveis via CATÁLOGO canônico (TRA-43 ≡ TRA-11: donos duplicados fundidos
+  // em src/internal/fn_catalog.cpp — mesmo dado, uma só verdade). Abs/Floor permanecem locais:
+  // são folds estruturais fora da noção de família transcendental (inventário §7.3).
+  if (argument.is_zero()) {
+    if (kind == FnKind::Abs || kind == FnKind::Floor) return Rational(0);
+    const auto* spec = internal::fn_spec(kind);
+    if (!spec) return std::nullopt;   // arccos(0)=pi/2 nao é racional: ausencia honesta
+    if (spec->at_zero == internal::NotableAtZero::Zero) return Rational(0);
+    if (spec->at_zero == internal::NotableAtZero::One) return Rational(1);
+    return std::nullopt;
+  }
+  const auto* spec = internal::fn_spec(kind);
+  if (spec && spec->log_at_one && argument.is_one()) return Rational(0);   // log(1) = 0
+  return std::nullopt;
+}
+
+std::optional<Rational> exact_power(const Rational& base, long long exponent) {
+  if (exponent == 0) return Rational(1);
+  if (exponent > 64 || exponent < -64) return std::nullopt;
+  const bool negative_exponent = exponent < 0;
+  const unsigned magnitude = static_cast<unsigned>(negative_exponent ? -exponent : exponent);
+  if (base.is_zero() && negative_exponent) return std::nullopt;   // 0^-m: fora do dominio
+  // [SHC-046] Guard de word-size da BASE antes de exponentiar: mesmo teto-canônico do vizinho
+  // integer_root acima (bit_length > 4096 => ausência declarada). Sem ele, base gigante virava
+  // bigint sem cota (até ~262k bits em |exp|=64); agora é AUSÊNCIA honesta, nunca valor fabricado.
+  if (base.numerator().bit_length() > 4096 || base.denominator().bit_length() > 4096)
+    return std::nullopt;
+  Integer numerator = base.numerator().pow(magnitude);
+  Integer denominator = base.denominator().pow(magnitude);
+  if (negative_exponent) return Rational(denominator, numerator);
+  // Sinal de bases NEGATIVAS: Integer::pow já preserva o sinal (expoente ímpar fica negativo,
+  // par vira positivo) e Rational normaliza — qualquer flip extra aqui seria flip duplo.
+  return Rational(numerator, denominator);
+}
+
+namespace {
+
+// Raiz n-ésima inteira EXATA de um inteiro (n >= 2): busca binária na magnitude com teto
+// 2^(bitlen/n + 1); o candidato é confirmado elevando-o de volta (proof-by-reconstruction —
+// nenhuma estimativa flutuante entra). Base negativa só tem raiz real em índice ÍMPAR.
+std::optional<Integer> integer_root(const Integer& value, unsigned degree) {
+  if (degree < 2) return value;
+  if (value.is_zero()) return Integer(0);
+  if (value.is_negative() && degree % 2 == 0) return std::nullopt;   // par sobre negativo: ℝ
+  const bool negative = value.is_negative();
+  const Integer magnitude = value.abs();
+  if (magnitude.bit_length() > 4096) return std::nullopt;            // teto de recursos: ausência
+  Integer low(0);
+  Integer high = Integer(2).pow(static_cast<unsigned>((magnitude.bit_length() + degree - 1) / degree + 1));
+  while (low < high) {
+    Integer mid = (low + high) / Integer(2);
+    if (mid.pow(degree) < magnitude) low = mid + Integer(1);
+    else high = mid;
+  }
+  if (low.pow(degree) != magnitude) return std::nullopt;   // não é potência perfeita: ausência
+  return negative ? -low : low;
+}
+
+}  // namespace
+
+std::optional<Rational> exact_rational_power(const Rational& base, const Rational& exponent) {
+  const Integer& degree = exponent.denominator();
+  const Integer& power = exponent.numerator();
+  if (!power.fits_long_long() || degree > Integer(64)) return std::nullopt;
+  const auto root_num = integer_root(base.numerator(), static_cast<unsigned>(degree.to_long_long()));
+  const auto root_den = integer_root(base.denominator(), static_cast<unsigned>(degree.to_long_long()));
+  if (!root_num || !root_den || root_den->is_zero()) return std::nullopt;
+  const auto root = exact_power(Rational(*root_num, *root_den), power.to_long_long());
+  if (!root) return std::nullopt;
+  // Auto-conferência: (candidato)^n deve reproduzir base^m — defesa barata contra erro de sinal/raiz.
+  const auto raised = exact_power(*root, degree.to_long_long());
+  const auto target = exact_power(base, power.to_long_long());
+  if (!raised || !target || *raised != *target) return std::nullopt;
+  return root;
+}
+
+namespace {
+
+bool same_var(const Expression& node, const Expression& var) {
+  return var.type() == NodeType::Symbol && node.type() == NodeType::Symbol &&
+         node.symbol_identity() == var.symbol_identity();
+}
+
+// [SPRINT-0/DEF-1] num/den -> double SEM teto long long (consumido por rational_double/rational_
+// to_double quando os componentes estouram long long — ex.: bordas digitizadas 10^15 subdivididas
+// pela bisseção de Simpson). Parte inteira exata via divmod de Integer; fração por expansão
+// binária truncada em 60 passos determinísticos (cada passo dobra o resto e compara com o
+// denominador — sem segunda verdade aritmética, tudo pela infra Integer canônica).
+double integer_ratio_double(const Integer& numerator, const Integer& denominator) {
+  if (denominator.is_zero()) return std::numeric_limits<double>::quiet_NaN();
+  Integer a = numerator;
+  Integer b = denominator;
+  const bool negative = a.is_negative() != b.is_negative();
+  if (a.is_negative()) a = -a;
+  if (b.is_negative()) b = -b;
+  if (a.is_zero()) return negative ? -0.0 : 0.0;
+  const Integer quotient = a / b;
+  if (quotient.bit_length() > 53)
+    return std::numeric_limits<double>::quiet_NaN();   // magnitude fora do alcance útil
+  const Integer remainder = a % b;
+  double accumulated = static_cast<double>(quotient.to_long_long());   // coube: ≤53 bits
+  Integer rest = remainder;
+  const Integer two(2);
+  double scale = 0.5;
+  for (int step = 0; step < 60 && !rest.is_zero(); ++step) {
+    rest = rest * two;
+    if (!(rest < b)) {
+      rest = rest - b;
+      accumulated += scale;
+    }
+    scale *= 0.5;
+  }
+  return negative ? -accumulated : accumulated;
+}
+
+double rational_double(const Rational& value) {
+  if (!value.numerator().fits_long_long() || !value.denominator().fits_long_long())
+    // [SPRINT-0/DEF-1] Além da ilha long long: divisão EXATA pela infra de Integer (laços não
+    // limitados): parte inteira truncada + fração truncada em 60 dígitos binários (erro <2^-60,
+    // dominado pela unidade decimal já declarada na cota — contexto D7/D10: amostra jamais entra
+    // em prova). Determinismo: aritmética inteira pura + IEEE. NaN apenas quando a magnitude sai
+    // do alcance útil de double (parte inteira >53 bits) ou denominador zero — ausência honesta.
+    return integer_ratio_double(value.numerator(), value.denominator());
+  return static_cast<double>(value.numerator().to_long_long()) /
+         static_cast<double>(value.denominator().to_long_long());
+}
+
+// Combina todos os operandos com um operador duplo determinístico (ordem de avaliação fixa).
+// Operando NÃO amostrável propaga AUSÊNCIA (nullopt): descartá-lo em silêncio transformaria
+// parâmetros simbólicos em elemento neutro — exatamente o "palpite" que o contrato do módulo
+// proíbe (find_minimum(x²−b·x) reportava −1/4 como se b=1).
+template <typename Eval, typename Step>
+std::optional<double> combine(const std::vector<Expression>& args, const Expression& var,
+                              const Rational& point, Eval&& child, Step&& step) {
+  auto acc = child(args.front(), var, point);
+  if (!acc) return acc;
+  for (std::size_t i = 1; i < args.size(); ++i) {
+    const auto next = child(args[i], var, point);
+    if (!next) return std::nullopt;
+    acc = step(*acc, *next);
+  }
+  return acc;
+}
+
+std::optional<double> fn_double(FnKind kind, double arg) {
+  switch (kind) {
+    case FnKind::Sin: return std::sin(arg);
+    case FnKind::Cos: return std::cos(arg);
+    case FnKind::Tan: return std::tan(arg);
+    case FnKind::ArcSin: return std::asin(arg);
+    case FnKind::ArcCos: return std::acos(arg);
+    case FnKind::ArcTan: return std::atan(arg);
+    case FnKind::Sinh: return std::sinh(arg);
+    case FnKind::Cosh: return std::cosh(arg);
+    case FnKind::Tanh: return std::tanh(arg);
+    case FnKind::Exp: return std::exp(arg);
+    case FnKind::Log: return arg > 0.0 ? std::optional<double>(std::log(arg)) : std::nullopt;
+    case FnKind::Gamma: return std::tgamma(arg);
+    case FnKind::Abs: return std::fabs(arg);
+    case FnKind::Erf: return std::erf(arg);
+    case FnKind::Floor: return std::floor(arg);
+    default: return std::nullopt;
+  }
+}
+
+// Caminho EXATO por nó: Adição/Multiplicação reduzem via canon_rat_* (única aritmética racional do
+// projeto); o que foge da trajetória demonstrável devolve nullopt em vez de aproximar.
+std::optional<Rational> eval_node(const Expression& expr, const Expression& var,
+                                  const Rational& point);
+
+std::optional<Rational> eval_fn_exact(const Expression& expr, const Expression& var,
+                                      const Rational& point) {
+  const auto args = expr.args();
+  if (expr.type() != NodeType::Fn || args.size() != 1 ||
+      !expr.node()->fn_payload.identity.empty()) return std::nullopt;
+  const auto inner = eval_node(args[0], var, point);
+  if (!inner) return std::nullopt;
+  return fn_notable_value(expr.fn_kind(), *inner);
+}
+
+std::optional<Rational> eval_pow_exact(const Expression& expr, const Expression& var,
+                                       const Rational& point) {
+  const auto args = expr.args();
+  if (args.size() != 2) return std::nullopt;
+  const auto base = eval_node(args[0], var, point);
+  const auto exponent = eval_node(args[1], var, point);
+  if (!base || !exponent) return std::nullopt;
+  if (!exponent->is_integer() || !exponent->numerator().fits_long_long())
+    return std::nullopt;   // expoente fraco: aproximação proibida na trajetória exata
+  return exact_power(*base, exponent->numerator().to_long_long());
+}
+
+std::optional<Rational> eval_node(const Expression& expr, const Expression& var,
+                                  const Rational& point) {
+  if (expr.is_null()) return std::nullopt;
+  switch (expr.type()) {
+    case NodeType::Add: {
+      const auto args = expr.args();
+      if (args.empty()) return std::nullopt;
+      Rational total;
+      for (const Expression& term : args) {
+        const auto value = eval_node(term, var, point);
+        if (!value) return std::nullopt;
+        total = canon_rat_add(total, *value);
+      }
+      return total;
+    }
+    case NodeType::Mul: {
+      const auto args = expr.args();
+      if (args.empty()) return std::nullopt;
+      Rational product(1);
+      for (const Expression& factor : args) {
+        const auto value = eval_node(factor, var, point);
+        if (!value) return std::nullopt;
+        product = canon_rat_mul(product, *value);
+      }
+      return product;
+    }
+    case NodeType::Pow: return eval_pow_exact(expr, var, point);
+    case NodeType::Fn: return eval_fn_exact(expr, var, point);
+    case NodeType::Rational: return expr.rational_value();
+    case NodeType::Symbol:
+      return same_var(expr, var) ? std::optional<Rational>(point) : std::nullopt;
+    default: return std::nullopt;   // Numeric/Constant/formas fora: ausência honesta
+  }
+}
+
+double double_sum(double a, double b) { return a + b; }
+double double_product(double a, double b) { return a * b; }
+
+std::optional<double> sample_node(const Expression& expr, const Expression& var,
+                                  const Rational& point,
+                                  const std::vector<std::pair<Expression, Rational>>* bindings = nullptr);
+
+/* [SPRINT-2/L2] Símbolos parcialmente vinculados: na integração ITERADA as coordenadas externas já
+ * amostradas resolvem símbolos do integrando (x·y com y=no painel: x vem das bindings). Mesma
+ * trajetória de sample_node — nada novo de aritmética — só a folha Symbol consulta bindings quando
+ * não é a variável corrente. Sem bindings o comportamento é BYTE-A-BYTE idêntico ao vigente
+ * (símbolo livre ⇒ nullopt, ausência honesta preservada para as faces antigas). */
+std::optional<double> bound_value_of(const Expression& expr,
+                                     const std::vector<std::pair<Expression, Rational>>& bindings) {
+  for (const auto& binding : bindings)
+    if (expr_equal(expr, binding.first)) return rational_double(binding.second);
+  return std::nullopt;
+}
+
+std::optional<double> sample_fn(const Expression& expr, const Expression& var,
+                                const Rational& point,
+                                const std::vector<std::pair<Expression, Rational>>* bindings) {
+  const auto args = expr.args();
+  if (expr.type() != NodeType::Fn || args.size() != 1 ||
+      !expr.node()->fn_payload.identity.empty()) return std::nullopt;
+  const auto inner = sample_node(args[0], var, point, bindings);
+  if (!inner) return std::nullopt;
+  return fn_double(expr.fn_kind(), *inner);
+}
+
+std::optional<double> sample_pow(const Expression& expr, const Expression& var,
+                                 const Rational& point,
+                                 const std::vector<std::pair<Expression, Rational>>* bindings) {
+  const auto args = expr.args();
+  if (args.size() != 2) return std::nullopt;
+  const auto base = sample_node(args[0], var, point, bindings);
+  const auto exponent = sample_node(args[1], var, point, bindings);
+  if (!base || !exponent) return std::nullopt;
+  return std::pow(*base, *exponent);   // inf/NaN de polos chegam como SINAL ao chamador
+}
+
+std::optional<double> sample_node(const Expression& expr, const Expression& var,
+                                  const Rational& point,
+                                  const std::vector<std::pair<Expression, Rational>>* bindings) {
+  if (expr.is_null()) return std::nullopt;
+  switch (expr.type()) {
+    case NodeType::Numeric: return expr.numeric_payload();
+    case NodeType::Add: {
+      const auto args = expr.args();
+      if (args.empty()) return std::nullopt;
+      return combine(args, var, point,
+                     [&](const Expression& arg, const Expression& v, const Rational& p) {
+                       return sample_node(arg, v, p, bindings);
+                     },
+                     double_sum);
+    }
+    case NodeType::Mul: {
+      const auto args = expr.args();
+      if (args.empty()) return std::nullopt;
+      return combine(args, var, point,
+                     [&](const Expression& arg, const Expression& v, const Rational& p) {
+                       return sample_node(arg, v, p, bindings);
+                     },
+                     double_product);
+    }
+    case NodeType::Pow: return sample_pow(expr, var, point, bindings);
+    case NodeType::Fn: return sample_fn(expr, var, point, bindings);
+    case NodeType::Rational: return rational_double(expr.rational_value());
+    case NodeType::Symbol:
+      if (same_var(expr, var)) return std::optional<double>(rational_double(point));
+      if (bindings) return bound_value_of(expr, *bindings);
+      return std::nullopt;
+    default: return std::nullopt;
+  }
+}
+
+}  // namespace
+
+std::optional<double> rational_to_double(const Rational& value) {
+  // [SPRINT-0/DEF-1] O caminho além-long-long entrou para AMOSTRAGEM (rational_double); a leitura
+  // continua honesta: NaN = fora do alcance útil => AUSÊNCIA tipada (nullopt), nunca palpite.
+  const double converted = rational_double(value);
+  if (!std::isfinite(converted)) return std::nullopt;
+  return converted;
+}
+
+std::optional<Rational> eval_exact(const Expression& expr, const Expression& var,
+                                   const Rational& point) {
+  return eval_node(expr, var, point);
+}
+
+std::optional<double> sample_double(const Expression& expr, const Expression& var,
+                                    const Rational& point) {
+  return sample_node(expr, var, point);
+}
+
+std::optional<double> sample_double_with(const Expression& expr, const Expression& var,
+                                         const Rational& point,
+                                         const std::vector<std::pair<Expression, Rational>>& bindings) {
+  return sample_node(expr, var, point, &bindings);
+}
+
+std::optional<Expression> equation_as_function(const Expression& entry) {
+  if (entry.type() == NodeType::Fn && entry.fn_kind() == FnKind::EvEqual) {
+    const auto sides = entry.args();
+    if (sides.size() != 2) return std::nullopt;
+    return make_add({sides[0], make_mul({number(-1), sides[1]})});
+  }
+  return entry.is_null() ? std::nullopt : std::optional<Expression>(entry);
+}
+
+namespace {
+void collect_symbols(const Expression& expr, std::vector<Identifier>& out) {
+  if (expr.is_null()) return;
+  if (expr.type() == NodeType::Symbol) {
+    const Identifier id = expr.symbol_identity();
+    for (const Identifier& seen : out)
+      if (seen == id) return;   // dedupe por identidade (não por texto: ver finding F11)
+    out.push_back(id);
+  }
+  for (const Expression& child : expr.args()) collect_symbols(child, out);
+}
+}  // namespace
+
+std::vector<Identifier> free_symbol_ids(const Expression& expression) {
+  std::vector<Identifier> ids;
+  collect_symbols(expression, ids);
+  return ids;
+}
+
+// ===== [P1-a] Trajetória gaussiana exata em Q(i) ==========================================
+namespace {
+
+// Parte real achatada: átomo racional OU Complex com im literal zero (coerção REP01/CMP07 —
+// mesma política do flat_real de algebra/complex.cpp; a ARITMÉTICA não é duplicada aqui,
+// só o reconhecimento léxico de LITERAIS puros).
+std::optional<Rational> gauss_flat_real(const Expression& value) {
+  if (value.type() == NodeType::Rational) return value.rational_value();
+  if (!is_complex_number(value)) return std::nullopt;
+  const auto parts = value.args();
+  const auto im = gauss_flat_real(parts[1]);
+  if (im && im->is_zero()) return gauss_flat_real(parts[0]);
+  return std::nullopt;
+}
+
+// Reconhecimento recursivo de literais puros em Q(i), profundidade máxima 8 (espelha
+// lit_of_depth de complex.cpp: determinismo e orçamento estrutural idênticos).
+std::optional<GaussianValue> gauss_lit(const Expression& value, int depth) {
+  if (is_constant_named(value, "i")) return gaussian_value(Rational{}, Rational{1});
+  if (value.type() == NodeType::Rational)
+    return gaussian_value(value.rational_value(), Rational{});
+  if (depth >= 8) return std::nullopt;
+  if (value.type() == NodeType::Add) {
+    const auto terms = value.args();
+    if (terms.empty()) return std::nullopt;
+    std::optional<GaussianValue> acc;
+    for (const Expression& term : terms) {
+      const auto part = gauss_lit(term, depth + 1);
+      if (!part) return std::nullopt;
+      acc = acc ? std::optional<GaussianValue>{gaussian_add(*acc, *part)} : part;
+    }
+    return acc;
+  }
+  if (value.type() == NodeType::Mul) {
+    const auto factors = value.args();
+    if (factors.empty()) return std::nullopt;
+    std::optional<GaussianValue> acc{gaussian_value(Rational{1}, Rational{})};
+    for (const Expression& factor : factors) {
+      const auto part = gauss_lit(factor, depth + 1);
+      if (!part) return std::nullopt;
+      acc = gaussian_mul(*acc, *part);
+    }
+    return acc;
+  }
+  if (value.type() == NodeType::Pow) {
+    const auto parts = value.args();
+    if (parts.size() != 2) return std::nullopt;
+    const auto base = gauss_lit(parts[0], depth + 1);
+    const auto exponent = parts[1].try_rational();
+    if (!base || !exponent || !exponent->is_integer()) return std::nullopt;
+    const Integer& count = exponent->numerator();
+    if (!count.fits_long_long()) return std::nullopt;
+    const long long k = count.to_long_long();
+    if (k < -4096 || k > 4096) return std::nullopt;   // mesmo teto determinístico de complex.cpp
+    if (k >= 0) return gaussian_pow(*base, static_cast<unsigned long long>(k));
+    const auto powered = gaussian_pow(*base, static_cast<unsigned long long>(-k));
+    if (!powered) return std::nullopt;                 // base zero com expoente negativo: ausência
+    return gaussian_div(gaussian_value(Rational{1}, Rational{}), *powered);
+  }
+  if (!is_complex_number(value)) return std::nullopt;
+  const auto parts = value.args();
+  const auto re = gauss_flat_real(parts[0]);
+  const auto im = gauss_flat_real(parts[1]);
+  if (!re || !im) return std::nullopt;
+  return gaussian_value(*re, *im);
+}
+
+}  // namespace
+
+std::optional<GaussianValue> eval_gauss(const Expression& expression) {
+  if (expression.is_null()) return std::nullopt;
+  return gauss_lit(expression, 0);
+}
+
+std::optional<Rational> rational_of_double(double value, long long digits) {
+  // Teto e caps DERIVADOS da config de precisão (binary64: |v| < 1e12, digits ≤ 15 — os
+  // literais históricos saíram daqui para o ponto único docs/machine_precision.md).
+  if (!std::isfinite(value) ||
+      std::fabs(value) >= machine_power_of_ten(machine_working_digits() - 3))
+    return std::nullopt;
+  if (digits < 0) digits = 0;
+  const long long working_cap = machine_working_digits();
+  if (digits > working_cap) digits = working_cap;   // pedir mais seria fingir precisão
+  const Integer scale = Integer(10).pow(static_cast<unsigned>(digits));
+  const double integral = std::trunc(value);
+  const long long fraction = std::llround((value - integral) * std::pow(10.0, digits));
+  const Integer numerator = Integer(integral) * scale + Integer(fraction);
+  return Rational(numerator, scale);
+}
+
+}  // namespace num_detail
+}  // namespace symmath

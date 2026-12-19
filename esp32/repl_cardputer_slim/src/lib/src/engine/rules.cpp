@@ -1,0 +1,491 @@
+// Motor de transformacao por regras: ponto fixo iterativo com auditoria, deteccao de
+// ciclos e tetos de recurso, mais os conjuntos predefinidos de identidades seguras.
+//
+// SEMANTICA DO MOTOR (contrato implementado aqui):
+//   * cada PASSADA eh uma percorrida pre-order completa (raiz incluida, LevelSpec{-1,true}
+//     via o walker compartilhado internal/walk.hpp); em cada no elegivel tentam-se as
+//     regras em ordem de insercao e a PRIMEIRA que produzir vence esse no;
+//   * uma subarvore reescrita nao e re-percorrida na mesma passada (o proximo round cuida
+//     disso), logo o ponto fixo surge da comparacao estrutural entre rounds consecutivos;
+//   * StopReason::FixedPoint quando duas passadas seguidas produzam a mesma forma;
+//     MaxIterations/NodeLimit/CycleDetected interrompem e reportam FailureKind::ResourceLimit
+//     (motor parado por politica de recursos != convergencia demonstrada);
+//   * RuleSet vazio -> NoRules sem falha: o motor existe, simplesmente nao ha o que aplicar;
+//   * TransformContext::assumptions é ligado pelo overload aditivo de transform com
+//     Assumptions ([DEC-13]); as sobrecargas antigas seguem com colecao vazia (comportamento
+//     anterior por construcao) — os presets sonoros consultam esse canal.
+#include "internal/ast_args.hpp"
+#include "symmath/core/complexity.hpp"  // [MEM-BUDGET] estimate_footprint da cobrança por operação
+#include "symmath/core/failure.hpp"
+#include "symmath/core/trap.hpp"
+
+#include "internal/poly_canon.hpp"
+#include "internal/walk.hpp"
+#include "symmath/engine/rules.hpp"
+
+#include <algorithm>
+#include <optional>
+#include <vector>
+
+namespace symmath {
+
+namespace {
+
+// --- Predicados atomicos sobre literais --------------------------------------
+
+// [BATCH-engine-diag / SHC-207] Fold-aware constant evaluation for anchor tests. Measured gap before
+// this addition: the public factories do not fold constant arithmetic (make_add({1,-1}) survives as
+// add(1,-1)), so literal-only anchor tests missed exact identities such as x^(1-1), x^(0+0) under a
+// Nonzero declaration, sin(1-1) and complex_number(3, 0+0). The direct literal path below runs FIRST,
+// keeping every currently-literal behaviour byte-identical; only when it declines does the exact fold
+// get consulted. Fail-closed rules: any free symbol, Hold/Inactive node, non-integer or failing
+// exponent, and division by zero all decline (return no value); zero-to-the-zero declines everywhere,
+// matching the house decision DEC-13 ("0^0 refused everywhere"). Arithmetic reuses the canonical
+// rational layer (internal/rat_detail.hpp), so no second truth is introduced.
+std::optional<Rational> folded_constant_value(const Expression& expression);
+
+std::optional<Rational> fold_rational_chain(const Expression& expression, NodeType kind) {
+  std::optional<Rational> accumulator;
+  for (const Expression& child : expression.args()) {
+    const std::optional<Rational> value = folded_constant_value(child);
+    if (!value) return std::nullopt;
+    accumulator = accumulator ? std::optional<Rational>(
+        kind == NodeType::Add ? canon_rat_add(*accumulator, *value)
+                              : canon_rat_mul(*accumulator, *value))
+                              : value;
+  }
+  return accumulator;
+}
+
+std::optional<Rational> fold_rational_power(const std::vector<std::optional<Rational>>& children) {
+  if (children.size() != 2 || !children[0] || !children[1]) return std::nullopt;
+  const Rational base = *children[0];
+  const Rational exponent = *children[1];
+  if (!exponent.is_integer()) return std::nullopt;          // fractional exponents need another layer
+  if (base.is_zero() && exponent.is_zero()) return std::nullopt;   // DEC-13: 0^0 refused everywhere
+  const Integer magnitude = exponent.numerator();
+  if (!magnitude.fits_long_long()) return std::nullopt;
+  const bool power_negative = exponent.is_negative();
+  long long remaining = magnitude.to_long_long();
+  if (remaining < 0) remaining = -remaining;
+  Rational result{1};
+  Rational factor = base;
+  while (remaining > 0) {                                   // exact binary exponentiation on Rational
+    if ((remaining & 1) != 0) result = canon_rat_mul(result, factor);
+    remaining >>= 1;
+    if (remaining > 0) factor = canon_rat_mul(factor, factor);
+  }
+  if (power_negative) return canon_rat_div(Rational{1}, result);   // b^(-k): division may fail closed
+  return result;
+}
+
+std::optional<Rational> folded_constant_value(const Expression& expression) {
+  if (expression.is_null()) return std::nullopt;
+  const auto direct = expression.try_rational();
+  if (direct) return direct;                                // literal fast path stays first
+  if (expression.type() == NodeType::Add || expression.type() == NodeType::Mul)
+    return fold_rational_chain(expression, expression.type());
+  if (expression.type() == NodeType::Pow) {
+    std::vector<std::optional<Rational>> children;
+    for (const Expression& child : expression.args())
+      children.push_back(folded_constant_value(child));
+    return fold_rational_power(children);
+  }
+  return std::nullopt;   // free symbols, Hold/Inactive and everything else decline by construction
+}
+
+bool integer_literal(const Expression& e, long long value) {
+  const std::optional<Rational> rational = e.try_rational();
+  if (rational && rational->is_integer()) {
+    const Integer numerator = rational->numerator();
+    return numerator.fits_long_long() && numerator.to_long_long() == value;
+  }
+  const std::optional<Rational> folded = folded_constant_value(e);
+  if (!folded || !folded->is_integer()) return false;
+  const Integer numerator = folded->numerator();
+  return numerator.fits_long_long() && numerator.to_long_long() == value;
+}
+
+bool is_zero(const Expression& e) { return integer_literal(e, 0); }
+
+// [DEC-13(a)] Algum nó dentro de `expr` contém Pow com expoente negativo LITERAL?
+// Guarda estrutural mínima (heurística declarada no registro DEC-13): potencial polo em
+// outro fator de um produto por zero ⇒ recusa (0·(1/x) ≢ 0 como funções — D04/core).
+bool contains_negative_power(const Expression& expr) {
+  if (expr.type() == NodeType::Pow) {
+    const auto exponent = ast_arg_at(expr, 1).try_rational();
+    if (exponent && exponent->is_negative()) return true;
+    // [SHC-232] Folded-exponent sibling: the factories keep constant arithmetic raw, so pow(x, add(1,-2))
+    // carried a pole-shaped exponent past this LITERAL-only test while its literal twin refused under
+    // DEC-13(a) (measured D04 internal contradiction: transform published 0 for the folded form). The
+    // fold-aware evaluator introduced by SHC-207 closes exactly this class; free symbols decline by
+    // construction, so ordinary symbolic exponents are untouched.
+    const std::optional<Rational> folded_exponent = folded_constant_value(ast_arg_at(expr, 1));
+    if (folded_exponent && folded_exponent->is_integer() && folded_exponent->is_negative()) return true;
+  }
+  for (const Expression& arg : expr.args())
+    if (contains_negative_power(arg)) return true;
+  return false;
+}
+
+// [CLUSTER-harm small3 / N-1] Recursive counterpart of contains_negative_power for Extended values.
+// Measured gap at site 1: the top-level is_extended check missed wrapper-shaped factors such as
+// (x - x) + infinity, because the Extended atom sits below an Add node and the surrounding pipeline
+// folds the wrapper afterwards; transform still published 0 for 0 * ((x - x) + inf). Detecting any
+// Extended descendant among the OTHER factors keeps the refusal consistent through reconstruction:
+// in extended arithmetic a finite factor times a divergent/indeterminate factor is never zero.
+bool contains_extended_value(const Expression& expr) {
+  if (expr.type() == NodeType::Extended) return true;
+  for (const Expression& arg : expr.args())
+    if (contains_extended_value(arg)) return true;
+  return false;
+}
+
+// [DEC-13(b)/(c)] Base COMPROVADAMENTE não-nula: literal numérico ≠0 sempre vale; fora
+// disso só declaração direta Nonzero no contexto (sem motor de inferência — contrato C1).
+bool proven_nonzero_base(const Expression& base, const TransformContext& ctx) {
+  const auto literal = base.try_rational();
+  if (literal && !literal->is_zero()) return true;
+  return ctx.assumptions.has_nonzero(base);
+}
+
+// Remove os elementos que satisfazem `drop`; nullopt se nada saiu (regra nao aplicada).
+// Elementos remanescentes unitarios deserreibam para o proprio operando (x+0 -> x, nao Add[x]).
+std::optional<std::vector<Expression>> without(const std::vector<Expression>& items,
+                                              const std::function<bool(const Expression&)>& drop) {
+  std::vector<Expression> kept;
+  std::size_t removed = 0;
+  for (const Expression& item : items)
+    if (drop(item)) ++removed; else kept.push_back(item);
+  if (removed == 0) return std::nullopt;
+  return kept;
+}
+
+// Regras de identidade: cada maker devolve Rule{id, funcao pura}. Os ids sao constantes
+// publicas-para-o-modulo (enum abaixo): a deduplicacao de union_of usa SOMENTE o id, porque
+// closures nao sao comparaveis (mesma decisao de pattern_equality/predicate_id).
+constexpr RuleId kAddZero = 101, kMulZero = 102, kMulOne = 103;
+constexpr RuleId kPowOne = 201, kPowZero = 202;
+constexpr RuleId kReciprocalCancel = 301;
+constexpr RuleId kSinZero = 401, kCosZero = 402, kTanZero = 403;
+constexpr RuleId kComplexRealOnly = 501;
+constexpr RuleId kExpZero = 601, kLogOne = 602, kAbsZero = 603;
+
+// perf(size) C2: predicado como ponteiro-de-função, não std::function por valor — o único
+// chamador passa `is_zero` (função livre); capturar o PONTEIRO (8B) mantém o closure dentro do
+// SBO do libstdc++ ao entrar no RuleFunction, eliminando a alocação heap por construção da regra.
+RuleFunction drop_from_add(bool (*drop)(const Expression&)) {
+  return [drop](const Expression& e, const TransformContext&) -> RuleResult {
+    if (e.type() != NodeType::Add) return RuleResult::not_applicable();
+    const std::optional<std::vector<Expression>> kept =
+        without(e.args(), [drop](const Expression& f) { return drop(f); });
+    if (!kept) return RuleResult::not_applicable();
+    if (kept->empty()) return RuleResult::produced(number(0));
+    if (kept->size() == 1) return RuleResult::produced((*kept)[0]);
+    return RuleResult::produced(make_add(*kept));
+  };
+}
+
+RuleFunction drop_from_mul(long long unit) {
+  return [unit](const Expression& e, const TransformContext&) -> RuleResult {
+    if (e.type() != NodeType::Mul) return RuleResult::not_applicable();
+    const std::optional<std::vector<Expression>> kept =
+        without(e.args(), [unit](const Expression& f) { return integer_literal(f, unit); });
+    if (!kept) return RuleResult::not_applicable();
+    if (kept->empty()) return RuleResult::produced(number(unit));
+    if (kept->size() == 1) return RuleResult::produced((*kept)[0]);
+    return RuleResult::produced(make_mul(*kept));
+  };
+}
+
+Rule make_rule(RuleId id, RuleFunction function) { return Rule{id, std::move(function)}; }
+
+Rule add_zero_rule() { return make_rule(kAddZero, drop_from_add(is_zero)); }
+
+Rule mul_zero_rule() {
+  RuleFunction fn = [](const Expression& e, const TransformContext&) -> RuleResult {
+    if (e.type() != NodeType::Mul) return RuleResult::not_applicable();
+    const std::vector<Expression> factors = e.args();
+    for (std::size_t i = 0; i < factors.size(); ++i) {
+      if (!is_zero(factors[i])) continue;
+      // [CLUSTER-harm / B-03, extension of DEC-13(a)] Refuse when any OTHER factor is either a proven
+      // pole (negative literal exponent) or a typed indeterminate (Extended kind: positive/negative/
+      // complex infinity, or Indeterminate). Facts measured before this fix: transform published 0 for
+      // 0 * (+inf / -inf / complex-infinity / Indeterminate); the house itself contradicts that result
+      // (equivalent(mul(0,+inf),0) is FALSE) and the universal convention is NaN (Sympy, measured).
+      // Channel used: the existing not_applicable identity-preserving outcome; capacity unchanged:
+      // 0 * x still simplifies to 0 and 0 * rational still publishes 0.
+      for (std::size_t j = 0; j < factors.size(); ++j)
+        if (j != i && (contains_negative_power(factors[j]) ||
+                    contains_extended_value(factors[j])))
+          return RuleResult::not_applicable();
+      return RuleResult::produced(number(0));
+    }
+    return RuleResult::not_applicable();
+  };
+  return make_rule(kMulZero, std::move(fn));
+}
+
+Rule mul_one_rule() { return make_rule(kMulOne, drop_from_mul(1)); }
+
+Rule pow_one_rule() {
+  RuleFunction fn = [](const Expression& e, const TransformContext&) -> RuleResult {
+    if (e.type() != NodeType::Pow) return RuleResult::not_applicable();
+    const auto args = e.args();
+    return integer_literal(args[1], 1) ? RuleResult::produced(args[0])
+                                       : RuleResult::not_applicable();
+  };
+  return make_rule(kPowOne, std::move(fn));
+}
+
+Rule pow_zero_rule() {
+  // [DEC-13(c)] x⁰→1 SOMENTE com base comprovadamente não-nula; 0⁰ recusado em toda parte
+  // (coerente com core/equivalent que já recusa — DEC-09=A alinhado ao engine aqui).
+  RuleFunction fn = [](const Expression& e, const TransformContext& ctx) -> RuleResult {
+    if (e.type() != NodeType::Pow) return RuleResult::not_applicable();
+    const auto args = e.args();
+    if (!integer_literal(args[1], 0)) return RuleResult::not_applicable();
+    if (!proven_nonzero_base(args[0], ctx)) return RuleResult::not_applicable();
+    return RuleResult::produced(number(1));
+  };
+  return make_rule(kPowZero, std::move(fn));
+}
+
+// b * b^(-1) -> 1 dentro de um Mul: exige igualdade estrutural entre base e base do Pow
+// E base comprovadamente não-nula ([DEC-13(b)]: símbolo sem hipótese ⇒ recusa).
+// [SHC-046] A falha de prova de UM par pula apenas esse par (continue), nunca aborta
+// os demais: completude de par — pares subsequentes canceláveis ainda publicam.
+Rule reciprocal_cancel_rule() {
+  RuleFunction fn = [](const Expression& e, const TransformContext& ctx) -> RuleResult {
+    if (e.type() != NodeType::Mul) return RuleResult::not_applicable();
+    const std::vector<Expression> factors = e.args();
+    for (std::size_t i = 0; i < factors.size(); ++i) {
+      if (factors[i].type() != NodeType::Pow) continue;
+      const auto pair = factors[i].args();
+      if (!integer_literal(pair[1], -1)) continue;
+      for (std::size_t j = 0; j < factors.size(); ++j) {
+        if (j == i || factors[j] != pair[0]) continue;
+        if (!proven_nonzero_base(pair[0], ctx)) continue;  // [SHC-046] skip do par, nao fome global
+        std::vector<Expression> kept;
+        for (std::size_t k = 0; k < factors.size(); ++k)
+          if (k != i && k != j) kept.push_back(factors[k]);
+        if (kept.empty()) return RuleResult::produced(number(1));
+        return RuleResult::produced(make_mul(kept));
+      }
+    }
+    return RuleResult::not_applicable();
+  };
+  return make_rule(kReciprocalCancel, std::move(fn));
+}
+
+Rule trig_zero_rule(FnKind kind, long long result, RuleId id) {
+  RuleFunction fn = [kind, result](const Expression& e, const TransformContext&) -> RuleResult {
+    if (e.type() != NodeType::Fn || e.fn_kind() != kind) return RuleResult::not_applicable();
+    const auto args = e.args();
+    if (args.empty() || !is_zero(args[0])) return RuleResult::not_applicable();
+    return RuleResult::produced(number(result));
+  };
+  return make_rule(id, std::move(fn));
+}
+
+Rule complex_real_rule() {
+  RuleFunction fn = [](const Expression& e, const TransformContext&) -> RuleResult {
+    if (e.type() != NodeType::Complex) return RuleResult::not_applicable();
+    const auto parts = e.args();
+    return is_zero(parts[1]) ? RuleResult::produced(parts[0]) : RuleResult::not_applicable();
+  };
+  return make_rule(kComplexRealOnly, std::move(fn));
+}
+
+Rule special_zero_rule(FnKind kind, long long result, RuleId id) {
+  RuleFunction fn = [kind, result](const Expression& e, const TransformContext&) -> RuleResult {
+    if (e.type() != NodeType::Fn || e.fn_kind() != kind) return RuleResult::not_applicable();
+    const auto args = e.args();
+    const bool anchor = kind == FnKind::Log ? integer_literal(args[0], 1) : is_zero(args[0]);
+    return anchor ? RuleResult::produced(number(result)) : RuleResult::not_applicable();
+  };
+  return make_rule(id, std::move(fn));
+}
+
+// --- Mecanica do ponto fixo ---------------------------------------------------
+
+struct PassState {
+  std::vector<RuleId> applied;
+  std::vector<Expression> seen;  // formas ja visitadas (deteccao de ciclos)
+};
+
+bool form_seen(const std::vector<Expression>& seen, const Expression& form) {
+  return std::any_of(seen.begin(), seen.end(),
+                     [&](const Expression& known) { return known == form; });
+}
+
+// Aplica a primeira regra que-produz em um no; registra o id vencedor na auditoria.
+std::optional<Expression> step_node(const Expression& node, const RuleSet& rules,
+                                    const TransformContext& ctx, PassState& state) {
+  for (const Rule& rule : rules.rules()) {
+    const RuleResult result = rule.apply ? rule.apply(node, ctx) : RuleResult::not_applicable();
+    if (!result.applied) continue;
+    state.applied.push_back(rule.id);
+    return result.expression;
+  }
+  return std::nullopt;
+}
+
+// Uma passada completa: walker pre-order (raiz incluida) + tetos verificados pelo chamador.
+Expression run_pass(const Expression& root, const RuleSet& rules, long long iteration,
+                    PassState& state, const Assumptions& assumptions) {
+  TransformContext ctx;
+  ctx.assumptions = assumptions;   // [DEC-13] canal declarado pelo chamador chega às regras
+  ctx.iteration = iteration;
+  ctx.nodes = count_nodes(root);
+  return rewrite_levels(root, LevelSpec{-1, true},
+                        [&](const Expression& node, long long) -> std::optional<Expression> {
+                          return step_node(node, rules, ctx, state);
+                        });
+}
+
+void finish(TransformResult& out, StopReason reason, FailureKind failure) {
+  out.stop_reason = reason;
+  out.failure = failure;
+}
+
+bool over_node_budget(const TransformOptions& options, std::size_t nodes) {
+  return options.max_nodes != 0 && nodes > options.max_nodes;
+}
+
+}  // namespace
+
+RuleSet RuleSet::with_rule(Rule rule) const {
+  std::vector<Rule> merged = rules_;
+  merged.push_back(std::move(rule));
+  return RuleSet(std::move(merged));
+}
+
+RuleSet algebraic_rules() {
+  return RuleSet({add_zero_rule(), mul_zero_rule(), mul_one_rule()});
+}
+
+RuleSet polynomial_rules() { return RuleSet({pow_one_rule(), pow_zero_rule()}); }
+
+RuleSet rational_rules() { return RuleSet({reciprocal_cancel_rule()}); }
+
+RuleSet trigonometric_rules() {
+  return RuleSet({trig_zero_rule(FnKind::Sin, 0, kSinZero),
+                  trig_zero_rule(FnKind::Cos, 1, kCosZero),
+                  trig_zero_rule(FnKind::Tan, 0, kTanZero)});
+}
+
+RuleSet complex_rules() { return RuleSet({complex_real_rule()}); }
+
+RuleSet special_function_rules() {
+  return RuleSet({special_zero_rule(FnKind::Exp, 1, kExpZero),
+                  special_zero_rule(FnKind::Log, 0, kLogOne),
+                  special_zero_rule(FnKind::Abs, 0, kAbsZero)});
+}
+
+// Deduplicacao por RuleId: mantem a PRIMEIRA ocorrencia de cada id. Duas closures com o mesmo
+// id sao tratadas como a mesma regra (identidade opaca vem do chamador, nao do comportamento).
+RuleSet union_of(const RuleSet& left, const RuleSet& right) {
+  std::vector<Rule> merged = left.rules();
+  for (const Rule& candidate : right.rules()) {
+    const bool duplicate = std::any_of(
+        merged.begin(), merged.end(),
+        [&](const Rule& known) { return known.id == candidate.id; });
+    if (!duplicate) merged.push_back(candidate);
+  }
+  return RuleSet(std::move(merged));
+}
+
+RuleSet operator|(const RuleSet& left, const RuleSet& right) { return union_of(left, right); }
+
+RuleSet transformation_rules(std::initializer_list<RuleSet> sets) {
+  RuleSet merged;
+  for (const auto& set : sets) merged = union_of(merged, set);
+  return merged;
+}
+
+const char* stop_reason_name(StopReason reason) {
+  switch (reason) {
+    case StopReason::FixedPoint: return "fixed-point";
+    case StopReason::MaxIterations: return "max-iterations";
+    case StopReason::NodeLimit: return "node-limit";
+    case StopReason::RecursionLimit: return "recursion-limit";
+    case StopReason::CycleDetected: return "cycle-detected";
+    case StopReason::TimeBudget: return "time-budget";
+    case StopReason::NoRules: return "no-rules";
+    case StopReason::MemoryBudget: return "memory-budget";
+  }
+  return "?";
+}
+
+// [MEM-BUDGET/R4(1)(3)] Cobrança pré-alocação POR OPERAÇÃO: footprint × fator de segurança contra
+// options.memory_budget_bytes (0 = ilimitado). O teto de nós mantém precedência (compatibilidade:
+// NodeLimit continua sendo quem recusa primeiro quando ambos estouram) — o orçamento de memória
+// pega O QUE max_nodes não pega (payloads largos: limbs/identificadores/buffers temporários).
+bool over_memory_budget(const TransformOptions& options, const Expression& form) {
+  return options.memory_budget_bytes != 0 &&
+         estimate_footprint(form) * kFootprintSafetyFactor > options.memory_budget_bytes;
+}
+
+TransformResult transform(const Expression& expression, const RuleSet& rules) {
+  TransformOptions options;
+  return transform(expression, rules, options);
+}
+
+TransformResult transform(const Expression& expression, const RuleSet& rules,
+                          const TransformOptions& options) {
+  return transform(expression, rules, options, Assumptions{});
+}
+
+TransformResult transform(const Expression& expression, const RuleSet& rules,
+                          const TransformOptions& options, const Assumptions& assumptions) {
+  TransformResult out;
+  out.expression = expression;
+  out.nodes = count_nodes(expression);
+  if (rules.empty()) {
+    finish(out, StopReason::NoRules, FailureKind::None);
+    return out;
+  }
+  if (options.max_iterations <= 0) {
+    finish(out, StopReason::MaxIterations, FailureKind::ResourceLimit);
+    return out;
+  }
+  PassState state;
+  state.seen.push_back(expression);
+  Expression current = expression;
+  for (long long iteration = 1;; ++iteration) {
+    out.iterations = iteration;
+    if (over_memory_budget(options, current)) {  // ANTES de alocar dentro da passada
+      finish(out, StopReason::MemoryBudget, FailureKind::ResourceLimit);
+      break;
+    }
+    current = run_pass(current, rules, iteration, state, assumptions);
+    out.nodes = count_nodes(current);
+    if (over_node_budget(options, out.nodes)) {
+      finish(out, StopReason::NodeLimit, FailureKind::ResourceLimit);
+      break;
+    }
+    if (over_memory_budget(options, current)) {  // cobrança na adoção da passada
+      finish(out, StopReason::MemoryBudget, FailureKind::ResourceLimit);
+      break;
+    }
+    if (current == state.seen.back()) {
+      finish(out, StopReason::FixedPoint, FailureKind::None);
+      break;
+    }
+    if (options.cycle_detection && form_seen(state.seen, current)) {
+      finish(out, StopReason::CycleDetected, FailureKind::ResourceLimit);
+      break;
+    }
+    state.seen.push_back(current);
+    if (iteration >= options.max_iterations) {
+      finish(out, StopReason::MaxIterations, FailureKind::ResourceLimit);
+      break;
+    }
+  }
+  out.expression = current;
+  out.applied = state.applied;
+  return out;
+}
+
+}  // namespace symmath

@@ -1,0 +1,324 @@
+// Formatador: dump prefixado determinístico. É a única unidade que converte a AST em texto; ele lê
+// os campos tipados e nunca o contrário.
+//
+// Decisão de tamanho (alvo embarcado, ESP32): nada de <sstream>/<ostream> aqui. Antes este arquivo
+// construía cada dump num ostringstream, o que arrastava para o firmware buffers de stream, sentinels
+// e inicialização estática de iostream — custo fixo desproporcional para escrever "add(x,y)". Agora
+// tudo éappend em std::string por ponteiros/contagens, e `operator<<` (se existirem) delega ao mesmo
+// caminho. Com SYMMATH_NO_IO nem as sobrecargas são declaradas: quem precisa de saída usa
+// format_into(expr, buffer, capacidade), que escreve sem alocação.
+#include "internal/unreachable.hpp"
+#include "symmath/core/format.hpp"
+
+#include <string>
+
+#include "internal/text.hpp"
+
+#ifndef SYMMATH_NO_IO
+#include <ostream>   // só quando existe stream público; o perfil embarcado não o inclui
+#endif
+
+namespace symmath {
+
+namespace {
+
+// Acumulador e regras numéricas vieram de internal/text: o formatador descreve ESTRUTURA, não
+// formatação. Menos uma cópia da regra "inteiro vira numeral, fração vira n/d".
+using text::Buffer;
+
+void dump_arguments(const Expression& expression, Buffer& out);
+void dump(const Expression& expression, Buffer& out);
+
+// [DEC-52/SHC-073 · guard-no-dump] Ramos de aridade fixa NÃO descartam operandos em silêncio:
+// excedente vira RECUSA-NOMEADA rotulada (o dump passaria a representar outra árvore que a real);
+// FALTA permanece no caminho contratual vigente (abort determinístico defensível medido rc≠0).
+// Espelha a disciplina dos acessores complex_real_part/imaginary_part do mesmo módulo.
+void view_arity_rejection(NodeType type, std::size_t actual, Buffer& out) {
+  out.character('<');
+  out.view(node_type_name(type));
+  out.view("-fora-de-arity:");
+  out.integer(static_cast<long long>(actual));
+  out.character('>');
+}
+
+// Pow/Derivative/RootOf compartilham a forma rótulo(a,b); o comentário do Derivative (args[1] é a
+// lista de ordens) vale para todos os três e vive aqui, no único ponto que as serve.
+void dump_two_operand_call(const Expression& expression, Buffer& out) {
+  const auto args = expression.args();
+  if (args.size() > 2) {   // [DEC-52/SHC-073] excedente: recusa-explícita, nunca descarte silencioso
+    view_arity_rejection(expression.type(), args.size(), out);
+    return;
+  }
+  // tamanho < 2 cai no index direto e mantém o abort contratual atual (não blindar — DEC-52).
+  out.view(node_type_name(expression.type()));
+  out.character('(');
+  dump(args[0], out);
+  out.character(',');
+  dump(args[1], out);   // Derivative: lista de ordens; RootOf: índice; Pow: expoente
+  out.character(')');
+}
+
+// Complex conserva a notação matemática legível; só o excedente de partes é interceptado.
+void dump_complex_node(const Expression& expression, Buffer& out) {
+  const auto parts = expression.args();
+  if (parts.size() > 2) {   // [DEC-52/SHC-073] re+im+extra não tem notação: recusa-nomeada
+    view_arity_rejection(expression.type(), parts.size(), out);
+    return;
+  }
+  // Notação matemática quando a forma é legível: `3+4i`, `3-4i`, `4i`, `-2`. Só colapsamos com
+  // literais conhecidos; inferir zero de expressão genérica exigiria prova (D28).
+  const Expression& re = parts[0];
+  const Expression& im = parts[1];
+  const bool im_literal_zero = im.type() == NodeType::Rational && im.rational_value().is_zero();
+  if (im_literal_zero) {
+    dump(re, out);
+    return;
+  }
+  dump(re, out);
+  if (im.type() == NodeType::Rational && im.rational_value().is_negative()) {
+    out.character('-');   // imprime a MAGNITUDE, não o nó negativo (`-im` esconderia o escalar)
+    out.rational(Rational{-im.rational_value().numerator(), im.rational_value().denominator()});   // [CPL-07 · fix de sonoridade] DENOMINADOR preservado em ℚ exato (antes só o numerador: "−3/4" saía "3", lossy; n/1 renderiza como o caminho histórico)
+  } else {
+    out.character('+');
+    dump(im, out);
+  }
+  out.character('i');
+}
+
+void dump(const Expression& expression, Buffer& out) {
+  if (expression.is_null()) {
+    out.view("<null>");
+    return;
+  }
+  switch (expression.type()) {
+    case NodeType::Rational:
+      out.rational(expression.rational_value());
+      break;
+    case NodeType::Symbol:
+    case NodeType::Constant:
+      out.view(expression.symbol_identity().text());
+      break;
+    case NodeType::Add:
+    case NodeType::Mul:
+      out.view(node_type_name(expression.type()));
+      out.character('(');
+      dump_arguments(expression, out);
+      break;
+    case NodeType::Pow:
+    case NodeType::Derivative:
+    case NodeType::RootOf:
+      dump_two_operand_call(expression, out);
+      break;
+    case NodeType::Fn: {
+      // Função do catálogo imprime o nome tipado; função do usuário imprime sua identidade.
+      // [DEC-52/SHC-073] Fn sem NENHUMA das duas fontes era impressa com cabeçalho vazio —
+      // "(args)", string-lossy; agora a ausência sai rotulada. Fn bem-formado sempre tem uma.
+      if (!is_custom_function(expression) && expression.fn_kind() == FnKind::None) {
+        out.view("<fn-sem-cabecalho>");
+        break;
+      }
+      out.view(is_custom_function(expression)
+                   ? std::string_view(custom_function_name(expression).text())
+                   : std::string_view(fn_kind_name(expression.fn_kind())));
+      out.character('(');
+      dump_arguments(expression, out);
+      break;
+    }
+    case NodeType::Hold:
+      out.view("hold(");
+      dump_arguments(expression, out);
+      break;
+    case NodeType::Complex:
+      dump_complex_node(expression, out);
+      break;
+    case NodeType::Numeric: {
+      // Marca explicitamente que é aproximado: "~" evita confusão com exato.
+      const std::string digits = Numeric{expression.numeric_payload()}.to_string(kDisplayDecimalPlaces);
+      if (digits.empty()) {
+        // Magnitude outside the reach of truthful integer arithmetic (PROFILE POLICY, docs/size_ledger.md
+        // §13): label the absence instead of printing a bare "~", which would look like zero.
+        out.view("<numeric-fora-de-range>");
+        break;
+      }
+      out.character('~');
+      out.view(digits);
+      break;
+    }
+    case NodeType::Extended:
+      out.view(extended_kind_name(expression.node()->extended));
+      break;
+    case NodeType::Inactive:
+      out.view("inactive(");
+      dump_arguments(expression, out);
+      break;
+    case NodeType::Piecewise:
+      out.view("piecewise(");
+      dump_arguments(expression, out);
+      break;
+    case NodeType::List:
+      out.view("list(");
+      dump_arguments(expression, out);
+      break;
+    case NodeType::Lambda:
+    case NodeType::Apply:
+      // Lambda e Apply imprimem o tipo do nó como rótulo (não há nome de usuário aqui).
+      out.view(node_type_name(expression.type()));
+      out.character('(');
+      dump_arguments(expression, out);
+      break;
+  }
+}
+
+// Só os operandos e o fechamento: quem chama escreve o rótulo antes, porque o rótulo varia —
+// nome do nó, identificador de função do usuário ou literal fixo.
+void dump_arguments(const Expression& expression, Buffer& out) {
+  const auto args = expression.args();
+  for (std::size_t index = 0; index < args.size(); ++index) {
+    if (index) out.character(',');
+    dump(args[index], out);
+  }
+  out.character(')');
+}
+
+const char* predicate_label(PredicateKind kind) {
+  switch (kind) {
+    case PredicateKind::Real: return "real";
+    case PredicateKind::Integer: return "integer";
+    case PredicateKind::Positive: return "positive";
+    case PredicateKind::Nonzero: return "nonzero";
+    case PredicateKind::Greater: return "greater";
+    case PredicateKind::Less: return "less";
+    case PredicateKind::Equal: return "equal";
+    case PredicateKind::Even: return "even";   // [ABSTRACT] fatia QV2-8
+    case PredicateKind::Odd: return "odd";
+    case PredicateKind::Periodic: return "periodic";
+    // [DEC-33 O1] Append-only na convenção existente.
+    case PredicateKind::Injective: return "injective";
+    case PredicateKind::Increasing: return "increasing";
+    case PredicateKind::Decreasing: return "decreasing";
+  }
+  // [ABSTRACT-S2F P3] Enumerador novo sem nome aqui dispara warning em todos os modos
+  // (fail-loud); alcançável apenas num bug — nunca impressao silenciosa '?'.
+  SYMMATH_UNREACHABLE("predicate_kind");
+}
+
+// Corpo de um Assumption entre parênteses: args por kind. Extraído para manter
+// [DEC-33 O1] Propriedades de função com escopo: injective imprime subject+escopo(lhs);
+// monotonicidade imprime subject+limites(lhs,rhs) — todos garantidos não-nulos pela fábrica.
+// Extraído para manter dump_assumption_args no portão duro de linhas (padrão do lote c19c8ff).
+void dump_scoped_fn_predicate(const Assumption& assumption, Buffer& out) {
+  dump(assumption.subject, out);
+  out.character(',');
+  dump(assumption.lhs, out);
+  if (assumption.kind != PredicateKind::Injective) {
+    out.character(',');
+    dump(assumption.rhs, out);
+  }
+}
+
+// format(const Assumption&) pequena (portão de comprimento da missão).
+void dump_assumption_args(const Assumption& assumption, Buffer& out) {
+  switch (assumption.kind) {
+    case PredicateKind::Real:
+    case PredicateKind::Integer:
+    case PredicateKind::Positive:
+    case PredicateKind::Nonzero:
+    case PredicateKind::Even:   // [ABSTRACT] paridade imprime só o subject
+    case PredicateKind::Odd:
+      dump(assumption.subject, out);
+      break;
+    case PredicateKind::Periodic:
+      dump(assumption.subject, out);   // [ABSTRACT] periodic(f,T): período no campo lhs
+      if (!assumption.lhs.is_null()) { out.character(','); dump(assumption.lhs, out); }
+      break;
+    case PredicateKind::Injective:       // [DEC-33 O1] escopo obrigatório validado na fábrica:
+    case PredicateKind::Increasing:      // subject+escopo(lhs) ou subject+limites(lhs,rhs)
+    case PredicateKind::Decreasing:
+      dump_scoped_fn_predicate(assumption, out);
+      break;
+    case PredicateKind::Greater:
+    case PredicateKind::Less:
+    case PredicateKind::Equal:
+      dump(assumption.lhs, out);
+      out.view(assumption.kind == PredicateKind::Equal ? "==" : ",");
+      dump(assumption.rhs, out);
+      break;
+  }
+}
+
+}  // namespace
+
+std::string format(const Expression& expression) {
+  Buffer out;
+  dump(expression, out);
+  return out.str();
+}
+
+std::size_t format_into(const Expression& expression, char* buffer, std::size_t capacity) {
+  // Mede primeiro num buffer próprio; a alocação acontece AQUI, fora do caminho embarcado — o alvo usa
+  // esta função justamente para não pagar por ela. Capacidade insuficiente devolve o tamanho exigido
+  // sem escrever parcial: saída truncada passaria por sucesso num visor de calculadora.
+  Buffer measured;
+  dump(expression, measured);
+  const std::string& text = measured.str();
+  const std::size_t required = text.size();
+
+  if (buffer == nullptr || capacity == 0) return required;
+  if (capacity < required + 1) return required;   // espaço para o terminator incluído
+
+  for (std::size_t index = 0; index < required; ++index) buffer[index] = text[index];
+  buffer[required] = '\0';
+  return required;
+}
+
+std::string format(const Assumption& assumption) {
+  Buffer out;
+  out.view(predicate_label(assumption.kind));
+  out.character('(');
+  dump_assumption_args(assumption, out);
+  out.character(')');
+  return out.str();
+}
+
+std::string format(const Assumptions& assumptions) {
+  Buffer out;
+  const auto items = assumptions.items();
+  for (std::size_t index = 0; index < items.size(); ++index) {
+    if (index) out.view(", ");
+    out.view(format(items[index]));
+  }
+  return out.str();
+}
+
+std::size_t format_into(const Assumptions& assumptions, char* buffer, std::size_t capacity) {
+  // Mesmo contrato de format_into(Expression): mede primeiro, escreve só quando cabe inteiro.
+  const std::string text = format(assumptions);
+  const std::size_t required = text.size();
+  if (buffer == nullptr || capacity == 0) return required;
+  if (capacity < required + 1) return required;
+  for (std::size_t index = 0; index < required; ++index) buffer[index] = text[index];
+  buffer[required] = '\0';
+  return required;
+}
+
+std::string join(const std::initializer_list<Expression>& expressions, const std::string& separator) {
+  Buffer out;
+  bool first = true;
+  for (const auto& expression : expressions) {
+    if (!first) out.view(separator);
+    first = false;
+    out.view(format(expression));
+  }
+  return out.str();
+}
+
+#ifndef SYMMATH_NO_IO
+std::ostream& operator<<(std::ostream& os, const Expression& expression) {
+  // Escreve por write(): nada de formatador intermediário nem de locale no caminho do stream.
+  const std::string text = format(expression);
+  os.write(text.data(), static_cast<std::streamsize>(text.size()));
+  return os;
+}
+#endif
+
+}  // namespace symmath
