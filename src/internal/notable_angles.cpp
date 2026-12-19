@@ -15,10 +15,14 @@ namespace internal {
 namespace {
 
 // --- Marcas TRG-03 forward (idênticas às dos dois sítios-fonte) ----------------------------
-const Rational kQuarterMarks[] = {Rational(0), Rational(1, 2), Rational(1), Rational(3, 2)};
+// [PORT-ESP32] Tabelas com ctor NÃO-trivial (Rational/SixthMark) saem do init estático para
+// function-local statics: no baremetal (ESP32-S3) os ctors globais rodam em __libc_init_array
+// antes do scheduler e crashavam em Integer::divmod. Mesmos valores, mesma ordem de busca;
+// a tabela só é construída no primeiro uso real. Contratos inalterados (fail-closed intacto).
+const Rational* kQuarterMarks() { static const Rational v[] = {Rational(0), Rational(1, 2), Rational(1), Rational(3, 2)}; return v; }
 const int kSinValues[] = {0, 1, 0, -1};    // sen(u·π), u ≡ 0,½,1,³⁄₂ (mod 2)
 const int kCosValues[] = {1, 0, -1, 0};    // cos(u·π), mesmos marcas
-const Rational kTanMarks[] = {Rational(0), Rational(1, 4), Rational(3, 4)};
+const Rational* kTanMarks() { static const Rational v[] = {Rational(0), Rational(1, 4), Rational(3, 4)}; return v; }
 const int kTanValues[] = {0, 1, -1};       // tan(u·π), u ≡ 0,¼,¾ (mod 1); polo = AUSÊNCIA
 
 // Busca linear nos MARCAS: hit ⇒ inteiro da tabela; miss ⇒ ausência honesta (fail-closed).
@@ -38,10 +42,10 @@ std::optional<Expression> mark_hit(const Rational& residue, const Rational* mark
 // tan não ganha marcas sextas: TODO sextos-nonzero tem tan irracional (lattice fechado por prova).
 struct SixthMark { Rational residue; long long num; long long den; };
 
-const SixthMark kSixthSin[] = {{Rational(1, 6), 1, 2}, {Rational(5, 6), 1, 2},
-                               {Rational(7, 6), -1, 2}, {Rational(11, 6), -1, 2}};
-const SixthMark kSixthCos[] = {{Rational(1, 3), 1, 2}, {Rational(2, 3), -1, 2},
-                               {Rational(4, 3), -1, 2}, {Rational(5, 3), 1, 2}};
+const SixthMark* kSixthSin() { static const SixthMark v[] = {{Rational(1, 6), 1, 2}, {Rational(5, 6), 1, 2},
+                               {Rational(7, 6), -1, 2}, {Rational(11, 6), -1, 2}}; return v; }
+const SixthMark* kSixthCos() { static const SixthMark v[] = {{Rational(1, 3), 1, 2}, {Rational(2, 3), -1, 2},
+                               {Rational(4, 3), -1, 2}, {Rational(5, 3), 1, 2}}; return v; }
 
 std::optional<Expression> sixth_mark_hit(const Rational& residue, const SixthMark* marks,
                                          int count) {
@@ -100,15 +104,15 @@ const RawRow kRawRows[] = {
 
 std::optional<Expression> pi_special_at(FnKind kind, const Rational& residue) {
   if (kind == FnKind::Sin) {
-    if (const auto quarto = mark_hit(residue, kQuarterMarks, kSinValues, 4)) return quarto;
-    return sixth_mark_hit(residue, kSixthSin, 4);   // [SHC-132] lattice sextos-racional
+    if (const auto quarto = mark_hit(residue, kQuarterMarks(), kSinValues, 4)) return quarto;
+    return sixth_mark_hit(residue, kSixthSin(), 4);   // [SHC-132] lattice sextos-racional
   }
   if (kind == FnKind::Cos) {
-    if (const auto quarto = mark_hit(residue, kQuarterMarks, kCosValues, 4)) return quarto;
-    return sixth_mark_hit(residue, kSixthCos, 4);   // [SHC-132] lattice sextos-racional
+    if (const auto quarto = mark_hit(residue, kQuarterMarks(), kCosValues, 4)) return quarto;
+    return sixth_mark_hit(residue, kSixthCos(), 4);   // [SHC-132] lattice sextos-racional
   }
   if (kind == FnKind::Tan)
-    return mark_hit(residue, kTanMarks, kTanValues, 3);
+    return mark_hit(residue, kTanMarks(), kTanValues, 3);
   return std::nullopt;   // kinds sem linha TRG-03: fail-closed idêntico ao default antigo
 }
 

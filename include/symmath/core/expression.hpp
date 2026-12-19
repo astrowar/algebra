@@ -168,7 +168,11 @@ class IntrusivePtr {
   static constexpr std::size_t kHeaderPad =
       (alignof(T) > sizeof(RefHeader) ? alignof(T) : sizeof(RefHeader));
   static constexpr std::size_t kAllocationBytes = kHeaderPad + sizeof(T);
-  static_assert(sizeof(T) <= (std::size_t{1} << 32) - sizeof(RefHeader),
+  // [PORT-32] Limite em u64 explicito: em alvo de ponteiro 32 bits (ESP32-S3)
+  // std::size_t{1}<<32 nao e expressao constante valida (GCC recusa no static_assert).
+  static constexpr std::uint64_t kRefCountLimitBytes =
+      (std::uint64_t{1} << 32) - sizeof(RefHeader);
+  static_assert(static_cast<std::uint64_t>(sizeof(T)) <= kRefCountLimitBytes,
                 "contador u32 cobre allocations até 4 GiB (contrato embarcado)");
 
   static RefHeader* header_at(char* base) noexcept {

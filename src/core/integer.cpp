@@ -235,13 +235,17 @@ Limbs sub_magnitude(const Limbs& a, const Limbs& b) {
 
 Limbs mul_magnitude(const Limbs& a, const Limbs& b) {
   if (a.empty() || b.empty()) return {};
-  // [ALLOC-R3] SCRATCH REUTILIZÁVEL POR OPERAÇÃO: os acumuladores do produto vive em buffer
-  // thread-local que sobrevive entre multiplicações SUCCESSIVAS (assign preserva capacidade).
+  // [ALLOC-R3] SCRATCH REUTILIZÁVEL POR OPERAÇÃO: os acumuladores do produto vivem num buffer
+  // estático que sobrevive entre multiplicações SUCCESSIVAS (assign preserva capacidade).
   // Regra do dono: o scratch NUNCA é compartilhado com nós imutáveis da AST — vive separado
-  // de Expression/Node e não há estado global mutável visível publicamente (thread_local ⇒
-  // determinismo por thread intacto). Antes: um vector novo por multiplicação (~98% do churn
-  // do expandⁿ³⁸⁴ vinha desta camada de Limbs/acumuladores).
-  thread_local std::vector<Word> accumulators;
+  // de Expression/Node e não há estado global mutável visível publicamente (contrato
+  // single-thread da casa ⇒ determinismo intacto). Antes: um vector novo por multiplicação
+  // (~98% do churn do expandⁿ³⁸⁴ vinha desta camada de Limbs/acumuladores).
+  // [PORT-ESP32] Era `thread_local`: ctor de TLS roda em __libc_init_array ANTES do scheduler e
+  // em baremetal (ESP32-S3) isto travava exatamente aqui (LoadProhibited medido em hardware).
+  // Com o contrato single-thread explícito o `static` simples é EQUIVALENTE: mesmo conteúdo,
+  // mesma capacidade preservada, construção adiada para o primeiro uso real. Saída idêntica.
+  static std::vector<Word> accumulators;
   accumulators.assign(a.size() + b.size(), 0u);   // zera [0,n) preservando a capacidade alocada
   for (std::size_t i = 0; i < a.size(); ++i) {
     Word carry = 0;
@@ -473,14 +477,16 @@ IntegerDivision Integer::divmod(const Integer& divisor) const {
   if (la < lb || (la == lb && compare_magnitude(magnitude_, divisor.magnitude_) < 0))
     return IntegerDivision{Integer{}, *this};
 
-  // [ALLOC-R3] Divisão longa binária restaurada em ARRANÇOS planos com scratch thread-local
+  // [ALLOC-R3] Divisão longa binária restaurada em ARRANÇOS planos com scratch estático
   // reusado entre operações: desce bit a bit de |dividendo|, deslocando o resto e subtraindo
   // quando couber. O MESMO algoritmo de antes (mesmos resultados bit a bit), porém sem
   // reconstruir Inteiros a cada passo — era a fonte das centenas de alocações por divmod
   // (gcd/redução de racionais caíam num mar de grow_to/cópias). Scratch separado da AST
   // (regra do dono): vive fora de qualquer nó imutável, invisível publicamente.
-  thread_local std::vector<std::uint32_t> remainder_scratch;   // la+1 words: 2·resto cabe sempre
-  thread_local std::vector<std::uint32_t> quotient_scratch;    // ceil(bit_count/32) ≤ la words
+  // [PORT-ESP32] `static`, não `thread_local`: ver a nota em mul_magnitude — ctor de TLS rodava
+  // pré-scheduler e crashava em Integer::divmod no ESP32-S3; contrato single-thread ⇒ igual.
+  static std::vector<std::uint32_t> remainder_scratch;   // la+1 words: 2·resto cabe sempre
+  static std::vector<std::uint32_t> quotient_scratch;    // ceil(bit_count/32) ≤ la words
   remainder_scratch.assign(la + 1u, 0u);
   const std::size_t bit_count = span_bit_length(magnitude_.begin(), la);
   const std::size_t quot_words = (bit_count + kLimbBits - 1u) / kLimbBits;
@@ -553,10 +559,12 @@ std::string Integer::to_decimal() const {
   // working por 10^9 varrendo as words de cima a baixo com aritmética uint64 (cabe: resto
   // < 10^9 < 2^30, resto<<32|word < 2^62). Um número de d dígitos fazia antes d divmods
   // completos (cada um bit-a-bit com alocações) — agora são ⌈d/9⌉ passadas线ares sem nenhuma
-  // alocação interna (scratch thread-local reusado). Saída decimal IDÊNTICA dígito a dígito.
+  // alocação interna (scratch estático reusado). Saída decimal IDÊNTICA dígito a dígito.
+  // [PORT-ESP32] `static`, não `thread_local`: ver a nota em mul_magnitude (ctor de TLS rodava
+  // pré-scheduler; contrato single-thread da casa ⇒ comportamento no host IDÊNTICO).
   constexpr std::uint32_t kChunkBase = 1'000'000'000u;   // 10^9
-  thread_local std::vector<std::uint32_t> working;
-  thread_local std::vector<std::uint32_t> chunks;        // restos por passada (least-signific first)
+  static std::vector<std::uint32_t> working;
+  static std::vector<std::uint32_t> chunks;        // restos por passada (least-signific first)
   working.assign(magnitude_.begin(), magnitude_.end());
   chunks.clear();
   while (!working.empty()) {

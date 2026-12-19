@@ -83,11 +83,14 @@ std::optional<Rational> rat_pow_integer(const Rational& base, long long exponent
 // Falha explícita por budget/profundidade (retorna false), nunca truncamento.
 //
 // [ALLOC-R5 / FRENTE A] A derivação NÃO re-materia mais uma std::string por ocorrência: os bytes
-// são ACUMULADOS num único buffer thread_local reaproveitado entre átomos (padrão ÚNICO de buffer
+// são ACUMULADOS num único buffer estático reaproveitado entre átomos (padrão ÚNICO de buffer
 // temporário da casa — mesma disciplina do scratch de R3 em core/integer.cpp; docs/plano_alocacao.md
 // R5). O texto que vive após o internamento é a cópia do interner (ciclo de vida = processo);
 // nada transitório entra na AST pública (regra do dono).
-thread_local std::string atom_key_scratch;
+// [PORT-ESP32] `static`, não `thread_local`: ctor de TLS roda em __libc_init_array antes do
+// scheduler e em baremetal (ESP32-S3) crashava aqui; contrato single-thread explícito ⇒
+// equivalência exata (mesmo buffer, mesmo ciclo de vida de processo). Ver nota em integer.cpp.
+static std::string atom_key_scratch;
 
 constexpr char kKeyHex[] = "0123456789abcdef";
 
@@ -231,7 +234,9 @@ bool exponent_overflow(std::uint32_t current, std::uint32_t added) {
 // chama canon_poly_mul aninhado; os chamadores — int_pow/division_step/rat_add_forms — usam em série).
 // Semântica IDÊNTICA à fusão antiga: mesma ordem de comparação (atom_key_before reproduz o <
 // histórico das strings), mesmo ponto de falha por expoente estourado.
-thread_local MonoKey merge_scratch;
+// [PORT-ESP32] `static`, não `thread_local`: ver a nota em atom_key_scratch acima (ctor de TLS
+// pré-scheduler crashava no alvo; engine single-thread já era pré-requisito deste scratch).
+static MonoKey merge_scratch;
 
 bool mono_mul_into(const MonoKey& left, const MonoKey& right, MonoKey& out) {
   out.clear();

@@ -1785,8 +1785,11 @@ std::optional<Expression> symmetric_odd_value(const Expression& integrand,
 // Uncertain — o chamador RECUSA (fail-closed honesto), jamais publica Closed.
 namespace {
 
-const Rational kPiLo{3141592653589793LL, 1000000000000000LL};   // [exact] < π (π=3.141592653589793 23846…)
-const Rational kPiHi{3141592653589794LL, 1000000000000000LL};   // [exact] > π
+// [PORT-ESP32] Lazy-init: ctors de objeto global rodavam em __libc_init_array antes do
+// scheduler; no alvo isso travava/crashava em Integer::divmod. Function-local static adia
+// a construcao para o primeiro uso real (pos-boot), mantendo o mesmo valor exato.
+const Rational& kPiLo() { static const Rational v{3141592653589793LL, 1000000000000000LL}; return v; }  // [exact] < π
+const Rational& kPiHi() { static const Rational v{3141592653589794LL, 1000000000000000LL}; return v; }  // [exact] > π
 
 enum class PoleSide { Below, Above, Unsure };   // π·m </> fronteira x
 
@@ -1798,8 +1801,8 @@ PoleSide pi_scaled_side(const Rational& m, const Rational& x) {
   const bool flip = m.is_negative();
   const Rational am = flip ? canon_rat_neg(m) : m;
   const Rational ax = flip ? canon_rat_neg(x) : x;
-  const Rational lo = canon_rat_mul(am, kPiLo);
-  const Rational hi = canon_rat_mul(am, kPiHi);
+  const Rational lo = canon_rat_mul(am, kPiLo());
+  const Rational hi = canon_rat_mul(am, kPiHi());
   if (flip) {
     if (hi < ax) return PoleSide::Above;
     if (lo > ax) return PoleSide::Below;
@@ -1899,7 +1902,7 @@ LatticeHit scan_lattice(bool odd_lattice, const Rational& lo_img, const Rational
   Integer step{2};
   Integer two{2};
   Integer n{0};
-  const auto seed = canon_rat_div(canon_rat_mul(lo_img, Rational{2}), kPiHi);   // ≈ 2·lo/π
+  const auto seed = canon_rat_div(canon_rat_mul(lo_img, Rational{2}), kPiHi());   // ≈ 2·lo/π
   if (!seed || !seed->numerator().fits_long_long())
     return LatticeHit::Unsure;   // borda astronomica fora do alcance exato prático: recusa
   n = seed->numerator() / seed->denominator();   // truncamento EXATO de Integer (sem float)
@@ -1950,7 +1953,7 @@ LatticeHit risk_node_lattice_hit(const RiskNode& r, const Expression& var,
   const Rational lo_img = pa < pb ? pa : pb;
   const Rational hi_img = pa < pb ? pb : pa;   // min/max da imagem (a pode ser negativo)
   const Rational width = canon_rat_add(hi_img, canon_rat_neg(lo_img));
-  if (!(width < kPiHi))   // largura >= pi PROVADA => fecha conteudo de malha de espacamento pi
+  if (!(width < kPiHi()))   // largura >= pi PROVADA => fecha conteudo de malha de espacamento pi
     return LatticeHit::Hit;
   return scan_lattice(r.odd_lattice, lo_img, hi_img);
 }

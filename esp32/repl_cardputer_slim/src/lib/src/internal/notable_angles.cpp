@@ -15,6 +15,10 @@ namespace internal {
 namespace {
 
 // --- Marcas TRG-03 forward (idênticas às dos dois sítios-fonte) ----------------------------
+// [PORT-ESP32] Tabelas com ctor NÃO-trivial (Rational/SixthMark) saem do init estático para
+// function-local statics: no baremetal (ESP32-S3) os ctors globais rodam em __libc_init_array
+// antes do scheduler e crashavam em Integer::divmod. Mesmos valores, mesma ordem de busca;
+// a tabela só é construída no primeiro uso real. Contratos inalterados (fail-closed intacto).
 const Rational* kQuarterMarks() { static const Rational v[] = {Rational(0), Rational(1, 2), Rational(1), Rational(3, 2)}; return v; }
 const int kSinValues[] = {0, 1, 0, -1};    // sen(u·π), u ≡ 0,½,1,³⁄₂ (mod 2)
 const int kCosValues[] = {1, 0, -1, 0};    // cos(u·π), mesmos marcas
