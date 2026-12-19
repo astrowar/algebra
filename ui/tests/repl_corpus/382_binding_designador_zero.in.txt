@@ -1,0 +1,7 @@
+x=0
+solve(x*x==0,x)
+solve(x==1,x)
+diff(x^2,x)
+intg(x,x)
+series(exp(x),x,0,3)
+x+1

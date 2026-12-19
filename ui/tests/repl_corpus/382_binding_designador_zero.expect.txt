@@ -1,0 +1,7 @@
+x=0[exato] 0
+solve(x*x==0,x)[exato] <complete> x=0
+solve(x==1,x)[exato] <complete> x=1
+diff(x^2,x)[exato] 2 * x
+intg(x,x)[exato] <closed> 1/2 * x^2 + C
+series(exp(x),x,0,3)[exato] 1 + x + 1/2 * x^2
+x+1[exato] 1

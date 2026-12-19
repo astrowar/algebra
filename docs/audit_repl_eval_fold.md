@@ -167,10 +167,9 @@ consistente do modelo de expansão de valores.
 normalização DECL-FIRST `y(x)` → `y`. A isenção de `kind 1` do sombreamento
 restaurou os 4 sem tocar nos goldens.
 
-**Gap de cobertura:** nenhum pin de corpus exercita binding + designador
-(já que a F4 não exigiu regeneração). Registrar casos como os acima como
-pins novos fica para a próxima rodada de corpus — até lá, a evidência é esta
-seção + a sonda manual.
+**Gap de cobertura:** fechado na Fase 1 do refactor (`docs/refactor_repl_plan.md`):
+pins 382–385 do corpus fixam os casos acima e `guard_designators_match_expected`
+em `test_universal_expr` trava a tabela designadora nos dois sentidos.
 
 **Correção correlata** (fecha G4): `solve(x==x,x)`, `solve(1==1,x)` →
 `<unknown>`. Em `op_solve`, equação única com `equivalent(l, r)` sob prova

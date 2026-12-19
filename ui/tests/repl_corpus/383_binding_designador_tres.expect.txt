@@ -1,0 +1,6 @@
+x=3[exato] 3
+diff(x^2,x)[exato] 2 * x
+substitute(x+1,x,5)[exato] 6
+grad(x^2+y^2,[x,y])[exato] list(2 * x,2 * y)
+analyze_rational(1/x,x)[exato] list(list(pole,0,1,+infinity,-infinity),list(horizontal_asymptote,0))
+x+1[exato] 4

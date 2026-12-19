@@ -1,0 +1,6 @@
+x=3
+diff(x^2,x)
+substitute(x+1,x,5)
+grad(x^2+y^2,[x,y])
+analyze_rational(1/x,x)
+x+1

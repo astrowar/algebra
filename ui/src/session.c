@@ -1267,7 +1267,7 @@ typedef struct {
  * solve(x*x==0,x) virar solve((0)*(0)==0,(0)) e recusar sem causa). O
  * argumento-designador e copiado verbatim; os demais expandem normalmente.
  * mode 1 = segundo argumento; mode 2 = ultimo argumento. */
-static int designator_mode(const char* name, unsigned len) {
+unsigned sm_designator_mode(const char* name, unsigned len) {
   static const struct { const char* name; int mode; } kTab[] = {
     {"diff", 1}, {"intg", 1}, {"lim", 1}, {"series", 1}, {"taylor", 1},
     {"roots", 1}, {"find_root", 1}, {"n_sum", 1}, {"n_product", 1},
@@ -1324,7 +1324,7 @@ static exp_rc expand_walk(sm_session* s, exp_ctx* cx, const char* src,
         int dmode = 0;
         while (k2 < len && (src[k2] == ' ' || src[k2] == '\t')) k2++;
         if (k2 < len && src[k2] == '(' && find_var(s, src + i, j - i) == NULL) {
-          dmode = designator_mode(src + i, j - i);
+          dmode = (int)sm_designator_mode(src + i, j - i);
           if (dmode == 1 && j - i == 6u && span_same(src + i, 6u, "dsolve")) {
             /* dsolve: designador so na forma (eq, y); decidido apos a contagem */
           }

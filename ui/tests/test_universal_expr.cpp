@@ -138,6 +138,57 @@ void guard_every_command_has_expression_form() {
   }
 }
 
+/* GUARD DE DESIGNADORES (F4): a tabela designadora de session.c (expansao de
+ * bindings) e esta lista esperada sao DUAS fontes que devem concordar nos dois
+ * sentidos — nome fora da lista com modo != 0 ou nome da lista com modo errado
+ * falha aqui, nunca em silencio no REPL. */
+struct DesignatorExpect {
+  const char* name;
+  unsigned mode; /* 1 = segundo argumento; 2 = ultimo (solve) */
+};
+const DesignatorExpect kDesignators[] = {
+    {"diff", 1}, {"intg", 1}, {"lim", 1}, {"series", 1}, {"taylor", 1},
+    {"roots", 1}, {"find_root", 1}, {"n_sum", 1}, {"n_product", 1},
+    {"n_integrate", 1}, {"optimize", 1}, {"substitute", 1},
+    {"analyze_rational", 1}, {"grad", 1}, {"jac", 1}, {"hess", 1},
+    {"divergence", 1}, {"curl", 1}, {"scalar_curl", 1},
+    {"classify_critical_point", 1}, {"parity", 1},
+    {"classify_continuity_at", 1}, {"D", 1}, {"dsolve", 1}, {"solve", 2},
+};
+
+void guard_designators_match_expected() {
+  unsigned k;
+  for (k = 0; k < sizeof(kDesignators) / sizeof(kDesignators[0]); k++) {
+    unsigned got = sm_designator_mode(kDesignators[k].name,
+                                      static_cast<unsigned>(std::strlen(kDesignators[k].name)));
+    if (got != kDesignators[k].mode) {
+      printf("DESIGNADOR DIVERGENTE: '%s' esperado modo %u, session.c devolve %u\n",
+             kDesignators[k].name, kDesignators[k].mode, got);
+    }
+    HT_CHECK(got == kDesignators[k].mode);
+  }
+  /* sentido inverso: nenhum nome de comando/expr-op/catálogo fora da lista
+   * pode ter designador (tabela a mais = expansão que o teste não cobriu). */
+  auto in_expected = [](const char* name) {
+    for (unsigned q = 0; q < sizeof(kDesignators) / sizeof(kDesignators[0]); q++) {
+      if (std::strcmp(name, kDesignators[q].name) == 0) return true;
+    }
+    return false;
+  };
+  auto check_name = [&](const char* name) {
+    unsigned got = sm_designator_mode(name, static_cast<unsigned>(std::strlen(name)));
+    if (!in_expected(name)) {
+      if (got != 0u) {
+        printf("DESIGNADOR INESPERADO: '%s' tem modo %u fora da lista esperada\n", name, got);
+      }
+      HT_CHECK(got == 0u);
+    }
+  };
+  for (unsigned i = 0; i < sm_command_count(); i++) check_name(sm_command_name(i));
+  for (unsigned i = 0; i < smu_expr_op_count(); i++) check_name(smu_expr_op_name(i));
+  for (unsigned i = 0; i < sm_catalog_fn_count(); i++) check_name(sm_catalog_fn_name(i));
+}
+
 /* ---- PIN ABSOLUTO da missão: intg com limites simbólicos aninhável ---- */
 void pin_solve_nested_intg_ftc_param() {
   /* rota CMD (açúcar de topo): op_solve parseia argv[0] pela gramática+tradutor */
@@ -726,6 +777,7 @@ void pin_uiwave_e6_numeric_faces_family() {
 int main() {
   symmath_engine_init(&g_engine);
   HT_RUN(guard_every_command_has_expression_form);
+  HT_RUN(guard_designators_match_expected);
   HT_RUN(pin_solve_nested_intg_ftc_param);
   HT_RUN(pin_calculus_family);
   HT_RUN(pin_algebra_family);

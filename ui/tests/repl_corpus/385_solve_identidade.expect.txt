@@ -1,0 +1,4 @@
+solve(x==x,x)[exato] <complete> x: qualquer valor
+solve(x+1==x+1,x)[exato] <complete> x: qualquer valor
+solve(1==1,x)[exato] <complete> x: qualquer valor
+solve(1==2,x)[exato] <complete> sem solucoes (conjunto vazio provado)

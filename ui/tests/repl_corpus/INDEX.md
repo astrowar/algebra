@@ -2009,3 +2009,26 @@ Sem afetar sessões multi-linha normais (a linha 1, com terminador, sai idêntic
 nomeado de linhas oversized: corpus 145 permanece BYTE-A-BYTE, porque restos cujo CR já foi
 descartado POR NOME não são reentregues com terminador (isso geraria uma segunda avaliação do mesmo
 conteúdo — medido como divergência no golden 145 antes desta decisão). no-gt.
+
+Lote F4/refactor Fase 1 (binding × designador, achado F4 de `docs/audit_repl_eval_fold.md`):
+com binding ativo, a expansão de sessão substituía o valor também na posição designadora
+(`solve(eq,x)`, `diff(f,x)`...) — `solve(x*x==0,x)` com `x=0` recusava sem qualificador.
+Correção em `expand_walk`: designador verbatim + sombreamento nos demais argumentos. Os pins
+abaixo fixam a evidência da F4; goldens escritos à mão contra a sonda (não `--record` cego).
+FAIXA USADA NESTE LOTE: 382–385 — nenhum pin existente foi renumerado. no-gt.
+
+## 382_binding_designador_zero
+`x=0` ativo: `solve`/`diff`/`intg`/`series` saem simbólicos (`x=0`, `2 * x`, `1/2 * x^2 + C`,
+`1 + x + 1/2 * x^2`) enquanto `x+1` continua usando o binding de valor (`1`).
+
+## 383_binding_designador_tres
+`x=3` ativo: `diff(x^2,x)` → `2 * x` (não `0` nem `6` — designador escopa a variável),
+`substitute(x+1,x,5)` → `6`, `grad`/`analyze_rational` sobre `x`/`[x,y]` intactos.
+
+## 384_dsolve_designador_decl_first
+`y = function(x)` + `dsolve(D(y(x),x)+1==0,y)`: o sombreamento de `y` não pode bloquear a
+normalização DECL-FIRST `y(x)` → `y` (regressão intermediária da F4, pins 191/194/197/198).
+
+## 385_solve_identidade
+Identidades provadas por `equivalent` publicam `<complete> x: qualquer valor`
+(`x==x`, `x+1==x+1`, `1==1`); `1==2` segue `sem solucoes (conjunto vazio provado)`.

@@ -1,0 +1,4 @@
+solve(x==x,x)
+solve(x+1==x+1,x)
+solve(1==1,x)
+solve(1==2,x)

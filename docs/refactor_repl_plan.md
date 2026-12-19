@@ -70,6 +70,13 @@ em `expand_walk`, transformar a evidência do doc em regressão permanente:
 
 **Saída:** ctest > 329, todos verdes; gap da F4 fechado.
 
+**Concluída em 19/dez/2026** (`fix(repl): Fase 1`): pins 382–385 no corpus
+(binding zero/três, dsolve × DECL-FIRST, identidade de `solve`) + guard
+`guard_designators_match_expected` em `test_universal_expr` (exportado
+`sm_designator_mode` em session.h; paridade nos dois sentidos: lista esperada ×
+tabela, e comandos/expr-ops/catálogo sem designador fora da lista).
+ctest: **333/333**.
+
 ## Fase 2 — Descompor `session.c` (2–3 dias)
 
 Extrair módulos C puros, mesmo `sym_ui_core`, layout de `sm_session` intacto.
@@ -168,7 +175,8 @@ curto; comportamento idêntico.
 Fase 0 concluída em 19/dez/2026:
 
 - Commits: `b5ff7ca` (F1–F4 + docs de auditoria) e `cf063ea` (este plano).
-- `tools/full_check.sh`: **lib 30/30, UI 329/329, guard de strings OK**.
+- `tools/full_check.sh`: **lib 30/30, UI 329/329, guard de strings OK** (333/333
+  após a Fase 1, com os 4 pins novos de corpus).
 - Achado da Fase 0: o `ctest` anterior reportava 329/329 com binário
   `test_universal_expr` desatualizado (rebuild só de `smu_adapter`). Com o
   rebuild completo, 4 expectativas em `test_universal_expr` pinavam a política
