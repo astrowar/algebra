@@ -1,0 +1,1 @@
+analyze_rational(x^3/(x^2-1),x)

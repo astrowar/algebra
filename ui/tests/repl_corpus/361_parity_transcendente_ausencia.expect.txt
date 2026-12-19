@@ -1,0 +1,2 @@
+verbose onverbose ligado: trilhas de prova visiveis em avaliacoes
+parity(sin(x),x)[exato] unknown

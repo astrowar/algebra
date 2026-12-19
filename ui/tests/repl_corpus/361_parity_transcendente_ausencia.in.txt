@@ -1,0 +1,2 @@
+verbose on
+parity(sin(x),x)

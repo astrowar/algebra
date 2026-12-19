@@ -1,0 +1,2 @@
+analyze_rational((x^2-1)/(x^2-x-2),x)[exato] list(list(hole,list(-1,2/3)),list(pole,2,1,+infinity,-infinity),list(horizontal_asymptote,1))
+classify_continuity_at((x^2-1)/(x^2-x-2),x,-1)[exato] undetermined

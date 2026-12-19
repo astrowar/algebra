@@ -1819,3 +1819,53 @@ inteiros fora da faixa do transportador textual recusam com qualifier nomeado
 'x+99999999999999999999'). Antes: recusa-anonima sem motivo/coluna (PENDENTE-SHC-174 medido).
 Parser inalterado (continua aceitando o token; a recusa vive na conversao, conforme pin
 SMU_PREP_SHC174_LANDADO=1 em test_parser.c).
+
+Lote RESIDUAL-E1..E4 (auditoria de lacunas §2/§5.2: cobertura de corpus das faces ja existentes,
+nenhuma linha de codigo tocada — pins de characterization com prova matematica a mao):
+
+## 360_parity_impar_racional
+`parity(x+1/x,x)` → `odd`. Prova a mao (S17 cap 3, Ex 11.23 do gabarito): f(-x) = -x + 1/(-x)
+= -(x + 1/x) = -f(x), logo IMPAR — verificado pela propria lib via substitute+expand (camino
+racional provado, nao palpite). Residual E2 da auditoria: face `parity` vivel desde o SPRINT-1/F2
+mas sem pin de caso ÍMPAR racional no corpus (so paridade par Existia indiretamente). no-gt.
+
+## 361_parity_transcendente_ausencia
+`parity(sin(x),x)` → `[exato] unknown` MESMO com `verbose on`: o canal conditions permanece vazio
+para vereditos-átomo — a causa interna (`parity_not_proved`, exposta na API ParityReport) nao vaza
+para a tela. Honestidade pinada de proposito: sin(x) É matematicamente ímpar, mas a porta só publica
+Even/Odd quando há PROVA (domínio racional/polynomial); ausencia de prova NUNCA vira veredito nem
+deixa rastro silencioso inventado. Residual E2 da auditoria (o literal pedido vive no Report da lib;
+a face publica o ÁTOMO honesto). Pin reverso: se um dia a lib provar paridade transcendental, este
+golden muda com justificativa escrita. no-gt.
+
+## 362_angle_cos_symbolico
+`angle_cos([1,3],[2,1])` → `5 * (10^(1/2) * 5^(1/2))^(-1)`. Prova a mao (A1 §§1.4–1.6, Thm 1.18 /
+definição de ângulo): cosθ = (u·v)/(‖u‖‖v‖) = (2+3)/(√10·√5) = 5/√50 = 1/√2 → θ = 45°. A forma
+publicada é EXATA por construção (normas radicais sobrevivem inteiras na árvore — política D29/T02
+anti-decimal); a casa publica cosθ exato e reserva θ (decisão registrada no header de
+vector_geometry.hpp). Shape-alvo WL conceitual (FullSimplify medido no doc de paridade E1), não
+oracle byte-a-byte. Residual E1 da auditoria. no-gt.
+
+## 363_project_onto_eixo_simbolico
+`project_onto([x,y],[a,b])` → recusa NOMEADA `<project_onto_pivot_unverified>`. O pivô da
+projeção é u·u = a²+b², cujo zero-test é INDECISO para símbolos sem hipótese — publicar valor aqui
+seria palpite mudo sobre eixo possivelmente nulo. Ausência sobre palpite (contrato
+DES-12/ZeroTest): a condição Nonzero(a²+b²) existe na API (ProjectionResult.conditions) e a borda
+recusa nomeadamente em vez de fingir invertibilidade. Residual E1 da auditoria (recusa COM causa,
+ado lado do golden anterior que media o valor concreto). no-gt.
+
+## 364_buraco_continuidade_humildade
+Cruzamento E3×E4 sugerido pela auditoria (§2 E3 residual): a mesma expressão
+`(x^2-1)/(x^2-x-2)` = `(x-1)(x+1)/((x-2)(x+1))` passa pelas duas faces. analyze_rational detecta o
+BURACO em x=-1 com altura 2/3 (forma reduzida (x-1)/(x-2) avaliada em -1: (-2)/(-3) = 2/3 ✓), o
+POLO em x=2 com lados +∞/-∞ (numerador(2)=3>0 sobre zero simples ✓) e a assíntota HORIZONTAL y=1
+(graus iguais, razão 1/1 ✓ — Thm 11.16). classify_continuity_at NO BURACO responde `undetermined`:
+a função literalmente NÃO está definida em x=-1 (0/0) e a classificação de lados não cancela fatores
+comuns sozinha — humildade honesta pinada, não defeito fingido de resolvido. no-gt.
+
+## 365_obliqua_cruzada_ex11_19
+Golden NEGATIVO de ingenuidade (Ex 11.19 / Thm 11.21 — residual E4 da auditoria): `x^3/(x^2-1)`
+divide como x + x/(x^2-1) → ASSÍNTOTA OBLÍQUA y=x com RESTO x/(x^2-1) que ANULA em x=0 — ou seja, a curva CRUZA sua própria assíntota obliqua na origem (f(0)=0 está sobre y=x ✓). O laudo
+publica `crosses_asymptote,list(0)`: quem lê sabe que "assíntota" aqui NÃO implica "nunca toca".
+Polos ±1 com lados ±∞ (numerador não-nulo nas bordas ✓). Prova aritmética completa à mão; sem
+oracle WL necessário (Thm do livro + divisão polinomial verificável). no-gt.

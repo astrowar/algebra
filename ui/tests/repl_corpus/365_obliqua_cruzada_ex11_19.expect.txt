@@ -1,0 +1,1 @@
+analyze_rational(x^3/(x^2-1),x)[exato] list(list(pole,-1,1,+infinity,-infinity),list(pole,1,1,+infinity,-infinity),list(slant_asymptote,x),list(crosses_asymptote,list(0)))
