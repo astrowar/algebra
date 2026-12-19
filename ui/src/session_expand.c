@@ -167,24 +167,52 @@ typedef struct exp_scope {
  * (nao um valor): expandir o binding ali destroi a chamada ('x=0' fazia
  * solve(x*x==0,x) virar solve((0)*(0)==0,(0)) e recusar sem causa). O
  * argumento-designador e copiado verbatim; os demais expandem normalmente.
- * mode 1 = segundo argumento; mode 2 = ultimo argumento. */
-unsigned sm_designator_mode(const char* name, unsigned len) {
-  static const struct { const char* name; int mode; } kTab[] = {
-    {"diff", 1}, {"intg", 1}, {"lim", 1}, {"series", 1}, {"taylor", 1},
-    {"roots", 1}, {"find_root", 1}, {"n_sum", 1}, {"n_product", 1},
-    {"n_integrate", 1}, {"optimize", 1}, {"substitute", 1},
-    {"analyze_rational", 1}, {"grad", 1}, {"jac", 1}, {"hess", 1},
-    {"divergence", 1}, {"curl", 1}, {"scalar_curl", 1},
-    {"classify_critical_point", 1}, {"parity", 1},
-    {"classify_continuity_at", 1}, {"D", 1}, {"dsolve", 1}, {"solve", 2},
-  };
+ * mode 1 = segundo argumento; mode 2 = ultimo argumento. FONTE UNICA de
+ * metadados de designador: aridade espelha a tabela CMD (session.c) para
+ * nomes de comando e os ramos de eval_expression_op para formas-expr;
+ * o guard test_universal_expr confere os dois lados. only_when != 0:
+ * designador so quando a aridade == only_when (dsolve: forma (eq,y)). */
+typedef struct {
+  const char* name;
+  unsigned mode;
+  unsigned min_args;
+  unsigned max_args;
+  unsigned only_when;
+} designator_entry;
+static const designator_entry kDesignators[] = {
+  {"diff", 1, 2, 3, 0}, {"intg", 1, 2, 5, 0}, {"lim", 1, 3, 4, 0},
+  {"series", 1, 4, 4, 0}, {"taylor", 1, 3, 3, 0}, {"roots", 1, 2, 2, 0},
+  {"find_root", 1, 4, 4, 0}, {"n_sum", 1, 4, 5, 0}, {"n_product", 1, 4, 5, 0},
+  {"n_integrate", 1, 2, 9, 0}, {"optimize", 1, 2, 2, 0},
+  {"substitute", 1, 3, 3, 0}, {"analyze_rational", 1, 2, 2, 0},
+  {"grad", 1, 2, 2, 0}, {"jac", 1, 2, 2, 0}, {"hess", 1, 2, 2, 0},
+  {"divergence", 1, 2, 2, 0}, {"curl", 1, 2, 2, 0},
+  {"scalar_curl", 1, 4, 4, 0}, {"classify_critical_point", 1, 3, 3, 0},
+  {"parity", 1, 2, 2, 0}, {"classify_continuity_at", 1, 3, 3, 0},
+  {"D", 1, 2, 3, 0}, {"dsolve", 1, 2, 6, 2}, {"solve", 2, 2, 4, 0},
+};
+static const designator_entry* find_designator(const char* name, unsigned len) {
   unsigned k;
-  for (k = 0; k < sizeof(kTab) / sizeof(kTab[0]); k++) {
-    if (sm_strlen(kTab[k].name) == len && span_same(name, (unsigned)sm_strlen(kTab[k].name), kTab[k].name)) {
-      return kTab[k].mode;
+  for (k = 0; k < sizeof(kDesignators) / sizeof(kDesignators[0]); k++) {
+    if (sm_strlen(kDesignators[k].name) == len &&
+        span_same(name, len, kDesignators[k].name)) {
+      return &kDesignators[k];
     }
   }
-  return 0;
+  return NULL;
+}
+unsigned sm_designator_mode(const char* name, unsigned len) {
+  const designator_entry* e = find_designator(name, len);
+  return e != NULL ? e->mode : 0u;
+}
+unsigned sm_designator_arity(const char* name, unsigned len, unsigned* min_args,
+                             unsigned* max_args, unsigned* only_when) {
+  const designator_entry* e = find_designator(name, len);
+  if (e == NULL) return 0u;
+  *min_args = e->min_args;
+  *max_args = e->max_args;
+  *only_when = e->only_when;
+  return e->mode;
 }
 
 static bool is_shadowed(const exp_scope* scope, const char* name, unsigned len) {
@@ -226,12 +254,11 @@ static exp_rc expand_walk(sm_session* s, exp_state* es, const exp_scope* scope,
       {
         unsigned k2 = j;
         int dmode = 0;
+        unsigned only_when = 0;
         while (k2 < len && (src[k2] == ' ' || src[k2] == '\t')) k2++;
         if (k2 < len && src[k2] == '(' && find_var(s, src + i, j - i) == NULL) {
-          dmode = (int)sm_designator_mode(src + i, j - i);
-          if (dmode == 1 && j - i == 6u && span_same(src + i, 6u, "dsolve")) {
-            /* dsolve: designador so na forma (eq, y); decidido apos a contagem */
-          }
+          unsigned dmin = 0, dmax = 0;
+          dmode = (int)sm_designator_arity(src + i, j - i, &dmin, &dmax, &only_when);
         }
         if (dmode != 0) {
           unsigned depth = 1u;
@@ -257,9 +284,9 @@ static exp_rc expand_walk(sm_session* s, exp_state* es, const exp_scope* scope,
               } else if (src[t] == '(' || src[t] == '[') d2++;
               else if (src[t] == ')' || src[t] == ']') d2--;
             }
-            /* dsolve por classe (>=3 argumentos): sem designador */
-            if (!(dmode == 1 && j - i == 6u && span_same(src + i, 6u, "dsolve") && nspans != 2u) &&
-                !overflow_spans && nspans >= 2u) {
+            /* designador restrito a aridade (only_when, ex.: dsolve por classe):
+             * fora dela, expansao comum de todos os argumentos */
+            if (!(only_when != 0u && nspans != only_when) && !overflow_spans && nspans >= 2u) {
               unsigned di = (dmode == 1) ? 1u : nspans - 1u;
               unsigned a;
               bool ok = true;

@@ -110,6 +110,14 @@ unsigned sm_command_count(void) { return (unsigned)N_COMMANDS; }
 const char* sm_command_name(unsigned i) {
   return i < (unsigned)N_COMMANDS ? commands[i].name : NULL;
 }
+/* Aridade da tabela CMD (leitura): o guard de designadores confere que a
+ * tabela designadora espelha exatamente estas faixas para nomes de comando. */
+unsigned sm_command_arity(unsigned i, unsigned* min_args, unsigned* max_args) {
+  if (i >= (unsigned)N_COMMANDS) return 0u;
+  *min_args = commands[i].min_args;
+  *max_args = commands[i].max_args;
+  return 1u;
+}
 
 static const cmd_entry* find_command(const char* name, unsigned len) {
   int i;

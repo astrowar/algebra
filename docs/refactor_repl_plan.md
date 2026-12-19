@@ -167,6 +167,19 @@ separado e arriscado):
 
 **Saída:** paridade testada em CI; divergência vira falha de teste, não bug.
 
+**Concluída em 19/dez/2026** (`refactor(repl): Fase 4`): a tabela designadora
+de `session_expand.c` virou fonte única enriquecida (`mode`, `min_args`,
+`max_args`, `only_when` — o caso especial do `dsolve` saiu do `expand_walk`
+para a tabela); novos accessors `sm_designator_arity` e `sm_command_arity`.
+`guard_designators_match_expected` confere modo+aridade+only_when contra a
+lista esperada, sanidade estrutural do modo, e espelhamento exato da faixa
+CMD para nomes de comando. Teste negativo: mutar `intg` 2-5→2-4 falha com
+2 divergências nomeadas. `full_check`: lib 30/30, UI **333/333**, guard OK.
+
+Decisão registrada: os dois paths de dispatch (CMD × expressão) seguem
+separados por design (textos crus vs AST) — a Fase 4 unifica só os
+*metadados*, não os paths.
+
 ## Fase 5 — Estado global do adaptador (decisão, 1 dia)
 
 Auditar os 9 usos de `g_declared_storage`/`g_derivative_computed_mode`
