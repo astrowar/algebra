@@ -774,6 +774,54 @@ void pin_uiwave_e6_numeric_faces_family() {
 
 }  // namespace
 
+/* ESTADO GLOBAL DO ADAPTADOR (Fase 5 do refactor): o registro de funcoes
+ * declaradas e process-global por design (modelo de processo unico; nenhum
+ * host chama destroy e o engine e stateless). O contrato testado aqui e
+ * chave-por-nome sob intercalacao: declarar y e z, usar ambos, remover y
+ * e ver z intacto — nunca last-write-wins. */
+void pin_declared_registry_interleaved() {
+  sm_result ev{};
+  const char* decl_y[2] = {"y", "x"};
+  const char* decl_z[2] = {"z", "t"};
+  HT_CHECK(g_engine.invoke(g_engine.user, SYM_OP_DECLARE_FN, decl_y, 2, &ev) == SYM_OP_OK);
+  HT_CHECK(g_engine.invoke(g_engine.user, SYM_OP_DECLARE_FN, decl_z, 2, &ev) == SYM_OP_OK);
+  HT_CHECK(invoke_eval("D(y,x)", &ev));
+  HT_CHECK(std::strcmp(ev.text, "derivative(y,list(1))") == 0);
+  HT_CHECK(invoke_eval("D(z,t)", &ev));
+  HT_CHECK(std::strcmp(ev.text, "derivative(z,list(1))") == 0);
+  const char* undecl_y[1] = {"!y"};
+  HT_CHECK(g_engine.invoke(g_engine.user, SYM_OP_DECLARE_FN, undecl_y, 1, &ev) == SYM_OP_OK);
+  /* y removido: D(y,x) volta a ser recusa nomeada; z permanece declarada */
+  HT_CHECK(!invoke_eval("D(y,x)", &ev));
+  HT_CHECK(std::strcmp(ev.qualifier, "function_status_undeclared") == 0);
+  HT_CHECK(invoke_eval("D(z,t)", &ev));
+  HT_CHECK(std::strcmp(ev.text, "derivative(z,list(1))") == 0);
+  const char* undecl_z[1] = {"!z"};
+  HT_CHECK(g_engine.invoke(g_engine.user, SYM_OP_DECLARE_FN, undecl_z, 1, &ev) == SYM_OP_OK);
+}
+
+/* g_derivative_computed_mode: op_eval liga o modo calculado SO durante a
+ * conversao da expressao avulsa e RESTAURA sempre. Depois de D(sin(x),x)
+ * calculado, a rota dsolve (formal) continua classificando D(y(x),x). */
+void pin_deriv_computed_mode_restored() {
+  sm_result ev{};
+  const char* decl_y[2] = {"y", "x"};
+  HT_CHECK(g_engine.invoke(g_engine.user, SYM_OP_DECLARE_FN, decl_y, 2, &ev) == SYM_OP_OK);
+  HT_CHECK(invoke_eval("D(sin(x),x)", &ev));
+  HT_CHECK(std::strcmp(ev.text, "cos(x)") == 0);
+  /* forma argc==3 (eq, dependente, variavel): a rota normaliza dep(var)
+   * por conta propria — o invoke direto nao passa pela expansao da sessao
+   * que normalizaria y(x) -> y na forma de 2 argumentos */
+  const char* argv[3] = {"D(y(x),x)+1==0", "y", "x"};
+  sm_result out{};
+  HT_CHECK(g_engine.invoke(g_engine.user, SYM_OP_DEQ, argv, 3, &out) == SYM_OP_OK);
+  /* texto bruto do engine e a forma canonica (a sessao rende '-x + C1') */
+  HT_CHECK(std::strcmp(out.qualifier, "direct") == 0);
+  HT_CHECK(std::strstr(out.text, "C1") != nullptr);
+  const char* undecl_y[1] = {"!y"};
+  HT_CHECK(g_engine.invoke(g_engine.user, SYM_OP_DECLARE_FN, undecl_y, 1, &ev) == SYM_OP_OK);
+}
+
 int main() {
   symmath_engine_init(&g_engine);
   HT_RUN(guard_every_command_has_expression_form);
@@ -791,6 +839,8 @@ int main() {
   HT_RUN(pin_cmd_expr_equivalence_top5);
   HT_RUN(pin_owner_solve_value_pipeline);
   HT_RUN(pin_owner_solve_value_bordas);
+  HT_RUN(pin_declared_registry_interleaved);
+  HT_RUN(pin_deriv_computed_mode_restored);
   HT_RUN(pin_named_refusal_channel);
   return HT_SUMMARY();
 }

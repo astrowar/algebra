@@ -67,8 +67,13 @@ sm_status op_declare_fn(const char* const* argv, int argc, sm_result* out) {
       unsigned nlen = len - 1u;
       for (unsigned k = 0u; k < g_n_declared_functions; k++) {
         if (name_span_eq(nm, nlen, g_declared_functions[k])) {
+          /* desloca AMBOS os arrays: g_declared_vars[k] aponta para o slot
+           * de g_declared_var_storage da propria entrada; deslocar so o nome
+           * deixava a entrada seguinte com a variavel da removida (medido:
+           * declarar y=function(x), z=function(t); remover y; D(z,t) -> 0). */
           for (; k + 1u < g_n_declared_functions; k++) {
             g_declared_functions[k] = g_declared_functions[k + 1u];
+            g_declared_vars[k] = g_declared_vars[k + 1u];
           }
           g_n_declared_functions--;
           break;

@@ -193,6 +193,15 @@ Auditar os 9 usos de `g_declared_storage`/`g_derivative_computed_mode`
 **Saída:** decisão registrada em `docs/audit_repl_eval_fold.md` ou novo doc
 curto; comportamento idêntico.
 
+**Concluída em 19/dez/2026** (`refactor(repl): Fase 5`): decisão = **manter
+process-global** (mover exigiria heap em `engine_init` + `destroy` que nenhum
+host chama; contrato stateless preservado). Auditoria registrada em
+`docs/adapter_estado_global.md`. A auditoria achou um bug real: a remoção
+(`!nome`) deslocava só `g_declared_functions`, deixando `g_declared_vars`
+ apontando para a variável da entrada removida — corrigido + travado por
+`pin_declared_registry_interleaved` e `pin_deriv_computed_mode_restored`.
+`full_check`: lib 30/30, UI **333/333**, guard OK.
+
 ## Fase 6 — Endurecimento (contínuo)
 
 - Estender `ui/tests/test_fuzz.c` para a expansão: propriedades (expansão de
