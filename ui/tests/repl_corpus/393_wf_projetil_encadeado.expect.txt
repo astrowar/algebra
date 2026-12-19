@@ -1,0 +1,13 @@
+v0=20[exato] 20
+g=49/5[exato] 49/5
+vx=v0*2^(1/2)/2[exato] 20 * 2^(1 * 2^(-1)) * 1/2
+vy=v0*2^(1/2)/2[exato] 20 * 2^(1 * 2^(-1)) * 1/2
+R=2*vx*vy/g[exato] 4000 * (2^(1 * 2^(-1)))^2 * 196^(-1)
+T=2*vy/g[exato] 200 * 2^(1 * 2^(-1)) * 98^(-1)
+H=vy^2/(2*g)[exato] 2000 * (2^(1 * 2^(-1)))^2 * 392^(-1)
+numv(R)[aproximado] ~40.816327
+numv(T)[aproximado] ~2.886150
+numv(H)[aproximado] ~10.204082
+numv(sqrt(vx^2+vy^2))[aproximado] ~20.000000
+clear
+simplify(vy^2/(2*g)-g*(2*vy/g)^2/8)[exato] 0

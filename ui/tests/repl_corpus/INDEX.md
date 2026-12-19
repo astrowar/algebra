@@ -2065,3 +2065,22 @@ grad publica `6 * y` (W5 corrigido: fold de coeficientes); sem laço, iteração
 
 ## 392_wf_area_volume_revolucao
 Área entre x e x² = 1/6; volumes 8π e π/3. Controle positivo.
+
+Lote WORKFLOWS ENCADEADOS (parâmetros entram como bindings e fluem de etapa
+para etapa — resolução de problema, não bateria de comandos; achados W6–W9
+em docs/workflows_engineering_physics.md). FAIXA: 393–395. no-gt.
+
+## 393_wf_projetil_encadeado
+Projétil 45°, v0=20, g=49/5: vx/vy → R, T, H → numv (40.816327, 2.886150,
+10.204082); velocidade de impacto 20 (conservação); identidade H=gT²/8
+verificada simbolicamente após clear (W6 teto de 8 bindings; W7 profundidade
+na expansão de bindings; W8 numv não digita trig).
+
+## 394_wf_mola_massa_parametrica
+m=2, k=8: w=sqrt(k/m) → numv → w=2 (redefinição) → dsolve constcoef limpo;
+verificação por substituição → 0; período numv(2*pi/2) (W9 dsolve paramétrico
+não simplifica a família).
+
+## 395_wf_circuito_rc_parametrico
+R=10, C=1/10: tau=R*C=1 → dsolve(D(V,t)+V/tau==0) → exp(-t)*C1; V0=10 e
+numv em t=1,2,5. Controle positivo do encadeamento.

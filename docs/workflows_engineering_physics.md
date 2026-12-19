@@ -80,6 +80,30 @@ forma de sinal). Casos 310 e 391 regenerados.
   porque `grad` não substitui o binding das variáveis designadoras — o
   design de escopo lexical paga aqui.
 
+## Workflows encadeados (393–395): parâmetros fluindo entre etapas
+
+A segunda leva usa bindings como memória do problema: parâmetros entram
+(`v0`, `g`, `m`, `k`, `R`, `C`), derivadas são computadas de anteriores
+(`vx`, `vy`, `R`, `T`, `H`, `tau`, `w`) e o solver/avaliação consomem os
+valores derivados. Achados novos:
+
+- **W6 — teto de 8 bindings** (`SYM_UI_MAX_VARS`): o projétil com `c`/`s`
+  separados estourava; embutir √2/2 em `vx`/`vy` resolveu. Workflows
+  longos precisam de `clear` por fase.
+- **W7 — verificação via bindings estoura profundidade**: `simplify(H-g*T^2/8)`
+  com H/T expandindo para `vx`/`vy`/`v0`/`g` dá `nesting too deep`; a
+  identidade só fecha com símbolos soltos. A expansão textual de bindings
+  aninhados não simplifica antes de reparsear — um `fold` pós-expansão
+  (F1) na linha expandida mitigaria, mas o teto de profundidade do parser
+  é o gargalo.
+- **W8 — `numv` não digita trigonométricas** (mesma família de W4):
+  `numv(cos(pi/4))` recusa `transcendent_not_digitized` e decimais de 10
+  dígitos nem parseiam. O contorno é a forma racional (√2/2).
+- **W9 — `dsolve` paramétrico não simplifica a família**: `w=sqrt(k/m)`
+  dentro de `dsolve` devolve `cos(((4^(1*2^(-1)))^2)^(1/2) * t)`. O
+  contorno é redefinir o parâmetro com o valor numérico confirmado por
+  `numv` (redefinição de binding é permitida).
+
 ## Lacuna estrutural: não há laço
 
 Nenhum workflow de otimização/numérico consegue iterar de verdade: a

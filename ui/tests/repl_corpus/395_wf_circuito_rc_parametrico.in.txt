@@ -1,0 +1,8 @@
+R=10
+C=1/10
+tau=R*C
+dsolve(D(V,t)+V/tau==0,V,t)
+V0=10
+numv(V0*exp(-1))
+numv(V0*exp(-2))
+numv(V0*exp(-5))

@@ -1,0 +1,8 @@
+R=10[exato] 10
+C=1/10[exato] 1/10
+tau=R*C[exato] 1
+dsolve(D(V,t)+V/tau==0,V,t)[exato] <constcoef> exp(-t) * C1
+V0=10[exato] 10
+numv(V0*exp(-1))[aproximado] ~3.678794
+numv(V0*exp(-2))[aproximado] ~1.353353
+numv(V0*exp(-5))[aproximado] ~0.067379

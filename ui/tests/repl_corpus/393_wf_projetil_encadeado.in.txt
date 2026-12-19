@@ -1,0 +1,13 @@
+v0=20
+g=49/5
+vx=v0*2^(1/2)/2
+vy=v0*2^(1/2)/2
+R=2*vx*vy/g
+T=2*vy/g
+H=vy^2/(2*g)
+numv(R)
+numv(T)
+numv(H)
+numv(sqrt(vx^2+vy^2))
+clear
+simplify(vy^2/(2*g)-g*(2*vy/g)^2/8)
