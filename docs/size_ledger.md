@@ -1781,3 +1781,66 @@ gc-sections, metodologia §14/§19) FICA PARA O GATE DO DONO (R-wave): o caminho
 chamada — consumidores que NÃO usam n_integrate com ranges≥2 nem integrate_iterated mantêm
 behavior idêntico e gc-sections tem precedente de remover código não-consumido (§19: tour Δ0B).
 Nenhum byte removido de código existente; defaults/goldens preservados byte-a-byte.
+
+### 20.1 GATE PÓS-LINK gc-sections da fatia SPRINT-2 lib — EXECUTADO dez/2026 (sub-seção ADITIVA do §20)
+
+Fecha o "[MEDIR-DEPOIS … fica para o gate do dono]" registrado acima. Setup reproduzível: builds
+ISOLADOS do perfil embed (§10.1: MinSizeRel + EMBEDDED_FLAGS + EMBEDDED_PROFILE, `-Oz`, gc-sections)
+em `tmp/rom_base_src`→`tmp/rom_base_build` @ **cfff4da** (pré-fatia) e árvore viva→`tmp/rom_post_build`
+@ **da2a491** (pós-fatia); sondas de consumidor mínimo em `tmp/s2lib_postlink/*.cpp` compiladas com as
+flags VERBATIM do alvo `symmath_api_tour` (extraídas de `ninja -t commands`) e linkadas com
+`-Wl,--gc-sections -Wl,-Map` (cross-check por map-file, metodologia §14.1). Script único:
+`tmp/s2lib_postlink/measure.sh`. ATRIBUIÇÃO LIMPA: entre cfff4da..da2a491 os ÚNICOS commits que
+tocaram os três TUs da fatia são os próprios commits da fatia (`git log --oneline cfff4da..HEAD --
+src/numeric/integrate.cpp src/numeric/num_detail.cpp src/calculus/integrate.cpp` ⇒ f59f2a6 + fdace6f),
+logo todo delta daqueles arquivos é da fatia; deltas de artefato INTEIRO incluem commits
+intervencionados e estão marcados como tal.
+
+| Artefato (stripped = o número de flash) | base cfff4da | post da2a491 | Δ |
+|---|---:|---:|---:|
+| `libsymmath.a` (árvore inteira) | 4.121.808 B | 4.203.752 B | **+81.944 B** *(inclui commits intervencionados)* |
+| `symmath_api_tour.stripped.exe` | 871.438 B | 877.070 B | **+5.632 B** *(inclui intervencionados)* |
+| sonda `probe_sym` (só simbólico: intg/intg_definite) | 395.278 B | 412.174 B | +16.896 B |
+| sonda `probe_1d` (+ n_integrate UMA faixa) | 414.734 B | 439.310 B | +24.576 B |
+| sonda `probe_nd` (+ integrate_iterated ranges≥2 e n_integrate multidim) | 417.806 B | 442.382 B | +24.576 B |
+
+Nível OBJETO no perfil embed (.text; a mesma grandeza que a tabela acima registrou sob `-Os`, onde a
+fatia somou +8,8 KiB):
+
+| TU da fatia | base | post | Δ |
+|---|---:|---:|---:|
+| `src/numeric/integrate.cpp.obj` | 8.832 B | 15.792 B | **+6.960 B** |
+| `src/numeric/num_detail.cpp.obj` | 8.672 B | 8.736 B | +64 B |
+| `src/calculus/integrate.cpp.obj` | 68.304 B | 68.480 B | +176 B |
+| **Total da fatia** | — | — | **≈ +7,0 KiB** |
+
+PÓS-LINK RETIDO (evidência primária = símbolos, via `nm -S` no exe não-stripado; soma dos símbolos do
+motor aninhado/preparação de faixas):
+
+| Consumidor | bytes da fatia retidos pós-gc-sections |
+|---|---:|
+| simbólico puro (`probe_sym`) — não linca integração numérica | **0 B** (base e post) |
+| chama `n_integrate` com UMA faixa (`probe_1d`) | **6.560 B** |
+| chama `integrate_iterated` ranges≥2 + `n_integrate` multidim (`probe_nd`) | **6.560 B** |
+
+Leitura honesta (três achados, nenhum favorável ao slice):
+
+1. **O precedente §19 se confirma onde vale:** um app que só usa a superfície simbólica não paga UM
+   byte pelo motor N-dim/E6 — gc-sections não o deixa entrar no link (0 B medido nas duas árvores).
+2. **Onde gc-sections NÃO ajuda:** o dispatch multidimensional vive DENTRO da função pública
+   `n_integrate`, então qualquer consumidor que linke integração numérica — mesmo usando só a faixa
+   única — retém os ~6,5 KiB do motor. Saída disponível ao dono (é mudança de API, fora deste lote):
+   porta separada para `ranges.size() >= 2` devolveria esses bytes por gc-sections a quem integra 1D.
+3. **Margem marginal medida entre sondas na MESMA lib:** `probe_nd − probe_1d = +3.072 B` stripped, dos
+   quais **0 B** atribuíveis a símbolos novos da biblioteca (`comm` das listas `nm` é vazio) — o resíduo
+   é instanciação do próprio consumidor (lambda/`std::function`/`.rdata`), não a fatia.
+
+Sanidade do mecanismo no mesmo link: remover `--gc-sections` pesa +251,9…+254,5 KB por sonda
+(ex.: `probe_1d` 439.310 → 693.774 B stripped) — o coletor funciona; ele apenas não distingue dentro
+de uma função pública. Ressalva METODOLÓGICA registrada: `ar t libsymmath.a` contém DOIS membros com o
+nome `integrate.cpp.obj` (colisão de basename do `ar qc`), portanto a atribuição por objeto via
+map-file é ambígua para esse nome — daí a evidência primária ter sido por símbolo (`nm`).
+
+Veredito do gate: EXECUTADO e registrado. Nenhum byte removido de código existente; defaults/goldens
+preservados byte-a-byte; caminho 1D do `n_integrate` inalterado (medido também funcionalmente: as duas
+sondas rodam rc=0 sobre a lib post). Ctest raiz 29/29 verde nesta árvore.
