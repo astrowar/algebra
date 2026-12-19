@@ -1,0 +1,11 @@
+lim(sin(theta)/theta,theta,0)
+series(sin(theta),theta,0,4)
+L=1
+g=4
+w=sqrt(g/L)
+numv(w)
+dsolve(D(theta,t,2)+4*theta==0,theta,t)
+simplify(diff(cos(2*t),t,2)+4*cos(2*t))
+T=2*pi/w
+numv(2*pi/2)
+lim(exp(-t),t,inf)

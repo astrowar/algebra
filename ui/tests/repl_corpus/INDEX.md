@@ -2084,3 +2084,10 @@ não simplifica a família).
 ## 395_wf_circuito_rc_parametrico
 R=10, C=1/10: tau=R*C=1 → dsolve(D(V,t)+V/tau==0) → exp(-t)*C1; V0=10 e
 numv em t=1,2,5. Controle positivo do encadeamento.
+
+## 396_wf_pendulo_limites
+Pendulo de pequena amplitude (L=1, g=4): lim sin(theta)/theta -> 1 justifica
+a linearizacao; series exibe -theta^3/6; dsolve constcoef cos(2t)/sin(2t);
+verificacao por substituicao -> 0; periodo pi. Fronteira W10: derivada pela
+definicao (quociente de diferencas) e limites em +-inf devolvem <unknown>
+(motor de limites mono-variavel, coeficientes Rational).

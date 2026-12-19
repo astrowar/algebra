@@ -104,6 +104,18 @@ valores derivados. Achados novos:
   contorno é redefinir o parâmetro com o valor numérico confirmado por
   `numv` (redefinição de binding é permitida).
 
+## Workflow de limites (396): derivada só com limites — não ainda
+
+O pêndulo de pequena amplitude (396) usa o limite `sin θ/θ → 1` como
+justificativa da linearização — e funciona. Mas a pergunta direta "derivada
+só pela definição" (`lim(((x+h)^2−x^2)/h, h, 0)`) devolve `<unknown>`:
+mesmo `lim(x+h, h, 0)` falha. Causa: o motor de limites é mono-variável
+por construção (`CanonPoly` com coeficientes `Rational`; `eval_at` rejeita
+qualquer símbolo que não seja a variável do limite). Generalizar para
+coeficientes simbólicos (parâmetro `x`) é redesenho do motor, não patch.
+Limites em ±∞ (`lim(exp(-t),t,inf)`) têm o mesmo destino. Achado **W10**
+(lib, feature).
+
 ## Lacuna estrutural: não há laço
 
 Nenhum workflow de otimização/numérico consegue iterar de verdade: a
