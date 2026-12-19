@@ -120,6 +120,9 @@ static int symmath_suite_noint_multidim() {
     // [TODO-E6-GAUSS] WL dá π para a gaussiana em ℝ²; a lib mantém AUSÊNCIA honesta até existir
     // identidade de produto sobre faixas infinitas (plano em tmp/sprint2lib_progress.md). Pin
     // characterization: quando essa capacidade chegar, este pin inverte deliberadamente.
+    // [MEDIDO no ciclo seguinte — ver e6_gauss_inf_gap_medido] o witness abaixo é
+    // exp(add(-1,x^2,-1,y^2)) = e^{x^2+y^2-2}: expoente POSITIVO, portanto DIVERGE em ℝ². O GT π
+    // pertence à forma sinalizada e^{-(x^2+y^2)}; corrigir o witness ANTES de implementar.
     const IntegrationResult r = integrate_iterated(
         exp(add({NN(-1), pow(X(), 2), NN(-1), pow(Y(), 2)})),
         {IteratedRange{X(), negative_infinity(), positive_infinity()},
@@ -255,6 +258,49 @@ static int symmath_suite_noint_multidim() {
     check(same(a.value.value) == same(b.value.value) && same(a.value.error) == same(b.value.error) &&
               a.evaluations == b.evaluations,
           "[n-int] determinismo: duas execuções idênticas (valor/cota/amostras)");
+  });
+
+  scenario("e6_gauss_inf_gap_medido", [] {
+    // [TODO-E6-GAUSS ADIADO — motivo MEDIDO; sonda tmp/s2lib_postlink/gauss_facts.cpp] A ausência da
+    // gaussiana em ℝ² NÃO é falta de primitiva nem de √π: são as peças medidas abaixo. Pin de gap
+    // append-only — registra ONDE a capacidade trava para o ciclo seguinte não redescobrir do zero.
+    auto full_real = [](const Expression& v) {
+      return IteratedRange{v, negative_infinity(), positive_infinity()};
+    };
+    const Expression x = X();
+    const Expression neg_gauss = exp(mul({NN(-1), add({pow(x, 2), pow(Y(), 2)})}));
+    const IntegrationResult gauss = integrate_iterated(neg_gauss, {full_real(x), full_real(Y())});
+    check(!gauss.resolved(), "[E6][GAUSS] e^{-(x²+y²}) em ℝ² segue ausência (GT Wolfram = π)");
+    check(gauss.status == IntegrationStatus::Unevaluated && gauss.failure == FailureKind::NotSupported,
+          "[E6][GAUSS] causa tipada NotSupported/Unevaluated (nunca palpite numérico)");
+    /* CAUSA HOJE SEM LITERAL: refusal == None porque o estágio interno morre em verified_primitive
+     * na linha de borda infinita. Nomear esse gap exige literal novo no enum PÚBLICO + espelho
+     * esp32 do header (fora deste território/onda); registrado como pendência, não improvisado aqui. */
+    check(gauss.refusal == IntegrationRefusal::None,
+          "[E6][GAUSS] gap ainda sem token nomeado (pendência registrada, não inventada no teste)");
+    // Produto explicitamente fatorado (cada fator depende de UMA variável): MESMA ausência — prova que
+    // o bloqueio é a borda infinita, não a falta de regra de fatoração no integrando.
+    const Expression factored = mul({exp(mul({NN(-1), pow(x, 2)})), exp(mul({NN(-1), pow(Y(), 2)}))});
+    const IntegrationResult prod = integrate_iterated(factored, {full_real(x), full_real(Y())});
+    check(!prod.resolved() && prod.status == IntegrationStatus::Unevaluated,
+          "[E6][GAUSS] produto fatorado também ausente (bloqueio = borda −inf, não a forma)");
+    // M1 por meio independente: a MEIA-reta já existe e está publicada (pin irmão no pole audit),
+    // logo o √π do GT está ao alcance — falta o caminho de borda INFERIOR infinita.
+    const IntegrationResult half =
+        integrate_definite(exp(mul({NN(-1), pow(x, 2)})), IteratedRange{x, NN(0), positive_infinity()});
+    check(half.status == IntegrationStatus::Closed, "[E6][GAUSS] meia-reta [0,+∞) fecha Closed");
+    check_dump(half.value, "mul(1/2,pow(pi,1/2))",
+               "[E6][GAUSS] ∫₀^∞ e^{-x²}dx = √π/2 publicado (peça JÁ existente)");
+    // E a peça que FALTA, medida na definida simples (primitiva elemental já suportada):
+    const IntegrationResult lower =
+        integrate_definite(NN(1) / add({pow(x, 2), NN(1)}), IteratedRange{x, negative_infinity(), NN(0)});
+    check(!lower.resolved(), "[E6][GAUSS] borda −∞ permanece fora da fatia (ausência honesta)");
+    check(lower.refusal == IntegrationRefusal::SymbolicBounds,
+          "[E6][GAUSS] causa medida: symbolic_bounds_not_rational (não há caminho de borda inferior)");
+    // Controle: a MESMA forma com borda racional fecha ⇒ isola a borda como única variável.
+    const IntegrationResult control =
+        integrate_definite(NN(1) / add({pow(x, 2), NN(1)}), IteratedRange{x, NN(-1), NN(0)});
+    check(control.status == IntegrationStatus::Closed, "[E6][GAUSS] mesma forma em [-1,0] fecha Closed");
   });
 
   return report("noint_multidim OK");
