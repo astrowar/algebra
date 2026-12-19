@@ -1,5 +1,8 @@
 # ONDA-1 lib — pedidos pendentes uiR1/sprint2 (agente lib-bordas, árvore principal)
 
+> **SUPERADO (19/dez)**: onda FECHADA — merge `a6dcb1f` em v2. Registro canonico:
+> `docs/size_ledger.md` §21 + suíte `tests/algebra_rational_reduce_test.cpp`. Este arquivo é log histórico.
+
 Base: v2=30f0142. Baseline MEDIDO: ctest raiz 28/28 verde; guard strings OK.
 
 ## Escopo (3 itens do coordenador)

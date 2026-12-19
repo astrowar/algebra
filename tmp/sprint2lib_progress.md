@@ -1,5 +1,8 @@
 # SPRINT-2 remainder na LIB — progresso (anti-bloqueio do dono)
 
+> **SUPERADO (19/dez)**: ciclo FECHADO — merge `687bc82` em v2. Registro canonico:
+> `docs/size_ledger.md` §20.1 + pins corpus 366+ (INDEX.md). Este arquivo é log histórico.
+
 Missão: itens P1 do roadmap `docs/design/repl_roadmap.md` que NÃO são face pura:
 (1) `integrate_iterated` ranges-lista/E6-superfície; (2) `n_integrate` multidimensional.
 

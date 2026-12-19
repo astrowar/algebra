@@ -27,3 +27,28 @@ no INDEX do corpus).
    faixa via agent_send ANTES do primeiro commit de corpus.
 
 Retomada segura: `git pull`, ler este arquivo + tmp/*_progress.md listados acima.
+
+---
+
+## Atualização — rodada pós-ondas (18–19/dez/2026)
+
+Estado público e verde: v2 = origin/v2 em `e3dd8aa` + docs `2b51fc7`. Root ctest **30/30**,
+UI ctest **329/329**, guard strings RC=0.
+
+**Fechado nesta rodada** (detalhe canônico em cada destino, sem repetir aqui):
+- ONDA-1 lib (merge `a6dcb1f`) → registro: `docs/size_ledger.md` §21.
+- Sprint-2 pendências (merge `687bc82`) → registro: ledger §20.1 + `tmp/sprint2lib_progress.md` (fechamento).
+- Bateria exaustiva REPL (61 casos, zero crashes) + correções E1/E2 (merge `e3dd8aa`, pins corpus
+  377–381) → registro ÚNICO: **`docs/audit_repl_bateria.md`** (E3/E4/E5 abertos com próximo passo).
+- Housekeeping: worktrees/branches da rodada removidos; harness trocou de infra de agentes
+  (`pi-agents@0.47.0` + `pi-scheduler@0.3.2`; requer `/reload` ou sessão nova).
+
+**Pendentes para a próxima sessão (ordem sugerida)** — reproduções e contexto só no doc citado:
+1. **E3** bytes não-ASCII/imprimíveis (decisão do dono) → `docs/audit_repl_bateria.md` §E3.
+2. **feat-sistemas-nl**: merge coordenado pendente (seção anterior, item 1, sigue válido).
+3. **Sprint 3**: faces LU/eigensystem/Part (resolve E4 na raiz) + toolkit Sprint 4.
+4. **E5** rótulo decimal/inteiro (cosmético) → mesmo doc.
+5. Gates do dono: post-link §21, porta ranges≥2 (~6,5 KiB gc), memoization de painel → ledger §§20–21.
+
+Retomada segura: `git pull`, ler este arquivo; detalhes só em `docs/audit_repl_bateria.md` e
+`docs/size_ledger.md` (§§19–21).
