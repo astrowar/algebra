@@ -2169,12 +2169,17 @@ static bool run_session_cmd(sm_session* s, const char* line) {
     } else if (sm_streq(hit.tail, "pretty")) {
       /* [PRETTY] publicacao em infix legivel: mul(2,x) -> 2*x, div(1,add(x,1)) -> 1/(x+1). */
       s->ropts.pretty = true;
-    } else if (sm_streq(hit.tail, "canonical")) {
-      /* Volta a sintaxe de chamada do motor (formato de referencia dos pins). */
+    } else if (sm_streq(hit.tail, "canonical") || sm_streq(hit.tail, "debug")) {
+      /* Volta a sintaxe de chamada do motor (formato de referencia dos pins).
+       * [SPEC-A3/A3-b-i] 'debug' é alias APPEND-ONLY um-para-um de 'canonical' (dump fn-style é o
+       * recurso de depuração que já funciona; espelho conceitual do FullForm da WL). MESMA branch,
+       * zero semântica nova — mesma política do 'standard' (§5-alt-3: nunca muitos-para-um
+       * silencioso; dois nomes pro MESMO formato declarado, não behaviours distintos). */
       s->ropts.pretty = false;
     } else {
       emit_err(s, SYM_ERR_SYNTAX, tcol,
-               "format expects 'linear', '2d', 'pretty', 'canonical' or 'standard' (alias de linear)");
+               "format expects 'linear', '2d', 'pretty', 'canonical', 'standard' (alias de linear)"
+               " or 'debug' (alias de canonical)");
     }
     return true;
   }

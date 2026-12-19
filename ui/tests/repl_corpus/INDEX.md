@@ -1892,3 +1892,17 @@ consome APENAS nó SYM_N_EQ ('lhs==rhs'); 'y+y' parsea como expressão mas não 
 nomeável e acionável (use '=='). Distingue-se de no_derivative_terms (que exige RELAÇÃO sem
 derivada): aqui nem a forma de equação foi atingida. Conversão-refused (g_conv) mantém prioridade
 sobre o novo literal — precedência DIR-8 intacta. no-gt.
+
+Lote FORMAT (spec de evolução A3 delta: nomes ausentes 'standard'/'debug' — 'standard' já landou
+como alias de linear no lote uiW; falta o 'debug'):
+
+## 369_pin_spec_format_debug
+`format debug` aceita e publica o dump fn-style (`(1+x)*x` → `mul(add(1,x),x)`), BYTE-IDÊNTICO ao
+`canonical` (mesma branch em session.c; alias um-para-um declarado, política §5-alt-3). A segunda
+metade do script prova REVERSIBILIDADE: `format pretty` devolve `(1 + x) * x`. no-gt (comando de
+sessão; espelho do pin 350 standard≡linear).
+
+## 370_pin_format_recusa_lista
+`format bogus` → recusa lista os SEIS nomes aceitos com anotação dos aliases ('standard' = linear,
+'debug' = canonical): a mensagem é contrato append-only — consumidores novos leem a lista completa
+e drift de nomes quebra este pin primeiro. no-gt.

@@ -532,7 +532,14 @@ originou. Estado base: 30f0142; medições em `tmp/uiW_progress.md` e probes `tm
 - **[SPEC-A3/§5-alt-3] `:format standard` = alias EXPLÍCITO um-para-um de `linear`.** Motivo do
   autor: mapear `standard`→`pretty` criaria dois nomes pro mesmo formato e uma colisão muitos-para-um
   silenciosa. Implementado como MESMA branch de `linear` em session.c (zero semântica nova);
-  `pretty` permanece o bonito default; a mensagem de erro de `:format` lista os cinco nomes.
+  `pretty` permanece o bonito default; a mensagem de erro de `:format` lista os cinco nomes
+  (à época; o lote seguinte acrescentou `debug` — hoje são seis, pin no corpus 370).
+- **[SPEC-A3/A3-b-i] `:format debug` = alias APPEND-ONLY um-para-um de `canonical`.** O delta da spec
+  pedia o nome `debug` mapeado pro dump fn-style (recurso de depuração que já funciona; espelho
+  conceitual do FullForm da WL). Implementado na MESMA branch de `canonical` em session.c (zero
+  semântica nova; mesma política §5-alt-3 contra muitos-para-um silencioso). Corpus 369 pina
+  debug≡canonical com expressao que DISTINGUE os modos (`mul(add(1,x),x)` vs `(1 + x) * x`) e a
+  reversibilidade de volta pra `pretty`; corpus 370 pina a mensagem de recusa com os seis nomes.
 - **[SPEC-A4/§5-alt-1] alias LONGO `numeric(e[,N])` mantendo `numv` canônico.** O autor discorda de
   aceitar `N[...]`: colide com o espaço de nombres simples, enfraquece o catálogo FECHADO e copia o
   problema de namespace da WL. Implementação: `numeric` entra no catálogo/parser, na tabela de comandos

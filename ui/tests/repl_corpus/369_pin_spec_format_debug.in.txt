@@ -1,0 +1,4 @@
+format debug
+(1+x)*x
+format pretty
+(1+x)*x
