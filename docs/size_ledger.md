@@ -1781,3 +1781,29 @@ gc-sections, metodologia §14/§19) FICA PARA O GATE DO DONO (R-wave): o caminho
 chamada — consumidores que NÃO usam n_integrate com ranges≥2 nem integrate_iterated mantêm
 behavior idêntico e gc-sections tem precedente de remover código não-consumido (§19: tour Δ0B).
 Nenhum byte removido de código existente; defaults/goldens preservados byte-a-byte.
+
+## §21 — ONDA-1/LIB item2: rational_reduce/report (redução racional canônica compacta) — dez/2026
+
+Medição [MEDIR-DEPOIS] conforme protocolo do §20 (NÍVEL OBJETO, -Os -ffunction-sections, TU a TU;
+árvore-base extraída com `git archive 26ae0f2` p/ tmp/rom_c2/base; toolchain MinGW-w64 GCC 16.2.0
+em host x86_64 Windows; flags idênticos nos dois lados: `-std=c++23 -Os -ffunction-sections
+-fdata-sections -fno-exceptions -fno-rtti -DSYMMATH_NO_EXCEPTIONS -DNDEBUG`). Base = 26ae0f2
+(pré-item2); pós = da2a491 (HEAD onda1-lib-fecho). Atribuição limpa: entre base e HEAD apenas
+`src/internal/poly_canon.cpp` mudou entre os inputs deste TU (commit 889958e — OUTRO objeto);
+rational.hpp acrescenta só declarações/comentários e failure_matrix.hpp só texto de produtor.
+
+| TU | .text antes | .text depois | Δ |
+|---|---|---|---|
+| `src/algebra/rational.cpp.obj` | 14.092 B | 21.360 B | **+7.268 B (~7,1 KiB)** |
+
+**DESTAQUE OBRIGATÓRIO DO PLANO DA ONDA: o embed EXCEDE o threshold da casa de 0,5 KiB**
+(≈14x o teto; precedente §9.3 item 5 / ROM-04). É CUSTO DE FEATURE da redução canônica:
+distribuição produto-sobre-soma com cotas duras, combinação sobre MMC das bases estruturais em
+aritmética CanonPoly e o portão de certificado `canon_rat_functions_equal` (recusa rebuild_failed
+como único desfecho quando a prova não fecha). Nada foi REMOVIDO de código existente; faces
+legadas preservadas byte-a-byte (pins da suíte tests/algebra_rational_reduce_test.cpp fixam os
+tamanhos crus 487/477/477/527 B da hessiana Ex6.7 INTACTOS). Leituras honestas no estilo §19/§20:
+(a) o custo é POR OBJETO — consumidores que NÃO chamam rational_reduce mantêm comportamento e, sob
+gc-sections (§19: tour Δ0 B), tendem a não carregar o código; (b) o ganho medido é presentation-layer:
+componentes 477–527 B → 135–167 B (< SYM_UI_MAX_TEXT=256 da borda), enabling do pin Ex6.7 na UI sem
+tocar hessian() nem subir o corte. ctest raiz 30/30 verde pós-suíte (baseline 29/29 pré-mudança).
