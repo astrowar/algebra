@@ -1,1 +1,1 @@
-numv(exp(pi))recusado: operacao nao suportada pelo motor <transcendent_not_digitized>
+numv(exp(pi))recusado: operacao nao suportada pelo motor <transcendent_not_digitized> causa:funcao=exp

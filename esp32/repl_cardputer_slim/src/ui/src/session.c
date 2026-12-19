@@ -1783,7 +1783,12 @@ static bool try_assign(sm_session* s, const char* p, unsigned len, sm_status* ou
 static void gate_eval_presentation(sm_session* s, sm_result* res);   /* protótipo: usado antes da definição */
 
 static void gate_eval_presentation(sm_session* s, sm_result* res) {
-  if (!s->verbose) {
+  /* [SHC-174/DEC-49-Q3] O gate suprime a trilha de prova do EVAL BEM-SUCEDIDO (canal
+   * conditions de resultados OK). Recusas COM causa nomeada mantem o detalhe posicional
+   * visivel sempre: esconder o motivo de uma recusa tradiria a honestade do canal.
+   * Sem qualifier (comportamento historico) a supressao permanece intacta — pins
+   * corpus 102/109 preservados por construcao. */
+  if (!s->verbose && res->qualifier[0] == '\0') {
     res->conditions[0] = '\0';
   }
 }

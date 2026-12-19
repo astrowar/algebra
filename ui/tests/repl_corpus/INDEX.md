@@ -1804,3 +1804,18 @@ tres optionals em ode_exact.cpp fold_power_tower (~L421). O caso agora publica a
 parametrica correta (omega = 2^(1/4) = raiz de sqrt(2)) sem assert. Condicao nonzero(2) e
 vacua (constante nunca nula) — registrada como comportamento atual honesto; follow-up CANON
 pode descarta-la e re-anchorar este golden com justificativa.
+
+## 117_numv_residuo_funcao (RE-ANCHORED)
+Golden re-anchorado pela arbitragem SHC-174/DEC-49-Q3 (dono): o gate de apresentacao da
+sessao passou a manter o canal conditions em RECUSAS com causa nomeada (a supressao continua
+para a trilha de prova de resultados OK — pins 102/109 intactos por construcao). O diagnostico
+ja existente 'causa:funcao=exp' agora e publicado junto do qualifier <transcendent_not_digitized>.
+Conteudo matematico inalterado; apenas verbosidade de recusa (mesma classe do flip aprovado).
+
+## 359_bigint_recusa_nomeada
+Flip TERRA de SHC-174 (arbitragem do dono: SEM big decimal exato; canal posicional aterrissa):
+inteiros fora da faixa do transportador textual recusam com qualifier nomeado
+<integer_fora_do_alcance> + COLUNA do token na linha (col 1 no literal isolado; col 3 em
+'x+99999999999999999999'). Antes: recusa-anonima sem motivo/coluna (PENDENTE-SHC-174 medido).
+Parser inalterado (continua aceitando o token; a recusa vive na conversao, conforme pin
+SMU_PREP_SHC174_LANDADO=1 em test_parser.c).

@@ -99,11 +99,21 @@ bool copy_capped(const std::string& s, char* dst, size_t cap, bool* truncated) {
   return truncated == NULL || !*truncated;
 }
 
+/* [SHC-174 / DEC-49-Q3] Arbitragem do dono (SEM big decimal exato): a recusa por estouro de
+ * faixa de inteiros ganha canal posicional — detalhe "coluna N" viaja com o qualifier ate
+ * out->conditions (renderer publica). Estado de processo unico: mesmo modelo de g_conv_*.
+ * Declarado antes de number_from_text por ordem de uso. */
+char g_conv_detail[96];
+const char* g_conv_detail_ptr = nullptr;
+enum NumFail { NF_NONE = 0, NF_FORMAT, NF_RANGE };
+NumFail g_num_fail = NF_NONE;
+
 /* Numero textual EXATO sem ponto flutuante no nucleo: digitos + '.' + expoente
  * viram RACIONAL pela propria biblioteca (motor decide; aqui so transporta).
  * Estouro de long e recusa honesta, nunca palpite. */
 Expression number_from_text(const std::string& t, bool* ok) {
   *ok = true;
+  g_num_fail = NF_NONE;
   std::string digits;
   long scale_exp = 0;
   size_t i = 0;
@@ -148,7 +158,12 @@ Expression number_from_text(const std::string& t, bool* ok) {
     long exp_val = 0;
     bool any = false;
     for (; i < t.size(); i++) {
-      if (t[i] < '0' || t[i] > '9' || exp_val > 100000) {
+      if (t[i] < '0' || t[i] > '9') {
+        *ok = false;
+        return Expression();
+      }
+      if (exp_val > 100000) {
+        g_num_fail = NF_RANGE;
         *ok = false;
         return Expression();
       }
@@ -166,6 +181,7 @@ Expression number_from_text(const std::string& t, bool* ok) {
   long num = 0;
   for (size_t k = 0; k < digits.size(); k++) {
     if (num > (LONG_MAX_C - (digits[k] - '0')) / 10) {
+      g_num_fail = NF_RANGE;
       *ok = false;
       return Expression();
     }
@@ -174,6 +190,7 @@ Expression number_from_text(const std::string& t, bool* ok) {
   if (scale_exp >= 0) {
     for (long k = 0; k < scale_exp; k++) {
       if (num > LONG_MAX_C / 10) {
+        g_num_fail = NF_RANGE;
         *ok = false;
         return Expression();
       }
@@ -185,6 +202,7 @@ Expression number_from_text(const std::string& t, bool* ok) {
     long den = 1;
     for (long k = 0; k < -scale_exp; k++) {
       if (den > LONG_MAX_C / 10) {
+        g_num_fail = NF_RANGE;
         *ok = false;
         return Expression();
       }
@@ -2062,8 +2080,16 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
 
 bool convert_number(const sm_parse_ctx& pc, const sm_node& nd, Expression* out) {
   bool ok = false;
+  g_conv_detail_ptr = nullptr;   /* detalhe sempre fresco: recusa anterior nunca vaza */
   Expression e = number_from_text(span_to_string(pc, nd), &ok);
   if (!ok) {
+    if (g_num_fail == NF_RANGE) {
+      /* [SHC-174/DEC-49-Q3] sem big decimal nesta camada: recusa NOMEADA + coluna posicional
+       * (arbitragem do dono). Formatos invalidos seguem no canal antigo (mutos). */
+      snprintf(g_conv_detail, sizeof(g_conv_detail), "coluna %u", (unsigned)(nd.text_off + 1u));
+      g_conv_detail_ptr = g_conv_detail;
+      return conv_refuse("integer_fora_do_alcance");
+    }
     return false;
   }
   *out = e;
@@ -2468,7 +2494,11 @@ sm_status op_eval(const char* const* argv, int argc, sm_result* out) {
      * (DIR-8): 'entrada invalida' mudo diria que a SINTAXE falhou quando a gramatica aceitou tudo e
      * quem faltou foi a prova (forma fechada/ausencia). Sintaxe/argv continuam sem qualifier. */
     if (argc == 1 && g_conv_outcome == CONV_OP_REFUSED && g_conv_qualifier != nullptr) {
+
       copy_capped(g_conv_qualifier, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+      if (g_conv_detail_ptr != nullptr) {
+        copy_capped(g_conv_detail_ptr, out->conditions, sizeof(out->conditions), NULL_BOOL());
+      }
     }
     return SYM_OP_INVALID_ARG;
   }
@@ -4186,6 +4216,9 @@ sm_status deq_equation_route(const char* const* argv, int argc, sm_result* out) 
      * qualifier (mesmo padrão DIR-8 do op_eval); sintaxe/argv continuam sem qualifier. */
     if (g_conv_outcome == CONV_OP_REFUSED && g_conv_qualifier != nullptr) {
       copy_capped(g_conv_qualifier, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+      if (g_conv_detail_ptr != nullptr) {
+        copy_capped(g_conv_detail_ptr, out->conditions, sizeof(out->conditions), NULL_BOOL());
+      }
     }
     return SYM_OP_INVALID_ARG;
   }
