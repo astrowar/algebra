@@ -1,0 +1,5 @@
+intg(x,x,0,1)
+intg(x^2,x,0,1)
+simplify(intg(x,x,0,1)-intg(x^2,x,0,1))
+intg(pi*x,x,0,4)
+intg(pi*x^2,x,0,1)

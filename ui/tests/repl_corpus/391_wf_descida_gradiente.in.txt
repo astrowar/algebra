@@ -1,0 +1,9 @@
+grad(x^2+3*y^2,[x,y])
+x=3
+y=3
+substitute(2*x,x,3)
+substitute(6*y,y,3)
+x1=x-2*x/6
+y1=y-6*y/6
+substitute(2*x,x,2)
+substitute(6*y,y,0)

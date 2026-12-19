@@ -1,0 +1,7 @@
+intg(exp(-x^2),x)[exato] <closed> 1/2 * pi^(1/2) * erf(x) + C
+intg(exp(-x^2),x,0,1)[exato] <closed> 1/2 * pi^(1/2) * erf(1)
+n_integrate(exp(-x^2),x,0,1)[aproximado] <converged> 186706033203107/250000000000000
+condicoes:
+aviso:goal-above-working-precision
+numv(erf(1))recusado: operacao nao suportada pelo motor
+intg(1/(1+x^2),x)[exato] <closed> arctan(x) + C

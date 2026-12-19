@@ -1,0 +1,6 @@
+y = function(x)
+dsolve(D(y,x,2)+y==0,y)
+dsolve(D(y,x,2)+y==0,y,x)
+dsolve(constcoef,[1,0,1],0,x)
+diff(cos(x)*C1+sin(x)*C2,x,2)
+simplify(diff(cos(x)*C1+sin(x)*C2,x,2)+(cos(x)*C1+sin(x)*C2))

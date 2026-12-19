@@ -1,0 +1,5 @@
+intg(x,x,0,1)[exato] <closed> 1/2
+intg(x^2,x,0,1)[exato] <closed> 1/3
+simplify(intg(x,x,0,1)-intg(x^2,x,0,1))[exato] 1/6
+intg(pi*x,x,0,4)[exato] <closed> 8 * pi
+intg(pi*x^2,x,0,1)[exato] <closed> 1/3 * pi

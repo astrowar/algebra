@@ -1,0 +1,5 @@
+intg(exp(-x^2),x)
+intg(exp(-x^2),x,0,1)
+n_integrate(exp(-x^2),x,0,1)
+numv(erf(1))
+intg(1/(1+x^2),x)

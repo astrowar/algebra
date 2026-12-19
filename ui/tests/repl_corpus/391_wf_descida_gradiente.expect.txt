@@ -1,0 +1,9 @@
+grad(x^2+3*y^2,[x,y])[exato] list(2 * x,3 * 2 * y)
+x=3[exato] 3
+y=3[exato] 3
+substitute(2*x,x,3)[exato] 6
+substitute(6*y,y,3)[exato] 18
+x1=x-2*x/6[exato] 2
+y1=y-6*y/6[exato] 0
+substitute(2*x,x,2)[exato] 4
+substitute(6*y,y,0)[exato] 0

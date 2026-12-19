@@ -2032,3 +2032,36 @@ normalização DECL-FIRST `y(x)` → `y` (regressão intermediária da F4, pins 
 ## 385_solve_identidade
 Identidades provadas por `equivalent` publicam `<complete> x: qualquer valor`
 (`x==x`, `x+1==x+1`, `1==1`); `1==2` segue `sem solucoes (conjunto vazio provado)`.
+
+Lote WORKFLOWS (problemas clássicos de engenharia/física a partir dos livros
+Math 3.0 — N2/A1; análise consolidada em `docs/workflows_engineering_physics.md`,
+achados W1–W5). Cada caso tem sidecar `.md` com enunciado, gabarito à mão e
+resultado; goldens conferidos contra o gabarito antes de `--record`.
+FAIXA USADA NESTE LOTE: 386–392 — nenhum pin existente foi renumerado. no-gt.
+
+## 386_wf_oscilador_harmonico
+y''+y=0: três rotas de dsolve concordam (cos/sin). A verificação por
+substituição via simplify NÃO fecha em 0 — achado W1 (bug de simplify com
+diff aninhada); golden fixa a caracterização do bug.
+
+## 387_wf_circuito_rc
+RC·V'+V=0, RC=1: exp(-t)*C1; numv em t=1,2,5 conferido.
+
+## 388_wf_minimos_quadrados
+Ajuste y=a+bx aos pontos (0,1),(1,2),(2,2),(3,4): AᵀA, Aᵀy, inversa e
+solução [9/10, 9/10] exatos.
+
+## 389_wf_lagrange_parametrizacao
+Max x²y s.t. x²+y²=1: sistema não-linear recusado (W2) e solve trig
+recusado (W3); contorno paramétrico + substituição s=sin t fecha o máximo
+2/(3√3) ≈ 0.384900.
+
+## 390_wf_integral_gaussiana
+∫e^(-x²) dx em forma erf; n_integrate ≈ 0.746824; numv(erf(1)) recusado (W4).
+
+## 391_wf_descida_gradiente
+Min x²+3y² por descida desenrolada (α=1/6): (3,3) → (2,0) → grad (4,0).
+grad publica `3 * 2 * y` (W5, cosmético); sem laço, iteração é manual.
+
+## 392_wf_area_volume_revolucao
+Área entre x e x² = 1/6; volumes 8π e π/3. Controle positivo.

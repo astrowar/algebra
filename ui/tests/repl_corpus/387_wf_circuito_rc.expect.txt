@@ -1,0 +1,4 @@
+dsolve(D(V,t)+V==0,V,t)[exato] <constcoef> exp(-t) * C1
+numv(10*exp(-1))[aproximado] ~3.678794
+numv(10*exp(-2))[aproximado] ~1.353353
+numv(10*exp(-5))[aproximado] ~0.067379
