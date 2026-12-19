@@ -27,6 +27,7 @@
 #include "sym/parser.h"
 #include "sym/util.h"
 
+#include "symmath/algebra/complex.hpp"     /* [AUDIT-a11] complex_conjugate/complex_abs (faces conj/abs_c) */
 #include "symmath/algebra/expand.hpp"
 #include "symmath/algebra/factor.hpp"
 #include "symmath/algebra/parity.hpp"      /* [SPRINT-1/F2] parity via substitute+equivalent */
@@ -479,7 +480,12 @@ bool is_expression_op_name(const std::string& n) {
                                          /* [AUDIT-a9/TAYLOR-FACE] alias de face de series em torno de 0:
                                          * taylor(f,x,n) ≡ series(f,x,0,n) — mesma máquina SeriesData,
                                          * zero motor novo (gap a9 da auditoria REPL). */
-                                         "taylor"};
+                                         "taylor",
+                                         /* [AUDIT-a11/FACES-CX] conjugado e módulo de complexos em Q(i):
+                                         * conj/abs_c sobre faces pontuais já públicas na lib
+                                         * (algebra/complex.hpp: complex_conjugate/complex_abs); nó Complex
+                                         * já circula na AST desde D28/D29 — só falta a face (gap a11). */
+                                         "conj", "abs_c"};
   for (const char* k : kExprOps) {
     if (n == k) return true;
   }
@@ -1310,6 +1316,27 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
       Expression poly = normal_series(data);
       if (poly.is_null()) return conv_refuse("taylor_absent");
       *out = poly;
+      return true;
+    }
+    if (name == "conj") {
+      /* [AUDIT-a11/FACES-CX] conj(z): conjugado de z̄ em Q(i) — inverte o sinal da parte
+       * imaginária e distribui sobre soma/produto/potência inteira de operandos redutíveis
+       * (CM01–CM05 do contrato da lib). Fora do alcance a lib devolve AUSÊNCIA e a borda a
+       * publica como recusa nomeada — jamais z mudo fingindo conjugação (contrato DES-12). */
+      if (args.size() != 1u) return conv_refuse("conj_arity");
+      const Expression c = symmath::complex_conjugate(args[0]);
+      if (c.is_null()) return conv_refuse("conjugate_out_of_scope");
+      *out = c;
+      return true;
+    }
+    if (name == "abs_c") {
+      /* [AUDIT-a11/FACES-CX] abs_c(z) = |z| = sqrt(re²+im²): RACIONAL EXATO quando re²+im² é
+       * quadrado perfeito (|3+4i|=5, par 3-4-5 clássico); caso contrário a forma simbólica
+       * sqrt(re²+im²) exata (|1+i|=√2) — aproximação nunca promovida a exato em silencio. */
+      if (args.size() != 1u) return conv_refuse("abs_c_arity");
+      const Expression m = symmath::complex_abs(args[0]);
+      if (m.is_null()) return conv_refuse("complex_abs_out_of_scope");
+      *out = m;
       return true;
     }
     if (name == "solve") {

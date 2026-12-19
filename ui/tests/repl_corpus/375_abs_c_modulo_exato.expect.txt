@@ -1,0 +1,2 @@
+abs_c(3+4*i)[exato] 5
+abs_c(1+i)[exato] 2^(1/2)

@@ -1929,3 +1929,22 @@ casa). Todos conferidas a mao contra as séries clássicas. no-gt.
 Bordas de contrato com literais append-only próprios: argc≠3 → `<taylor_arity>`; ordem não-postiva
 → `<taylor_order_not_positive_int>` (espelho literal do diff_order_not_positive_int já landado).
 Ausência sobre palpite: ordem 0 não vira série vazia fingida. no-gt.
+
+Lote FACES-CX (auditoria §2 linha a11: 'Faces de complexos — nó Complex já circula na AST';
+conjugado/módulo = material de qualquer texto de análise complexa + ≅ Conjugate[]/Abs[] da WL):
+
+## 374_conj_literal_involucao
+`conj(3+4*i)` → `3-4i` (inverte a parte imaginária; ≅ Conjugate[3+4I] da WL); `conj(2)` → `2`
+(reais são ponto fixo — contracto CM da lib); `conj(conj(3+4*i))` → `3+4i` (INVOLUÇÃO pinada por
+composição). Os três fatos conferidos a mao contra a definição z̄ = a-bi para z = a+bi. no-gt
+(WL offline nesta missão; equivalência conceitual registrada no grammar.md).
+
+## 375_abs_c_modulo_exato
+`abs_c(3+4*i)` → `5` EXATO (|z|=sqrt(9+16)=sqrt(25)=5 — ternário 3-4-5, quadrado perfeito cai em
+RACIONAL; ≅ Abs[3+4I]=5 da WL); `abs_c(1+i)` → `2^(1/2)` (=√2 exato, ≅ Sqrt[2] da WL — forma
+simbólica quando re²+im² não é quadrado perfeito; aproximação jamais promovida a exato). no-gt.
+
+## 376_conj_recusa_escopo
+`conj(2+x)` → `<conjugate_out_of_scope>`: sem conhecimento de domínio (x poderia ser real — o
+conjugado seria ele mesmo), a lib devolve AUSÊNCIA e a borda nomeia em vez de publicar z mudo
+(anti-palpite DES-12). `conj(3,4)` → `<conj_arity>` (aridade monocular estrita). no-gt.

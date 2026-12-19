@@ -191,6 +191,28 @@ histórico). A semântica de `n` é a DA CASA — truncamento em `O(x^n)` idênt
 append-only espelhando as de series: `taylor_arity` · `taylor_order_not_positive_int` ·
 `taylor_absent`. Catálogo 66→67 funcs (bump PROPOSITAIS em test_session.c).
 
+### Faces de complexos `[AUDIT-a11/FACES-CX]` — `conj(z)` e `abs_c(z)` (gap a11)
+
+Faces Expressão-própria das portas pontuais já públicas da lib (`algebra/complex.hpp:
+complex_conjugate/complex_abs`; nó Complex circula desde D28/D29 — só falta a face). Convenção
+audit §5 linha a11; ≅ `Conjugate[]`/`Abs[]` da WL sobre complexos. Exatos em Q(i), sem aproximação:
+
+```
+conj(3+4*i)     → 3-4i         inverte a parte imaginária (CM01–CM05 distribuem sobre /
+                              soma/produto/potência inteira de operandos redutíveis)
+conj(2)         → 2            reais são ponto fixo do conjugado
+conj(conj(3+4*i)) → 3+4i       involução (pin de composição)
+abs_c(3+4*i)    → 5            |z| = sqrt(re²+im²); quadrado perfeito → RACIONAL EXATO (ternário 3-4-5)
+abs_c(1+i)      → 2^(1/2)      fora de quadrado perfeito → forma simbólica √2 exata (≅ Sqrt[2] da WL)
+```
+
+Fora do alcance reconhecido (ex. `conj(2+x)` sem conhecimento de domínio) a lib devolve AUSÊNCIA e
+a borda publica recusa nomeada `<conjugate_out_of_scope>` / `<complex_abs_out_of_scope>` — nunca z
+mudo fingindo conjugação (ausência sobre palpite). Aridade estrita: `conj_arity`/`abs_c_arity`.
+Catálogo 67→69 funcs (bump PROPOSITAIS). Corpus 374–376. Sem CMD histórico — Expressão-própria
+como grad/det; aninhamento sob aritmética estrutural segue a política da casa (simplificação de
+somatórios Q(i) é papel de complex_expand, ainda sem face — registrado, não improvisado aqui).
+
 ### Cálculo multivariado — `[UI-R1/MULTIVAR]` onda R1 (grad/jac/hess/divergence/curl/scalar_curl/classify_critical_point)
 
 Faces Expressão-própria das 8 portas do SPRINT-1 lib (`include/symmath/calculus/vector_ops.hpp`),

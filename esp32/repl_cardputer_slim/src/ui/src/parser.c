@@ -127,7 +127,14 @@ static const char* const catalog_fns[] = {
    * alias/face barata sobre SeriesData'). Só aqui no parser entra o NOME para a tabela fechada
    * admitir a chamada; a costura vive no tradutor. Sem CMD histórico — superfície Expressão-própria
    * como grad/det (aritmética de Taylor clássico: qualquer texto de análise elementar). */
-  "taylor"
+  "taylor",
+  /* [AUDIT-a11/FACES-CX] conjugado/módulo de complexos exatos em Q(i) como FORMA-EXPRESSÃO
+   * (docs/design/repl_gap_audit.md §2 linha a11: 'Faces de complexos — nó Complex já circula'):
+   * conj(z) ≅ Conjugate[] da WL; abs_c(z) = |z| ≅ Abs[] sobre complexos. Só aqui no parser entra
+   * o NOME para a tabela fechada admitir a chamada; as faces pontuais da lib
+   * (algebra/complex.hpp) vivem no tradutor. Sem CMD histórico — Expressão-própria como
+   * grad/det; ausências da lib viram recusa nomeada na borda (nunca silêncio). */
+  "conj", "abs_c"
 };
 static const char* const catalog_consts[] = { "pi", "e", "i" };
 

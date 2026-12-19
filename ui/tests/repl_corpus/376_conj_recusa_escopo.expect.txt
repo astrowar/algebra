@@ -1,0 +1,2 @@
+conj(2+x)recusado: entrada invalida para esta operacao <conjugate_out_of_scope>
+conj(3,4)recusado: entrada invalida para esta operacao <conj_arity>
