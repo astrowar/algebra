@@ -69,12 +69,36 @@ pelo MESMO parser antes de chegar ao motor.
 | `n_integrate(f,var,lo,hi)` / `n_integrate(f,[v,lo,hi],…)` | 4 ou 2–9 | quadratura numérica ([UIW/G3]): forma plana LEGADA intacta; RANGES-LISTA R1 (listas completas de 3) ativa o Fubini adaptativo-aninhado da lib — saídas rotulam `[aproximado] <converged>` + witness `origem:machine-approximation` nas condições (molde n_ode/laudos numv); bordas puramente numéricas são DOBRADAS na borda (`0-1`→`-1`; precedente UI-R1/FOLD — dependentes/π intactos); ordem inválida/variável duplicada caem em `<invalid-argument>` GENÉRICO (pedido-de-lib: causa tipada no canal numérico — tmp/uiW_progress.md); forma malformada ⇒ `<n_integrate_range_shape_invalid>` |
 | `apart(e[,x])` | 1–2 | apart |
 | `eq(l,r)` | 2 | equivalent |
-| `solve(eq,x)` / `solve([eq1,..],[x,y])` | 2 | solve (Complete default; argumentos extras recusados com motivo — [SHC-222]); relações puras `< <= > >=` caem na FACE DE DESIGUALDADES (abaixo) |
+| `solve(eq,x)` / `solve([eq1,..],[x,y])` | 2 | solve (Complete default; argumentos extras ⇒ `<solve_arity>` — [SHC-222]/E1); relações puras `< <= > >=` caem na FACE DE DESIGUALDADES (abaixo); sistema sem NENHUMA equação `==` ⇒ `<solve_requires_relation>` (E1) |
 | `list(a,b,..)` | 1–16 | nó List da biblioteca (ordem literal preservada) |
 | `map(f,[e1,..])` | 2 | Map sobre ELEMENTOS de lista (`f` do catálogo confirmado; fora ⇒ `map_head_not_in_catalog`) |
 | `apply(g,[a1,..])` | 2 | troca de cabeça: catálogo valida aridade por espécie; identificador-as vira custom_function (alvo não-List ⇒ `apply_fn_target_not_a_list`) — docs/list_map_apply.md |
 
 Atalhos: linha = expressão ⇒ `eval`; `lhs == rhs` no nível zero ⇒ `eq(lhs,rhs)`.
+
+### Causas nomeadas do solve() ([AUDIT-REPL/E1] — bateria exaustiva, tmp/repl_exhaustivo)
+
+Duas recusas que saiam CRUA (`recusado: entrada invalida para esta operacao` SEM `<token>`) agora
+carregam causa, com o MESMO status de antes (InvalidArgument) — o único byte visível novo é o token:
+
+- `<solve_arity>` — argc ≠ 2 na forma CMD. ZERO literal novo: o mesmo token já era publicado pela
+  rota forma-expressão (`eval(solve(..))`) para o fato idêntico, e a sessão transporta até 4 argv
+  ([SHC-222]), então a recusa é do adaptador. Paridade CMD ≡ expressão fechada nesta classe.
+- `<solve_requires_relation>` — APPEND-ONLY. Nenhum membro do sistema é equação (`relation_from_
+  expression` com `Relation::Equal`): falta a RELAÇÃO que o operador consome, não há problema mal-
+  posto. Distinto do literal da lib `relation_not_an_equation` (entrada RELACIONAL sem igualdade,
+  ex. desigualdade pura) e do palpite genérico `<solve_unsupported>` ("motor não suporta"). Vale nas
+  DUAS rotas, portanto `eval(solve(x,y))` publica o mesmo token do CMD.
+
+```text
+solve(x,y)       -> recusado ... <solve_requires_relation>   ; símbolo solto: nenhuma relação
+solve(1,x)       -> recusado ... <solve_requires_relation>   ; idem, número solto
+solve(x==y,x,y)  -> recusado ... <solve_arity>               ; contrato é aridade 2
+solve(x==y,x)    -> [exato] <complete> x=y                   ; CONTROLE: multisímbolo não era o bloqueio
+```
+
+Pins: corpus 377 (causa nova nas duas rotas), 378 (aridade CMD), 379 (controles que continuam
+funcionando). JUSTIFICATIVA matemática completa em ui/tests/repl_corpus/INDEX.md.
 
 ### Face de desigualdades em solve() ([DESIG-REPL/INEQ-FACE] — gap nº6 do audit)
 

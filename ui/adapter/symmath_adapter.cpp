@@ -1125,6 +1125,26 @@ Expression fold_if_pure_numeric(const Expression& e) {
   return folded.is_null() ? e : folded;
 }
 
+/* [AUDIT-REPL/E1] O sistema que chegou tem ALGUMA EQUACAO ('==')? solve() consome EQUACOES: um
+ * membro sem no relacional Equal nao traz relacao alguma para resolver. Medido RED: 'solve(x,y)'
+ * e 'solve(1,x)' recusavam CRUO ('entrada invalida para esta operacao' SEM <token>, audit E1),
+ * embora a sessao ja publique causa nomeada em toda recusa da casa.
+ * NAO e palpite de forma: relation_from_expression e a leitura ESTRUTURAL do proprio AST da casa
+ * (porta publica inequalities/inequality.hpp) — a MESMA porta que o gate da face de desigualdades
+ * ja usa nesta borda. Distinto do literal da lib 'relation_not_an_equation' (que nomeia entrada
+ * RELACIONAL sem igualdade — desigualdade pura): aqui falta a relacao INTEIRA. A recusa sai na
+ * BORDA, antes de gastar chamada de motor (mesma disciplina do [CALL-PREFLIGHT] da sessao).
+ * Literal APPEND-ONLY; paridade CMD ≡ forma-exexpressao garantida pelas duas rotas chamarem aqui. */
+bool system_has_equation(const std::vector<Expression>& equations) {
+  for (const Expression& entry : equations) {
+    Relation relation;
+    if (relation_from_expression(entry, &relation) && relation == Relation::Equal) {
+      return true;
+    }
+  }
+  return false;
+}
+
 bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
                         const sm_node& nd, Expression* out) {
   std::vector<Expression> args;
@@ -1396,6 +1416,11 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
           return true;
         }
       }
+      /* [AUDIT-REPL/E1] Paridade CMD≡expressao: sem nenhuma EQUACAO no sistema nao ha o que
+       * resolver — causa propria em vez do generic <solve_unsupported> (medido RED:
+       * 'eval(solve(x,y))' publicava <solve_unsupported>, que diz "motor nao suporta" onde o
+       * diagnostico honesto e "faltou a relacao"). */
+      if (!system_has_equation(eqs)) return conv_refuse("solve_requires_relation");
       SolutionSet set;
       try {
         set = solve(eqs, unk, Assumptions(), SolveOptions());
@@ -5281,7 +5306,13 @@ sm_status op_solve(const char* const* argv, int argc, sm_result* out) {
   // (solve(eq,x) or solve([eq...],[x...])) were SILENTLY ignored: parse nothing, publish complete.
   // Aligned with the named-refusal family (DIR-8 lean; the session's "too many arguments in call"
   // diagnostic precedent): refuse upfront through the named invalid-input channel.
+  /* [AUDIT-REPL/E1] Recusa de ARIDADE agora sai NOMEADA. Zero literal novo: 'solve_arity' JA
+   * existe e ja e publicado pela rota forma-expressao para exatamente este fato (args.size() != 2)
+   * — a CONTRACTO documentado em ui/docs/grammar.md e 'solve(eq,x)' / 'solve([eq..],[x..])',
+   * aridade 2. Precedente direto da mesma classe: dsolve_arg_count (9d39f87). Antes: argc 3..4
+   * chegava cru (medido RED: 'solve(x==y,x,y)' sem <token>). */
   if (argc != 2) {
+    copy_capped("solve_arity", out->qualifier, sizeof(out->qualifier), NULL_BOOL());
     return SYM_OP_INVALID_ARG;
   }
   memset(&ctx, 0, sizeof(ctx));
@@ -5362,6 +5393,18 @@ sm_status op_solve(const char* const* argv, int argc, sm_result* out) {
       }
       return SYM_OP_OK;
     }
+  }
+  /* [AUDIT-REPL/E1] Gate de ENTRADA apos a face de desigualdades (que ja saiu por seu proprio
+   * literal): se NENHUM membro do sistema e equacao ('=='), o que chegou nao e um problema de
+   * resolucao — falta a relacao. Causa append-only 'solve_requires_relation' em vez do canal cru
+   * (medido RED: 'solve(x,y)' -> 'recusado: entrada invalida para esta operacao' sem <token>).
+   * STATUS preservado: InvalidArgument, exatamente o que a lib ja devolvia por validate_solve_
+   * equations — unica diferenca visivel e o token, para nada mudar byte-a-byte alem dele.
+   * Evidencia de que a causa e a RELAÇÃO (e nao a multiplicidade de simbolos): 'solve(x==y,x)'
+   * resolve normalmente ('x=y'). */
+  if (!system_has_equation(eqs)) {
+    copy_capped("solve_requires_relation", out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+    return SYM_OP_INVALID_ARG;
   }
   try {
     SolveOptions opts; /* Complete por padrao: conjunto completo com condicoes */

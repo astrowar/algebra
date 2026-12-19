@@ -1,0 +1,123 @@
+executavel : ./ui/build-fix/smu_adapter.exe
+data/hora  : 2026-12-19T10:06:45-03:00
+
+===== E1-a solve(x,y)            [sem relacao nenhuma] =====
+sm-ui 0.1 (rev 687bc82) | nucleo C99 puro | catalogo confirmado: 69 funcs, 3 consts | digite ':help'
+
+> solve(x,y)recusado: entrada invalida para esta operacao
+
+> 
+
+===== E1-b solve(1,x)            [numero, sem relacao] =====
+sm-ui 0.1 (rev 687bc82) | nucleo C99 puro | catalogo confirmado: 69 funcs, 3 consts | digite ':help'
+
+> solve(1,x)recusado: entrada invalida para esta operacao
+
+> 
+
+===== E1-c solve(x==y,x,y)       [argc 3 na forma CMD] =====
+sm-ui 0.1 (rev 687bc82) | nucleo C99 puro | catalogo confirmado: 69 funcs, 3 consts | digite ':help'
+
+> solve(x==y,x,y)recusado: entrada invalida para esta operacao
+
+> 
+
+===== E1-d solve(y+1==0,y,z)     [argc 3 com equacao valida] =====
+sm-ui 0.1 (rev 687bc82) | nucleo C99 puro | catalogo confirmado: 69 funcs, 3 consts | digite ':help'
+
+> solve(y+1==0,y,z)recusado: entrada invalida para esta operacao
+
+> 
+
+===== E1-e eval(solve(x,y))      [paridade forma-expressao] =====
+sm-ui 0.1 (rev 687bc82) | nucleo C99 puro | catalogo confirmado: 69 funcs, 3 consts | digite ':help'
+
+> eval(solve(x,y))recusado: entrada invalida para esta operacao <solve_unsupported>
+
+> 
+
+===== E1-controle solve(x==1,x)  [PRECISA continuar OK] =====
+sm-ui 0.1 (rev 687bc82) | nucleo C99 puro | catalogo confirmado: 69 funcs, 3 consts | digite ':help'
+
+> solve(x==1,x)[exato] <complete> x=1
+
+> 
+
+===== E1-controle solve(x==y,x)  [multi-simbolo NAO eh o bloqueio] =====
+sm-ui 0.1 (rev 687bc82) | nucleo C99 puro | catalogo confirmado: 69 funcs, 3 consts | digite ':help'
+
+> solve(x==y,x)[exato] <complete> x=y
+
+> 
+
+===== E1-controle solve([x*y==1,x+y==3],[x,y])  [causa alheia intacta] =====
+sm-ui 0.1 (rev 687bc82) | nucleo C99 puro | catalogo confirmado: 69 funcs, 3 consts | digite ':help'
+
+> solve([x*y==1,x+y==3],[x,y])recusado: entrada invalida para esta operacao <nonlinear_system_out_of_slice>
+
+> 
+
+===== E1-controle solve(x^2-4>0,x)             [face de desigualdades intacta] =====
+sm-ui 0.1 (rev 687bc82) | nucleo C99 puro | catalogo confirmado: 69 funcs, 3 consts | digite ':help'
+
+> solve(x^2-4>0,x)[exato] <complete> list((x < -2),(x > 2))
+condicoes:
+metodo:amostragem_exata_entre_criticos;criticos:enumeracao_completa_do_solver
+
+> 
+
+===== E2-a printf '2+'           [SEM newline final: RED era silencio] =====
+sm-ui 0.1 (rev 687bc82) | nucleo C99 puro | catalogo confirmado: 69 funcs, 3 consts | digite ':help'
+
+> 
+stdin sem dado e sem terminal: nada foi avaliado.
+rode 'smu --doctor' para o diagnostico do ambiente de entrada.
+
+
+===== E2-b printf '2+\n'         [COM newline: referencia nomeada] =====
+sm-ui 0.1 (rev 687bc82) | nucleo C99 puro | catalogo confirmado: 69 funcs, 3 consts | digite ':help'
+
+> 2+erro[sintaxe] coluna 3: unexpected token
+> 
+
+===== E2-c printf '1+1\n2+\n3*3' [sessão multi-linha; ultima sem NL] =====
+sm-ui 0.1 (rev 687bc82) | nucleo C99 puro | catalogo confirmado: 69 funcs, 3 consts | digite ':help'
+
+> 1+1[exato] 1 + 1
+
+> 2+erro[sintaxe] coluna 3: unexpected token
+> 
+
+===== E2-d printf ''             [stdin vazio: 'nada foi avaliado' precisa sobreviver] =====
+sm-ui 0.1 (rev 687bc82) | nucleo C99 puro | catalogo confirmado: 69 funcs, 3 consts | digite ':help'
+
+> 
+stdin sem dado e sem terminal: nada foi avaliado.
+rode 'smu --doctor' para o diagnostico do ambiente de entrada.
+
+
+===== E2-e corpus 145            [descarte nomeado de linha oversized: face legada] =====
+sm-ui 0.1 (rev 687bc82) | nucleo C99 puro | catalogo confirmado: 69 funcs, 3 consts | digite ':h
+
+> 
+tamanho: linha excede o buffer do hospede; byte extra descartado por nome
+
+tamanho: linha excede o buffer do hospede; byte extra descartado por nome
+
+tamanho: linha excede o buffer do hospede; byte extra descartado por nome
+
+tamanho: linha excede o buffer do hospede; byte extra descartado por nome
+
+tamanho: linha excede o buffer do hospede; byte extra descartado por nome
+
+tamanho: linha excede o buffer do hospede; byte extra descartado por nome
+
+tamanho: linha excede o buffer do hospede; byte extra descartado por nome
+
+tamanho: linha excede o buffer do hospede; byte extra descartado por nome
+
+tamanho: linha excede o buffer do hospede; byte extra descartado por nome
+x=1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+
+stdin sem dado e sem terminal: nada foi avaliado.
+rode 'smu --doctor' para o diagnostico do ambiente de entrada.
+

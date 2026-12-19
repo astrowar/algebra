@@ -98,7 +98,7 @@ abaixo são decisões de port/tiering e DEVEM permanecer:
   recusas nomeadas de `slim_stubs.cpp`. Restos da lib (sturm/isolate_real_roots,
   matrix/solve/vector_geometry, interval) estão PRESENTES e idênticos ao repo.
 - `glue/symmath_adapter.cpp` NÃO é desvio: é cópia integral do `ui/adapter/symmath_adapter.cpp`
-  do repo (verificado idêntico por `cmp`, 5984 linhas). Consequência prática: qualquer
+  do repo (verificado idêntico por `cmp`, 6027 linhas). Consequência prática: qualquer
   edição no adaptador host deve ser replicada aqui para os dois lados continuarem alinhados.
 - A correção `[CANON-NONZERO]` de `integ_detail.cpp` (poles publicam a base profunda:
   `nonzero(x^2)`→`nonzero(x)`) está APLICADA nos dois lados (repo e sketch, arquivo

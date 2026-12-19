@@ -1948,3 +1948,40 @@ simbólica quando re²+im² não é quadrado perfeito; aproximação jamais prom
 `conj(2+x)` → `<conjugate_out_of_scope>`: sem conhecimento de domínio (x poderia ser real — o
 conjugado seria ele mesmo), a lib devolve AUSÊNCIA e a borda nomeia em vez de publicar z mudo
 (anti-palpite DES-12). `conj(3,4)` → `<conj_arity>` (aridade monocular estrita). no-gt.
+
+Lote RECUSA-NOMEADA solve (bateria REPL exaustiva, achado E1: `solve(x,y)` e `solve(x==y,x,y)`
+recusavam CRUO — 'entrada invalida para esta operacao' SEM `<token>`, violando a disciplina de causa
+nomeada da casa; molde direto = 9d39f87, que fez o mesmo por dsolve com dsolve_arg_count):
+
+## 377_solve_sem_relacao_recusa_nomeada
+`solve(x,y)`, `solve(1,x)` e `eval(solve(x,y))` → `<solve_requires_relation>`. JUSTIFICATIVA:
+solve() consome EQUAÇÕES (`lhs==rhs`); símbolo ou número solto não traz relação alguma, logo o
+problema não está mal-posto — falta a hipótese que o operador exige. O diagnóstico é leitura
+ESTRUTURAL do AST da casa (`relation_from_expression`, porta pública de inequalities), nunca palpite
+sobre conteúdo. Distinto do literal da lib `relation_not_an_equation` (que nomeia entrada
+RELACIONAL sem igualdade — desigualdade pura): aqui a RELAÇÃO inteira está ausente, e por isso o
+literal é próprio da borda e append-only. Nomenclatura espelha o precedente
+`dsolve_equation_form_requires_relation`. Status preservado: InvalidArgument, exatamente o que
+`validate_solve_equations` já devolvia — o único byte visível novo é o token (nada mais muda).
+Prova empírica de que a causa é a RELAÇÃO (e não a multiplicidade de símbolos): pin 379.
+no-gt.
+
+## 378_solve_aridade_cmd_recusa_nomeada
+`solve(x==y,x,y)` e `solve(y+1==0,y,z)` → `<solve_arity>`. O contrato documentado (grammar.md,
+tabela de superfícies) é aridade 2 — `solve(eq,x)` / `solve([eq..],[x..])` — mas a tabela de CMDs da
+sessão transporta até 4 argv ([SHC-222]), então quem recusa é o adaptador. ZERO literal novo: asoma
+`solve_arity` JÁ existe e já é publicado pela rota forma-expressão para o MESMO fato
+(`args.size()!=2`) — fiá-lo na rota CMD fecha a paridade CMD≡expressão nesta classe. Precedente de
+classe: `dsolve_arg_count`. K2 respeitado: nenhuma recusa existente foi rebatizada.
+no-gt.
+
+## 379_solve_controle_pos_causa_nomeada
+CONTROLE do lote E1 — nada pode regredir por causa de causa nova: `solve(x==1,x)` → `x=1` (o caso
+que o relatório pediu como controle); `solve(x==y,x)` → `x=y` prova que MULTISÍMBOLO não era o
+bloqueio (com a relação presente o sistema resolve), exatamente o que 377 afirma; `eval(solve(x==1,x))`
+→ `list((x==1))` mantém a paridade forma-expressão ≡ CMD. Recusas de outras causas permanecem
+pinadas e inalteradas (255/332 `nonlinear_system_out_of_slice`, 154 face de desigualdades, 86
+`solve_no_solutions`). Suite completa re-verde: 324 pins antigos byte-a-byte + os 3 desta faixa.
+FAIXA USADA NESTE LOTE: 377–381 (apêndice do fim; E1 = 377–379, E2 = 380–381) — nenhum pin
+existente foi renumerado.
+no-gt.

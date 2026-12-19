@@ -1,0 +1,2 @@
+solve(x==y,x,y)recusado: entrada invalida para esta operacao <solve_arity>
+solve(y+1==0,y,z)recusado: entrada invalida para esta operacao <solve_arity>

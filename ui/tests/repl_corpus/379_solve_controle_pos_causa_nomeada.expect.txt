@@ -1,0 +1,3 @@
+solve(x==1,x)[exato] <complete> x=1
+solve(x==y,x)[exato] <complete> x=y
+eval(solve(x==1,x))[exato] list((x==1))
