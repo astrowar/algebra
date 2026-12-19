@@ -779,6 +779,27 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
       *out = list(std::vector<Expression>(r.value.begin(), r.value.end()));
       return true;
     }
+    /* Soma/diferença de VETORES (entidade matemática Vector, não aritmética
+     * de List): vadd/vsub(u,v) componente a componente via lib, com fold
+     * Q-exato. Gram-Schmidt usa vsub para o resíduo — antes o resíduo era
+     * montado à mão porque 'v2 - proj' não avalia (Add de listas). */
+    if (name == "vadd" || name == "vsub") {
+      if (args.size() != 2u) return conv_refuse(name == "vadd" ? "vadd_arity" : "vsub_arity");
+      for (std::size_t k = 0; k < 2u; k++) {
+        if (!is_list(args[k]) || args[k].args().empty())
+          return conv_refuse(name == "vadd" ? "vadd_requires_lists" : "vsub_requires_lists");
+      }
+      if (args[0].args().size() != args[1].args().size()) {
+        return conv_refuse(name == "vadd" ? "vadd_dim_mismatch" : "vsub_dim_mismatch");
+      }
+      const std::vector<Expression> a_items = args[0].args();
+      const std::vector<Expression> b_items = args[1].args();
+      const Vector a(a_items.begin(), a_items.end());
+      const Vector b(b_items.begin(), b_items.end());
+      const Vector r = (name == "vadd") ? symmath::vector_add(a, b) : symmath::vector_sub(a, b);
+      *out = list(std::vector<Expression>(r.begin(), r.end()));
+      return true;
+    }
     /* [UI-FACEMAT/gap7 audit §5 linhas a1–a3] NÚCLEO MATRICIAL como FORMA-EXPRESSÃO sobre listas-
      * aninhadas: det([[1,2],[3,4]])==-2; inverse fecha A·A⁻¹=I exato; dot([1,2],[3,4])==10;
      * matmul costura dimensões; transpose inverte linhas×colunas. Vetores seguem a convenção de

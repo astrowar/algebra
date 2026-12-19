@@ -34,7 +34,11 @@ bindings por iteração), não de motor.
 
 ## D3 — Expansão de bindings textual (e teto de 8)
 
-**Severidade:** MÉDIO · **Status:** aberto (refactor de camada)
+**Severidade:** MÉDIO · **Status:** parcialmente mitigado (lib): `rational_tree_value`
+colapsa `Pow(Pow(a,b),c)` e `fold_product` combina potências de mesma base,
+de modo que `norm`/`project_onto` de vetores normalizados dobram sem
+estourar `text_capacity`. Restam: expansão textual de bindings (W7) e o
+teto de 8.
 
 Bindings expandem como **texto** e a linha expandida é reparseada. Dois
 efeitos medidos nos workflows encadeados:

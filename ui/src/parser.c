@@ -84,7 +84,7 @@ static const char* const catalog_fns[] = {
    * (docs/livros/insights_algebra_features.md P1): vetores são listas literais [a,b,c];
    * dimensões/tamanhos são contrato da face C++ (recusas nomeadas no tradutor). Sem CMD
    * histórico: vivem só na rota EXPRESSÃO (toda linha avulsa já é eval(expressao)). */
-  "cross", "norm_sq", "norm", "angle_cos", "project_onto",
+  "cross", "norm_sq", "norm", "angle_cos", "project_onto", "vadd", "vsub",
   /* [SPRINT-1/F2 PARITY] paridade provada + classificação de continuidade em ponto como
    * FORMA-EXPRESSÃO (docs/livros/insights_analise_escola_features.md P-E/P-F): vereditos saem
    * como átomo-símbolo estável (parity_name/continuity_class_name); unknown/undetermined são

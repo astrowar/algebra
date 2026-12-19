@@ -66,4 +66,10 @@ struct ProjectionResult {
 SYMMATH_API ProjectionResult project_onto(const Vector& v, const Vector& axis,
                                           const LinalgOptions& options = {});
 
+// Soma e diferença COMPONENTE A COMPONENTE de vetores (entidade matemática
+// Vector, não aritmética de List). Dimensões incompatíveis/vazias: reject.
+// Componentes combinam com fold Q-exato (mesmo molde de cross).
+SYMMATH_API Vector vector_add(const Vector& a, const Vector& b);
+SYMMATH_API Vector vector_sub(const Vector& a, const Vector& b);
+
 }  // namespace symmath

@@ -4,6 +4,7 @@
 // reescreve formas — normalizacao polinomial continua sendo papel do poly_canon/expand.
 #include "symmath/linalg/vector_geometry.hpp"
 
+#include <functional>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -21,6 +22,24 @@ namespace {
  // produto, potência inteira, troca-sinal por mul(-1,·)) como um único racional EXATO.
  // Qualquer folha não-racional ⇒ nullopt (composição estrutural honesta continua sendo o caminho).
 // Aritmética 100% em canon_rat_*/Integer::pow: zero aproximação, zero palpite.
+// Raiz inteira exata de ordem b: devolve r com r^b == n, ou nullopt (prova por
+// quadratura; busca binaria sobre Integer, b limitado pelo chamador).
+std::optional<Integer> integer_nth_root(const Integer& n, unsigned b) {
+  if (b == 0u) return std::nullopt;
+  if (n.is_zero()) return Integer(0);
+  if (n.is_negative()) return std::nullopt;  // raiz real de ordem par nao existe; impar fica fora do escopo
+  if (n == Integer(1)) return Integer(1);
+  Integer lo(0), hi(n);
+  while (lo <= hi) {
+    const Integer mid = (lo + hi) / Integer(2);
+    const Integer powered = mid.pow(b);
+    if (powered == n) return mid;
+    if (powered < n) lo = mid + Integer(1);
+    else hi = mid - Integer(1);
+  }
+  return std::nullopt;
+}
+
 std::optional<Rational> rational_tree_value(const Expression& expr) {
   if (expr.is_null()) return std::nullopt;
   switch (expr.type()) {
@@ -51,13 +70,42 @@ std::optional<Rational> rational_tree_value(const Expression& expr) {
     case NodeType::Pow: {
       const auto args = expr.args();
       if (args.size() != 2u) return std::nullopt;
-      const auto base = rational_tree_value(args[0]);
       const auto exponent = rational_tree_value(args[1]);
-      if (!base || !exponent || !exponent->is_integer() ||
-          !exponent->numerator().fits_long_long()) {
-        return std::nullopt;
+      if (!exponent || !exponent->numerator().fits_long_long()) return std::nullopt;
+      /* [POW-POW] (a^b)^c = a^(b*c) para a racional > 0 e b,c racionais:
+       * colapsa a torre ANTES da avaliacao — (6^(1/2))^(-1) so vira racional
+       * apos a segunda potencia; sem o colapso, norm/project_onto de vetores
+       * normalizados (1/sqrt(n)) nao dobravam. */
+      if (args[0].type() == NodeType::Pow) {
+        const auto inner = args[0].args();
+        if (inner.size() == 2u && inner[0].type() == NodeType::Rational &&
+            inner[0].rational_value().sign() > 0) {
+          const auto inner_exp = rational_tree_value(inner[1]);
+          if (inner_exp) {
+            const Rational merged = canon_rat_mul(*inner_exp, *exponent);
+            return rational_tree_value(pow(inner[0], canon_rat_expr(merged)));
+          }
+        }
       }
-      const long long n = exponent->numerator().to_long_long();
+      const auto base = rational_tree_value(args[0]);
+      if (!base) return std::nullopt;
+      if (!exponent->is_integer()) {
+        /* expoente racional a/b (forma reduzida): base^a deve ser b-esima
+         * potencia perfeita nos dois lados — senao, irracional (nullopt). */
+        const long long b = exponent->denominator().to_long_long();
+        if (b <= 0 || b > 64) return std::nullopt;
+        const long long a = exponent->numerator().to_long_long();
+        if (a < -64 || a > 64) return std::nullopt;
+        const Integer num_pow = base->numerator().pow(static_cast<unsigned>(a < 0 ? -a : a));
+        const Integer den_pow = base->denominator().pow(static_cast<unsigned>(a < 0 ? -a : a));
+        const auto num_root = integer_nth_root(num_pow, static_cast<unsigned>(b));
+        const auto den_root = integer_nth_root(den_pow, static_cast<unsigned>(b));
+        if (!num_root || !den_root) return std::nullopt;
+        Rational root(*num_root, *den_root);
+        if (a < 0) root = Rational(root.denominator(), root.numerator());
+        return root;
+      }
+      const long long n = exponent->numerator().to_long_long();  /* caminho de expoente inteiro */
       /* Integer::pow preserva o sinal da base nativamente; expoente grande estoura o contrato
        * local — ausência honesta aqui é suficiente (o cap de workload vive na ilha numérica). */
       if (n < -64 || n > 64) return std::nullopt;
@@ -80,13 +128,66 @@ Expression fold_product(const Expression& left_factor, const Expression& right_f
   const auto lv = rational_tree_value(left_factor);
   const auto rv = rational_tree_value(right_factor);
   if ((lv && lv->is_zero()) || (rv && rv->is_zero())) return number(0);
+  /* [POW-COMBINE] achata os fatores dos dois lados e combina potencias de
+   * MESMA base somando expoentes — (1/sqrt(2))*(1/sqrt(2)) vira 2^(-1) exato
+   * e o colapso POW-POW de rational_tree_value avalia o quadrado. Sem isto,
+   * dot/norm de vetores normalizados ficavam em forma crua e estouravam
+   * text_capacity. Combinacao so quando a base e racional > 0 (potencias
+   * racionais de base negativa sao ramos complexos — fora do escopo real). */
+  {
+    /* base de potencia com sinal positivo PROVADO: racional > 0, ou torre
+     * Pow de base positiva (potencias de base positiva sao positivas). */
+    const std::function<bool(const Expression&)> base_positive =
+        [&](const Expression& b) -> bool {
+          if (b.type() == NodeType::Rational) return b.rational_value().sign() > 0;
+          if (b.type() == NodeType::Pow && b.args().size() == 2u)
+            return base_positive(b.args()[0]);
+          return false;
+        };
+    std::vector<Expression> flat;
+    std::vector<const Expression*> stack{&left_factor, &right_factor};
+    while (!stack.empty()) {
+      const Expression& f = *stack.back();
+      stack.pop_back();
+      if (f.type() == NodeType::Mul) {
+        for (const Expression& g : f.args()) stack.push_back(&g);
+      } else {
+        flat.push_back(f);
+      }
+    }
+    bool combined = false;
+    std::vector<Expression> out;
+    for (const Expression& f : flat) {
+      bool merged = false;
+      if (f.type() == NodeType::Pow && f.args().size() == 2u && base_positive(f.args()[0])) {
+        for (Expression& o : out) {
+          if (o.type() == NodeType::Pow && o.args().size() == 2u &&
+              expr_equal(o.args()[0], f.args()[0])) {
+            o = pow(o.args()[0], add({o.args()[1], f.args()[1]}));
+            merged = true;
+            combined = true;
+            break;
+          }
+        }
+      }
+      if (!merged) out.push_back(f);
+    }
+    if (combined) {
+      const auto cv = rational_tree_value(make_mul(out));
+      if (cv) return canon_rat_expr(*cv);
+      return out.size() == 1u ? out.front() : make_mul(out);
+    }
+  }
   if (!lv && !rv) return make_mul({left_factor, right_factor});
   Rational coeff(1);
   if (lv) coeff = *lv;
   if (rv) coeff = canon_rat_mul(coeff, *rv);
   const bool folded_unit = coeff.is_one();
   if (!lv) return folded_unit ? right_factor : make_mul({left_factor, canon_rat_expr(coeff)});
-  if (!rv) return folded_unit ? left_factor : make_mul({canon_rat_expr(coeff), right_factor});
+  /* [fold_product] simétrico ao ramo acima: coeficiente 1 some e fica o fator
+   * NÃO-racional (antes devolvia left_factor — fold_product(1, 1/sqrt(2)) saía
+   * 1, o que corrompia project_onto com pivô normalizado). */
+  if (!rv) return folded_unit ? right_factor : make_mul({canon_rat_expr(coeff), right_factor});
   return canon_rat_expr(coeff);
 }
 
@@ -216,6 +317,26 @@ ProjectionResult project_onto(const Vector& v, const Vector& axis, const LinalgO
     result.conditions = cond_not_equal(pivot, number(0));
   }
   return result;
+}
+
+Vector vector_add(const Vector& a, const Vector& b) {
+  require_square_dim(a, b);
+  Vector value;
+  value.reserve(a.size());
+  for (std::size_t i = 0; i < a.size(); ++i) {
+    value.push_back(accumulate_folded(a[i], b[i]));
+  }
+  return value;
+}
+
+Vector vector_sub(const Vector& a, const Vector& b) {
+  require_square_dim(a, b);
+  Vector value;
+  value.reserve(a.size());
+  for (std::size_t i = 0; i < a.size(); ++i) {
+    value.push_back(combine_sub(a[i], b[i]));
+  }
+  return value;
 }
 
 }  // namespace symmath

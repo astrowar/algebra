@@ -226,6 +226,7 @@ bool is_expression_op_name(const std::string& n) {
                                          "n_integrate", "optimize",
                                          /* [SPRINT-1/F1] geometria de vetores (lista literal [a,b,c]) */
                                          "cross", "norm_sq", "norm", "angle_cos", "project_onto",
+                                         "vadd", "vsub",
                                          /* [SPRINT-1/F2] paridade/continuidade (veredito-átomo) */
                                          "parity", "classify_continuity_at",
                                          /* [SPRINT-2] analyze_rational + recurrence (forma-expressão das faces novas) */
