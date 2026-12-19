@@ -147,7 +147,7 @@ nova declara seu próprio enum append-only. **Nenhum alias redundante criado.**
 
 Card concreto do apêndice de `docs/consulta_wolfram_decisoes.md` DEC-FUT-03: a lacuna restante vs WL
 (seleção por padrão estrutural em vez de lambda-predicado em C++) foi fechada como ADIÇÃO PURA.
-Baseline 13/13 antes de qualquer edição; RED-first pinado (`tmp/bsel_red.log`: compila falha com as
+Baseline 13/13 antes de qualquer edição; RED-first pinado (`evidence/bsel_red.log`: compila falha com as
 faces ausentes); rebuild + `ctest --timeout 90` verde após cada etapa. Nenhum commit feito.
 
 | Entrega | Onde | O que mudou |

@@ -1,7 +1,7 @@
 # Ciclo de Auditoria Adversarial OAD — zona NOVA (ode_advanced / ode_families / rota PV)
 
 Data: 2026-06 (sessão única). Auditado em `9b35aff` (HEAD ao iniciar). **Nenhum arquivo de produção
-(src/include/tests) foi alterado** — apenas `tmp/audit_ode/**` e este documento.
+(src/include/tests) foi alterado** — apenas `evidence/audit_ode/**` e este documento.
 
 Zona auditada (código entregue nos commits `3009ad7`..`9b35aff`):
 
@@ -20,10 +20,10 @@ Zona auditada (código entregue nos commits `3009ad7`..`9b35aff`):
 ## Status baseline (pré-ataque)
 
 - Build dedicado: `C:/dev/algebra/build-auditode` (Ninja + g++ 16.2 UCRT, Debug) — OK.
-- `ctest --timeout 90`: **13/13 verdes** (log `tmp/audit_ode/ctest_baseline.log`, RC=0).
+- `ctest --timeout 90`: **13/13 verdes** (log `evidence/audit_ode/ctest_baseline.log`, RC=0).
 - ASan indisponível no toolchain Windows (`cannot find -lasan`); executado sob WSL/Ubuntu g++ 15.2
   com `-fsanitize=address` (biblioteca inteira recompilada): probes de traversal/recursão/rota PV
-  terminam com **0 erros AddressSanitizer** (`tmp/audit_ode/probes/*_asan.out`).
+  terminam com **0 erros AddressSanitizer** (`evidence/audit_ode/probes/*_asan.out`).
 
 ---
 
@@ -88,17 +88,17 @@ invariante de ouro verificada em todos os ataques).
 - **Witness a mao**: `PV ∫_{-1}^{2} dx/x³`, `G(x) = -1/(2x²)`:
   `[G(-ε)-G(-1)] + [G(2)-G(ε)] = (-1/(2ε²)+1/2) + (-1/8+1/(2ε²)) → 1/2 - 1/8 = **3/8**` (ε cancela
   exatamente). E `∫_{-1}^{1} x^{-5}`: integrando ÍMPAR → PV = **0**.
-- **Witness WolframScript** (`tmp/audit_ode/wls/witness_pv_odd.wls`, saída em `.out`):
+- **Witness WolframScript** (`evidence/audit_ode/wls/witness_pv_odd.wls`, saída em `.out`):
   `Integrate[1/x^3,{x,-1,2},PrincipalValue->True] = 3/8` (num `0.375`); `1/x^5` em `[-1,1]` = `0`;
   controle `1/x^2` em `[-1,2]` permanece não-aval/i_defined (diverge) — coerente.
-- **Evidência literal da engine** (`tmp/audit_ode/probes/pv_odd_power.out`):
+- **Evidência literal da engine** (`evidence/audit_ode/probes/pv_odd_power.out`):
   ```
   A: PV-integral x^-3 em [-1,2]: status=divergent resolved=0 failure=0
   C: PV-integral x^-5 em [-1,1]: status=divergent ...
   B: PV-integral x^-2 em [-1,2]: status=divergent (controle correto)
   D: PV-integral 1/(x^2-1) em [-3,3]: status=principal-value-only (pin da casa intacto)
   ```
-- **Self-test do verificador** (`tmp/audit_ode/verify/verify_101.sh`, log `verify/selftest.log`):
+- **Self-test do verificador** (`evidence/audit_ode/verify/verify_101.sh`, log `verify/selftest.log`):
   normal → exit 0 (evidência confirmada); tamper injeta `status=principal-value-only` no caso A e
   `3/8→7/8` no witness → verificador FALHA (pega o defeito). Documentado antes do veredito.
 - **Impacto**: face pública opt-in (`IntegrateOptions::principal_value=true`) devolve status
@@ -239,14 +239,14 @@ invariante de ouro verificada em todos os ataques).
 
 # Metodologia / reprodutibilidade
 
-- Probes (todos linkados contra `build-auditode/libsymmath.a`, `tmp/audit_ode/probes/*.cpp` + `.out`):
+- Probes (todos linkados contra `build-auditode/libsymmath.a`, `evidence/audit_ode/probes/*.cpp` + `.out`):
   `pv_odd_power` (OAD-101), `homogeneous_singular` (OAD-102), `budget_failopen` + `budget_deep_nesting`
   (OAD-103; o primeiro refuta a hipotese de budget-largo, o segundo confirma depth-based),
   `pv_transcendental_order` (OAD-104), `ode_advanced_hostile` (faces/enum/ordem),
   `families_degenerate` + `final_corners` (familias completas).
-- Witnesses independentes: WolframScript local (`tmp/audit_ode/wls/*.wls` + `.out`) OU aritmetica a mao
+- Witnesses independentes: WolframScript local (`evidence/audit_ode/wls/*.wls` + `.out`) OU aritmetica a mao
   documentada em cada card (PV 3/8 e singular y=±x sao ambos os dois caminhos).
-- Verificadores auto-testaveis (`tmp/audit_ode/verify/verify_10{1,2,3}.sh`): cada um roda (a) modo
+- Verificadores auto-testaveis (`evidence/audit_ode/verify/verify_10{1,2,3}.sh`): cada um roda (a) modo
   normal sobre as evidencias reais (exit 0) e (b) `--tamper` com defeito injetado conhecido, exigindo
   FALHA do verificador — todos passaram em ambos os modos (`verify/selftest.log`). Tamper documentado
   ANTES de cada veredito, conforme metodologia.
@@ -271,7 +271,7 @@ normativo), **OAD-104** (tan-PV opt-in ignorado; tenso DEC-55 × DEC-FUT-01 para
 # FIX PHASE — dispatch of the three CONFIRMED cards (2026-06, session 2)
 
 Dedicated build `C:/dev/algebra/build-fixoad` (Ninja + g++ 16.2 UCRT, Debug). Baseline before any
-edit: `ctest --timeout 90` **13/13 green** (`tmp/audit_ode/ctest_fixoad_baseline.log`, RC=0).
+edit: `ctest --timeout 90` **13/13 green** (`evidence/audit_ode/ctest_fixoad_baseline.log`, RC=0).
 No commit made (per dispatch order). All new comments/docs written in English per `agents.txt`;
 pre-existing files keep their own internal consistency. DEC-35 respected: no enum value renumbered
 or removed anywhere; `PvVerdict`, `FailureKind`, `IntegrationStatus` untouched (append-only rule).
@@ -279,7 +279,7 @@ or removed anywhere; `PvVerdict`, `FailureKind`, `IntegrationStatus` untouched (
 ## OAD-101 — RESOLVED (S3): PV route publishes the exact value for interior ODD-order poles
 
 - **RED verdict confirmed**: probe rebuilt against the pre-fix baseline library
-  (`tmp/audit_ode/fix/pv_odd_power_red.out`): cases A (`x^-3` on [-1,2]) and C (`x^-5` on [-1,1])
+  (`evidence/audit_ode/fix/pv_odd_power_red.out`): cases A (`x^-3` on [-1,2]) and C (`x^-5` on [-1,1])
   returned `divergent` although the Cauchy principal value converges (WL-measured 3/8 and 0).
 - **Fix** (`src/calculus/integ_detail.cpp`, `pv_term_contribution`): the blanket
   `interior && power != 1 => Divergent` is replaced by a parity discipline. For `A·(x−r)^(−j)` with
@@ -290,23 +290,23 @@ or removed anywhere; `PvVerdict`, `FailureKind`, `IntegrationStatus` untouched (
   edge placement keeps Divergent (no local symmetry at an endpoint). Normative blocks updated in
   `integ_detail.cpp` (verdict-per-term table) and `integ_detail.hpp` (route contract). No new
   literal: refusal channel untouched (typed calculus channel, matrix rule 4).
-- **GREEN** (`tmp/audit_ode/fix/pv_odd_power_green.out`): A → `principal-value-only value=3/8`;
+- **GREEN** (`evidence/audit_ode/fix/pv_odd_power_green.out`): A → `principal-value-only value=3/8`;
   C → `principal-value-only value=0`; B control (`x^-2`, even) stays `divergent`; D house pin
   (`1/(x²−1)` on [-3,3]) unchanged (`principal-value-only`). Existing rational-root twins and
   quadratic-tail refusals do not regress (`decfut01_pv_default_inalterado` green).
 - **New pins** (`tests/calculus_pole_audit_test.cpp`):
   `oad101_pv_odd_pole_interior_fecha` (exact 3/8), `oad101_pv_odd_pole_simetrico_zero` (exact 0);
   the even-order control was already pinned by `decfut01_pv_polo_duplo_interno_diverge`.
-- **Independent verification** (WolframScript kernel 12.3, `tmp/audit_ode/fix/wls_verify_101.wls`
+- **Independent verification** (WolframScript kernel 12.3, `evidence/audit_ode/fix/wls_verify_101.wls`
   → `.out`): `Integrate[1/x^3,{x,-1,2},PrincipalValue->True] = 3/8`;
   `Integrate[1/x^5,{x,-1,1},PrincipalValue->True] = 0`; even control `1/x^2` on [-1,1] remains
   non-evaluable (diverges) — engine output matches the golden targets exactly (diff simplifies to 0).
 - **Delta .text**: `integ_detail.cpp.obj` 87696 → 87728 B (**+32 B**, `objdump -h .text`).
-- Build+test after card: `tmp/audit_ode/fix/build_card101.log`, `ctest_card101.log` — 13/13 green.
+- Build+test after card: `evidence/audit_ode/fix/build_card101.log`, `ctest_card101.log` — 13/13 green.
 
 ## OAD-102 — RESOLVED (S3): homogeneous singular lines use the correct variable and honest absence
 
-- **RED verdict confirmed** (`tmp/audit_ode/fix/homogeneous_singular_red.out`): F(v)=v³ published
+- **RED verdict confirmed** (`evidence/audit_ode/fix/homogeneous_singular_red.out`): F(v)=v³ published
   the tautology class `mul(1,y)` ("y = 1·y") while the true lines y = ±x were silently omitted;
   the root-2 case published nothing.
 - **Fix** (`src/solver/ode_families.cpp`): (a) the candidate is now `make_mul({root, x_variable})`
@@ -316,14 +316,14 @@ or removed anywhere; `PvVerdict`, `FailureKind`, `IntegrationStatus` untouched (
   zero; unverifiable ⇒ OMITTED, never published unverified (precedent: DSolve prefers omission over
   false claims). Contract doc-comment updated in `include/symmath/solver/ode_families.hpp`
   (declaration set unchanged — additive-only rule intact).
-- **GREEN** (`tmp/audit_ode/fix/homogeneous_singular_green.out`): F(v)=v³ publishes exactly
+- **GREEN** (`evidence/audit_ode/fix/homogeneous_singular_green.out`): F(v)=v³ publishes exactly
   `mul(-1,x)`, `mul(0,x)`, `mul(1,x)` (the three verified lost lines); no entry mentions `y`.
 - **Root-2 witness CORRECTED (measured, not assumed)**: for F(v)=(v−2)(v²+1), F(v)−v = v³−2v²−2
   has NO rational root (v=2 gives −2 ≠ 0) and y=2x does NOT solve the ODE — direct substitution
-  residue `(2x)' − F(2) = 2 ≠ 0`, WL-checked (`tmp/audit_ode/fix/wls_verify_102b.out`). The audit
+  residue `(2x)' − F(2) = 2 ≠ 0`, WL-checked (`evidence/audit_ode/fix/wls_verify_102b.out`). The audit
   card's expectation "raiz 2 ⇒ deveria dar y=2x" was mathematically wrong; under the new policy the
   honest outcome is omission + typed absence, which is what the face returns
-  (`tmp/audit_ode/fix/root2_characterize.out`: roots are `rootof(...)` objects, filtered out by the
+  (`evidence/audit_ode/fix/root2_characterize.out`: roots are `rootof(...)` objects, filtered out by the
   declared rational-root gap; family refuses because the oracle cannot close the primitive).
 - **WL verification** (`wls_verify_102.wls`/`.out`): residues of y=x, y=−x, y=0 all simplify to 0.
 - **New pins** (`tests/ode_families_contract_test.cpp`, homogeneous suite): three true lines
@@ -335,7 +335,7 @@ or removed anywhere; `PvVerdict`, `FailureKind`, `IntegrationStatus` untouched (
 
 ## OAD-103 — RESOLVED (S2): pole-walk budget fails CLOSED with a named refusal; siblings accumulate
 
-- **RED verdict confirmed** (`tmp/audit_ode/fix/budget_deep_nesting_red.out`, plus
+- **RED verdict confirmed** (`evidence/audit_ode/fix/budget_deep_nesting_red.out`, plus
   `wide_face_scan_pre.out` built against the pre-fix baseline library): budget exhaustion returned
   an EMPTY audit (`proven_pole=false` AND `inconclusive=false`) — fail-open, contradicting the
   repo's own registered frontier ("a cofator cujo orçamento estoura fica indeciso … Inconclusive ⇒
@@ -377,7 +377,7 @@ or removed anywhere; `PvVerdict`, `FailureKind`, `IntegrationStatus` untouched (
 ## Final state
 
 - `ctest --timeout 90` on `build-fixoad` after all three cards: **13/13 passed, 0 failed**
-  (`tmp/audit_ode/fix/ctest_card103.log`, RC=0). Zero regressions: every pre-existing pin ran green
+  (`evidence/audit_ode/fix/ctest_card103.log`, RC=0). Zero regressions: every pre-existing pin ran green
   in each intermediate build (card101/card102/card103 logs).
 - Modified production files: `src/calculus/integ_detail.cpp`, `src/calculus/integ_detail.hpp`,
   `src/calculus/integrate.cpp`, `src/solver/ode_families.cpp`, `include/symmath/solver/ode_families.hpp`,
@@ -396,13 +396,13 @@ or removed anywhere; `PvVerdict`, `FailureKind`, `IntegrationStatus` untouched (
   actually knows: a NAMED capability refusal (`Unevaluated` + `NotSupported`) whose trace cites the cause
   `principal value requested but exact-form coverage requires the rational-Q family
   (pv_transcendental_unsupported)`. A capacity gap is never disguised as a mathematical claim.
-- **RED verdict confirmed** (`tmp/oad104/probe_pre_fix.out`, probe built against the pre-fix library of
+- **RED verdict confirmed** (`evidence/oad104/probe_pre_fix.out`, probe built against the pre-fix library of
   HEAD `ee5f9d4`): `tan` on `[0, 8/5]` returned `status=divergent failure=none` BOTH with and without the
   flag, and `tan^2` likewise — the opt-in intent was invisible to the DEC-55 guard. Test-side RED:
   `tests/calculus_pole_audit_test.cpp` scenarios `oad104_pv_transcendental_simple_pole_named_refusal` and
   `oad104_pv_reciprocal_cos_family_capacity_refusal` failed pre-fix (3 failing checks of 54; captured in
-  `tmp/oad104/ctest_red_pins_against_pre_fix_lib.out`, produced by linking the NEW test file against a
-  library built from pristine HEAD in `tmp/oad104/build-pre`), while their mirror pins passed (they pin
+  `evidence/oad104/ctest_red_pins_against_pre_fix_lib.out`, produced by linking the NEW test file against a
+  library built from pristine HEAD in `evidence/oad104/build-pre`), while their mirror pins passed (they pin
   behaviour that must NOT change).
 - **Fix** (`src/calculus/integ_detail.{hpp,cpp}`, `src/calculus/integrate.cpp`): new internal query
   `calc_integ::transcendental_pole_parity` reuses the SAME mesh and the SAME exact enclosure as
@@ -420,7 +420,7 @@ or removed anywhere; `PvVerdict`, `FailureKind`, `IntegrationStatus` untouched (
   `{Calculus, NotSupported}` line in `kFailureMatrix` (now citing `[SHC-248][DEC-FUT-01][OAD-103][OAD-104]`);
   the parity pin `matriz_calculus_recusa_nomeada_sincronizada` still passes unchanged (it asserts the
   citation, the absence of literals, and the word "budget" in that producer text).
-- **Independent verification** (WolframScript local kernel, `tmp/oad104/wls/q1..q7.wls` →
+- **Independent verification** (WolframScript local kernel, `evidence/oad104/wls/q1..q7.wls` →
   `witness_oad104_summary.out`; each query run in its own process so warnings attribute correctly):
   | query | WolframScript result | SymMath after fix |
   |---|---|---|
@@ -431,11 +431,11 @@ or removed anywhere; `PvVerdict`, `FailureKind`, `IntegrationStatus` untouched (
   | `Integrate[Sec[x],{x,0,8/5},PrincipalValue->True]` | `Log[1 + 2/(-1 + Tan[4/5])]` (converges) | `Unevaluated` + `NotSupported` (capability gap, not a divergence claim) |
   | `Integrate[Sec[x],{x,0,8/5}]` | `Integrate::idiv` warning, unevaluated | `Divergent` (unchanged) |
   | `Integrate[1/(x^2-1),{x,-3,3},PrincipalValue->True]` (rational control) | `-Log[2]` | `PrincipalValueOnly` = −log 2 exact (existing pins green) |
-- **Trace evidence** (diagnostic build `-DSYMMATH_TRACE=ON`, `tmp/oad104/probe_trace.out`):
+- **Trace evidence** (diagnostic build `-DSYMMATH_TRACE=ON`, `evidence/oad104/probe_trace.out`):
   `trace[integration/oad104_pv_capacity_refusal]: [OAD-104] principal value requested but exact-form
   coverage requires the rational-Q family (pv_transcendental_unsupported) ...`. In shipped builds the macro
   compiles to zero bytes, as documented in `src/internal/trace.hpp`.
-- **Adversarial sweep after the fix** (`tmp/oad104/probe_adversarial.out`, `probe_sin2.cpp` →
+- **Adversarial sweep after the fix** (`evidence/oad104/probe_adversarial.out`, `probe_sin2.cpp` →
   `probe_sin2.exe`): no shape publishes `Closed` through a catalog pole. Recorded outcomes —
   `1/sin(x)` on `[3,7]`: PV ⇒ named refusal, default ⇒ `Divergent`; `pow(sin(x),-2)` on `[3,7]`: PV ⇒
   `Divergent` (order 2 at π, WL measures `Integrate::idiv` for `Csc[x]^2` in the same interval — witnesses
@@ -453,12 +453,12 @@ or removed anywhere; `PvVerdict`, `FailureKind`, `IntegrationStatus` untouched (
   `oad104_pv_reciprocal_cos_family_capacity_refusal`. Rational-PV non-regression is covered by the
   existing `decfut01_pv_*` and `oad101_pv_*` scenarios in the same suite.
 - **Delta .text** (MinGW-w64 GCC, identical flags for both sides; pristine HEAD objects compiled with
-  `tmp/oad104/text_delta.out` command line): `integ_detail.cpp.obj` .text 113536 → 114048 B (**+512 B**);
+  `evidence/oad104/text_delta.out` command line): `integ_detail.cpp.obj` .text 113536 → 114048 B (**+512 B**);
   `integrate.cpp.obj` .text 101312 → 101312 B (**+0 B**, quantized by the 64-byte section alignment — the
   added branch fits into existing alignment slack; whole object still grew 172250 → 172534 B through
   relocation/xdata sections). Labelled as MEASURED, not exact-by-design.
-- Build+test after card: `tmp/oad104/build_baseline.log` (baseline 13/13 green BEFORE the change),
-  `tmp/oad104/ctest_post_fix.log` — **13/13 passed, 0 failed**. Dedicated build tree: `build-oad104`.
+- Build+test after card: `evidence/oad104/build_baseline.log` (baseline 13/13 green BEFORE the change),
+  `evidence/oad104/ctest_post_fix.log` — **13/13 passed, 0 failed**. Dedicated build tree: `build-oad104`.
 - Modified files: `src/calculus/integ_detail.hpp`, `src/calculus/integ_detail.cpp`,
   `src/calculus/integrate.cpp`, `include/symmath/core/failure_matrix.hpp` (producer text sync only),
   `tests/calculus_pole_audit_test.cpp`, this document, `docs/consulta_wolfram_decisoes.md` (new

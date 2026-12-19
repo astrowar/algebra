@@ -180,7 +180,7 @@ if(SMU_BUILD_ADAPTER)
   add_test(NAME test_universal_expr COMMAND test_universal_expr)
 
   # [BUG-1] Teste de PROPRIEDADE do round-trip: format -> sm_render_pretty -> sm_parse deve
-  # devolver uma arvore EQUIVALENTE (tmp/repl_bug_report.md). Linka sym_ui_core + libsymmath.
+  # devolver uma arvore EQUIVALENTE (evidence/repl_bug_report.md). Linka sym_ui_core + libsymmath.
   add_executable(test_roundtrip_pretty tests/test_roundtrip_pretty.cpp)
   target_include_directories(test_roundtrip_pretty PRIVATE ${SYMMATH_INCLUDE})
   target_link_libraries(test_roundtrip_pretty PRIVATE sym_ui_core ${SYMMATH_LIB})

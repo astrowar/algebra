@@ -42,7 +42,7 @@ and honest about what was computed when.
   exceeded, corpus 145) are re-delivered WITHOUT a terminator instead of being evaluated a
   second time. Pins: corpus 380/381 (their `.in.txt` intentionally has NO final newline — the
   only way to express raw stdin without a terminator through the corpus runner) and the
-  equivalent manual probe `tmp/fix_e1e2_probe.sh`.
+  equivalent manual probe `evidence/fix_e1e2_probe.sh`.
 - `sm_session_run_line()` stays STRICT (single-line contract): scripts and direct
   API callers still get immediate errors for unbalanced input. Only the REPL
   loop (`sm_session_repl`) applies the continuation policy via `handle_input_line`.

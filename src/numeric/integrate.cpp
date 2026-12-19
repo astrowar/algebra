@@ -585,7 +585,7 @@ NIntegrationResult n_integrate_black_box(
 
 /* [SPRINT-2/L2] ---- n_integrate MULTIDIMENSIONAL: quadratura adaptativa ANINHADA por dimensão ----
  *
- * MÉTODO (decisão D-S2L-2 em tmp/sprint2lib_progress.md): Fubini-consistente — cada dimensão roda
+ * MÉTODO (decisão D-S2L-2 em evidence/sprint2lib_progress.md): Fubini-consistente — cada dimensão roda
  * seu próprio Simpson adaptativo sobre faixas já vinculadas; o painel externo de uma dimensão usa
  * como amostra o valor da integral INTERNA computada nas coordenadas parciais. PRODUTO TENSORIAL
  * de grade foi REJEITADO de propósito: ele não expressa faixas dependentes ({y∈[0,x]}), exatamente
@@ -601,7 +601,7 @@ NIntegrationResult n_integrate_black_box(
  * Limitações declaradas (não-silenciosas): bordas compostas transcendentes (pi·x) e formas Fn em
  * borda ficam fora (ausência estruturada); o guard-de-massa SHC-176 segue valendo no caminho 1D /
  * nível mais interno conforme a face — níveis intermediários mantêm o comportamento corrente do
- * núcleo (registrado em tmp/sprint2lib_progress.md).
+ * núcleo (registrado em evidence/sprint2lib_progress.md).
  */
 namespace {
 

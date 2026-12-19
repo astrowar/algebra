@@ -1,8 +1,8 @@
 /* test_regressions_c31.c — [cases-c31] conversão-a-regressão da camada-de-ENTRADA do ciclo-31
- * (tmp/briefs/reports/shc_cycle_031_input_layer_cases.tsv + shc_cycle_031_input_layer_map.md).
+ * (evidence/briefs/reports/shc_cycle_031_input_layer_cases.tsv + shc_cycle_031_input_layer_map.md).
  *
  * Todas as formas abaixo foram RE-MEDIDAS pré-conversão com probe-puro-C contra o parser atual
- * (tmp/exec-cases-c2731/probe_ui.c → probe_ui.out) — pins asserts o MEDIDO, nunca o assumido.
+ * (evidence/exec-cases-c2731/probe_ui.c → probe_ui.out) — pins asserts o MEDIDO, nunca o assumido.
  * Convenção-casa (precedente c31-read-first: prep-mesa em test_parser.c): o que é Medido-Hoje
  * vira pin-DURO (drift-visível); famílias que aguardam arbitragem-do-dono carregam macro-flag
  * 0→1 no commit-da-arbitragem e imprimem PENDENTE mantendo a suíte VERDE enquanto pendente.

@@ -2,11 +2,11 @@
 // gradient/jacobian/hessian, N2 divergence/curl/scalar_curl_2d, N10 classify_critical_point
 // (specs executáveis em docs/design/api_propostas_calculo.md).
 //
-// WHY THIS FILE EXISTS: pins RED-first medidos ANTES do fix (tmp/sprint1_wt/red_PROBE_*.err.txt:
+// WHY THIS FILE EXISTS: pins RED-first medidos ANTES do fix (evidence/sprint1_wt/red_PROBE_*.err.txt:
 // os sete nomes NÃO declarados na HEAD b6b11fe) contra GT Wolfram 1.6 AQUECIDO
-// (tmp/sprint1_wt/wl/gt_out*.txt — Grad/D/Curl/Div/eigs/pontos críticos medidos via wolframscript).
+// (evidence/sprint1_wt/wl/gt_out*.txt — Grad/D/Curl/Div/eigs/pontos críticos medidos via wolframscript).
 // Goldens byte-a-byte do formato canônico da casa (format()) conforme medido em
-// tmp/sprint1_wt/golden_out.txt — a composição estrutural sem-canonicalização é a nota MAT-NOTA
+// evidence/sprint1_wt/golden_out.txt — a composição estrutural sem-canonicalização é a nota MAT-NOTA
 // da casa (normalização continua papel do poly_canon/expand a jusante).
 #include "harness.hpp"
 

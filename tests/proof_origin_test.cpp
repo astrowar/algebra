@@ -4,7 +4,7 @@
 // livros F4 caps 2,9,11 + Def 9.1): TODO resultado publicado carrega sua ORIGEM de validação —
 // o checador valida PROVAS, nunca enunciados; daí a origem diz QUAL prova validou o quê.
 // RED medido antes desta feature: IntegrationResult/SolutionSet/LimitResult/SymbolicOdeResult
-// NÃO declaram origem alguma (probe tmp/sprint2_f1_red.log — build falha referencing .origin).
+// NÃO declaram origem alguma (probe evidence/sprint2_f1_red.log — build falha referencing .origin).
 // Pins aqui fixam os PARES (valor, origem) citados pela missão e pelo insight:
 //   * integrate com primitiva verificada por derivação => VerificationBySubstitution;
 //   * FTC-paramétrica sob FormalSubstitutionUnverified => Unverified (Def 9.1: pendente);

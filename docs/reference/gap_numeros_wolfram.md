@@ -14,10 +14,10 @@ família de funções, resultado que na página está só em imagem `Files/Numbe
 ## 0. Metodologia de extração da referência (reproduzível)
 
 ```bash
-timeout 25 curl -sS -o /tmp/wolfram_numbers.html \
+timeout 25 curl -sS -o /evidence/wolfram_numbers.html \
   "https://reference.wolfram.com/language/tutorial/Numbers.html"   # HTTP 200, 521 061 B
-grep -c 'Files/Numbers.en/O_' /tmp/wolfram_numbers.html            # 160 imagens de RESULTADO
-sed 's/></>\n</g' /tmp/wolfram_numbers.html | grep -oE '>[^<>]+' | ...  # texto legível + JSON-LD captions
+grep -c 'Files/Numbers.en/O_' /evidence/wolfram_numbers.html            # 160 imagens de RESULTADO
+sed 's/></>\n</g' /evidence/wolfram_numbers.html | grep -oE '>[^<>]+' | ...  # texto legível + JSON-LD captions
 ```
 
 A página renderiza **resultados** como PNG (`O_*.png`), mas (a) o texto corrido das seções é
@@ -56,7 +56,7 @@ ilha opt-in) · classes de estado: `FEITO` (teste/golden/probe provam) · `AHD`
 `FC` (forma-casada) · `NE` (não-exercitado: capacidade existe sem acessor/teste/doc dedicado) ·
 `AUSENTE` (não existe caminho).
 
-Probe-base: `tmp/gap-numeros/probe_gap_numeros.cpp` + `p2_ext.cpp` + `p3_nv.cpp` (binários
+Probe-base: `evidence/gap-numeros/probe_gap_numeros.cpp` + `p2_ext.cpp` + `p3_nv.cpp` (binários
 apagados ao final; reconstrução: ver §6 reproduzir-probe). Todo output citado abaixo é saída
 observada do binário contra `libsymmath.a` compilado nesta HEAD — rótulo `numeric-evidence`.
 
@@ -175,10 +175,10 @@ NUM-04/NUM-05 cobrem raízes complexas e conversores; SZ-P4/DEC-23 cobre o teto.
 4. **Coabitação**: `testes-cobertura` recebeu lista de casos prontos; `plano-cobertura-custo` incorporou a família numérica no §1.5 dele (addendum `104f217`) e recebeu a correção de que n_value NÃO é stub total. Vi ` M CMakeLists.txt` e `tests/modules/calculus_coverage_series_limits_test.cpp` untracked na árvore (trabalho alheio, deixado intacto).
 5. Reprodução dos probes (binários apagados, repo leve):
    ```bash
-   cmake -G "MinGW Makefiles" -S . -B tmp/gap-numeros/build \
+   cmake -G "MinGW Makefiles" -S . -B evidence/gap-numeros/build \
      -DCMAKE_CXX_COMPILER=<mingw g++> -DCMAKE_MAKE_PROGRAM=<mingw32-make> \
      -DSYMMATH_ALLOW_EXCEPTIONS=ON -DSYMMATH_EMBEDDED_FLAGS=OFF
-   mingw32-make -C tmp/gap-numeros/build symmath
-   g++ -std=c++17 -I include probe.cpp tmp/gap-numeros/build/libsymmath.a -o probe && ./probe
+   mingw32-make -C evidence/gap-numeros/build symmath
+   g++ -std=c++17 -I include probe.cpp evidence/gap-numeros/build/libsymmath.a -o probe && ./probe
    # embed: mesma configuração com ALLOW_EXCEPTIONS=OFF EMBEDDED_FLAGS=ON NO_IO=ON EMBEDDED_PROFILE=ON
    ```

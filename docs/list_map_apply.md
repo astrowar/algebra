@@ -3,8 +3,8 @@
 Missão do dono (branch v2): combinadores funcionais `Map`/`Apply` da referência
 Mathematica na API pública (`include/symmath/engine/composition.hpp`) e na gramática
 do REPL (`ui/`). Medição própria no oráculo ANTES de codar:
-`tmp/map_apply_probe.wl` via WolframScript 12.3 (`tmp/map_apply_probe.exe` para as
-saídas SymMath coladadas abaixo — ambas versionadas em `tmp/` como evidência).
+`evidence/map_apply_probe.wl` via WolframScript 12.3 (`evidence/map_apply_probe.exe` para as
+saídas SymMath coladadas abaixo — ambas versionadas em `evidence/` como evidência).
 
 ## 1. Medição do oráculo Mathematica 12.3 (evidência bruta)
 
@@ -47,7 +47,7 @@ borda (`format`, mensagens) — política de `docs/politica_strings.md`.
 | `apply_fn(cabeca, list)` | `apply_fn(abstract_function(f), list({a,b,x}))` | `apply(f(),a,b,x)` | M3/M10 (forma estrutural idêntica a `apply_to_args`; nada reduzido nesta etapa, D10) |
 | `apply_fn(custom,…)` | `apply_fn(custom_function(f,{a}), list({x,y}))` | `apply(f(a),x,y)` | M16 (residual honesto) |
 
-Composições de alto valor pinadas (saídas coladas da sonda `tmp/map_apply_probe.cpp`,
+Composições de alto valor pinadas (saídas coladas da sonda `evidence/map_apply_probe.cpp`,
 rodada contra `build/libsymmath.a`):
 
 ```text

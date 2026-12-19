@@ -3,7 +3,7 @@
 **Escopo:** as famílias-alvo do catálogo (`LinearFirstOrder` … `GreenFunction`) na superfície
 `ode_solve_exact`/`OdeClass` de `include/symmath/solver/ode_exact.hpp`.
 **Método:** corpus de referência do Mathematica 12.3 mantido pelo agente `ode-oracle`
-(`tmp/ode_oracle/`: `cases.txt` + `oracle_out.txt`, hoje 166 casos com confirmações direcionadas).
+(`evidence/ode_oracle/`: `cases.txt` + `oracle_out.txt`, hoje 166 casos com confirmações direcionadas).
 **Disciplina da casa (inegociável):** nada é publicado sem PROVA DE RESÍDUO — a família é
 substituída na EDO original e o resíduo canonicaliza em zero (`residual_is_zero`). Ausência ≠
 palpite: toda recusa carrega canal nomeado (`FailureKind`) e classe identificável via
@@ -92,7 +92,7 @@ Commits d6f1734 (C1 API/statuses) e b9b780e (C2 logística + C3 Riccati degenera
    Reconhecimento ≠ capacidade — cada rota reporta seu status real.
 2. **Suíte adversarial OAS-001** — alvo ctest `math_ode_adversarial`, organização §19 em
    `tests/ode/{api,logistic,riccati,domain,classification/negative}/`. Tabela de casos completa em
-   `tmp/oas001_case_table.md` (revisão do dono); recusa-correta É resultado esperado (§20).
+   `evidence/oas001_case_table.md` (revisão do dono); recusa-correta É resultado esperado (§20).
 3. Follow-ups desta rodada (anti-bloqueio registrado):
    - **LH1 multiplicidade ≥3 na característica** ⇒ hoje ResourceLimit nomeado (medição `(r−2)⁴`);
      suporte de bases com multiplocidade é dedicação grande no núcleo de raízes — [ADIADO].
@@ -103,4 +103,4 @@ Commits d6f1734 (C1 API/statuses) e b9b780e (C2 logística + C3 Riccati degenera
    - **Logística r=1,K=1**: canônica explícita não fechou no oráculo p/ essa spelling específica
      (plano B implícito provado assumiu) — dobra exp∘logFollow-up #6 candidato.
    - VariableCoefficients genérica e Lagrange paramétrico: seguem Recognized/Unsupported na tabela;
-     [ADIADO] documentado em tmp/ode_families_spec_progress.md §6.
+     [ADIADO] documentado em evidence/ode_families_spec_progress.md §6.

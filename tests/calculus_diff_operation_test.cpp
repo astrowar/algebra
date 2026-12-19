@@ -3,7 +3,7 @@
 //
 //   * ÁTOMOS Derivative estruturais: d/dx(D(f,x,n)) = D(f,x,n+1) com SOMA DE ORDENS atravessando
 //     níveis aninhados (medição RED anterior: differentiate(der(y,1),x)=NULL em TODAS as formas —
-//     sonda tmp/diff_operation_probe.cpp; gatilho do dono D(x*D(y,x),x));
+//     sonda evidence/diff_operation_probe.cpp; gatilho do dono D(x*D(y,x),x));
 //   * CASO-GATILHO DO DONO (Leibniz completo): d/dx(x·D(y,x)) = D(y,x) + x·D(y,x,2) — o caminho
 //     de cadeia-declarada do adapter passava fatores suaves ATRAVESSANDO sem derivá-los (errado
 //     fora do caso constante); na lib a regra do produto deriva cada fator de verdade

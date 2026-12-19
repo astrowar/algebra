@@ -2,7 +2,7 @@
 
 **Fonte:** `docs/livros/N2-multivariable-calculus.epub` (Math 3.0, Vol. N2, v0.1.26, © 2026
 Duc-Tam Nguyen, CC BY-NC-SA 4.0). Extração via stdlib Python (`zipfile` + `html.parser`) sobre
-`EPUB/text/chNNN.xhtml`; saídas intermediárias em `tmp/n2_read/` (structure.md, ch_titles.txt,
+`EPUB/text/chNNN.xhtml`; saídas intermediárias em `evidence/n2_read/` (structure.md, ch_titles.txt,
 samples.txt, key_examples.txt, green_stokes_examples.txt). **Documento de pesquisa/design — nada
 implementado.** Todas as capacidades abaixo foram medidas por grep nos headers públicos e pelas
 próprias assinaturas, não presumidas.
@@ -192,4 +192,4 @@ TOP-5: **P1** gradient/jacobian/hessian → **P2** cross+div/curl → **P3** cur
 
 Top-3 insights metodológicos: **I-3** (jacobiano é a regra de integração que falta, com certificação visível), **I-2** (Fubini/domínio ⇒ hipóteses no status de iteradas), **I-1** (família-de-caminhos ⇒ limites multivariados honestos com pins negativos do cap 4).
 
-*Gerado em pesquisa; artefatos brutos em `tmp/n2_read/`. Próximo passo natural: transformar P1/P2 em issues com os pins do ch018 como acceptance criteria.*
+*Gerado em pesquisa; artefatos brutos em `evidence/n2_read/`. Próximo passo natural: transformar P1/P2 em issues com os pins do ch018 como acceptance criteria.*

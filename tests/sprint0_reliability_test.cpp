@@ -1,7 +1,7 @@
 // sprint0_reliability — [SPRINT-0] pins RED-first do roadmap aprovado (docs/design/repl_roadmap.md)
 // sobre os dois defectos confirmados (§6.4 de docs/design/repl_gap_audit.md) + o canal tipado de
 // recusas cruas do núcleo solve (§6.2/§3 b7). Disciplina da casa: cada pin mediu RED ANTES do fix
-// (registros em tmp/sprint0_progress.md e tmp/sprint0_probe_base_out.txt).
+// (registros em evidence/sprint0_progress.md e evidence/sprint0_probe_base_out.txt).
 //
 // Cobertura:
 //   DEF-1  n_integrate com borda transcendental (pi): digitalização via transcendental_digits,
@@ -51,7 +51,7 @@ void scenario_def1_borda_transcendental() {
   const auto sin_x = make_fn(FnKind::Sin, {x});
 
   // CONTROLE pré-fix medido: borda racional já funciona desde sempre (pin antes/depois exige
-  // valor IDÊNTICO ao baseline medido em tmp/sprint0_probe_base_out.txt).
+  // valor IDÊNTICO ao baseline medido em evidence/sprint0_probe_base_out.txt).
   const NIntegrationResult racional =
       n_integrate(sin_x, std::vector<IteratedRange>{IteratedRange{x, number(0), number(3)}});
   check(racional.status == NumericStatus::Converged && racional.value.trustworthy(),

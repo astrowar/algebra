@@ -4,7 +4,7 @@
 // listas), apply_to_args (no core: troca de cabeca estrutural) e apply_term/term_apply
 // (beta de termo funcional). O que FALTAVA e fixado aqui:
 //   * Map sobre os ELEMENTOS de um no List — Map[f,{a,b,c}] -> {f(a),f(b),f(c)}
-//     (medido no oráculo: tmp/map_apply_probe.wl M1={f[a], f[b], f[c]});
+//     (medido no oráculo: evidence/map_apply_probe.wl M1={f[a], f[b], f[c]});
 //   * Map com TERMO funcional simbolico (Lambda) como funcao — beta por elemento;
 //   * Apply com porta nomeada — Apply[f,{a,b,c}] -> f[a,b,c] (M3) com recusas CANONICAS
 //     (nao-lista / funcao incapaz) no canal try_*, nunca ausencia silenciosa.

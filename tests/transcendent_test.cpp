@@ -161,10 +161,10 @@ void test_td08_promocao_aprox_para_exato_proibida() {
 
 /* ===== [NUMV-DISTRIB] avaliador recursivo estrutural — pins RED-first do dono:
  * 'numv(x*y)=numv(x)*numv(y)... propriedades distributivas muito simples' (lote pós-revisão).
- * Estado RED medido ANTES (tmp/numv_expfold_progress.md): numv(pi*pi)/numv(2*pi) recusavam com
+ * Estado RED medido ANTES (evidence/numv_expfold_progress.md): numv(pi*pi)/numv(2*pi) recusavam com
  * <transcendent_not_digitized> na face REPL e a API abaixo NÃO EXISTIA (compilação falha — mesmo
  * molde do pin (a) de machine_precision_test). Números esperados derivados POR OUTRO MEIO (M1):
- * oráculo Wolfram N[...] medido (tmp/numv_gt.wl / numv_gt2.wl) + literais decimais canônicos. */
+ * oráculo Wolfram N[...] medido (evidence/numv_gt.wl / numv_gt2.wl) + literais decimais canônicos. */
 
 // Constantes MATEMÁTICAS independentes da implementação (arredondamentos binário64 dos literais
 // que o oráculo imprimiu em 17 dígitos — nunca copiar saída da própria lib, CONVENTIONS M1).

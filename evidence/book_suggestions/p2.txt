@@ -1,0 +1,6 @@
+intg(x*y,[y,0,x],[x,0,1])
+series(exp(x),x,0,3)
+lim(exp(-x^2),x,infinity)
+find_root(cos(x)-x,x,0,2)
+eq(x^2-4>0, x>2)
+help

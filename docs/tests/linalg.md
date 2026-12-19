@@ -356,7 +356,7 @@ colunas nulas ⇒ 0); 100% racional EXATO. Nota MAT-NOTA: o matmul não se auto-
 ## Aritmética matricial pública e comutador — DEC-48 censo #1 (`register_dec48_arith_scenarios`)
 
 **Por quê (comentário real):** aritmética aditiva/escalar pública + comutador com esperados
-INDEPENDENTES [exact], calculados à mão (relatório `tmp/exec-linalg-arith/REPORT.md`); nunca
+INDEPENDENTES [exact], calculados à mão (relatório `evidence/exec-linalg-arith/REPORT.md`); nunca
 derivados da saída do código. Controles discriminantes por caso: uma publicação errada fica vermelha.
 
 | Grupo | Cobertura |

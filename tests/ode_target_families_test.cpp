@@ -3,7 +3,7 @@
 // Cobertura: CauchyEuler (equação indicial), Clairaut (família geral), Riccati (com solução
 // particular verificada), Autonomous (roteamento via Separable), recusas nomeadas de classes sem
 // face publicada (Lagrange / OrderReduction / GreenFunction) e a correção do integrando e^{log}
-// na rota FirstOrderLinear (fecha LFO05–07/14 do corpus do oráculo tmp/ode_oracle).
+// na rota FirstOrderLinear (fecha LFO05–07/14 do corpus do oráculo evidence/ode_oracle).
 //
 // DISCIPLINA DA CASA (mesma dos pins OAF/SOLV): cada família publicada ASSERE o objeto
 // matemático canônico E residual_verified; ausência é canal nomeado (InvalidArgument = entrada

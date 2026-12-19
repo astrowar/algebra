@@ -146,7 +146,7 @@ F13 diretamente.
 |---|---|---|
 | `catalogo_identidades` | identidades seguras dos presets; recusas DEC-13 | DEC-13(a)/(b) |
 | `shc104prep_extended` / `shc104prep_determinismo` | SPECS independentes p/ arbitragem do dono; marcador PENDENTE (`kShc104GuardLandado==false`) até land | SHC-104-prep, DEC-13 governa |
-| `cases_c16_recusas` / `cases_c16_publicacoes` / `cases_c16_d03` | regressões convertidas de tmp/briefs/reports/cases_cycle_016.tsv | [cases-c16] C16-A*/B*/E*, SHC-105 |
+| `cases_c16_recusas` / `cases_c16_publicacoes` / `cases_c16_d03` | regressões convertidas de evidence/briefs/reports/cases_cycle_016.tsv | [cases-c16] C16-A*/B*/E*, SHC-105 |
 | `catalogo_funcoes` | x¹, x⁰, trig, complex, exp/log/abs dos presets | DEC-13 repins |
 | `transform_ponto_fixo` | converge em dois rounds; auditoria `applied`; pureza C1 | — |
 | `transform_sem_regras_e_limite` | NoRules≠falha; MaxIterations + ResourceLimit honestos; última forma COMPLETA | RR-02/RR-03 |

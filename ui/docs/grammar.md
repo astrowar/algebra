@@ -66,7 +66,7 @@ pelo MESMO parser antes de chegar ao motor.
 | `series(f,x,a,n)` | 4 | series+taylor path |
 | `simplify(e) expand(e) factor(e) together(e) cancel(e) texp(e) treduce(e) numv(e)` | 1 | fronteira algébrica |
 | `numv(e[,N])` | 1–2 | `[DESIG-REPL/b1-audit]` slot OPCIONAL `N` = dígitos SOLICITADOS (inteiro ≥1); a lib rotula solicitada-vs-efetiva (clamp honesto na precisão da máquina); inválido ⇒ `<numv_digits_invalid>` |
-| `n_integrate(f,var,lo,hi)` / `n_integrate(f,[v,lo,hi],…)` | 4 ou 2–9 | quadratura numérica ([UIW/G3]): forma plana LEGADA intacta; RANGES-LISTA R1 (listas completas de 3) ativa o Fubini adaptativo-aninhado da lib — saídas rotulam `[aproximado] <converged>` + witness `origem:machine-approximation` nas condições (molde n_ode/laudos numv); bordas puramente numéricas são DOBRADAS na borda (`0-1`→`-1`; precedente UI-R1/FOLD — dependentes/π intactos); ordem inválida/variável duplicada caem em `<invalid-argument>` GENÉRICO (pedido-de-lib: causa tipada no canal numérico — tmp/uiW_progress.md); forma malformada ⇒ `<n_integrate_range_shape_invalid>` |
+| `n_integrate(f,var,lo,hi)` / `n_integrate(f,[v,lo,hi],…)` | 4 ou 2–9 | quadratura numérica ([UIW/G3]): forma plana LEGADA intacta; RANGES-LISTA R1 (listas completas de 3) ativa o Fubini adaptativo-aninhado da lib — saídas rotulam `[aproximado] <converged>` + witness `origem:machine-approximation` nas condições (molde n_ode/laudos numv); bordas puramente numéricas são DOBRADAS na borda (`0-1`→`-1`; precedente UI-R1/FOLD — dependentes/π intactos); ordem inválida/variável duplicada caem em `<invalid-argument>` GENÉRICO (pedido-de-lib: causa tipada no canal numérico — evidence/uiW_progress.md); forma malformada ⇒ `<n_integrate_range_shape_invalid>` |
 | `apart(e[,x])` | 1–2 | apart |
 | `eq(l,r)` | 2 | equivalent |
 | `solve(eq,x)` / `solve([eq1,..],[x,y])` | 2 | solve (Complete default; argumentos extras ⇒ `<solve_arity>` — [SHC-222]/E1); relações puras `< <= > >=` caem na FACE DE DESIGUALDADES (abaixo); sistema sem NENHUMA equação `==` ⇒ `<solve_requires_relation>` (E1) |
@@ -76,7 +76,7 @@ pelo MESMO parser antes de chegar ao motor.
 
 Atalhos: linha = expressão ⇒ `eval`; `lhs == rhs` no nível zero ⇒ `eq(lhs,rhs)`.
 
-### Causas nomeadas do solve() ([AUDIT-REPL/E1] — bateria exaustiva, tmp/repl_exhaustivo)
+### Causas nomeadas do solve() ([AUDIT-REPL/E1] — bateria exaustiva, evidence/repl_exhaustivo)
 
 Duas recusas que saiam CRUA (`recusado: entrada invalida para esta operacao` SEM `<token>`) agora
 carregam causa, com o MESMO status de antes (InvalidArgument) — o único byte visível novo é o token:
@@ -158,7 +158,7 @@ adaptador e FALHA listando órfãos):
    reparseáveis `xi==valor`; `at(expr,sol)` aplica `expr` em cada regra — um valor por solução
    (≅ Wolfram `f /@ (x /. Solve[eq,x])`). Binding de sessão guarda a RHS avaliada:
    `sol = solve(x^2-2==0,x)` depois `at(x^2+1, sol)`.
-5. **[BORDAS-COMANDO] justificadas** (registro vivo em tmp/repl_universal_progress.md §3/§8):
+5. **[BORDAS-COMANDO] justificadas** (registro vivo em evidence/repl_universal_progress.md §3/§8):
    `dsolve` (argv[0] é nome-de-classe cru + flags estruturadas — sem forma-expressão; o CORPO da EDO
    já é expressão aninhável), `map`/`apply` (cabeçalhos são nomes-de-função, não valores; listas já
    têm literal `[..]`). Sintaxe nativa cobre `eval`/`eq` (`==`)/`list` (`[..]`). Novos comandos sem
@@ -268,7 +268,7 @@ Recusas nomeadas append-only no canal qualifier:
 - aridade por face: `grad_arity` · `jac_arity` · `hess_arity` · `divergence_arity` · `curl_arity` ·
   `scalar_curl_arity` · `classify_critical_point_arity`;
 - forma de entrada validada NA borda antes das faces da lib (classify REJITA/trapa em dims erradas —
-  política idêntica ao require_square de det, medida com sonda em tmp/uir1_wt/trap_probe.cpp):
+  política idêntica ao require_square de det, medida com sonda em evidence/uir1_wt/trap_probe.cpp):
   `vars_not_a_list` · `vars_not_symbols` · `classify_point_not_a_vector` · `classify_point_dim_mismatch`;
 - SEMÂNTICA propaga o literal canônico da PRÓPRIA lib verbatim: `vector_field_not_a_list` ·
   `vector_ops_empty_vars` · `vector_field_length_mismatch` · `curl_needs_3_vars` · motivo próprio do
@@ -583,7 +583,7 @@ viajam no canal de condições.
 ## Adoções da SPEC — `docs/design/repl_evolution_spec.md` §5 (onda uiW/ui-wave-fecho)
 
 Bloco de decisões para auditoria futura: cada adição cita a recomendação do autor da spec que a
-originou. Estado base: 30f0142; medições em `tmp/uiW_progress.md` e probes `tmp/uiW_probe*`.
+originou. Estado base: 30f0142; medições em `evidence/uiW_progress.md` e probes `evidence/uiW_probe*`.
 
 - **[SPEC-A3/§5-alt-3] `:format standard` = alias EXPLÍCITO um-para-um de `linear`.** Motivo do
   autor: mapear `standard`→`pretty` criaria dois nomes pro mesmo formato e uma colisão muitos-para-um

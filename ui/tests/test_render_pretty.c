@@ -235,7 +235,7 @@ static void test_no_numeric_literal_disappears(void) {
 
 /* [REGRESSAO-ROUNDTRIP/BUG-1] Operando de potencia e denominador com '/' ou sinal perdem a
  * atomizacao: sem parentesis, '2/5^1/2' reparseia na gramática de ENTRADA como ((2/5)^1)/2 = 1/5
- * (medições em tmp/repl_bug_report.md). Goldens fixados DEPOIS do fix com o teste de propriedade
+ * (medições em evidence/repl_bug_report.md). Goldens fixados DEPOIS do fix com o teste de propriedade
  * ui/tests/test_roundtrip_pretty.cpp provando o round-trip caso a caso. */
 static void test_roundtrip_parentheses(void) {
   golden("pow(2/5,1/2)", "(2/5)^(1/2)");                 /* caso raiz do BUG-1 */

@@ -50,7 +50,7 @@ bool name_in_expr_ops(const char* name) {
 
 /* Exceções VIVAS do guard — cada entrada carrega o PORQUÊ (disciplina da casa):
  * - sintaxe nativa: já existe na gramática, não precisa de nome-de-função;
- * - BORDA-COMANDO: não-aninhável por natureza (registro no tmp/repl_universal_progress.md §3).
+ * - BORDA-COMANDO: não-aninhável por natureza (registro no evidence/repl_universal_progress.md §3).
  * Uma entrada aqui sem justificativa é dívida; fase nova fecha a sua e ENCOLHE esta lista. */
 struct Exception {
   const char* name;
@@ -576,7 +576,7 @@ void pin_linalg_matrix_core_family() {
 
 /* ---- pins da família MULTIVARIADA ([UI-R1/MULTIVAR] onda R1 do roadmap REPL) ----
  * Critérios 2/3 plenos para as portas de vector_ops.hpp (SPRINT-1 lib): FORMA-EXPRESSÃO avaliável
- * + guard universal. Shapes GT medidos em tmp/sprint1_wt/wl/gt_out.txt (Grad/Divergence/Curl/
+ * + guard universal. Shapes GT medidos em evidence/sprint1_wt/wl/gt_out.txt (Grad/Divergence/Curl/
  * Hessian/Jacobian shapes) e gt_out_classify.txt. Recusas seguem literais canônicos append-only
  * (próprios da lib verbatim + borda); componentes dobrados quando puramente numéricos
  * (classe BUG-DAS-02 fechada nesta onda). */
@@ -689,7 +689,7 @@ void pin_uiwave_e6_numeric_faces_family() {
   HT_CHECK(std::strlen(nv1.text) > 0);            /* ambas as rotas PUBLICARAM valor */
 
   /* recusas nomeadas por porta: literais canônicos append-only (lib VERBATIM onde a lib tipou;
-   * borda nomeia o que a lib ainda não tipou — pedidos registrados em tmp/uiW_progress.md). */
+   * borda nomeia o que a lib ainda não tipou — pedidos registrados em evidence/uiW_progress.md). */
   struct Border {
     const char* src;
     const char* qualifier;

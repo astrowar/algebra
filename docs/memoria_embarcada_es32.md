@@ -7,8 +7,8 @@ Data: dez/2026 · Branch: v2 · Commits relacionados: `08728e9` (SSO+fix), `003a
 O alvo real de execução é um **ESP32 com ~600 KB de RAM livre**. A métrica que importa não é o
 total acumulado de alocação, e sim o **pico de bytes vivos simultâneos** por operação. Os números
 deste documento são MEDIDOS (sondas com override global de `operator new/delete`, high-water mark
-de bytes vivos, pico delta por workload isolado) — artefatos brutos em `tmp/peak_memory_report.md`,
-`tmp/memory_sso_report.md`, `tmp/diag_hang_report.md`.
+de bytes vivos, pico delta por workload isolado) — artefatos brutos em `evidence/peak_memory_report.md`,
+`evidence/memory_sso_report.md`, `evidence/diag_hang_report.md`.
 
 ## O que é o INLINE-LIMBS (`08728e9`)
 
@@ -89,6 +89,6 @@ O orçamento de 256 KB é escolhido contra a RAM **efetivamente** disponível, n
   `set_default_limits({...; memory_budget_bytes = <bytes livres medidos> - reservas})` após o boot,
   porque "livre" no linker ≠ livre em execução (tasks, DMA, Bluetooth coexistem). O default de
   256 KB é conservador por construção para esse cenário.
-- O contador de `operator new` novo/delete da sonda (`tmp/mem_bench` e afins) NÃO entra na lib — a
+- O contador de `operator new` novo/delete da sonda (`evidence/mem_bench` e afins) NÃO entra na lib — a
   contabilização em runtime é exclusivamente estimativa (`estimate_footprint × 2`), cobrindo
   temporários e permanentes na mesma cobrança (R4(4)).

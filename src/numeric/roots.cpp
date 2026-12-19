@@ -693,7 +693,7 @@ FindRootResult find_root(const std::vector<Expression>& equations_or_functions,
   for (std::size_t i = 0; i < funcs.size(); ++i) {
     // [Lote-0/§5.0 docs/analise_complex_como_valor] Start NÃO-racional é RECUSA NOMEADA: o código
     // antigo fazia try_rational().value_or(Rational()) e descartava a parte imaginária EM SILÊNCIO
-    // (medido tmp/cplx_route_probe.cpp R4: Newton partia de 0 como se o usuário digitara 0).
+    // (medido evidence/cplx_route_probe.cpp R4: Newton partia de 0 como se o usuário digitara 0).
     // Ausência ≠ palpite vale também para ponto de partida; Newton em Q(i) é a fase P2b.
     const auto rational_start = used_starts[i].start.try_rational();
     if (!rational_start)

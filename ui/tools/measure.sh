@@ -25,9 +25,9 @@ cmake --build "$BUILD" --target smu_demo test_parser >/dev/null
   for f in "$BUILD"/CMakeFiles/sym_ui_core.dir/src/*.obj; do
     size "$f" | tail -1 | awk -v n="$(basename "$f")" '{printf "%-20s text=%s data=%s bss=%s\n", n, $1, $2, $3}'
   done
-  cp "$BUILD/smu_demo.exe" /tmp/smu_demo_stripped.exe
-  strip --strip-all /tmp/smu_demo_stripped.exe
-  size /tmp/smu_demo_stripped.exe | tail -1
+  cp "$BUILD/smu_demo.exe" /evidence/smu_demo_stripped.exe
+  strip --strip-all /evidence/smu_demo_stripped.exe
+  size /evidence/smu_demo_stripped.exe | tail -1
   echo '```'
 } > "$OUT"
 cat "$OUT"

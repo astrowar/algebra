@@ -2,14 +2,14 @@
 // E6 integrate_iterated ranges-lista (superfície pública) + n_integrate MULTIDIMENSIONAL.
 //
 // WHY THIS FILE EXISTS: dois itens P1 medidos ANTES do fix (disciplina RED-first da casa):
-//   * tmp/s2lib_measure_before.txt — integrate_iterated fechava os casos válidos mas VARIÁVEL
+//   * evidence/s2lib_measure_before.txt — integrate_iterated fechava os casos válidos mas VARIÁVEL
 //     DUPLICADA ({x∈[0,1]},{x∈[0,2]}) publicava Closed sem validação de domínio;
-//   * tmp/s2lib_red_compile.log — IntegrationRefusal::DuplicateRangeVariable e o campo
+//   * evidence/s2lib_red_compile.log — IntegrationRefusal::DuplicateRangeVariable e o campo
 //     NIntegrationResult::origin NÃO existiam na HEAD cfff4da;
-//   * tmp/s2lib_probe.cpp — n_integrate com ranges-lista devolvia {} NotConverged/NotSupported.
-// GT Wolfram medido em sessão aquecida (tmp/s2lib_gt.wl, rc=0):
+//   * evidence/s2lib_probe.cpp — n_integrate com ranges-lista devolvia {} NotConverged/NotSupported.
+// GT Wolfram medido em sessão aquecida (evidence/s2lib_gt.wl, rc=0):
 //   Integrate[x y,{x,0,1},{y,0,x}]=1/8 · NIntegrate shapes 0.125 / 1.0 / 0.020833… (=1/48).
-// Decisões registradas em tmp/sprint2lib_progress.md (D-S2L-1..6): suíte autônoma append-only,
+// Decisões registradas em evidence/sprint2lib_progress.md (D-S2L-1..6): suíte autônoma append-only,
 // quadratura adaptativa aninhada por dimensão (Fubini), rótulo NumericOrigin append-only no fim.
 #include "harness.hpp"
 
@@ -104,7 +104,7 @@ static int symmath_suite_noint_multidim() {
 
   scenario("e6_variavel_duplicada_recusada", [] {
     // [FIX D-S2L] Variável duplicada é binding inválido: SEM PROVA nada publicado (critério 7).
-    // RED medido antes: publica Closed 2 sem validar (tmp/s2lib_measure_before_extra.txt).
+    // RED medido antes: publica Closed 2 sem validar (evidence/s2lib_measure_before_extra.txt).
     const IntegrationResult r = integrate_iterated(
         X(), {IteratedRange{X(), NN(0), NN(1)}, IteratedRange{X(), NN(0), NN(2)}});
     check(!r.resolved(), "[E6] variável duplicada NÃO publica número");
@@ -118,7 +118,7 @@ static int symmath_suite_noint_multidim() {
 
   scenario("e6_gauss_inf_caracterizacao", [] {
     // [TODO-E6-GAUSS] WL dá π para a gaussiana em ℝ²; a lib mantém AUSÊNCIA honesta até existir
-    // identidade de produto sobre faixas infinitas (plano em tmp/sprint2lib_progress.md). Pin
+    // identidade de produto sobre faixas infinitas (plano em evidence/sprint2lib_progress.md). Pin
     // characterization: quando essa capacidade chegar, este pin inverte deliberadamente.
     // [MEDIDO no ciclo seguinte — ver e6_gauss_inf_gap_medido] o witness abaixo é
     // exp(add(-1,x^2,-1,y^2)) = e^{x^2+y^2-2}: expoente POSITIVO, portanto DIVERGE em ℝ². O GT π
@@ -261,7 +261,7 @@ static int symmath_suite_noint_multidim() {
   });
 
   scenario("e6_gauss_inf_gap_medido", [] {
-    // [TODO-E6-GAUSS ADIADO — motivo MEDIDO; sonda tmp/s2lib_postlink/gauss_facts.cpp] A ausência da
+    // [TODO-E6-GAUSS ADIADO — motivo MEDIDO; sonda evidence/s2lib_postlink/gauss_facts.cpp] A ausência da
     // gaussiana em ℝ² NÃO é falta de primitiva nem de √π: são as peças medidas abaixo. Pin de gap
     // append-only — registra ONDE a capacidade trava para o ciclo seguinte não redescobrir do zero.
     auto full_real = [](const Expression& v) {

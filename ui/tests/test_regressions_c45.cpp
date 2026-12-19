@@ -4,7 +4,7 @@
  * Registered under the CTest obligation through add_test (no bespoke runner); compiled only when
  * SMU_BUILD_ADAPTER=ON because it exercises the adapter/engine table against libsymmath.
  * Every expected value was re-measured pre-pin with an independently built RED probe
- * (tmp/exec-batch-uifix/red_probe.cpp + libprobe.cpp; canary divergences -1/2 vs 24 reproduced on
+ * (evidence/exec-batch-uifix/red_probe.cpp + libprobe.cpp; canary divergences -1/2 vs 24 reproduced on
  * BASE, matching TSV rows E01-E03/E11/E12 of shc_cycle_045_ui_examples_cases.tsv exactly).
  * Formal English per the Language and Communication Guidelines. */
 #include "harness.h"
@@ -218,7 +218,7 @@ int main() {
 
   /* --- [TEXTCAP / SEAM-F1][CONTRACT] The text-overflow refusal carries its producer-side name end
    * to end. RED proof of the empty-qualifier publication on this exact face exists as the pre-fix probe
-   * measurement (tmp/exec-batch-microhard/textcap_probe.cpp against BASE); controls assert zero drift
+   * measurement (evidence/exec-batch-microhard/textcap_probe.cpp against BASE); controls assert zero drift
    * on the adjacent named channels. ------------------------------------------------------------ */
   {
     sm_result out{};

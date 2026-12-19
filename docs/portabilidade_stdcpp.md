@@ -4,7 +4,7 @@ Diretiva do dono (dez/2026): *"fazer replacements para as partes que usam coisas
 código deve ser o mais portável possível"*. Este documento é a **FASE A**: auditoria completa +
 plano faseado. Nenhuma linha de `src/`, `include/` ou `tests/` foi alterada nesta fase.
 
-Gatilho vivo: o experimento MiniCRT (`tmp/minicrt`, coordenação com agente irmão) tropeçou
+Gatilho vivo: o experimento MiniCRT (`evidence/minicrt`, coordenação com agente irmão) tropeçou
 exatamente na superfície libstdc++ real do core — `unordered_map` (murmur `_Hash_bytes` +
 `_Prime_rehash_policy::_M_need_rehash`), cold-paths de `basic_string` (`_M_replace_cold`),
 `operator new/Delete` globais, exception machinery — cada um exigindo shim manual hoje. A lição
@@ -17,9 +17,9 @@ ENTREGUE** pelo agente irmão e incorporada no apêndice §6 (cross-validação 
 
 ### 1.1 Superfície binária (o que realmente importa)
 
-Medido sobre `tmp/build-tour-embed/libsymmath.a` (perfil embarcado, `-fno-exceptions
+Medido sobre `evidence/build-tour-embed/libsymmath.a` (perfil embarcado, `-fno-exceptions
 -fno-rtti`, snapshot 865939a). Símbolos libstdc++ **undefined únicos** após limpeza do mapa do
-archive (`tmp/port_audit_undef_clean.txt`, artefato da varredura em `tmp/port_audit_scan.sh`):
+archive (`evidence/port_audit_undef_clean.txt`, artefato da varredura em `evidence/port_audit_scan.sh`):
 
 | Categoria | Symbols únicos | Peso semântico (onde mora) |
 |---|---:|---|
@@ -57,7 +57,7 @@ Notas honestas:
 
 ### 1.2 quanto a máquina libstdc++ pesa (probe novo desta fase)
 
-Probe reprodutível (`tmp/port_audit_scan.sh`): o mesmo `examples/api_tour.cpp` linkado duas vezes
+Probe reprodutível (`evidence/port_audit_scan.sh`): o mesmo `examples/api_tour.cpp` linkado duas vezes
 contra o `libsymmath.a` do build embed oficial (flags idênticas — reprodução byte-exata conferida:
 o binário dinâmico strippado deu **872.974 B = exatamente o artifact oficial**):
 
@@ -66,7 +66,7 @@ o binário dinâmico strippado deu **872.974 B = exatamente o artifact oficial**
 | dinâmico (atual, DLL libstdc++-6) | 872.974 B | — |
 | `-static-libstdc++ -static-libgcc` | 1.729.038 B | **+856.064 B (≈ 836 KiB)** |
 
-Os membros de `libstdc++.a` puxados nesse link (lista completa em `tmp/port_map_static.txt`) incluem
+Os membros de `libstdc++.a` puxados nesse link (lista completa em `evidence/port_map_static.txt`) incluem
 a máquina inteira de `locale`+`iostream` (codecvt, collate, ctype, monetary, messages, time…),
 todo o EH runtime (eh_throw/catch/personality/type_info…), `cp-demangle`, `sso_string`, `tree.o`,
 `hash_bytes`, `hashtable_c++0x`. Isto é o **teto** do que um alvo ROM/freestanding deixaria de pagar
@@ -161,7 +161,7 @@ forma intrusiva"; commit ec65bc5).** `NodePtr = IntrusivePtr<const Node>`: rc u3
 sidecar `[rc+pad][Node]` na MESMA alocação (::operator new uma chamada por nó); make_shared fora do
 caminho do Node; destruição rc→0 reaproveita o dreno iterativo QV2; zero átomos/locks (contrato
 single-thread 902a475), zero weak, sizeof(Node)=88 INTACTO (decisão de layout medida em
-`tmp/intrusive_rc_plan.md`). Símbolos `_Sp_counted_*` do link: **eliminados por completo** (archive
+`evidence/intrusive_rc_plan.md`). Símbolos `_Sp_counted_*` do link: **eliminados por completo** (archive
 166→0 ocorrências da família shared_ptr; embed api_tour exe 72→0). Números completos + tabela
 antes/depois: `docs/size_ledger.md` §16. A "interface de alocação injetável" planejada aqui ficou
 subsumida: o funil real é a fábrica única `IntrusivePtr<T>::make` (+ ::operator new global como
@@ -182,7 +182,7 @@ Cada fase: PR/doc próprio, comparação ANTES/DEPOIS medida (criterios de aceit
 - `docs/machine_precision.md` / `docs/size_ledger.md` — baseline de tamanho (§2.3: 341,8 KiB de
   templates inline; §9.9: shim EH −58.880 B) e regra HY-03 de flags.
 - `docs/memoria_embarcada_es32.md` — ledger ESP32; F0–F2 reportam para lá.
-- `tmp/minicrt` (agente irmão) — prova de conceito freestanding; lista final de símbolos trocados
+- `evidence/minicrt` (agente irmão) — prova de conceito freestanding; lista final de símbolos trocados
   entrará como apêndice (coordenação via agent_send registrada).
 
 ## 5. Estimativa honesta total
@@ -204,7 +204,7 @@ Cada fase: PR/doc próprio, comparação ANTES/DEPOIS medida (criterios de aceit
 
 ## 6. Apêndice — lista FINAL MiniCRT (agente irmão, entregue e incorporada)
 
-Fonte autoritativa: `tmp/minicrt_report.md` (tabela trap×fiel completa em §3, sizes em §4).
+Fonte autoritativa: `evidence/minicrt_report.md` (tabela trap×fiel completa em §3, sizes em §4).
 Link freestanding SimMath+MiniCRT fechado com ZERO undefined; sonda saída byte-idêntica ao build
 host. Decisão central de lá: **em vez de reimplementar, EXTRAIR os objetos reais** (fiéis por
 construção) — cross-valida diretamente este inventário.
@@ -225,7 +225,7 @@ construção) — cross-valida diretamente este inventário.
 Notas estruturais que viram pré-requisitos de qualquer porta: startup próprio caminhando
 `__CTOR_LIST__` (sem CRT ctors de namespace-scope não rodam → segfault), entry `-Wl,-e`, renomeações
 via `objcopy --redefine-sym` exigem nome MANGLED, licenças GPL+Runtime Exception dos objetos
-extraídos (decisão do dono para versionamento — hoje só `tmp/`).
+extraídos (decisão do dono para versionamento — hoje só `evidence/`).
 
 ### 6.2 Sizes medidos (probe gc stripped 61.440 B, decomposição de seções)
 
@@ -237,7 +237,7 @@ embed recipe atual — dado direto para a §5 (piso ~39 KB vs teto 836 KiB).
 Pendências restantes desta seção: nenhuma quanto à coordenação (entregue). Permanecem abertas:
 decisão do dono F2b/R2 (§5) e re-medição NO_EXCEPTIONS isolada se F0 mudar o funil de alloc.
 
-*Artefatos desta fase (todos em `tmp/`, read-only quanto a src/include/tests):*
+*Artefatos desta fase (todos em `evidence/`, read-only quanto a src/include/tests):*
 `port_audit_scan.sh` (varredura reproduzível), `port_audit_undef*.txt` (símbolos classificados),
 `port_tour_dyn.stripped.exe` / `port_tour_static.stripped.exe` (probe de link estático),
 `port_map_static.txt` (mapa de link com membros puxados do libstdc++.a).
@@ -245,7 +245,7 @@ decisão do dono F2b/R2 (§5) e re-medição NO_EXCEPTIONS isolada se F0 mudar o
 
 O experimento freestanding com MiniCRT (seções/apêndice anteriores, dados preservados como
 medição histórica) foi DESADO pelo dono: nenhum artefato MiniCRT é usado ou referenciado pelo
-produto — clones e sondas removidos de tmp/. O plano permanece o da §3 (F0 funil SymAlloc → F1
+produto — clones e sondas removidos de evidence/. O plano permanece o da §3 (F0 funil SymAlloc → F1
 mapas próprios → F2b small-vector sob decisão), sem depender de CRT externo: o caminho de link
 minimalista futuro consumirá o F0 diretamente. Lições que sobrevivem como dado medido (e não como
 diretriz): extrair objetos reais do runtime em vez de reimplementar; shim manual custa ~3 KB;

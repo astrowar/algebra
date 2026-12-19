@@ -15,7 +15,7 @@
 //     forma fechada — a recusa nomeada vive na frente de consumo).
 //
 // RED-FIRST: antes deste card a API isolate_real_roots NÃO existia (o TU nem linkava) — estado
-// prévio medido em tmp/sturm_progress.md + corpus 226 (<critical_points_not_rational>).
+// prévio medido em evidence/sturm_progress.md + corpus 226 (<critical_points_not_rational>).
 #include "harness.hpp"
 
 #include <symmath/solver/root_isolation.hpp>

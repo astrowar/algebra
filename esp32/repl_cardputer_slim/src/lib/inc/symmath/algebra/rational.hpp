@@ -95,13 +95,13 @@ rational_equivalent(const Expression& lhs, const Expression& rhs,
 SYMMATH_API std::vector<DomainRestriction> domain_restrictions(const Expression& original);
 
 // --- [ONDA-1/LIB item2] redução racional CANÔNICA compacta --------------------------
-// MOTIVAÇÃO MEDIDA (tmp/onda1_hess_size_measure.txt): componentes da hessiana do pin Ex 6.7
+// MOTIVAÇÃO MEDIDA (evidence/onda1_hess_size_measure.txt): componentes da hessiana do pin Ex 6.7
 // (g = x·y·(x²−y²)/(x²+y²), ReportedUnverified) nascem com ~480–530B no formato cru e NENHUMA
 // forma vigente os leva abaixo de SYM_UI_MAX_TEXT=256 na borda (expand/simplify/full_simplify:
 // 377–403B; together/cancel PIORAM para 505–509B; o Euclides geral multivariado trava >100s nos
 // componentes diagonais — REJEITADO por custo). CAUSA RAIZ: a representação carrega potencias
 // não-combinadas do MESMO denominador estrutural.
-// ALGORITMO (opção (b) registrada em tmp/onda1lib_progress.md — exposição estrutural compacta
+// ALGORITMO (opção (b) registrada em evidence/onda1lib_progress.md — exposição estrutural compacta
 // COM certificado): distribui produto-sobre-soma, recolhe os denominadores como bases
 // estruturais (Pow de expoente inteiro negativo) e combina cada termo sobre o MMC das potencias
 // dessas bases — aritmética 100% CanonPoly (internal/poly_canon, dono único), bases preservadas

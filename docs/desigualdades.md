@@ -100,7 +100,7 @@ redor da fronteira (2x<6 vs (2x)·2⁻¹<(6)·2⁻¹ em {-7,0,2,3,5,-4}).
 Para módulo net-new o vermelho foi demonstrado em duas frentes: (i) pins de COMPORTAMENTO
 existentes que a extensão quebra por design — o portão SHC-024 (bijeção/corpus) FALHOU contra
 a extensão do catálogo e foi atualizado com justificativa (corpus anti-mascaragem forcando
-cobertura total); (ii) probes medidos antes/depois (tmp/desig_probe*.cpp): pré-extensão
+cobertura total); (ii) probes medidos antes/depois (evidence/desig_probe*.cpp): pré-extensão
 `fn_kind_of(">=")==None`, `solve_one({2k+1>0}) → InvalidArgument`, `sin(π/6)` sem dobra — todos
 capturados e invertidos pelos pins verdes da suíte `inequalities`.
 
@@ -235,7 +235,7 @@ witness-a-witness nas fronteiras {-4,-3,0,3,4} via verify_relation da fase 1.
 ### RED-first da fase 2
 
 Pins escritos ANTES das implementações (normalize_linear/power_*/reciprocal/abs inexistiam —
-o TU não linkava até o header+implementação entrarem); probes tmp/desig_probe6.cpp mediram as
+o TU não linkava até o header+implementação entrarem); probes evidence/desig_probe6.cpp mediram as
 três falhas reais do primeiro implementation pass (lado isolado (rhs−b)/a em vez de (−b)/a,
 falta de dobra canônica, raio mul(-1,3)) e foram corrigidas uma a uma — suíte final 120/120.
 

@@ -1,7 +1,7 @@
 // Pins das RICCATI DEGENERADAS (OAS-001 bloco C: OAS-12/R3 + caso-resolvível extra PSY07).
 // RED-FIRST: a delegação degenerada não existia antes deste commit — o canal antigo era recusa
 // NotSupported "Riccati sem yp" para TODAS as shapes; medições ANTES/DEPOIS em
-// tmp/oas_char_probe_out.txt (linhas R3/PSY07/hint-nao-provado).
+// evidence/oas_char_probe_out.txt (linhas R3/PSY07/hint-nao-provado).
 // Organização §19: tests/ode/riccati/. Grupo ctest: ode_adversarial.
 #include "../../harness.hpp"
 #include "symmath/core/format.hpp"

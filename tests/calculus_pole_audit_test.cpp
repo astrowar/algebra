@@ -219,7 +219,7 @@ void test_shc248_controle_completitude() {
 // [DEC-FUT-01 etapa 3] CANAL PV OPT-IN (options.opts.principal_value = true) — abertura do valor
 // principal de Cauchy para politicos internos PROVADOS. Precedente WL medido (docs/consulta_wolfram_decisoes.md
 // apendice DEC-FUT-01): sem flag Integrate::idiv; com PrincipalValue->True forma EXATA.
-//手 não é premissa da casa — medição live (tmp/verify_pv_measure.out) DESMENTIU isso — 1/(x−1)+2/(x+1) em [-2,2] CONVERGE para Log[3]
+//手 não é premissa da casa — medição live (evidence/verify_pv_measure.out) DESMENTIU isso — 1/(x−1)+2/(x+1) em [-2,2] CONVERGE para Log[3]
 // (residuos 1 e 2, desiguais). O que quebra a PV é ORDEM >= 2 ou polo na BORDA (cancelamento
 // local simetrico só mata o termo log). Os pins abaixo fixam o comportamento MEDIDO, nao o desejado.
 // ================================================================================================
@@ -234,7 +234,7 @@ IntegrationResult definite_pv(const Expression& f, const Expression& lo, const E
 // 1/(x²−1) = (1/2)/(x−1) − (1/2)/(x+1); PV telescopeia em (1/2)·log(|hi−1|/|lo−1|) −
 // (1/2)·log(|hi+1|/|lo+1|) = (1/2)log(1/2) − (1/2)log(2) ≡ −log 2 — EXATAMENTE o que o WL
 // devolveu medido: Integrate[1/(x^2-1),{x,-3,3},PrincipalValue->True] = -Log[2] (saída A2).
-// RED medido pre-codigo: Divergent (flag ignorada — tmp/probe_pv_pre.txt P01).
+// RED medido pre-codigo: Divergent (flag ignorada — evidence/probe_pv_pre.txt P01).
 void test_decfut01_pv_polos_racionais_internos_fecha() {
   const IntegrationResult r = definite_pv(N(1) / (X()*X() - N(1)), N(-3), N(3));
   check(status_is(r, IntegrationStatus::PrincipalValueOnly) && r.resolved(),
@@ -260,7 +260,7 @@ void test_decfut01_pv_residuos_desiguais_fecha() {
 // Integral imprópria + telescopia mista: x²/(x²−1) em [0,2] = parte inteira 1 (∫₀² 1 dx = 2) + própria
 // (1/2)/(x−1) − (1/2)/(x+1); polo 1 INTERIOR contribui log(1)=0 (razão |=1 legítima), polo −1
 // EXTERIOR contribui FTC direta −(1/2)·log(3/1). Valor 2 − (1/2)·log 3 (derivação à mão; dump
-// medido tmp/probe_pv_values.out P07). Exercita split_improper DENTRO da rota PV.
+// medido evidence/probe_pv_values.out P07). Exercita split_improper DENTRO da rota PV.
 void test_decfut01_pv_improper_parte_inteira_fecha() {
   const IntegrationResult r = definite_pv(pow(X(), 2) / (X()*X() - N(1)), N(0), N(2));
   check(status_is(r, IntegrationStatus::PrincipalValueOnly) && r.resolved(),
@@ -286,7 +286,7 @@ void test_decfut01_pv_ordem_dois_exterior_fecha() {
 // Q fica FORA do alcance v1 => RECUSA TIPADA nomeada ('pv_exact_form_unsupported' nos docs; canal
 // tipado calculus, regra 4 da matriz normativa — zero literais). JAMAIS Divergent aqui: o WL prova
 // que a PV CONVERGE; publicar divergência sob pedido explícito seria mentira. RED medido pre-código:
-// Divergent (tmp/probe_pv_pre.txt P02) — o flip é o próprio objetivo do card.
+// Divergent (evidence/probe_pv_pre.txt P02) — o flip é o próprio objetivo do card.
 void test_decfut01_pv_golden_recusa_nomeada() {
   const Expression golden = add({X()*X(), mul({N(-1), X()}), N(-1)});
   const IntegrationResult r = definite_pv(N(1) / golden, N(-3), N(3));
@@ -362,7 +362,7 @@ void test_decfut01_pv_default_inalterado() {
 // [OAD-103] Sibling accumulation + fail-closed budget: a FLAT face whose irrational-root pole sits
 // behind many monomial siblings. Pre-fix the budget decayed by DEPTH only, so every sibling saw the
 // full 64 and the pole stayed PROVEN (measured Divergent up to m=60 — RED evidence
-// tmp/audit_ode/fix/wide_face_scan_pre.out). Post-fix visits accumulate GLOBALLY: past the cap the
+// evidence/audit_ode/fix/wide_face_scan_pre.out). Post-fix visits accumulate GLOBALLY: past the cap the
 // audit reports Inconclusive and the consumer refuses with the named NotSupported channel — the
 // proof obligation is never dropped silently, and a Closed/Divergent publication never leaks.
 void test_oad103_wide_face_sibling_accumulation() {
@@ -386,7 +386,7 @@ void test_oad103_wide_face_sibling_accumulation() {
         "nem publicacao atraves do polo");
 }
 
-// [OAD-103] Frontier characterization on the auditor's deep-nesting witness (tmp/audit_ode/probes/
+// [OAD-103] Frontier characterization on the auditor's deep-nesting witness (evidence/audit_ode/probes/
 // budget_deep_nesting): dive-first descent still proves the pole at depth 68 and refuses from depth
 // 69 onward — but post-fix the refusal is the NAMED Inconclusive channel, not an empty silent audit
 // (the DEC-FUT-01 registered frontier is honored). Under no circumstance may this shape publish
@@ -700,7 +700,7 @@ void test_diint_wl_tiebreak_guardas() {
 
 // =================================================================================================
 // [SQ-CIRCLE] linha ∫√(1−x²)dx = (x·√(1−x²)+arcsin x)/2 — quarto-de-círculo clássico.
-// MEDIDO antes de escrever a linha: o provador de radicais PROVA d/dx[F]=√(1−x²) raw (tmp/di_integ/
+// MEDIDO antes de escrever a linha: o provador de radicais PROVA d/dx[F]=√(1−x²) raw (evidence/di_integ/
 // probe5: SIM para p=1; a forma generalizada p-arbitrary NÃO é provável hoje — bases radicais
 // distintas — logo a fatia é MÔNICA e fail-closed; escalares vivem em row_scaled pré-existente).
 // Testemunha WL: Integrate[Sqrt[1-x^2],{x,0,1}] = Pi/4 ≡ arcsin(1)/2 (mesmo número, átomo不同 nome —

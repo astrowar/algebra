@@ -130,7 +130,7 @@ void recipe_root_difference_identity() {
 // rewrite() reporta o mesmo limite como ResourceLimit; o lote SHC-152 harmonizou as faces puras
 // para recusa-NOMEADA ([[noreturn]] nos dois perfis). daqui a demonstração usa a variante
 // CONVERGENTE: a saída não contém mais Rationais ⇒ ponto fixo numa passada extra. Fontes:
-// tmp/briefs/reports/shc_cycle_026_engine_machinery_map.md §Técnica-3 + tests/engine_rewriting_test.cpp.
+// evidence/briefs/reports/shc_cycle_026_engine_machinery_map.md §Técnica-3 + tests/engine_rewriting_test.cpp.
 void recipe_spherical_one_liner() {
   say("== receita 3: pipeline unico de transformacoes (ExpandSphericalHarmonicY analogo)\n");
 

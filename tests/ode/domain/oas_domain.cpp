@@ -1,5 +1,5 @@
 // Pins de DOMÍNIO/SINGULARIDADE (OAS-001 bloco B: OAS-07/L1, OAS-09/CE1, OAS-10/CE3, L3).
-// Caracterização MEDIDA em tmp/oas_char_probe_out.txt e tmp/oas_char_probe2_out.txt — cada cenário
+// Caracterização MEDIDA em evidence/oas_char_probe_out.txt e evidence/oas_char_probe2_out.txt — cada cenário
 // registra a matemática e o canal honesto esperado (§20: recusa-correta é resultado esperado).
 // Organização §19: tests/ode/domain/. Grupo ctest: ode_adversarial.
 #include "../../harness.hpp"

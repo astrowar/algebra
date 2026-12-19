@@ -12,7 +12,7 @@
 // DECISÃO NOMINAL DO DONO (2026-12-15, pacote examples/forma-simplificada): a linha abaixo é
 // INTENCIONALMENTE mantida na forma crua — este binário existe para MEDIR o consumo mínimo do
 // caminho embarcado, e puxar simplify() cá dentro corromperia a própria medição.
-// Evidência da decisão (medida, incremental-suposto Debug+exceções, build-dir tmp/exec-examples):
+// Evidência da decisão (medida, incremental-suposto Debug+exceções, build-dir evidence/exec-examples):
 //   wrap aplicado -> embedded_min.stripped 438.286 B -> 664.078 B (+225.792 B),
 //   comando: strip -s + stat -c %s, em 2026-12-15 09:21:31; identidade de saída confirmada por diff.
 // Quem pensar em wrapped: leia o delta ANTES de decidir (regra do dono: mensurabilidade vence

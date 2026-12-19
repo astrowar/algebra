@@ -4,11 +4,11 @@
 D1-discrete-mathematics}.epub` (Math 3.0, © 2026 Duc-Tam Nguyen, CC BY-NC-SA 4.0 — mesma série
 do N2/A1–A4 já processados). Extração via stdlib Python (`zipfile` + `html.parser`) sobre
 `EPUB/text/chNNN.xhtml`, com MathML preservado como texto `$...$`; saídas intermediárias em
-`tmp/found_read/` (epub_map.txt, titles.txt, text/*.txt — os 5 livros inteiros em texto puro,
+`evidence/found_read/` (epub_map.txt, titles.txt, text/*.txt — os 5 livros inteiros em texto puro,
 probe_present.cpp, probe_absent.cpp, probe_results.txt). Capacidades medidas por grep nos headers
 públicos **e por probe de compilação real** contra `include/symmath.hpp` + link em
 `build/libsymmath.a`: `probe_present.cpp` compilou, linkou e rodou OK; `probe_absent.cpp` falhou
-com erro de compilação nos 13 símbolos testados (evidência em `tmp/found_read/probe_results.txt`).
+com erro de compilação nos 13 símbolos testados (evidência em `evidence/found_read/probe_results.txt`).
 **Documento de pesquisa/design — nada implementado.** Molde: `docs/livros/insights_n2_features.md`
 e `insights_algebra_features.md`. Convenções vigentes respeitadas: Result nomeado, refusals
 append-only, `docs/politica_strings.md` (zero strings internas), aproximações rotuladas
@@ -19,7 +19,7 @@ append-only, `docs/politica_strings.md` (zero strings internas), aproximações 
 ## 0. Fatos medidos da missão (anti-bloqueio, registrado)
 
 - **Nenhum capítulo intratável**; os 5 EPUBs foram mapeados inteiros pelos `<h1>/<h2>` reais
-  (`tmp/found_read/titles.txt`) e o texto completo extraído para `tmp/found_read/text/`.
+  (`evidence/found_read/titles.txt`) e o texto completo extraído para `evidence/found_read/text/`.
 - Contagem de arquivos: **F1 = 16**, **F2 = 18**, **F3 = 18**, **F4 = 20**, **D1 = 20**.
 - Deslocamento arquivo→capítulo **diferente por livro** (medido, padrão da série confirmado):
   - **F1**: cap n = arquivo n−1 (ch002→cap 1 … ch013→cap 12; ch014 Solutions, ch015 Notation, ch016 Index) — igual ao A1;
@@ -469,7 +469,7 @@ de PINS e de vocabulário de verificação, o que já é valor realizado.
 *(§5: F2-meta/F3/F4-pipeline e a metade grafos/probabilidade de D1 avaliados como fronteira declarada —
 argumentos a favor/contra registrados; decisão de escopo é do dono; nenhum item do backlog depende dela.)*
 
-*Gerado em pesquisa; artefatos brutos em `tmp/found_read/` (texto integral dos 5 livros + probes + resultados).
+*Gerado em pesquisa; artefatos brutos em `evidence/found_read/` (texto integral dos 5 livros + probes + resultados).
 Coordenação FECHADA com o agente irmão `reader-analise` (commit b795bf2 no lado dele): DONO da API de
 recorrências lineares sou eu (P1); os pins Fibonacci/Hanoi do S20 cap 7 dele entram como corpus de
 consumidores reais em cross-reference (`docs/livros/insights_analise_escola_features.md`); indução simbólica

@@ -829,7 +829,7 @@ tied requirements:
   `max_nodes` cannot (wide payloads), and `memory_budget_bytes = 0` per operation restores the
   historical node-ceiling refusal.
 
-RED evidence recorded before implementation (probe `tmp/mem_budget_probe.cpp` at commit 6814bef):
+RED evidence recorded before implementation (probe `evidence/mem_budget_probe.cpp` at commit 6814bef):
 `default memory_budget_bytes=0`; the 15-step doubling nest COMPLETED with estimated footprint
 6,881,176 B and no refusal — the budget was off and no pre-allocation charge existed. Green state
 pinned here: refusal named at k=9 under the 256 KB default.
@@ -877,7 +877,7 @@ pinned here: 40 checks, 0 failures.
 
 ## Verification record (rewrite commit)
 
-- Configure + build green: CMake 4.x + Ninja + MinGW (UCRT), fresh build dir `tmp/build-rw-core`.
+- Configure + build green: CMake 4.x + Ninja + MinGW (UCRT), fresh build dir `evidence/build-rw-core`.
 - `ctest -R contract_core`: PASSED — 9 suites, 589 checks, 0 failures, in BOTH modes
   (default exception-free `SYMMATH_NO_EXCEPTIONS`, and `-DSYMMATH_ALLOW_EXCEPTIONS=ON` where every
   `EXPECT_REJECT` genuinely measures a throw).

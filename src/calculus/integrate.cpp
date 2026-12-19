@@ -412,7 +412,7 @@ std::optional<Expression> row_sech_squared(const Expression& e) {
  * bases); cot² fica [ADIADO] documentado — o caminho geral (identidade cot²=csc²−1 no proponente
  * + linearidade) exige um passo de IDENTIDADES PROPOSITIVAS que ainda não existe na arquitetura.
  * Anti-casuísmo do dono: prefere-se ADIADO documentado com plano a regra casuística rápida
- * (plano completo em tmp/bugint_progress.md). */
+ * (plano completo em evidence/bugint_progress.md). */
 
 /* [arquitetura-int/arbitragem-do-dono §3] row_coth_log APOSENTADA: ∫coth = log(sinh) passa a
  * sair pelo MECANISMO GERAL — açúcar definicional pow(tanh(u),−1) ≡ cosh(u)·sinh(u)^{−1} na
@@ -847,7 +847,7 @@ std::optional<Expression> row_log_difference(const Expression& e, const Expressi
  * (row_atan_numeric, discriminante positivo racional) e GERAL irredutível (row_atan_general,
  * B²−4AC<0) foram REMOVIDAS — medição da auditoria (variante atanfuse) mostrou zero perdas no
  * corpus de 295 DSLs E nas suítes completas (root 25/25 + ui); a via geral assume com formas
- * equivalentes até constante (re-pin provado em tmp/exec_row/equiv_probe.cpp: D(P_new-P_old)=0 +
+ * equivalentes até constante (re-pin provado em evidence/exec_row/equiv_probe.cpp: D(P_new-P_old)=0 +
  * dupla confirmação do oráculo; pins em tests/integration_campaign_test.cpp). As pernas DEC-29
  * (symbolic), QUAD-PARAM/2a (radical) e 2b (log_difference) estiveram também marcadas para fusão
  * mas foram REVERTIDAS com perda REAL medida nos goldens da casa (ui repl_corpus 47 + c45: formas
@@ -866,7 +866,7 @@ std::optional<Expression> row_atan(const Expression& e, const Expression& x,
   /* [BUG-INT/campanha grupo 6] SOMA-DE-QUADRADOS paramétrica por ASSUNÇÕES: mesma forma do
    * DEC-29 (A·u²+b² com b simbólico livre de x), porém o gate vem do canal de hipoteses
    * (positive(b) declarado) em vez do gate options-domain — o contrato DEC-29 permanecce intacto
-   * na perna antiga (precedência byte-idêntica). MEDIDO antes (tmp/bugint/g6_probe: confirma=1).
+   * na perna antiga (precedência byte-idêntica). MEDIDO antes (evidence/bugint/g6_probe: confirma=1).
    * Com o sinal POSITIVO declarado o ramo atan é o válido (negativo cairia em log/artanh — outra
    * família); sem declaração nada sai (ausência nomeada anterior preservada). */
   return row_atan_declared_square(e, x, options);
@@ -904,7 +904,7 @@ std::optional<Expression> row_atan_declared_square(const Expression& e, const Ex
  * e a FTC ∫₀¹ = pi/4. Perda real mensurada com ctest raiz ⇒ linha restaurada.
  */
 /* [SQ-CIRCLE] Quarto-de-círculo clássico: ∫√(1−x²) dx = (x·√(1−x²) + arcsin x)/2.
- * MEDIDO antes de escrever a linha (tmp/di_integ/probe5): o provador de radicais PROVA
+ * MEDIDO antes de escrever a linha (evidence/di_integ/probe5): o provador de radicais PROVA
  * d/dx[F] == √(1−x²) para esta forma; a generalização p-arbitrary (raiz embutida em arcsin(x/√p))
  * NÃO é provável hoje — bases radicais distintas — logo a fatia é MÔNICA e fail-closed:
  * só sae quando o denominador-base é EXATAMENTE p − x² com p racional positivo E termo linear zero.
@@ -1324,7 +1324,7 @@ std::optional<Expression> row_param_quadratic(const Expression& e, const Express
 }
 
 /* [BUG-INT/campanha grupo 2] Base-a exponencial (G&R 2.31x): a^(m·x+b) com a RACIONAL positivo ≠ 1
- * e expoente AFIM em x → primitiva a^(m·x+b)/(m·ln a). MEDIDO antes de escrever (tmp/bugint/
+ * e expoente AFIM em x → primitiva a^(m·x+b)/(m·ln a). MEDIDO antes de escrever (evidence/bugint/
  * g_probe3): differentiate público já deriva pow(a,u) = pow(a,u)·ln(a)·u′ e o oráculo confirma a
  * proposta estruturalmente nos seis casos da campanha (2^x, 3^x, 2^(3x), 5^(x/2), 10^x, 2^(−x)).
  * Fail-closed: base não-racional (paramétrica par003 é outra linha/outra fatia), base ≤ 0 ou = 1
@@ -1360,7 +1360,7 @@ std::optional<Expression> row_pow_base_a(const Expression& e, const Expression& 
 
 /* [BUG-INT/campanha grupo 6] Regra da potência PARAMÉTRICA afim: ∫(m·x+b)^n dx =
  * (m·x+b)^(n+1)/((n+1)·m) para n ≠ −1 (o caso n=−1 é família log — fora desta fatia).
- * MEDIDO antes (tmp/bugint/g6_probe): (ax+b)^2 e (ax+b)^(1/2) confirmam=1. Registrada DEPOIS de
+ * MEDIDO antes (evidence/bugint/g6_probe): (ax+b)^2 e (ax+b)^(1/2) confirmam=1. Registrada DEPOIS de
  * row_pow_parametric/row_pow_base_a na ordem do dispatcher — todos os saimentos pré-existentes
  * permanecem byte-idênticos. Exige u-dependente-em-x com jacobiana CONSTANTE (livre de x,
  * possivelmente simbólica); bases puramente racionais caem nas linhas anteriores. */
@@ -1388,7 +1388,7 @@ std::optional<Expression> row_pow_param_affine(const Expression& e, const Expres
  *   A) arcsec (G&R 2.27x): 1/(x·√(x²−1)) → atan(√(x²−1)) — base EXATAMENTE x²−1 mônica;
  *   B) G&R 2.263: 1/(x·√(x+c)) → (1/r)·log((s−r)/(s+r)), s=√(x+c), c=r² QUADRADO-PERFEITO
  *      racional positivo (r via detail::exact_sqrt — raiz irracional segue ausência honesta).
- * Ambas MEDIDAS antes (tmp/bugint/g6_probe: confirma=1). Coeficiente racional constante dobra a
+ * Ambas MEDIDAS antes (evidence/bugint/g6_probe: confirma=1). Coeficiente racional constante dobra a
  * escala; o oráculo confirma toda proposta no topo. Forma normalizada medida: as entradas chegam
  * como pow(Mul{x, pow(v,±1/2)}, -1) — o leitor abaixo olha ESSA forma. */
 std::optional<Expression> row_sqrt_reciprocal_linear(const Expression& e, const Expression& x) {
@@ -1556,7 +1556,7 @@ std::optional<Expression> integrate_node(const Expression& e_in, const Expressio
 // (eˣ·e⁻ˣ=1), ou publicar um segundo verificador de identidades exponenciais em calc_detail —
 // qualquer das vias transforma este ADIADO em fechamento sem tocar a matemática acima.
 // GT Wolfram medido p/ quando destravar: Integrate[Sech[x],x]=2*ArcTan[Tanh[x/2]] (=2·arctan(eˣ)
-// até constante; ambas as formas equivalentes por d/dx≡sech). Ver tmp/cot_sech_progress.md.
+// até constante; ambas as formas equivalentes por d/dx≡sech). Ver evidence/cot_sech_progress.md.
 
 
 // --- Colapso estrutural de torres ((u^r)^n → u^{r·n}) -------------------------------------------
@@ -2471,7 +2471,7 @@ bool dyadic_bracket_scan(const DensePoly& desc, const Rational& lo, const Ration
 
 RootPlacementKind root_placement_verdict(const DensePoly& dense, const Rational& lo, const Rational& hi) {
   // Measured convention: solver_detail::univariate_coeffs yields ASCENDING coefficients (probe
-  // tmp/probe_s248_uc.* returned [-2, 0, 1] for x^2-2); normalize to DESCENDING here once so every
+  // evidence/probe_s248_uc.* returned [-2, 0, 1] for x^2-2); normalize to DESCENDING here once so every
   // helper below reads highest degree first.
   DensePoly desc(dense.rbegin(), dense.rend());
   desc = strip_leading_zeros(desc);

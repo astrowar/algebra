@@ -18,8 +18,8 @@
 // casas contra arraste do erro de truncamento. Autovalidação: os dígitos calculados são comparados
 // contra as constantes de referência canônicas (convenção já usada no corpus/REPL).
 //
-// Compilar: g++ -std=c++23 -O2 -Iinclude examples/transcendent_digits.cpp build/libsymmath.a -o tmp/transcendent_digits.exe
-// Executar: tmp/transcendent_digits.exe
+// Compilar: g++ -std=c++23 -O2 -Iinclude examples/transcendent_digits.cpp build/libsymmath.a -o evidence/transcendent_digits.exe
+// Executar: evidence/transcendent_digits.exe
 #include <symmath/symmath.hpp>
 
 #include <cstdio>

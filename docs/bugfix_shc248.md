@@ -9,7 +9,7 @@ verificar/corrigir, restaurar cobertura perdida, triagem colateral (SHC-209, SHC
 
 ## 1. Veredito do probe inicial — O BUG JÁ ESTAVA CORRIGIDO NA ÁRVORE
 
-Probe `tmp/probe_s248.cpp` compilado contra `build-shc248/libsymmath.a`, executado ANTES de
+Probe `evidence/probe_s248.cpp` compilado contra `build-shc248/libsymmath.a`, executado ANTES de
 qualquer alteração local (HEAD limpo em `d3d6ba7`). Saída literal:
 
 ```
@@ -82,7 +82,7 @@ suite_resumo: suites=1 verificacoes=18 falhas=0
 
 ## 3. Verificação independente (WolframScript local)
 
-`tmp/verify_shc248.wls` via `"C:/Program Files/Wolfram Research/WolframScript/wolframscript.exe"
+`evidence/verify_shc248.wls` via `"C:/Program Files/Wolfram Research/WolframScript/wolframscript.exe"
 -file`, saídas literais relevantes:
 
 ```
@@ -101,7 +101,7 @@ Log[3]/2 = ½·ln 3, exatamente a forma que a FTC simbólica publica (F(2)−F(0
 
 ### 4a. SHC-209 — eigensystem 0x0: CONFIRMADO VIVO, corrigido com recusa nomeada
 
-Probe `tmp/probe_s209.cpp` pré-fix (saída literal, abort cru):
+Probe `evidence/probe_s209.cpp` pré-fix (saída literal, abort cru):
 
 ```
 0x0 rows=0 cols=0
@@ -133,7 +133,7 @@ det = produto vazio) SEM crash — comportamento convencional correto, intocado 
 
 ### 4b. SHC-213/214 — CONFIRMADOS JÁ CORRIGIDOS, NÃO refitos
 
-Probe `tmp/probe_s213_214.cpp` (saída literal):
+Probe `evidence/probe_s213_214.cpp` (saída literal):
 
 ```
 SHC-213 min x^2*10^-16 @start=1 -> status=converged point[0]=0 value=0
@@ -151,8 +151,8 @@ SHC-214 max 3-x^2 @start=1, max_evaluations=18 -> status=evaluation-limit failur
 
 | etapa | comando | resultado | arquivo |
 |---|---|---|---|
-| baseline (ANTES de qualquer mudança) | `ctest --timeout 90` em build-shc248 | **13/13 Passed** (11.08 s) | `tmp/ctest_baseline.log` |
-| pós-fix (pins + SHC-209) | `ctest --timeout 90` em build-shc248 | **13/13 Passed** (14.57 s) | `tmp/ctest_post_fix.log` |
+| baseline (ANTES de qualquer mudança) | `ctest --timeout 90` em build-shc248 | **13/13 Passed** (11.08 s) | `evidence/ctest_baseline.log` |
+| pós-fix (pins + SHC-209) | `ctest --timeout 90` em build-shc248 | **13/13 Passed** (14.57 s) | `evidence/ctest_post_fix.log` |
 
 Zero regressões. Deltas de tamanho (prioridade DONO):
 
@@ -161,14 +161,14 @@ Zero regressões. Deltas de tamanho (prioridade DONO):
 - SHC-248: **0 LOC de código alterado nesta sessão** (alargamento já landado em d343369; o delta
   dele ficou registrado ali: ~230 LOC em integrate.cpp).
 - Testes: +74 linhas (`tests/calculus_pole_audit_test.cpp`), +8 verificações na suite calculus.
-- Probes de evidência preservados em `tmp/` (não linkados na lib, footprint zero no shipped).
+- Probes de evidência preservados em `evidence/` (não linkados na lib, footprint zero no shipped).
 
 ## 6. Estado final
 
 - Working tree: `src/linalg/eigen.cpp` e `tests/calculus_pole_audit_test.cpp` modificados (SEM
-  commit, conforme diretriz). Artefatos de evidencia: `tmp/probe_s248.cpp`, `tmp/probe_s209.cpp`,
-  `tmp/probe_s213_214.cpp`, `tmp/verify_shc248.wls`, `tmp/ctest_baseline.log`,
-  `tmp/ctest_post_fix.log`, `tmp/eigen_pre.o`, `tmp/eigen_post.o`.
+  commit, conforme diretriz). Artefatos de evidencia: `evidence/probe_s248.cpp`, `evidence/probe_s209.cpp`,
+  `evidence/probe_s213_214.cpp`, `evidence/verify_shc248.wls`, `evidence/ctest_baseline.log`,
+  `evidence/ctest_post_fix.log`, `evidence/eigen_pre.o`, `evidence/eigen_post.o`.
 - Limitação registrada (herdada do landing, agora PINADA): bases de grau ≥ 3 cujos polos interiores
   não são decidíveis por TVI nem por raízes racionais seguem recusa honesta NotSupported —
   fortalecimento (Sturm/bisseção sobre DensePoly, deflação de raízes racionais) pertence a um card
@@ -210,7 +210,7 @@ topo dos helpers foi reescrito com `[DEC-FUT-01] GRAU GERAL LANDED` + a fronteir
 
 ### 7.2 RED-first e o achado colateral das bordas fracionárias
 
-Probe `tmp/probe_sturm.cpp` (mesma disciplina do `probe_s248`). Saída literal PRÉ-fix, mas com as
+Probe `evidence/probe_sturm.cpp` (mesma disciplina do `probe_s248`). Saída literal PRÉ-fix, mas com as
 bordas construídas pela fábrica `rational(num, den)`:
 
 ```
@@ -259,7 +259,7 @@ dá a todos os polos algébricos reais (DEC-FUT-01 passo 2), sem caso especial p
 
 ### 7.4 Verificação independente (WolframScript local)
 
-`tmp/verify_decfut01.wls` (+ `_b.._e.wls` para os casos cuja mensagem foi suprimida pelo rate-limit
+`evidence/verify_decfut01.wls` (+ `_b.._e.wls` para os casos cuja mensagem foi suprimida pelo rate-limit
 `General::stop` do kernel). Saídas literais relevantes:
 
 ```
@@ -291,19 +291,19 @@ logo nenhuma linha foi acrescentada (adicionar seria linha aspiracional, vedada 
 
 | etapa | comando | resultado | arquivo |
 |---|---|---|---|
-| baseline (ANTES) | `ctest --timeout 90` em build-sturm | **13/13 Passed** (13.82 s) | `tmp/ctest_sturm_baseline.log` |
-| pós-fix final | `ctest --timeout 90` em build-sturm | **13/13 Passed** (13.95 s) | `tmp/ctest_sturm_final.log` |
+| baseline (ANTES) | `ctest --timeout 90` em build-sturm | **13/13 Passed** (13.82 s) | `evidence/ctest_sturm_baseline.log` |
+| pós-fix final | `ctest --timeout 90` em build-sturm | **13/13 Passed** (13.95 s) | `evidence/ctest_sturm_final.log` |
 
 Zero regressões. Tamanho:
 
-- `src/calculus/integrate.cpp.obj`: text **182656 → 184904 B (+2248 B)** (`tmp/sturm_integrate_pre.o`).
-- `src/calculus/integ_detail.cpp.obj`: text **206028 → 209248 B (+3220 B)** (`tmp/sturm_integ_detail_pre.o`)
+- `src/calculus/integrate.cpp.obj`: text **182656 → 184904 B (+2248 B)** (`evidence/sturm_integrate_pre.o`).
+- `src/calculus/integ_detail.cpp.obj`: text **206028 → 209248 B (+3220 B)** (`evidence/sturm_integ_detail_pre.o`)
   — o export `deflate_rational_roots` força emissão fora-de-linha do sondador interno antes inline.
 - Total produção: **+5468 B .text**; LOC de código puro adicionado em `src/`: **99** (73 integrate +
   19 integ_detail + 7 header), dentro do orçamento estimado de 80–150 do card. Em `integrate.cpp`
   37 linhas removidas são o bloco de gate MOVIDO (não perdido) para `pole_gate_publication`.
 - Testes: `tests/calculus_pole_audit_test.cpp` +65/−16 linhas, +3 verificações (20 → 23).
-- Evidência preservada em `tmp/` (fora do shipped): `probe_sturm.cpp`, `probe_sturm2/3/4.cpp`,
+- Evidência preservada em `evidence/` (fora do shipped): `probe_sturm.cpp`, `probe_sturm2/3/4.cpp`,
   `probe_ast.cpp`, `probe_rat_bounds.cpp`, `libsymmath_pre.a`, `sturm_*_pre.o`,
   `verify_decfut01*.wls|.out`, `probe_sturm_pre_correctbounds.txt`, `probe_sturm_post.txt`.
 
@@ -324,8 +324,8 @@ saídas em arquivo por etapa). Sem commit. **Escolha de API documentada:** a mis
 nova (`integrate_definite_pv`) OU campo opcional em options — escolhida a segunda via porque o
 campo `IntegrateOptions::principal_value` JÁ EXISTIA (default `false`, semântica antiga "intenção
 registrada") e agora ganha DONO: com `true` roteia para a rota larga; com `false` o caminho
-antigo permanece BYTE-A-BYTE (medido: probe K01–K05 idênticos pré/pós em `tmp/probe_pv_pre.txt`
-vs `tmp/probe_pv_post.txt`). Paridade com WL: opção `PrincipalValue -> True`.
+antigo permanece BYTE-A-BYTE (medido: probe K01–K05 idênticos pré/pós em `evidence/probe_pv_pre.txt`
+vs `evidence/probe_pv_post.txt`). Paridade com WL: opção `PrincipalValue -> True`.
 
 ### 8.1 Estratégia de prova de convergência (dono: `calc_integ::pv_definite_route`)
 
@@ -351,15 +351,15 @@ Divergent ⇒ status Divergent (é resultado declarado); Unsupported ⇒ `missin
 
 O card sugería "PV só converge quando os polos casam em pares com resíduos opostos". A medição
 live DESMENTIU: `Integrate[1/(x-1)+2/(x+1),{x,-2,2},PrincipalValue->True]` = **Log[3]** (resíduos
-1 e 2, desiguais — CONVERGE; saída C2 em `tmp/verify_pv_measure.out`). O cancelamento é local por
+1 e 2, desiguais — CONVERGE; saída C2 em `evidence/verify_pv_measure.out`). O cancelamento é local por
 polo, não global entre polos. O pin `decfut01_pv_residuos_desiguais_fecha` fixa o comportamento
 MEDIDO (dump `add(log(1/3),mul(2,log(3)))` ≡ Log[3], diferença com o WL simplifica para 0).
 O que de fato quebra a PV é ORDEM ≥ 2 ou polo na borda — pins dedicados, ambos idiv medidos no
-kernel (C3 e V6 em `tmp/verify_pv_pins.out`).
+kernel (C3 e V6 em `evidence/verify_pv_pins.out`).
 
 ### 8.3 Pins RED→GREEN (`tests/calculus_pole_audit_test.cpp`, 23 → 38 verificações)
 
-RED capturado antes de qualquer código (`tmp/probe_pv.cpp` → `tmp/probe_pv_pre.txt`): com o campo
+RED capturado antes de qualquer código (`evidence/probe_pv.cpp` → `evidence/probe_pv_pre.txt`): com o campo
 armado em `true` HOJE ele era ignorado — P01/P02/P03 tudo Divergent (flag morta). Pós-fix:
 
 | cenário | caso | veredicto medido |
@@ -401,18 +401,18 @@ Paridade runtime↔norma verificada por `tests/core_failure_matrix_test.cpp` (ve
 
 ### 8.6 Verificação independente (WolframScript 12.3) e deltas
 
-`cards_pv_verify.wls` (cópias em `tmp/verify_pv_pins.out`): V1 −Log[2]; V1eq/V2eq/V3eq = **0**
+`cards_pv_verify.wls` (cópias em `evidence/verify_pv_pins.out`): V1 −Log[2]; V1eq/V2eq/V3eq = **0**
 (as três formas publicadas pela casa são EXATAMENTE iguais às do kernel); V4 2/3; V5/V6 idiv;
 V7 golden com Sqrt (recusa nomeada correta — forma fora do alcançe do motor).
 
 | etapa | comando | resultado | arquivo |
 |---|---|---|---|
-| baseline (ANTES) | `ctest --timeout 90` em build-pv | **13/13 Passed** | `tmp/ctest_pv_baseline.log` |
-| pós-fix final | `ctest --timeout 90` em build-pv | **13/13 Passed** (suíte calculus: 38 verificações, 0 falhas) | `tmp/ctest_pv_final.log` |
+| baseline (ANTES) | `ctest --timeout 90` em build-pv | **13/13 Passed** | `evidence/ctest_pv_baseline.log` |
+| pós-fix final | `ctest --timeout 90` em build-pv | **13/13 Passed** (suíte calculus: 38 verificações, 0 falhas) | `evidence/ctest_pv_final.log` |
 
 Tamanho (MinGW Release `-O2`, seção `.text` por objeto via `size`):
 - `integ_detail.cpp.obj`: 109320 → 123664 B (**+14344 B**) — dona da rota (`pv_definite_route` +
-  helpers + docs-no-objeto de TRACE); probes/evidência preservados em `tmp/` (não linkados).
+  helpers + docs-no-objeto de TRACE); probes/evidência preservados em `evidence/` (não linkados).
 - `integrate.cpp.obj`: 108640 → 109920 B (**+1280 B**) — fiação do branch opt-in no gate.
 - Total produção: **+15624 B .text**; LOC adicionado em `src/`: ~340 linhas (incluindo ~90 de
   doc-comentário PT); `include/` +5; testes +129. Zero regressões; DEC-35 respeitada (nenhum enum

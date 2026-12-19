@@ -1,0 +1,8 @@
+taylor(exp(x),x,3)
+series(exp(x),x,0,3)
+taylor(sin(x),x,5)
+1+taylor(cos(x),x,3)
+taylor(1/(1-x),x,4)
+taylor(exp(x),x)
+taylor(exp(x),x,0)
+taylor(exp(-x^2),x,3)

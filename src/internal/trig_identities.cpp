@@ -762,7 +762,7 @@ bool match_squared(const Expression& term, FnKind kind, SquareHit& hit) {
   // [DEC-54] O armazenamento precisa viver alem do bloco if: `body` aponta para dentro dele
   // e o uso final (`body->type()`/`body->args()`) acontece DEPOIS do '}'. Declarado dentro
   // do if, o vetor morre antes da leitura = heap-use-after-free (RED medido sob ASAN:
-  // tmp/investigate-uaf/red_asan_pre_edit.log, READ size 8 em :770 liberado por :769).
+  // evidence/investigate-uaf/red_asan_pre_edit.log, READ size 8 em :770 liberado por :769).
   std::vector<Expression> factors;
   if (term.type() == NodeType::Mul) {
     // [BUG-MATCH-SQUARED-LIFETIME] flatten_mul devolve o vetor POR VALOR: endereços tirados

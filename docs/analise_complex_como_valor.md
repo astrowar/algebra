@@ -3,14 +3,14 @@
 **Missão:** mapear onde a lib hoje publica resultados na família RATIONAL e avaliar a
 possibilidade/custo/benefício de generalizar esses pontos para **Complex (ℂ = Q(i), exato)** nesses
 pontos, com semântica nomeada. Este documento é **análise, não implementação**: nenhuma linha de
-src/include/tests foi alterada; a evidência empírica vive em `tmp/cplx_route_probe.cpp` (probe
+src/include/tests foi alterada; a evidência empírica vive em `evidence/cplx_route_probe.cpp` (probe
 linkado contra `build/libsymmath.a`, branch v2, C++23).
 
 Reprodução da evidência:
 
 ```sh
-g++ -std=c++23 -Iinclude tmp/cplx_route_probe.cpp build/libsymmath.a -o tmp/cplx_route_probe.exe
-./tmp/cplx_route_probe.exe
+g++ -std=c++23 -Iinclude evidence/cplx_route_probe.cpp build/libsymmath.a -o evidence/cplx_route_probe.exe
+./evidence/cplx_route_probe.exe
 ```
 
 **ARBITRAGEM DO DONO (registrada em §5.0): ℂ/Q(i) É cidadão de primeira classe** — o plano foi
@@ -84,7 +84,7 @@ Três classes distintas de gap foram medidas:
 ## 2. Matriz rota × viabilidade × custo × benefício
 
 Legenda de custo: S ≲ 150 LOC · M ≈ 150–400 LOC · L ≈ 400–1000 LOC · XL > 1000 LOC ou risco de
-núcleo. Coluna "estado hoje" com base nos probes medidos (`tmp/cplx_route_probe.cpp`, rótulos R1–R13).
+núcleo. Coluna "estado hoje" com base nos probes medidos (`evidence/cplx_route_probe.cpp`, rótulos R1–R13).
 
 | # | Rota | Estado hoje (medido) | Viabilidade de ℂ | Custo | Benefício usuário | Recomendação |
 |---|---|---|---|---|---|---|
@@ -267,7 +267,7 @@ devem permanecer bit-a-bit (nenhuma rota tocada muda output de quem não pede).
 | P5 | tests: `equivalent((1+i)(1−i), 2)` sem expand ⇒ true; pins negativos: identidade falsa em ℂ permanece false | hoje: false | poly_canon Q(i) |
 
 Verificação de não-regressão por pacote: suíte dourada existente + sweep do probe
-`tmp/cplx_route_probe.exe` comparado byte-a-byte nas linhas R1/R3b/R11/R12/R13 (as que não devem
+`evidence/cplx_route_probe.exe` comparado byte-a-byte nas linhas R1/R3b/R11/R12/R13 (as que não devem
 mudar).
 
 ---

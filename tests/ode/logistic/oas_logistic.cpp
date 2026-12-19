@@ -1,6 +1,6 @@
 // Pins da família LOGISTICA (OAS-001 bloco A: OAS-04/05; face ODO-LOGISTIC).
 // RED-FIRST: a face ode_solve_logistic não existia antes deste commit — pins escritos contra a
-// especificação e ajustados à CARACTERIZAÇÃO MEDIDA (tmp/ode_logistica_probe.cpp) na mesma entrega,
+// especificação e ajustados à CARACTERIZAÇÃO MEDIDA (evidence/ode_logistica_probe.cpp) na mesma entrega,
 // com cada desvio documentado no cenário correspondente.
 // Organização §19: tests/ode/logistic/. Grupo ctest: ode_adversarial.
 #include "../../harness.hpp"

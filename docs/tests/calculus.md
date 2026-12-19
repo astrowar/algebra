@@ -603,7 +603,7 @@ d log=u⁻¹.
 ## tests/series_limits_c35_test.cpp
 
 Conversão-a-regressão dos DELTAS do ciclo-35 (camada séries/convergência; fonte
-`tmp/briefs/reports/shc_cycle_035_cases.tsv`, 57 casos; frag `docs/regressoes_cases_c35.md`). Camada SONORA
+`evidence/briefs/reports/shc_cycle_035_cases.tsv`, 57 casos; frag `docs/regressoes_cases_c35.md`). Camada SONORA
 (33 PASS/0 VIOLATION) ⇒ pins majoritariamente current-behavior-HONESTOS; §7 ativa: todos re-medidos pré-pin
 contra lib PRISTINA. Dedup respeitado: coeficientes/integrais já-pinados em `calculus_coverage_series_limits`
 não são replicados — só deltas complementares entram. Seis grupos:
@@ -701,13 +701,13 @@ Critérios §12 quadruplicidade por caso: AST canônica (§12(1)); estrutura pin
 (§12(3)); veredito por `equivalent()` público / `simplify(diff)==0` / `rational_equivalent` (domínio
 PUBLICADO) / witness numérico stdlib em pontos determinísticos válidos (§12(4)) — nunca comparação
 textual pura. Esperado sempre reprovado por OUTRO meio antes de pinar (M1): aritmética à mão + oráculo
-Wolfram (`tmp/das_gt.wl`) + stdlib do host. 289 verificações verdes no aterrissamento.
+Wolfram (`evidence/das_gt.wl`) + stdlib do host. 289 verificações verdes no aterrissamento.
 
 ### INDEX de decisões e achados (campanha DAS-001)
 
 | Marcador | Veredito | Resumo medido |
 |---|---|---|
-| **SPEC DO DONO §9e** | **ERRO DE SPEC** | `D(x²y″+3xy′+5y, x, 2)` tem coeficiente de y″ = **13** (2+6+5), NÃO 10. Reprova manual E Wolfram (`tmp/das_gt.wl` linha 12) concordam; pin estrutural fecha com 13. |
+| **SPEC DO DONO §9e** | **ERRO DE SPEC** | `D(x²y″+3xy′+5y, x, 2)` tem coeficiente de y″ = **13** (2+6+5), NÃO 10. Reprova manual E Wolfram (`evidence/das_gt.wl` linha 12) concordam; pin estrutural fecha com 13. |
 | Checklist #5 | confirmado | `D(x²·D(y,x,2),x,2)=2y″+4xy‴+x²y⁗` (rederivado + Wolfram linha 5) |
 | Checklist #6/#9 | escolhidos de §7 | #6=`D(eˣ·e^(−x),x)=0` (vale em todo ℝ); #9=`D(x/x,x)=0|{x≠0}` (carrega restrição) |
 | Checklist #8 | DERIVADO | placeholder reconstruído como `D(y·D(y,x),x)=(y′)²+y·y″` [§4]; Wolfram linha 8 confirma |

@@ -2,7 +2,7 @@
 
 **Missão (dono):** "Terminado, revise o REPL e identifique o que falta ser implementado."
 **Branch:** v2 · HEAD audited `fa2dff8` (v0.5.0 pós-lote-design) · **APENAS DOCUMENTOS + probes.**
-**Probes de medição:** `tmp/repl_audit_read/` (scripts `.txt`, saídas `_out.txt`, probe C++ `probe_red.cpp/.exe`).
+**Probes de medição:** `evidence/repl_audit_read/` (scripts `.txt`, saídas `_out.txt`, probe C++ `probe_red.cpp/.exe`).
 **Verificação viva:** guard `test_universal_expr.exe` RODADO nesta HEAD → **131 verificações, 0 falhas**
 (paridade comando↔expressão GREEN; exceções de borda-comando com justificativa registrada).
 
@@ -77,7 +77,7 @@ BORDA-COMANDO com justificativa no próprio test: `eval, eq, list, dsolve, map, 
 
 Cada linha: operação pública existe em `include/` (linkável — `grep SYMMATH_API`), mas **não há
 forma-expressão nem comando**; a sonda prova a ausência na porta (erro `[nome-desconhecido]` ou
-recusa). Nomes tentados: `tmp/repl_audit_read/probe_capabilidades.txt`, `probe_cap2.txt`,
+recusa). Nomes tentados: `evidence/repl_audit_read/probe_capabilidades.txt`, `probe_cap2.txt`,
 `probe_cap4.txt`, `probe_cap5.txt`.
 
 | # | Capacidade na lib | Header | Evidência da ausência (medido) |
@@ -292,7 +292,7 @@ adaptador, antes das validações nomeadas mais internas. Correção barata (S):
 <a id="64-defeitos-red-first-do-irmao-calc--verificados-independentemente"></a>
 ### 6.4 Defeitos RED-first candidatos — verificação independente (AMBOS CONFIRMADOS)
 
-Probe C++ próprio (`tmp/repl_audit_read/probe_red.cpp`, linkado em `build/libsymmath.a` desta HEAD):
+Probe C++ próprio (`evidence/repl_audit_read/probe_red.cpp`, linkado em `build/libsymmath.a` desta HEAD):
 
 1. **`n_integrate` com borda `pi` RECUSA.** Confirmado em DUAS camadas:
    - REPL: `n_integrate(sin(x),x,0,pi)` → `recusado: operacao nao suportada pelo motor <not-supported>`;
@@ -341,12 +341,12 @@ Fora do top-10 mas dignes de fila: N8 classify_quadratic_form (alimenta N10), se
 <a id="8-artefatos-de-mediacao"></a>
 ## §8 Artefatos de mediação
 
-Tudo em `tmp/repl_audit_read/`: `probe_capabilidades(.txt/_out.txt)` (nomes das propostas c1–c18 na
+Tudo em `evidence/repl_audit_read/`: `probe_capabilidades(.txt/_out.txt)` (nomes das propostas c1–c18 na
 porta), `probe_cap2/cap3/cap4/cap5` (superfície viva + ausências), `probe_sessao(_out/out2)`
 (determinismo/idempotência), `probe_malformadas(_out)` (amostra de comunicação), `probe_red.cpp/.exe`
 (defeitos RED-first em camada lib), `api_symbols.txt`/`api_flat.tsv` (inventário SYMMATH_API por
 header, ~745 símbolos deduplicados — base da triagem lista-(a)). Guard: `ui/build-adapter/test_universal_expr.exe`
-(verde, 131/0). Nenhum arquivo fora de `docs/design/` e `tmp/repl_audit_read/` foi alterado; nenhum
+(verde, 131/0). Nenhum arquivo fora de `docs/design/` e `evidence/repl_audit_read/` foi alterado; nenhum
 push executado.
 
 *Gerado pela missão final da cadeia de design; consumo previsto: fila de priorização do dono.*

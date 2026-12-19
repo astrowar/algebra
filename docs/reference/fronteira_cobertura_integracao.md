@@ -5,8 +5,8 @@
 > **Entregável 1** fuzz-diferencial (caça de erros SILENCIOSOS) e **Entregável 2** fronteira de
 > cobertura (quanto da resolver é resolvido DO QUE DEVERIA), com taxonomia estrutural de recusas.
 > Materialização versionada: `tests/integration_frontier_test.cpp` + alvo ctest
-> `integration_frontier`; geradores FORA do projeto (arbitragem: sem Python) — arquivados em tmp/; sondas brutas em `tmp/fuzzint/`
-> (não versionadas, padrão casa); progresso anti-bloqueio em `tmp/integ_verification_progress.md`.
+> `integration_frontier`; geradores FORA do projeto (arbitragem: sem Python) — arquivados em evidence/; sondas brutas em `evidence/fuzzint/`
+> (não versionadas, padrão casa); progresso anti-bloqueio em `evidence/integ_verification_progress.md`.
 
 ## Resposta direta à pergunta central
 
@@ -25,7 +25,7 @@ elementares restantes têm causas estruturais CONHECIDAS e priorizáveis (§3).
 
 ## Metodologia
 
-1. **Gerador determinístico** (`tmp/fuzzint/fuzz_probe.cpp`, seed documentado): famílias de
+1. **Gerador determinístico** (`evidence/fuzzint/fuzz_probe.cpp`, seed documentado): famílias de
    integrandos compostos — polinomiais/afins potência inteira, racionais lineares/quadráticos
    (irredutíveis e fatorados), exponenciais afins, base-a, trig/hyp compostos u=a·x+b (todos os
    sinais e escalas Q ∈ {-3,-2,-1,1,2,3,5,1/2,2/3,3/2,-1/3,5/2}), produtos de frequências
@@ -36,12 +36,12 @@ elementares restantes têm causas estruturais CONHECIDAS e priorizáveis (§3).
    com fallback ao oráculo `calc_detail::confirms_antiderivative`; (b) amostragem numérica
    independente na stdlib do host em pontos adversariais + uniformes, MAIS prova por diferenças
    finitas em F (independente até do `differentiate` da lib).
-3. **Corpus de fronteira** (gerador removido do projeto conforme arbitragem do dono — sem Python versionado; cópia temporária em `tmp/integ_fronteira_archive/` até nova edição do corpus): 513 formas geradas por
+3. **Corpus de fronteira** (gerador removido do projeto conforme arbitragem do dono — sem Python versionado; cópia temporária em `evidence/integ_fronteira_archive/` até nova edição do corpus): 513 formas geradas por
    varredura paramétrica sistemática (forma clássica × escalas × composições afins × sinais),
    deduplicadas contra a tabela campanha (~304 medidas em `tabela_integracao_campanha.md`) por
    normalização WL + equivalência estrutural ⇒ **503 formas NOVAS**. GT: `Integrate[expr,x]` via
    WolframScript 1.6.0/Engine 12.3 do host (InputForm; nota de ambiente: o lookup por chave-string
-   em associações quebra neste WolframScript — contorno medido em `tmp/fuzzint/t5.wl`/`t6.wl`,
+   em associações quebra neste WolframScript — contorno medido em `evidence/fuzzint/t5.wl`/`t6.wl`,
    lotes gerados como linhas diretas, `gt_fronteira_*.wl`). SymMath rodado em snapshot t0 =
    HEAD `381389f` (pós grupos BUG-INT 1–6 do irmão corrigidor).
 4. **Baldes**: PASS (fecha + resíduo provado) / BUG-FUZZ-nn (silencioso — destaque) /
@@ -108,20 +108,20 @@ com causa nomeada por família.
 
 ```bash
 # Entregável 1 (fuzz; requer build/libsymmath.a atualizado em HEAD >= 381389f)
-g++ -std=c++23 -O2 -Iinclude -Isrc -Itests tmp/fuzzint/fuzz_probe.cpp build/libsymmath.a -o tmp/fuzzint/fuzz_probe.exe
-./tmp/fuzzint/fuzz_probe.exe --selftest          # meta-validação do detector
-./tmp/fuzzint/fuzz_probe.exe 2048                # TSV em stdout; suspects em suspects_2048.tsv
+g++ -std=c++23 -O2 -Iinclude -Isrc -Itests evidence/fuzzint/fuzz_probe.cpp build/libsymmath.a -o evidence/fuzzint/fuzz_probe.exe
+./evidence/fuzzint/fuzz_probe.exe --selftest          # meta-validação do detector
+./evidence/fuzzint/fuzz_probe.exe 2048                # TSV em stdout; suspects em suspects_2048.tsv
 
 # Entregável 2 (corpus + GT + classificação)
-# (passos de geração exigiam Python fora do projeto — ver arbitragem 2e7594a; reproduzir com os arquivos arquivados em tmp/)
-# (passos de geração exigiam Python fora do projeto — ver arbitragem 2e7594a; reproduzir com os arquivos arquivados em tmp/)
-wolframscript -file tmp/fuzzint/gt_fronteira_N.wl > tmp/fuzzint/gt_fronteira_N.out
-./tmp/fuzzint/frontier_probe.exe tmp/fuzzint/frontier.psv > tmp/fuzzint/frontier_sm_t0.tsv
-# (passos de geração exigiam Python fora do projeto — ver arbitragem 2e7594a; reproduzir com os arquivos arquivados em tmp/)
+# (passos de geração exigiam Python fora do projeto — ver arbitragem 2e7594a; reproduzir com os arquivos arquivados em evidence/)
+# (passos de geração exigiam Python fora do projeto — ver arbitragem 2e7594a; reproduzir com os arquivos arquivados em evidence/)
+wolframscript -file evidence/fuzzint/gt_fronteira_N.wl > evidence/fuzzint/gt_fronteira_N.out
+./evidence/fuzzint/frontier_probe.exe evidence/fuzzint/frontier.psv > evidence/fuzzint/frontier_sm_t0.tsv
+# (passos de geração exigiam Python fora do projeto — ver arbitragem 2e7594a; reproduzir com os arquivos arquivados em evidence/)
 
 # Suíte characterization versionada
 ctest --test-dir build -R integration_frontier   # 39 verificações verdes
 ```
 
-Artefatos brutos (tmp/, não versionados): `fuzz_512.tsv`, `fuzz_2048.tsv`, `frontier.psv`,
+Artefatos brutos (evidence/, não versionados): `fuzz_512.tsv`, `fuzz_2048.tsv`, `frontier.psv`,
 `frontier_sm_t0.tsv`, `gt_fronteira_[0-5].out`, `matriz_fronteira.tsv`, `classify_out.txt`.

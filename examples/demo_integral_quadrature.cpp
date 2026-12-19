@@ -70,7 +70,7 @@ bool numeric_route_within_radius(const Expression& f, const Expression& x) {
 
 // [SER-BIN/DEF-EVAL] Repin do bônus: sqrt(x) AGORA fecha — a dobra de potências racionais exatas
 // (raiz quadrada de racional) permite que F(b)−F(a) publique (2/3)·9^(3/2) = 18 EXATO
-// (SymPy integrate(sqrt(x),(x,0,9))=18; conferido em tmp/evidence_fase_b.py).
+// (SymPy integrate(sqrt(x),(x,0,9))=18; conferido em evidence/evidence_fase_b.py).
 bool rational_power_closes_route(const Expression& x) {
   IntegrateOptions gap_options;
   gap_options.constants = ConstantPolicy::None;

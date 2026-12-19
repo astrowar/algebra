@@ -709,7 +709,7 @@ Expression series_coefficient(const SeriesData& data, long long k) {
 // --- [SER-SUM-slice] fatia geométrica de somas infinitas (DEC-32 @8d5e073) -------------------------
 // Leitor ESTRUTURAL privado: reconhece SOMENTE a forma a·r^k sobre o símbolo `index`. Nada de motor
 // CAS genérico — qualquer outra estrutura devolve recusa nomeada (jamais valor plausível).
-// Oráculo externo independente do motor: tmp/exec-series/oracle_geom_sum.py (mpmath dps=80 + prova
+// Oráculo externo independente do motor: evidence/exec-series/oracle_geom_sum.py (mpmath dps=80 + prova
 // telescópica exata em Q) — rótulo [numeric-evidence] nos testes que consome os valores.
 namespace {
 

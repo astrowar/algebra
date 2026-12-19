@@ -1,0 +1,4 @@
+evidence/sprint1_wt/red_probe_n1n2.cpp: In function 'int main()':
+evidence/sprint1_wt/red_probe_n1n2.cpp:34:9: error: 'scalar_curl_2d' was not declared in this scope
+   34 |   (void)scalar_curl_2d(xy, y, x, y);
+      |         ^~~~~~~~~~~~~~

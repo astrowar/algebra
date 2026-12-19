@@ -1,12 +1,12 @@
 // algebra_rational_reduce — [ONDA-1/LIB item2] pins GREEN da redução racional canônica compacta
-// (rational_reduce/rational_reduce_report, opção-(b) registrada em tmp/onda1lib_progress.md).
+// (rational_reduce/rational_reduce_report, opção-(b) registrada em evidence/onda1lib_progress.md).
 // Motivação medida na onda: os 4 componentes da hessiana do pin Ex 6.7 (g = x·y·(x²−y²)/(x²+y²))
 // nascem com 477–527B no formato cru e NENHUMA forma vigente os leva abaixo de SYM_UI_MAX_TEXT=256
-// na borda (tmp/onda1_hess_size_measure.txt: expand/simplify 377–403B; together/cancel PIORAM para
+// na borda (evidence/onda1_hess_size_measure.txt: expand/simplify 377–403B; together/cancel PIORAM para
 // 505–509B). A redução combina os termos sobre o MMC das potencias das bases estruturais com
 // aritmética CanonPoly e publica SOMENTE mediante certificado canon_rat_functions_equal.
 //
-// Goldens medidos NA FACE PÚBLICA FINAL (tmp/onda1lib_c2_measure.txt, sonda tmp/onda1lib_c2_probe.cpp)
+// Goldens medidos NA FACE PÚBLICA FINAL (evidence/onda1lib_c2_measure.txt, sonda evidence/onda1lib_c2_probe.cpp)
 // e CONFERIDOS CONTRA A EXPANSÃO MANUAL feita à mão nesta missão (M1 — esperado calculado por outro
 // meio, nunca copiado da saída do código):
 //   f_x  = (x⁴y + 4x²y³ − y⁵)/(x²+y²)²              (regra do quociente à mão)
@@ -14,7 +14,7 @@
 //   f_xy = (x⁶ + 9x⁴y² − 9x²y⁴ − y⁶)/(x²+y²)³       ⇒ @(1,2) = (1+36−144−64)/125 = −171/125
 //   f_yy = (−12x⁵y + 4x³y³)/(x²+y²)³                ⇒ @(1,2) = (−24+32)/125 = 8/125
 // O dump canônico publicado byte-a-byte pela lib bate com essas frações reduzidas e com o protoGREEN
-// pré-lib (tmp/onda1_reduce_proto5_measure.txt: H11/H22=135B, H12/H21=167B). Triangulação adicional:
+// pré-lib (evidence/onda1_reduce_proto5_measure.txt: H11/H22=135B, H12/H21=167B). Triangulação adicional:
 // o valor NUMÉRICO em (1,2) é checado no componente CRU (diferenciação) E no reduzido — duas rotas
 // independentes apontando para o mesmo racional exato (M2: classe racional/exato = igualdade
 // estrutural SEM epsilon).

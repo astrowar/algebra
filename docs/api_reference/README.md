@@ -37,7 +37,7 @@ Cada módulo público tem um doc próprio aqui; este índice é a entrada.
    `double` NUNCA entra implicitamente: `number(3)`, `rational(p,q)`, ou `approximate(Numeric{d})`.
 5. **Exemplos.** Todo exemplo rotulado "saída real" foi IMPRESSO pelo motor:
    os de `examples/api_tour.cpp` (gravados no próprio arquivo) ou dos probes desta missão
-   (`tmp/apiref_probe.cpp`, `tmp/apiref_probe2.cpp`, linkados contra `build/libsymmath.a`).
+   (`evidence/apiref_probe.cpp`, `evidence/apiref_probe2.cpp`, linkados contra `build/libsymmath.a`).
    Nada nesta referência foi afirmado por prosa sem execução.
 6. **Texto nunca é semântica.** Identidade vive em `Identifier` (token atômico) e enums; strings
    existem só nas bordas (`format()`, `*_name()` diagnósticos). Dump prefixado estável

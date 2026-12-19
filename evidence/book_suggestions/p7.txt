@@ -1,0 +1,7 @@
+conj(3+4*i)
+abs_c(3+4*i)
+abs_c(1+i)
+conj(2)
+simplify(conj(3+4*i)+1)
+conj(2+x)
+conj(3,4)

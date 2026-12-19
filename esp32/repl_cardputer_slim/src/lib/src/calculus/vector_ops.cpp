@@ -33,7 +33,7 @@ std::vector<DiffVar> normalized_vars(const std::vector<DiffVar>& vars) {
 // fora-do-intervalo são entrada inválida. Nas portas multivariadas isso vira RECUSA NOMEADA
 // 'diff_order_not_positive_int' (canal Calculus×InvalidArgument) ANTES de alcançar o
 // differentiate — o caso negativo não atravessa mais a borda como domain_error cru (as portas
-// escalares mantêm o reject() original; medido RED em tmp/onda1_red_measure.txt).
+// escalares mantêm o reject() original; medido RED em evidence/onda1_red_measure.txt).
 bool well_formed_order(const DiffVar& entry) {
   if (entry.variable.is_null() || entry.order.is_null()) return false;
   const auto order_value = entry.order.try_rational();

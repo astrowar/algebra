@@ -31,7 +31,7 @@ nos consumidores, a conversão futura para hardware fica localizada.
 
 ---
 
-## F0 — Auditoria executada (catálogo completo em tmp/string_audit.md)
+## F0 — Auditoria executada (catálogo completo em evidence/string_audit.md)
 
 Baseline medido: **271 ocorrências** (`grep -rn 'std::string' src include`; 218 `std::string` reais +
 53 `std::string_view`). Classificação sítio-a-sítio (271/271 catalogados):
@@ -67,7 +67,7 @@ baseline **91**; meta após migração → próximo a zero (restantes apenas no 
   optional<string> estável por arbitragem alloc-r5); schema CanonAtoms keyed por AtomId (proposta F1 —
   aguarda decisão do dono).
 
-Plano priorizado por churn (tmp/mem_bench_report.md): P1 poly_canon (alloc-r5, ativo);
+Plano priorizado por churn (evidence/mem_bench_report.md): P1 poly_canon (alloc-r5, ativo);
 P2 algebra/* (69); P3 calculus/* (15); P4 trig_identities — fechado: sem duplicação da cadeia após
 R5, formato próprio RatZ permanece por decisão EQ-23; P5 REF imediato.
 

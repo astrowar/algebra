@@ -174,7 +174,7 @@ bool operation_is_stub(Operation operation) {
     case Operation::ComplexExpand:     // identidade/null nos casos discriminantes
     // [BATCH-engine-diag / SHC-206] DefiniteIntegral and IntegrateIterated LEFT this list: the table
     // claimed absence while representative integrals resolve exactly on the current tree (measured
-    // witnesses probe tmp/probe_ed_m2.*: definite integral of x over [0,1] = 1/2 closed; iterated
+    // witnesses probe evidence/probe_ed_m2.*: definite integral of x over [0,1] = 1/2 closed; iterated
     // integral of x*y over [0,1]x[0,1] = 1/4 closed — both sympy-exact per the cycle-41 auditor).
     // The stale entries dated from before the calculus layer landed; the diagnostic must match the
     // measured truth. Control leg verified separately: LimitMultivariate stays stub (genuinely

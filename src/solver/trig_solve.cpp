@@ -172,7 +172,7 @@ std::optional<SolutionSet> proved_out_of_range(const std::optional<Expression>& 
 // Potências valem quando a BASE é concreta: o canônico emite divisão como pow(q,-1) (CONS-01),
 // ex.: −π/3 = mul(-1, mul(pi, pow(3,-1))). [SHC-052 reconciliação comentário-vs-comportamento:
 // o porteiro TAMBÉM aceita expoente NÃO-concreto — pow(2,s) com s símbolo passa (medido: probe
-// tmp/probe_shc052.*, sin(x+2^s)=0 Completa publicando o gerador portador de 2^s). Publicação
+// evidence/probe_shc052.*, sin(x+2^s)=0 Completa publicando o gerador portador de 2^s). Publicação
 // universalmente VÁLIDA (zeros de sen(A)=A=πn ⇒ x=πn−2^s para TODO s), logo nada foi estreitado;
 // o comentário agora declara o alcance REAL (>o declarado antes). Símbolos NUOS/Numeric/etc ⇒
 // recusa segue: DEC-09=A exige hipótese EXPLÍCITA para coeficientes/divisores simbólicos —

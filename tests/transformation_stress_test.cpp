@@ -3,9 +3,9 @@
 //   EIXO ESCALAS: fatores multiplicativos globais atravessando substitute/diff/integrate;
 //   EIXO COMPLEXOS: payloads ~i / complex_number transitando por transformações (transport Q(i)).
 //
-// METODOLOGIA (padrão campanha OAS / integration_campaign): sonda própria tmp/tstress/ mediu o
+// METODOLOGIA (padrão campanha OAS / integration_campaign): sonda própria evidence/tstress/ mediu o
 // comportamento ATUAL antes de cada pin (NUNCA presumido); GT conferido contra Mathematica 12.3
-// via WolframScript aquecido (tmp/tstress/gt.wl → tmp/tstress/gt_out.txt, rc=0 na corrida) + prova
+// via WolframScript aquecido (evidence/tstress/gt.wl → evidence/tstress/gt_out.txt, rc=0 na corrida) + prova
 // independente d/dx(F)-f≡0 (canonização estrutural ou oráculo calc_detail::confirms_antiderivative).
 // Equivalência matemática é julgada por canonicalização/witness numérico EXATO — nunca textualmente.
 // Baldes por caso (decisão do dono vigente):
@@ -56,7 +56,7 @@ bool canon_zero(const Expression& e) {
 // Equivalência entre duas formas JÁ OBTIDAS (não primitiva×integrando): espelha as duas primeiras
 // pernas do oráculo oficial calc_detail::confirms_antiderivative — fold_exact(expand(...)) dos dois
 // lados + igualdade estrutural; cai para o `equivalent` público quando faltar identidade de catálogo.
-// Por quê não só `equivalent`: medido (tmp/tstress/probe_e.cpp E2/E4/E13) que ele NÃO prova
+// Por quê não só `equivalent`: medido (evidence/tstress/probe_e.cpp E2/E4/E13) que ele NÃO prova
 // reordenação de operandos dentro de argumentos transcendentes (exp(2x+3) vs exp(x*2+3)) — ausência
 // honesta do oráculo, contornada pela mesma dobra canônica que a casa já usa para publicar Closed.
 bool provada_equivalente(const Expression& a, const Expression& b) {
@@ -65,7 +65,7 @@ bool provada_equivalente(const Expression& a, const Expression& b) {
 }
 
 // Prova de resíduo pela canonicalização direta (funciona p/ formas polinomiais/racionais onde
-// D(F)-f colapsa a zero sem oráculo externo — medido na sonda tmp/tstress/probe_followup.cpp F13/F14).
+// D(F)-f colapsa a zero sem oráculo externo — medido na sonda evidence/tstress/probe_followup.cpp F13/F14).
 bool residuo_canon(const Expression& f, const Expression& F) {
   return canon_zero(differentiate(F, Xv) - f);
 }
@@ -92,7 +92,7 @@ bool witness_zero(const Expression& e,
 
 // ---------------------------------------------------------------------------
 // EIXO LINEAR — substituição afim geral u = a·x+b (a≠1 inclusive).
-//GT WolframScript: L1..L5 fecham com resíduo 0 (tmp/tstress/gt_out.txt).
+//GT WolframScript: L1..L5 fecham com resíduo 0 (evidence/tstress/gt_out.txt).
 // ---------------------------------------------------------------------------
 void tstress_linear() {
   // ---- OK: integrais com escala afim literal (a≠1) ----
@@ -268,7 +268,7 @@ void tstress_linear() {
 // ---------------------------------------------------------------------------
 // EIXO ESCALAS — fatores multiplicativos globais atravessando as transformações
 // (linearidade k·f em integrate/diff/substitute; k racional, negativo, zero, simbólico;
-// composições scale∘scale). Medido na sonda tmp/tstress/probe_scale.cpp.
+// composições scale∘scale). Medido na sonda evidence/tstress/probe_scale.cpp.
 // ---------------------------------------------------------------------------
 void tstress_scales() {
   // ---- OK: escala racional/k negativo/k=0/simbólica ----
@@ -396,7 +396,7 @@ void tstress_scales() {
 // ---------------------------------------------------------------------------
 // EIXO COMPLEXOS — payloads ~i / complex_number transitando por transformações
 // (transport Q(i)): substitute+simplify/complex_expand, payload im dentro de args de D/∫,
-// recusas nomeadas onde Gaussian ainda não é suportado. Medido nas sondas tmp/tstress/
+// recusas nomeadas onde Gaussian ainda não é suportado. Medido nas sondas evidence/tstress/
 // probe_complex.cpp, probe_c2.cpp, probe_c3.cpp e probe_c4.cpp. A fachada exata Q(i)
 // (gaussian_value/gaussian_mul) já tem pins próprios em tests/gaussian_foundation_test.cpp —
 // aqui o foco é o TRANSPORTE THROUGH das transformações, não a aritmética da fachada.
@@ -560,9 +560,9 @@ void tstress_complex() {
 
 // ---------------------------------------------------------------------------
 // EIXO HIPÓTESES (4º eixo ordenado pelo dono): as rotas de integração PUBLICAM primitivas
-// sem verificar/declarar premissas de domínio e regularidade? Sonda tmp/tstress/probe_hyp.cpp
+// sem verificar/declarar premissas de domínio e regularidade? Sonda evidence/tstress/probe_hyp.cpp
 // + probe_hyp2.cpp; GT WolframScript ConditionalExpression/Piecewise medido em
-// tmp/tstress/gt_hyp_out.txt (W1-W9). Classificação:
+// evidence/tstress/gt_hyp_out.txt (W1-W9). Classificação:
 //   OK           — premissa DECLARADA no resultado (Assumptions do IntegrationResult)
 //                  ou ausência honesta onde deveria dobrar;
 //   [BUG-HIP-nn] — premissa SILENCIOSA: forma publicada com divisão por parâmetro/domínio

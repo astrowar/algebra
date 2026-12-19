@@ -1,4 +1,0 @@
-tmp/sprint1_wt/red_probe_n1n2.cpp: In function 'int main()':
-tmp/sprint1_wt/red_probe_n1n2.cpp:31:9: error: 'curl' was not declared in this scope
-   31 |   (void)curl(list(std::vector<Expression>{xy, y, z}), {diff_var(x), diff_var(y), diff_var(z)});
-      |         ^~~~

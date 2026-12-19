@@ -1,0 +1,6 @@
+dsolve(y+y,y)
+dsolve(x+y==1,y,z,w)
+dsolve(riccati,x^2+1,-2*x,1)
+dsolve(linear,1,1,y)
+series_sum(k/2^k,k,k)
+conjugate(3+4*i)

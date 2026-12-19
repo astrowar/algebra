@@ -4,13 +4,13 @@
 very buggy). Mission hypothesis: regression introduced by the eight fresh commits `529bd82..3cd7d6b`
 (assume command, sign-decided labels, parametric quadratic denominators, formal substitution, named
 refusals). Method: measure first with an independent probe battery + local WolframScript witnesses,
-attribute every confirmed bug against a pre-pull worktree (`3cd2b6c`, isolated under `tmp/`, main
+attribute every confirmed bug against a pre-pull worktree (`3cd2b6c`, isolated under `evidence/`, main
 tree untouched), fix RED-first, keep house invariants (honest absence / never guess, named refusals,
 exact arithmetic, DEC-35 append-only, capability repaired never removed).
 
-Artifacts: `tmp/di_integ/probe.cpp` (78 cases), `tmp/di_integ/probe2.cpp` (32 cases; Real-domain
+Artifacts: `evidence/di_integ/probe.cpp` (78 cases), `evidence/di_integ/probe2.cpp` (32 cases; Real-domain
 parametric variants + adversarial placement intervals + half-lines), witnesses in
-`tmp/di_integ/witness.wls`, raw outputs `pre_raw.txt` / `post_raw.txt` / `final_all.txt`.
+`evidence/di_integ/witness.wls`, raw outputs `pre_raw.txt` / `post_raw.txt` / `final_all.txt`.
 
 ---
 
@@ -88,7 +88,7 @@ fix (9 failing checks initially, guards green), full ctest green after: host **1
 
 ## Follow-up round — owner ruling: "em caso de duvida, veja como o Mathematica resolve"
 
-Every ambiguous honest-absence case was re-asked to local WolframScript (`tmp/di_integ/witness2.wls`):
+Every ambiguous honest-absence case was re-asked to local WolframScript (`evidence/di_integ/witness2.wls`):
 
 | Case | WL canonical resolution | Engine decision |
 |---|---|---|
@@ -117,7 +117,7 @@ fix (3 checks), green after; suite now 82 checks. Re-validation: ctest host **13
 
 ## Follow-up round 2 — famous-integral inventory + two capability gaps closed
 
-An inventory pass over classic definite integrals (`tmp/di_integ/probe3.cpp` + `witness3.wls`)
+An inventory pass over classic definite integrals (`evidence/di_integ/probe3.cpp` + `witness3.wls`)
 confirmed the published values against WL digit-by-digit and corrected one attribution from round 1:
 the Γ-family antiderivative **already existed** (LIATE integration by parts publishes
 ∫x·e^(−x)dx = −e^(−x)(x+1); finite intervals close today, e.g. ∫₀¹x·e^(−x)dx = 1−2/e = WL). The

@@ -31,7 +31,7 @@ A cota publicada contém o erro REAL por construção:
   inteira exata + `ldexp` — determinístico entre plataformas IEEE; empates-exatos são measure-zero
   para π/e, documentado no código).
 
-Valores medidos no host (sonda `tmp/transcendent_probe.cpp`, binary64 default):
+Valores medidos no host (sonda `evidence/transcendent_probe.cpp`, binary64 default):
 
 ```
 symbol=pi value=3.1415926535897931 trunc=4.162e-24 rep=1.225e-16 achieved=1.225e-16 eff=15 bits=53 digits=16

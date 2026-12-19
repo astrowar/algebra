@@ -3,8 +3,8 @@
 // MISSÃO: ENCONTRAR bugs de implementação do operador D testando composição, ordem superior,
 // funções simbólicas, simplificação, regras da cadeia, parâmetros, singularidades e interações
 // com outros operadores (§1..§12 da spec). Caracterização-first: cada pino abaixo foi MEDIDO em
-// sonda própria (tmp/das_probe*.cpp) e REPROVADO matematicamente por segundo meio ANTES de pinar
-// (lei da casa M1): aritmética à mão + oráculo Wolfram (tmp/das_gt.wl) + complemento numérico
+// sonda própria (evidence/das_probe*.cpp) e REPROVADO matematicamente por segundo meio ANTES de pinar
+// (lei da casa M1): aritmética à mão + oráculo Wolfram (evidence/das_gt.wl) + complemento numérico
 // stdlib do host nos pontos aleatórios válidos (§12(4)). NUNCA comparação textual pura como
 // critério de veredito: a forma crua é pinada como characterization (§12(3)) e o veredito vem por
 // equivalent() público, simplify(diff)==0, rational_equivalent (domínio PUBLICADO) ou witness
@@ -20,7 +20,7 @@
 //
 // RESULTADOS DA CAMPANHA (INDEX vivo em docs/tests/calculus.md):
 //   * ZERO derivado matematicamente errado encontrado em §1..§9 (todos batem com GT independente:
-//     reprova manual + Wolfram tmp/das_gt.wl + witness numérico stdlib).
+//     reprova manual + Wolfram evidence/das_gt.wl + witness numérico stdlib).
 //   * A SPEC DO DONO TEM 1 ERRO: §9e — o coeficiente de y″ em D(x²y″+3xy′+5y, x, 2) é 13 (não 10).
 //     Reprova manual (2 do x²y″ + 6 do 3xy′ + 5 do 5y) E Wolfram (linha 12) concordam.
 //   * [BUG-DAS-01] potências degeneradas opacas na camada canônica pública: make_pow(x,0) nunca
@@ -535,7 +535,7 @@ void suite_das_simplification() {
 void suite_das_domain() {
   group("das_domain_preservation");
   // A divisão SOBREVIVE à construção: x/x NÃO cancela para 1 antes de derivar (ao contrário do
-  // Simplify[D[x/x,x]]=0 incondicional do Wolfram, linha 20 do oráculo tmp/das_gt.wl).
+  // Simplify[D[x/x,x]]=0 incondicional do Wolfram, linha 20 do oráculo evidence/das_gt.wl).
   const Expression quotient = parse_expression("x/x");
   check(format(quotient) == "mul(x,pow(x,-1))",
         "§7a characterization: AST de x/x preserva a divisão (não dobra para 1) — domínio intacto");
@@ -686,7 +686,7 @@ void suite_das_hard() {
         "§9d characterization: sin(y·x)=cos(xy)·(y′·x+y) — MESMOS termos de §5c, ordem espelhada");
   // §9e: D(x²y″+3xy′+5y, x, 2) — AQUI A SPEC DO DONO ERRRA: coef. de y″ é 13 (não 10!).
   // Reprova manual: x²y″⇒2y″; 3xy′⇒6y″(+3xy‴); 5y⇒5y″. Total y″: 2+6+5=13.
-  // GT Wolfram (tmp/das_gt.wl linha 12): 13·Derivative[2][y]+7x·Derivative[3][y]+x²·Derivative[4][y].
+  // GT Wolfram (evidence/das_gt.wl linha 12): 13·Derivative[2][y]+7x·Derivative[3][y]+x²·Derivative[4][y].
   const Expression nine_e = apply_hyp_n(make_add({make_mul({make_pow(xv, number(2)), ddy}),
                                                   make_mul({make_mul({number(3), xv}), dy}),
                                                   make_mul({number(5), yv})}), 2);

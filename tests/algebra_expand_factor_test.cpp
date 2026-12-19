@@ -627,7 +627,7 @@ void shc231_cross_stage_work_ceiling_contract() {
         "[CONTRACT] SHC-231: a coefficient-heavy multi-stage product is stopped by the cross-stage "
         "account with the NAMED reason instead of running unbounded across stages");
   const Expression completed = factor(pow(X(), 2) - number(1));
-  // Ordem canônica medida (tmp/exec-shc231/probe_x2m1.*): mul(add(-1,x),add(1,x)).
+  // Ordem canônica medida (evidence/exec-shc231/probe_x2m1.*): mul(add(-1,x),add(1,x)).
   const Expression expected_pair =
       make_mul({make_add({number(-1), X()}), make_add({number(1), X()})});
   check(!completed.is_null() && (expr_equal(completed, expected_pair) ||

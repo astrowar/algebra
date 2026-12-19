@@ -95,7 +95,7 @@ struct Node;
  * std::shared_ptr<const Node> (bloco de controle _Sp_counted_* + contadores ATÔMICOS inúteis +
  * weak count — família que travou o bridge freestanding) para REFCONTAGEM INTRUSIVA na MESMA
  * alocação do nó: [u32 rc + pad→alignof][Node], UMA chamada de ::operator new por nó.
- * Decisão medida em tmp/intrusive_rc_plan.md: sidecar mantém sizeof(Node)=88 intacto (pin
+ * Decisão medida em evidence/intrusive_rc_plan.md: sidecar mantém sizeof(Node)=88 intacto (pin
  * [CONTRACT-NODE-BUDGET]); bloco por nó cai de 104→96 B e o handle de 16→8 B.
  * CONTRATO SINGLE-THREAD (902a475): decrementação simples, SEM átomos nem locks — não reintroduzir
  * sincronização nesta classe. Sem weak_ptr: a superfície pública nunca usou (validado).
@@ -163,7 +163,7 @@ class IntrusivePtr {
  private:
   struct RefHeader { std::uint32_t count; };   // NÃO-atômico por contrato single-thread (902a475)
 
-  // Layout medido (tmp/intrusive_probe_f1b.cpp): pad alinhado à maior fronteira {4, alignof(T)}
+  // Layout medido (evidence/intrusive_probe_f1b.cpp): pad alinhado à maior fronteira {4, alignof(T)}
   // antecede o objeto na MESMA base alocada; nada de controle block separado.
   static constexpr std::size_t kHeaderPad =
       (alignof(T) > sizeof(RefHeader) ? alignof(T) : sizeof(RefHeader));

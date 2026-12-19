@@ -2,7 +2,7 @@
 # regen_expects.sh - regenera os .expect.txt (golden da casa) a partir do binário atual.
 #
 # FERRAMENTA OFFLINE / DECISÃO HUMANA: o golden só deve ser regravado após análise IA do
-# diff (ver INDEX.md e tmp/repl_bug_report.md). Este script existe para automatizar a
+# diff (ver INDEX.md e evidence/repl_bug_report.md). Este script existe para automatizar a
 # MECÂNICA da regravação, não a decisão. Bug real => corrigir o CÓDIGO (ou reportar);
 # expectativa errada => corrigir o expect com justificativa no INDEX.
 #

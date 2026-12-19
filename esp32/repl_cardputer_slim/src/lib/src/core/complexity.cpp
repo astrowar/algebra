@@ -43,7 +43,7 @@ namespace {
 // métrica útil: compactar o nó tem de aparecer aqui.
 // [INTRUSIVE-RC] O bloco de controle compartilhado (2*sizeof(void*) = 16 B medidos) saiu: o rc
 // intrusivo vive num sidecar [u32 + pad→alignof] ANTES do nó na MESMA alocação — 8 B/nó medidos
-// (tmp/intrusive_probe_f1{,b}.cpp; decisão em tmp/intrusive_rc_plan.md).
+// (evidence/intrusive_probe_f1{,b}.cpp; decisão em evidence/intrusive_rc_plan.md).
 constexpr std::size_t kNodeBase = sizeof(Node);
 constexpr std::size_t kIntrusiveOwnershipOverhead = 8;
 

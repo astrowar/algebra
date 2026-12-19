@@ -1,7 +1,7 @@
 # Plano de alocação — arbitragem do dono (dez/2026)
 
-Evidências de base: `tmp/memory_sso_report.md` (medido sizeof/alocações), `tmp/peak_memory_report.md`
-(picos por workload), `tmp/mem_bench_report.md` (atribuição por origem via endereço de retorno).
+Evidências de base: `evidence/memory_sso_report.md` (medido sizeof/alocações), `evidence/peak_memory_report.md`
+(picos por workload), `evidence/mem_bench_report.md` (atribuição por origem via endereço de retorno).
 Ledger ESP32 consolidado em `docs/memoria_embarcada_es32.md`.
 
 ## Decisão

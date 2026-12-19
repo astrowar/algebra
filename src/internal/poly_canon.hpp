@@ -63,7 +63,7 @@ struct CanonBudget {
   std::size_t used = 0;
   // [ALLOC-R5] Identidade-do-nó → derivação, em ARMAZENAMENTO PLANO (mesma disciplina do
   // CanonPoly/CanonAtoms — internal/canon_flat_map.hpp: sem nós de heap por entrada; busca linear
-  // é o regime certo aqui, dezenas de átomos distintos por operação — medido em tmp/r5_progress.md;
+  // é o regime certo aqui, dezenas de átomos distintos por operação — medido em evidence/r5_progress.md;
   // a variante unordered_map foi MEDIDA e regredia churn do factor em +0.9% pelo custo dos nós).
   std::vector<CanonMemoEntry> atom_memo;
 };

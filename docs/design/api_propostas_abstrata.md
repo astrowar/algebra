@@ -36,21 +36,21 @@ Consumidor declarado: auditor REPL posterior consome este doc + o irmão.
 <a id="0-fatos-medidos-da-missão"></a>
 ## §0 Fatos medidos da missão (anti-bloqueio, registrado)
 
-Tudo abaixo foi MEDIDO nesta sessão; artefatos brutos em `tmp/design_abs_read/`
+Tudo abaixo foi MEDIDO nesta sessão; artefatos brutos em `evidence/design_abs_read/`
 (probes compilados/links reais, saídas wolframscript em UTF-8, `absence_results.txt`).
-Nenhum capítulo intratável; nenhuma edição fora de `docs/design/` + `tmp/design_abs_read/`.
+Nenhum capítulo intratável; nenhuma edição fora de `docs/design/` + `evidence/design_abs_read/`.
 
 | # | Fato medido | Evidência |
 |---|---|---|
-| M1 | `build/libsymmath.a` presente e linkável; probe `probe_presente.cpp` compila+linka+roda: enum `ProofOrigin` completo (7 valores) com literais `unverified … user_assumed`; `gcd(Integer,Integer)` OK (`gcd(1234,5678)` bit_length=2); canal `solve_linear_recurrence` responde `initial_count_mismatch` para spec vazia | `tmp/design_abs_read/probe_presente.exe` |
+| M1 | `build/libsymmath.a` presente e linkável; probe `probe_presente.cpp` compila+linka+roda: enum `ProofOrigin` completo (7 valores) com literais `unverified … user_assumed`; `gcd(Integer,Integer)` OK (`gcd(1234,5678)` bit_length=2); canal `solve_linear_recurrence` responde `initial_count_mismatch` para spec vazia | `evidence/design_abs_read/probe_presente.exe` |
 | M2 | **`solve_linear_recurrence` JÁ EXISTIU na sprint-2 F3** — header `include/symmath/solver/recurrence.hpp` + `src/solver/recurrence.cpp` + `tests/solver_recurrence_test.cpp` + 4 entradas de corpus REPL (169–172) | grep + leitura dos arquivos |
 | M3 | Comando REPL `recurrence(...)` FUNCIONA no adaptador medido: `recurrence([1,6],[1,8])` → `-(-2)^n + 2 * 3^n` (Ex 6.9); `recurrence([6,-9],[0,1])` → `1/3 * n * 3^n` (raiz dupla, forma do livro `(2−n)3ⁿ` reescrita); `recurrence([2],[0],[1,1])` → `2^n + -1` (Hanoi); recusas nomeadas `<initial_count_mismatch>` e `<linear_system_undetermined>` visíveis | saída de `ui/build-adapter/smu_adapter.exe` |
 | M4 | `core/proof_origin.hpp` já existe (enum u8 append-only + `proof_origin_name` num ponto único) — a spec COMPLETA está em §Feature-A4 deste doc, não como código novo | leitura do header + M1 |
-| M5 | **Ausências confirmadas por erro de compilação NOMEADO (15/15):** `binomial_coefficient`, `factorial`, `multinomial_coefficient`, `primeQ`, `mod_pow`, `euler_phi`, `modular_inverse`, `chinese_remainder`, `tautology_q`, `validate_formula`, `cayley_table`, `group_order`, `permutation_signature`, `smith_normal_form`, `eisenstein_check` — todos `'sym' was not declared in this scope` | `tmp/design_abs_read/absence_results.txt` |
+| M5 | **Ausências confirmadas por erro de compilação NOMEADO (15/15):** `binomial_coefficient`, `factorial`, `multinomial_coefficient`, `primeQ`, `mod_pow`, `euler_phi`, `modular_inverse`, `chinese_remainder`, `tautology_q`, `validate_formula`, `cayley_table`, `group_order`, `permutation_signature`, `smith_normal_form`, `eisenstein_check` — todos `'sym' was not declared in this scope` | `evidence/design_abs_read/absence_results.txt` |
 | M6 | Gramática do parser do núcleo medida: tokens `+ - * / ^ ( ) [ ] , == < > <= >=`, listas aninhadas; **NENHUM conectivo lógico** (`&& \|\| !`) no léxico — proposta A5 exige nós append-after `SYM_N_GE` (precedente DESIG-FASE1) | `ui/src/parser.c:24–34`, `ui/include/sym/parser.h` |
 | M7 | Catálogo FECHADO do adaptador: banner medido "52 funcs, 3 consts"; refusals via `conv_refuse("<literal>")` renderizados como `recusado: … <literal_snake_case>` | `smu_adapter.exe :help` |
 | M8 | `factor(x^5-x-1)` no REPL HOJE devolve a entrada espelhada sem certificado algum — o gap exato que a Feature-A6 preenche (o sibling `factor_report` tem scan de raízes racionais mas publica sem origem tipada) | saída medida do adaptador |
-| M9 | **Correção de referência registrada:** o golden RSA "Ex 9.31" está em **F1 cap 9 §9.7** (arquivo `ch010`, texto verificado: p=61, q=53, n=3233, d=2753, c=2790), NÃO no D1 — nenhum arquivo `D1_ch*.txt` menciona RSA. O briefing citava "D1"; a citação correta é F1 §9.7 Ex 9.31 | `tmp/found_read/text/F1_ch010.txt:384–386` |
+| M9 | **Correção de referência registrada:** o golden RSA "Ex 9.31" está em **F1 cap 9 §9.7** (arquivo `ch010`, texto verificado: p=61, q=53, n=3233, d=2753, c=2790), NÃO no D1 — nenhum arquivo `D1_ch*.txt` menciona RSA. O briefing citava "D1"; a citação correta é F1 §9.7 Ex 9.31 | `evidence/found_read/text/F1_ch010.txt:384–386` |
 | M10 | `SmithNormalForm` (formas `{{2,4},{4,2}}` e `IntegerMatrix[...]`) ficou **NON-AVALIADA** nesta instalação Wolfram — registrando honestamente: a paridade WL para §7 também é parcial | `wl_perm_out.txt` |
 | M11 | WolframScript funcional (caminho `C:/Program Files/Wolfram Research/WolframScript/wolframscript`); saídas gravadas em arquivo (console cp1252 não imprime Unicode — padrão do lote) | `wl_*_out.txt` |
 
@@ -566,7 +566,7 @@ consumidor no pipeline de cálculo — registrar.
 <a id="feature-a6"></a>
 ## Feature A6 — Certificado de irredutibilidade: `irreducibility_report` (ModPrimesJoint × Eisenstein)
 
-### 1. DEFINIÇÃO matemática (fontes reais, verificadas em tmp/algebra_read/key_examples.txt)
+### 1. DEFINIÇÃO matemática (fontes reais, verificadas em evidence/algebra_read/key_examples.txt)
 A4 cap 6:
 - **Ex 6.2** (x³−3x−1 sobre ℚ): sem raíz racional ⇒ irredutível (Thm 6.1) — scan de raízes já existe.
 - **Ex 6.10 (a joia):** f=x⁵−x−1. Mod 2 os graus-de-fator são {2,3}; mod 23 são {1,4}. Conjuntos
@@ -818,6 +818,6 @@ destravar nada do pipeline; (iv) se aberta depois, o pacote mínimo é permutaç
 
 ---
 
-*Gerado por agente do lote "abstrata+fundamentos"; artefatos de medição em `tmp/design_abs_read/`
+*Gerado por agente do lote "abstrata+fundamentos"; artefatos de medição em `evidence/design_abs_read/`
 (probes .cpp/.exe, absence_results.txt, wl_*.wl/wl_*_out.txt). Nenhum código alterado; nada pushado.
 Coordenação: não pisa `api_propostas_calculo.md` (irmão).*

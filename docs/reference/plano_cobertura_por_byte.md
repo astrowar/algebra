@@ -244,10 +244,10 @@ Probe único descartável compilado na HEAD `71b2b9b` (lib host `-DSYMMATH_ALLOW
 ```bash
 cd /c/dev/algebra
 GPP=C:/Users/astro/AppData/Local/Microsoft/WinGet/Packages/BrechtSanders.WinLibs.POSIX.UCRT_Microsoft.Winget.Source_8wekyb3d8bbwe/mingw64/bin/g++.exe
-cmake -S . -B tmp/plano-cov/build -G "MinGW Makefiles" -DCMAKE_CXX_COMPILER="$GPP" -DSYMMATH_ALLOW_EXCEPTIONS=ON
-cmake --build tmp/plano-cov/build --target symmath -j8
-"$GPP" -std=c++17 -O1 -Iinclude tmp/plano-cov/probe.cpp tmp/plano-cov/build/libsymmath.a -o tmp/plano-cov/probe.exe
-./tmp/plano-cov/probe.exe   # + probe2/probe3/probe4 (controles e integrais definidas)
+cmake -S . -B evidence/plano-cov/build -G "MinGW Makefiles" -DCMAKE_CXX_COMPILER="$GPP" -DSYMMATH_ALLOW_EXCEPTIONS=ON
+cmake --build evidence/plano-cov/build --target symmath -j8
+"$GPP" -std=c++17 -O1 -Iinclude evidence/plano-cov/probe.cpp evidence/plano-cov/build/libsymmath.a -o evidence/plano-cov/probe.exe
+./evidence/plano-cov/probe.exe   # + probe2/probe3/probe4 (controles e integrais definidas)
 ```
 
 Saídas capturadas (IDs citados na §1; `<null>`=ausência honesta; binários APAGADOS após captura):

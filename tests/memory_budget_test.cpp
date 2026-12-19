@@ -1,7 +1,7 @@
 // memory_budget — pins da missao R4 (passo 2 do roadmap de consolidacao, autorizacao do dono em
 // docs/arbitragem_rodada_consolidacao.md: "Memory budget 256 KB — Aprovar").
 //
-// Estado RED medido ANTES desta frente (sonda tmp/mem_budget_probe.cpp, build de 6814bef):
+// Estado RED medido ANTES desta frente (sonda evidence/mem_budget_probe.cpp, build de 6814bef):
 //   default memory_budget_bytes=0; nest_list com arvore dobrante completou 15/15 passos com
 //   footprint estimado 6.881.176 B (cobranca x2 = 13.762.352 B) e SEM nenhuma recusa — o
 //   orcamento estava desligado e a cobranca pre-alocacao nao existia. Esta suite pine o estado
@@ -15,7 +15,7 @@
 //     = 2^k => est(k) = kNodeBase'*(2^(k+1)-1) + 2*2^k, onde kNodeBase' acompanha a representacao
 //     vigente (declaracoes em src/core/complexity.cpp; mudanca de rep = recalibrar AQUI).
 //   * default 256 KB: primeira k cuja cobranca estoura e k=9 — MEDIDO pela sonda GREEN
-//     (tmp/mem_budget_probe.exe): est(9)*2 passa de 262.144 B por margem pequena mas estavel sob a
+//     (evidence/mem_budget_probe.exe): est(9)*2 passa de 262.144 B por margem pequena mas estavel sob a
 //     representacao pinada; k=8 fica abaixo => nest_list_recusa_em_steps(9) deterministico.
 #include "harness.hpp"
 

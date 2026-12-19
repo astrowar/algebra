@@ -26,7 +26,7 @@ Commands used per measurement:
 - Archive attribution: `nm --print-file-name --size-sort -S --defined-only libsymmath.a`
   aggregated per member object; per-exe contribution by symbol-set intersection between each
   `CMakeFiles/symmath.dir/src/**/*.obj` and the linked executable.
-- Raw logs kept under `tmp/size-baseline/` (not committed): `baseline_all.txt`,
+- Raw logs kept under `evidence/size-baseline/` (not committed): `baseline_all.txt`,
   `final_all.txt`, `sections_host.txt`, `sections_embed.txt`, `topsyms_embed.txt`,
   `ctest_host_final.txt`, `ctest_embed_final.txt`.
 
@@ -164,7 +164,7 @@ CMakeLists restored to HEAD state (verified with `git status`).
 
 ### INT-SZ-3 — component split of libsymmath.a (REFUSED by measurement)
 
-Hypothesis tested outside the tree (scratch consumers in `tmp/subset_probe/`, linking selected
+Hypothesis tested outside the tree (scratch consumers in `evidence/subset_probe/`, linking selected
 module object directories vs all 82 objects, same flags as the embedded profile):
 
 | Consumer program | API surface exercised | subset-linked stripped | ALL objects + gc-sections |
@@ -209,9 +209,9 @@ decision. Recorded as BLOCKED-BY-OWNER with the cost table above rather than gue
 ## 4. Test status after all implemented changes
 
 - Host (build-size-host, Release default): `ctest --timeout 90` — 13/13 PASSED
-  (`tmp/size-baseline/ctest_host_final.txt`).
+  (`evidence/size-baseline/ctest_host_final.txt`).
 - Embedded (build-size-embed): `ctest --timeout 90` — 12/13 PASSED
-  (`tmp/size-baseline/ctest_embed_final.txt`). The single failure, `contract_core`, is
+  (`evidence/size-baseline/ctest_embed_final.txt`). The single failure, `contract_core`, is
   PRE-EXISTING: verified byte-identical failure list on a pristine HEAD worktree built with
   the same profile (15 FALHOU lines, all SHC-186 true-digit tripwires). Root cause is
   structural, not a regression from this mission: `SYMMATH_NO_LIBC_FLOAT` (part of the
@@ -314,7 +314,7 @@ cmake -G "MinGW Makefiles" -S . -B build-size-cs -DCMAKE_BUILD_TYPE=MinSizeRel \
 cmake --build build-size-cs --target symmath
 ```
 
-The measurement application lives at `tmp/size-cs/app_cs.cpp` (not committed; `tmp/*` is ignored).
+The measurement application lives at `evidence/size-cs/app_cs.cpp` (not committed; `evidence/*` is ignored).
 It exercises, through public API only and without iostream or floating-point printf:
 antiderivative (`integrate`), closed definite integral (`integrate_definite`), improper integral with
 an infinite bound (measured result: named refusal — capability boundary, asserted as such), Cauchy
@@ -323,7 +323,7 @@ principal value (`IntegrateOptions::principal_value = true`), first and second d
 each root re-verified by exact substitution, one radical equation (`sqrt(x) = 2`), and a 3x3 exact
 `linear_solve`. The program exits 0 when every asserted face behaves as documented.
 
-Build + measure commands (all under `tmp/size-cs/`, kept for audit):
+Build + measure commands (all under `evidence/size-cs/`, kept for audit):
 
 | Script | Purpose |
 |---|---|
@@ -343,7 +343,7 @@ stronger evidence than the pre-link member proxies used in §2.4.
 
 ### 8.2 Baseline of the calculus+solve subset (before any intervention)
 
-`tmp/size-cs/app_cs.exe` / `app_cs_pref.stripped.exe`, embedded profile:
+`evidence/size-cs/app_cs.exe` / `app_cs_pref.stripped.exe`, embedded profile:
 
 | Measure | Value |
 |---|---:|
@@ -409,7 +409,7 @@ Measured delta (embedded profile, stripped = flash number):
 
 | Target | before | after | delta |
 |---|---:|---:|---:|
-| **cs app (`tmp/size-cs/app_cs`)** | **541,710 B** | **525,326 B** | **−16.0 KiB** |
+| **cs app (`evidence/size-cs/app_cs`)** | **541,710 B** | **525,326 B** | **−16.0 KiB** |
 | symmath_api_tour | 919,054 | 901,134 | −17.5 KiB |
 | symmath_math_ode_families | 588,302 | 573,454 | −14.5 KiB |
 | demo_integral_quadrature | 421,390 | 408,078 | −13.0 KiB |
@@ -432,7 +432,7 @@ both builds and their stdout diffed — `symmath_api_tour`, `wolfram_recipes`, `
 `demo_ode_adaptive`, `embedded_min`, `symmath_math_calculus`, `symmath_math_ode_advanced`,
 `symmath_math_ode_families`: OUTPUT IDENTICAL in all twelve, with identical exit codes.
 
-A/B reference build: `tmp/size-cs/build-ab-base` (same tree, CMakeLists with the flag line removed),
+A/B reference build: `evidence/size-cs/build-ab-base` (same tree, CMakeLists with the flag line removed),
 so every "before" number above was produced by this host and toolchain, not quoted from §5.
 
 #### Candidates evaluated and REFUSED with measurement
@@ -478,7 +478,7 @@ Capabilities gated or removed by any adopted intervention in this section: **non
 - Embedded (`build-size-cs`, MinSizeRel + EMBEDDED_FLAGS + EMBEDDED_PROFILE): `ctest --timeout 180`
   — **12/13 PASSED**, the single failure being the documented PRE-EXISTING `contract_core`
   (§4). Verified not a regression: the failing-test output diffed against the A/B reference build
-  (`tmp/size-cs/build-ab-base`) yields an identical failure list (16 `FALHOU` lines, byte-equal).
+  (`evidence/size-cs/build-ab-base`) yields an identical failure list (16 `FALHOU` lines, byte-equal).
 
 ### 8.6 Recommendation for an application that uses calculus + solve
 
@@ -517,14 +517,14 @@ Round-1 refusals were NOT retried (unity build, trace strings, catalogs, EH stub
 alignment knobs, `-fno-ipa-cp-clone/-fno-tree-pre/-fno-gcse`, unified rational helpers). Every number
 below was produced on this host with the pinned toolchain (MinGW GCC 16.2 UCRT; measurement-only
 probes also used LLVM 23.1.7 where noted). Baseline for all deltas: end of §8 (stripped
-**525,326 B = 513.0 KiB**), reproduced exactly before Round 2 (`tmp/size-cs/app_cs_r2base.exe`).
+**525,326 B = 513.0 KiB**), reproduced exactly before Round 2 (`evidence/size-cs/app_cs_r2base.exe`).
 
 ### 9.1 Reproducible verification ritual (per adopted intervention)
 
-- `cmake --build build-size-cs` + `bash tmp/size-cs/build_app.sh <exe>` (same flags as §8.1).
+- `cmake --build build-size-cs` + `bash evidence/size-cs/build_app.sh <exe>` (same flags as §8.1).
 - All thirteen binaries (cs app + the twelve examples of §8.3) captured via
-  `bash tmp/size-cs/r2_capture.sh <outdir>` and compared byte-for-byte with `cmp` against
-  `tmp/size-cs/r2refs_base/` (round-2 baseline captures; exit codes included).
+  `bash evidence/size-cs/r2_capture.sh <outdir>` and compared byte-for-byte with `cmp` against
+  `evidence/size-cs/r2refs_base/` (round-2 baseline captures; exit codes included).
 - `ctest --timeout 180` in BOTH profiles after each adoption: host `build-size-host` 13/13 PASSED;
   embedded `build-size-cs` 12/13 with the documented PRE-EXISTING `contract_core` failure (§4),
   FALHOU-line count 16 unchanged.
@@ -647,15 +647,15 @@ cmake -G "MinGW Makefiles" -S . -B build-rom-embed -DCMAKE_BUILD_TYPE=MinSizeRel
 cmake --build <dir> --parallel 6 ; ctest --test-dir <dir>
 ```
 
-Probe: `tmp/rom/rom_probe.cpp` (verbatim from the brief section 5; built by
-`tmp/rom/build_probe.sh <embed|host> <tag> [-DROM_PROBE_ONE]`; kept OUT of version control).
+Probe: `evidence/rom/rom_probe.cpp` (verbatim from the brief section 5; built by
+`evidence/rom/build_probe.sh <embed|host> <tag> [-DROM_PROBE_ONE]`; kept OUT of version control).
 Baseline at 17ae9e0 (before any edit):
 
 | Binary | Profile | Stripped B | Exit |
 |---|---|---:|---|
 | rom_probe | embed (MinSizeRel+EMBEDDED_FLAGS+PROFILE) | 539,662 | 0 |
 | rom_probe | host proxy (Release lib, -O2 app flags) | 1,732,622 | 0 |
-| app_cs (tmp/size-cs/app_cs.cpp) | embed recipe | 518,670 | 0 (= §9.4 final state, exact match) |
+| app_cs (evidence/size-cs/app_cs.cpp) | embed recipe | 518,670 | 0 (= §9.4 final state, exact match) |
 
 Baseline failures reproduced BEFORE editing, exactly as documented in §4: host ctest 13/13;
 embed ctest 12/13 with the single pre-existing `contract_core` failure — NO_LIBC_FLOAT float
@@ -756,8 +756,8 @@ section 1. No push and no merge into `v2` was performed.
 | Linker / format | GNU ld over COFF (PE-COFF object files); symbol table excluded by stripping |
 | Host profile | `-DCMAKE_BUILD_TYPE=Release` (`build-rom-host`) |
 | Embedded profile | `-DCMAKE_BUILD_TYPE=MinSizeRel -DSYMMATH_EMBEDDED_FLAGS=ON -DSYMMATH_EMBEDDED_PROFILE=ON` (`build-rom-embed`), i.e. `-Os` then `-Oz`, gc-sections, `SYMMATH_NO_LIBC_FLOAT`, `SYMMATH_NO_EXCEPTIONS`, `-fno-inline-functions-called-once` |
-| Consumers | `tmp/rom/rom_probe.cpp` (section 5 probe of the brief; compiled WITHOUT `ROM_PROBE_ONE` because ROM-06 does not exist on this branch) and `tmp/rom/app_cs.cpp` (verbatim copy of the round-2 calculus+solve consumer) |
-| Measurement script | `tmp/rom/measure.sh <tag>` — builds both consumers against `build-rom-embed/libsymmath.a` with exactly the embedded-profile flags and records raw size, stripped size and `.text+.data+.rdata` |
+| Consumers | `evidence/rom/rom_probe.cpp` (section 5 probe of the brief; compiled WITHOUT `ROM_PROBE_ONE` because ROM-06 does not exist on this branch) and `evidence/rom/app_cs.cpp` (verbatim copy of the round-2 calculus+solve consumer) |
+| Measurement script | `evidence/rom/measure.sh <tag>` — builds both consumers against `build-rom-embed/libsymmath.a` with exactly the embedded-profile flags and records raw size, stripped size and `.text+.data+.rdata` |
 
 ```bash
 cmake -G Ninja -S . -B build-rom-host  -DCMAKE_BUILD_TYPE=Release
@@ -769,7 +769,7 @@ cmake -G Ninja -S . -B build-rom-embed -DCMAKE_BUILD_TYPE=MinSizeRel \
 cmake --build build-rom-embed --parallel 8
 ctest --test-dir build-rom-embed
 
-bash tmp/rom/measure.sh <tag>     # writes tmp/rom/results_<tag>.txt
+bash evidence/rom/measure.sh <tag>     # writes evidence/rom/results_<tag>.txt
 ```
 
 **Metric convention adopted here.** Three numbers are reported per binary: raw file size, stripped
@@ -836,7 +836,7 @@ survive independently (`std::map<std::string,Rational>`, `std::map<std::vector<M
 | ROM-12 (arena indices for internal ownership traffic) | NOT STARTED — structural refusal recorded | Every public result is a `shared_ptr<const Node>`-backed `Expression`, including conditions, provenance and auxiliary returned expressions. An arena cannot publish those without promoting slots back into independently owned nodes, so the adapter would carry BOTH representations through the heaviest path (polynomial/formula construction). Combined with nested operations that escape partial results, the lifetime contract cannot be stated at operation boundaries without a collector; measured context: the retained Phase-2 items total 3.4 KB, i.e. the arena would have to beat an adapter overhead already comparable to that magnitude. Skip rather than ship an unsustainable design. |
 | ROM-13 (small values encoded in handles) | NOT STARTED | Depends on ROM-12; the prerequisite refusal stands. Independently, a second arithmetic implementation is exactly the growth the brief warns about. |
 | ROM-14 (share polynomial algorithms across coefficient types) | NOT STARTED — assessment only | Inventory confirmed: `DensePoly` (`solver/solve_detail.hpp`), `ExprPoly` (`calculus/integ_detail.hpp`) and `CanonPoly` (`internal/poly_canon.hpp`) implement overlapping loops over different coefficient domains with different zero/domain policies (the ledger's INT-SZ-5 census already found no verbatim duplicated bodies and refused consolidation on EQ-23/CONS-01 precedent). A non-template loop over handles would add an indirect-coefficient callback layer whose table defeats dead-code elimination. |
-| ROM-15 (interpret uncompressed formula programs from Flash) | REJECTED for the first family, stop rule applied | Spike measurement (`tmp/rom/vm_spike.cpp`, `tmp/rom/results_rom15_spike.txt`): an empty consumer links 34,808 B of sections; the native construction of the five `DerivShape` cases costs 20,784 B above it; the same five shapes expressed as uncompressed read-only programs plus a bounded operand-stack interpreter cost 21,696 B. Net **+912 B against** the interpreter. The premise does not hold in this codebase because construction is already table-driven (`internal/fn_catalog`, `catalog_derivative`) and each site is a few calls, while matching and exact arithmetic — kept native by the brief — dominate the modules. A second representative batch was judged redundant by this evidence rather than skipped for convenience. |
+| ROM-15 (interpret uncompressed formula programs from Flash) | REJECTED for the first family, stop rule applied | Spike measurement (`evidence/rom/vm_spike.cpp`, `evidence/rom/results_rom15_spike.txt`): an empty consumer links 34,808 B of sections; the native construction of the five `DerivShape` cases costs 20,784 B above it; the same five shapes expressed as uncompressed read-only programs plus a bounded operand-stack interpreter cost 21,696 B. Net **+912 B against** the interpreter. The premise does not hold in this codebase because construction is already table-driven (`internal/fn_catalog`, `catalog_derivative`) and each site is a few calls, while matching and exact arithmetic — kept native by the brief — dominate the modules. A second representative batch was judged redundant by this evidence rather than skipped for convenience. |
 | ROM-16 (offline rule-program generation) | NOT STARTED | The brief conditions it on ROM-15 proving a net saving; it did not. |
 | ROM-17 | OUT OF SCOPE | Explicitly separated from this mission by the brief. |
 
@@ -863,7 +863,7 @@ survive independently (`std::map<std::string,Rational>`, `std::map<std::vector<M
   2. No dedicated unit-test TARGET was added to the build manifests in this branch (behaviour is
      covered indirectly by the canonical-polynomial goldens and by the full suite; runner
      registration belongs to the shared task-list zone). As an independent check, `bash
-     tmp/rom/contract_checks.sh` compiles a host-only program that exercises the flat container
+     evidence/rom/contract_checks.sh` compiles a host-only program that exercises the flat container
      contract (lexical order, refused duplicate keys, absent-key absence instead of a nearest-key
      guess, erase, copy equality, reverse iteration) and the AST read helpers (leaf arity zero,
      out-of-range read yields absence, escaped operand keeps its structure alive); it currently
@@ -901,10 +901,10 @@ byte-identical (no golden or pin was re-issued because no observable divergence 
 
 Toolchain and profiles are the ones pinned in §10.1 (MinGW-W64 GCC 16.2.0, CMake, GNU binutils; host
 `build-rom-host` Release, embedded `build-rom-embed` MinSizeRel + `SYMMATH_EMBEDDED_FLAGS` +
-`SYMMATH_EMBEDDED_PROFILE`). Consumers: `tmp/rom/rom_probe.cpp` (verbatim brief section 5 probe, no
-`ROM_PROBE_ONE`) and `tmp/size-cs/app_cs.cpp`. Both are built through
-`tmp/rom/build_probe.sh <profile> <tag>` and `tmp/rom/build_app_rom.sh <out>` against
-`build-rom-embed/libsymmath.a`; both record a linker map (`tmp/rom/build_app_map.sh`).
+`SYMMATH_EMBEDDED_PROFILE`). Consumers: `evidence/rom/rom_probe.cpp` (verbatim brief section 5 probe, no
+`ROM_PROBE_ONE`) and `evidence/size-cs/app_cs.cpp`. Both are built through
+`evidence/rom/build_probe.sh <profile> <tag>` and `evidence/rom/build_app_rom.sh <out>` against
+`build-rom-embed/libsymmath.a`; both record a linker map (`evidence/rom/build_app_map.sh`).
 
 Two size columns are reported, exactly as in §11.1:
 
@@ -914,15 +914,15 @@ Two size columns are reported, exactly as in §11.1:
    necessary here because PE file sizes quantize in alignment steps: several adoptions below moved real
    bytes while leaving the file size unchanged or moving it by one step.
 
-Attribution tooling added for this round (measurement only, under `tmp/`, not part of the product):
+Attribution tooling added for this round (measurement only, under `evidence/`, not part of the product):
 
-- `tmp/rom/map_surface.py <map>` — reads a GNU ld map, handles both input-section line forms produced
+- `evidence/rom/map_surface.py <map>` — reads a GNU ld map, handles both input-section line forms produced
   by `-ffunction-sections`, demangles with `c++filt` and buckets every retained function into
   algorithm / container-signature / std-container body / std::function / CRT classes;
-- `tmp/rom/map_inventory.py <map>` — same source, category view used for the Phase-A table;
-- `tmp/rom/obj_weights.sh <lib> <out>` — pre-link code weight per member object, so a change can be
+- `evidence/rom/map_inventory.py <map>` — same source, category view used for the Phase-A table;
+- `evidence/rom/obj_weights.sh <lib> <out>` — pre-link code weight per member object, so a change can be
   attributed to a translation unit without relinking;
-- `tmp/rom/nm_classify.py`, `tmp/rom/sec_classify.py` — two earlier attempts kept for honesty: COFF
+- `evidence/rom/nm_classify.py`, `evidence/rom/sec_classify.py` — two earlier attempts kept for honesty: COFF
   symbols mostly carry NO size field (111 of 4,972 defined symbols do), and the final image has one
   merged `.text`, so neither can attribute bytes per function. The map-based tools replaced them.
 
@@ -1055,7 +1055,7 @@ of the probe with identical output written through `std::fputs` measures:
 | Variant | Exit | stripped B | sections B | stdout |
 |---|---:|---:|---:|---|
 | pinned probe (`printf`) | 0 | 482,830 | 468,568 | baseline |
-| spike (`fputs`, `tmp/rom/rom_probe_fputs.cpp`) | 0 | **456,718** | **444,312** | byte-identical |
+| spike (`fputs`, `evidence/rom/rom_probe_fputs.cpp`) | 0 | **456,718** | **444,312** | byte-identical |
 
 **Saving: 26,112 B stripped / 24,256 B sections — 5.4% of the image, larger than every library-side
 experiment of this phase combined.** The pinned baseline was deliberately NOT changed (comparability
@@ -1131,7 +1131,7 @@ integer-arithmetic reach, the approximation marker `~`, and honest absence every
 
 Probe: a standalone program compiled against `include/` + `src/` and linked with the embedded-profile
 `libsymmath.a` from `build-rom-final-embed3` (MinSizeRel, `-Oz`, exception-free). Source of the probe and
-its full output are kept under `tmp/profile_probe/` (`probe.cpp`, `embed_actual.txt`).
+its full output are kept under `evidence/profile_probe/` (`probe.cpp`, `embed_actual.txt`).
 
 | Channel | Value | Embedded profile (measured) | Host profile |
 |---|---|---|---|
@@ -1217,7 +1217,7 @@ round wants the recipe restated.
 
 #### Measured impact
 
-Method: two dedicated build directories per profile (`tmp/profile_probe/build_{pre,post}_{embed,host}`),
+Method: two dedicated build directories per profile (`evidence/profile_probe/build_{pre,post}_{embed,host}`),
 configured identically to the pinned build dirs, built from the same revision with and without the
 production change. Note on hashes: on this toolchain a relink of unchanged sources produces a different
 PE image (the `TimeDateStamp` field moves), so cross-directory HASH comparison is not valid evidence;
@@ -1251,23 +1251,23 @@ out, and `text.cpp.obj` is byte-size identical before and after (5,543 B in both
 
 The real gain of this item is therefore HOST-side and structural: the host image loses ~33 KiB of printf
 float machinery, and the profile-dependent behavioural split disappears. Pinned cs application
-(`tmp/size-cs/app_cs.cpp`, built with `tmp/size-cs/build_app.sh` against the embedded-profile archive):
+(`evidence/size-cs/app_cs.cpp`, built with `evidence/size-cs/build_app.sh` against the embedded-profile archive):
 stripped **451,598 B before and after**, exit code 0 in both, stdout byte-identical in both.
 
 #### Behavioural unification proof (independent probe)
 
-`tmp/profile_probe/probe.cpp` prints all channels relevant to the policy for 30 labelled inputs and was
+`evidence/profile_probe/probe.cpp` prints all channels relevant to the policy for 30 labelled inputs and was
 linked four times: against the pre-change EMBEDDED archive, the pre-change HOST archive, the post-change
 HOST archive, and (unchanged) compared with the embedded output.
 
 * Pre-change: HOST vs EMBEDDED differ on exactly 16 of the 30 outputs — precisely the 16 assertions that
   `contract_core` reported as failing in the embedded profile before this mission (N06, N08–N12, BND2,
-  E2E1, D6a/b/c/e, D18a, H1/H2/H3). Outputs: `tmp/profile_probe/host_pre_actual.txt`.
+  E2E1, D6a/b/c/e, D18a, H1/H2/H3). Outputs: `evidence/profile_probe/host_pre_actual.txt`.
 * Post-change: HOST output is byte-identical to the EMBEDDED output —
-  `diff tmp/profile_probe/embed_actual.txt tmp/profile_probe/host_post_actual.txt` reports no difference.
+  `diff evidence/profile_probe/embed_actual.txt evidence/profile_probe/host_post_actual.txt` reports no difference.
 
 Product-visible effect on registered examples: NONE. All nine example/demo binaries print byte-identical
-stdout in both profiles, before and after this change (`tmp/profile_probe/stdout_{pre,post}/`), because none
+stdout in both profiles, before and after this change (`evidence/profile_probe/stdout_{pre,post}/`), because none
 of them prints a magnitude outside the integer-arithmetic reach. No documented stdout divergence was
 therefore necessary.
 
@@ -1292,7 +1292,7 @@ by accident.
 |---|---|---|
 | Embedded (MinSizeRel + EMBEDDED_FLAGS + EMBEDDED_PROFILE) | `ctest -j20` in `build-rom-final-embed3` | **13/13 passed** (was 12/13) |
 | Host (Release) | `ctest -j20` in `build-rom-final-host` | **13/13 passed** |
-| Pinned cs app | `tmp/size-cs/build_app.sh` + run | exit 0, stdout byte-identical to the recorded baseline |
+| Pinned cs app | `evidence/size-cs/build_app.sh` + run | exit 0, stdout byte-identical to the recorded baseline |
 
 Known unrelated observation: configuring the project emits a pre-existing CMake syntax warning at
 `CMakeLists.txt:274` (`$CHECK_JOBS` instead of `${CHECK_JOBS}`); it is untouched here because it belongs to
@@ -1322,12 +1322,12 @@ delta reported above — the change is real code deletion inside one function, n
 Auditoria ordenada pelo dono sob a restrição "o tamanho do código na ROM é um gargalo REAL"
 (alvo ESP32): cada regra viva `row_*` do integrador cobra bytes de flash e o critério de
 permanência passou a incluir custo de ROM medido. SEÇÃO APPEND-ONLY; relatório completo com
-metodologia e probes reproduzíveis em `tmp/audit_row/relatorio_auditoria_rows.md`.
+metodologia e probes reproduzíveis em `evidence/audit_row/relatorio_auditoria_rows.md`.
 
 ### 14.1 Setup de medição (reproduzível; isolado do build/ compartilhado)
 
 Perfil embed da casa (§10.1: MinSizeRel + EMBEDDED_FLAGS + PROFILE) compilado em build próprio
-`tmp/build-audit-embed` a partir de uma árvore-símbolo (`tmp/audit_row/tree`: symlinks para o
+`evidence/build-audit-embed` a partir de uma árvore-símbolo (`evidence/audit_row/tree`: symlinks para o
 repo; única cópia real = integrate.cpp, alvo dos patches de probe). Bytes por função via
 `nm -S --size-sort` sobre o objeto do link; cross-check por map-file de link host O3
 (`-Wl,-Map`, precedência mem-bench §8). Corpus empírico: 295 DSLs da campanha-int extraídas de
@@ -1391,18 +1391,18 @@ de fonte ≠ bytes de binário pós-link; lição registrada do REJECT do ROM-04
 exige medição antes/depois por sonda como no §10.2].
 
 Test status desta auditoria: nenhuma mudança em src/include/tests/ui; suíte da casa intocada;
-probes e logs em tmp/audit_row/ (scripts versionados; binários/logs grandes ficam fora).
+probes e logs em evidence/audit_row/ (scripts versionados; binários/logs grandes ficam fora).
 
 ### 14.4 EXECUÇÃO dez/2026 — passos 1️⃣ e 2️⃣ removidos com medição antes/depois (APÊNDICE)
 
 Execução ordenada pelo dono após a auditoria §14.3. Metodologia da casa cumprida por passo:
 baseline de corpus byte-a-byte → RED próprio medido (pins que falham ANTES da remoção, log em
-tmp/exec_row/red_step1.log; equivalência até constante PROVADA par a par antes de cada re-pin —
+evidence/exec_row/red_step1.log; equivalência até constante PROVADA par a par antes de cada re-pin —
 dupla prova D(P_new−P_old)=0 estrutural + confirms_antiderivative das duas formas, sonda
-versionada tmp/exec_row/equiv_probe.cpp, saída equiv_proof.txt) → remoção física → varredura
+versionada evidence/exec_row/equiv_probe.cpp, saída equiv_proof.txt) → remoção física → varredura
 pós (zero perdas = critério não-negociável) → suítes completas verdes → medição ROM no perfil
-embed da casa (§10.1) em build PRÓPRIO tmp/build-rom-exec (build/ compartilhado intocado para a
-medição). Receita app_cs original NÃO está mais disponível (tmp/size-cs foi limpo); o proxy pós-link
+embed da casa (§10.1) em build PRÓPRIO evidence/build-rom-exec (build/ compartilhado intocado para a
+medição). Receita app_cs original NÃO está mais disponível (evidence/size-cs foi limpo); o proxy pós-link
 medido é o executável DA ÁRVORE demo_integral_quadrature.stripped.exe (mesma receita embed, link real).
 
 **PASSO 1 — família atan: REMOVIDAS apenas row_atan_numeric + row_atan_general (+helper exclusivo
@@ -1429,7 +1429,7 @@ Corpus pós-passo-1: 295/295 fecham (zero perdas) + corpus-extra x*x-family (4 c
 formas-mudadas = exatamente as 5 re-pinadas (+1 extra equivalente 1/(x*x+2*x+3)).
 Suítes: root ctest 25/25 · ui/build-sym 25/25 · ui/build-adapter 131/131 · guard de strings OK.
 
-ROM medido (perfil embed MinSizeRel+EMBEDDED_FLAGS+PROFILE, build tmp/build-rom-exec; fonte E
+ROM medido (perfil embed MinSizeRel+EMBEDDED_FLAGS+PROFILE, build evidence/build-rom-exec; fonte E
 binário pós-link reportados separadamente — lição ROM-04):
 
 | Grandeza | Antes (865939a) | Depois passo 1 | Δ |
@@ -1459,7 +1459,7 @@ campanha: ∫3coth(3x)=log(sinh 3x), ∫cosh(5x)/sinh(5x)) seguem fechando por r
 BYTE-IDÊNTICA após a morte do row_log_ratio (medido).
 
 RED medido antes da remoção: os 5 pins trinceta falhavam com as formas antigas
-(tmp/exec_row/red_step2.log); equivalência até constante provada na mesma sonda versionada
+(evidence/exec_row/red_step2.log); equivalência até constante provada na mesma sonda versionada
 (equiv_probe.cpp pares rat004/rat005/rat045/log004/rat038: D(diff)=0 + dupla confirmação).
 Re-pin: novamente ZERO goldens existentes alterados; os 5 pins novos (mesmo grupo) documentam as
 formas pós-trinceta (½·log(x+½) substitui ½·log(2x+1) etc., diferenças constantes absorvidas em C).
@@ -1468,7 +1468,7 @@ Corpus pós-passo-2: 295/295 zero perdas + extras 4/4; formas-mudadas acumuladas
 10 re-pinadas (5 atan + 5 trinceta). Suítes: root 25/25 · ui-sym 25/25 · ui-adapter 131/131 ·
 campaign standalone 331/331 · guard OK.
 
-ROM medido (mesma receita/ build tmp/build-rom-exec):
+ROM medido (mesma receita/ build evidence/build-rom-exec):
 
 | Grandeza | Antes (865939a) | Depois passo 1 | Depois passo 2 | Δ total |
 |---|---:|---:|---:|---:|
@@ -1491,7 +1491,7 @@ ctest raiz+ui ANTES do commit, regra-a-regra quando vermelho aparecer.
 
 Missão "usar o vector da folly" (diretiva do dono) executada como fatia INTERNAL do plano F2b
 (docs/portabilidade_stdcpp.md §3). Nenhum tipo público foi tocado (`Node::args` intacto — shape
-público não mudou). Decisão de seleção fundamentada em tmp/folly_vector_decision.md: entre as peças
+público não mudou). Decisão de seleção fundamentada em evidence/folly_vector_decision.md: entre as peças
 lidas integralmente (FBVector.h 1.746 linhas; small_vector.h 1.585; json/dynamic.h; SmallObject.h
 INEXISTENTE no HEAD b25e572), apenas `folly/container/small_vector.h` materializa storage INLINE real
 para payloads pequenos (critério central do F2b). Checagem factual corrigida do briefing: FBVector.h
@@ -1505,7 +1505,7 @@ symmath::internal, com adaptações listadas no cabeçalho: throws→reject/reje
 trap / profile padrão lógica derivada), checkedMalloc/goodMallocSize/sizedFree→operator new/delete
 sized (funil único da casa + arredondamento 64 B no lugar das classes jemalloc), makeGuard local,
 machinery de policies colapsada, IsRelocatable removido, hash-spec/SanitizeLeak removidos. Probe de
-equivalência vs std::vector (tmp/symvec_probe.cpp, 9 grupos: inline/spill/copy/move/insert-meio/
+equivalência vs std::vector (evidence/symvec_probe.cpp, 9 grupos: inline/spill/copy/move/insert-meio/
 erase/resize/tipo-não-trivial) verde; sem sanitizers disponíveis no toolchain MinGW (registrado).
 Quando NÃO instanciado, o header custa ZERO bytes — permanece como base para arbitragem futura.
 
@@ -1519,7 +1519,7 @@ decompose(Mul). Comportamento IDÊNTICO comprovado: goldens byte-a-byte (harness
 dirigido f2b_probe), stdout dos demos embed idêntico (cmp), ctest raiz 25/25 + ui 25/25 verdes NO
 estado substituído.
 
-### 15.3 Churn medido antes→depois (host proxy Release; harness tmp/alloc_bench.cpp)
+### 15.3 Churn medido antes→depois (host proxy Release; harness evidence/alloc_bench.cpp)
 
 | Workload | alocs ant → dep | Δ | churn_B ant → dep |
 |---|---|---:|---|
@@ -1532,13 +1532,13 @@ estado substituído.
 | W_roots_grau10 | 3.457.117 → 3.457.090 | −27 | 41.145.726 → 41.144.798 |
 | **TOTAL harness** | **4.738.523 → 4.608.067** | **−130.456 (−2,8%)** | — |
 
-Probe dirigido (tmp/f2b_probe.cpp): S_integrate_sqrt −20 alocs / −480 B; solve_quad/cubic e demais
+Probe dirigido (evidence/f2b_probe.cpp): S_integrate_sqrt −20 alocs / −480 B; solve_quad/cubic e demais
 não alcançam os sítios (caminhos densos cardano não passam pelos achatos tocados). Os ganhos reais
 concentram-se em monomial-reading/linear-form/PowGroup — corretos, porém modestos.
 
 ### 15.4 ROM medido (embed §10.1; ANTES = worktree isolado @696a068 fase-B)
 
-Separação fonte vs pós-link (lição ROM-04), builds tmp/build-folly/{before,after}:
+Separação fonte vs pós-link (lição ROM-04), builds evidence/build-folly/{before,after}:
 
 | Grandeza | Antes B | Depois B | Δ B |
 |---|---:|---:|---:|
@@ -1556,7 +1556,7 @@ Separação fonte vs pós-link (lição ROM-04), builds tmp/build-folly/{before,
 Caveat honesto: o build 'after' correu sobre a árvore principal durante edição ativa paralela (F3
 intrusivo); a coluna ANTES é worktree isolado limpo.
 
-**CONFIRMAÇÃO ISOLADA (apêndice)**: re-medição em worktree limpo `tmp/wt-folly-after` @dee5720
+**CONFIRMAÇÃO ISOLADA (apêndice)**: re-medição em worktree limpo `evidence/wt-folly-after` @dee5720
 (estado final desta entrega = fase-B + revert) vs mesmo antes @696a068 — TODOS os dez binários
 stripped e a LIB TOTAL ficam IDÊNTICOS ao baseline (Δ = 0 B em cada linha acima; api_tour 867.854 B,
 stdout cmp idêntico). Confirma: (i) o regresso de 15.3–15.5 era 100% da fatia experimental C+D;
@@ -1590,12 +1590,12 @@ Nenhuma opção foi tomada unilateralmente além do default conservador (a=arest
 Diretiva do dono: *"vamos fazer de forma intrusiva"* — executar a fatia F3 de
 docs/portabilidade_stdcpp.md §3 substituindo `std::shared_ptr<const Node>` por refcontagem
 intrusiva no ownership da AST. Commit `ec65bc5`; decisão de layout com probe próprio em
-`tmp/intrusive_rc_plan.md` (F1) e progresso em `tmp/intrusive_progress.md`. Nenhuma API pública
+`evidence/intrusive_rc_plan.md` (F1) e progresso em `evidence/intrusive_progress.md`. Nenhuma API pública
 mudou de shape (`NodePtr` continua o alias único; consumers só viram o tipo por baixo).
 
 ### 16.1 Decisão de encaixe (medida, não hipótese)
 
-Probe `tmp/intrusive_probe_f1{,b}.cpp` sobre a representação vigente: sizeof(Node)=88 B, união
+Probe `evidence/intrusive_probe_f1{,b}.cpp` sobre a representação vigente: sizeof(Node)=88 B, união
 56 B@off8, args 24 B@off64, **bloco real por nó hoje = 104 B** (controle `_Sp_counted_ptr_inplace`
 16 B + Node 88 B — histograma de `operator new`, determinístico). O buraco interno de 4 B após
 `type` permitiria rc dentro do Node sem crescimento, mas acoplaria contagem ao tipo-VALOR copiável
@@ -1631,7 +1631,7 @@ Lição honesta: o ganho pós-link é menor que o pré-link porque grande parte 
 `_Sp_counted` já eram weak-aliases compartilhadas/mergem com código de vector; o valor real está
 na eliminação da FAMÍLIA (nm=0) e nos bytes/vivo abaixo, não numa queda proporcional do .text.
 
-### 16.4 RAM/churn/CPU (host -O2, `tmp/alloc_bench.cpp` + micro-bench `tmp/intrusive_bench.cpp`; medianas)
+### 16.4 RAM/churn/CPU (host -O2, `evidence/alloc_bench.cpp` + micro-bench `evidence/intrusive_bench.cpp`; medianas)
 
 | Workload | pico_B antes→depois | churn_B antes→depois | tempo_ms antes→depois |
 |---|---|---|---|
@@ -1728,7 +1728,7 @@ caso folly — repetir aqui seria hipótese nova); (2) reserve/capacidade nos tr
 
 SEÇÃO APPEND-only (diretriz do dono: 'differentiate deveria ser uma OPERAÇÃO'). Método idêntico ao
 §10.1/§14.1: perfil embed (MinSizeRel + EMBEDDED_FLAGS + EMBEDDED_PROFILE) em builds ISOLADOS
-(`tmp/build-diffop-rom-base` @ HEAD 0677aca vs `tmp/build-diffop-rom-post` pós-F1), bytes por TU via
+(`evidence/build-diffop-rom-base` @ HEAD 0677aca vs `evidence/build-diffop-rom-post` pós-F1), bytes por TU via
 `size` no objeto do link. É CUSTO de feature (não reclamável): a máquina nova é o tratamento
 estrutural de átomos Derivative (soma-de-ordens atravessando níveis), a hypothesis FunctionOf e o
 canal aditivo differentiate_with_reason.
@@ -1766,7 +1766,7 @@ gate de aceitação (R-wave). Nada excedeu goldens; nenhum byte removido de cód
 ## §20 — SPRINT-2 lib: E6 ranges-lista + n_integrate multidimensional — dez/2026
 
 Medição [MEDIR-DEPOIS] conforme lição ROM-04 (slice total > 0,5 KiB ⇒ registrado). Nível OBJETO
-(-Os -ffunction-sections, TU a TU, base HEAD cfff4da vs pós-slice; sonda em tmp/s2lib_rom_base/):
+(-Os -ffunction-sections, TU a TU, base HEAD cfff4da vs pós-slice; sonda em evidence/s2lib_rom_base/):
 
 | TU | .text antes | .text depois | Δ |
 |---|---|---|---|
@@ -1786,11 +1786,11 @@ Nenhum byte removido de código existente; defaults/goldens preservados byte-a-b
 
 Fecha o "[MEDIR-DEPOIS … fica para o gate do dono]" registrado acima. Setup reproduzível: builds
 ISOLADOS do perfil embed (§10.1: MinSizeRel + EMBEDDED_FLAGS + EMBEDDED_PROFILE, `-Oz`, gc-sections)
-em `tmp/rom_base_src`→`tmp/rom_base_build` @ **cfff4da** (pré-fatia) e árvore viva→`tmp/rom_post_build`
-@ **da2a491** (pós-fatia); sondas de consumidor mínimo em `tmp/s2lib_postlink/*.cpp` compiladas com as
+em `evidence/rom_base_src`→`evidence/rom_base_build` @ **cfff4da** (pré-fatia) e árvore viva→`evidence/rom_post_build`
+@ **da2a491** (pós-fatia); sondas de consumidor mínimo em `evidence/s2lib_postlink/*.cpp` compiladas com as
 flags VERBATIM do alvo `symmath_api_tour` (extraídas de `ninja -t commands`) e linkadas com
 `-Wl,--gc-sections -Wl,-Map` (cross-check por map-file, metodologia §14.1). Script único:
-`tmp/s2lib_postlink/measure.sh`. ATRIBUIÇÃO LIMPA: entre cfff4da..da2a491 os ÚNICOS commits que
+`evidence/s2lib_postlink/measure.sh`. ATRIBUIÇÃO LIMPA: entre cfff4da..da2a491 os ÚNICOS commits que
 tocaram os três TUs da fatia são os próprios commits da fatia (`git log --oneline cfff4da..HEAD --
 src/numeric/integrate.cpp src/numeric/num_detail.cpp src/calculus/integrate.cpp` ⇒ f59f2a6 + fdace6f),
 logo todo delta daqueles arquivos é da fatia; deltas de artefato INTEIRO incluem commits
@@ -1848,7 +1848,7 @@ sondas rodam rc=0 sobre a lib post). Ctest raiz 29/29 verde nesta árvore.
 ## §21 — ONDA-1/LIB item2: rational_reduce/report (redução racional canônica compacta) — dez/2026
 
 Medição [MEDIR-DEPOIS] conforme protocolo do §20 (NÍVEL OBJETO, -Os -ffunction-sections, TU a TU;
-árvore-base extraída com `git archive 26ae0f2` p/ tmp/rom_c2/base; toolchain MinGW-w64 GCC 16.2.0
+árvore-base extraída com `git archive 26ae0f2` p/ evidence/rom_c2/base; toolchain MinGW-w64 GCC 16.2.0
 em host x86_64 Windows; flags idênticos nos dois lados: `-std=c++23 -Os -ffunction-sections
 -fdata-sections -fno-exceptions -fno-rtti -DSYMMATH_NO_EXCEPTIONS -DNDEBUG`). Base = 26ae0f2
 (pré-item2); pós = da2a491 (HEAD onda1-lib-fecho). Atribuição limpa: entre base e HEAD apenas

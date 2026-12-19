@@ -62,7 +62,7 @@ typedef enum {
   /* [BUG-2] Relação 'lhs==rhs' (canônica '==(l,r)' nas famílias implícitas e linhas de solução
    * 'x=expr' do solve) e cadeia de vírgulas no TOPO (linhas de condicoes 'nonzero(a), nonzero(b)').
    * Eram construções que o leitor NÃO reconhecia e caíam em fallback verbatim — o dump cru que a
-   * auditoria tríplice registrou como BUG-2 (tmp/repl_bug_report.md). */,
+   * auditoria tríplice registrou como BUG-2 (evidence/repl_bug_report.md). */,
   PK_REL,     /* binária: lhs==rhs (impressa infix, sem grupos próprios) */
   PK_SEQ      /* n-ária APENAS no topo: expressões separadas por ',' impressas com ', ' */
 } pk_kind;
@@ -588,7 +588,7 @@ static unsigned prec_of(pk_kind k) {
 
 static void emit_node(const pk_arena* a, unsigned idx, unsigned req, sm_buf* out, unsigned depth);
 
-/* ---- guardas de ROUND-TRIP ([BUG-1] tmp/repl_bug_report.md) ----------------------
+/* ---- guardas de ROUND-TRIP ([BUG-1] evidence/repl_bug_report.md) ----------------------
  *
  * O formatador canonico publica racionais como TOKEN UNICO ('2/5'), mas a gramatica de ENTRADA
  * (parser.c) le '/' como operador binario associativo a ESQUERDA e o NUM nunca leva barra. Logo,

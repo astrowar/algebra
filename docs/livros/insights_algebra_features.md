@@ -3,9 +3,9 @@
 **Fontes:** `docs/livros/{A1-linear-algebra, A2-advanced-linear-algebra, A3-groups, A4-rings}.epub`
 (Math 3.0, v0.1.26, © 2026 Duc-Tam Nguyen, CC BY-NC-SA 4.0 — mesma série do N2 já processado).
 Extração via stdlib Python (`zipfile` + `html.parser`) sobre `EPUB/text/chNNN.xhtml`; saídas
-intermediárias em `tmp/algebra_read/` (ch_titles.txt, chapters_toc.txt, file_labels.txt,
+intermediárias em `evidence/algebra_read/` (ch_titles.txt, chapters_toc.txt, file_labels.txt,
 key_examples.txt, a2_jordan_examples.txt, samples.txt). Capacidades medidas por grep nos headers
-públicos **e por probe de compilação real** (`tmp/algebra_read/probe_present.cpp` compila;
+públicos **e por probe de compilação real** (`evidence/algebra_read/probe_present.cpp` compila;
 `probe_absent.cpp` falha com `'cross' was not declared`). **Documento de pesquisa/design — nada
 implementado.** Molde: `docs/livros/insights_n2_features.md`. Convenções vigentes respeitadas:
 Result nomeado, refusals append-only, `docs/politica_strings.md` (zero strings internas),
@@ -17,7 +17,7 @@ Result nomeado, refusals append-only, `docs/politica_strings.md` (zero strings i
 
 - **Nenhum capítulo intratável**; os 4 EPUBs foram mapeados inteira pelos `<h1>/<h2>/<h3>` reais e TOC.
 - Contagem de arquivos: **A1 = 18**, **A2 = 21**, **A3 = 19**, **A4 = 18** (`EPUB/text/chNNN.xhtml`).
-- Deslocamento arquivo→capítulo **diferente por livro** (medido em `tmp/algebra_read/file_labels.txt`):
+- Deslocamento arquivo→capítulo **diferente por livro** (medido em `evidence/algebra_read/file_labels.txt`):
   A1: cap n = arquivo n−1 (ch002→cap 1 … ch015→cap 14; ch016 Solutions, ch017 Notation, ch018 Index);
   A2/A3/A4: cap n = arquivo n−3 (front matter de 3 arquivos; Solutions/Notation/Index no fim).
 - Cada livro de A2–A4 traz **boxes "In Lean"** com teoremas checados em Lean + apêndice Solutions
@@ -448,5 +448,5 @@ P1–P6 de A1/A2 são inteiramente internos ao linalg.
 *(Seção 5: A3/A4 avaliados como fronteira possível — slice educativo de baixo ROM vs biblioteca
 separada; decisão do dono pendente, nada do backlog depende dela.)*
 
-*Gerado em pesquisa; artefatos brutos em `tmp/algebra_read/`. Próximo passo natural: transformar P1/P2
+*Gerado em pesquisa; artefatos brutos em `evidence/algebra_read/`. Próximo passo natural: transformar P1/P2
 em issues com os pins acima como acceptance criteria (ambos compartilham `dot`/`determinant` existentes).*

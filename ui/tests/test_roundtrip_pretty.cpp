@@ -1,6 +1,6 @@
 /* test_roundtrip_pretty.cpp — [BUG-1] teste de PROPRIEDADE do round-trip da face pretty.
  *
- * Critério OBJETIVO da missão (tmp/repl_bug_report.md BUG-1): para cada expressão do catálogo,
+ * Critério OBJETIVO da missão (evidence/repl_bug_report.md BUG-1): para cada expressão do catálogo,
  *   expr -> format(expr)            (canonica prefixada do motor)
  *        -> sm_render_pretty(...)   (infix legivel publicado no REPL)
  *        -> sm_parse + conversao    (a MESMA gramatica de ENTRADA que o usuario usaria ao
@@ -38,7 +38,7 @@ namespace {
  * Motivo medido: o adaptador transporta 'a/b' por operator/, que o nucleo representa como
  * mul(a,pow(b,-1)) — forma DEFINICIONALMENTE igual ao racional, mas que a canonizacao atual nem
  * dobra nem prova equivalente (equiv(mul(1,pow(2,-1)), rational(1,2)) devolve false hoje;
- * limitacao registrada em tmp/pretty_fix_progress.md, fora do escopo de BUG-1). A face publicada
+ * limitacao registrada em evidence/pretty_fix_progress.md, fora do escopo de BUG-1). A face publicada
  * emite o racional como TOKEN UNICO ('2/5'); o significado desse token quando colado de volta no
  * REPL e o proprio racional — o teste interpreta o token pelo seu significado, nao pelo artefato
  * de transporte do adaptador. */

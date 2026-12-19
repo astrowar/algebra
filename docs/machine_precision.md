@@ -95,8 +95,8 @@ um representante fingindo precisão. Acceptances carregam `achieved_error` E a m
 
 ## 3. Probe de impacto (ESP32-simulado, só números)
 
-Sonda: `tmp/machine_precision_probe.cpp` (compilar: `g++ -std=c++23 -O2 -Iinclude
-tmp/machine_precision_probe.cpp build/libsymmath.a -o tmp/mp_probe.exe`). Saída REAL medida:
+Sonda: `evidence/machine_precision_probe.cpp` (compilar: `g++ -std=c++23 -O2 -Iinclude
+evidence/machine_precision_probe.cpp build/libsymmath.a -o evidence/mp_probe.exe`). Saída REAL medida:
 
 ```
 == mundo MEDIDO do host (default da lib) ==
@@ -135,7 +135,7 @@ já em 6 dígitos, e recognizers/herdados `1e-12` viram recusas nomeadas em vez 
 * **Amostragem segue double do host** — a config declara a máquina-alvo; até a lib portar de fato,
   o cálculo roda nas doubles do host e os tetos/limites usam a config como política de publicação.
   No binário embarcado real (float nativo), `machine_precision_measure_*` passa a medir o host.
-* **Conexão numv(pi)/numv(e)** (tmp/repl_expand_progress.md item 4): FECHADA pela missão
+* **Conexão numv(pi)/numv(e)** (evidence/repl_expand_progress.md item 4): FECHADA pela missão
   [TRANSCENDENTES] (passo 3 do roadmap): a digitação consulta ESTA config — política de dígitos
   (`decimal_digits`), guarda da referência e teto de publicação (`working_digits`) — nunca constantes
   soltas (src/numeric/transcendent.cpp). O gate `<transcendent_not_digitized>` permanece SOMENTE

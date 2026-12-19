@@ -15,7 +15,7 @@ namespace symmath {
 namespace {
 
 // −x como substituto canônico: a negação do núcleo é produto por −1 (não existe nó Neg;
-// medido em probes tmp/sprint1_probe*.cpp antes de codar).
+// medido em probes evidence/sprint1_probe*.cpp antes de codar).
 Expression negated(const Expression& variable) {
   return make_mul({number(-1), variable});
 }

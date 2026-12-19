@@ -105,7 +105,7 @@ If something essential cannot be found, stop and ask.
    When the QA queue is full, do not dispatch new code tasks. Dispatch neighbor-test writing,
    documentation, or a task in a disjoint zone instead.
 7. Capacity accounting (obrigatório a cada ciclo de despacho, medido não lembrado):
-   antes de enviar um BRIEF, conte o que está ATIVO agora e registre em `tmp/orch-integration/throughput_log.md`:
+   antes de enviar um BRIEF, conte o que está ATIVO agora e registre em `evidence/orch-integration/throughput_log.md`:
    - executores vivos por zona (nome + dir de trabalho + último arquivo escrito);
    - slots de QA usados / 2, e quantas frentes estão aguardando veredito;
    - lacunas de capacidade: zonas livres sem frente ativa.

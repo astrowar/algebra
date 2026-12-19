@@ -71,7 +71,7 @@ std::optional<Expression> pythagorean_node(const Expression& node) {
  * em COS (d/dx das recorrências U5 de ∫cosⁿ, G&R 2.512) emperravam porque cos·cos³ dobra em
  * cos⁴ e só cos² reescreve. Tentativa ADITIVA em power_basis_equal (ordem A/B preservada; o
  * espelho é TENTADO A MAIS): nada do que provava antes para de provar — abre apenas identidades
- * antes não prováveis. MEDIDO antes (tmp/bugint/g4_dbg3): primitiva U5 de cos^4 confirmava 0. */
+ * antes não prováveis. MEDIDO antes (evidence/bugint/g4_dbg3): primitiva U5 de cos^4 confirmava 0. */
 std::optional<Expression> mirrored_pythagorean_node(const Expression& node) {
   if (node.type() != NodeType::Pow) return std::nullopt;
   const auto args = node.args();

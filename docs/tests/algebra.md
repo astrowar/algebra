@@ -526,7 +526,7 @@ Regressões dos bloqueadores upstream das EDOs com raízes; cada bug traz contro
 
 ### Specs pendentes `[SHC-108-prep / SHC-111]`
 
-Padrões-canônicos ESPERADO-FALHAR-ATE-LAND. Medição pré-lote (probes `tmp/probe_shc108b.*`, `tmp/probe_shc111.*`): substituir
+Padrões-canônicos ESPERADO-FALHAR-ATE-LAND. Medição pré-lote (probes `evidence/probe_shc108b.*`, `evidence/probe_shc111.*`): substituir
 raiz quadrática em polinômio deixa `pow(√d)²` NÃO-canonicalizado num único passe — PASSO-ÚNICO mantém o residual aberto
 (`equivalent(residual,0) = FALSE`, honesto hoje) e PASSO-DOIS já fecha em 0; o fold existe, falta normalizar-antes-de-dobrar na
 rota `poly_canon`. A flag `kShc108FoldLandado = false` torna (i)/(ii) pendentes: imprimem PENDENTE e NUNCA falham; no commit da
@@ -707,7 +707,7 @@ ISOLADAS mantêm a forma meia-ângulo pinada (recomposição só toca somas).
 ### Specs pendentes `[SHC-093A-prep]` (três grupos)
 
 Serve BOTH vencedores da arbitragem pendente (fatia-i opção-A do SHC-093 e R2/S2 do design SHC-103). RED medido pré-spec
-(`tmp/probe_shc093a.*`): HOJE os nós Complex são OPACOS à expansão geral MESMO COM PARTES RACIONAIS — `(1+i)+(1−i)` não fecha e
+(`evidence/probe_shc093a.*`): HOJE os nós Complex são OPACOS à expansão geral MESMO COM PARTES RACIONAIS — `(1+i)+(1−i)` não fecha e
 `equivalent((1+i)(1−i),2) = FALSE`; com radicais idem. Esperados INDEPENDENTES por caso: fórmula à mão validada em python/Fraction
 — `z = a + b√d·i ⇒ z + c̄z = 2a` EXATO e `z·c̄z = a² + d·b²` EXATO (zero estimativa flutuante). Flag `kComplexCollapseLandado =
 false`: hoje imprime PENDENTE e nunca falha; no commit do colapso arbitrado flipa e vira assert-duro automaticamente.
@@ -919,7 +919,7 @@ que o fix NÃO faz colapso ad-hoc por conveniência).
 
 ### `bug_msq_*` (estabilidade, controles de regras irmãs e pino DEC-54-R1)
 
-**BUG-MATCH-SQUARED-LIFETIME** (segunda manifestação de edo009f1). RED medido (`tmp/exec-match-squared/REPORT.md`): pré-fix,
+**BUG-MATCH-SQUARED-LIFETIME** (segunda manifestação de edo009f1). RED medido (`evidence/exec-match-squared/REPORT.md`): pré-fix,
 `match_squared` guardava ponteiros para o buffer do temporário de `flatten_mul` e dereferenciava após a destruição — UB lido sob
 alocador de quarentena (bloco não-vivo em `trig_identities.cpp:765`). O input é a FORMA exata que exercita o frame: `Add` com termos
 `Mul(coef, Fn²)`, o shape que `root_multiplicity → full_simplify` injeta. Estabilidade (grupo `bug_msq_estabilidade_do_shape_que_abortava`):
@@ -935,24 +935,24 @@ O terceiro grupo (`bug_msq_dec54r1_pino_discrimina_apenas_com_quarentena_dev_ou_
 (DEC-54-R1 opção (a)): só vira GATE discriminante sob (i) build quarentena-dev (o mesmo mecanismo que mediu o RED original de 7a583f7)
 ou (ii) sanitizer externo detectado via `__SANITIZE_ADDRESS__`/`__has_feature(address_sanitizer)`. Em MinGW/UCRT puro o alocador padrão
 PRESERVA bytes liberados, o loop passa MESMO com o bug reinstalado — cobertura-de-aparencia NÃO vale como prova de ausência de UAF fora
-dessas condições (`tmp/investigate-uaf/REPORT.md`, seção RED/GREEN). Sem sanitizer, o grupo imprime `[AVISO-DECLARADO]` dizendo isso na
+dessas condições (`evidence/investigate-uaf/REPORT.md`, seção RED/GREEN). Sem sanitizer, o grupo imprime `[AVISO-DECLARADO]` dizendo isso na
 própria execução.
 
 ### `shc087_exp_prod_multi_base_funde_sem_busy_loop`
 
-**SHC-087 / DEC-58-B** — pino regressivo do busy-loop em `exp_arg_add`. RED pré-fix medido (`tmp/exec-shc087/RED_pre.txt`): `refine`/
+**SHC-087 / DEC-58-B** — pino regressivo do busy-loop em `exp_arg_add`. RED pré-fix medido (`evidence/exec-shc087/RED_pre.txt`): `refine`/
 `equivalent` de `Mul` com ≥2 fatores `Exp` de bases estruturalmente distintas congelava em RC=124 (~10 s, processo isolado). Esperados
 `[exact]` pela lei de expoentes `e^x·e^y = e^{x+y}` em todo ℂ (contrato incondicional declarado na fonte), conferidos independentemente
-por `tmp/exec-shc087/verify_shc087.py`. Casos: `refine(e^x·e^y) == e^(x+y)`; `equivalent(e^x·e^y, e^(x+y))` PROVA a identidade (a rota
+por `evidence/exec-shc087/verify_shc087.py`. Casos: `refine(e^x·e^y) == e^(x+y)`; `equivalent(e^x·e^y, e^(x+y))` PROVA a identidade (a rota
 `trig_id_rewrite` também congelava pré-fix); negativo discriminante `e^x·e^y ≠ e^{x−y}` — a fusão NÃO prova igualdade falsa vizinha;
 tripla mista `e^x·e^x·e^y → e^{2x+y}`; coeficiente fracionário `e^x·e^{x/2} = e^{3x/2}` continua fechando; controle mesma-base drift-zero
 `e^x·e^x → e^{2x}`; e `Add` no topo intocado (fora da regra de produto).
 
 ## `tests/algebra_part_substitute_c27_test.cpp`
 
-**Propósito.** `[cases-c27]` conversão-a-regressão das linhas machine-readable de `tmp/briefs/reports/shc_cycle_027_cases.tsv` (+ mapa
+**Propósito.** `[cases-c27]` conversão-a-regressão das linhas machine-readable de `evidence/briefs/reports/shc_cycle_027_cases.tsv` (+ mapa
 `shc_cycle_027_structural_part_substitute_map.md`) para a família algebra. Regra da missão §8 (precedente-canônico `c7ec028`/`[cases-c16]`):
-cada linha foi MEDIDA LOCALMENTE pré-conversão contra a lib PRISTINA (`git archive HEAD` em `base/`, probes `tmp/exec-cases-c2731/probe_c31.*`)
+cada linha foi MEDIDA LOCALMENTE pré-conversão contra a lib PRISTINA (`git archive HEAD` em `base/`, probes `evidence/exec-cases-c2731/probe_c31.*`)
 — os pins asserts o MEDIDO, nunca o assumido. Recusas-honestas/gaps são pinados como AUSÊNCIA-DOCUMENTADA-do-estado-medido-hoje;
 expansão-legítima-futura exige repin deliberado.
 
@@ -992,7 +992,7 @@ o reject-do-núcleo (`construção inválida: operando nulo em substitute`) VAZA
 `NO_EXCEPTIONS` é ABORT-do-processo exit=127 medido nos DOIS cycles c27+c29, por isso fora de ctest por design (o macro registra a
 limitação no perfil embarcado sem fingir; a face-pura deveria recusar-nomeada-upfront como `replace_part(:424/:431)`). V2_null-to-top:
 `substitute(x, x, NULL)` devolve `Expression()` nulo SILENCIOSO — ausência indistinguível de resposta legítima (AMBOS os perfis medidos
-idênticos, probe `tmp/exec-cases-c2731/ne_probe.*`); `replace_part` RECUSA-nomeada o input equivalente (paridade-de-canais é o gap registrado).
+idênticos, probe `evidence/exec-cases-c2731/ne_probe.*`); `replace_part` RECUSA-nomeada o input equivalente (paridade-de-canais é o gap registrado).
 
 ### `cases_c27_guarded_sonoro`
 

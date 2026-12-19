@@ -192,7 +192,7 @@ Resumo da suite: `report("OK: 100-expressoes conv100a ([P]+[Q]+negativos)+conv10
 
 # Arquivo: tests/oracle_sound_c28_test.cpp ([cases-c28])
 
-Conversão-a-regressão das medições-oráculo do ciclo-28 (`tmp/briefs/reports/shc_cycle_028_cases.tsv`
+Conversão-a-regressão das medições-oráculo do ciclo-28 (`evidence/briefs/reports/shc_cycle_028_cases.tsv`
 + oracle_map). Headline do ciclo (§2 do mapa): **ZERO falso-TRUE em ~70 medições** — o oráculo
 público `equivalent()` é conservador por design (D01/D04). Cada linha foi RE-MEDIDA localmente
 pré-conversão contra a lib PRISTINA; os pins assertam o MEDIDO, não a expectativa. O cabeçalho ainda

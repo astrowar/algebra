@@ -46,7 +46,7 @@ IntegrationResult integrar(const char* dsl) {
 
 // Variante PARAMÉTRICA da campanha: hipoteses canonicas do lote par001..par010
 // (a real e positiva; x real) — sem elas a recusa de quadráticos cai em outro canal tipado
-// (QuadraticSignUndetermined), medido na sonda tmp/campaign/parprobe.cpp.
+// (QuadraticSignUndetermined), medido na sonda evidence/campaign/parprobe.cpp.
 IntegrationResult integrar_param(const char* dsl) {
   const Assumptions hip = Assumptions{positive(symbol("a")), real(symbol("a")), real(symbol("x"))};
   return integrate(net::parse_expression(dsl), symbol("x"), hip);
@@ -440,7 +440,7 @@ void campanha_trig_bugs() {
   // [BUG-INT-19] trig019 — [ADIADO] pela ARQUITETURA-INT (arbitragem do dono §3): a row_cot_squared
   // específica foi APOSENTADA (anti-casuísmo). O caminho geral exige identidades PROPOSITIVAS
   // (cot²=csc²−1 no proponente + linearidade) ainda não construídas — plano documentado em
-  // tmp/bugint_progress.md. Pin volta a caracterizar a recusa ATUAL honesta.
+  // evidence/bugint_progress.md. Pin volta a caracterizar a recusa ATUAL honesta.
   // GT normalizado (WolframScript): -x - Cot[x]
   {
     const IntegrationResult r = integrar("(cos(x)/sin(x))^2");
@@ -763,7 +763,7 @@ void campanha_rad_bugs() {
   }
   // [BUG-INT-42] rad003 — FIXADO (campanha-int grupo 6): ∫dx/(x·√(x+c)) com c quadrado-perfeito
   // racional → (1/r)·log((s−r)/(s+r)), s=√(x+c), r=√c exato (G&R 2.263; raiz irracional segue
-  // ausência honesta). MEDIDO antes: forma log confirmada pelo oráculo (tmp/bugint/g6_probe).
+  // ausência honesta). MEDIDO antes: forma log confirmada pelo oráculo (evidence/bugint/g6_probe).
   // GT normalizado (WolframScript): -2*ArcTanh[Sqrt[1 + x]] (forma equivalente exata em log)
   {
     const IntegrationResult r = integrar("1/(x*sqrt(x+1))");
@@ -822,7 +822,7 @@ void campanha_rad_bugs() {
   }
   // [BUG-INT-49] rad018 — FIXADO (campanha-int grupo 6): ∫dx/(x√(x²−1)) = atan(√(x²−1))
   // (fatia MÔNICA arcsec de G&R 2.27x, precedente SQ-CIRCLE para slices fail-closed monônicos).
-  // MEDIDO antes: confirma=1 (família única √(x²−1) nos dois lados — tmp/bugint/g6_probe).
+  // MEDIDO antes: confirma=1 (família única √(x²−1) nos dois lados — evidence/bugint/g6_probe).
   // GT normalizado (WolframScript): ArcTan[Sqrt[-1 + x^2]]
   {
     const IntegrationResult r = integrar("1/(x*sqrt(x^2-1))");
@@ -949,7 +949,7 @@ void campanha_par_bugs() {
   group("campanha_par_bugs");
   // [BUG-INT-58] par001 — FIXADO (campanha-int grupo 6): 1/(x²+a²) com a>0 DECLARADO →
   // atan(x/a)/a; perna NOVA row_atan_declared_square consome o canal de hipoteses (o gate
-  // options-domain do DEC-29 permanece intacto). MEDIDO antes (tmp/bugint/g6_probe: confirma=1).
+  // options-domain do DEC-29 permanece intacto). MEDIDO antes (evidence/bugint/g6_probe: confirma=1).
   // GT normalizado (WolframScript): ArcTan[x/a]/a
   {
     const IntegrationResult r = integrar_param("1/(x^2+a^2)");
@@ -1086,11 +1086,11 @@ void campanha_ancoras_derivacao() {
  * ordenado pelo dono: passos 1️⃣+2️⃣). Estes pins documentam o ESTADO INTERMEDIÁRIO DESEJADO:
  * FALHAM antes da remoção física (a via específica ainda publica a forma antiga) e passam depois
  * (closure_antiderivative/mecanismos gerais assumem). Cada re-pin foi PROVADO equivalente até
- * constante ANTES de ser pinado — dupla prova em tmp/exec_row/equiv_probe.cpp (D(P_new−P_old)≡0
+ * constante ANTES de ser pinado — dupla prova em evidence/exec_row/equiv_probe.cpp (D(P_new−P_old)≡0
  * estrutural E confirms_antiderivative das duas formas para o mesmo f): nada silencioso.
  * Cobertura de FECHAMENTO dos mesmos casos permanece nos pins antigos (rat bugs, ancoras).
  * Os pins da trinceta (passo 2️⃣) entraram na fase RED deste passo (snapshot de origem em
- * tmp/exec_row/step2_pins_snippet.cpp). */
+ * evidence/exec_row/step2_pins_snippet.cpp). */
 void campanha_fusao_row_repin()
 {
   group("campanha_fusao_row_repin");
@@ -1140,7 +1140,7 @@ void campanha_fusao_row_repin()
 //      ARQUITETURA OBRIGATÓRIA (docs/arbitragem §3 / precedente hyp004-coth_log): fechar
 //      pelos MECANISMOS GERAIS — açúcar definicional cos/sin ↔ cot + regra f'/f vigente,
 //      NENHUMA regra casuística por identidade. Verificações: portão de resíduo d/dx(F)-f≡0
-//      + GT Wolfram medido nesta sessão (tmp/cotgt/gt.wl): Integrate[Cot[x],x]=Log[Sin[x]],
+//      + GT Wolfram medido nesta sessão (evidence/cotgt/gt.wl): Integrate[Cot[x],x]=Log[Sin[x]],
 //      Integrate[Sech[x],x]=2*ArcTan[Tanh[x/2]], Integrate[Coth[x],x]=Log[Sinh[x]].
 //   D1 [recusa sem nome]: toda recusa imediata carrega literal canônico append-only da
 //      matriz de motivos — hoje 'intg(exp(x^2),x)' sai SEM <...> porque classify_primitive_
@@ -1214,7 +1214,7 @@ void campanha_cot_sech_dono() {
   // compartilhada a lei de expoentes que relaciona os átomos exp(x)/exp(-x) (eˣ·e⁻ˣ=1). House
   // rule "sem prova nada publicado" ⇒ permanece AUSÊNCIA — que, com D1 desta missão, agora chega
   // NOMEADA <no_verified_primitive> à tela (antes era texto cru indistinguível). Plano completo e
-  // medições no bloco de código em src/calculus/integrate.cpp + tmp/cot_sech_progress.md.
+  // medições no bloco de código em src/calculus/integrate.cpp + evidence/cot_sech_progress.md.
   // GT Wolfram medido: Integrate[Sech[x],x] = 2*ArcTan[Tanh[x/2]].
   {
     const IntegrationResult r = integrar("1/cosh(x)");

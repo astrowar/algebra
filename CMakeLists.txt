@@ -248,7 +248,7 @@ add_test(NAME demo_ode_adaptive COMMAND demo_ode_adaptive)
 # [ALLOC-R3/R1] Alvo PRÓPRIO dos testes de estresse/churn do plano de alocação: tem main próprio e
 # substitui operator new/delete para contar alocações (a contaminação do contador fica neste
 # executável, nunca nos alvos de contrato das famílias). Pins RED-first calibrados em
-# tmp/probe_r3_calib3.cpp; tetos e números medidos em tmp/alloc_progress.md.
+# evidence/probe_r3_calib3.cpp; tetos e números medidos em evidence/alloc_progress.md.
 add_executable(symmath_alloc_stress tests/alloc_stress_test.cpp)
 target_link_libraries(symmath_alloc_stress PRIVATE symmath)
 add_test(NAME alloc_stress COMMAND symmath_alloc_stress)
@@ -329,7 +329,7 @@ add_executable(symmath_contract_core
   tests/core_failure_matrix_test.cpp          # [B1] pins da matriz normativa de motivos (canais de recusa; tema sem dono entre alvos math_* ativos)
   tests/core_failure_channels_test.cpp        # [B4] pins das irmãs *_report (expand/polynomial_gcd/trig_factor) sobre o canal único
   tests/engine_map_apply_test.cpp             # [MAP/APPLY] Map por elementos de List + Apply troca de cabeca (pins RED-first da missao list/map/apply)
-  tests/memory_budget_test.cpp                # [MEM-BUDGET] R4 passo 2 do roadmap: orçamento 256 KB ligado + recusa estruturada nomeada (pins RED-first da sonda tmp/mem_budget_probe)
+  tests/memory_budget_test.cpp                # [MEM-BUDGET] R4 passo 2 do roadmap: orçamento 256 KB ligado + recusa estruturada nomeada (pins RED-first da sonda evidence/mem_budget_probe)
   tests/transcendent_test.cpp                 # [TRANSCENDENTES] passo 3 do roadmap: numv(pi)/numv(e) digitados com NumericOrigin + precisão consultada (pins RED-first; gate de docs/machine_precision.md §4)
   tests/output_serialization_c36_test.cpp     # [cases-c36] output/serialization layer tsv ciclo-36
   tests/numeric_injection_test.cpp            # [NUMERIC-INJECTION] arbitragem do dono: recursos sob payloads Numeric (raízes/transcendentes)
@@ -743,7 +743,7 @@ add_dependencies(check symmath_integration_campaign)
 # "transformation_stress", família calculus) + add_test próprio. Três eixos ordenados pelo dono:
 # substituição afim u=a·x+b, escalas globais multiplicativas e payloads complexos Q(i) atravessando
 # substitute/diff/integrate/simplify. Pins de caracterização [BUG-STRESS-nn] verdes documentando o
-# estado atual; GT via WolframScript (tmp/tstress/gt_out.txt). A suíte NÃO altera src/ nem include/:
+# estado atual; GT via WolframScript (evidence/tstress/gt_out.txt). A suíte NÃO altera src/ nem include/:
 # registra a capacidade atual e as recusas vivas das transformações, sem corrigir engine nesta missão.
 add_executable(symmath_transformation_stress
   tests/runner_transformation_stress.cpp
@@ -758,7 +758,7 @@ add_dependencies(check symmath_transformation_stress)
 # "integration_frontier", família calculus) + add_test próprio. Corpus sistemático de 503 formas
 # novas ALÉM da tabela campanha (~304): varredura paramétrica afim u=a·x+b; GT Wolfram medido caso
 # a caso; pins de caracterização [BUG-COB-nn] verdes das recusas com GT elementar (fila de correção
-# priorizada por causa estrutural). Matriz: tmp/fuzzint/matriz_fronteira.tsv; relatório:
+# priorizada por causa estrutural). Matriz: evidence/fuzzint/matriz_fronteira.tsv; relatório:
 # docs/reference/fronteira_cobertura_integracao.md. A suíte NÃO altera src/ nem include/: registra
 # a capacidade atual e as recusas vivas, sem corrigir engine nesta missão.
 add_executable(symmath_integration_frontier
@@ -772,8 +772,8 @@ add_dependencies(check symmath_integration_frontier)
 # --- SPRINT-2 remainder da LIB: E6 ranges-lista + n_integrate multidimensional ---------------
 # MESMA receita append-only dos blocos acima: runner LOCAL + TU autorregistrado (SYM_MATH_REGISTER
 # "noint_multidim", família calculus) + add_test próprio. Pins RED-first medidos antes do fix
-# (tmp/s2lib_measure_before*.txt, tmp/s2lib_red_compile.log) contra GT Wolfram aquecido
-# (tmp/s2lib_gt.wl). Decisões D-S2L-1..6 registradas em tmp/sprint2lib_progress.md.
+# (evidence/s2lib_measure_before*.txt, evidence/s2lib_red_compile.log) contra GT Wolfram aquecido
+# (evidence/s2lib_gt.wl). Decisões D-S2L-1..6 registradas em evidence/sprint2lib_progress.md.
 add_executable(symmath_noint_multidim
   tests/runner_noint_multidim.cpp
   tests/noint_multidim_test.cpp)
@@ -785,7 +785,7 @@ add_dependencies(check symmath_noint_multidim)
 # --- [STORM] Isolamento de raízes REAIS (cadeia de Sturm sobre Q[x]) + contrato de amostragem ---
 # MESMA receita append-only dos blocos acima: runner LOCAL + TU autorregistrado (SYM_MATH_REGISTER
 # "sturm_isolation") + add_test próprio. RED-first: pins escritos antes da implementação (estado
-# prévio medido em tmp/sturm_progress.md; gap uiA corpus 226 <critical_points_not_rational>).
+# prévio medido em evidence/sturm_progress.md; gap uiA corpus 226 <critical_points_not_rational>).
 add_executable(symmath_math_sturm
   tests/runner_math_sturm.cpp
   tests/sturm_isolation_test.cpp)

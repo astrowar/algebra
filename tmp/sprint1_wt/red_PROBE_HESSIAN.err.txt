@@ -1,4 +1,0 @@
-tmp/sprint1_wt/red_probe_n1n2.cpp: In function 'int main()':
-tmp/sprint1_wt/red_probe_n1n2.cpp:25:9: error: 'hessian' was not declared in this scope
-   25 |   (void)hessian(f, {diff_var(x), diff_var(y)});
-      |         ^~~~~~~

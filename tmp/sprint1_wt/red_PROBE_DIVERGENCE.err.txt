@@ -1,4 +1,0 @@
-tmp/sprint1_wt/red_probe_n1n2.cpp: In function 'int main()':
-tmp/sprint1_wt/red_probe_n1n2.cpp:28:9: error: 'divergence' was not declared in this scope
-   28 |   (void)divergence(list(field), {diff_var(x), diff_var(y)});
-      |         ^~~~~~~~~~

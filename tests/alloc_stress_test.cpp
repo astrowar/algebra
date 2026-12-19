@@ -6,9 +6,9 @@
 // de contrato das famílias core/math_* (regra [INFRA-TEST-SPEED]).
 //
 // DISCIPLINA RED-FIRST: os pins de churn abaixo foram калиbrados contra a medição ANTES de R3
-// (tmp/probe_r3_calib3.cpp: to_decimal(pow40)=1 933 524 alocs; gcd big=1 349; divmod pequeno=56).
+// (evidence/probe_r3_calib3.cpp: to_decimal(pow40)=1 933 524 alocs; gcd big=1 349; divmod pequeno=56).
 // Os tetos ficam ENTRE o antes-medido e o depois-medido: falham no build antigo e provam o ganho
-// no build novo (números no commit e em tmp/alloc_progress.md).
+// no build novo (números no commit e em evidence/alloc_progress.md).
 //
 // Os testes comportamentais (DAG compartilhado, aninhamento profundo, mul de inteiros grandes,
 // expand extremo) precisam PASSAR antes e depois: garantem que o ganho de memória não mudou uma
@@ -93,7 +93,7 @@ unsigned long long pinned(const char* label, unsigned long long budget, Body bod
 }  // namespace
 
 // ================= PINS DE CHURN (R3) ================================================
-// Tetos calibrados ANTES de R3 (tmp/probe_r3_calib3.cpp) com folga para o depois:
+// Tetos calibrados ANTES de R3 (evidence/probe_r3_calib3.cpp) com folga para o depois:
 //   to_decimal(pow40): 1 933 524 → teto 50 000 (esperado < 2 000 após scratch+chunks de base 10^9)
 //   gcd(big,big'):        1 349 → teto 400     (esperado ~centena após divisão longa em arrays)
 //   divmod por word única:    56 → teto 25      (idem)
@@ -127,10 +127,10 @@ void pin_divmod_small_divisor() {
 }
 
 // ================= PINS DE CHURN (R1) ================================================
-// Calibração pós-R3/PRÉ-R1 (tmp/probe_r1_calib.cpp + tmp/red_r1.log): ode_lin2_once =
+// Calibração pós-R3/PRÉ-R1 (evidence/probe_r1_calib.cpp + evidence/red_r1.log): ode_lin2_once =
 // 516 956 bytes de churn; factor_grau5_x20 = 789 440 bytes. Pós-R1 medido:
 // 417 166 e 649 280 (internar as chaves derrubou storage CanonPoly/MonoKey — era 26% do
-// pior pico e 30-60% do churn segundo tmp/mem_bench_report.md; aqui o ganho real medido foi
+// pior pico e 30-60% do churn segundo evidence/mem_bench_report.md; aqui o ganho real medido foi
 // -19% de churn no ODE e -18% no factor×20). Os tetos ficam ENTRE antes e depois.
 // NOTA HONESTA: a contagem de alocações quase não se move nesses workloads (o que sobra é
 // Node/shared_ptr/vector da stdlib — fora do escopo R1/R2), por isso os pins de R1 são em
@@ -169,12 +169,12 @@ void pin_ode_lin2_churn() { churn_bytes_of("churn/ode_lin2_familia", 470'000ull,
 void pin_factor_g5_churn() { churn_bytes_of("churn/factor_grau5_x20", 720'000ull, &factor_g5_body); }
 
 // ================= PINS DE CHURN (R5 — frente A: derivação memoizada de átomos) ===========
-// Calibração tmp/r5_calib.cpp, libs construídas da MESMA árvore com/sem as mudanças de
+// Calibração evidence/r5_calib.cpp, libs construídas da MESMA árvore com/sem as mudanças de
 // src/internal/poly_canon.* (bytes determinísticos entre execuções):
 //   churn/ode_lin2_familia: antes 416 385 B / 11 138 alocs → depois 409 357 B / 10 597 alocs.
 // O tetos ficam ENTRE antes e depois (RED em HEAD, GREEN pós-R5). Nos DEMAIS workloads o efeito
 // é neutro-positivo ou levemente positivo (+0.2..0.7% de churn pelo custo da memo em operações
-// sem repetição — medido em tmp/r5_progress.md), por isso NÃO há pin novo para factor aqui:
+// sem repetição — medido em evidence/r5_progress.md), por isso NÃO há pin novo para factor aqui:
 // pinar teto abaixo do antes seria mentira.
 void pin_r5_ode_lin2_bytes() { churn_bytes_of("churn/R5/ode_lin2_bytes", 414'000ull, &ode_lin2_body); }
 
@@ -183,7 +183,7 @@ void pin_r5_ode_lin2_alocs() {
 }
 
 // Frente B: scratch de fusão reusado no laço de canon_poly_mul (mono_mul_into). Corpo = workload
-// W_expand_n384 do tmp/alloc_bench.cpp. Calibração tmp/r5_calib.cpp (libs idênticas exceto o diff
+// W_expand_n384 do evidence/alloc_bench.cpp. Calibração evidence/r5_calib.cpp (libs idênticas exceto o diff
 // da frente B; bytes determinísticos entre execuções):
 //   expand_pow384: antes (só A) 26 453 340 B / 928 327 alocs → depois 26 008 260 B / 872 692 alocs
 //   (churn −1.7%, alocs −6.0% — colisão no CanonPoly acumulador custa ZERO alocação de fusão).

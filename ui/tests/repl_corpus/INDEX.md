@@ -19,7 +19,7 @@ Suíte de testes orientada a ARQUIVOS para o utilitário de terminal `smu_adapte
    (número de linha, esperado vs obtido) e cola stderr/código de saída;
 3. **GT Mathematica como oráculo externo** — análise IA cruza REPL vs expect vs GT:
    - REPL diverge de GT e expect concorda com REPL ⇒ candidato a bug real ⇒
-     `tmp/repl_bug_report.md` (não consertado aqui sem decisão do dono);
+     `evidence/repl_bug_report.md` (não consertado aqui sem decisão do dono);
    - expect ≠ REPL ≠ GT ⇒ expectativa errada ⇒ expect corrigido com justificativa (abaixo).
 
 ctest NÃO depende de Wolfram nem de rede: só compara REPL vs golden. Regeneração é
@@ -59,7 +59,7 @@ dado fixo de entrada; nenhum relógio/aleatoriedade nas faces testadas).
 
 Legenda de veredicto da análise IA: **PASS** = correto e esperado (REPL=expect, GT
 concordante ou no-gt justificado); **PASS+nota** = correto, com observação registrada;
-**BUG** = divergência real registrada em tmp/repl_bug_report.md (expect reflete o
+**BUG** = divergência real registrada em evidence/repl_bug_report.md (expect reflete o
 capturado atual até a correção ser decidida).
 
 ### Aritmética exata / racionais
@@ -250,7 +250,7 @@ capturado atual até a correção ser decidida).
 - **69_numv_pi_e_recusa** — numv(pi)/numv(e): golden ATUALIZADO na missão [TRANSCENDENTES]
   (passo 3 do roadmap, decisão do dono "Digitação de transcendentes: Aprovar com restrições", ver
   docs/transcendentes_digitados.md). O expect HISTÓRICO era a recusa `<transcendent_not_digitized>`
-  ([NUMV/NOME]) — semântica honesta da época: MEDIDO (tmp/probe_pi.cpp) n_value(pi,16)/n_value(e,16)
+  ([NUMV/NOME]) — semântica honesta da época: MEDIDO (evidence/probe_pi.cpp) n_value(pi,16)/n_value(e,16)
   devolviam BoundKind::Unknown e fabricar dígitos NA BORDA seria aproximação silenciosa proibida.
   O desbloqueio chegou pela rota que o próprio caso exigia: DIGITIZAÇÃO NA LIB
   (symmath/numeric/transcendent.hpp — Machin+Leibniz / série fatorial em aritmética exata de
@@ -266,7 +266,7 @@ capturado atual até a correção ser decidida).
   zero; condição `metodo:trajetoria_exata_qi`). GT medido: N[I,6]=1.`6.*I, N[3+4I,6]=
   3.`5.9…+4.`6.0…*I, (1+I)²=2*I — a casa fecha EXATO onde o oráculo dá aproximação decimal
   (mais forte que o GT, coerente com a disciplina exato≠aproximado). ROUND-TRIP medido:
-  '3 + 4 * i' impresso é REPARSIADO idêntico pelo parser (tmp/probe_roundtrip.txt). Fronteiras
+  '3 + 4 * i' impresso é REPARSIADO idêntico pelo parser (evidence/probe_roundtrip.txt). Fronteiras
   preservadas bit-a-bit: numv(1/2) segue RECUSADO (rota antiga de racionais intocado — corpus
   33), numv(pi)/numv((-1)^(1/2)) seguem recusa/ausência nomeada (branch semantics fora do lote).
   Nota [BORDA-COMANDO]: a recusa 'find_root_start_not_rational' NÃO tem caso corpus porque a
@@ -303,7 +303,7 @@ capturado atual até a correção ser decidida).
 - **75_nproduct_fatorial** — n_product(k,k,1,10) = 3628800 (10!) mesmo contrato do somatório:
   [exato] <direct>, convergência verificada. GT `Product[k,{k,1,10}]`=3628800. PASS.
 - **76_nsum_recusa_convergencia** — n_sum(sin k,k,1,6): recusa NOMEADA <not-supported>. ESPERADO:
-  MEDIDO na lib (tmp/probe_sums.cpp) a somatória com verify_convergence=true exige prova;
+  MEDIDO na lib (evidence/probe_sums.cpp) a somatória com verify_convergence=true exige prova;
   sin(k) não fecha sob as propriedades assumidas pelo método → failure NotSupported + aviso
   convergence-not-verified como DADOS. Ausência ≠ palpite: um número plausível sem prova não
   seria publicado por esta casa. no-gt (recusa sem correspondente WL). PASS.
@@ -354,7 +354,7 @@ somente após verificação de resíduo pelo oráculo da casa.
   y=x³/5+C₁/x²; publicado como x⁻²(C₁+x⁵/5) — algebraicamente igual ao GT.
   EXPECT ALTERADO pós-fix do **BUG-2** (apresentação): o dump canônico
   `mul(mul(pow(x,-2)),add(...))` virou a forma pretty `x^(-2) * (1/5 * x^5 + C1)`.
-  Causa medida (tmp/repl_bug_report.md BUG-2): (i) chamada UNÁRIA mul(a) que o motor
+  Causa medida (evidence/repl_bug_report.md BUG-2): (i) chamada UNÁRIA mul(a) que o motor
   publica quando um nó Mul tem um único filho era recusada pelo reader por aridade
   rígida → fallback verbatim da linha inteira; (ii) aliasing dst==src em pretty_block
   de session.c corrompia spans durante a escrita (UB medido: ordem oscilante entre
@@ -406,7 +406,7 @@ somente após verificação de resíduo pelo oráculo da casa.
   QUALIFIER `<cauchy-euler>`: a classe DETECTADA viaja no canal tipado (mesma disciplina de
   <constcoef>/<direct>). Antes deste caso a borda media <coefficient_depends_on_y> — nome
   INCORRETO (os coeficientes dependem de x) e chegava ANTES da família EDO-010 ter chance
-  (tests/ode_target_families_test.cpp prova a família na lib; tmp/probe_ce.cpp mede
+  (tests/ode_target_families_test.cpp prova a família na lib; evidence/probe_ce.cpp mede
   failure=None verified=1 direto no oráculo). Fix na borda ui/adapter/symmath_adapter.cpp
   (detecção estrutural coef=ax^k por derivação do quociente — ver comentário [DSOLVE/EULER]).
   Saída já sai em forma PRETTY legível (apply_pretty default): sem BUG-2 neste caso — os
@@ -426,7 +426,7 @@ somente após verificação de resíduo pelo oráculo da casa.
   no-gt (recusa de contrato não tem correspondente WL). PASS (recusa esperada).
 - **68_riccati_hint_nao_provado** — mesmo hint trocado por x+1 (que NÃO satisfaz a EDO):
   recusa `<resource-limit>` — o auditor de hints devolve ausência tipada "não provei", jamais
-  publica família construída sobre hint falso. MEDIDO direto na lib (tmp/probe_riccati.cpp):
+  publica família construída sobre hint falso. MEDIDO direto na lib (evidence/probe_riccati.cpp):
   failure=ResourceLimit. O GT análogo WL resolveria outra EDO — sem pin externo (a recusa é
   comportamento da casa). PASS (recusa esperada).
 
@@ -470,7 +470,7 @@ somente após verificação de resíduo pelo oráculo da casa.
   (`nao processado`) NUNCA é avaliada — semântica de saída honrosa, sem processar código
   pós-quit. no-gt. PASS.
 
-### Listas: map/apply (docs/list_map_apply.md; medição do oráculo em tmp/map_apply_probe.wl)
+### Listas: map/apply (docs/list_map_apply.md; medição do oráculo em evidence/map_apply_probe.wl)
 
 - **57_list_literal** — `list(1,2,3)` publica o nó List da biblioteca com a ordem LITERAL
   dos elementos ([exato]: cada elemento é um valor exato; nada é dobrado nem reordenado).
@@ -748,7 +748,7 @@ deq_drop_zero_terms), de modo que y″+0·x·y==0 chega como y″=0; o golden an
   nome-desconhecido coluna 6 — o açúcar list() só existe no TOPO da linha. Consequência medida:
   dumps publicados pela casa (solval do 85, at-family do 134: `list(a,b,..)`) NÃO reparseiam —
   round-trip quebrado contra a regra fdf8d19 (apresentação deve round-tripar). Golden pinado
-  VERDE documentando o comportamento atual; correção é decisão do dono (ver tmp/repl_bug_report.md
+  VERDE documentando o comportamento atual; correção é decisão do dono (ver evidence/repl_bug_report.md
   BUG-REPL-5). Nota colateral: sugestão 'did you mean lim?' para 'list' é distancia ≥3 mal
   filtrada neste canal. no-gt (defect de superfície). PASS-characterization.
 - **134_at_familia_raiz_dupla** — at() sobre FAMÍLIA multi-solução de polinômio avaliado nas
@@ -868,7 +868,7 @@ GT Wolfram Medido para 17 (todos responderam, nenhum GT-SKIPPED neste lote); 14 
 justificativa por caso (recusas de contrato, estado de sessao, apresentacao, defects pinados).
 Bug candidates encontradas e pinadas verdes: BUG-REPL-4 (truncamento qualifier vocabulario), 
 BUG-REPL-5 (list() aninhado/recusa round-trip), BUG-REPL-6 (descarte silencioso non-ASCII), 
-BUG-REPL-7 (linha gigante: descartes repetidos + sem resync). Detalhe em tmp/repl_bug_report.md.
+BUG-REPL-7 (linha gigante: descartes repetidos + sem resync). Detalhe em evidence/repl_bug_report.md.
 Determinismo: corpus_runner roda TODO caso 2x e exige stdout normalizado byte-a-byte identico 
 (mecanismo deste lote; 180/180 testes repl_corpus verdes sob a verificação dupla).
 
@@ -899,12 +899,12 @@ byte-a-byte idêntico antes do diff golden. Rodei 2x + diff ANTES de fixar os go
   recusa da porta pinado byte-a-byte. no-gt (recusas de contrato). PASS.
 
 Round-trip gramatical: NÃO aplicável a este lote — a saída do plot é grade ASCII de desenho,
-não expressão reparseável (registrado em tmp/sprint1_progress.md conforme a missão).
+não expressão reparseável (registrado em evidence/sprint1_progress.md conforme a missão).
 
 ## Resumo da análise IA (caso → veredicto)
 
 Todos os 63 casos: PASS (matematicamente correto e esperado), dos quais:
-- bugs de APRESENTAÇÃO/DIAGNÓSTICO registrados em tmp/repl_bug_report.md: 37 (BUG-1,
+- bugs de APRESENTAÇÃO/DIAGNÓSTICO registrados em evidence/repl_bug_report.md: 37 (BUG-1,
   corrigido em fdf8d19), **BUG-2 CORRIGIDO NESTA MISSÃO** (39/40/41/43/63 agora saem em
   forma pretty legível; causa medida: chamada unária mul/add recusada por aridade + '='/','
   no topo não-reconhecidos + aliasing dst==src em session.c — ver entradas por caso),
@@ -915,7 +915,7 @@ Todos os 63 casos: PASS (matematicamente correto e esperado), dos quais:
   erros/bordas de sintaxe e sessão 48–56, contrato de apresentação 03).
 ## Lote nested-D (155–159) — BUG do dono: D aninhado em dsolve + D avulso
 
-Causa-raiz medida e fix em ui/adapter/symmath_adapter.cpp (detalhe: tmp/nested_d_progress.md):
+Causa-raiz medida e fix em ui/adapter/symmath_adapter.cpp (detalhe: evidence/nested_d_progress.md):
 - **BUG-A (gravidade máxima)**: `deq_derivative_order` lia só a ordem do nó EXTERNO da cadeia de
   derivação; `D(D(y,x),x)` chega ao classificador como nó ANINHADO correto (medido via expand) mas era
   CONTADO como ordem 1 ⇒ família de 1ª ordem publicada sob `[exato] <direct>` sem prova sobre a equação
@@ -960,7 +960,7 @@ definitivo medido, com GT Wolfram respondendo em todos os casos traduzíveis.
   (diferenciação de símbolo livre dá 0, idêntico ao diff). no-gt: contrato de porta (dump/recusa),
   sem tradução direta. PASS.
 
-Varredura completa operação×profundidade (duplo/tripla) registrada em tmp/nested_d_progress.md:
+Varredura completa operação×profundidade (duplo/tripla) registrada em evidence/nested_d_progress.md:
 SÓ dsolve consumia D-aninhado para CLASSIFICAR (correção aqui); diff/intg/series/lim/eq tratam o nó
 Derivative uniformemente nas formas nested e canonical (comportamento idêntico antes=e depois —
 nenhuma rota extra afetada). Nota de borda honesta (pré-existente, fora deste escopo):
@@ -998,7 +998,7 @@ map(coth,...) segue recusado <map_head_not_in_catalog> — map_head_kind resolve
 - **162_intg_sech_csch_recusa** — characterization HONESTA da fronteira medida: ∫sech e ∫csch
   PERMANECEM RECUSA `<no_verified_primitive>` — o portão de prova da casa não tem lei
   eˣ·e⁻ˣ=1 fechando essas primitivas (plano [ADIADO] documentado pelo irmão em
-  tmp/cot_sech_progress.md). AUSÊNCIA ≠ PALPITE: publicar palpite aqui violaria DIR-8. O GT medido
+  evidence/cot_sech_progress.md). AUSÊNCIA ≠ PALPITE: publicar palpite aqui violaria DIR-8. O GT medido
   mostra o que o oráculo FECHA (Sech → 2·ArcTan[Tanh[x/2]]; Csch → Log[Tanh[x/2]]) — gap declarado
   caso-a-caso, padrão do corpus 71 (cobertura menor que Wolfram é comportamento pinado). Antes
   deste fix estas entradas eram recusa CRUA de catálogo ('unknown function name'); agora são
@@ -1017,7 +1017,7 @@ Numeração: 160–163 reservados por repl-corpus-expansion (coordenação sprin
 ## Lote coeficiente-sob-D (180–185) — BUG do dono: D(k·D(y,x),x) e derivados
 
 Causa-raiz medida (continuação do lote nested-D 155–159; detalhe completo em
-tmp/nested_d_progress.md): o reconhecimento de termos derivados NÃO atravessava o nó Mul
+evidence/nested_d_progress.md): o reconhecimento de termos derivados NÃO atravessava o nó Mul
 intermediário entre níveis de D, e a rota `<direct>` descartava o coeficiente líder.
 Três silêncios errados sob [exato] corrigidos na classificação do adapter
 (ui/adapter/symmath_adapter.cpp — `deq_monomial` estrutural + monização exata na direct):
@@ -1075,7 +1075,7 @@ completa 183/183 verde pós-fix; guard strings OK.
 
 ## Lote recusas-nomeadas de D (186–187) — borda unária/ordem do dono
 
-Causa medida (continuação da classe D; tmp/nested_d_progress.md): o bloco D em convert_fn
+Causa medida (continuação da classe D; evidence/nested_d_progress.md): o bloco D em convert_fn
 retornava `false` SEM `conv_refuse` nas bordas de aridade e ordem — o qualifier ficava vazio e a
 sessão publicava o canal GENÉRICO cru ('entrada invalida'), violando a lei da casa nos casos exatos
 do dono 'D(D(y,x)/8.1)' e 'D(1.2*D(y,x))'. A causa é MATEMATICAMENTE definida: D(f) unário não tem
@@ -1107,7 +1107,7 @@ Veredictos por caso (characterization pré-fix commitada em e7fbf99; expects INV
 Dívidas irmãs MAPEADAS (não corrigidas — anti-scope-creep combinado com o dono): amostra de outras
 formas malformadas (`intg()`, `solve(x==1)`, `lim(sin(x))`, `diff(sin(x))`, `eq(x)`, …) TODAS saem
 já NOMEADAS pelo parser (`erro[aridade]`/`erro[sintaxe]` com coluna); o canal genérico cru remanescente
-foi encontrado APENAS na classe D (corrigida aqui). Registro em tmp/nested_d_sibling_debts.txt.
+foi encontrado APENAS na classe D (corrigida aqui). Registro em evidence/nested_d_sibling_debts.txt.
 
 ## Lote SPRINT-2 (sprint2): analyze_rational + recurrence (faces REPL das features F2/F3)
 
@@ -1473,7 +1473,7 @@ Faces Expressão-própria `det/dot/matmul/inverse/transpose` sobre os literais j
 lista plana `[a,b,..]`; matriz = nested-list retangular `[[..],[..]]` (parseiam desde sempre — medido).
 A interpretação de nested-list como MATRIZ é DECLARADA por estas cinco faces; a leitura genérica sem tag
 permanece ambígua por projeto (BUG-07 da lib: solução-de-solver vs matriz têm a mesma forma estrutural).
-SPIKE anterior à implementação (`tmp/uiB_spike/spike_bridge.cpp`, lib READ-ONLY): nó Matrix(r,c,dados)
+SPIKE anterior à implementação (`evidence/uiB_spike/spike_bridge.cpp`, lib READ-ONLY): nó Matrix(r,c,dados)
 construível pelo consumidor e lido de volta pela borda pública → ZERO pedido-de-lib. Dimensões validadas
 NA borda (require_square/from_rows da lib trapam em irregular — medido antes do fix dos guards).
 Pins mecânicos: test_universal_expr `pin_linalg_matrix_core_family`; catálogo 52→57 funcs (bump
@@ -1579,7 +1579,7 @@ RE-PINS desta fatia (justificativa escrita, disciplina regen_expects):
 
 Casos novos da faixa 301–352 (desta fatia):
 - **301_dot_fold_puro_num** — comando EXATO do dono: `dot([1,2],[1,4])` → `9` (RED medido: `1 * 1 + 2 * 4`);
-  espelho `dot([1,2],[3,4])` → `11`. GT DOT-N1=9, DOT-N2=11 (wolframscript aquecido tmp/uir1_wt/wl). PASS.
+  espelho `dot([1,2],[3,4])` → `11`. GT DOT-N1=9, DOT-N2=11 (wolframscript aquecido evidence/uir1_wt/wl). PASS.
 - **302_dot_matriz_x_vetor** — paridade WL `Dot[{{1,2},{2,2}},{1,4}]`={9,10}: uma entrada ANINHADA
   (matriz declarada, convenção UI-FACEMAT) + uma plana (vetor) ⇒ linha·vetor, cada componente dobrado;
   simbórico `dot([[a,b],[c,d]],[x,y])` → `list(a * x + b * y,c * x + d * y)` ≅ GT {a*x+b*y, c*x+d*y}
@@ -1609,8 +1609,8 @@ novos (fold/MxV/gates). Push NÃO autorizado/executado.
 
 Faixa 301–352 da missão uiR1 (onda R1 do repl_roadmap aprovado). Sintaxe N1.4/N2.4/N10.4 de
 docs/design/api_propostas_calculo.md; gramática documentada em ui/docs/grammar.md (bloco UI-R1).
-GTs: tmp/sprint1_wt/wl/gt_out.txt (Grad/Jac/Hess/Div/Curl shapes já medidos no oráculo SPRINT-1,
-reaproveitados) + tmp/uir1_wt/wl/gt_classify.wl (eigenvalues/menores à mão via wolframscript
+GTs: evidence/sprint1_wt/wl/gt_out.txt (Grad/Jac/Hess/Div/Curl shapes já medidos no oráculo SPRINT-1,
+reaproveitados) + evidence/uir1_wt/wl/gt_classify.wl (eigenvalues/menores à mão via wolframscript
 aquecido — Hessian[] não evalua nesta instalação sem VectorAnalysis, medido).
 
 Positivas (REPL=expect, GT concordante na ESTRUTURA; apresentações diferem onde a casa usa
@@ -1627,7 +1627,7 @@ composição sem fold — precedentes 243/244/246):
   (política estrutural vigente); simplify fecha 6xy. PASS.
 - **311_hess_mista_negativa_ex67** — CHARACTERIZATION pin: g=x·y·(x²−y²)/(x²+y²) ⇒ certainty
   reported_unverified COM as mistas legítimas (sem crash, sem simetrização silenciosa — o inverso
-  do WL), mas a forma CRUA das componentes (~500 chars cada, medido com sonda tmp/uir1_wt/probe_hess.cpp)
+  do WL), mas a forma CRUA das componentes (~500 chars cada, medido com sonda evidence/uir1_wt/probe_hess.cpp)
   excede SYM_UI_MAX_TEXT=256 ⇒ a borda publica `<text_capacity_exceeded>` (recusa NOMEADA existente,
   causa tipada — nunca lixo/truncamento). Pedido-de-lib registrado ao coordenador: canonicalizador/
   fatorador para componentes de hess ou decisão sobre o teto de apresentação. GT no-wl justificado
@@ -1669,7 +1669,7 @@ Pins dos 5 literais SPRINT-0 NA PORTA (characterization-first, pedido de lib reg
   pós-cfff4da+57f929e). Pedido-de-lib/borda: literal canônico nesta face (o audit §6 mediu esta classe).
   Nota onda uiW (ui-wave-fecho): RE-PIN legitimo — a porta CMD agora publica o MESMO literal da
   forma-expressão (`<diff_order_not_positive_int>`); pedido-de-lib de canal tipado na lib permanece
-  registrado em tmp/uiW_progress.md.
+  registrado em evidence/uiW_progress.md.
 - **331_pin_sprint0_dsolve_argc** — argc errado de dsolve cai no gate de ARIDADE da sessão
   (`erro[aridade] ... wrong number of arguments`) — mensagem estável da camada C99; o literal de classe
   da lib só seria alcançado com argc≥2 (porta different). Characterization pinado.
@@ -1697,7 +1697,7 @@ O gap maior registrado pelo uiA (226 `<critical_points_not_rational>`) foi DESTR
 `isolate_real_roots` (cadeia de Sturm sobre Q[x] + varredura de racionais/Ruffini antes da bisseção —
 DEC-FUT-01). Fronteiras PUBLICAM a forma radical EXATA do solver; as amostras são RACIONAIS entre
 certificados (`(hi_i+lo_{i+1})/2 ∈ Q`) — raízes nunca aproximadas no resultado. GT Wolfram medido
-no kernel local aquecido (tmp/storm_gt.wl desta onda):
+no kernel local aquecido (evidence/storm_gt.wl desta onda):
 
 - **355_storm_mult_par_nao_cruza** — `(x^2-2)^2>0`: raiz de multiplicidade PAR não cruza sinal;
   saída = união dos três lados com furos nas raízes. GT WL: `x < -Sqrt[2] || Inequality[-Sqrt[2],
@@ -1716,7 +1716,7 @@ Push NÃO autorizado; merge sequencial fica com o coordenador.
 Faixa 335–354 (dentro do teto combinado 380). GT wolframscript 1.6.0 AQUECIDO (`.gt.wl` com
 `Print[...]`, saída em `.gt.txt`); recusas/sessão não traduzem (`no-gt`, justificativa por caso).
 Análise IA: REPL vs expect vs GT caso a caso abaixo; nenhum candidato a bug de lib consertado aqui
-(pedidos registrados em `tmp/uiW_progress.md`, política do dono).
+(pedidos registrados em `evidence/uiW_progress.md`, política do dono).
 
 FACE E6 — `intg` ranges-lista ([UIW/G2]; formatos R1 `[v,lo,hi]` e R2 `v,[lo,hi]`, docs grammar.md):
 - **335_intg_fubini_fecha_1_8** — `intg(x*y,[x,0,1],[y,0,x])` → `[exato] <closed> 1/8`. GT medido:
@@ -1998,7 +1998,7 @@ nomeada de `printf '1+1\n2+\n'`: `erro[sintaxe] coluna 3: unexpected token` (col
 binário esperando operador à direita — gramática do parser do núcleo; `2+` é prefixo de soma, não
 frase). RED medido no binário-base: a linha sumia e sobrava 'stdin sem dado ... nada foi avaliado'.
 VERIFICAÇÃO MANUAL equivalente (a sonda cobre também os casos que o corpus não expressa — buffer
-cheio, sessão multi-linha, stdin vazio): tmp/fix_e1e2_probe.sh → tmp/fix_e1e2_red.txt /
+cheio, sessão multi-linha, stdin vazio): evidence/fix_e1e2_probe.sh → evidence/fix_e1e2_red.txt /
 _green.txt. CUIDADO: editor que acrescente LF final QUEBRA este pin barulhentemente — o drift é
 detectado, nunca silencioso. no-gt.
 

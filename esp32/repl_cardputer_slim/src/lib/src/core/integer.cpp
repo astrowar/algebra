@@ -35,7 +35,7 @@ void Limbs::grow_to(std::size_t count) {
   // A cauda além do tamanho antigo fica NÃO inicializada: todo chamador escreve o intervalo
   // [size_anterior, count) antes de qualquer leitura (resize preenche com fill, push_back grava
   // a palavra nova) e nenhum acesso expõe bytes após end(). Antes: new[count]() zerava TUDO a
-  // cada passo — medida em tmp/red_r3.log e no harness tmp/alloc_bench.cpp.
+  // cada passo — medida em evidence/red_r3.log e no harness evidence/alloc_bench.cpp.
   if (heap_words_ != nullptr && count <= cap_) return;
   std::size_t target = std::max(count, static_cast<std::size_t>(cap_) * 2u);
   std::uint32_t* replacement = new std::uint32_t[target];

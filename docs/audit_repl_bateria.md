@@ -1,8 +1,8 @@
 # Auditoria REPL — bateria exaustiva pós-ondas (dez/2026)
 
 Data: 18–19/dez/2026 · Base: v2 `e3dd8aa` · Alvo: `ui/build-adapter/smu_adapter.exe`
-(doc única desta auditoria; `tmp/repl_exhaustivo/` contém SOMENTE artefatos brutos LOCAIS —
-casos, saídas capturadas e runner; não versionados por tamanho, regeneráveis via `run_probe.sh`).
+(doc única desta auditoria; `evidence/repl_exhaustivo/` guarda os artefatos brutos —
+casos e runner versionados; saídas capturadas regeneráveis via `run_probe.sh`).
 
 ## Contexto e método
 
@@ -11,14 +11,14 @@ suíte; `sprint2-lib-pendencias` → gate ROM §20.1 + pins Gauss ℝ²), integr
 (`a6dcb1f`, `687bc82`) e validadas (root ctest 30/30, guard strings RC=0).
 
 Bateria adversária sobre a superfície REPL **além dos pins pinados**:
-- 54 casos novos (`tmp/repl_exhaustivo/cases/*.in`): sintaxe malformada, numéricos extremos
+- 54 casos novos (`evidence/repl_exhaustivo/cases/*.in`): sintaxe malformada, numéricos extremos
   (overflow/zér/o/fora-de-domínio), estresse de profundidade e tamanho (parênteses ×500, soma ×5000,
   expand aninhado ×200, linha 100k chars), tipos mistos vetorial×escalar, linalg singular/dimensões,
   seletores fora de faixa, bytes inválidos/controle/acento, citações.
-- 7 baterias anteriores reaproveitadas (`tmp/book_suggestions/p1..p7`).
-- Protocolo: uma sessão por caso, timeout 20s, captura completa em `tmp/repl_exhaustivo/results/`,
+- 7 baterias anteriores reaproveitadas (`evidence/book_suggestions/p1..p7`).
+- Protocolo: uma sessão por caso, timeout 20s, captura completa em `evidence/repl_exhaustivo/results/`,
   varredura por tokens suspeitos (`Segmentation|std::|terminate|what()|Assertion|_ZN…|unhandled`),
-  alarme de output > 50KB. Runner: `tmp/repl_exhaustivo/run_probe.sh`.
+  alarme de output > 50KB. Runner: `evidence/repl_exhaustivo/run_probe.sh`.
 - Critério de erro da casa: crash/hang/vazamento = grave; recusa sem causa nomeada = violação de
   política; silêncio sem recusa onde há dados do usuário = perda silenciosa.
 
@@ -54,8 +54,8 @@ Bateria adversária sobre a superfície REPL **além dos pins pinados**:
   `printf '2+'` agora sai com o mesmo `erro[sintaxe] coluna 3: unexpected token` da forma terminada.
 - Face oversized legada preservada byte-a-byte (restos já descartados por nome seguem reentregues sem
   terminador — corpus 145 cmp idêntico pós-banner; exceção legada `terminator_dropped` intacta).
-- Pins 380/381 (stdin sem trailing newline; RED coletado em `tmp/fix_e1e2_red.txt`, GREEN em
-  `_green.txt`, sonda `tmp/fix_e1e2_probe.sh`).
+- Pins 380/381 (stdin sem trailing newline; RED coletado em `evidence/fix_e1e2_red.txt`, GREEN em
+  `_green.txt`, sonda `evidence/fix_e1e2_probe.sh`).
 
 ### E3 — ABERTO: descarte silencioso de bytes não-ASCII/controle
 Repros medidos: `\xff\xfe` → linha some sem recusa; `caf\xe9` → símbolo `caf` AVALIADO como exato;
@@ -100,7 +100,7 @@ mover goldens desproporcionalmente. Cosmético — baixa prioridade.
 3. **Sprint 3** — faces LU/eigensystem/Part (resolve E4 na raiz) + RSA/combinatório toolkit (Sprint 4).
 4. **feat-sistemas-nl** — branch remoto ainda aguarda ctest completo do worktree + merge coordenado
    (item 1 do ponto de retomada anterior; NÃO tocado nesta rodada).
-5. **Gauss ℝ² iterada** — adiada com motivo medido (§ tmp/sprint2lib_progress.md): falta caminho de
+5. **Gauss ℝ² iterada** — adiada com motivo medido (§ evidence/sprint2lib_progress.md): falta caminho de
    borda −∞ + cisão e^{a+b}; O witness pinado antigo tinha expoente POSITIVO (corrigido nos pins
    0770897). Porta separada p/ ranges≥2 recuperaria ~6,5 KiB por gc-sections (decisão de API, dono).
 6. **Memoization de painel interno** do quadrador aninhado (alavanca de custo registrada; alteraria

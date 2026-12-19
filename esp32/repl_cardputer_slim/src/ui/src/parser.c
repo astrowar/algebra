@@ -40,7 +40,7 @@ typedef enum {
  * "and", "or", "not" e "O"(BigO) — sonda propria nesta HEAD confirmou 24 nomes no total — e
  * Lambda/Apply/Hold/Derivative/RootOf/Extended/Piecewise/Inactive/Complex/Numeric sao
  * INALCANCAVEIS por texto nesta porta: o tradutor ui/adapter/symmath_adapter.cpp só constrói
- * NUM/SYM/FN/NEG/ADD/MUL/DIV/POW/EQ/LIST. Proveniência: tmp/briefs/reports/
+ * NUM/SYM/FN/NEG/ADD/MUL/DIV/POW/EQ/LIST. Proveniência: evidence/briefs/reports/
  * shc_cycle_031_input_layer_map.md:75 + shc_cycle_031_input_layer_cases.tsv (série c31).
  * Expansao do catálogo é arbitragem do dono (binding de "<"/">" infix vs call-form nao existe
  * no documento). Nomes fora daqui seguem regras conservadoras: so Sao admitidos como simbolo ou erro. */

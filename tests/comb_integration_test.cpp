@@ -17,7 +17,7 @@
 //     witnesses são impressos nas descrições dos checks). Ausências legítimas pinadas como
 //     caracterização (recusas nomeadas literais).
 //   C3 [GT CRUZADO Wolfram] trio por equação: saída SymMath vs DSolve/Solve/N[]/FindRoot/RSolve do
-//     oráculo (tmp/comb_gt.wl → tmp/comb_gt_out.txt, literals colados AQUI como texto medido — nunca
+//     oráculo (evidence/comb_gt.wl → evidence/comb_gt_out.txt, literals colados AQUI como texto medido — nunca
 //     recalculados pelo produto) vs avaliação numérica independente do host (stdlib M1). Convergência
 //     dos três ou recusa nomeada consistente; divergências só-três-vias documentadas no topo.
 //
@@ -27,8 +27,8 @@
 // (campanha REGISTRA; correção depois por arbitragem do dono). Suíte append-only registrada no
 // binário symmath_math_calculus (ctest math_calculus) via target_sources — mesma regra do DAS-001.
 //
-// RESULTADOS DA CAMPANHA (medidos em sondas tmp/comb_c1*_probe.cpp, tmp/comb_c2*_probe.cpp,
-// tmp/comb_misc_probe.cpp; oráculo tmp/comb_gt.wl):
+// RESULTADOS DA CAMPANHA (medidos em sondas evidence/comb_c1*_probe.cpp, evidence/comb_c2*_probe.cpp,
+// evidence/comb_misc_probe.cpp; oráculo evidence/comb_gt.wl):
 //   * OK plenos: cc-reais/cc-trig(×2)/cc-dupla/param-k²/CE(×2 incl. raízes ±1 novas)/RIC03/
 //     Hermite n=0..4/Airy(y''±x·y via canal DECLARADO special_derivative)/logística implícita
 //     (FunctionOf + derivada total)/logística-K/recorrência {1,6} e Hanoi(forçante)/
@@ -921,8 +921,8 @@ void suite_comb_c2_recorrencia_amostral() {
 }
 
 // ============================ C3 [GT CRUZADO Wolfram] ==========================================
-// Trio por equação: saída SymMath vs DSolve/Solve/N[]/FindRoot/RSolve do oráculo (tmp/comb_gt.wl
-// → tmp/comb_gt_out.txt; os literais estão COLADOS abaixo como texto medido — nunca recalculados
+// Trio por equação: saída SymMath vs DSolve/Solve/N[]/FindRoot/RSolve do oráculo (evidence/comb_gt.wl
+// → evidence/comb_gt_out.txt; os literais estão COLADOS abaixo como texto medido — nunca recalculados
 // pelo produto) vs avaliação numérica independente do host (stdlib M1). Cada item converge nos três
 // meios ou registra recusa nomeada consistente; divergências só-três-vias vão para o dono.
 

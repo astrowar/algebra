@@ -246,7 +246,7 @@ Notas semânticas registradas:
   `not_rationalizable` (o internals não expõe "corte" vs "forma") — gap honesto registrado, flip
   futuro exigiria propagação de motivo no kernel canon (lote dedicado).
 - **Sítios pinados**: todos os `reason` acima que aparecem nos goldens foram conferidos por probe
-  executável ANTES do pin (valores reais capturados em `tmp/probe_des12f.cpp` durante o lote).
+  executável ANTES do pin (valores reais capturados em `evidence/probe_des12f.cpp` durante o lote).
 
 ### 5.3 Plano de migração dos consumers antigos
 

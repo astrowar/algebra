@@ -264,11 +264,11 @@ Build descartável (a lib de `build-embed/` estava STALE vs working tree; rebuil
 
 ```bash
 cd /c/dev/algebra
-CC=<mingw gcc.exe> CXX=<mingw g++.exe> cmake -S . -B tmp/gap-series/build \
+CC=<mingw gcc.exe> CXX=<mingw g++.exe> cmake -S . -B evidence/gap-series/build \
   -G "MinGW Makefiles" -DCMAKE_C_COMPILER="$CC" -DCMAKE_CXX_COMPILER="$CXX" \
   -DSYMMATH_ALLOW_EXCEPTIONS=ON -DSYMMATH_DEV_OPT=ON
-cmake --build tmp/gap-series/build --target symmath -j8
-"$CXX" -std=c++17 -Iinclude <probe>.cpp tmp/gap-series/build/libsymmath.a -o <probe>.exe
+cmake --build evidence/gap-series/build --target symmath -j8
+"$CXX" -std=c++17 -Iinclude <probe>.cpp evidence/gap-series/build/libsymmath.a -o <probe>.exe
 ./<probe>.exe
 ```
 
@@ -317,5 +317,5 @@ Leituras notáveis confirmadas:
 - **Nenhuma resposta matematicamente errada encontrada** em caminho central: todos os valores
   publicados conferem com a derivação à mão / goldens externos; todas as ausências são estruturadas.
 - R2g confirma a convenção DEC-10=C documentada (sqrt@0− publica 0 bilateralmente até DEC-04/A).
-- Arquivos do probe foram **apagados** após a captura (binários e build-dir `tmp/gap-series/`),
+- Arquivos do probe foram **apagados** após a captura (binários e build-dir `evidence/gap-series/`),
   conforme contrato da missão; os comandos acima regeneram tudo.

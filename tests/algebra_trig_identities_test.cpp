@@ -630,7 +630,7 @@ void test_gap_s_recusas_honestas_escalado() {
 }
 
 // --- BUG-MATCH-SQUARED-LIFETIME (segunda manifestação de edo009f1) ------------------------------
-// RED medido (tmp/exec-match-squared/REPORT.md): pré-fix, match_squared guardava ponteiros para o
+// RED medido (evidence/exec-match-squared/REPORT.md): pré-fix, match_squared guardava ponteiros para o
 // buffer do temporário de flatten_mul e dereferenciava após a destruição — UB lido sob alocador de
 // quarentena. O input é a FORMA exata que exercita o frame (Add com termos Mul(coef, Fn²)).
 Expression bug_msq_shape_alvo() {

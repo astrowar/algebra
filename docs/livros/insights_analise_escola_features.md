@@ -4,7 +4,7 @@
 (Math 3.0, © 2026 Duc-Tam Nguyen, CC BY-NC-SA 4.0 — mesma série do N2/A1–A4 já processados).
 Extração via stdlib Python (`zipfile` + `html.parser`) sobre `EPUB/text/chNNN.xhtml`, capturando os
 blocos `stmt example/theorem/proposition/pitfall` com o TeX real de `<annotation>`; saídas
-intermediárias em `tmp/analise_read/` (ch_titles.txt, toc_all.txt, key_examples_tex.txt,
+intermediárias em `evidence/analise_read/` (ch_titles.txt, toc_all.txt, key_examples_tex.txt,
 pins_candidates.txt, view_sel.txt, view_pins2.txt, view_pins3.txt, grep_*.txt). Capacidades medidas
 por grep nas superfícies públicas reais (`include/symmath/{calculus,numeric,inequalities,engine,solver}`),
 não presumidas. **Documento de pesquisa/design — nada implementado.** Molde:
@@ -394,5 +394,5 @@ demonstram mutuamente.
 *(Coordenação: recorrências→irmão reader-fundamentos; Solve-com-desigualdades (S17 cap 12) já é Fase 3
 do módulo inequalities — este doc fornece corpus/acceptance, não API paralela.)*
 
-*Gerado em pesquisa; artefatos brutos em `tmp/analise_read/`. Próximo passo natural: transformar P-A e a
+*Gerado em pesquisa; artefatos brutos em `evidence/analise_read/`. Próximo passo natural: transformar P-A e a
 face-ploto em issues com os pins do S17/Solutions como acceptance criteria.*

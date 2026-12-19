@@ -29,7 +29,7 @@ Toda falha dos gates acima devolve a recusa **atual intacta**: `IntegrationRefus
 (literal `symbolic_bounds_not_rational`). Ausência ≠ palpite; nenhum valor novo foi adicionado ao
 enum `IntegrationRefusal` (append-only respeitado — a pendência de domínio já tinha causa própria).
 
-## Matriz casos → saída REAL (medições `tmp/ftc_matrix.cpp` / `tmp/ftc_probe.cpp`)
+## Matriz casos → saída REAL (medições `evidence/ftc_matrix.cpp` / `evidence/ftc_probe.cpp`)
 
 GT = testemunhas Mathematica 12.3 medidas pela missão (`Integrate[u²,{u,0,x}]→x³/3`,
 `Solve[…==9,x]→{x→3}`, `f[x]=Integrate[Sin[u],{u,0,x}]→1−Cos[x]`, `D[f,x]→Sin[x]`).

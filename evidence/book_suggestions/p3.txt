@@ -1,0 +1,5 @@
+analyze_rational(x^3/(x^2-1),x)
+analyze_rational((x^2-1)/(x^2-x-2),x)
+intg(r*exp(-r^2),r,0,infinity)
+intg(exp(-(r^2))*r,[r,0,infinity],[t,0,2*pi])
+numv(intg(r*exp(-r^2),r,0,infinity))

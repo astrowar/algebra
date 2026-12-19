@@ -4,9 +4,9 @@
 especificação executável cruzada com o estado ATUAL da casa. **Fase APENAS DOCUMENTOS** — toda a
 implementação vem depois, em onda sequencial (§5), pós-uiA/uiB.
 **Branch:** v2 · HEAD desta medição: `b6b11fe` (roadmap aprovado landed; docs-base `fa2dff8`+audits).
-**Probes vivos (read-only):** `tmp/spec_read/probe_areas.txt`, `probe_areas2.txt`, `probe_areas3.txt`,
+**Probes vivos (read-only):** `evidence/spec_read/probe_areas.txt`, `probe_areas2.txt`, `probe_areas3.txt`,
 `probe_areas4.txt` (via `ui/build-adapter/smu_adapter.exe --script`) + WL aquecido
-`tmp/spec_read/wl_probe.wl`, `wl_probe2.wl` (WolframScript 1.6.0). Fontes lidos: `ui/src/session.c`
+`evidence/spec_read/wl_probe.wl`, `wl_probe2.wl` (WolframScript 1.6.0). Fontes lidos: `ui/src/session.c`
 (2665 linhas), `ui/src/parser.c`, `ui/adapter/symmath_adapter.cpp` (`kExprOps[]`),
 `include/symmath/**`, `docs/politica_strings.md`, `docs/audit_ode_cycle.md` (OAD-101…106),
 `ui/docs/interface_contract.md`, `ui/docs/cli_extensions.md`, `ui/tests/repl_corpus/INDEX.md`.
@@ -672,12 +672,12 @@ Resolve-shape) alimenta os GTs das faixas 360+/400+.
 <a id="6-artefatos-de-medição"></a>
 ## §6 Artefatos de medição
 
-Tudo em `tmp/spec_read/`: `probe_areas.txt` (cobertura 12 áreas — round 1), `probe_areas2.txt`
+Tudo em `evidence/spec_read/`: `probe_areas.txt` (cobertura 12 áreas — round 1), `probe_areas2.txt`
 (canonical/format/decls/recusas-crucas/verbose-trails), `probe_areas3.txt` (decl f(x)),
 `probe_areas4.txt` (assume×intg, numv laudo, relações, nomes inexistentes), `wl_probe.wl` +
 `wl_probe2.wl` (WL aquecido: N/Precision/Simplify/Refine/Assuming/TeXForm/Messages). Execução via
 `ui/build-adapter/smu_adapter.exe --script` nesta HEAD. Nenhum arquivo fora de `docs/design/` e
-`tmp/spec_read/` foi alterado; nenhum push executado; zero edição de código/testes/docs existentes.
+`evidence/spec_read/` foi alterado; nenhum push executado; zero edição de código/testes/docs existentes.
 
 *Gerado pela missão "SPEC DE EVOLUÇÃO DEFINITIVA DO REPL"; consumo previsto: dono (arbitera os 7
 pontos de §5) e fila de implementação (§3).*

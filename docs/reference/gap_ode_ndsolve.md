@@ -6,8 +6,8 @@ foi medida por probe compilado contra a árvore viva, não presumida por leitura
 
 - HEAD auditado: `e33fb4b` (+ working tree com CMakeLists/tests de outra frente intocados).
 - Toolchain: GCC 16.2.0 MinGW-W64 UCRT, C++23, `build/libsymmath.a`; baseline ctest raiz **26/26 verde**.
-- Probe: `tmp/ndsol_probe.cpp` (não commitado), saída completa em `tmp/ndsol_probe_output.txt`.
-- Progresso/anti-bloqueio da missão: `tmp/ndsol_progress.md`.
+- Probe: `evidence/ndsol_probe.cpp` (não commitado), saída completa em `evidence/ndsol_probe_output.txt`.
+- Progresso/anti-bloqueio da missão: `evidence/ndsol_progress.md`.
 
 ## 1. Metodologia
 
@@ -64,7 +64,7 @@ RÓTULO (origem + testemunha), que entra append-only em `OdeSolution`. Avaliaç�
 `interpolate()` (Hermite cúbica densa quando derivadas alinhadas; corda linear histórica como
 fallback estrito).
 
-Itens ADIADOS (>L ou fora de escopo desta rodada — plano registrado em tmp/ndsol_progress.md):
+Itens ADIADOS (>L ou fora de escopo desta rodada — plano registrado em evidence/ndsol_progress.md):
 
 | Gap | Motivo do adiamento | Plano futuro |
 |---|---|---|
@@ -81,7 +81,7 @@ Itens ADIADOS (>L ou fora de escopo desta rodada — plano registrado em tmp/nds
 - Push NÃO autorizado — commits locais apenas.
 ## 5. Resultado do slice FASE B (saídas REAIS vs GT externo — append pós-implementação)
 
-Probe `tmp/ndsol_final.cpp` → saída `tmp/ndsol_final_output.txt`. Goals NOMEADOS via
+Probe `evidence/ndsol_final.cpp` → saída `evidence/ndsol_final_output.txt`. Goals NOMEADOS via
 `goals.accuracy_digits=8 / precision_digits=8` (sem abs_tol/rel_tol explícitas); banda pública
 1e-7 em aritmética inteira exata; GT truncado de mpmath 40 dps a 15 casas (erro ~1e-15 ≪ banda).
 

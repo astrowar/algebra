@@ -13,7 +13,7 @@ S20-sequences-and-series, A1-linear-algebra, A2-advanced-linear-algebra.
 posterior usará este doc como insumo.
 
 **Restrições respeitadas:** edição em src/include/tests/ui/docs-existentes; probes somente em
-`tmp/design_calc_read/`; nada presumido — TODO comportamento citado abaixo foi MEDIDO nesta HEAD
+`evidence/design_calc_read/`; nada presumido — TODO comportamento citado abaixo foi MEDIDO nesta HEAD
 (57088b0, v0.5.0).
 
 ---
@@ -48,11 +48,11 @@ posterior usará este doc como insumo.
 <a id="0-protocolo-de-medição"></a>
 ## §0 Protocolo de medição (tudo reproduzível)
 
-Artefatos brutos em `tmp/design_calc_read/`:
+Artefatos brutos em `evidence/design_calc_read/`:
 
 | artefato | o que mede | comando |
 |---|---|---|
-| `probe_present.cpp` / `.exe` / `_out.txt` | estado ATUAL da lib: geometria de vetores, paridade, continuidade, analyze_rational, parciais mistas, `derive_vector`, `integrate_iterated`, `series_sum` | `g++ -std=c++23 -O2 -Iinclude tmp/design_calc_read/probe_present.cpp build/libsymmath.a -o ...exe && ./...exe` |
+| `probe_present.cpp` / `.exe` / `_out.txt` | estado ATUAL da lib: geometria de vetores, paridade, continuidade, analyze_rational, parciais mistas, `derive_vector`, `integrate_iterated`, `series_sum` | `g++ -std=c++23 -O2 -Iinclude evidence/design_calc_read/probe_present.cpp build/libsymmath.a -o ...exe && ./...exe` |
 | `wl/w1_geometria.wl` … `w6_final.wl` (+`*_out.txt`) | GT Wolfram: Cross/Norm/Projection, Grad/Div/Curl, Jacobiana, somas fechadas `Sum[k^2,{k,1,n}]`, `SumConvergence`, LeastSquares, Orthogonalize, Eigenvalues/DiagonalizableMatrixQ/PositiveDefiniteMatrixQ, Cancel, limites laterais, Integrate iterada, gaussiana 2-D | `wolframscript -file wl/wN_*.wl` |
 | `repl_probe.script`, `repl_probe2.script`, `repl_probe3.script` (+ outs) | superfície REPL ATUAL (`./ui/build-adapter/smu_adapter.exe --script <f>`): quais nomes já existem, formas recusadas, saída do `plot`, binding `a = 5`, declaração `nome = function(v)` |idem |
 

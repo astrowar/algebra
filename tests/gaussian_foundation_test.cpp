@@ -2,7 +2,7 @@
 // PINS RED-first dos Lotes 0+1 do plano §5.0 (lotes 0–2 autorizados na sessão; "ℂ/Q(i) cidadão de
 // docs/analise_complex_como_valor.md §5.0):
 //   Lote 0: find_root com start NÃO-racional RECUSA NOMEADA (hoje a im era descartada em silêncio —
-//           probe tmp/cplx_route_probe.cpp R4 mediu point=0/failure=none como se start fosse 0).
+//           probe evidence/cplx_route_probe.cpp R4 mediu point=0/failure=none como se start fosse 0).
 //   Lote 1: fachada GAUSSIANA exata Q(i) (core/gaussian_value.hpp) — porta IRMÃ de NumericValue
 //           (medição: um terceiro mundo dentro do variant cobraria sizeof(Node) > 88 B e derrubaria
 //           o pin node_budget_union [F6]; precedente interno: ComplexApproximation é irmão rastreado

@@ -1,4 +1,0 @@
-tmp/sprint1_wt/red_probe_n1n2.cpp: In function 'int main()':
-tmp/sprint1_wt/red_probe_n1n2.cpp:22:9: error: 'jacobian' was not declared in this scope
-   22 |   (void)jacobian(list(field), {diff_var(x), diff_var(y)});
-      |         ^~~~~~~~

@@ -1538,7 +1538,7 @@ std::optional<Rational> rational_node_value(const Expression& expression) {
 // ===== EDO-010 — FAMÍLIAS-ALVO DO CATÁLOGO (CauchyEuler / Clairaut / Riccati / Autonomous) =====
 
 // Mesma arquitetura do núcleo: família só com RESIDUO PROVADO por substituição na EDO original;
-// toda outra saída é ausência tipada. Referências Mathematica no corpus tmp/ode_oracle/
+// toda outra saída é ausência tipada. Referências Mathematica no corpus evidence/ode_oracle/
 // (casos CE*/CLA*/RIC*/AUT* + confirmacões do irmão em conf_cases.txt). Matriz documentada
 // em docs/odo_familias.md.
 

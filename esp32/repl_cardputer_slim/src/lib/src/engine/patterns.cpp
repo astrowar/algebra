@@ -358,7 +358,7 @@ Expression rewrite_to_stable(const Expression& root, const std::vector<RewriteRu
     // não apenas formas CRESCENTES. Regra modificadora convergente sobre entrada-grande (>teto)
     // DISPARA node_ceiling_exceeded mesmo nunca-crescendo (pré-fix devolvia a ENTRADA intacta sem
     // sinal). Refinar para exigir crescimento seria mudança-de-policy-semântica = decisão-do-dono,
-    // deliberadamente NÃO tomada aqui (registrado em tmp/orch-integration/frag-s152ff.md).
+    // deliberadamente NÃO tomada aqui (registrado em evidence/orch-integration/frag-s152ff.md).
     if (limits.exceeds(count_nodes(next)))
       reject_overflow("replace_all/replace_at_levels: node_ceiling_exceeded — teto de nos de"
                       " ResourceLimits excedido por forma intermediaria (o canal-geral rewrite()"

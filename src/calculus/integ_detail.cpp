@@ -605,7 +605,7 @@ Expression atan_piece(const Rational& root_t, const Rational& coeff,
  * quadrado perfeito EXATO, √T vive como radixal simbólico pow(T,-1/2) na própria proposta — mesma
  * fórmula de atan_piece com t := √T (slope 2A·t⁻¹, amplitude 2·coeff·t⁻¹). Somente uma FAMÍLIA de
  * radicais (base T) entra no oráculo; a confirmação d/dx(F)=f passa pelo provador de radicais
- * vigente (MEDIDO antes: primitiva completa de 1/(x³+1) confirma=1 — tmp/bugint/g5_probe). Nunca
+ * vigente (MEDIDO antes: primitiva completa de 1/(x³+1) confirma=1 — evidence/bugint/g5_probe). Nunca
  * aproximação: sem √ exato, T^(−1/2) é estrutura EXATA que o oráculo aceita ou rejeita. */
 Expression atan_piece_radical(const Expression& t_inv, const Rational& coeff,
                               const QuadraticPiece& piece, const Expression& var) {
@@ -977,7 +977,7 @@ std::optional<Expression> piece_antiderivative(const QuadraticPiece& piece,
                               make_fn(FnKind::Log, {quadratic_body(piece, var)}));
   /* [BUG-INT grupo 5] √T irracional NÃO é mais ausência cega: T = 4AC−B² > 0 não-quadrado-perfeito
    * entra como radixal simbólico T^(-1/2) na MESMA fórmula (família única √T — o provador de
-   * radicais vigente confirma ou rejeita; MEDIDO antes em tmp/bugint/g5_probe). O caminho com
+   * radicais vigente confirma ou rejeita; MEDIDO antes em evidence/bugint/g5_probe). O caminho com
    * raiz EXATA mantém precedência byte-idêntica (perna antiga intacta). */
   if (const auto root = solver_detail::exact_sqrt(disc4)) {
     total = calc_detail::fold_exact(
@@ -1350,7 +1350,7 @@ std::optional<Expression> principal_value_form(const Expression& integrand,
 //                          exclusion to begin with; unchanged by OAD-101).
 //   cauda quadrática       => GAP v1 registrado ( Unsupported ): polos irracionais de um fator
 //                          irredutível ficam sem localização/valor alcançável hoje (card follow-up).
-// MEDICÃO WL que calibrou o critério (tmp/verify_pv_measure.out): residuos DESIGUAIS casam
+// MEDICÃO WL que calibrou o critério (evidence/verify_pv_measure.out): residuos DESIGUAIS casam
 // perfeitamente (1/(x−1)+2/(x+1) em [-2,2] => Log[3]); o que QUEBRA a PV é ordem/borda, não
 // o pareamento de resíduos — pin decfut01_pv_unequal_residues_closes fixa isso.
 namespace {

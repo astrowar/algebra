@@ -201,9 +201,9 @@ static void check_capacity_counts(const char* open_tok, const char* close_tok,
 }
 
 /* --- [PREP-mesa SHC-173/174] Pins esperado-falhar-ate-arbitragem (camada UI) --------------------
- * Fontes: tmp/briefs/reports/shc_cycle_031_input_layer_map.md §Técnicas-1/2. TODOS os formatos
+ * Fontes: evidence/briefs/reports/shc_cycle_031_input_layer_map.md §Técnicas-1/2. TODOS os formatos
  * abaixo foram REPRODUZIDOS por mim antes da escrita (§7: probe-puro-C + driver-real do adapter
- * com SMU_BUILD_ADAPTER=ON em build não-invasivo tmp/exec-prep; saídas em tmp/exec-prep/).
+ * com SMU_BUILD_ADAPTER=ON em build não-invasivo evidence/exec-prep; saídas em evidence/exec-prep/).
  * Convenção-casa (precedente kClusterDefinedLandado/ba34044): flag constexpr-like por cartão;
  * enquanto a arbitragem DEC-49-Q1/Q2/Q3 pendente, o suite fica VERDE — o que é Medido-Hoje é
  * pinado-duro (drift-visível) e o desejado-pós-arbitragem imprime PENDENTE sem fingir cobertura.
@@ -217,7 +217,7 @@ static void check_capacity_counts(const char* open_tok, const char* close_tok,
 static int ht_pendentes_registrados = 0;   /* limitações registradas ≠ cobertura fingida */
 
 /* Formas MEDIDAS-HOJE (§7 reproduzido com probe-puro-C + driver-real do adapter em build
- * não-invasivo tmp/exec-prep): "sin x"→"sin*x", "abs -3"→"abs-3", "log 10"→"log*10" (produto-
+ * não-invasivo evidence/exec-prep): "sin x"→"sin*x", "abs -3"→"abs-3", "log 10"→"log*10" (produto-
  * símbolo SILENCIOSO via implicit-mul; cadeia-end-to-end medida: diff("sin x","x")→"sin"); zero
  * testes pinneavam bare-catalog-name pré-isso (varredura c31 confirmada por grep). SHC-174: parser
  * aceita QUALQUER digit-string com echo byte-idêntico ("2147483648"/99-dígitos OK-no-parser); a

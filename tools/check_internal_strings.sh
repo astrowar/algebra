@@ -2,7 +2,7 @@
 # check_internal_strings.sh — guard da POLÍTICA DE STRINGS (docs/politica_strings.md).
 #
 # Regra (catraca): arquivos classificados [INTERNO→ID]/[DONO]/[RESOLVIDO-POR-R5] no audit
-# tmp/string_audit.md NÃO podem AUMENTAR ocorrências LÍQUIDAS de std::string (brutos menos
+# evidence/string_audit.md NÃO podem AUMENTAR ocorrências LÍQUIDAS de std::string (brutos menos
 # std::string_view — views são o tipo-leve de borda aceito) além do baseline registrado em
 # tools/internal_strings_baseline.txt. Arquivos migrados ficam pinados em 0: qualquer std::string
 # REAL novo neles falha. Subir baseline exige decisão registrada do dono.
@@ -41,7 +41,7 @@ done < "$MANIFEST"
 
 if (( fail )); then
   echo "" >&2
-  echo "Veja a classificação sítio-a-sítio em tmp/string_audit.md e a arbitragem em docs/politica_strings.md." >&2
+  echo "Veja a classificação sítio-a-sítio em evidence/string_audit.md e a arbitragem em docs/politica_strings.md." >&2
   exit 1
 fi
 echo "OK: política de strings respeitada ($(wc -l < "$MANIFEST") arquivos-interno sob catraca)."

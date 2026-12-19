@@ -201,7 +201,7 @@ inline constexpr FailureMatrixEntry kFailureMatrix[] = {
      "try_map_thread"},
 
     // --- engine: Map por ELEMENTOS de List + Apply troca-de-cabeca (missao map/apply) ---------
-    // Literais bornidos pelo oráculo Mathematica 12.3 (tmp/map_apply_probe.wl M1/M3/M7):
+    // Literais bornidos pelo oráculo Mathematica 12.3 (evidence/map_apply_probe.wl M1/M3/M7):
     // Map[f,{a,b,c}]={f[a],f[b],f[c]} exige porta nomeada para alvo fora de List; a ausencia
     // nunca se disfarca de sucesso (ausencia ≠ palpite). "map_term_operand_not_a_list" NÃO foi
     // criado: map_term delega ao mesmo literal do mapa puro (precedente DEC-FUT-03: sem alias
@@ -379,7 +379,7 @@ inline constexpr FailureMatrixEntry kFailureMatrix[] = {
     // [ONDA-1/LIB item3] ordem do DiffVar fora do domínio das portas multivariadas: negativa/
     // fracionária/simbólica/nula/fora-do-intervalo (zero permanece identidade legítima ∂⁰f=f).
     // Antes: negative LANÇAVA domain_error e fracionária sumia em ausência silenciosa (medido
-    // tmp/onda1_red_measure.txt); agora recusa NOMEADA antes da derivação. Consumidores da borda
+    // evidence/onda1_red_measure.txt); agora recusa NOMEADA antes da derivação. Consumidores da borda
     // REPL (gate diff(x,x,x)) podem fiar este literal verbatim — ponto único da norma.
     // OAD-103 INTACTA: par Calculus×NotSupported continua com zero literais; o motivo tipado
     // estrutural de componentes bloqueados (ComponentBlockCause + *_name) viaja por enum de

@@ -64,7 +64,7 @@ OdeSystem rotation_system() {
 }
 
 // GOLDEN ESTRUTURAL (byte-a-byte): RK4 Auto default em y'=-2y [0,1] — medido PRE-mudança
-// (probe tmp/ndsol_design_probe.cpp): converged, steps=10, evaluations=40, reached=1. Este pin
+// (probe evidence/ndsol_design_probe.cpp): converged, steps=10, evaluations=40, reached=1. Este pin
 // existe para GRITAR se qualquer intervenção desta frente tocar o caminho default.
 void test_golden_defaults_preservados() {
   group("ndsp01_golden_defaults_preservados");

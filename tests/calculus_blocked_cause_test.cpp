@@ -1,6 +1,6 @@
 // calculus_blocked_cause — [ONDA-1/LIB itens 1+3] pins RED-first do motivo tipado de
 // componentes bloqueados + recusa nomeada da ordem do DiffVar. RED medido ANTES do fix em
-// tmp/onda1_red_measure.txt (probe tmp/onda1_probe_red.cpp): grad(abs)/grad(floor)/jac/hess/div
+// evidence/onda1_red_measure.txt (probe evidence/onda1_probe_red.cpp): grad(abs)/grad(floor)/jac/hess/div
 // publicavam kind=not-supported com reason NULLPTRA (a borda cai em <not-supported> genérico —
 // characterization pin do irmão ui em ui/docs/grammar.md); ordens 1/2, -2 e simbólica em DiffVar
 // sumiam em ausência silenciosa ou LANÇAVAM domain_error; o literal diff_order_not_positive_int

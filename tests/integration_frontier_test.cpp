@@ -4,13 +4,13 @@
 // resolve do que DEVERIA, ALÉM da tabela campanha (~304 formas em
 // docs/reference/tabela_integracao_campanha.md). Corpus sistemático de 503 formas NOVAS
 // (varredura paramétrica: forma clássica × escalas × composições lineares afins u=a·x+b × sinais;
-// gerador tmp/fuzzint/gen_corpus.py; matriz completa tmp/fuzzint/matriz_fronteira.tsv; relatório
+// gerador evidence/fuzzint/gen_corpus.py; matriz completa evidence/fuzzint/matriz_fronteira.tsv; relatório
 // docs/reference/fronteira_cobertura_integracao.md). GT do oráculo Wolfram (InputForm) medido caso
-// a caso (tmp/fuzzint/gt_fronteira_*.out): das 74 recusas medidas, 71 TÊM GT ELEMENTAR (= fila de
+// a caso (evidence/fuzzint/gt_fronteira_*.out): das 74 recusas medidas, 71 TÊM GT ELEMENTAR (= fila de
 // correção, pins [BUG-COB-nn] abaixo) e 3 são NÃO-ELEMENTARES até no oráculo ([TODO] comentado).
 // ERROS SILENCIOSOS MEDIDOS: ZERO (Entregável 1, fuzz determinístico N=2048 seed 0x5EED20261701:
 // 1737 primitivas publicadas verificadas d/dx(F)-f==0 por via canônica/oráculo/amostragem
-// adversarial independente — tmp/fuzzint/fuzz_probe.cpp + --selftest prova que o detector não é
+// adversarial independente — evidence/fuzzint/fuzz_probe.cpp + --selftest prova que o detector não é
 // vacuoso). Este arquivo NÃO altera src/ nem include/: registra capacidade atual e recusas vivas.
 // Metodologia (CONVENTIONS M1/M3 + lição OAS-001 §20): validade SEMPRE por d/dx(F)-f==0
 // (canônico via simplify/equivalent + amostragem numérica independente na stdlib do host);
@@ -89,7 +89,7 @@ void fronteira_passa() {
 
 // ---------------------------------------------------------------------------
 // Fila de correção priorizada: recusas com GT ELEMENTAR (deveriam resolver). Pins verdes
-// documentando a recusa ATUAL; números casam com tmp/fuzzint/matriz_fronteira.tsv.
+// documentando a recusa ATUAL; números casam com evidence/fuzzint/matriz_fronteira.tsv.
 // Frequência medida (71 BUG-COB total) — top causas:
 //   18× tan/sec/csc/cot compostos afins (tg2)
 //   12× sin²/cos²(ax+b) — ângulo-dobro não pré-aplicado na composição (tg1)
@@ -139,7 +139,7 @@ void fronteira_cob_bugs() {
 // Bloco TODO (NÃO assertado — fora do escopo legítimo hoje, decisão registrada):
 //  [TODO-01..03] cot² afim ((cos(u)/sin(u))^2, u=ax+b): GT do próprio oráculo é NÃO-elementar
 //                (Hypergeometric2F1) — recusa da engine é a comportamento honesto CORRETO
-//                (medido em tmp/fuzzint/gt_fronteira_2.out, ids tg2008/2019/2030).
+//                (medido em evidence/fuzzint/gt_fronteira_2.out, ids tg2008/2019/2030).
 //  Defeito de GERADOR (não de engine/cobertura): fc1005/fc1006 ("x--1"/"x--2") o Wolfram rejeitou
 //                a sintaxe; SymMath fecha ambos — excluídos da contagem de novidade.
 // }  // fim do bloco comentado

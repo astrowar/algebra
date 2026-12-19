@@ -2673,7 +2673,7 @@ sm_status op_diff(const char* const* argv, int argc, sm_result* out) {
        * audit §6 mediu esta classe; pin characterize 330_pin_sprint0_diff_xxx), enquanto
        * eval(diff(x,x,x)) já publicava o nome. A causa tipada vive na BORDA (a lib não expõe
        * canal próprio para argumento-de-ordem não-inteiro — pedido registrado no anti-bloqueio
-       * tmp/uiW_progress.md); o literal é o MESMO das duas portas, append-only ≤ MAX_QUAL(64). */
+       * evidence/uiW_progress.md); o literal é o MESMO das duas portas, append-only ≤ MAX_QUAL(64). */
       copy_capped("diff_order_not_positive_int", out->qualifier, sizeof(out->qualifier),
                   NULL_BOOL());
       return SYM_OP_INVALID_ARG;
@@ -3944,7 +3944,7 @@ DeqClassification classify_deq_equation(const Expression& eq, const Expression& 
    * HOMOGÊNEA mede ZERO TAMBÉM: '...==0' chega como parcela livre NULA-DE-FATO (nó 0 da
    * normalização), não como ausência — o mesmo nó zero que constcoef já aceita e a lib exige nulo
    * para qx (deq_nonzero_or_null na rota faz essa conversão).
-   * TESTE ESTRUTURAL MEDIDO (tmp/probe_euler.cpp): o normalizador da casa NÃO dobra potências de
+   * TESTE ESTRUTURAL MEDIDO (evidence/probe_euler.cpp): o normalizador da casa NÃO dobra potências de
    * produto (x^2*x^-2 permanece literal — lacuna registrada do núcleo, fora desta borda). O que FECHA
    * é derivação: d/dx(coef·x^-k) simplifica a zero ⇔ coef·x^-k é CONSTANTE em x ⇔ coef = a_k·x^k com
    * a_k fixo; o valor de a_k sai por substituição num ponto (x=2 ≠ 0 ≠ dependente): função de derivada
@@ -4692,7 +4692,7 @@ sm_status run_frontier_report(Fn fn, const char* text_arg, sm_result* out) {
 }
 
 /* [NUMV/NOME] A ausência de digitização ganha NOME quando a árvore carrega π/e como constantes
- * simbólicas (missão repl-expand item 4: semântica nomeada honesta). MEDIDO (tmp/probe_pi.cpp):
+ * simbólicas (missão repl-expand item 4: semântica nomeada honesta). MEDIDO (evidence/probe_pi.cpp):
  * n_value(pi,n)/n_value(e,n) devolvem BoundKind::Unknown — contrato de numeric/value.hpp exige
  * AUSÊNCIA fora da aritmética exata em Q; fabricar dígitos nesta borda seria aproximação
  * silenciosa proibida. O nome diz POR QUE não há número, sem afirmar mais do que a lib garante;

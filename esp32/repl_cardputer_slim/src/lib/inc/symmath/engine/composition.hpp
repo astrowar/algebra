@@ -143,7 +143,7 @@ SYMMATH_API bool try_select_subexpressions(const Expression& expression,
                                            std::vector<Expression>& matches, FrontierReport& report);
 
 // [MAP/APPLY] Combinadores funcionais sobre LISTAS — traducao fiel da referencia Wolfram
-// (medicao propria no oráculo 12.3: tmp/map_apply_probe.wl). Distintos de map_terms (que
+// (medicao propria no oráculo 12.3: evidence/map_apply_probe.wl). Distintos de map_terms (que
 // varre a AST inteira) e de map_thread (zip de listas correspondentes): estes atuam sobre
 // os ELEMENTOS de um no List e sobre sua CABECA.
 //

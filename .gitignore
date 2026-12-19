@@ -18,7 +18,6 @@ tools/__pycache__/
 *.pyc
 tools/module_report.txt
 build*/
-tmp/*
 .szwork/*
 
 # estado local do harness (timers/agendador) — nao versionar

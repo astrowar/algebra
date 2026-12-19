@@ -108,7 +108,7 @@ struct NumericOptions {
   Goals goals;
   NumericLimits limits;
   // B-17: comment aligned with the measured implementation (reference: docs/trace_design.md and
-  // src/internal/trace.{hpp,cpp}; live wiring documented in tmp/orch-integration/frag-num01.md).
+  // src/internal/trace.{hpp,cpp}; live wiring documented in evidence/orch-integration/frag-num01.md).
   // The recorded steps are NOT returned inside a result object: this flag gates whether the numeric
   // path contributes its steps to the single module-level collector of src/internal/trace.cpp, which
   // the investor reads through symmath::trace_drain()/trace_clear(). The collector itself exists only

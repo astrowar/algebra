@@ -3,7 +3,7 @@
 // [POLÍTICA DE STRINGS docs/politica_strings.md] Este arquivo É o ponto central a que a política
 // se refere: toda identidade textual da lib nasce, vive e morre AQUI. O resto do motor transporta
 // apenas AtomId (u32) ou literais estáticos; std::string fora daqui só é legítimo nas BORDAS
-// declaradas (format/parse/diagnóstico — catálogo sítio-a-sítio em tmp/string_audit.md).
+// declaradas (format/parse/diagnóstico — catálogo sítio-a-sítio em evidence/string_audit.md).
 // Motivo declarado do dono: sob pedido do fornecedor o backing textual deve poder virar
 // array<char,N> para alvo embarcado — com o texto confinado neste TU+header, a troca fica LOCALIZADA
 // (index_/keys_ são os únicos membros donos do ciclo de vida; consumidores não mudam nada).
@@ -12,7 +12,7 @@
 //
 // [ALLOC-R1 / plano docs/plano_alocacao.md] As chaves-átomo de MonoKey eram STRINGS construídas,
 // copiadas e destruídas a cada operação canônica (medido: storage CanonPoly/MonoKey = 26% do pior
-// pico do expandⁿ³⁸⁴ e 30–60% do churn em ODE/integrate/factor — tmp/mem_bench_report.md). Agora
+// pico do expandⁿ³⁸⁴ e 30–60% do churn em ODE/integrate/factor — evidence/mem_bench_report.md). Agora
 // MonoKey guarda AtomId (u32) e a chave vive UMA vez nesta tabela.
 //
 // POLÍTICA DE IDENTIDADE E CICLO DE VIDA (decisão registrada na entrega R1):
@@ -24,7 +24,7 @@
 //     vaza para include/symmath (proibição do dono respeitada).
 //   * Ciclo de vida = PROCESSO: ids são monotônicos e NUNCA reutilizados; sem eviction (o conjunto
 //     de átomos distintos por processo é limitado peloCanonBudget das operações, medido em dezenas
-//     por workload — tmp/mem_bench_report.md). Referências às chaves permanecem válidas para sempre
+//     por workload — evidence/mem_bench_report.md). Referências às chaves permanecem válidas para sempre
 //     (nós do unordered_map não se movem; vector<const string*> é append-only sob lock exclusivo).
 //     PROPOSTA registrada (não implementada — docs/politica_strings.md §F1): chave estrutural
 //     derivada direto p/ id (o registry key→expr já mapeia cada átomo), mantendo a ordem canônica

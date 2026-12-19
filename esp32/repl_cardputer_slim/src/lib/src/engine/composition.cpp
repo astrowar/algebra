@@ -295,7 +295,7 @@ Expression map_terms(const Expression& expression, ExprFunction function) {
 Expression map_at_levels(const Expression& expression, ExprFunction function, LevelSpec levels) {
   if (expression.is_null()) return expression;
   // [SHC-234] Honest absence must not be reinterpreted as corrupt construction. Measured red state
-  // before this fix (probe tmp/probe_s234.*): the beta-ceiling absence of SHC-205 (a faithful null from
+  // before this fix (probe evidence/probe_s234.*): the beta-ceiling absence of SHC-205 (a faithful null from
   // the functor) flowed into this wrapper, where an optional-wrapped NULL counted as a replacement and
   // the parent rebuild hit the push_operand named reject — leaking a construction error through the pure
   // face, and aborting under the NO_EXCEPTIONS profile (exit 127 measured). The walk now records any

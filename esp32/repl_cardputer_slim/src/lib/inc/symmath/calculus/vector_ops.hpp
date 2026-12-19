@@ -58,7 +58,7 @@ namespace symmath {
 // ('vector_ops_empty_vars'); f que não é expressão escalar coberta compõe ausencia por
 // componente — nunca palpite. Entrada List em gradient é INVÁLIDA (gradiente é de escalar):
 // recusa nomeada 'vector_field_not_a_list'.
-// GT Wolfram medido (tmp/sprint1_wt/wl/gt_out.txt): Grad[x^2*y+Sin[x*y],{x,y}] =
+// GT Wolfram medido (evidence/sprint1_wt/wl/gt_out.txt): Grad[x^2*y+Sin[x*y],{x,y}] =
 // {2*x*y + y*Cos[x*y], x^2 + x*Cos[x*y]} — forma nua apenas (Grad na forma {{x,y}} não
 // avalia no WL, medido em w2/w2b do doc de propostas).
 struct GradientResult {

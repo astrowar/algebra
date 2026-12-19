@@ -1,7 +1,7 @@
 /* plot.h - [SPRINT-1/F3 PLOT-FACE] grade ASCII do plot(f, a..b) em ui/ (C99 puro).
  *
  * A face-ploto vive INTEIRA em ui/: ZERO ROM na biblioteca C++ (decisao registrada em
- * docs/livros/insights_analise_escola_features.md §5 e tmp/sprint1_progress.md). Este par
+ * docs/livros/insights_analise_escola_features.md §5 e evidence/sprint1_progress.md). Este par
  * header/TU e o NUCLEO de desenho: recebe amostras ja coletadas (double; NaN/Inf = ausencia)
  * e publica a grade — a coleta vive no adaptador (avaliacao via Expression da lib).
  *

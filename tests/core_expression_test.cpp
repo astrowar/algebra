@@ -254,7 +254,7 @@ static void test_node_budget_union() {
         "[CONTRACT-NODE-BUDGET] sizeof(Node) ≤ 88 B (NODE-UNION+F6+INLINE; histórico: 192→96→104→88)");
   // [INTRUSIVE-RC] F3 portabilidade (docs/portabilidade_stdcpp.md §3): ownership do Node migra
   // de shared_ptr<const Node> para refcontagem INTRUSIVA na MESMA alocação ([u32 rc][Node],
-  // decisão medida em tmp/intrusive_rc_plan.md). RED-first: os checks abaixo falham enquanto
+  // decisão medida em evidence/intrusive_rc_plan.md). RED-first: os checks abaixo falham enquanto
   // o controle block std viver. Sem átomos nem locks (contrato single-thread 902a475); sem weak.
   check(!std::is_same_v<NodePtr, std::shared_ptr<const Node>>,
         "[INTRUSIVE-RC] NodePtr NÃO é mais std::shared_ptr<const Node>");

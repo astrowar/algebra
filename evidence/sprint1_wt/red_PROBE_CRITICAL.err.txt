@@ -1,0 +1,4 @@
+evidence/sprint1_wt/red_probe_n1n2.cpp: In function 'int main()':
+evidence/sprint1_wt/red_probe_n1n2.cpp:37:9: error: 'classify_critical_point' was not declared in this scope
+   37 |   (void)classify_critical_point(f, Vector{number(0)}, {diff_var(x)});
+      |         ^~~~~~~~~~~~~~~~~~~~~~~
