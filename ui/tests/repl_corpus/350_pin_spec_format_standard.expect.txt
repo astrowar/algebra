@@ -1,7 +1,7 @@
 :format standard
-eval(diff(x^3,x,3))[exato] 3 * x^2
+eval(diff(x^3,x,3))[exato] 6
 :format linear
-eval(diff(x^3,x,3))[exato] 3 * x^2
+eval(diff(x^3,x,3))[exato] 6
 :format pretty
-eval(diff(x^3,x,3))[exato] 3 * x^2
+eval(diff(x^3,x,3))[exato] 6
 q[exato] q

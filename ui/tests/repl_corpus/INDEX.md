@@ -2040,9 +2040,9 @@ resultado; goldens conferidos contra o gabarito antes de `--record`.
 FAIXA USADA NESTE LOTE: 386–392 — nenhum pin existente foi renumerado. no-gt.
 
 ## 386_wf_oscilador_harmonico
-y''+y=0: três rotas de dsolve concordam (cos/sin). A verificação por
-substituição via simplify NÃO fecha em 0 — achado W1 (bug de simplify com
-diff aninhada); golden fixa a caracterização do bug.
+y''+y=0: três rotas de dsolve concordam (cos/sin); verificação por
+substituição via simplify fecha em 0 (achado W1 corrigido: ordem de diff
+aninhada era descartada).
 
 ## 387_wf_circuito_rc
 RC·V'+V=0, RC=1: exp(-t)*C1; numv em t=1,2,5 conferido.
@@ -2061,7 +2061,7 @@ recusado (W3); contorno paramétrico + substituição s=sin t fecha o máximo
 
 ## 391_wf_descida_gradiente
 Min x²+3y² por descida desenrolada (α=1/6): (3,3) → (2,0) → grad (4,0).
-grad publica `3 * 2 * y` (W5, cosmético); sem laço, iteração é manual.
+grad publica `6 * y` (W5 corrigido: fold de coeficientes); sem laço, iteração é manual.
 
 ## 392_wf_area_volume_revolucao
 Área entre x e x² = 1/6; volumes 8π e π/3. Controle positivo.

@@ -3,4 +3,4 @@ dsolve(D(y,x,2)+y==0,y)[exato] <constcoef> cos(x) * C1 + sin(x) * C2
 dsolve(D(y,x,2)+y==0,y,x)[exato] <constcoef> cos(x) * C1 + sin(x) * C2
 dsolve(constcoef,[1,0,1],0,x)[exato] <generic> cos(x) * C1 + sin(x) * C2
 diff(cos(x)*C1+sin(x)*C2,x,2)[exato] -1 * cos(x) * C1 + -1 * sin(x) * C2
-simplify(diff(cos(x)*C1+sin(x)*C2,x,2)+(cos(x)*C1+sin(x)*C2))[exato] cos(x) * C1 + cos(x) * C2 - sin(x) * C1 + sin(x) * C2
+simplify(diff(cos(x)*C1+sin(x)*C2,x,2)+(cos(x)*C1+sin(x)*C2))[exato] 0

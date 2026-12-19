@@ -93,6 +93,57 @@ Expression fold_numeric_subtrees(const Expression& e, bool in_add) {
   }
 }
 
+/* [W5] Coeficiente numérico de um Mul achatado: '3 * 2 * y' -> '6 * y'. Passa
+ * primeiro pelo fold de subárvores fechadas e depois combina os fatores
+ * puramente numéricos de cada Mul (2+ fatores) num único fator via
+ * full_simplify. Só nas faces de cálculo (grad/jac/hess/curl/...): o fold
+ * global de op_eval preserva a forma '2 * cos(t) * -1 * sin(t)' pinada. */
+Expression combine_mul_coeffs(const Expression& e) {
+  if (e.is_null() || e.args().empty()) return e;
+  std::vector<Expression> rebuilt;
+  for (const Expression& arg : e.args()) rebuilt.push_back(combine_mul_coeffs(arg));
+  if (e.type() == NodeType::Mul && rebuilt.size() >= 2u) {
+    /* fatores numericos recursivos (achata SO para contar/dobrar) */
+    std::vector<Expression> numeric, other;
+    for (const Expression& f : rebuilt) {
+      if (f.type() == NodeType::Mul) {
+        for (const Expression& g : f.args())
+          (subtree_is_closed_numeric(g) ? numeric : other).push_back(g);
+      } else {
+        (subtree_is_closed_numeric(f) ? numeric : other).push_back(f);
+      }
+    }
+    if (numeric.size() >= 2u) {
+      const Expression coeff = full_simplify(make_mul(numeric));
+      /* produto ±1: preservar a forma de sinal aninhada ('w - (-1 * w)') em
+       * vez de achatar para 'w + 1 * w' — só dobra coeficiente 'de verdade'. */
+      const bool coeff_is_pm1 =
+          coeff.type() == NodeType::Rational && coeff.try_rational().has_value() &&
+          (*coeff.try_rational() == Rational{1} || *coeff.try_rational() == Rational{-1});
+      if (!coeff.is_null() && !coeff_is_pm1) {
+        std::vector<Expression> out;
+        out.push_back(coeff);
+        for (const Expression& f : other) out.push_back(f);
+        return out.size() == 1u ? out.front() : make_mul(out);
+      }
+    }
+  }
+  switch (e.type()) {
+    case NodeType::Add: return rebuilt.size() == 1u ? rebuilt.front() : make_add(rebuilt);
+    case NodeType::Mul: return rebuilt.size() == 1u ? rebuilt.front() : make_mul(rebuilt);
+    case NodeType::Pow:
+      return rebuilt.size() == 2u ? make_pow(rebuilt[0], rebuilt[1]) : e;
+    case NodeType::List: return list(rebuilt);
+    case NodeType::Fn:
+      if (is_custom_function(e)) return custom_function(custom_function_name(e), rebuilt);
+      return make_fn(e.fn_kind(), rebuilt);
+    default: return e;
+  }
+}
+Expression fold_coeffs(const Expression& e) {
+  return combine_mul_coeffs(fold_numeric_subtrees(e));
+}
+
 /* [AUDIT-REPL/E1] O sistema que chegou tem ALGUMA EQUACAO ('==')? solve() consome EQUACOES: um
  * membro sem no relacional Equal nao traz relacao alguma para resolver. Medido RED: 'solve(x,y)'
  * e 'solve(1,x)' recusavam CRUO ('entrada invalida para esta operacao' SEM <token>, audit E1),
@@ -178,13 +229,21 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
           /* tentativa COM hypotheses já deu ausência tipada: o literal da lib é a causa */
           return conv_refuse(rsn);
         }
-        /* caminho SEM declarações envolvidas: cálculo real atual (byte-idêntico ao pré-F2) */
+        /* caminho SEM declarações envolvidas: cálculo real atual (byte-idêntico ao pré-F2)
+         * para ordem 1. [W1] a ordem era DESCARTADA aqui (diff(f,x,2) aninhado virava
+         * derivada primeira: simplify(diff(x^2,x,2)-2) publicava -2+2*x). Iterar a
+         * fábrica com canal de razão preserva os literais de recusa em cada passo. */
         {
-          const char* r2 = nullptr;
-          Expression r = differentiate_with_reason(args[0], args[1], Assumptions{}, &r2);
-          if (r.is_null()) {
-            if (r2 != nullptr) return conv_refuse(r2);
-            return conv_refuse("differentiate_absent");
+          Expression r = args[0];
+          long long step;
+          for (step = 0; step < order; step++) {
+            const char* r2 = nullptr;
+            Expression next = differentiate_with_reason(r, args[1], Assumptions{}, &r2);
+            if (next.is_null()) {
+              if (r2 != nullptr) return conv_refuse(r2);
+              return conv_refuse("differentiate_absent");
+            }
+            r = next;
           }
           *out = r;
           return true;
@@ -987,7 +1046,9 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
       }
       std::vector<Expression> comps;
       comps.reserve(r.components.size());
-      for (const Expression& c : r.components) comps.push_back(fold_if_pure_numeric(c));
+      /* [W5] fold de subárvores numéricas FECHADAS (3*2*y -> 6*y), não só a
+       * árvore inteira: fold_if_pure_numeric deixava coeficientes crus. */
+      for (const Expression& c : r.components) comps.push_back(fold_coeffs(c));
       *out = list(comps);
       return true;
     }
@@ -1007,7 +1068,7 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
       for (const Vector& row : rows) {
         std::vector<Expression> folded_row;
         folded_row.reserve(row.size());
-        for (const Expression& el : row) folded_row.push_back(fold_if_pure_numeric(el));
+        for (const Expression& el : row) folded_row.push_back(fold_coeffs(el));
         rows_out.push_back(list(std::move(folded_row)));
       }
       *out = list(std::move(rows_out));
@@ -1031,7 +1092,7 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
       for (const Vector& row : rows) {
         std::vector<Expression> folded_row;
         folded_row.reserve(row.size());
-        for (const Expression& el : row) folded_row.push_back(fold_if_pure_numeric(el));
+        for (const Expression& el : row) folded_row.push_back(fold_coeffs(el));
         rows_out.push_back(list(std::move(folded_row)));
       }
       *out = list({list(std::move(rows_out)), symbol(hessian_certainty_name(r.certainty))});
@@ -1048,7 +1109,7 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
       }
       /* div publica ESCALAR (lista-de-1 na lib, convenção do header): a face REPL desembrulha —
        * GT Wolfram Div[{yz,xz+2y,xy},{x,y,z}]=2 sai como '2' (molde N2.4). */
-      *out = fold_if_pure_numeric(r.value.front());
+      *out = fold_coeffs(r.value.front());
       return true;
     }
     if (name == "curl") {
@@ -1062,7 +1123,7 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
       }
       std::vector<Expression> comps;
       comps.reserve(r.value.size());
-      for (const Expression& c : r.value) comps.push_back(fold_if_pure_numeric(c));
+      for (const Expression& c : r.value) comps.push_back(fold_coeffs(c));
       *out = list(std::move(comps));
       return true;
     }
@@ -1074,7 +1135,7 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
          * literal append-only próprio da cara (paridade de comunicação <differentiate_absent>). */
         return conv_refuse("scalar_curl_absent");
       }
-      *out = fold_if_pure_numeric(r);
+      *out = fold_coeffs(r);
       return true;
     }
     if (name == "classify_critical_point") {

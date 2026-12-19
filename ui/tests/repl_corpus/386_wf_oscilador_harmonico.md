@@ -10,9 +10,9 @@ clássico de física (oscilador harmônico, mola-massas).
 classe `constcoef [1,0,1], 0` (coeficientes por índice de derivada, do mais
 baixo ao mais alto); verifica por diferenciação e substituição.
 
-**Resultado.** As três rotas concordam. A verificação por substituição
-(`simplify(diff(solução, x, 2) + solução)`) **não fecha em 0** — produz
-`cos(x)*C1 + cos(x)*C2 - sin(x)*C1 + sin(x)*C2`. Achado **W1** (bug de
-`simplify` ao combinar a forma `Mul(-1, ·)` da saída de `diff` aninhada);
-o literal equivalente sem `diff` aninhada zera corretamente. O golden fixa
-a caracterização do bug, não o comportamento desejado.
+**Resultado.** As três rotas concordam e a verificação por substituição
+(`simplify(diff(solução, x, 2) + solução)`) fecha em `0`. Achado **W1**
+(corrigido): a derivada aninhada no caminho sem declarações de
+`eval_expression_op` descartava `order` e calculava sempre a derivada
+primeira — a correção itera `differentiate_with_reason` `order` vezes.
+O golden fixa o comportamento correto.

@@ -9,8 +9,8 @@
 (2,0).
 
 **Resultado.** Correto. Achados de design: (a) não há constructo de iteração
-— o algoritmo é desenrolado à mão com bindings; (b) `grad` publica
-`3 * 2 * y` em vez de `6 * y` (W5, cosmético: falta dobrar o coeficiente
-numérico na construção do gradiente); (c) `optimize` só é univariada
-(`not-supported` em 2 variáveis) — a descida manual é o único caminho
-multivariável hoje.
+— o algoritmo é desenrolado à mão com bindings; (b) `grad` publicava
+`3 * 2 * y` em vez de `6 * y` (W5, **corrigido**: fold de coeficientes
+numéricos de `Mul` nas faces de cálculo via `fold_coeffs`); (c) `optimize`
+só é univariada (`not-supported` em 2 variáveis) — a descida manual é o
+único caminho multivariável hoje.

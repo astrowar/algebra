@@ -16,19 +16,20 @@ mão antes de `--record`.
 
 ## Achados
 
-### W1 — `simplify` erra ao combinar saída de `diff` aninhada (ALTO)
+Status (19/dez/2026): **W1 e W5 corrigidos**; W2, W3 e W4 são fronteiras
+de lib (sistemas não-lineares, avaliação numérica de transcendentes,
+digitação de `erf`) — documentadas abaixo como ausência honesta, não como
+bugs de borda.
 
-`diff(cos(x)*C1+sin(x)*C2, x, 2)` é correto (`-1 * cos(x) * C1 + -1 * sin(x) * C2`),
-mas `simplify(diff(...) + (cos(x)*C1+sin(x)*C2))` produz
-`cos(x)*C1 + cos(x)*C2 - sin(x)*C1 + sin(x)*C2` em vez de `0`. O literal
-equivalente sem `diff` aninhada zera corretamente. Ou seja: a verificação
-por substituição — o hábito que os livros ensinam para validar soluções de
-EDO — dá falso negativo no REPL. Suspeita: a combinação de monômios com
-coeficiente `Mul(-1, ·)` da saída de `diff` quando o argumento de `simplify`
-contém uma chamada `diff` aninhada. **Corrigir na lib (`simplify`) ou na
-borda?** Reprodução isolada é trivial; investigar primeiro se o defeito é
-do `simplify` sobre a AST já avaliada ou da avaliação aninhada de `diff`
-dentro de `simplify`. Casos 386 pinam a caracterização.
+### W1 — `simplify` erra ao combinar saída de `diff` aninhada (ALTO) — CORRIGIDO
+
+`diff(cos(x)*C1+sin(x)*C2, x, 2)` é correto, mas `simplify(diff(...) + (cos(x)*C1+sin(x)*C2))`
+produzia um resultado não nulo. Causa raiz (na borda, não na lib): o caminho
+sem declarações de `eval_expression_op` chamava `differentiate_with_reason`
+**sem passar `order`** — derivada aninhada virava sempre a primeira
+(`simplify(diff(x^2,x,2)-2)` publicava `-2 + 2*x`). Correção: iterar a
+fábrica `order` vezes, preservando os literais de recusa. Casos 350 e 386
+regenerados; verificação por substituição fecha em `0`.
 
 ### W2 — Sistemas não-lineares recusados (MÉDIO, ausência honesta)
 
@@ -56,12 +57,13 @@ numérico só vem por `n_integrate` (quadratura, com aviso honesto). Melhor
 design: digitar `erf` (e conferir `gamma`) no canal de transcendentes —
 fecha o ciclo exato → numérico sem sair do REPL.
 
-### W5 — `grad` publica coeficientes crus (COSMÉTICO)
+### W5 — `grad` publica coeficientes crus (COSMÉTICO) — CORRIGIDO
 
-`grad(x^2+3*y^2,[x,y])` → `list(2 * x, 3 * 2 * y)` em vez de
-`list(2 * x, 6 * y)`. O coeficiente numérico não é dobrado na construção
-do gradiente. Melhor design: passar o resultado do gradiente pelo mesmo
-fold numérico fechado do F1 (ou `simplify` leve) antes de publicar.
+`grad(x^2+3*y^2,[x,y])` publicava `list(2 * x, 3 * 2 * y)`. Correção:
+`fold_coeffs` nas faces de cálculo (grad/jac/hess/divergence/curl/
+scalar_curl) — fold de subárvores fechadas + combinação de fatores
+numéricos de cada `Mul` (com exceção de produtos ±1, que preservam a
+forma de sinal). Casos 310 e 391 regenerados.
 
 ## Designs positivos (o que já funciona bem)
 
