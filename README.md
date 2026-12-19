@@ -38,14 +38,26 @@ Names below are the current public API in `include/symmath/`; the umbrella heade
 
 ## Quick start
 
-Requirements: CMake ≥ 3.16, a C++17 compiler (validated on MinGW-w64 GCC 16.2 and MSVC-style flag paths in CMake), Git optional. The library builds as the target `symmath`.
+Requirements: CMake ≥ 3.20 (presets; o mínimo declarado no projeto é 3.16), Ninja, um compilador C++23 no PATH (validado em MinGW-w64 GCC 16.2; em Windows adicione o `bin` do MinGW ao PATH antes). A biblioteca compila como alvo `symmath`.
 
 ```sh
-cmake -S . -B build                      # host build, exception-free by default
-cmake --build build -j
-ctest --test-dir build                   # 29 registered tests (suites + examples/demos)
-./build/symmath_api_tour.exe             # executable tour of the public surface
+cmake --preset host-dev                 # configure canônico de dev/testes (build/)
+cmake --build --preset host-dev -j      # compila a lib + todas as suítes
+ctest --preset host-dev                 # 30 testes registrados (suites + demos)
+./build/symmath_api_tour.exe            # tour executável da superfície pública
+
+# verificação completa em um comando (lib + REPL + guard strings):
+bash tools/full_check.sh
 ```
+
+Layout de build (tudo ignorado pelo git, regenerável):
+
+| Diretório | Preset | Papel |
+|---|---|---|
+| `build/` | `host-dev` | Build canônico de host/testes (Release + exceptions p/ alloc_stress + lib -O2) |
+| `build-embed/` | `host-embed` | Perfil flash embarcado (-Os/-Oz + gc-sections) para gates de ROM (`docs/size_ledger.md`) |
+| `ui/build/` | `ui-core` | UI puro C99: core + suítes, sem adaptador |
+| `ui/build-adapter/` | `ui-adapter` | REPL + adaptador linkado contra `build/libsymmath.a` (extinge o antigo `build-ui-sym`, segunda configuração da raiz) |
 
 Build options (all off unless stated):
 
@@ -121,15 +133,13 @@ Working examples live in `examples/`: `embedded_min.cpp` (smallest possible cons
 The text layer is a separate project under `ui/` with its own CMake build. Its core is pure C99 (no malloc, no stdio, no C++ headers); only the adapter links the library.
 
 ```sh
-cmake -S ui -B ui/build                              # core + suites
-cmake --build ui/build && ctest --test-dir ui/build  # 8 suites
+cmake -S ui --preset ui-core                      # core + suítes (8 suites)
+cmake --build ui/build && ctest --test-dir ui/build
 
-# adapter against the real library
-cmake -S . -B build-ui-sym -DSYMMATH_ALLOW_EXCEPTIONS=ON
-cmake --build build-ui-sym --target symmath
-cmake -S ui -B ui/build-adapter -DSMU_BUILD_ADAPTER=ON \
-      -DSYMMATH_INCLUDE=<repo>/include -DSYMMATH_LIB=<repo>/build-ui-sym/libsymmath.a
-cmake --build ui/build-adapter
+# adapter against the real library (requer build/ do preset host-dev da raiz já construído)
+cmake -S ui --preset ui-adapter                   # aponta SYMMATH_LIB para <raiz>/build/libsymmath.a
+cmake --build ui/build-adapter && ctest --test-dir ui/build-adapter   # corpus REPL + regressões
+```
 ./ui/build-adapter/smu_adapter.exe --selftest        # integration check
 ```
 

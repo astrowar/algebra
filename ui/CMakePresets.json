@@ -1,0 +1,42 @@
+{
+  "version": 8,
+  "cmakeMinimumRequired": { "major": 3, "minor": 20 },
+  "configurePresets": [
+    {
+      "name": "ui-core",
+      "displayName": "UI puro C99 — core + suítes (sem adaptador)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build",
+      "cacheVariables": {}
+    },
+    {
+      "name": "ui-adapter",
+      "displayName": "REPL UI + adaptador linkado contra a lib do build canônico da raiz",
+      "description": "Requer o preset host-dev da RAIZ construído antes (lib symmath em <raiz>/build/). Extingue o antigo build-ui-sym (segunda configuração da raiz redundante).",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build-adapter",
+      "cacheVariables": {
+        "SMU_BUILD_ADAPTER": "ON",
+        "SYMMATH_INCLUDE": "${sourceDir}/../include",
+        "SYMMATH_LIB": "${sourceDir}/../build/libsymmath.a"
+      }
+    }
+  ],
+  "buildPresets": [
+    { "name": "ui-core", "configurePreset": "ui-core" },
+    { "name": "ui-adapter", "configurePreset": "ui-adapter" }
+  ],
+  "testPresets": [
+    {
+      "name": "ui-core",
+      "configurePreset": "ui-core",
+      "output": { "outputOnFailure": true }
+    },
+    {
+      "name": "ui-adapter",
+      "configurePreset": "ui-adapter",
+      "output": { "outputOnFailure": true },
+      "description": "ctest do REPL (corpus + suítes de parser/render/sessão)"
+    }
+  ]
+}

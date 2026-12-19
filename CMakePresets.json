@@ -1,0 +1,41 @@
+{
+  "version": 8,
+  "cmakeMinimumRequired": { "major": 3, "minor": 20 },
+  "configurePresets": [
+    {
+      "name": "host-dev",
+      "displayName": "Host dev/test — exceptions ON (alloc_stress) + lib -O2 (DEV_OPT)",
+      "description": "Configuração canônica de desenvolvimento/testes em host. Exceções são diagnóstico: o caminho embarcado permanece exception-free por padrão.",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "SYMMATH_ALLOW_EXCEPTIONS": "ON",
+        "SYMMATH_DEV_OPT": "ON"
+      }
+    },
+    {
+      "name": "host-embed",
+      "displayName": "Perfil flash embarcado (-Os/-Oz + gc-sections) para gates de ROM",
+      "description": "Medição de tamanho (docs/size_ledger.md). Não roda a suíte completa de testes como portão — é perfil de embedimento.",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build-embed",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "MinSizeRel",
+        "SYMMATH_EMBEDDED_PROFILE": "ON"
+      }
+    }
+  ],
+  "buildPresets": [
+    { "name": "host-dev", "configurePreset": "host-dev" },
+    { "name": "host-embed", "configurePreset": "host-embed" }
+  ],
+  "testPresets": [
+    {
+      "name": "host-dev",
+      "configurePreset": "host-dev",
+      "output": { "outputOnFailure": true },
+      "description": "ctest raiz (suites da biblioteca)"
+    }
+  ]
+}
