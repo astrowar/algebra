@@ -210,6 +210,15 @@ host chama; contrato stateless preservado). Auditoria registrada em
 - Performance de `expand_walk`: fora de escopo (linhas ≤ 512 bytes; medir
   antes de otimizar — casa: nada sem medir).
 
+**Concluída em 19/dez/2026** (`test(repl): Fase 6`): novo alvo
+`test_session_expansion` (sessão real + adaptador) com 7 grupos de
+propriedades da expansão — valor/recursão, sombreamento, escopo de uso da
+fonte, designadores aninhados, solve/lista, ciclos/`_` não definido e
+profundidade de cadeia (teto `SYM_UI_MAX_VARS`). `test_fuzz` já exercitava
+linhas aleatórias contra a sessão (com test_engine); as propriedades
+semânticas precisavam do engine real. `full_check`: lib 30/30, UI
+**334/334**, guard OK.
+
 ## O que NÃO fazer
 
 - Não fundir `run_call` e `eval_expression_op`.

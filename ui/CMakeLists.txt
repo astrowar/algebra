@@ -191,6 +191,14 @@ if(SMU_BUILD_ADAPTER)
   set_target_properties(test_universal_expr PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
   add_test(NAME test_universal_expr COMMAND test_universal_expr)
 
+  # [REFACTOR/Fase 6] Propriedades da expansao de bindings sobre sessao REAL
+  # + adaptador (designador, escopo de uso, ciclos, profundidade).
+  add_executable(test_session_expansion tests/test_session_expansion.cpp)
+  target_include_directories(test_session_expansion PRIVATE ${SYMMATH_INCLUDE})
+  target_link_libraries(test_session_expansion PRIVATE symmath_adapter_lib sym_ui_core ${SYMMATH_LIB})
+  set_target_properties(test_session_expansion PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
+  add_test(NAME test_session_expansion COMMAND test_session_expansion)
+
   # [BUG-1] Teste de PROPRIEDADE do round-trip: format -> sm_render_pretty -> sm_parse deve
   # devolver uma arvore EQUIVALENTE (evidence/repl_bug_report.md). Linka sym_ui_core + libsymmath.
   add_executable(test_roundtrip_pretty tests/test_roundtrip_pretty.cpp)
