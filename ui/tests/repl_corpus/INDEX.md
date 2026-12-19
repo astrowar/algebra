@@ -2091,3 +2091,24 @@ a linearizacao; series exibe -theta^3/6; dsolve constcoef cos(2t)/sin(2t);
 verificacao por substituicao -> 0; periodo pi. Fronteira W10: derivada pela
 definicao (quociente de diferencas) e limites em +-inf devolvem <unknown>
 (motor de limites mono-variavel, coeficientes Rational).
+
+Lote WORKFLOWS DE ALGEBRA LINEAR (A1 caps 8/10/12; scripts encadeados que
+chegam a um resultado: sistema -> tensoes/correntes -> verificacao).
+FAIXA: 397-400. no-gt.
+
+## 397_wf_circuito_nodal
+Analise nodal Vs=12, R=2/3/1/6: solve 2x2 -> V1=252/41, V2=216/41; correntes
+por lei de Ohm encadeadas; balanco de potencia exato 1440/41. numv recusa
+racionais exatos por disciplina (verificacao e a igualdade das fracoes).
+
+## 398_wf_autovalores
+det(A-lambda I) -> -lambda^3+9lambda^2-23lambda+15; roots 1,3,5; autovetores
+por solve 2x2 com normalizacao x=1; verificacao matmul(A,v)=lambda*v.
+
+## 399_wf_gram_schmidt
+Ortonormalizar (1,1,0),(1,0,1): norm, project_onto (pivo nao normalizado),
+residuo montado a mao (sem aritmetica de listas), dot(u1,u2)=0.
+
+## 400_wf_equilibrio_estrutura
+Junta com peso W=100: solve 2x2 -> T1=125, T2=-75 (compressao); verificacao
+componente a componente; magnitude ~145.77.

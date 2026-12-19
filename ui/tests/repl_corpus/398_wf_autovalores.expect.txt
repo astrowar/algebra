@@ -1,0 +1,12 @@
+det([[2-lambda,1,0],[1,2-lambda,0],[0,0,5-lambda]])[exato] -lambda^3 + 9 * lambda^2 - 23 * lambda + 15
+roots(-lambda^3+9*lambda^2-23*lambda+15,lambda)[exato] <converged> resultados:
+1) 1
+2) 3
+3) 5
+condicoes:
+completude:completa
+solve([-x+y==0, x==1],[x,y])[exato] <complete> x=1, y=1
+solve([x+y==0, x==1],[x,y])[exato] <complete> x=1, y=-1
+matmul([[2,1,0],[1,2,0],[0,0,5]],[[1],[1],[0]])[exato] list(list(3),list(3),list(0))
+matmul([[2,1,0],[1,2,0],[0,0,5]],[[1],[-1],[0]])[exato] list(list(1),list(-1),list(0))
+matmul([[2,1,0],[1,2,0],[0,0,5]],[[0],[0],[1]])[exato] list(list(0),list(0),list(5))
