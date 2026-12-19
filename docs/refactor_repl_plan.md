@@ -106,6 +106,13 @@ interno `ui/src/session_internal.h` (funções compartilhadas un-static;
 `sm_command_count`/`sm_command_name` em vez da tabela `commands` local.
 `full_check`: lib 30/30, UI **333/333**, guard OK; zero diff em `.expect.txt`.
 
+Refino do escopo (mesma fase): `exp_ctx` plano (array de sombreamento com
+push/pop) virou `exp_state` compartilhado (ciclo/profundidade) + `exp_scope`
+lexical com `parent` — cada designador abre um filho no frame da chamada e
+`is_shadowed` sobe a cadeia; a fonte de binding resolve no escopo do uso.
+Sem mudança de comportamento (333/333 + sonda de aninhamento: `diff(y,x)`
+com `y=x+1` → `1`, `diff(diff(x^2,x),x)` → `2`).
+
 ## Fase 3 — Descompor o adaptador (3–4 dias)
 
 Primeiro, criar biblioteca: `symmath_adapter_lib` (STATIC) em `ui/CMakeLists.txt`

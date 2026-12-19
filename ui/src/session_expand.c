@@ -143,18 +143,25 @@ bool decl_function_var(const char* expr, char* var_out, size_t cap) {
   return true;
 }
 
-/* Contexto de expansao: marca bindings em resolucao para detectar CICLO
- * (p -> q -> p) por recusa NOMEADA em vez de aninhamento infinito ou lixo. */
+/* Estado de UMA expansao de linha (compartilhado por todos os escopos):
+ * marca bindings em resolucao para detectar CICLO (p -> q -> p) por recusa
+ * NOMEADA em vez de aninhamento infinito ou lixo. */
 typedef struct {
   sm_session* s;
   bool busy[SYM_UI_MAX_VARS];
   unsigned depth;
-  /* [BIND-DESIGNATOR] variaveis designadas pela chamada corrente (diff(f,x),
-   * solve(eq,x), grad(f,[x,y])...): ocorrencias delas nos OUTROS argumentos
-   * sao locais, nao bindings de sessao — nao expandem. */
+} exp_state;
+
+/* Escopo lexical de designadores: cada chamada designadora (diff(f,x),
+ * solve(eq,x), grad(f,[x,y])...) abre um FILHO de `parent`; ocorrencias dos
+ * nomes designados nos demais argumentos sao locais, nao bindings de sessao
+ * — nao expandem. Lookup sobe a cadeia parent ate a raiz. Sem heap: o filho
+ * vive no frame da chamada que o abre (recursao de expand_walk). */
+typedef struct exp_scope {
+  struct exp_scope* parent;
   char shadow[SYM_UI_MAX_ARGS][SYM_UI_MAX_NAME];
   unsigned n_shadow;
-} exp_ctx;
+} exp_scope;
 
 /* [BIND-DESIGNATOR] Chamadas cuja posicao de variavel DESIGNA uma variavel
  * (nao um valor): expandir o binding ali destroi a chamada ('x=0' fazia
@@ -180,10 +187,12 @@ unsigned sm_designator_mode(const char* name, unsigned len) {
   return 0;
 }
 
-static bool is_shadowed(const exp_ctx* cx, const char* name, unsigned len) {
+static bool is_shadowed(const exp_scope* scope, const char* name, unsigned len) {
   unsigned k;
-  for (k = 0; k < cx->n_shadow; k++) {
-    if (sm_strlen(cx->shadow[k]) == len && span_same(name, len, cx->shadow[k])) return true;
+  for (; scope != NULL; scope = scope->parent) {
+    for (k = 0; k < scope->n_shadow; k++) {
+      if (sm_strlen(scope->shadow[k]) == len && span_same(name, len, scope->shadow[k])) return true;
+    }
   }
   return false;
 }
@@ -191,11 +200,12 @@ static bool is_shadowed(const exp_ctx* cx, const char* name, unsigned len) {
 /* Miolo recursivo: expande src em out (buffer do chamador, contador n).
  * Referencias a bindings viram "(<fonte expandida>)"; '_' usa o slot ultimo.
  * Profundidade limitada a SYM_UI_MAX_VARS (cada nivel consome um binding). */
-static exp_rc expand_walk(sm_session* s, exp_ctx* cx, const char* src,
-                          char* out, size_t cap, size_t* n, unsigned* err_col) {
+static exp_rc expand_walk(sm_session* s, exp_state* es, const exp_scope* scope,
+                          const char* src, char* out, size_t cap, size_t* n,
+                          unsigned* err_col) {
   unsigned len = (unsigned)sm_strlen(src);
   unsigned i = 0;
-  if (cx->depth >= SYM_UI_MAX_VARS) {
+  if (es->depth >= SYM_UI_MAX_VARS) {
     *err_col = 0;
     return EXP_CYCLE;
   }
@@ -253,26 +263,27 @@ static exp_rc expand_walk(sm_session* s, exp_ctx* cx, const char* src,
               unsigned di = (dmode == 1) ? 1u : nspans - 1u;
               unsigned a;
               bool ok = true;
-              /* [BIND-DESIGNATOR] empilha os nomes designados (identificadores do
-               * span-designador, ex.: 'x' ou '[x, y]') para sombrear nos demais args */
-              unsigned saved_shadow = cx->n_shadow;
+              /* [BIND-DESIGNATOR] abre escopo FILHO (parent = escopo corrente) com
+               * os nomes designados (identificadores do span-designador, ex.: 'x'
+               * ou '[x, y]') para sombrear nos demais argumentos */
+              exp_scope inner;
+              unsigned t0;
+              inner.parent = (exp_scope*)scope;
+              inner.n_shadow = 0;
               {
                 unsigned as0 = spans[di];
                 unsigned ae0 = (di + 1u < nspans) ? spans[di + 1u] - 1u : q;
-                unsigned t0 = as0;
-                while (t0 < ae0) {
+                for (t0 = as0; t0 < ae0; t0++) {
                   if (ident_start(src[t0]) && (t0 == as0 || !ident_cont((unsigned char)src[t0 - 1u]))) {
                     unsigned t1 = t0;
                     unsigned t2;
                     while (t1 < ae0 && ident_cont((unsigned char)src[t1])) t1++;
-                    if (cx->n_shadow < SYM_UI_MAX_ARGS && t1 - t0 + 1u <= SYM_UI_MAX_NAME) {
-                      for (t2 = 0; t2 < t1 - t0; t2++) cx->shadow[cx->n_shadow][t2] = src[t0 + t2];
-                      cx->shadow[cx->n_shadow][t1 - t0] = '\0';
-                      cx->n_shadow++;
+                    if (inner.n_shadow < SYM_UI_MAX_ARGS && t1 - t0 + 1u <= SYM_UI_MAX_NAME) {
+                      for (t2 = 0; t2 < t1 - t0; t2++) inner.shadow[inner.n_shadow][t2] = src[t0 + t2];
+                      inner.shadow[inner.n_shadow][t1 - t0] = '\0';
+                      inner.n_shadow++;
                     }
                     t0 = t1;
-                  } else {
-                    t0++;
                   }
                 }
               }
@@ -299,7 +310,7 @@ static exp_rc expand_walk(sm_session* s, exp_ctx* cx, const char* src,
                   if (alen + 1u > sizeof(abuf)) { *err_col = i; return EXP_OVERFLOW; }
                   for (t3 = 0; t3 < alen; t3++) abuf[t3] = src[as + t3];
                   abuf[alen] = '\0';
-                  rc = expand_walk(s, cx, abuf, out, cap, n, err_col);
+                  rc = expand_walk(s, es, &inner, abuf, out, cap, n, err_col);
                   if (rc != EXP_OK) return rc;
                   (void)an;
                 }
@@ -308,7 +319,6 @@ static exp_rc expand_walk(sm_session* s, exp_ctx* cx, const char* src,
                   out[(*n)++] = ',';
                 }
               }
-              cx->n_shadow = saved_shadow; /* desempilha os designadores */
               if (*n + 1u >= cap) { *err_col = i; return EXP_OVERFLOW; }
               out[(*n)++] = ')';
               i = q + 1u;
@@ -323,7 +333,7 @@ static exp_rc expand_walk(sm_session* s, exp_ctx* cx, const char* src,
           return EXP_UNSET_LAST;
         }
         rep = s->last;
-      } else if (is_shadowed(cx, src + i, j - i) &&
+      } else if (is_shadowed(scope, src + i, j - i) &&
                  !(find_var(s, src + i, j - i) != NULL && find_var(s, src + i, j - i)->kind == 1u)) {
         /* sombreamento vale para bindings de VALOR; declaracoes de funcao
          * (kind 1) seguem o caminho DECL-FIRST abaixo (y(x) -> y) */
@@ -412,20 +422,22 @@ static exp_rc expand_walk(sm_session* s, exp_ctx* cx, const char* src,
       if (rep_ix >= 0) {
         /* referencia a binding: resolve RECURSIVAMENTE (escopo pleno) */
         exp_rc rc;
-        if (cx->busy[rep_ix]) {
+        if (es->busy[rep_ix]) {
           *err_col = i;
           return EXP_CYCLE;
         }
-        cx->busy[rep_ix] = true;
-        cx->depth++;
+        es->busy[rep_ix] = true;
+        es->depth++;
         if (*n + 1u + 1u >= cap) {
           *err_col = i;
           return EXP_OVERFLOW;
         }
         out[(*n)++] = '(';
-        rc = expand_walk(s, cx, s->vars[rep_ix].expr, out, cap, n, err_col);
-        cx->depth--;
-        cx->busy[rep_ix] = false;
+        /* fonte do binding resolve no escopo DO USO: designador ativo continua
+         * sombreando dentro da fonte expandida (lexico, nao estatico) */
+        rc = expand_walk(s, es, scope, s->vars[rep_ix].expr, out, cap, n, err_col);
+        es->depth--;
+        es->busy[rep_ix] = false;
         if (rc != EXP_OK) {
           return rc;
         }
@@ -481,19 +493,21 @@ static exp_rc expand_walk(sm_session* s, exp_ctx* cx, const char* src,
  * chamadores). Tokenizacao maximal: "xy" nao expande "x"; o 'e' de "1e3" nao
  * eh token porque vem apos digito. */
 exp_rc expand_bindings(sm_session* s, const char* src, unsigned* err_col) {
-  exp_ctx cx;
+  exp_state es;
+  exp_scope root;
   exp_rc rc;
   size_t n = 0;
   {
     unsigned k;
     for (k = 0; k < SYM_UI_MAX_VARS; k++) {
-      cx.busy[k] = false;
+      es.busy[k] = false;
     }
   }
-  cx.s = s;
-  cx.depth = 0;
-  cx.n_shadow = 0;
-  rc = expand_walk(s, &cx, src, s->subs, sizeof(s->subs), &n, err_col);
+  es.s = s;
+  es.depth = 0;
+  root.parent = NULL; /* raiz: sem designador ativo */
+  root.n_shadow = 0;
+  rc = expand_walk(s, &es, &root, src, s->subs, sizeof(s->subs), &n, err_col);
   if (rc == EXP_OK) {
     s->subs[n] = '\0';
   }
