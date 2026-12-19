@@ -358,8 +358,16 @@ set_tests_properties(math_solver PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;E
 add_executable(symmath_math_algebra
   tests/runner_math_algebra.cpp
   tests/algebraic_domain_test.cpp)         # [F4] domínio algébrico: radicais puros, igualdade estrutural
+target_sources(symmath_math_algebra PRIVATE
+  tests/algebra_rational_reduce_test.cpp)  # [ONDA-1/LIB item2] rational_reduce/report — hess Ex6.7 <256B + recusas nomeadas (append-only)
 target_link_libraries(symmath_math_algebra PRIVATE symmath)
 add_test(NAME math_algebra COMMAND symmath_math_algebra algebra)
+# Entrada ctest PRÓPRIA da suíte (append-only, molde dos blocos integration_campaign/
+# transformation_stress): roda o TU pelo NOME da suíte via filtro argv do suite_main genérico —
+# `ctest -R algebra` continua válido (casa os dois) e o gate do portão vê a nova âncora verde.
+add_test(NAME math_algebra_rational_reduce COMMAND symmath_math_algebra algebra_rational_reduce)
+set_tests_properties(math_algebra_rational_reduce PROPERTIES
+                     FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
 set_tests_properties(math_algebra PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
 
 # Família linalg — REATIVADA pela fatia SPRINT-1 F1 [LINALG-CROSS]: geometria de vetores

@@ -1,0 +1,35 @@
+certainty=reported_unverified rows=2 cols=2
+--- H[1][1] cru 487 B ---
+add(add(mul(add(mul(y,mul(2,x)),add(mul(y,mul(2,x)),mul(x,y,2))),pow(add(pow(x,2),pow(y,2)),-1)),mul(add(mul(y,add(pow(x,2),mul(-1,pow(y,2)))),mul(x,y,mul(2,x))),mul(-1,pow(add(pow(x,2),pow(y,2)),-2),mul(2,x)))),add(mul(add(mul(y,add(pow(x,2),mul(-1,pow(y,2)))),mul(x,y,mul(2,x))),mul(-1,pow(add(pow(x,2),pow(y,2)),-2),mul(2,x))),mul(mul(x,y,add(pow(x,2),mul(-1,pow(y,2)))),add(mul(-1,mul(-2,pow(add(pow(x,2),pow(y,2)),-3),mul(2,x)),mul(2,x)),mul(-1,pow(add(pow(x,2),pow(y,2)),-2),2)))))
+REDUZIU failed=0 kind=0 reason=<null> TAMANHO=135
+   mul(add(mul(-4,pow(x,3),pow(y,3)),mul(12,x,pow(y,5))),pow(add(pow(y,6),pow(x,6),mul(3,pow(x,4),pow(y,2)),mul(3,pow(x,2),pow(y,4))),-1))
+REDUZIU2 failed=0 TAMANHO=135 IGUAL=1
+--- H[1][2] cru 477 B ---
+add(add(mul(add(add(add(pow(x,2),mul(-1,pow(y,2))),mul(y,mul(-1,mul(2,y)))),mul(x,mul(2,x))),pow(add(pow(x,2),pow(y,2)),-1)),mul(add(mul(y,add(pow(x,2),mul(-1,pow(y,2)))),mul(x,y,mul(2,x))),mul(-1,pow(add(pow(x,2),pow(y,2)),-2),mul(2,y)))),add(mul(add(mul(x,add(pow(x,2),mul(-1,pow(y,2)))),mul(x,y,mul(-1,mul(2,y)))),mul(-1,pow(add(pow(x,2),pow(y,2)),-2),mul(2,x))),mul(mul(x,y,add(pow(x,2),mul(-1,pow(y,2)))),mul(-1,mul(-2,pow(add(pow(x,2),pow(y,2)),-3),mul(2,y)),mul(2,x)))))
+REDUZIU failed=0 kind=0 reason=<null> TAMANHO=167
+   mul(add(mul(-1,pow(y,6)),pow(x,6),mul(9,pow(x,4),pow(y,2)),mul(-9,pow(x,2),pow(y,4))),pow(add(pow(y,6),pow(x,6),mul(3,pow(x,4),pow(y,2)),mul(3,pow(x,2),pow(y,4))),-1))
+REDUZIU2 failed=0 TAMANHO=167 IGUAL=1
+--- H[2][1] cru 477 B ---
+add(add(mul(add(add(add(pow(x,2),mul(-1,pow(y,2))),mul(x,mul(2,x))),mul(y,mul(-1,mul(2,y)))),pow(add(pow(x,2),pow(y,2)),-1)),mul(add(mul(x,add(pow(x,2),mul(-1,pow(y,2)))),mul(x,y,mul(-1,mul(2,y)))),mul(-1,pow(add(pow(x,2),pow(y,2)),-2),mul(2,x)))),add(mul(add(mul(y,add(pow(x,2),mul(-1,pow(y,2)))),mul(x,y,mul(2,x))),mul(-1,pow(add(pow(x,2),pow(y,2)),-2),mul(2,y))),mul(mul(x,y,add(pow(x,2),mul(-1,pow(y,2)))),mul(-1,mul(-2,pow(add(pow(x,2),pow(y,2)),-3),mul(2,x)),mul(2,y)))))
+REDUZIU failed=0 kind=0 reason=<null> TAMANHO=167
+   mul(add(mul(-1,pow(y,6)),pow(x,6),mul(9,pow(x,4),pow(y,2)),mul(-9,pow(x,2),pow(y,4))),pow(add(pow(y,6),pow(x,6),mul(3,pow(x,4),pow(y,2)),mul(3,pow(x,2),pow(y,4))),-1))
+REDUZIU2 failed=0 TAMANHO=167 IGUAL=1
+--- H[2][2] cru 527 B ---
+add(add(mul(add(mul(x,mul(-1,mul(2,y))),add(mul(x,mul(-1,mul(2,y))),mul(x,y,mul(-1,2)))),pow(add(pow(x,2),pow(y,2)),-1)),mul(add(mul(x,add(pow(x,2),mul(-1,pow(y,2)))),mul(x,y,mul(-1,mul(2,y)))),mul(-1,pow(add(pow(x,2),pow(y,2)),-2),mul(2,y)))),add(mul(add(mul(x,add(pow(x,2),mul(-1,pow(y,2)))),mul(x,y,mul(-1,mul(2,y)))),mul(-1,pow(add(pow(x,2),pow(y,2)),-2),mul(2,y))),mul(mul(x,y,add(pow(x,2),mul(-1,pow(y,2)))),add(mul(-1,mul(-2,pow(add(pow(x,2),pow(y,2)),-3),mul(2,y)),mul(2,y)),mul(-1,pow(add(pow(x,2),pow(y,2)),-2),2)))))
+REDUZIU failed=0 kind=0 reason=<null> TAMANHO=135
+   mul(add(mul(-12,pow(x,5),y),mul(4,pow(x,3),pow(y,3))),pow(add(pow(y,6),pow(x,6),mul(3,pow(x,4),pow(y,2)),mul(3,pow(x,2),pow(y,4))),-1))
+REDUZIU2 failed=0 TAMANHO=135 IGUAL=1
+
+=== casos auxiliares ===
+poly x^2*y      failed=0 TAMANHO=15
+   mul(pow(x,2),y)
+1/x+1/y         failed=0 TAMANHO=30
+   mul(add(y,x),pow(mul(x,y),-1))
+inteiro 7       failed=0 TAMANHO=1
+   7
+nula                 failed=1 kind=2 reason=null_expression eco_entrada=1
+expoente_fracionario failed=1 kind=2 reason=outside_polynomial_domain eco_entrada=1
+aproximado_NS05      failed=1 kind=2 reason=outside_polynomial_domain eco_entrada=1
+expoente_65          failed=1 kind=2 reason=outside_polynomial_domain eco_entrada=1
+bases_gt_8           failed=1 kind=2 reason=outside_polynomial_domain
+folhas_gt_64         failed=1 kind=2 reason=outside_polynomial_domain
