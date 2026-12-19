@@ -79,6 +79,8 @@ add_library(sym_ui_core STATIC
   src/render_result.c
   src/lineedit.c
   src/session.c
+  src/session_expand.c    # [REFACTOR/Fase 2] bindings/expansao (era parte de session.c)
+  src/session_cmds.c      # [REFACTOR/Fase 2] assume/plot/comandos de sessao (era parte de session.c)
   src/plot.c)             # [SPRINT-1/F3 PLOT-FACE] grade ASCII do plot (C puro, sem lib)
 target_include_directories(sym_ui_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 

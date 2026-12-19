@@ -99,6 +99,13 @@ mover sem mudar a ordem de escrita. `run_core_span` é o único chamador de
 
 **Saída:** `full_check` verde, zero diff no corpus.
 
+**Concluída em 19/dez/2026** (`refactor(repl): Fase 2`): `session.c` 2932 →
+1642 linhas; novos `session_expand.c` (521) e `session_cmds.c` (781) + header
+interno `ui/src/session_internal.h` (funções compartilhadas un-static;
+`exp_rc` migrou para ele). `reserved_name` passou a usar os accessors
+`sm_command_count`/`sm_command_name` em vez da tabela `commands` local.
+`full_check`: lib 30/30, UI **333/333**, guard OK; zero diff em `.expect.txt`.
+
 ## Fase 3 — Descompor o adaptador (3–4 dias)
 
 Primeiro, criar biblioteca: `symmath_adapter_lib` (STATIC) em `ui/CMakeLists.txt`
