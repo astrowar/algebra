@@ -1985,3 +1985,27 @@ pinadas e inalteradas (255/332 `nonlinear_system_out_of_slice`, 154 face de desi
 FAIXA USADA NESTE LOTE: 377–381 (apêndice do fim; E1 = 377–379, E2 = 380–381) — nenhum pin
 existente foi renumerado.
 no-gt.
+
+Lote HOST/EOF (bateria REPL exaustiva, achado E2: a última linha SEM '\n' final era descartada em
+silêncio — assimetria contra a MESMA linha com terminador, que publicava erro nomeado com coluna;
+dados do usuário podiam se perder sem aviso):
+
+## 380_ultima_linha_sem_newline
+Este `.in.txt` termina SEM newline de propósito (`od -c`: últimos bytes `2 +`, sem LF) — é a única
+forma de expressar stdin cru sem terminador pelo runner do corpus, que redireciona o arquivo
+literalmente ao processo (`smu_adapter < in`). Com o fix, `printf '1+1\n2+'` publica a MESMA mensagem
+nomeada de `printf '1+1\n2+\n'`: `erro[sintaxe] coluna 3: unexpected token` (coluna 3 = operador
+binário esperando operador à direita — gramática do parser do núcleo; `2+` é prefixo de soma, não
+frase). RED medido no binário-base: a linha sumia e sobrava 'stdin sem dado ... nada foi avaliado'.
+VERIFICAÇÃO MANUAL equivalente (a sonda cobre também os casos que o corpus não expressa — buffer
+cheio, sessão multi-linha, stdin vazio): tmp/fix_e1e2_probe.sh → tmp/fix_e1e2_red.txt /
+_green.txt. CUIDADO: editor que acrescente LF final QUEBRA este pin barulhentemente — o drift é
+detectado, nunca silencioso. no-gt.
+
+## 381_ultima_linha_valida_sem_newline
+Mesma borda com cauda VÁLIDA (`3*3` sem LF): a linha pendente passa a ser avaliada (`3 * 3`) em vez
+de perdida — prova que o hospede fecha a linha no EOF em vez de apenas converter erro em erro.
+Sem afetar sessões multi-linha normais (a linha 1, com terminador, sai idêntica) nem o descarte
+nomeado de linhas oversized: corpus 145 permanece BYTE-A-BYTE, porque restos cujo CR já foi
+descartado POR NOME não são reentregues com terminador (isso geraria uma segunda avaliação do mesmo
+conteúdo — medido como divergência no golden 145 antes desta decisão). no-gt.

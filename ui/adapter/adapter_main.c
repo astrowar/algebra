@@ -400,6 +400,12 @@ int main(int argc, char** argv) {
       {
         int eof_seen = 0;
         size_t got = 0;
+        /* [REPL-E2] Marque de "o terminador desta linha ja foi DESCARTADO POR NOME": quando o
+         * excedente de tamanho engole o CR, o buffer restante nao e mais uma linha digitada —
+         * eh restos de uma linha oversized Ja nomeadamente descartada. Ressuscitar esses restos no
+         * EOF criaria uma segunda avaliacao do mesmo Conteudo (medido: corpus 145 passava a
+         * publicar 'binding expression too long' colado ao eco). Face legada byte-a-byte. */
+        bool terminator_dropped = false;
         for (;;) {
           int c = getchar();
           unsigned char b;
@@ -418,6 +424,7 @@ int main(int argc, char** argv) {
           if (got + 1u >= sizeof(host_line)) {
             fputs("\ntamanho: linha excede o buffer do hospede; byte extra descartado por nome\n",
                   stdout);
+            terminator_dropped = true; /* inclusive quando o byte perdido era o proprio CR */
             continue;
           }
           host_line[got++] = b;
@@ -435,9 +442,33 @@ int main(int argc, char** argv) {
         }
         if (eof_seen) {
           if (got > 0u) {
-            /* Texto digitado sem Enter no fim do fluxo: entregue como linha para o parser decidir
+            /* [REPL-E2] Linha pendente no EOF: o editor do nucleo (sm_edit_feed) so COMPLETA linha
+             * em ENTER; entregar 'got' bytes SEM terminador nao avaliava NADA. Medido RED:
+             * printf '2+' caia em "stdin sem dado e sem terminal: nada foi avaliado" enquanto
+             * '2+\n' publicava 'erro[sintaxe] coluna 3: unexpected token' — dados do usuario se
+             * perdiam em silencio (audit E2). O hospede agora fecha a linha com CR exatamente como
+             * se o Enter tivesse sido digitado: MESMA saida nomeada, MESMO contador de linhas,
+             * sessoes multi-linha normais intactas (o laço de cima nao muda).
+             *
+             * EXCECAO legada preservada byte-a-byte (corpus 145): quando o excedente de tamanho ja
+             * comeu o CR desta linha (terminator_dropped), os bytes restantes sao RESTOS de uma
+             * linha oversized JA nomeadamente descartada. Reentrega sem terminador = face atual
+             * intacta (o eco visivel que o golden pinou sai daqui); fecha-la geraria uma segunda
+             * avaliacao do mesmo conteudo ('binding expression too long' colado ao eco — medido).
+             *
+             * Espaco garantido por construcao: host_line tem 513 = SYM_UI_MAX_LINE + 1 e o laço so
+             * armazena enquanto got <= 511, logo got <= 512 e o indice 'got' e sempre o slot NUL
+             * disponivel — nenhum byte de conteudo e tocado e nada estoura.
+             * Texto digitado sem Enter no fim do fluxo: entregue como linha para o parser decidir
              * honestamente (erro com coluna) em vez de sumir. */
+            const bool close_pending_line = !terminator_dropped;
+            if (close_pending_line) {
+              host_line[got++] = '\r'; /* CR == ENTER na normalizacao ja aplicada no laço de cima */
+            }
             sm_session_repl(&s, host_line, got);
+            if (close_pending_line) {
+              lines_read++; /* a linha pendente entrou na contagem como qualquer outra */
+            }
             got = 0;
             fflush(stdout);
           }
