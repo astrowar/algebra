@@ -70,3 +70,58 @@ Missão: itens P1 do roadmap `docs/design/repl_roadmap.md` que NÃO são face pu
   adaptive-aninhado cross-dim (custo multiperativo medido: caso xyz 94.953 amostras < budget 100k —
   apertado para integrandos não-polinomiais; memoization de painel interno é a próxima alavanca).
 - Push NÃO executado. Nenhum golden alterado.
+
+## CICLO SEGUINTE — pendências de lib FECHADAS (sprint-2-lib, branch sprint2-lib-pendencias)
+
+Três itens da lista "Pendências p/ ciclo seguinte" acima, nesta ordem:
+
+1. **Gate ROM §20 pós-link gc-sections — EXECUTADO** (docs/size_ledger.md §20.1, sub-seção aditiva).
+   Metodologia §14/§19/§10.1 reproduzível em `tmp/s2lib_postlink/measure.sh` (builds isolados embed
+   MinSizeRel+FLAGS+PROFILE: `tmp/rom_base_src`@cfff4da pré-fatia vs árvore viva@da2a491 pós-fatia;
+   sondas de consumidor com as flags verbatim de `symmath_api_tour`, link `-Wl,--gc-sections -Wl,-Map`).
+   Números medidos: fatia = +6.960 B `.text` num/integrate.cpp + 64 B num_detail + 176 B calculus/integrate
+   ≈ **+7,0 KiB objeto (-Oz)**; póS-LINK RETIDO por consumidor: **0 B** para quem não linca integração
+   numérica (precedente §19 confirmado), **6.560 B** para QUALQUER consumidor de `n_integrate` (mesmo 1D)
+   — o dispatch multidim vive dentro da função pública, logo gc-sections não o separa do caminho 1D.
+   Margem `probe_nd − probe_1d` = +3.072 B stripped com **0 B** atribuível a símbolos novos da lib.
+   Artefatos inteiros (lib +81.944 B, tour.stripped +5.632 B) incluem commits intervencionados e estão
+   marcados como tal na tabela. Ressalva registrada: colisão de basename no archive (`ar t` mostra dois
+   `integrate.cpp.obj`) ⇒ atribuição por mapa é ambígua nesse nome; evidência primária = `nm`.
+   Decisão deixada ao dono (não tomada aqui): porta separada para ranges≥2 devolveria ~6,5 KiB por
+   gc-sections a consumidores 1D — é mudança de API pública.
+
+2. **[TODO-E6-GAUSS] Gauss ℝ² iterada — ADIADA com motivo MEDIDO** (pins append-only
+   `e6_gauss_inf_gap_medido` em tests/noint_multidim_test.cpp; sonda `tmp/s2lib_postlink/gauss_facts.cpp`).
+   O bloqueio NÃO é a primitiva nem o √π (ambos existem e publicados: ∫₀^{+∞}e^{−x²}dx = ½√π Closed).
+   Faltam duas peças, medidas:
+   (a) **não existe caminho de borda INFERIOR infinita**: `integrate_definite(1/(x²+1), {x,−∞,0})` ⇒
+   Unevaluated/NotSupported/`symbolic_bounds_not_rational` mesmo com primitiva elemental disponível;
+   em src/calculus/integrate.cpp só há `improper_upper_limit` (+∞ com borda inferior RACIONAL) e
+   NegInfinity nunca é referido no TU — a iteração cai em substituição formal sem convergência;
+   (b) **não há cisão e^{a+b}→e^a·e^b**, portanto `exp(-x²-y²)` nunca fatoriza; e o DEFECTO DO WITNESS:
+   o pin vigente usa `exp(add(-1,x²,-1,y²))` = e^{x²+y²−2} (expoente POSITIVO ⇒ DIVERGE em ℝ²) — o GT π
+   pertence à forma sinalizada `e^{-(x²+y²)}`. Corrigir o witness ANTES de implementar (registrado no
+   próprio comentário do pin). Custo/risco: máquina nova de improper-bound + identidade de produto no TU
+   mais testado do repo (3.256 linhas, caminhos 1D que precisam ficar byte-a-byte) e espelho esp32
+   byte-idêntico do header+impl fora deste território ⇒ decisão: permanece AUSÊNCIA honesta, agora
+   PINADA com causa medida em vez de só "não resolve". Nada publicado sem prova (critério 7).
+
+3. **Memoization de painel interno do quadrador aninhado — NÃO implementada (registrada como pendente)**.
+   Motivo: qualquer cache altera a trajetória de amostragem/contabilidade de orçamento global, isto é o
+   VALOR, a cota e `evaluations` observáveis — os pins GT (`nint_2d_dependente`, `nint_3d_encadeada`,
+   `nint_determinismo`, `nint_orcamento_respeitado`) estão calibrados na trajetória corrente e a regra
+   do lote era "sem alterar comportamento observável de resultados existentes". Memoização que
+   preservasse
+   bits exigiria chave por faixa resolvida + política de invalidação entre painéis externos (feature
+   própria, com RED/GREEN dedicado) — fica para ciclo futuro com medição antes/depois de amostras.
+
+### Validação do ciclo (medida)
+- Configuração host: `cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSYMMATH_ALLOW_EXCEPTIONS=ON`
+  — o comando SEM `-DSYMMATH_ALLOW_EXCEPTIONS=ON` NÃO compila `tests/alloc_stress_test.cpp` sob
+  `-fno-exceptions` (`throw std::bad_alloc()`, linha 47); defecto PRÉ-EXISTENTE da base da branch
+  (reproduzido em stash-free baseline: falha antes de qualquer edição minha) e é a mesma configuração
+  usada pelo build raiz do repo (CMakeCache: SYMMATH_ALLOW_EXCEPTIONS=ON). Registrado, não corrigido.
+- ctest raiz: **29/29 verde** (baseline idêntico antes das edições). Suíte noint_multidim: 38 → 47
+  verificações, 0 falhas (pins novos append-only, nenhum pin 1..N renumerado). Guard de strings verde
+  (20 arquivos). Nenhum arquivo sob ui/, esp32/, src/algebra/rational* tocado; §21 do ledger (irmão)
+  não foi tocado — a sub-seção §20.1 é aditiva dentro do §20. Push NÃO executado.
