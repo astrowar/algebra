@@ -1,0 +1,168 @@
+# Plano de refactor do REPL — pós F1–F4 (dez/2026)
+
+Data: 19/dez/2026 · Base: `9b1fecb` + working tree F1–F4 não commitado ·
+Alvo: `ui/src/session.c` (2932 linhas), `ui/adapter/symmath_adapter.cpp` (6159 linhas)
+
+## Por que agora
+
+Duas rodadas seguidas mexeram no REPL (E1/E2 em `e3dd8aa`; F1–F4 em
+`docs/audit_repl_eval_fold.md`) e o código absorveu as correções por acréscimo:
+
+- `expand_walk` (expansão de bindings) cresceu de varredura simples para
+  recursão com tabela designadora, pilha de sombreamento e interação delicada
+  com DECL-FIRST — a primeira versão do sombreamento quebrou 4 pins
+  (191/194/197/198). É hoje a área de maior risco por linha.
+- `session.c` é um monolito: tabela de comandos, sugestões, `assume`, `plot`,
+  bindings/expansão, `try_assign`, dispatch e loop REPL, com protótipos
+  adiantados espalhados (ex.: `gate_eval_presentation` declarado duas vezes).
+- `symmath_adapter.cpp` é outro monolito: conversão, `eval_expression_op`
+  (cadeia de ~43 `if (name == ...)`), handlers `op_*`, subsistema `deq_*`
+  (dsolve) e desigualdades, com estado global (`g_declared_storage`,
+  `g_derivative_computed_mode`).
+- Três fontes de verdade sobre comandos: tabela `CMD` (session.c), lista
+  `is_expression_op_name` + if-chain (adapter) e tabela `designator_mode`
+  (session.c). Arities e designadores podem divergir silenciosamente.
+
+Nenhum defeito aberto depende de refactor (329/329 verde). O refactor é
+estrutural: extrair, nomear e testar — sem mudar comportamento.
+
+## Princípios (não negociáveis)
+
+1. **Goldens byte-a-byte são o contrato.** Corpus (315 casos) + `ctest` 329/329
+   + `tools/full_check.sh` verde em cada fase. Nenhuma regeneração de
+   `.expect.txt` em fases de extração; regeneração só para pins **novos**
+   (Fase 1) ou comportamento novo aprovado.
+2. **Sem mudança de comportamento.** Refactor ≠ correção. Achados novos vão
+   para o doc de auditoria, não para a fase em curso.
+3. **Sem tocar na lib** (`include/`/`src/` da symmath) — disciplina F2.
+4. **API pública estável:** `ui/include/sym/session.h` e `engine.h` sem
+   mudança de layout de `sm_session`/`sm_engine` (hospedeiros e testes
+   compilam contra eles).
+5. **Fases independentes e mergeáveis:** cada fase fecha verde e pode parar.
+6. **Caracterização antes de mover código** (Fase 1 antes da 2).
+
+## Fase 0 — Baseline e commit (meio dia)
+
+- Commitar o working tree F1–F4 (`session.c`, `symmath_adapter.cpp`, 13
+  `.expect.txt`, `docs/audit_repl_eval_fold.md`) como unidade.
+- Rodar `tools/full_check.sh` (lib 30/30, UI 329/329, guard de strings) e
+  registrar o resultado neste doc (preencher "Baseline" abaixo).
+- Snapshot: `git status` limpo; lista de pins no commit.
+
+**Saída:** árvore limpa, baseline medido.
+
+## Fase 1 — Caracterização: fechar o gap binding × designador (1–2 dias)
+
+A F4 documentou que nenhum pin exercita binding + designador. Antes de mexer
+em `expand_walk`, transformar a evidência do doc em regressão permanente:
+
+- Novos casos de corpus (`.in.txt`/`.expect.txt`, sem `--record` cego: saída
+  conferida à mão contra a tabela de evidência da F4):
+  - `x=0` → `solve(x*x==0,x)`, `solve(x==1,x)`, `diff(x^2,x)`, `intg(x,x)`,
+    `series(exp(x),x,0,3)`, `x+1` (binding de valor intacto);
+  - `x=3` → `diff(x^2,x)`, `substitute(x+1,x,5)`, `grad(x^2+y^2,[x,y])`,
+    `analyze_rational(1/x,x)`;
+  - `y = function(x)` → `dsolve(D(y(x),x)+1==0,y)` (DECL-FIRST × sombreamento);
+  - `solve(x==x,x)`, `solve(1==1,x)` (identidade, `<complete> x: qualquer valor`).
+- Estender `test_universal_expr` (que já faz paridade comando × catálogo ×
+  tabela) para cobrir a tabela designadora: todo nome designador deve ter
+  aridade mínima ≥ 2 na tabela `CMD` ou em `is_expression_op_name`.
+
+**Saída:** ctest > 329, todos verdes; gap da F4 fechado.
+
+## Fase 2 — Descompor `session.c` (2–3 dias)
+
+Extrair módulos C puros, mesmo `sym_ui_core`, layout de `sm_session` intacto.
+Cabeçalho interno `ui/include/sym/session_internal.h` (ou `ui/src/internal.h`)
+para o que atravessa módulos; eliminar protótipos adiantados espalhados.
+
+| Módulo novo | Conteúdo | Origem em session.c |
+|---|---|---|
+| `ui/src/session_expand.c` | `find_var`, `reserved_name`, `decl_function_var`, `designator_mode`, `is_shadowed`, `expand_walk`, `expand_bindings`, `has_binding_ref`, `exp_ctx` | linhas ~1110–1620 |
+| `ui/src/session_cmds.c` | `run_session_cmd`, subsistema `assume` (`build_assume_spec`, `run_assume`), `run_plot` | ~470–1000, ~2113–2420 |
+| `ui/src/session.c` (restante) | tabela `CMD`, sugestões, `emit_*`, `split_args`, `run_call`, `run_bare`, `run_core_span`, `try_assign`, loop REPL, `sm_session_*` | resto |
+
+Ordem de extração: `session_expand.c` primeiro (maior risco, já caracterizado
+pela Fase 1), depois `session_cmds.c`. `argbuf`/`subs` continuam no
+`sm_session` (estado da linha atual); nenhum global novo.
+
+**Riscos:** `expand_walk` usa `argbuf` como scratch e recursão sobre `s->subs`;
+mover sem mudar a ordem de escrita. `run_core_span` é o único chamador de
+`expand_bindings` (e `run_call`/`try_assign` usam `find_var`).
+
+**Saída:** `full_check` verde, zero diff no corpus.
+
+## Fase 3 — Descompor o adaptador (3–4 dias)
+
+Primeiro, criar biblioteca: `symmath_adapter_lib` (STATIC) em `ui/CMakeLists.txt`
+e ligar `smu_adapter`, `test_regressions_c45` e `test_universal_expr` a ela —
+hoje os dois testes compilam `adapter/symmath_adapter.cpp` direto, o que
+impede divisão por arquivos.
+
+Depois, extrair (mesmo namespace, sem mudar assinaturas `sm_status op_*`):
+
+| Módulo novo | Conteúdo |
+|---|---|
+| `ui/adapter/adapter_convert.cpp` | `convert*`, `text_to_expr`, `expr_to_text`, `span_to_string` |
+| `ui/adapter/adapter_expr_ops.cpp` | `eval_expression_op` — cadeia de 43 `if` vira tabela de dispatch nome → handler (funções pequenas por nome) |
+| `ui/adapter/adapter_ops.cpp` | `op_eval`, `op_diff`, `op_integrate`, `op_solve`, `op_equivalent`, demais `op_*` |
+| `ui/adapter/adapter_dsolve.cpp` | subsistema `deq_*`, `op_declare_fn` |
+| `ui/adapter/adapter_ineq.cpp` | `solve_inequality_core` e helpers `ineq_*` |
+
+**Riscos:** helpers compartilhados entre módulos (`convert`, `conv_refuse`,
+`format_into`, `copy_capped`, `collect_free_symbols`) — declarar em
+`ui/adapter/adapter_internal.h`; `g_declared_storage` fica junto ao dsolve
+na Fase 5, não nesta.
+
+**Saída:** `full_check` verde, zero diff no corpus.
+
+## Fase 4 — Fonte única de metadados de comandos (1 dia)
+
+Hoje aridade/designador vivem em 3 lugares. Consolidação **sem fundir os
+dois paths de dispatch** (são semânticas diferentes: `run_call` quebra
+argumentos como texto; `eval_expression_op` parseia AST — fundir é escopo
+separado e arriscado):
+
+- `designator_mode` (session.c) passa a ser a única tabela de designadores,
+  com aridade mínima/máxima por nome, e o teste de paridade da Fase 1 passa
+  a conferir `CMD` × `is_expression_op_name` × designadores.
+- Documentar a divisão de responsabilidades em `ui/docs/grammar.md`
+  (CMD = forma comando; expressão = forma avulsa; designador = camada de
+  expansão de bindings, anterior a ambos).
+
+**Saída:** paridade testada em CI; divergência vira falha de teste, não bug.
+
+## Fase 5 — Estado global do adaptador (decisão, 1 dia)
+
+Auditar os 9 usos de `g_declared_storage`/`g_derivative_computed_mode`
+(`op_declare_fn`, caminho `D` computado). Opções:
+
+1. **Manter** com comentário de escopo (processo único, `adapter_main` cria
+   um engine) + teste que intercala duas sessões e prova isolamento.
+2. **Mover** para contexto por-engine — só se `sm_engine` admitir sem quebrar
+   o layout público; caso contrário, **não fazer** (princípio 4).
+
+**Saída:** decisão registrada em `docs/audit_repl_eval_fold.md` ou novo doc
+curto; comportamento idêntico.
+
+## Fase 6 — Endurecimento (contínuo)
+
+- Estender `ui/tests/test_fuzz.c` para a expansão: propriedades (expansão de
+  linha já expandida é idempotente; designador nunca vira valor de binding).
+- Re-rodar `tools/full_check.sh` + guard de strings a cada fase.
+- Performance de `expand_walk`: fora de escopo (linhas ≤ 512 bytes; medir
+  antes de otimizar — casa: nada sem medir).
+
+## O que NÃO fazer
+
+- Não fundir `run_call` e `eval_expression_op`.
+- Não regenerar goldens em fases de extração (diff inesperado = parar e
+  investigar, não `--record`).
+- Não mudar `sm_session`/`sm_engine` nem assinaturas `op_*`.
+- Não corrigir G1–G3/G5–G6 dentro do refactor (lacunas da auditoria; G6
+  `x+1+1` é decisão de escopo do fold F1).
+- Não otimizar sem medir.
+
+## Baseline
+
+A preencher na Fase 0 (comando, data, commit, contagens).
