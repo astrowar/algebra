@@ -40,6 +40,9 @@ UI ctest **329/329**, guard strings RC=0.
 - Sprint-2 pendências (merge `687bc82`) → registro: ledger §20.1 + `evidence/sprint2lib_progress.md` (fechamento).
 - Bateria exaustiva REPL (61 casos, zero crashes) + correções E1/E2 (merge `e3dd8aa`, pins corpus
   377–381) → registro ÚNICO: **`docs/audit_repl_bateria.md`** (E3/E4/E5 abertos com próximo passo).
+- Auditoria dirigida de avaliação/bindings (F1–F4: fold de constantes, expoentes negativos,
+  `==` sem prova, binding × designadores + identidade de `solve`; 13 pins regenerados, 329/329) →
+  registro ÚNICO: **`docs/audit_repl_eval_fold.md`** (lacunas G1–G3, G5–G6 abertas).
 - Housekeeping: worktrees/branches da rodada removidos; harness trocou de infra de agentes
   (`pi-agents@0.47.0` + `pi-scheduler@0.3.2`; requer `/reload` ou sessão nova).
 

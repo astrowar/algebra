@@ -1125,6 +1125,78 @@ Expression fold_if_pure_numeric(const Expression& e) {
   return folded.is_null() ? e : folded;
 }
 
+/* [REPL-EVAL/FOLD] Linha avulsa/eval(...) devolvia a composição CRUA ('1+1' -> '1 + 1'):
+ * op_eval só fazia parse + redução de desigualdade e imprimia. Dobramento recursivo de
+ * SUBÁRVORES puramente numéricas (folhas Rational/Numeric/Constant sob Add/Mul/Pow/Complex,
+ * sem Symbol e sem Fn) via full_simplify — mesmo portão de fold_if_pure_numeric, agora
+ * bottom-up: '1+1' -> 2, '(1+1)*x' -> 2*x, 'x+1+1' -> x+2, enquanto 'x+1', 'sin(1)',
+ * 'pi+1' e relações ficam byte-a-byte (nada simbólico é reordenado nem avaliado). */
+bool subtree_is_closed_numeric(const Expression& e) {
+  switch (e.type()) {
+    case NodeType::Rational:
+    case NodeType::Numeric:
+    case NodeType::Constant:
+      return true;
+    case NodeType::Add:
+    case NodeType::Mul:
+    case NodeType::Pow:
+    case NodeType::Complex:
+      if (e.args().empty()) return false;
+      for (const Expression& child : e.args())
+        if (!subtree_is_closed_numeric(child)) return false;
+      return true;
+    default:
+      return false; /* Symbol, Fn, List, Derivative, relações, ...: nunca dobra aqui */
+  }
+}
+
+Expression fold_numeric_subtrees(const Expression& e, bool in_add = false) {
+  if (e.is_null() || e.args().empty()) return e;
+  /* Forma de SINAL: Mul(-1, u) e Pow(u, -1) sao representacao de sinal/inverso do parser
+   * (impressos '- u' / 'u^(-1)'); dobrar vira '+ -1' / '1/2' e muda goldens por ruido. */
+  /* Bloqueia Mul(-1, ·) como forma de sinal ('- u'): dobrar dentro de Add imprimiria
+   * 'x + -5' em vez de 'x - (2 + 3)'. Fora de Add, Mul(-1, composto) ('-(2+3)', '-2^2')
+   * DOBRA: full_simplify fecha em -5/-4. Mul(-1, folha) nunca dobra (sinal puro). */
+  if (e.type() == NodeType::Mul && e.args().size() == 2u) {
+    const auto is_minus_one = [](const Expression& f) {
+      return f.type() == NodeType::Rational && f.try_rational().has_value() && *f.try_rational() == Rational{-1};
+    };
+    const auto is_leaf = [](const Expression& f) {
+      return f.type() == NodeType::Rational || f.type() == NodeType::Numeric || f.type() == NodeType::Constant;
+    };
+    if ((is_minus_one(e.args()[0]) && is_leaf(e.args()[1])) ||
+        (is_minus_one(e.args()[1]) && is_leaf(e.args()[0])) || in_add)
+      return e;
+  }
+  if (e.type() == NodeType::Pow && e.args().size() == 2u &&
+      e.args()[1].type() == NodeType::Rational && e.args()[1].try_rational().has_value() &&
+      *e.args()[1].try_rational() == Rational{-1})
+    return e;
+  if (subtree_is_closed_numeric(e)) {
+    const Expression folded = full_simplify(e);
+    return folded.is_null() ? e : folded;
+  }
+  std::vector<Expression> rebuilt;
+  bool changed = false;
+  for (const Expression& arg : e.args()) {
+    const Expression child = fold_numeric_subtrees(arg, e.type() == NodeType::Add);
+    if (!child.is_null() && !expr_equal(child, arg)) changed = true;
+    rebuilt.push_back(child.is_null() ? arg : child);
+  }
+  if (!changed) return e;
+  switch (e.type()) {
+    case NodeType::Add: return rebuilt.size() == 1u ? rebuilt.front() : make_add(rebuilt);
+    case NodeType::Mul: return rebuilt.size() == 1u ? rebuilt.front() : make_mul(rebuilt);
+    case NodeType::Pow:
+      return rebuilt.size() == 2u ? make_pow(rebuilt[0], rebuilt[1]) : e;
+    case NodeType::List: return list(rebuilt);
+    case NodeType::Fn:
+      if (is_custom_function(e)) return custom_function(custom_function_name(e), rebuilt);
+      return make_fn(e.fn_kind(), rebuilt);
+    default: return e; /* tipos exóticos: poda incompleta é segura; cabeça perdida não é */
+  }
+}
+
 /* [AUDIT-REPL/E1] O sistema que chegou tem ALGUMA EQUACAO ('==')? solve() consome EQUACOES: um
  * membro sem no relacional Equal nao traz relacao alguma para resolver. Medido RED: 'solve(x,y)'
  * e 'solve(1,x)' recusavam CRUO ('entrada invalida para esta operacao' SEM <token>, audit E1),
@@ -2348,7 +2420,8 @@ bool convert(const sm_parse_ctx& pc, sm_u16 idx, Expression* out) {
       if (is_list(a)) {
         return conv_refuse("neg_list_operand_unsupported");
       }
-      *out = -a;
+      *out = -a; /* Mul(-1, ·): o formatador imprime como subtração ('x - 2'); racional
+                  * negado direto imprimiria 'x + -2'. Normalização de expoente vive no POW. */
       return true;
     case SYM_N_ADD:
       if (!convert(pc, pc.kids[nd.kids_off], &a) ||
@@ -2399,6 +2472,19 @@ bool convert(const sm_parse_ctx& pc, sm_u16 idx, Expression* out) {
        * medida no dono); potência de vetor não existe na casa — recusa nomeada append-only. */
       if (is_list(a)) {
         return conv_refuse("pow_list_base_unsupported");
+      }
+      /* [POW-EXP-NEG] expoente '-2' chegava como Mul(-1, 2) (operator- da lib): imprimia
+       * '2^(-1 * 2)' e '2^-2' nunca dobrava. Mul(-1, racional) no expoente vira racional
+       * negativo — só aqui, onde a forma de sinal não é subtração. */
+      if (b.type() == NodeType::Mul && b.args().size() == 2u) {
+        const auto neg_rational = [](const Expression& f) {
+          return f.type() == NodeType::Rational && f.try_rational().has_value() && *f.try_rational() == Rational{-1};
+        };
+        const Expression* other = nullptr;
+        if (neg_rational(b.args()[0]) && b.args()[1].type() == NodeType::Rational) other = &b.args()[1];
+        if (neg_rational(b.args()[1]) && b.args()[0].type() == NodeType::Rational) other = &b.args()[0];
+        if (other != nullptr && other->try_rational().has_value())
+          b = rational(-other->try_rational()->numerator(), other->try_rational()->denominator());
       }
       *out = a ^ b;
       return true;
@@ -2641,6 +2727,7 @@ sm_status op_eval(const char* const* argv, int argc, sm_result* out) {
       }
     }
   }
+  e = fold_numeric_subtrees(e); /* [REPL-EVAL/FOLD] '1+1' -> 2 (só subárvores numéricas fechadas) */
   out->n_entries = 1;
   /* [FASE-ALGEBRAICA] rótulo fiel: valor APROXIMADO (direto ou dentro de contêiner) que atravessa
    * a rota EXPRESSÃO nunca pode ser exibido como [exato] — regra da trindade. */
@@ -5257,6 +5344,7 @@ sm_status op_equivalent(const char* const* argv, int argc, sm_result* out) {
   Expression l, r;
   sm_err_cat cat = SYM_ERR_NONE;
   bool decided = false;
+  bool too_big = false;
   if (argc != 2 || !text_to_expr(argv[0], &l, &cat) ||
       !text_to_expr(argv[1], &r, &cat)) {
     return SYM_OP_INVALID_ARG;
@@ -5268,9 +5356,29 @@ sm_status op_equivalent(const char* const* argv, int argc, sm_result* out) {
   }
   out->n_entries = 1;
   out->exact = true;
-  copy_capped(decided ? "verdadeiro" : "falso", out->text, sizeof(out->text),
-              NULL_BOOL());
-  copy_capped("decidido", out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+  if (decided) {
+    copy_capped("verdadeiro", out->text, sizeof(out->text), NULL_BOOL());
+    copy_capped("decidido", out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+    return SYM_OP_OK;
+  }
+  /* [EQ-NAO-PROVADO] `equivalent` devolve false quando NAO PROVA — ausencia de prova
+   * nunca e' palpite (contrato da lib, equivalence.hpp). Publicar <decidido> falso para
+   * 'x==0' / 'x*x==0' afirmava x != 0 para todo x: errado. So' decide falso quando a
+   * diferenca canonicaliza para racional NAO nulo (1==2); caso contrario preserva a
+   * equacao nao decidida, como as desigualdades ('1 < 2'). */
+  try {
+    const Expression diff = simplify(expand(l - r));
+    if (const auto rat = diff.try_rational(); rat.has_value() && !rat->is_zero()) {
+      copy_capped("falso", out->text, sizeof(out->text), NULL_BOOL());
+      copy_capped("decidido", out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+      return SYM_OP_OK;
+    }
+  } catch (...) {
+    /* sem prova de diferenca: cai na forma nao decidida abaixo */
+  }
+  if (!expr_to_text(cond_equal(l, r), out, &too_big)) {
+    return SYM_OP_RESOURCE_LIMIT;
+  }
   return SYM_OP_OK;
 }
 
@@ -5405,6 +5513,30 @@ sm_status op_solve(const char* const* argv, int argc, sm_result* out) {
   if (!system_has_equation(eqs)) {
     copy_capped("solve_requires_relation", out->qualifier, sizeof(out->qualifier), NULL_BOOL());
     return SYM_OP_INVALID_ARG;
+  }
+  /* [SOLVE-IDENTIDADE] equacao unica provadamente identica (equivalent sob prova:
+   * 'x==x', 'x+1==x+1', '2==2') tem solucao TODOS os valores da desconhecida — o
+   * motor devolvia <unknown> (ausencia de prova de vazio/nao-vazio). Identidade
+   * provada e fato completo: publica 'qualquer valor de <var>' em vez de <unknown>. */
+  if (eqs.size() == 1u && unk.size() == 1u && unk[0].type() == NodeType::Symbol) {
+    InequalityConstraint identity;
+    if (constraint_from_expression(eqs[0], &identity) && identity.relation == Relation::Equal) {
+      try {
+        if (equivalent(identity.lhs, identity.rhs)) {
+          std::size_t need = format_into(unk[0], nullptr, 0);
+          std::string var(need + 1u, '\0');
+          format_into(unk[0], var.data(), var.size());
+          var.resize(need);
+          out->n_entries = 1;
+          out->exact = true;
+          copy_capped("complete", out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+          copy_capped(var + ": qualquer valor", out->text, sizeof(out->text), NULL_BOOL());
+          return SYM_OP_OK;
+        }
+      } catch (...) {
+        /* sem prova de identidade: segue para o motor */
+      }
+    }
   }
   try {
     SolveOptions opts; /* Complete por padrao: conjunto completo com condicoes */

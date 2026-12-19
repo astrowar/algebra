@@ -1,4 +1,4 @@
 +1[exato] 1
 x[exato] x
-1+1[exato] 1 + 1
+1+1[exato] 2
 q[exato] q

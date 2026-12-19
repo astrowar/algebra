@@ -2,5 +2,5 @@
 sin()erro[aridade] coluna 5: function call needs at least one argument
 x===1erro[sintaxe] coluna 1: '=' alone: use '==' for equations
 (1,2)erro[delimitador] coluna 3: expected ')' here but found a different closer (open delimiter:
-1+1[exato] 1 + 1
+1+1[exato] 2
 q[exato] q

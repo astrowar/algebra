@@ -673,6 +673,12 @@ permanecem EXATAMENTE como documentado):
 - Atribuicao de sessao `nome = expr` ('=' simples no nivel de linha; `==`
   segue sendo equivalencia). Nome colide com catalogo/comandos => recusa
   nomeada. O binding guarda a fonte; referencias expandem recursivamente.
+  Excecao designador: em chamadas cuja posicao de variavel denota a variavel
+  (`solve(eq,x)`, `diff(f,x)`, `intg(f,x)`, `lim(f,x,a)`, `series(f,x,a,n)`,
+  `D(f,x[,n])`, `substitute(f,x,v)`, `grad(f,[x,y])`, ...), o designador vai
+  verbatim e seus nomes sombreiam o binding nos demais argumentos — com `x=0`,
+  `diff(x^2,x)` e `solve(x*x==0,x)` sao simbolicos (`2 * x`, `x=0`), nao
+  `(0)^2`. Declaracoes de funcao `nome = function(v)` nao sao sombreadas.
 - `_` = ultimo resultado avaliavel (expressao simples ou eval() com sucesso).
 - Continuacao multilinha no REPL: delimitadores abertos => prompt '... ';
   run_line direto continua ESTRITO (linha unica).
