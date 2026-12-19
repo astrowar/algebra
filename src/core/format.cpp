@@ -9,6 +9,7 @@
 // format_into(expr, buffer, capacidade), que escreve sem alocação.
 #include "internal/unreachable.hpp"
 #include "symmath/core/format.hpp"
+#include "symmath/core/constants.hpp"   /* is_constant_named: pi/e provadamente positivos */
 
 #include <string>
 
@@ -58,6 +59,32 @@ void dump_two_operand_call(const Expression& expression, Buffer& out) {
   out.character(')');
 }
 
+// Positivo PROVADO por leitura estrutural (sem inferência): racional > 0,
+// constante pi/e, potência de base positiva provada com expoente racional > 0,
+// ou produto de fatores positivos. Símbolos e Fn de sinal desconhecido
+// retornam false (disciplina D28: não inventa forma).
+static bool provably_positive(const Expression& e) {
+  switch (e.type()) {
+    case NodeType::Rational:
+      return e.rational_value().sign() > 0;
+    case NodeType::Constant:
+      return is_constant_named(e, "pi") || is_constant_named(e, "e");
+    case NodeType::Pow: {
+      const auto args = e.args();
+      if (args.size() != 2u || args[1].type() != NodeType::Rational) return false;
+      return args[1].rational_value().sign() > 0 && provably_positive(args[0]);
+    }
+    case NodeType::Mul: {
+      const auto args = e.args();
+      if (args.empty()) return false;
+      for (const Expression& f : args) if (!provably_positive(f)) return false;
+      return true;
+    }
+    default:
+      return false;
+  }
+}
+
 // Complex conserva a notação matemática legível; só o excedente de partes é interceptado.
 void dump_complex_node(const Expression& expression, Buffer& out) {
   const auto parts = expression.args();
@@ -78,6 +105,43 @@ void dump_complex_node(const Expression& expression, Buffer& out) {
   if (im.type() == NodeType::Rational && im.rational_value().is_negative()) {
     out.character('-');   // imprime a MAGNITUDE, não o nó negativo (`-im` esconderia o escalar)
     out.rational(Rational{-im.rational_value().numerator(), im.rational_value().denominator()});   // [CPL-07 · fix de sonoridade] DENOMINADOR preservado em ℚ exato (antes só o numerador: "−3/4" saía "3", lossy; n/1 renderiza como o caminho histórico)
+  } else if (im.type() == NodeType::Mul) {
+    /* [G5] im = Mul com ÚNICO fator -1 (achatado recursivo) e resto provadamente
+     * positivo: a magnitude é legível por LEITURA do -1 explícito (não inferência
+     * de sinal — D28 intacto para símbolos/Fn). Antes caía no '+' e vazava a
+     * forma interna: '-1+mul(-1,pow(3,1/2))i' (corpus 80). */
+    std::vector<Expression> factors;
+    for (const Expression& f : im.args()) {
+      if (f.type() == NodeType::Mul) {
+        for (const Expression& g : f.args()) factors.push_back(g);
+      } else {
+        factors.push_back(f);
+      }
+    }
+    int minus_ones = 0;
+    bool rest_positive = true;
+    for (const Expression& f : factors) {
+      if (f.type() == NodeType::Rational && f.rational_value() == Rational{-1}) {
+        minus_ones++;
+      } else if (!provably_positive(f)) {
+        rest_positive = false;
+      }
+    }
+    if (minus_ones == 1 && rest_positive) {
+      std::vector<Expression> rest;
+      for (const Expression& f : factors) {
+        if (!(f.type() == NodeType::Rational && f.rational_value() == Rational{-1})) rest.push_back(f);
+      }
+      out.character('-');
+      if (rest.size() == 1u) {
+        dump(rest[0], out);
+      } else {
+        dump(make_mul(rest), out); /* Mul imprime 'mul(...)' por si */
+      }
+    } else {
+      out.character('+');
+      dump(im, out);
+    }
   } else {
     out.character('+');
     dump(im, out);

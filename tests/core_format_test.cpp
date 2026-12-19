@@ -91,6 +91,19 @@ void test_cpl07_denominador_preservado() {
     check_dump(c.value, c.dumped, std::string("CPL-07/adversarial: ") + c.why);
 }
 
+// [G5] im = Mul(-1, positivo provado): magnitude legível por LEITURA do -1
+// explícito — não é inferência de sinal (D28 intacto para símbolos/Fn).
+void test_g5_complex_imaginaria_mul_negativa() {
+  using namespace symmath;
+  check_dump(complex_number(number(-1), make_mul({number(-1), pow(number(3), rational(1, 2))})),
+             "-1-pow(3,1/2)i", "G5: Mul(-1, sqrt(3)) vira -pow(3,1/2)i (antes: +mul(-1,...)i)");
+  check_dump(complex_number(rational(-3, 2), make_mul({number(-1), mul({rational(3, 2), pow(number(3), rational(1, 2))})})),
+             "-3/2-mul(3/2,pow(3,1/2))i", "G5: Mul aninhado -1*(3/2*sqrt(3)) colapsa a magnitude");
+  /* guarda D28: Mul(-1, símbolo) NÃO colapsa (sinal do resto desconhecido) */
+  check_dump(complex_number(number(3), make_mul({number(-1), symbol("x")})), "3+mul(-1,x)i",
+             "G5/D28: Mul(-1,x) preserva a forma interna (resto não provado positivo)");
+}
+
 // AUSÊNCIA HONESTA do parser de literal complexo (D-complex-9): a AST NÃO carrega strings; o
 // writer existe e é exato, o reader NÃO — ausência > palpite (dependência formal DES/parser).
 void test_cpl07_borda_sem_leitor() {
@@ -244,6 +257,7 @@ static int symmath_suite_core_format() {
   scenario("join_e_hipoteses", test_join_e_hipoteses);
   scenario("nomes_de_diagnostico", test_nomes_de_diagnostico);
   scenario("ponteiros_estaveis", test_ponteiros_estaveis);
+  scenario("g5_complex_imaginaria_mul_negativa", test_g5_complex_imaginaria_mul_negativa);
   scenario("cpl07_denominador_preservado", test_cpl07_denominador_preservado);
   scenario("cpl07_borda_sem_leitor", test_cpl07_borda_sem_leitor);
   scenario("cpl07_controles_i_opaco", test_cpl07_controles_i_opaco);

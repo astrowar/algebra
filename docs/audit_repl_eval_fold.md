@@ -193,5 +193,5 @@ publica `<complete> x: qualquer valor` (identidade = todos os valores).
 | G1 | `abs(-3)`, `sin(pi/2)`, `cos(0)` (linha avulsa), `sqrt(4)`, `i*i`, `i^2` | forma crua | **Pinado por design**: corpus 121 fixa `eval(i*i)` → `i * i` e `numv` recusa; corpus 254 fixa `sqrt(2)` como alias definicional; `i` é símbolo na casa. `simplify` fecha `cos(0)`/`exp(0)`/`log(e)` mas não `abs(-3)`/`sin(pi/2)`/`sqrt(4)` |
 | G2 | `1/0`, `0/0`, `0^0` | `1 * 0^(-1)`, `0^0`, sem `Indeterminate` | Ausência honesta (forma não avaliada, sem erro falso); decisão de disciplina da casa |
 | G3 | `1<2`, `2<=2`, `3>4` | não decidem (só `==` decide) | Lacuna: a redução de desigualdades é só simbólica de variável única por especificação |
-| G5 | `solve(x^3==8, x)` | `x=-1+mul(-1,pow(3,1/2))i` | Vazamento de representação interna na impressão de soluções — **pinado** no corpus 80; corrigir exige mexer na impressão de `solve` |
+| G5 | `solve(x^3==8, x)` | `x=-1+mul(-1,pow(3,1/2))i` | **Corrigido** no formatador da lib (`dump_complex_node`): im com fator `-1` explícito e resto provadamente positivo colapsa para `-pow(3,1/2)i` (D28 intacto para símbolos). Pin 80 regenerado; teste em `core_format_test` |
 | G6 | `x+1+1` | `x + 1 + 1` | Limite deliberado do fold F1 (só subárvores fechadas) |
