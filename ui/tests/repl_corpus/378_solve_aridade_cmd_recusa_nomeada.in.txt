@@ -1,0 +1,2 @@
+solve(x==y,x,y)
+solve(y+1==0,y,z)

@@ -1,0 +1,2 @@
+1+1[exato] 1 + 1
+2+erro[sintaxe] coluna 3: unexpected token

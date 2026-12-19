@@ -1,0 +1,3 @@
+solve(x,y)recusado: entrada invalida para esta operacao <solve_requires_relation>
+solve(1,x)recusado: entrada invalida para esta operacao <solve_requires_relation>
+eval(solve(x,y))recusado: entrada invalida para esta operacao <solve_requires_relation>

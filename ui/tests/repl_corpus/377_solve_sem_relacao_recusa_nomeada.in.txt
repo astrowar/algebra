@@ -1,0 +1,3 @@
+solve(x,y)
+solve(1,x)
+eval(solve(x,y))

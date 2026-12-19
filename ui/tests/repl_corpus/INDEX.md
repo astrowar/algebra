@@ -1948,3 +1948,64 @@ simbólica quando re²+im² não é quadrado perfeito; aproximação jamais prom
 `conj(2+x)` → `<conjugate_out_of_scope>`: sem conhecimento de domínio (x poderia ser real — o
 conjugado seria ele mesmo), a lib devolve AUSÊNCIA e a borda nomeia em vez de publicar z mudo
 (anti-palpite DES-12). `conj(3,4)` → `<conj_arity>` (aridade monocular estrita). no-gt.
+
+Lote RECUSA-NOMEADA solve (bateria REPL exaustiva, achado E1: `solve(x,y)` e `solve(x==y,x,y)`
+recusavam CRUO — 'entrada invalida para esta operacao' SEM `<token>`, violando a disciplina de causa
+nomeada da casa; molde direto = 9d39f87, que fez o mesmo por dsolve com dsolve_arg_count):
+
+## 377_solve_sem_relacao_recusa_nomeada
+`solve(x,y)`, `solve(1,x)` e `eval(solve(x,y))` → `<solve_requires_relation>`. JUSTIFICATIVA:
+solve() consome EQUAÇÕES (`lhs==rhs`); símbolo ou número solto não traz relação alguma, logo o
+problema não está mal-posto — falta a hipótese que o operador exige. O diagnóstico é leitura
+ESTRUTURAL do AST da casa (`relation_from_expression`, porta pública de inequalities), nunca palpite
+sobre conteúdo. Distinto do literal da lib `relation_not_an_equation` (que nomeia entrada
+RELACIONAL sem igualdade — desigualdade pura): aqui a RELAÇÃO inteira está ausente, e por isso o
+literal é próprio da borda e append-only. Nomenclatura espelha o precedente
+`dsolve_equation_form_requires_relation`. Status preservado: InvalidArgument, exatamente o que
+`validate_solve_equations` já devolvia — o único byte visível novo é o token (nada mais muda).
+Prova empírica de que a causa é a RELAÇÃO (e não a multiplicidade de símbolos): pin 379.
+no-gt.
+
+## 378_solve_aridade_cmd_recusa_nomeada
+`solve(x==y,x,y)` e `solve(y+1==0,y,z)` → `<solve_arity>`. O contrato documentado (grammar.md,
+tabela de superfícies) é aridade 2 — `solve(eq,x)` / `solve([eq..],[x..])` — mas a tabela de CMDs da
+sessão transporta até 4 argv ([SHC-222]), então quem recusa é o adaptador. ZERO literal novo: asoma
+`solve_arity` JÁ existe e já é publicado pela rota forma-expressão para o MESMO fato
+(`args.size()!=2`) — fiá-lo na rota CMD fecha a paridade CMD≡expressão nesta classe. Precedente de
+classe: `dsolve_arg_count`. K2 respeitado: nenhuma recusa existente foi rebatizada.
+no-gt.
+
+## 379_solve_controle_pos_causa_nomeada
+CONTROLE do lote E1 — nada pode regredir por causa de causa nova: `solve(x==1,x)` → `x=1` (o caso
+que o relatório pediu como controle); `solve(x==y,x)` → `x=y` prova que MULTISÍMBOLO não era o
+bloqueio (com a relação presente o sistema resolve), exatamente o que 377 afirma; `eval(solve(x==1,x))`
+→ `list((x==1))` mantém a paridade forma-expressão ≡ CMD. Recusas de outras causas permanecem
+pinadas e inalteradas (255/332 `nonlinear_system_out_of_slice`, 154 face de desigualdades, 86
+`solve_no_solutions`). Suite completa re-verde: 324 pins antigos byte-a-byte + os 3 desta faixa.
+FAIXA USADA NESTE LOTE: 377–381 (apêndice do fim; E1 = 377–379, E2 = 380–381) — nenhum pin
+existente foi renumerado.
+no-gt.
+
+Lote HOST/EOF (bateria REPL exaustiva, achado E2: a última linha SEM '\n' final era descartada em
+silêncio — assimetria contra a MESMA linha com terminador, que publicava erro nomeado com coluna;
+dados do usuário podiam se perder sem aviso):
+
+## 380_ultima_linha_sem_newline
+Este `.in.txt` termina SEM newline de propósito (`od -c`: últimos bytes `2 +`, sem LF) — é a única
+forma de expressar stdin cru sem terminador pelo runner do corpus, que redireciona o arquivo
+literalmente ao processo (`smu_adapter < in`). Com o fix, `printf '1+1\n2+'` publica a MESMA mensagem
+nomeada de `printf '1+1\n2+\n'`: `erro[sintaxe] coluna 3: unexpected token` (coluna 3 = operador
+binário esperando operador à direita — gramática do parser do núcleo; `2+` é prefixo de soma, não
+frase). RED medido no binário-base: a linha sumia e sobrava 'stdin sem dado ... nada foi avaliado'.
+VERIFICAÇÃO MANUAL equivalente (a sonda cobre também os casos que o corpus não expressa — buffer
+cheio, sessão multi-linha, stdin vazio): tmp/fix_e1e2_probe.sh → tmp/fix_e1e2_red.txt /
+_green.txt. CUIDADO: editor que acrescente LF final QUEBRA este pin barulhentemente — o drift é
+detectado, nunca silencioso. no-gt.
+
+## 381_ultima_linha_valida_sem_newline
+Mesma borda com cauda VÁLIDA (`3*3` sem LF): a linha pendente passa a ser avaliada (`3 * 3`) em vez
+de perdida — prova que o hospede fecha a linha no EOF em vez de apenas converter erro em erro.
+Sem afetar sessões multi-linha normais (a linha 1, com terminador, sai idêntica) nem o descarte
+nomeado de linhas oversized: corpus 145 permanece BYTE-A-BYTE, porque restos cujo CR já foi
+descartado POR NOME não são reentregues com terminador (isso geraria uma segunda avaliação do mesmo
+conteúdo — medido como divergência no golden 145 antes desta decisão). no-gt.
