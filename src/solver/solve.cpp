@@ -285,8 +285,31 @@ RootFinding quartic_stuck_set(const DensePoly& coeffs, const Expression& var, So
 RootFinding stuck_dispatch(const DensePoly& original, const DensePoly& residual,
                            const Expression& var, const std::vector<Rational>& found,
                            SolveDomain domain, ClosedFormPolicy policy, std::size_t trial_limit) {
-  if (policy == ClosedFormPolicy::RootObjects && domain != SolveDomain::Real)
-    return root_object_set(original, var);
+  if (policy == ClosedFormPolicy::RootObjects && domain != SolveDomain::Real) {
+    // Quártica par/fechável por radicais (y=x^2, Ferrari, fatoração Q) fecha COMPLETA
+    // com 4 raízes — tenta antes da enumeração formal (ex.: x^4-30/11 -> ±√(±√(30/11))
+    // em vez de rootof). Só quando o ramo quártico falha é que a enumeração root_of
+    // assume (completude garantida nos dois caminhos). Cúbica NÃO entra aqui:
+    // cubic_stuck_set sob Complex só fecha o ramo real (gap D28, pinado por teste).
+    if (residual.size() == 5) {
+      RootFinding closed = quartic_stuck_set(residual, var, domain, trial_limit);
+      if (closed.failure == FailureKind::None) {
+        RootFinding merged;
+        merged.roots = ordered_merge(found, closed.roots);
+        merged.partial = closed.partial;
+        return merged;
+      }
+    }
+    // Enumera sobre o RESÍDUO (não o original): as raízes racionais já deflacionadas
+    // entram via `found` — sobre o original, o rootof re-publicava a raiz achada
+    // (ex.: x^5==0 devolvia 5 rootof em vez de x=0 único).
+    RootFinding tail = root_object_set(residual, var);
+    if (tail.failure != FailureKind::None) return tail;
+    RootFinding merged;
+    merged.roots = ordered_merge(found, tail.roots);
+    merged.partial = tail.partial;
+    return merged;
+  }
   RootFinding tail;
   if (residual.size() == 4) tail = cubic_stuck_set(residual, var, domain);
   else if (residual.size() == 5)
