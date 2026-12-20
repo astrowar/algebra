@@ -334,7 +334,7 @@ static unsigned parse_add(pk_arena* a, const char** pp) {
 }
 
 /* Termo: grupo (...), lista [...], chamada nome(...) ou atomo. */
-static unsigned parse_term(pk_arena* a, const char** pp) {
+static unsigned parse_term_raw(pk_arena* a, const char** pp) {
   const char* p = eat_ws(*pp);
   const char* term_start = p; /* primeiro caractere do termo: decide SYM vs NUM */
   const char* base = a->src; /* spans sao RELATIVOS AO INICIO DA LINHA: usar o inicio do termo
@@ -466,6 +466,29 @@ static unsigned parse_term(pk_arena* a, const char** pp) {
     *pp = after;
     return node;
   }
+}
+
+/* Wrapper: 'i' solto apos um termo eh multiplicacao pela unidade imaginaria
+ * (forma canonica do dump de Complex: 'mul(...)i', 'pow(...)i'). Sem isto,
+ * parse_term devolvia o termo e o 'i' restante fazia a linha cair no fallback
+ * verbatim (golden 80 pinava a forma bruta). So 'i' isolado: 'ix'/'i2' sao
+ * identificadores proprios e nao entram aqui. */
+static unsigned parse_term(pk_arena* a, const char** pp) {
+  unsigned term = parse_term_raw(a, pp);
+  if (term == PK_NONE || a->bad) return term;
+  const char* p = eat_ws(*pp);
+  if (*p == 'i' && !ident_cont(p[1])) {
+    unsigned imag;
+    unsigned node;
+    imag = push_node(a, PK_SYM, (unsigned short)(p - a->src), 1u);
+    node = push_node(a, PK_MUL, 0, 0);
+    add_kid(a, node, term);
+    add_kid(a, node, imag);
+    *pp = eat_ws(p + 1);
+    return node;
+  }
+  *pp = p;
+  return term;
 }
 
 /* ---- reescrita: chamadas-operador viram nos estruturais ----------------------
@@ -633,80 +656,76 @@ static void emit_span(const pk_arena* a, unsigned idx, sm_buf* out) {
   }
 }
 
-/* Filhos de um produto escritos como SUBTRACAO quando o primeiro fator e negativo: produz
- * 'x^2 - a^2' em vez de 'x^2 + -1*a^2', e '... - 20*sin(x)*x^3' em vez de '+ -20*sin(x)*x^3'.
- *
- * [BUGFIX-COEFF] A primeira versao desta regra assumia fator EXATAMENTE '-1' e imprimia apenas a
- * cauda — o que descartava o modulo do coeficiente. Medido no binario apos a troca por padrao:
- * canonical mul(-20,sin(x),pow(x,3)) saía como '- sin(x) * x^3' (e idem para -60), publicando uma
- * primitiva ERRADA com rotulo [exato]. Regra agora: o sinal vira '-', e o VALOR ABSOLUTO do fator
- * entra como termo quando nao é 1. Retorna a posicao do proximo fator ou 0 quando nao é o caso.
- * Rotulo de estado continua sendo do motor; aqui apenas se IMPRIME, nunca se recalcula. */
-static unsigned neg_product_tail(const pk_arena* a, unsigned idx) {
-  const pk_node* nd = &a->nodes[idx];
-  unsigned first;
-  if (nd->kind != PK_MUL || nd->nkids < 2u) {
-    return 0;
-  }
-  first = kid_at(a, idx, 0);
-  if (a->nodes[first].kind != PK_NUM || a->nodes[first].len == 0u) {
-    return 0;
-  }
-  if (a->src[a->nodes[first].off] != '-') {
-    return 0;
-  }
-  return 1u; /* existe cauda a imprimir */
+/* ---- Sinal de produto generalizado -------------------------------------------------------
+ * Um produto com numero IMPAR de fatores numericos negativos eh negativo como um todo:
+ * 'mul(cos, -1, sin)' imprime '-cos * sin', nunca 'cos * -1 * sin'; 'mul(-1, -1, x)' eh
+ * positivo ('x'). Antes so o PRIMEIRO fator negativo colapsava (goldens 05/389 pinavam o
+ * verbatim interno); agora qualquer posicao colapsa, em qualquer profundidade. */
+static bool pk_num_negative(const pk_arena* a, unsigned k) {
+  return a->nodes[k].kind == PK_NUM && a->nodes[k].len > 0u && a->src[a->nodes[k].off] == '-';
 }
 
-/* Imprime o MODULO do fator negativo que abre o produto e devolve true quando escreveu algo.
- *
- * [BUGFIX-FRACTION] A versao anterior copiava apenas DIGITOS apos o sinal e parava no '/': o modulo
- * '1/2' era lido como '1' (unitario) e descartado, e '3/4' virava '3'. Medido na tela do dono com a
- * primitiva de intg(1/(x*x+4),x,1,2): canonical add(mul(1/8,pi),mul(-1/2,arctan(1/2))) saía como
- * '1/8 * pi - arctan(1/2)', ou seja -0.0709 onde o valor correto e 0.1609 — PUBLICACAO ERRADA sob
- * rotulo [exato]. Regra agora: o modulo é o TOKEN NUMERICO inteiro (digitos, ponto e fracao); só o
- * valor exatamente '1' omite-se, porque ai o sinal ja representa a operacao ('x - a^2'). */
-static bool emit_negative_factor_magnitude(const pk_arena* a, unsigned idx, sm_buf* out) {
-  unsigned first = kid_at(a, idx, 0);
-  unsigned short off = a->nodes[first].off;
-  unsigned short len = a->nodes[first].len;
-  char mag[32];
+static void collect_mul_factors(const pk_arena* a, unsigned idx, unsigned short* kids,
+                                unsigned* n) {
+  unsigned i;
+  if (a->nodes[idx].kind == PK_MUL) {
+    for (i = 0; i < a->nodes[idx].nkids && *n < 64u; i++) {
+      collect_mul_factors(a, kid_at(a, idx, i), kids, n);
+    }
+    return;
+  }
+  if (*n < 64u) {
+    kids[*n] = (unsigned short)idx;
+    (*n)++;
+  }
+}
+
+static bool mul_is_negative(const pk_arena* a, unsigned idx) {
+  unsigned short kids[64];
   unsigned n = 0;
-  unsigned i = 1u; /* pula o sinal '-' */
-  bool slash_seen = false;
-  while (i < len && n + 1u < sizeof(mag)) {
-    char c = a->src[(size_t)off + i];
-    if (c >= '0' && c <= '9') {
-      mag[n++] = c;
-      i++;
-      continue;
-    }
-    if (c == '.') {
-      mag[n++] = c;
-      i++;
-      continue;
-    }
-    if (c == '/' && !slash_seen) { /* fracao simples: uma barra, seguida de digitos */
-      slash_seen = true;
-      mag[n++] = c;
-      i++;
-      continue;
-    }
-    break; /* forma nao reconhecida: para no que foi lido */
+  unsigned i;
+  int negatives = 0;
+  collect_mul_factors(a, idx, kids, &n);
+  for (i = 0; i < n; i++) {
+    if (pk_num_negative(a, kids[i])) negatives++;
   }
-  mag[n] = '\0';
-  if (n == 0u) {
-    return false; /* nada reconhecivel: o sinal sozinho ja foi escrito */
-  }
-  if (n == 1u && mag[0] == '1') {
-    return false; /* modulo unitario: escreve-se 'x - a^2', nunca 'x - 1*a^2' */
-  }
-  sm_buf_puts(out, mag);
-  return true;
+  return (negatives % 2) != 0;
 }
 
-static bool term_was_negative(const pk_arena* a, unsigned k) {
-  return a->nodes[k].kind == PK_NEG || neg_product_tail(a, k) != 0;
+static bool term_is_negative(const pk_arena* a, unsigned k) {
+  if (a->nodes[k].kind == PK_NEG) return true;
+  if (a->nodes[k].kind == PK_MUL) return mul_is_negative(a, k);
+  return pk_num_negative(a, k);
+}
+
+/* Imprime os fatores de um produto ja achatado, com magnitudes: fator negativo perde o
+ * sinal (e some se for exatamente '-1'); 'negate' inverte a paridade do sinal geral. */
+static void emit_mul_factors(const pk_arena* a, unsigned idx, sm_buf* out, unsigned depth,
+                             bool negate) {
+  unsigned short kids[64];
+  unsigned n = 0;
+  unsigned i;
+  bool negative = mul_is_negative(a, idx) != negate;
+  bool first = true;
+  collect_mul_factors(a, idx, kids, &n);
+  if (negative) {
+    sm_buf_ch(out, '-');
+  }
+  for (i = 0; i < n; i++) {
+    unsigned k = kids[i];
+    if (pk_num_negative(a, k)) {
+      unsigned j;
+      bool only_one = (a->nodes[k].len == 2u && a->src[a->nodes[k].off + 1u] == '1');
+      if (only_one) continue; /* '-1' some: o sinal geral ja foi emitido */
+      if (!first) sm_buf_puts(out, " * ");
+      for (j = 1u; j < a->nodes[k].len; j++) sm_buf_ch(out, a->src[a->nodes[k].off + j]);
+      first = false;
+    } else {
+      if (!first) sm_buf_puts(out, " * ");
+      emit_node(a, k, KID_MUL, out, depth + 1u);
+      first = false;
+    }
+  }
 }
 
 /* Termo negativo na posicao de ABERTURA da cadeia: nao ha nada a subtrair, entao o sinal vira
@@ -719,27 +738,24 @@ static bool emit_leading_negative(const pk_arena* a, unsigned k, sm_buf* out, un
    * sumir com o proprio sinal (medido: log(-1*a+x) saía como log(a+x), trocando o valor).
    * Termo POSITIVO devolve false sem escrever NADA: a versao anterior gravava o '-' antes de
    * checar e publicava '-x + 1' para add(x,1). */
-  if (!term_was_negative(a, k)) {
+  if (!term_is_negative(a, k)) {
     return false;
+  }
+  if (a->nodes[k].kind == PK_MUL) {
+    emit_mul_factors(a, k, out, depth, false); /* imprime o '-' geral + magnitudes */
+    return true;
   }
   sm_buf_ch(out, '-');
   if (a->nodes[k].kind == PK_NEG) {
     emit_node(a, kid_at(a, k, 0), PP_POW, out, depth + 1u);
     return true;
   }
-  if (neg_product_tail(a, k) != 0) {
-    bool between_factors = emit_negative_factor_magnitude(a, k, out);
-    unsigned j;
-    for (j = neg_product_tail(a, k); j < a->nodes[k].nkids; j++) {
-      if (between_factors) {
-        sm_buf_puts(out, " * ");
-      }
-      emit_node(a, kid_at(a, k, j), KID_MUL, out, depth + 1u);
-      between_factors = true;
-    }
-    return true;
+  /* Literal negativo puro: magnitude sem o sinal. */
+  {
+    unsigned i;
+    for (i = 1u; i < a->nodes[k].len; i++) sm_buf_ch(out, a->src[a->nodes[k].off + i]);
   }
-  return false;
+  return true;
 }
 
 /* A cadeia de somas eh plana para efeito de apresentacao ('+' associativo): somas aninhadas sao
@@ -770,23 +786,28 @@ static void emit_add_chain(const pk_arena* a, unsigned idx, sm_buf* out, unsigne
     }
     if (a->nodes[k].kind == PK_NEG) {
       sm_buf_puts(out, " - ");
-      emit_node(a, kid_at(a, k, 0), PP_POW, out, depth + 1u);
+      if (a->nodes[kid_at(a, k, 0)].kind == PK_MUL) {
+        emit_mul_factors(a, kid_at(a, k, 0), out, depth, true); /* inverte a paridade */
+      } else {
+        emit_node(a, kid_at(a, k, 0), PP_POW, out, depth + 1u);
+      }
       continue;
     }
-    if (neg_product_tail(a, k) != 0) {
-      bool between_factors;
-      unsigned j;
+    if (a->nodes[k].kind == PK_NUM && a->nodes[k].len > 0u &&
+        a->src[a->nodes[k].off] == '-') {
+      /* Literal negativo (ex.: racional -1 vindo do adaptador): 'x - 1', nunca 'x + -1'
+       * (magnitudes com '/': '1/2' -> 'x - 1/2'). */
       sm_buf_puts(out, " - ");
-      /* [BUGFIX-SEP] separador tambem entre coeficiente e primeiro fator: '- 20 * sin(x)', nao
-       * '- 20sin(x)' (medido no binario apos a correcao do coeficiente). */
-      between_factors = emit_negative_factor_magnitude(a, k, out);
-      for (j = neg_product_tail(a, k); j < a->nodes[k].nkids; j++) {
-        if (between_factors) {
-          sm_buf_puts(out, " * ");
-        }
-        emit_node(a, kid_at(a, k, j), KID_MUL, out, depth + 1u);
-        between_factors = true;
+      {
+        unsigned i;
+        unsigned short off = a->nodes[k].off;
+        for (i = 1u; i < a->nodes[k].len; i++) sm_buf_ch(out, a->src[off + i]);
       }
+      continue;
+    }
+    if (a->nodes[k].kind == PK_MUL && mul_is_negative(a, k)) {
+      sm_buf_puts(out, " - ");
+      emit_mul_factors(a, k, out, depth, true); /* inverte a paridade: magnitudes positivas */
       continue;
     }
     sm_buf_puts(out, " + ");
@@ -812,44 +833,11 @@ static void emit_node(const pk_arena* a, unsigned idx, unsigned req, sm_buf* out
       break;
     }
     case PK_MUL: {
-      /* [BUG-2/MUL-NEG] Produto com primeiro fator negativo dobra o sinal em '-'
-       * SOMENTE quando o nó é um SUMANDO COMPLETO (req <= PP_ADD: topo da linha e operandos de
-       * relação — medição do dono: roots(x^2+1,x) publicava '2) -1 * i' em vez de '-i').
-       * Fatores INTERNOS de produto (req PP_MUL) e expoentes (req PP_POW) seguem verbatim:
-       * lá '-1 * sin(x)' no meio de uma cadeia lê melhor que uma dobra fora de contexto
-       * (goldens 05/34 preservados byte a byte). A identidade é a mesma de emit_leading_negative;
-       * módulo unitário omite-se ('-i'), módulo maior entra ('-2 * x') — round-trip fdf8d19:
-       * '-i' reparseia como NEG(i), árvore equivalente. */
-      if (req <= PP_ADD && neg_product_tail(a, idx) != 0u) {
-        sm_buf_ch(out, '-');
-        bool wrote_magnitude = emit_negative_factor_magnitude(a, idx, out);
-        unsigned j;
-        for (j = neg_product_tail(a, idx); j < nd->nkids; j++) {
-          if (wrote_magnitude) {
-            sm_buf_puts(out, " * ");
-          }
-          unsigned kid_req_j = KID_MUL;
-          if (a->nodes[kid_at(a, idx, j)].kind == PK_MUL) {
-            kid_req_j = PP_MUL;
-          }
-          emit_node(a, kid_at(a, idx, j), kid_req_j, out, depth + 1u);
-          wrote_magnitude = true;
-        }
-        break;
-      }
-      for (i = 0; i < nd->nkids; i++) {
-        /* [MSVC-C4457] nome distinto do parametro 'req': sombra-las era aviso e o /WX torna erro.
-         * Semantica inalterada — esta exigencia vale para cada FILHO do produto. */
-        unsigned kid_req = KID_MUL;
-        if (i > 0) {
-          sm_buf_puts(out, " * ");
-        }
-        /* [FLAT-MUL] produto dentro de produto: '*' eh associativa, parenteses e ruido. */
-        if (a->nodes[kid_at(a, idx, i)].kind == PK_MUL) {
-          kid_req = PP_MUL;
-        }
-        emit_node(a, kid_at(a, idx, i), kid_req, out, depth + 1u);
-      }
+      /* Sinal generalizado (ver emit_mul_factors): numero impar de fatores numericos
+       * negativos dobra o sinal em '-' na frente, com magnitudes — 'mul(cos, -1, sin)'
+       * vira '-cos * sin', nunca 'cos * -1 * sin'. Parenteses de base de potencia sao
+       * tratados pelo wrapper de precendencia de emit_node. */
+      emit_mul_factors(a, idx, out, depth, false);
       break;
     }
     case PK_DIV: {
@@ -892,8 +880,12 @@ static void emit_node(const pk_arena* a, unsigned idx, unsigned req, sm_buf* out
       break;
     }
     case PK_NEG: {
-      sm_buf_ch(out, '-');
-      emit_node(a, kid_at(a, idx, 0), PP_POW, out, depth + 1u);
+      if (a->nodes[kid_at(a, idx, 0)].kind == PK_MUL) {
+        emit_mul_factors(a, kid_at(a, idx, 0), out, depth, true); /* inverte a paridade */
+      } else {
+        sm_buf_ch(out, '-');
+        emit_node(a, kid_at(a, idx, 0), PP_POW, out, depth + 1u);
+      }
       break;
     }
     case PK_CALL: {

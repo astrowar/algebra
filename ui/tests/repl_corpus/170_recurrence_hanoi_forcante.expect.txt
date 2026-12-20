@@ -1,2 +1,2 @@
-recurrence([2],[0],[1,1])[exato] 2^n + -1
+recurrence([2],[0],[1,1])[exato] 2^n - 1
 q[exato] q

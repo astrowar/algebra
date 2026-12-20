@@ -534,8 +534,15 @@ bool convert(const sm_parse_ctx& pc, sm_u16 idx, Expression* out) {
       if (is_list(a)) {
         return conv_refuse("neg_list_operand_unsupported");
       }
-      *out = -a; /* Mul(-1, ·): o formatador imprime como subtração ('x - 2'); racional
-                  * negado direto imprimiria 'x + -2'. Normalização de expoente vive no POW. */
+      if (a.type() == NodeType::Rational) {
+        /* Racional nega NO VALOR: -1 vira Rational(-1), não mul(-1, 1) — senão '-1*k'
+         * vira mul(mul(-1,1), k) e o pretty não colapsa (medido: 'x + -1 * 1 * k'
+         * em vez de 'x - k'). */
+        *out = rational(-a.rational_value().numerator(), a.rational_value().denominator());
+        return true;
+      }
+      *out = -a; /* Mul(-1, ·): o formatador imprime como subtração ('x - 2'). Normalização
+                  * de expoente vive no POW. */
       return true;
     case SYM_N_ADD:
       if (!convert(pc, pc.kids[nd.kids_off], &a) ||

@@ -98,10 +98,11 @@ void test_g5_complex_imaginaria_mul_negativa() {
   check_dump(complex_number(number(-1), make_mul({number(-1), pow(number(3), rational(1, 2))})),
              "-1-pow(3,1/2)i", "G5: Mul(-1, sqrt(3)) vira -pow(3,1/2)i (antes: +mul(-1,...)i)");
   check_dump(complex_number(rational(-3, 2), make_mul({number(-1), mul({rational(3, 2), pow(number(3), rational(1, 2))})})),
-             "-3/2-mul(3/2,pow(3,1/2))i", "G5: Mul aninhado -1*(3/2*sqrt(3)) colapsa a magnitude");
+             "add(-3/2,mul(-3/2,pow(3,1/2),i))",
+             "G5: Mul aninhado -1*(3/2*sqrt(3)) sai em forma de chamada (pretty reescreve)");
   /* guarda D28: Mul(-1, símbolo) NÃO colapsa (sinal do resto desconhecido) */
-  check_dump(complex_number(number(3), make_mul({number(-1), symbol("x")})), "3+mul(-1,x)i",
-             "G5/D28: Mul(-1,x) preserva a forma interna (resto não provado positivo)");
+  check_dump(complex_number(number(3), make_mul({number(-1), symbol("x")})), "add(3,mul(-1,x,i))",
+             "G5/D28: Mul(-1,x) preserva a forma interna (resto não provado positivo), em chamada");
 }
 
 // AUSÊNCIA HONESTA do parser de literal complexo (D-complex-9): a AST NÃO carrega strings; o

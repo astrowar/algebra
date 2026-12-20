@@ -85,6 +85,18 @@ static bool provably_positive(const Expression& e) {
   }
 }
 
+// Mul parentizado: '(mul(...))' em vez de 'mul(...)i' — o pretty textual do REPL lê
+// o grupo e o 'i' solto como multiplicação; sem parênteses a linha caía no fallback verbatim.
+void dump_parenthesized_mul(const Expression& expression, Buffer& out) {
+  if (expression.type() == NodeType::Mul) {
+    out.character('(');
+    dump(expression, out);
+    out.character(')');
+  } else {
+    dump(expression, out);
+  }
+}
+
 // Complex conserva a notação matemática legível; só o excedente de partes é interceptado.
 void dump_complex_node(const Expression& expression, Buffer& out) {
   const auto parts = expression.args();
@@ -100,6 +112,67 @@ void dump_complex_node(const Expression& expression, Buffer& out) {
   if (im_literal_zero) {
     dump(re, out);
     return;
+  }
+  if (im.type() == NodeType::Mul) {
+    /* Mul multi-fator (ou sem colapso -1) sai em FORMA DE CHAMADA add(re, mul(im, i)):
+     * o pretty textual do REPL só reescreve chamadas; o infix 're+mul(...)i' caía no
+     * fallback verbatim (medido em solve(b*x^3-4.1)). Exceção: colapso único -1 com
+     * resto ÚNICO provadamente positivo (ex.: -pow(3,1/2)i) segue o caminho infix. */
+    std::vector<Expression> flat;
+    for (const Expression& f : im.args()) {
+      if (f.type() == NodeType::Mul) {
+        for (const Expression& g : f.args()) flat.push_back(g);
+      } else {
+        flat.push_back(f);
+      }
+    }
+    int minus_ones = 0;
+    bool rest_positive = true;
+    std::vector<Expression> rest;
+    for (const Expression& f : flat) {
+      if (f.type() == NodeType::Rational && f.rational_value() == Rational{-1}) {
+        ++minus_ones;
+      } else {
+        rest.push_back(f);
+        if (!provably_positive(f)) rest_positive = false;
+      }
+    }
+    if (!(minus_ones == 1 && rest_positive && rest.size() == 1u)) {
+      if (minus_ones == 1) {
+        // Colapsa o -1 num fator RACIONAL da magnitude (ex.: -1 * (3/2 * sqrt(3)) vira
+        // (-3/2) * sqrt(3)): sem isto o pretty imprime '-1 * 3^(1/2) * 2^(-1) * i'.
+        // Sem fator racional, cai para mul(-1, resto) (forma honesta, sinal explícito).
+        // Fator racional negativo PRIMEIRO (pretty só colapsa fator inicial): racional
+        // direto vira negativo; pow(r, -1) vira o racional recíproco negado.
+        std::vector<Expression> others;
+        Expression negative_factor;
+        for (Expression f : rest) {
+          if (negative_factor.is_null() && f.type() == NodeType::Rational) {
+            negative_factor = rational(-f.rational_value().numerator(), f.rational_value().denominator());
+          } else if (negative_factor.is_null() && f.type() == NodeType::Pow &&
+                     f.args()[0].type() == NodeType::Rational &&
+                     f.args()[1].type() == NodeType::Rational &&
+                     f.args()[1].rational_value() == Rational{-1}) {
+            const Rational base = f.args()[0].rational_value();
+            if (!base.is_zero())
+              negative_factor = rational(-base.denominator(), base.numerator());
+            else
+              others.push_back(f);
+          } else {
+            others.push_back(f);
+          }
+        }
+        std::vector<Expression> signed_with_i;
+        if (!negative_factor.is_null()) signed_with_i.push_back(negative_factor);
+        else signed_with_i.push_back(number(-1));
+        signed_with_i.insert(signed_with_i.end(), others.begin(), others.end());
+        signed_with_i.push_back(constant("i"));
+        dump(make_add({re, make_mul(signed_with_i)}), out);
+      } else {
+        dump(make_add({re, make_mul({im, constant("i")})}), out);
+      }
+      return;
+    }
   }
   dump(re, out);
   if (im.type() == NodeType::Rational && im.rational_value().is_negative()) {
@@ -140,11 +213,11 @@ void dump_complex_node(const Expression& expression, Buffer& out) {
       }
     } else {
       out.character('+');
-      dump(im, out);
+      dump_parenthesized_mul(im, out);
     }
   } else {
     out.character('+');
-    dump(im, out);
+    dump_parenthesized_mul(im, out);
   }
   out.character('i');
 }
