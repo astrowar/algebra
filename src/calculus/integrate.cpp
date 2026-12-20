@@ -486,57 +486,6 @@ std::optional<ReciprocalShape> split_reciprocal(const Expression& e, const Assum
 // numer ≟ c · den': ÚNICA regra de proporção do módulo — agora vive em calc_detail
 // (compartilhada com o provador de radicais na absorção de bases escaladas; corpo idêntico).
 
-// Escala SIMBÓLICA (parâmetro livre de x): caminho paramétrico da proporcionalidade — caso
-// MONOMIAL único em ambos os lados lido pela camada canônica (registro de átomos). A escala sai
-// da DIFERENÇA DE EXPOENTES dos monômios vezes a razão RACIONAL dos coeficientes (sem dividir
-// expressões simbólicas — forma limpa por construção, ex. ∫2ax/(x²+a²) ⇒ s = a). A corretude
-// matemática é papel do ORÁCULO oficial (verified_primitive confirma toda proposta — arquitetura
-// "a tabela propõe, a derivação confirma"); aqui vale só o critério estrutural.
-std::optional<Expression> monomial_ratio_scale(const MonoKey& left_key, const Rational& left_coeff,
-                                              const MonoKey& right_key, const Rational& right_coeff,
-                                              const CanonAtoms& atoms, const Expression& var) {
-  const auto coeff_ratio = canon_rat_div(left_coeff, right_coeff);
-  if (!coeff_ratio) return std::nullopt;
-  std::vector<Expression> factors{canon_rat_expr(*coeff_ratio)};
-  for (const auto source : {&left_key, &right_key}) {
-    const int sign = source == &left_key ? 1 : -1;
-    for (const auto& entry : *source) {
-      // [ALLOC-R1] CanonAtoms segue chave-por-string: resolve o texto do AtomId.
-      const auto atom = atoms.find(atom_key_text(entry.first));
-      if (entry.second == 0 || atom == atoms.end()) continue;
-      /* [BUG-INT grupo 6] FIX de conversão: entry.second é uint32 e `sign * entry.second` promovia
-       * a UNSIGNED — com sign=-1 dava wrap-around (−1·1u = 4294967295) e publicava um nó
-       * pow(a,4294967295) não-diferenciável que o oráculo rejeitava (medido via trace build:
-       * toda escala paramétrica simbólica morria aqui — jacobiana a⁻¹ das linhas log-ratio/composite).
-       * Aritmética em long long ANTES do number(): expoente −1 correto. */
-      factors.push_back(
-          make_pow(atom->second,
-                   number(static_cast<long long>(sign) *
-                          static_cast<long long>(entry.second))));
-    }
-  }
-  const Expression scale = calc_detail::fold_exact(make_mul(factors));
-  // A escala é uma CONSTANTE da substituição: fator com a própria incógnita invalida a dobra
-  // (caso x·sen x — seria um "s = x" espúrio que mataria a linha de partes por engano).
-  if (!calc_detail::free_of(scale, var)) return std::nullopt;
-  return scale;
-}
-
-std::optional<Expression> proportional_scale_expr(const Expression& numer,
-                                                 const Expression& den_prime,
-                                                 const Expression& var) {
-  if (const auto rational_scale = proportional_scale(numer, den_prime))
-    return canon_rat_expr(*rational_scale);
-  CanonBudget budget{512};
-  CanonAtoms atoms;
-  const auto lhs = canon_polynomial(expand(numer), Assumptions{}, budget, &atoms);
-  const auto rhs = canon_polynomial(expand(den_prime), Assumptions{}, budget, &atoms);
-  if (!lhs || !rhs || lhs->empty() || rhs->empty() || lhs->size() != 1 || rhs->size() != 1)
-    return std::nullopt;   // fora do caso monomial: permanece ausência das linhas racionais
-  return monomial_ratio_scale(lhs->begin()->first, lhs->begin()->second,
-                              rhs->begin()->first, rhs->begin()->second, atoms, var);
-}
-
 // Forma de um termo quadrático: Pow(u,2) puro ou Mul{coeficiente racional > 0, Pow(u,2)}.
 // Devolve (base u, multiplicador); coeficiente negativo/nulo ou fatores não numéricos → nullopt
 // (1 − m²u² é território de parciais/log — fora desta linha; ausência honesta).
@@ -998,7 +947,7 @@ std::optional<Expression> composite_proposal(const std::vector<Expression>& fact
       rest.empty() ? number(1) : calc_detail::fold_exact(make_mul(rest));
   const Expression jacobian = differentiate(kernel.inner, x);
   if (jacobian.is_null()) return std::nullopt;
-  const auto scale = proportional_scale_expr(remainder, jacobian, x);
+  const auto scale = calc_detail::substitution_scale(remainder, jacobian, x);
   if (!scale) return std::nullopt;
   return scale_by(*scale, kernel.antiderivative);
 }
@@ -1527,7 +1476,7 @@ std::optional<Expression> integrate_node(const Expression& e_in, const Expressio
         // simbólico (cobre ∫e^{ax} = e^{ax}/a). O oráculo confirma a proposta no topo.
         const Expression jacobian = differentiate(args[0], x);
         if (jacobian.is_null()) return std::nullopt;
-        const auto scale = proportional_scale_expr(number(1), jacobian, x);
+        const auto scale = calc_detail::substitution_scale(number(1), jacobian, x);
         return scale ? std::optional<Expression>{scale_by(*scale, *body)} : std::nullopt;
       }
       return scale_by(canon_rat_expr(one_over(affine->slope)), *body);

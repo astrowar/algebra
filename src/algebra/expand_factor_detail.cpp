@@ -15,6 +15,8 @@
 // worst-case O(sqrt(|coefficient|)) work can no longer spin free of the declared-work
 // discipline; exceeding it yields the named budget-refusal channel instead of an unbounded loop.
 #include "algebra/expand_factor_detail.hpp"
+#include "internal/dense_rat_poly.hpp"  // horner/trim_high: dona unica
+#include "internal/sqrt_detail.hpp"  // isqrt_floor/exact_sqrt: dona unica da raiz exata
 
 #include <cstddef>
 #include <algorithm>
@@ -81,42 +83,26 @@ void mark_abort(const char** slot, const char* reason) {
   if (slot != nullptr && *slot == nullptr) *slot = reason;
 }
 
-// Divisão exata em rationais; pressupõe divisor != 0 (chamadores garantem q > 0 / r != 0).
+// Divisao exata em rationais; pressupoe divisor != 0 (chamadores garantem q > 0 / r != 0).
+// Dona unica: canon_rat_div (poly_canon) - o fallback e inalcançavel sob o pressuposto.
 Rational rat_div(const Rational& a, const Rational& b) {
-  return Rational(a.numerator() * b.denominator(), a.denominator() * b.numerator());
+  return canon_rat_div(a, b).value_or(Rational());
 }
 
-Rational reciprocal_of(const Rational& r) { return Rational(r.denominator(), r.numerator()); }
-
-// --- Raiz quadrada exata de Inteiro >= 0 (Newton inteira; sem ponto flutuante) ---------------
-
-Integer isqrt_floor(const Integer& n) {
-  if (n.is_zero()) return Integer();
-  Integer x = Integer(2).pow(static_cast<unsigned>(n.bit_length() / 2));  // x >= raiz real
-  while (true) {
-    const Integer next = (x + n / x) / Integer(2);
-    if (!(next < x)) break;
-    x = next;
-  }
-  while (x * x > n) x = x - Integer(1);          // correções finais exatas
-  while ((x + Integer(1)) * (x + Integer(1)) <= n) x = x + Integer(1);
-  return x;
-}
-
+// Raiz quadrada exata delegada a dona unica (internal/sqrt_detail): isqrt_floor/exact_sqrt.
+// O guard sign()<=0 preserva a semantica local (zero => false, como antes; exact_sqrt(0) daria 0).
 bool int_square_root(const Integer& n, Integer* out) {
-  const Integer root = isqrt_floor(n);
+  const Integer root = detail::isqrt_floor(n);
   if (root * root != n) return false;
   *out = root;
   return true;
 }
 
-// Quadrado perfeito racional: fração reduzida => numerador E denominador quadrados perfeitos.
 bool rat_square_root(const Rational& r, Rational* out) {
   if (r.sign() <= 0) return false;
-  Integer rn, rd;
-  if (!int_square_root(r.numerator(), &rn)) return false;
-  if (!int_square_root(r.denominator(), &rd)) return false;
-  *out = Rational(rn, rd);
+  const auto root = detail::exact_sqrt(r);
+  if (!root) return false;
+  *out = *root;
   return true;
 }
 
@@ -156,7 +142,7 @@ const CanonPoly::value_type* select_leader(const CanonPoly& poly) {
 void split_content_and_primitive(const CanonPoly& poly, Rational* content, CanonPoly* primitive) {
   const Rational c = content_of(poly);
   *content = c;
-  *primitive = scale_poly(poly, reciprocal_of(c));
+  *primitive = scale_poly(poly, Rational(c.denominator(), c.numerator()));  // 1/c (c != 0: conteudo)
   // Convenção de sinal: o coeficiente do monômio líder fica positivo; o sinal vive no conteúdo.
   const CanonPoly::value_type* lead = select_leader(*primitive);
   if (lead != nullptr && lead->second.sign() < 0) {
@@ -219,14 +205,11 @@ CanonPoly canon_from_dense(AtomId atom, const std::vector<Rational>& coeffs) {
   return poly;
 }
 
-void strip_trailing_zeros(std::vector<Rational>* coeffs) {
-  while (!coeffs->empty() && coeffs->back().is_zero()) coeffs->pop_back();
-}
+// Dona única: densepoly (trim_high/horner) — corpos locais idênticos extintos.
+void strip_trailing_zeros(std::vector<Rational>* coeffs) { densepoly::trim_high(*coeffs); }
 
 Rational horner(const std::vector<Rational>& coeffs, const Rational& x) {
-  Rational acc;   // zero
-  for (auto it = coeffs.rbegin(); it != coeffs.rend(); ++it) acc = canon_rat_add(canon_rat_mul(acc, x), *it);
-  return acc;
+  return densepoly::horner(coeffs, x);
 }
 
 // --- Lazy divisor streams [SHC-196] ---------------------------------------------------------
@@ -552,7 +535,8 @@ CanonPoly scale_poly(const CanonPoly& poly, const Rational& factor) {
   return out;
 }
 
-Rational reciprocal(const Rational& r) { return reciprocal_of(r); }
+// 1/r (r != 0 nos chamadores). Usado por factor.cpp.
+Rational reciprocal(const Rational& r) { return Rational(r.denominator(), r.numerator()); }
 
 Rational scale_coefficient(const Rational& coeff, const Rational& factor) {
   return canon_rat_mul(coeff, factor);

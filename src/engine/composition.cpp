@@ -11,6 +11,7 @@
 // *_report por ADICAO pura: as APIs puras ficam textualmente intactas e cada nucleo
 // nomeia a propria ausencia (FailureKind + reason ASCII); ver include/.../composition.hpp.
 #include "internal/ast_args.hpp"
+#include "internal/fixpoint.hpp"  // form_seen (dona unica)
 #include "engine/term_apply.hpp"
 
 #include "internal/walk.hpp"
@@ -120,8 +121,7 @@ CompositionOutcome fixed_point_core(const Expression& expression, const ExprFunc
       outcome.reason = "fixed_point_memory_budget_exceeded";
       return outcome;
     }
-    for (const Expression& form : seen)
-      if (form == next) { outcome.reason = "fixed_point_structural_cycle"; return outcome; }
+    if (internal::form_seen(seen, next)) { outcome.reason = "fixed_point_structural_cycle"; return outcome; }
     seen.push_back(next);
     current = next;
   }

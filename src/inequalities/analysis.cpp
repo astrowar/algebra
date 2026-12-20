@@ -28,6 +28,7 @@
 #include "symmath/core/constants.hpp"
 #include "symmath/core/equivalence.hpp"
 #include "symmath/core/machine_precision.hpp"
+#include "internal/eval.hpp"  // esqueleto recursivo de avaliacao (dona unica)
 #include "internal/notable_angles.hpp"
 #include "internal/poly_canon.hpp"
 
@@ -159,67 +160,44 @@ double series_e() {
 }
 
 std::optional<double> eval_double(const Expression& expression) {
-  if (expression.is_null()) return std::nullopt;
-  if (expression.type() == NodeType::Numeric) return expression.numeric_payload();
-  if (is_constant_named(expression, "pi")) return machin_pi();
-  if (is_constant_named(expression, "e")) return series_e();
-  if (is_constant_named(expression, "i")) return std::nullopt;   // iota: fora da reta real
-  if (const auto literal = expression.try_rational()) {
-    if (!literal->numerator().fits_long_long() || !literal->denominator().fits_long_long())
-      return std::nullopt;
-    return static_cast<double>(literal->numerator().to_long_long()) /
-           static_cast<double>(literal->denominator().to_long_long());
-  }
-  const auto args = expression.args();
-  switch (expression.type()) {
-    case NodeType::Add: {
-      double acc = 0.0;
-      for (const Expression& term : args) {
-        const auto part = eval_double(term);
-        if (!part) return std::nullopt;
-        acc += *part;
-      }
-      return acc;
-    }
-    case NodeType::Mul: {
-      double acc = 1.0;
-      for (const Expression& factor : args) {
-        const auto part = eval_double(factor);
-        if (!part) return std::nullopt;
-        acc *= *part;
-      }
-      return acc;
-    }
-    case NodeType::Pow: {
-      if (args.size() != 2) return std::nullopt;
-      const auto base = eval_double(args[0]);
-      const auto exponent = eval_double(args[1]);
-      if (!base || !exponent) return std::nullopt;
-      return std::pow(*base, *exponent);
-    }
-    case NodeType::Fn: {
-      if (args.size() != 1) return std::nullopt;
-      const auto arg = eval_double(args[0]);
-      if (!arg) return std::nullopt;
-      switch (expression.fn_kind()) {
-        case FnKind::Sin: return std::sin(*arg);
-        case FnKind::Cos: return std::cos(*arg);
-        case FnKind::Tan: return std::tan(*arg);
-        case FnKind::Exp: return std::exp(*arg);
-        case FnKind::Log: return std::log(*arg);
-        case FnKind::Abs: return std::fabs(*arg);
-        case FnKind::ArcSin: return std::asin(*arg);
-        case FnKind::ArcCos: return std::acos(*arg);
-        case FnKind::ArcTan: return std::atan(*arg);
-        case FnKind::Sinh: return std::sinh(*arg);
-        case FnKind::Cosh: return std::cosh(*arg);
-        case FnKind::Tanh: return std::tanh(*arg);
-        default: return std::nullopt;   // relacional/logico/BigO/etc.: fora desta camada
-      }
-    }
-    default:
-      return std::nullopt;   // Symbol/Complex/Extended/List/...: ausência honesta
-  }
+  // Esqueleto único: internal/eval.hpp::eval_tree. Políticas locais (camada rotulada
+  // approximate): folhas Numeric/pi/e (i fora), Rational só via long long; Fn: os 12 kinds
+  // abaixo; Add/Mul vazios valem 0/1 (comportamento histórico desta camada).
+  return internal::eval_tree<double>(
+      expression,
+      [](const Expression& leaf) -> std::optional<double> {
+        if (leaf.type() == NodeType::Numeric) return leaf.numeric_payload();
+        if (is_constant_named(leaf, "pi")) return machin_pi();
+        if (is_constant_named(leaf, "e")) return series_e();
+        if (is_constant_named(leaf, "i")) return std::nullopt;  // iota: fora da reta real
+        if (const auto literal = leaf.try_rational()) {
+          if (!literal->numerator().fits_long_long() || !literal->denominator().fits_long_long())
+            return std::nullopt;
+          return static_cast<double>(literal->numerator().to_long_long()) /
+                 static_cast<double>(literal->denominator().to_long_long());
+        }
+        return std::nullopt;
+      },
+      [](double a, double b) { return a + b; }, [](double a, double b) { return a * b; },
+      [](double base, double exponent) { return std::pow(base, exponent); },
+      [](const Expression& fn, double arg) -> std::optional<double> {
+        switch (fn.fn_kind()) {
+          case FnKind::Sin: return std::sin(arg);
+          case FnKind::Cos: return std::cos(arg);
+          case FnKind::Tan: return std::tan(arg);
+          case FnKind::Exp: return std::exp(arg);
+          case FnKind::Log: return std::log(arg);
+          case FnKind::Abs: return std::fabs(arg);
+          case FnKind::ArcSin: return std::asin(arg);
+          case FnKind::ArcCos: return std::acos(arg);
+          case FnKind::ArcTan: return std::atan(arg);
+          case FnKind::Sinh: return std::sinh(arg);
+          case FnKind::Cosh: return std::cosh(arg);
+          case FnKind::Tanh: return std::tanh(arg);
+          default: return std::nullopt;  // relacional/logico/BigO/etc.: fora desta camada
+        }
+      },
+      std::optional<double>(0.0), std::optional<double>(1.0));
 }
 
 // Mapeia a ordenação canônica para o veredicto de UMA relação dados os três casos comparáveis.

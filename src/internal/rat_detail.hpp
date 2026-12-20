@@ -53,6 +53,9 @@ struct RrefResult {
 // Subtração racional canônica única (unifica rsub replicado em solve/lp_detail/linear_programming).
 Rational rat_sub(const Rational& a, const Rational& b);
 
+// |value| exato — dona única (antes: cópias idênticas em linalg/solve, numeric/roots e numeric/ode).
+Rational rat_abs(const Rational& value);
+
 // Metade EXATA de um racional (dono único do 'halved' replicado em 5 TUs numeric/solver).
 Rational rat_half(const Rational& value);
 

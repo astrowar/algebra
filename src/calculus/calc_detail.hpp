@@ -91,6 +91,14 @@ std::optional<AffineShape> affine_shape(const Expression& expr, const Expression
 // CanonBudget{512}, comparação monomial a monomial via canon_rat_div.
 std::optional<Rational> proportional_scale(const Expression& numer, const Expression& den_prime);
 
+// Escala de substituição em forma Expression: numer ≟ scale · den' com scale RACIONAL
+// (via proportional_scale) ou SIMBÓLICA monomial (razão de coeficientes × diferença de
+// expoentes, ex. ∫2ax/(x²+a²) ⇒ s = a). Dona única do teste "resto proporcional à
+// jacobiana" — consumida por composite_proposal e pela linha Fn de integrate.cpp.
+// A corretude matemática é do oráculo (verified_primitive); aqui vale só o critério estrutural.
+std::optional<Expression> substitution_scale(const Expression& numer, const Expression& den_prime,
+                                             const Expression& var);
+
 // Valor FECHADO bem-definido em R: sem simbolo livre, sem log/potencia fora do dominio real
 // (log(q<=0), q^(-k) com q=0, 0^0, base negativa com expoente fracionario). Constantes como e,
 // pi ou e^1 NAO colapsam — permanecem estrutura EXATA; o predicado so responde "esta definido?".

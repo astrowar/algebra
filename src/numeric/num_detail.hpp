@@ -23,6 +23,7 @@
 #include "symmath/core/gaussian_value.hpp"   // [P1-a] trajetória Q(i): dona única do par
 #include "symmath/core/identifier.hpp"
 #include "symmath/core/rational_value.hpp"
+#include "symmath/numeric/value.hpp"  // NumericOptions: dona dos dígitos de trabalho/goals
 
 namespace symmath {
 namespace num_detail {
@@ -77,6 +78,20 @@ std::optional<Rational> exact_power(const Rational& base, long long exponent);
 // Auto-conferido elevando o candidato de volta a n. Teto simétrico ao inteiro: |m|,n <= 64.
 // Ausência honesta quando a raiz não é exata (√2 fica estrutural, jamais aproximado).
 std::optional<Rational> exact_rational_power(const Rational& base, const Rational& exponent);
+
+// 10^-digits exato (raio de resolução decimal declarado nos witnesses). Dona única —
+// antes: cópias idênticas em numeric/{roots,integrate,ode,optimize}.cpp.
+Rational decimal_unit(long long digits);
+
+// Clampa um pedido de dígitos a [1, machine_working_digits()] (teto derivado da config única).
+long long clamp_digits(long long requested);
+
+// Dígitos de trabalho da config (sem goal): roots/optimize.
+long long effective_digits(const NumericOptions& options);
+
+// Dígitos do nó: goals.accuracy_digits quando presente, senão working_digits: integrate/ode.
+// (effective_digits e goal_digits diferem de propósito: cada módulo declara qual canal usa.)
+long long goal_digits(const NumericOptions& options);
 
 // EvEqual(l,r) entra como l-r; expressão solta entra como f=0 pressuposto. Nulo => nullopt;
 // lados != 2 em igualdade também. Consumido por roots.find_root e solver/numeric.bracketed_root

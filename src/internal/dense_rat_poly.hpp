@@ -60,5 +60,28 @@ std::optional<DivWithRemainder> poly_div(Dense a, const Dense& b);
 /// Quociente EXATO (resto deve zerar). nullopt quando não divide exatamente.
 std::optional<Dense> poly_exact_quotient(const Dense& a, const Dense& b);
 
+/// Grau (índice do último coeficiente não-nulo); -1 para o polinômio nulo.
+long long poly_degree(const Dense& poly);
+
+/// Derivada formal em Q[x].
+Dense poly_derivative(const Dense& poly);
+
+/// Produto (convolução) em Q[x]; cauda zero aparada (mínimo 1 coeficiente).
+Dense poly_mul(const Dense& lhs, const Dense& rhs);
+
+/// Conteúdo racional canônico + parte primitiva em Z[x]: devolve (content, prim) com
+/// f == content * prim exato. nullopt para o polinômio nulo.
+std::optional<std::pair<Rational, Dense>> content_and_primitive(const Dense& coeffs);
+
+/// Normalização mônica (divide pelo líder). nullopt para o polinômio nulo.
+std::optional<Dense> monic_normalize(Dense poly);
+
+/// Euclides mônico COM guarda de iterações e estratégia anti-explosão: após cada
+/// divrem, o resto é substituído pela sua parte primitiva (resto definido salvo
+/// constante, irrelevante para o gcd mônico) — trava o inchaço de coeficientes
+/// intermediários. `guard` é o valor inicial (chamador passa kWorkBudget+1);
+/// esgotado, devolve nullopt (limiar preservado literalmente da rota anterior).
+std::optional<Dense> poly_gcd_monic_bounded(Dense left, Dense right, long long guard);
+
 }  // namespace densepoly
 }  // namespace symmath

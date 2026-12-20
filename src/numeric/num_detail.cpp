@@ -6,12 +6,32 @@
 #include <limits>
 #include <vector>
 
+#include "internal/eval.hpp"  // esqueleto recursivo de avaliacao (dona unica)
 #include "internal/poly_canon.hpp"
 #include "internal/fn_catalog.hpp"
 #include "symmath/core/constants.hpp"   // [P1-a] is_constant_named(value, "i")
 
 namespace symmath {
 namespace num_detail {
+
+Rational decimal_unit(long long digits) {
+  const Integer scale = Integer(10).pow(static_cast<unsigned>(digits));
+  return Rational(Integer(1), scale);
+}
+
+long long clamp_digits(long long requested) {
+  long long digits = requested;
+  if (digits < 1) digits = 1;
+  const long long working_cap = machine_working_digits();  // binary64 → 15 histórico
+  if (digits > working_cap) digits = working_cap;
+  return digits;
+}
+
+long long effective_digits(const NumericOptions& options) { return clamp_digits(options.working_digits); }
+
+long long goal_digits(const NumericOptions& options) {
+  return clamp_digits(options.goals.accuracy_digits.value_or(options.working_digits));
+}
 
 std::optional<Rational> fn_notable_value(FnKind kind, const Rational& argument) {
   // [CAT-C] Pontos notáveis via CATÁLOGO canônico (TRA-43 ≡ TRA-11: donos duplicados fundidos
@@ -141,23 +161,6 @@ double rational_double(const Rational& value) {
          static_cast<double>(value.denominator().to_long_long());
 }
 
-// Combina todos os operandos com um operador duplo determinístico (ordem de avaliação fixa).
-// Operando NÃO amostrável propaga AUSÊNCIA (nullopt): descartá-lo em silêncio transformaria
-// parâmetros simbólicos em elemento neutro — exatamente o "palpite" que o contrato do módulo
-// proíbe (find_minimum(x²−b·x) reportava −1/4 como se b=1).
-template <typename Eval, typename Step>
-std::optional<double> combine(const std::vector<Expression>& args, const Expression& var,
-                              const Rational& point, Eval&& child, Step&& step) {
-  auto acc = child(args.front(), var, point);
-  if (!acc) return acc;
-  for (std::size_t i = 1; i < args.size(); ++i) {
-    const auto next = child(args[i], var, point);
-    if (!next) return std::nullopt;
-    acc = step(*acc, *next);
-  }
-  return acc;
-}
-
 std::optional<double> fn_double(FnKind kind, double arg) {
   switch (kind) {
     case FnKind::Sin: return std::sin(arg);
@@ -241,9 +244,6 @@ std::optional<Rational> eval_node(const Expression& expr, const Expression& var,
   }
 }
 
-double double_sum(double a, double b) { return a + b; }
-double double_product(double a, double b) { return a * b; }
-
 std::optional<double> sample_node(const Expression& expr, const Expression& var,
                                   const Rational& point,
                                   const std::vector<std::pair<Expression, Rational>>* bindings = nullptr);
@@ -260,61 +260,29 @@ std::optional<double> bound_value_of(const Expression& expr,
   return std::nullopt;
 }
 
-std::optional<double> sample_fn(const Expression& expr, const Expression& var,
-                                const Rational& point,
-                                const std::vector<std::pair<Expression, Rational>>* bindings) {
-  const auto args = expr.args();
-  if (expr.type() != NodeType::Fn || args.size() != 1 ||
-      !expr.node()->fn_payload.identity.empty()) return std::nullopt;
-  const auto inner = sample_node(args[0], var, point, bindings);
-  if (!inner) return std::nullopt;
-  return fn_double(expr.fn_kind(), *inner);
-}
-
-std::optional<double> sample_pow(const Expression& expr, const Expression& var,
-                                 const Rational& point,
-                                 const std::vector<std::pair<Expression, Rational>>* bindings) {
-  const auto args = expr.args();
-  if (args.size() != 2) return std::nullopt;
-  const auto base = sample_node(args[0], var, point, bindings);
-  const auto exponent = sample_node(args[1], var, point, bindings);
-  if (!base || !exponent) return std::nullopt;
-  return std::pow(*base, *exponent);   // inf/NaN de polos chegam como SINAL ao chamador
-}
-
 std::optional<double> sample_node(const Expression& expr, const Expression& var,
                                   const Rational& point,
                                   const std::vector<std::pair<Expression, Rational>>* bindings) {
-  if (expr.is_null()) return std::nullopt;
-  switch (expr.type()) {
-    case NodeType::Numeric: return expr.numeric_payload();
-    case NodeType::Add: {
-      const auto args = expr.args();
-      if (args.empty()) return std::nullopt;
-      return combine(args, var, point,
-                     [&](const Expression& arg, const Expression& v, const Rational& p) {
-                       return sample_node(arg, v, p, bindings);
-                     },
-                     double_sum);
-    }
-    case NodeType::Mul: {
-      const auto args = expr.args();
-      if (args.empty()) return std::nullopt;
-      return combine(args, var, point,
-                     [&](const Expression& arg, const Expression& v, const Rational& p) {
-                       return sample_node(arg, v, p, bindings);
-                     },
-                     double_product);
-    }
-    case NodeType::Pow: return sample_pow(expr, var, point, bindings);
-    case NodeType::Fn: return sample_fn(expr, var, point, bindings);
-    case NodeType::Rational: return rational_double(expr.rational_value());
-    case NodeType::Symbol:
-      if (same_var(expr, var)) return std::optional<double>(rational_double(point));
-      if (bindings) return bound_value_of(expr, *bindings);
-      return std::nullopt;
-    default: return std::nullopt;
-  }
+  // Esqueleto único: internal/eval.hpp::eval_tree. Políticas locais: folha (Numeric/Rational/
+  // Symbol var|bindings), pow = std::pow (inf/NaN de polos chegam como SINAL ao chamador),
+  // Fn = fn_double com guarda de fn_payload.identity (Fn de usuário fica fora).
+  return internal::eval_tree<double>(
+      expr,
+      [&](const Expression& leaf) -> std::optional<double> {
+        if (leaf.type() == NodeType::Numeric) return leaf.numeric_payload();
+        if (leaf.type() == NodeType::Rational) return rational_double(leaf.rational_value());
+        if (leaf.type() == NodeType::Symbol) {
+          if (same_var(leaf, var)) return std::optional<double>(rational_double(point));
+          if (bindings) return bound_value_of(leaf, *bindings);
+        }
+        return std::nullopt;
+      },
+      [](double a, double b) { return a + b; }, [](double a, double b) { return a * b; },
+      [](double base, double exponent) { return std::pow(base, exponent); },
+      [&](const Expression& fn, double arg) -> std::optional<double> {
+        if (!fn.node()->fn_payload.identity.empty()) return std::nullopt;
+        return fn_double(fn.fn_kind(), arg);
+      });
 }
 
 }  // namespace

@@ -39,25 +39,12 @@ namespace symmath {
 
 namespace {
 
+using num_detail::decimal_unit;
+using num_detail::effective_digits;
 using num_detail::eval_exact;
 using num_detail::equation_as_function;
 using num_detail::free_symbol_ids;
-
-Rational rat_abs(const Rational& value) { return value.is_negative() ? canon_rat_neg(value) : value; }
-
-
-long long effective_digits(const NumericOptions& options) {
-  long long digits = options.working_digits;
-  if (digits < 1) digits = 1;
-  const long long working_cap = machine_working_digits();   // binary64 → 15 histórico
-  if (digits > working_cap) digits = working_cap;
-  return digits;
-}
-
-Rational decimal_unit(long long digits) {
-  const Integer scale = Integer(10).pow(static_cast<unsigned>(digits));
-  return Rational(Integer(1), scale);
-}
+using detail::rat_abs;
 
 
 ComplexApproximation real_witness(const Rational& value, const Rational& error, BoundKind kind) {

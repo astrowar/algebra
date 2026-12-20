@@ -75,19 +75,10 @@ namespace {
 
 using num_detail::rational_of_double;
 using num_detail::sample_double;
+using detail::rat_abs;
 
-Rational decimal_unit(long long digits) {
-  const Integer scale = Integer(10).pow(static_cast<unsigned>(digits));
-  return Rational(Integer(1), scale);
-}
-
-long long node_digits(const OdeOptions& options) {
-  long long digits = options.goals.accuracy_digits.value_or(options.working_digits);
-  if (digits < 1) digits = 1;
-  const long long working_cap = machine_working_digits();   // binary64 → 15 histórico
-  if (digits > working_cap) digits = working_cap;
-  return digits;
-}
+// Dígitos do nó: canal goal — ver num_detail::goal_digits. Nome local preservado neste TU.
+long long node_digits(const OdeOptions& options) { return num_detail::goal_digits(options); }
 
 struct CoupledShape {
   std::vector<Expression> rhs;    // lado direito de cada y_i' (uma por componente)
@@ -272,7 +263,7 @@ void append_node(Interpolant& interpolant, const Rational& t, const std::vector<
   interpolant.nodes.push_back(t);
   for (std::size_t component = 0; component < state.size(); ++component) {
     const auto value = rational_of_double(state[component], digits);
-    const Approximation tracked{value.value_or(Rational()), value ? decimal_unit(digits) : Rational(0),
+    const Approximation tracked{value.value_or(Rational()), value ? num_detail::decimal_unit(digits) : Rational(0),
                                 BoundKind::Unknown};
     interpolant.values[component].push_back(tracked);
   }
@@ -285,13 +276,12 @@ void append_slope(Interpolant& interpolant, const std::vector<double>& slopes, l
   for (std::size_t component = 0;
        component < slopes.size() && component < interpolant.derivs.size(); ++component) {
     const auto value = rational_of_double(slopes[component], digits);
-    const Approximation tracked{value.value_or(Rational()), value ? decimal_unit(digits) : Rational(0),
+    const Approximation tracked{value.value_or(Rational()), value ? num_detail::decimal_unit(digits) : Rational(0),
                                 BoundKind::Unknown};
     interpolant.derivs[component].push_back(tracked);
   }
 }
 
-Rational rat_abs(const Rational& value) { return value.is_negative() ? canon_rat_neg(value) : value; }
 
 
 
@@ -405,7 +395,7 @@ bool prepare_walk(WalkState& walk, const InitialValues& initial, const OdeRange&
   walk.step = canon_rat_mul(magnitude, Rational(walk.direction));
   walk.step_ceiling = magnitude;
   const long long digits = node_digits(options);
-  walk.min_step = decimal_unit(digits < 12 ? digits : 12);
+  walk.min_step = num_detail::decimal_unit(digits < 12 ? digits : 12);
   walk.digits = digits;
   walk.state.clear();
   for (const Rational& value : initial.values) walk.state.push_back(double_of(value));
@@ -721,9 +711,9 @@ bool read_tolerance(const OdeOptions& options, WalkState& walk) {
     std::optional<Rational> value = declared;
     if (!value && goal) {
       if (*goal <= 0) return std::nullopt;          // goal ≤ 0 não é "ignorar": é entrada inválida
-      value = decimal_unit(static_cast<unsigned>(*goal));
+      value = num_detail::decimal_unit(static_cast<unsigned>(*goal));
     }
-    if (!value) value = decimal_unit(certified);    // caminho histórico inalterado
+    if (!value) value = num_detail::decimal_unit(certified);    // caminho histórico inalterado
     if (value->sign() <= 0) return std::nullopt;    // zero/negativo => ausência tipada
     const auto converted = num_detail::rational_to_double(*value);
     if (!converted || !std::isfinite(*converted)) return std::nullopt;

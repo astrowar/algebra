@@ -339,8 +339,9 @@ RootFinding find_roots(DensePoly coeffs, const Expression& var, SolveDomain doma
   if (coeffs.size() <= 3) return low_degree_result(coeffs, var, domain);   // grau <= 2: fórmula
   solver_detail::RationalTriedSet tried;   // [MAP-VECTOR] conjunto como par {chave,chave} — mesma ordem, sem _Rb_tree
   std::vector<Rational> found;
+  std::optional<Rational> last_root;   // re-sondável: multiplicidade > 1 (x^5, (x-1)^2...)
   while (coeffs.size() >= 4) {   // grau >= 3: sondagem por raizes racionais + deflacao
-    const RationalProbe probe = probe_rational_root(coeffs, tried, trial_limit);
+    const RationalProbe probe = probe_rational_root(coeffs, tried, trial_limit, last_root);
     if (!probe.root) {
       if (probe.capped) return root_failed(FailureKind::ResourceLimit);
       return stuck_dispatch(original, coeffs, var, found, domain, policy, trial_limit);
@@ -352,6 +353,7 @@ RootFinding find_roots(DensePoly coeffs, const Expression& var, SolveDomain doma
                "raiz racional sondada e removida por divisao sintetica (deflação Ruffini)");
     tried.insert({*probe.root, *probe.root});
     found.push_back(*probe.root);
+    last_root = *probe.root;
     coeffs = *deflated;
   }
   RootFinding result;
@@ -785,6 +787,27 @@ std::optional<SolutionSet> parametric_refusal_set(const std::vector<Expression>&
   if (cased) return cased;
   const auto roots = solver_detail::parametric_quadratic_roots(refused.front(), var);
   if (!roots) {
+    // Cardano paramétrico (grau 3): forma genérica u+v / omega*u + omega²*v / ...
+    if (const auto cubic = solver_detail::parametric_cubic_roots(refused.front(), var)) {
+      SolutionSet solved = closed_set(wrap(var, cubic->roots));
+      solved.conditions = cubic->conditions;
+      TRACE_STEP("solve/parametric_cardano", refused.front(), list(cubic->roots),
+                 "cubica parametrica: depressao + Cardano generico (uv=-p/3); realidade do "
+                 "discriminante indecidivel fora de Complex");
+      if (domain == SolveDomain::Real)
+        solved.status = SolveStatus::Unknown;  // sinal do discriminante depende do parametro
+      return solved;
+    }
+    // Quártico par paramétrico via y = x^2 (sem resolvente cúbica).
+    if (const auto quartic = solver_detail::parametric_even_quartic_roots(refused.front(), var)) {
+      SolutionSet solved = closed_set(wrap(var, quartic->roots));
+      solved.conditions = quartic->conditions;
+      TRACE_STEP("solve/parametric_even_quartic", refused.front(), list(quartic->roots),
+                 "quartico par parametrico: y=x^2 + Bhaskara em y, x=+/-sqrt(y)");
+      if (domain == SolveDomain::Real)
+        solved.status = SolveStatus::Unknown;  // sinal de y depende do parametro
+      return solved;
+    }
     // [F1-2 sub-lote POLY] Grau-1 paramétrico: caso degenerado da Bhaskara formal — a·x+b=0 ⇒
     // x→−b/a sob Nonzero(a) PUBLICADA (DEC-09=A coerente; precedentes SOLV-002/4cc3b5c). Sem
     // símbolos na lider as conditions ficam vazias (não-nulidade provada por aritmética).

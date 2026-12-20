@@ -174,5 +174,76 @@ std::optional<Dense> poly_exact_quotient(const Dense& a, const Dense& b) {
   return division->quotient;
 }
 
+long long poly_degree(const Dense& poly) {
+  for (long long i = static_cast<long long>(poly.size()) - 1; i >= 0; --i)
+    if (!poly[static_cast<std::size_t>(i)].is_zero()) return i;
+  return -1;
+}
+
+Dense poly_derivative(const Dense& poly) {
+  Dense out;
+  for (std::size_t k = 1; k < poly.size(); ++k)
+    out.push_back(canon_rat_mul(poly[k], Rational(static_cast<long long>(k))));
+  if (out.empty()) out.push_back(Rational{});
+  return out;
+}
+
+Dense poly_mul(const Dense& lhs, const Dense& rhs) {
+  if (lhs.empty() || rhs.empty()) return {Rational{}};
+  Dense out(lhs.size() + rhs.size() - 1, Rational{});
+  for (std::size_t i = 0; i < lhs.size(); ++i)
+    for (std::size_t j = 0; j < rhs.size(); ++j)
+      out[i + j] = canon_rat_add(out[i + j], canon_rat_mul(lhs[i], rhs[j]));
+  while (out.size() > 1 && out.back().is_zero()) out.pop_back();
+  return out;
+}
+
+std::optional<std::pair<Rational, Dense>> content_and_primitive(const Dense& coeffs) {
+  Integer scale{1};
+  for (const Rational& coeff : coeffs) {
+    const Integer& den = coeff.denominator();
+    scale = scale / igcd(scale, den) * den;
+  }
+  Integer common{0};
+  for (const Rational& coeff : coeffs) {
+    const Integer numer = coeff.numerator() * (scale / coeff.denominator());
+    common = igcd(common, numer < Integer{0} ? -numer : numer);
+  }
+  if (common.is_zero()) return std::nullopt;  // polinômio nulo (defensivo)
+  Dense prim;
+  for (const Rational& coeff : coeffs) {
+    const Integer numer = coeff.numerator() * (scale / coeff.denominator());
+    prim.push_back(Rational(numer / common));
+  }
+  return std::make_pair(Rational(common, scale), prim);
+}
+
+std::optional<Dense> monic_normalize(Dense poly) {
+  const long long degree = poly_degree(poly);
+  if (degree < 0) return std::nullopt;
+  const Rational lead = poly[static_cast<std::size_t>(degree)];
+  for (Rational& coeff : poly) {
+    const auto scaled = canon_rat_div(coeff, lead);
+    if (!scaled) return std::nullopt;
+    coeff = *scaled;
+  }
+  return poly;
+}
+
+std::optional<Dense> poly_gcd_monic_bounded(Dense left, Dense right, long long guard) {
+  while (poly_degree(right) >= 0) {
+    if (guard-- <= 0) return std::nullopt;
+    const auto division = poly_div(left, right);
+    if (!division) return std::nullopt;
+    left = std::move(right);
+    if (const auto primitive = content_and_primitive(division->remainder))
+      right = std::move(primitive->second);  // representante primitivo: trava o inchaço
+    else
+      right = std::move(division->remainder);  // polinômio nulo: termina o laço
+  }
+  if (poly_degree(left) < 0) return std::nullopt;  // ambos nulos: indeterminado
+  return monic_normalize(std::move(left));
+}
+
 }  // namespace densepoly
 }  // namespace symmath

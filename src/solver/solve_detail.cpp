@@ -9,6 +9,7 @@
 #include "internal/rat_detail.hpp"
 #include "internal/small_sort.hpp"
 #include "internal/nonzero_canon.hpp"   /* [CANON-NONZERO] forma canônica do sujeito nonzero(...) */
+#include "symmath/algebra/simplify.hpp"  // full_simplify: guard de raiz tripla paramétrica
 
 namespace symmath {
 namespace solver_detail {
@@ -144,7 +145,8 @@ bool mentions(const Expression& node, const Expression& var) {
 // vira coeficiente. Nullopt quando o fator foge do polinomio (expoente nao-inteiro/negativo,
 // grau > 2) ou quando o coeficiente reintroduz var — ausencia honesta, nunca palpite.
 std::optional<std::pair<long long, Expression>> read_x_term(const Expression& term,
-                                                            const Expression& var) {
+                                                            const Expression& var,
+                                                            long long max_degree = 2) {
   std::vector<Expression> factors;
   if (term.type() == NodeType::Mul) canon_flatten(term, NodeType::Mul, factors);
   else factors.push_back(term);
@@ -162,7 +164,7 @@ std::optional<std::pair<long long, Expression>> read_x_term(const Expression& te
     }
     coefficient.push_back(factor);
   }
-  if (degree > 2) return std::nullopt;
+  if (degree > max_degree) return std::nullopt;
   Expression coeff = coefficient.empty() ? number(1)
                        : coefficient.size() == 1 ? coefficient.front()
                                                 : make_mul(coefficient);
@@ -197,13 +199,15 @@ using Monomials = std::vector<std::pair<long long, std::vector<Expression>>>;
 
 constexpr long long k_max_power_exponent = 64;
 
-std::optional<Monomials> read_poly_monomials(const Expression& node, const Expression& var);
+std::optional<Monomials> read_poly_monomials(const Expression& node, const Expression& var,
+                                             long long max_degree = 2);
 
-std::optional<Monomials> convolve_monomials(const Monomials& left, const Monomials& right) {
+std::optional<Monomials> convolve_monomials(const Monomials& left, const Monomials& right,
+                                            long long max_degree = 2) {
   Monomials product;
   for (const auto& l : left)
     for (const auto& r : right) {
-      if (l.first + r.first > 2) return std::nullopt;
+      if (l.first + r.first > max_degree) return std::nullopt;
       std::vector<Expression> factors = l.second;
       factors.insert(factors.end(), r.second.begin(), r.second.end());
       product.emplace_back(l.first + r.first, std::move(factors));
@@ -211,51 +215,54 @@ std::optional<Monomials> convolve_monomials(const Monomials& left, const Monomia
   return product;
 }
 
-std::optional<Monomials> read_power_monomials(const Expression& node, const Expression& var) {
+std::optional<Monomials> read_power_monomials(const Expression& node, const Expression& var,
+                                             long long max_degree = 2) {
   const auto exponent = ast_arg_at(node, 1).try_rational();
   if (!exponent || !exponent->is_integer() || exponent->is_negative()) return std::nullopt;
   const long long n = exponent->numerator().to_long_long();
   if (n > k_max_power_exponent) return std::nullopt;
-  const auto base = read_poly_monomials(ast_arg_at(node, 0), var);
+  const auto base = read_poly_monomials(ast_arg_at(node, 0), var, max_degree);
   if (!base) return std::nullopt;
   Monomials power{{{0, {}}}};
   for (long long i = 0; i < n; ++i) {
-    const auto next = convolve_monomials(power, *base);
+    const auto next = convolve_monomials(power, *base, max_degree);
     if (!next) return std::nullopt;
     power = std::move(*next);
   }
   return power;
 }
 
-std::optional<Monomials> read_product_monomials(const Expression& node, const Expression& var) {
+std::optional<Monomials> read_product_monomials(const Expression& node, const Expression& var,
+                                               long long max_degree = 2) {
   std::vector<Expression> factors;
   canon_flatten(node, NodeType::Mul, factors);
   Monomials product{{{0, {}}}};
   for (const Expression& factor : factors) {
-    const auto read = read_poly_monomials(factor, var);
+    const auto read = read_poly_monomials(factor, var, max_degree);
     if (!read) return std::nullopt;
-    const auto next = convolve_monomials(product, *read);
+    const auto next = convolve_monomials(product, *read, max_degree);
     if (!next) return std::nullopt;
     product = std::move(*next);
   }
   return product;
 }
 
-std::optional<Monomials> read_poly_monomials(const Expression& node, const Expression& var) {
+std::optional<Monomials> read_poly_monomials(const Expression& node, const Expression& var,
+                                             long long max_degree) {
   if (node.type() == NodeType::Add) {
     std::vector<Expression> parts;
     canon_flatten(node, NodeType::Add, parts);
     Monomials sum;
     for (const Expression& part : parts) {
-      const auto read = read_poly_monomials(part, var);
+      const auto read = read_poly_monomials(part, var, max_degree);
       if (!read) return std::nullopt;
       sum.insert(sum.end(), read->begin(), read->end());
     }
     return sum;
   }
-  if (node.type() == NodeType::Mul) return read_product_monomials(node, var);
+  if (node.type() == NodeType::Mul) return read_product_monomials(node, var, max_degree);
   if (node.type() == NodeType::Pow && ast_arg_count(node) == 2)
-    return read_power_monomials(node, var);
+    return read_power_monomials(node, var, max_degree);
   if (node == var) return Monomials{{{1, {}}}};
   if (!mentions(node, var)) return Monomials{{{0, {node}}}};
   return std::nullopt;
@@ -265,10 +272,10 @@ std::optional<Monomials> read_poly_monomials(const Expression& node, const Expre
 // byte-identicas — determinismo C1); so quando ele recusa a distribuicao estrutural entra,
 // fechando a familia fatoreada (x-a)^2+b etc. sem alterar nenhum desfecho anterior.
 std::optional<std::vector<std::pair<long long, Expression>>> term_monomials(
-    const Expression& term, const Expression& var) {
-  if (const auto single = read_x_term(term, var))
+    const Expression& term, const Expression& var, long long max_degree = 2) {
+  if (const auto single = read_x_term(term, var, max_degree))
     return std::vector<std::pair<long long, Expression>>{{single->first, single->second}};
-  const auto distributed = read_poly_monomials(term, var);
+  const auto distributed = read_poly_monomials(term, var, max_degree);
   if (!distributed) return std::nullopt;
   std::vector<std::pair<long long, Expression>> monomials;
   for (const auto& [degree, factors] : *distributed)
@@ -281,13 +288,34 @@ std::optional<std::vector<std::pair<long long, Expression>>> term_monomials(
 // Coeficientes [C, B, A] crescente como Expressões livres de var (null == coeficiente AUSENTE
 // ⇒ zero; nunca unidade — regressão SOLV-001). Nullopt fora da leitura parametrica quadratica.
 std::optional<std::vector<Expression>> read_param_coeffs(const Expression& expr,
-                                                        const Expression& var) {
+                                                        const Expression& var,
+                                                        std::size_t max_degree = 2) {
   std::vector<Expression> terms;
   canon_flatten(expr, NodeType::Add, terms);
-  std::vector<Expression> coeffs(3);   // grau crescente; null == coeficiente zero ausente
+  std::vector<Expression> coeffs(max_degree + 1);  // grau crescente; null == coeficiente zero ausente
   for (const Expression& term : terms) {
     if (is_zero_term(term)) continue;
     const auto monomials = term_monomials(term, var);
+    if (!monomials) return std::nullopt;
+    for (const auto& [degree, coeff] : *monomials) {
+      if (degree > static_cast<long long>(max_degree)) return std::nullopt;
+      Expression& slot = coeffs[static_cast<std::size_t>(degree)];
+      slot = slot.is_null() ? coeff : make_add({slot, coeff});
+    }
+  }
+  return coeffs;
+}
+
+// Leitura paramétrica de grau exatamente 3 (Cardano paramétrico): distribui termos
+// fatorados (x-a)^3, (x-a)(x-b)(x-c) via term_monomials com teto 3.
+std::optional<std::vector<Expression>> read_param_cubic_coeffs(const Expression& expr,
+                                                              const Expression& var) {
+  std::vector<Expression> terms;
+  canon_flatten(expr, NodeType::Add, terms);
+  std::vector<Expression> coeffs(4);  // grau crescente; null == coeficiente zero ausente
+  for (const Expression& term : terms) {
+    if (is_zero_term(term)) continue;
+    const auto monomials = term_monomials(term, var, 3);
     if (!monomials) return std::nullopt;
     for (const auto& [degree, coeff] : *monomials) {
       Expression& slot = coeffs[static_cast<std::size_t>(degree)];
@@ -644,6 +672,96 @@ std::optional<ParametricLinearRoot> parametric_linear_root(const Expression& exp
   /* [FOLLOW-UP/nonzero-pivô] ~payload também exige a obrigação: double opaco não prova ≠0. */
   if (!symbols.empty() || contains_numeric_leaf(leading))
     result.conditions = result.conditions.with(detail::nonzero_canonical(leading));
+  return result;
+}
+
+// Cardano paramétrico: ver contrato em solve_detail.hpp. Depressão x = t - shift com
+// shift = B/3A; p = (3AC - B²)/3A², q = (2B³ - 9ABC + 27A²D)/27A³.
+std::optional<ParametricPolynomialRoots> parametric_cubic_roots(const Expression& expr,
+                                                          const Expression& var) {
+  const auto coeffs = read_param_cubic_coeffs(expr, var);
+  if (!coeffs || coeffs->size() != 4) return std::nullopt;
+  const Expression& leading = (*coeffs)[3];
+  if (leading.is_null() || is_structural_zero(leading)) return std::nullopt;  // degenerado
+  const auto coeff_or_zero = [&](std::size_t index) {
+    return (*coeffs)[index].is_null() ? number(0) : (*coeffs)[index];
+  };
+  const Expression d = coeff_or_zero(0), c = coeff_or_zero(1);
+  const Expression b = coeff_or_zero(2), a = leading;
+  // Simplifica os polinômios em parâmetros (dobra mul(2,0)/mul(3,1) etc.); u/v abaixo
+  // herdam a forma limpa sem que simplify toque na raiz cúbica.
+  const Expression shift = simplify(b / (number(3) * a));
+  const Expression p = simplify((number(3) * a * c - b * b) / (number(3) * a * a));
+  const Expression q = simplify((number(2) * b * b * b - number(9) * a * b * c + number(27) * a * a * d) /
+                                (number(27) * a * a * a));
+  ParametricPolynomialRoots result;
+  std::vector<Expression> symbols;
+  collect_symbol_leaves(leading, symbols);
+  if (!symbols.empty() || contains_numeric_leaf(leading))
+    result.conditions = result.conditions.with(detail::nonzero_canonical(leading));
+  const auto is_zero_rational = [](const Expression& value) {
+    const auto rational = full_simplify(value).try_rational();
+    return rational && rational->is_zero();
+  };
+  if (is_zero_rational(p) && is_zero_rational(q)) {   // raiz tripla: t = 0
+    result.roots.push_back(-shift);
+    return result;
+  }
+  // Cúbica PURA a*x^3 + d = 0 (b = c = 0): raízes u, ωu, ω²u com u = (-d/a)^(1/3).
+  // Ramo limpo: o Cardano genérico abaixo herda p/q de simplify(), que NÃO cancela
+  // fatores simbólicos comuns (b/(3b) fica b*(3b)^(-1)) e gerava raízes monstruosas
+  // que estouravam o orçamento do simplify do adaptador (solve(b*x^3-4.1) -> ResourceLimit).
+  if (is_zero_rational(b) && is_zero_rational(c)) {
+    if (is_zero_rational(d)) {
+      result.roots.push_back(number(0));
+      return result;
+    }
+    const Expression omega = complex_number(canon_rat_expr(Rational(-1, 2)), sqrt(number(3)) / number(2));
+    const Expression omega2 = complex_number(canon_rat_expr(Rational(-1, 2)), -sqrt(number(3)) / number(2));
+    const Expression u = make_pow(negate_clean(d) / a, canon_rat_expr(Rational(1, 3)));
+    result.roots = {u, omega * u, omega2 * u};
+    return result;
+  }
+  const Expression half_q = q / number(2);
+  const Expression disc = half_q * half_q + pow(p / number(3), number(3));
+  const Expression u = make_pow(-half_q + sqrt(disc), canon_rat_expr(Rational(1, 3)));
+  const Expression v = simplify(-p / (number(3) * u));   // uv = -p/3 por construção (consistente)
+  const Expression omega = complex_number(canon_rat_expr(Rational(-1, 2)), sqrt(number(3)) / number(2));
+  const Expression omega2 = complex_number(canon_rat_expr(Rational(-1, 2)), -sqrt(number(3)) / number(2));
+  result.roots = {(u + v) - shift, (omega * u + omega2 * v) - shift,
+                  (omega2 * u + omega * v) - shift};
+  return result;
+}
+
+// Quártico PAR paramétrico: A4*x^4 + A2*x^2 + A0 = 0 com coeficientes livres de var.
+// Substituição y = x^2 reduz à Bhaskara paramétrica em y (sem resolvente cúbica);
+// x = ±sqrt(y) por raiz y. Nullopt fora do caso (grau ímpar presente, grau < 4, lider zero).
+std::optional<ParametricPolynomialRoots> parametric_even_quartic_roots(const Expression& expr,
+                                                                  const Expression& var) {
+  std::vector<Expression> terms;
+  canon_flatten(expr, NodeType::Add, terms);
+  std::vector<Expression> slot(3);  // [A0, A2, A4] por y = x^2
+  for (const Expression& term : terms) {
+    if (is_zero_term(term)) continue;
+    const auto monomial = read_x_term(term, var, 4);
+    if (!monomial || monomial->first % 2 != 0) return std::nullopt;
+    Expression& target = slot[static_cast<std::size_t>(monomial->first / 2)];
+    target = target.is_null() ? monomial->second : make_add({target, monomial->second});
+  }
+  const Expression& leading = slot[2];
+  if (leading.is_null() || is_structural_zero(leading)) return std::nullopt;
+  const Expression b = slot[1].is_null() ? number(0) : slot[1];
+  const std::vector<Expression> y_coeffs{slot[0], slot[1], leading};
+  const auto y_roots = bhaskara_pair_from(bhaskara_parts(y_coeffs), b);
+  ParametricPolynomialRoots result;
+  std::vector<Expression> symbols;
+  collect_symbol_leaves(leading, symbols);
+  if (!symbols.empty() || contains_numeric_leaf(leading))
+    result.conditions = result.conditions.with(detail::nonzero_canonical(leading));
+  for (const Expression& y : y_roots) {
+    result.roots.push_back(sqrt(y));
+    result.roots.push_back(-sqrt(y));
+  }
   return result;
 }
 

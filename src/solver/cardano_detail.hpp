@@ -40,8 +40,11 @@ struct RationalProbe {
   bool capped = false;
 };
 
+// `allow_repeat`: a raiz recém-deflacionada pode ser sondada de novo (multiplicidade > 1);
+// sem ele, o tried-set suprime re-sondagem e a multiplicidade ficava invisível ao laço.
 RationalProbe probe_rational_root(const DensePoly& poly, const RationalTriedSet& tried,
-                                  std::size_t trial_limit);
+                                  std::size_t trial_limit,
+                                  std::optional<Rational> allow_repeat = std::nullopt);
 
 // Cubica monizada e depressegada: x = t − shift transforma ax³+bx²+cx+d em t³+pt+q.
 struct DepressedCubic {

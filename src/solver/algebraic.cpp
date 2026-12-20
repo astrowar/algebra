@@ -3,10 +3,12 @@
 // deflate de potências perfeitas para reduzir o gerador à forma mínima.
 #include "symmath/solver/algebraic.hpp"
 
+#include "internal/bisect.hpp"  // passo de bisseção (dona única)
 #include "internal/poly_canon.hpp"   // canon_rat_* — única aritmética canônica
 #include "internal/sqrt_detail.hpp"  // isqrt_floor — raiz inteira exata sem teto int64
 
 #include <cmath>
+#include <tuple>
 
 namespace symmath {
 
@@ -84,8 +86,9 @@ IsolatedInterval isolate_positive_root(const std::vector<Integer>& poly) {
     upper = canon_rat_add(canon_rat_mul(upper, Rational{2}), Rational{1});
   }
   for (int step = 0; step < kIsolationDepth; ++step) {
-    const Rational middle = canon_rat_div(canon_rat_add(lower, upper), Rational{2}).value_or(Rational{});
-    if (evaluate_at(poly, middle).is_negative()) lower = middle; else upper = middle;
+    std::tie(lower, upper) = internal::bisect_step(
+        lower, upper, [&](const Rational& mid) { return evaluate_at(poly, mid); },
+        [](const Rational& value) { return value.is_negative(); });
   }
   return IsolatedInterval{lower, upper};
 }
@@ -187,10 +190,9 @@ const char* algebraic_order_name(AlgebraicOrder order) {
 void AlgebraicNumber::refine_by_sign(const std::vector<Integer>& poly) {
   // p(mid)<0 ⇒ raiz no lado direito (polinômio cresce através da raiz positiva canônica), senão
   // esquerdo. Determinístico — mesma entrada, mesmo testemunho intermediário.
-  const Rational middle =
-      canon_rat_div(canon_rat_add(lower_, upper_), Rational{2}).value_or(Rational{});
-  if (evaluate_at(poly, middle).is_negative()) lower_ = middle;
-  else upper_ = middle;
+  std::tie(lower_, upper_) = internal::bisect_step(
+      lower_, upper_, [&](const Rational& mid) { return evaluate_at(poly, mid); },
+      [](const Rational& value) { return value.is_negative(); });
 }
 
 AlgebraicCompareResult algebraic_compare(const AlgebraicNumber& left, const AlgebraicNumber& right) {

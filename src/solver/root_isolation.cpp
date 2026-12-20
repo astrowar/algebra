@@ -23,6 +23,7 @@
 #include <vector>
 
 #include "internal/atom_intern.hpp"     // AtomId da variável (chave do CanonPoly)
+#include "internal/bisect.hpp"  // ponto medio exato (dona unica)
 #include "internal/dense_rat_poly.hpp"  // Horner/divisão/scan/Ruffini densos EXATOS (dono único)
 #include "internal/poly_canon.hpp"      // canon_polynomial/canon_rat_* (aritmética canônica única)
 #include "internal/unreachable.hpp"     // fail-loud portátil dos invariantes deste módulo
@@ -87,17 +88,13 @@ class Isolator {
       // depende dela para garantir extremos-livres na bisseção; jamais bisseção "no escuro".
       return refused(RootIsolationRefusal::SturmOverBudget, FailureKind::ResourceLimit, evals);
     }
-    Dense residual = poly;
+    // scan.residual já vem TOTALMENTE deflacionado (toda ocorrência, agregada com
+    // multiplicidade em scan.roots). Deflacionar aqui uma vez por distinta reintroduzia
+    // cópias da raiz no cofator: a fase Sturm a re-isolava como folha intervalar e o
+    // merge publicava a raiz duas vezes (ex.: (x-1)²(x²-2)).
+    Dense residual = scan.residual.value_or(Dense{});
     std::vector<Rational> rational_roots;   // distintas, ordem canônica crescente da varredura
-    for (const auto& entry : scan.roots) {
-      bool duplicate = false;
-      for (const Rational& prior : rational_roots)
-        if (prior == entry.first) duplicate = true;
-      if (duplicate) continue;              // multiplicidade > 1: defla UMA vez (raiz distinta)
-      rational_roots.push_back(entry.first);
-      residual = densepoly::ruffini_deflate(residual, entry.first);
-      densepoly::trim_high(residual);
-    }
+    for (const auto& entry : scan.roots) rational_roots.push_back(entry.first);
 
     // --- Fase 2: raízes IRRACIONAIS do cofator via Sturm+bisseção (extremos nunca-raiz por -------
     // construção: todo extremo dos nós é racional e g não tem raiz racional).
@@ -128,7 +125,7 @@ class Isolator {
           continue;
         }
         // >= 2 raízes: divide no ponto médio EXATO em Q (nunca raiz de g — ver cabeçalho).
-        const Rational mid = half_of(canon_rat_add(node.lo, node.hi));
+        const Rational mid = internal::midpoint(node.lo, node.hi);
         stack.push_back({node.lo, mid, node.depth + 1});
         stack.push_back({mid, node.hi, node.depth + 1});
       }
@@ -168,11 +165,6 @@ class Isolator {
   std::vector<Dense> chain;           // cadeia de Sturm construída sob demanda
   std::size_t evals = 0;
   bool chain_ready = false;
-
-  Rational half_of(const Rational& value) {
-    const std::optional<Rational> half = canon_rat_div(value, Rational(2LL));
-    return half.value_or(value);   // divisor 2 nunca é zero: fallback apenas defensivo
-  }
 
   Rational cauchy_bound(const Dense& coeffs) {
     Rational worst(0LL);

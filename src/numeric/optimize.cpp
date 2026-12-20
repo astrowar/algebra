@@ -4,7 +4,7 @@
 // gulosa de melhoras e semi-passos até resolução minima. Encontra mínimos LOCAIS; o escopo vem no
 // resultado (OptimizationScope::Local). ROTULAÇÃO [follow-up medido]: o valor sai com
 // BoundKind::ESTIMATED — a semântica de Approximation.error é RAIO EM TORNO DO VALOR
-// (|verdadeiro−value|≤error) e decimal_unit(digits) É esse raio de resolução, igual aos witness de
+// (|verdadeiro−value|≤error) e num_detail::decimal_unit(digits) É esse raio de resolução, igual aos witness de
 // roots.cpp; junto viaja o aviso ConvergenceNotVerified como DADO. NUNCA há BoundKind::Rigorous
 // aqui (otimalidade/global não se provam por amostragem — mantém-se vetado); o rotulamento anterior
 // Unknown era excessivo e deixava o contrato NumericalResult tratar tout como ausência.
@@ -38,18 +38,8 @@ using num_detail::rational_of_double;
 using num_detail::sample_double;
 using num_detail::rational_to_double;
 
-Rational decimal_unit(long long digits) {
-  const Integer scale = Integer(10).pow(static_cast<unsigned>(digits));
-  return Rational(Integer(1), scale);
-}
-
-long long value_digits(const NumericOptions& options) {
-  long long digits = options.working_digits;
-  if (digits < 1) digits = 1;
-  const long long working_cap = machine_working_digits();   // binary64 → 15 histórico
-  if (digits > working_cap) digits = working_cap;
-  return digits;
-}
+// Dígitos de trabalho (sem goal) — ver num_detail::effective_digits. Nome local preservado neste TU.
+long long value_digits(const NumericOptions& options) { return num_detail::effective_digits(options); }
 
 // Substituição estrutural multi-variável: cada símbolo de partida vira literal racional exato.
 Expression subst_points(const Expression& expression, const std::vector<Expression>& vars,
@@ -92,9 +82,9 @@ struct SearchState {
 };
 
 
-// Resolução mínima da busca: METADE dos dígitos de trabalho da config (binary64 → decimal_unit(7),
+// Resolução mínima da busca: METADE dos dígitos de trabalho da config (binary64 → num_detail::decimal_unit(7),
 // idêntico ao literal histórico). A busca navega mais grosso que o dígito publicado.
-Rational resolution_floor() { return decimal_unit(machine_working_digits() / 2); }
+Rational resolution_floor() { return num_detail::decimal_unit(machine_working_digits() / 2); }
 
 // Um varredura coordenada completa: tenta ±passo em cada coordenada, aceita melhora estrita.
 bool sweep(SearchState& state) {
@@ -117,7 +107,7 @@ bool sweep(SearchState& state) {
       if (value) {
         const double magnitude = std::max(std::fabs(state.best), std::fabs(*value));
         const std::optional<double> unit =
-            rational_to_double(decimal_unit(value_digits(state.options)));
+            rational_to_double(num_detail::decimal_unit(value_digits(state.options)));
         const double acceptance_floor = unit ? *unit * magnitude : 0.0;
         if (*value < state.best - acceptance_floor) {
           state.point[i] = candidate[i];
@@ -162,7 +152,7 @@ std::optional<SearchState> run_pattern_search(const Expression& objective,
 }
 
 ComplexApproximation coordinate_witness(const Rational& value, long long digits) {
-  const Approximation re{value, decimal_unit(digits), BoundKind::Estimated};   // raio de resolução, dado declarado
+  const Approximation re{value, num_detail::decimal_unit(digits), BoundKind::Estimated};   // raio de resolução, dado declarado
   const Approximation im{Rational(0), Rational(0), BoundKind::Rigorous};
   return ComplexApproximation{re, im};
 }
@@ -171,7 +161,7 @@ OptimizationResult assemble_result(const SearchState& state, bool converged) {
   OptimizationResult result;
   const long long digits = value_digits(state.options);
   const auto value = rational_of_double(state.best, digits);
-  result.value = value ? Approximation{*value, decimal_unit(digits), BoundKind::Estimated}
+  result.value = value ? Approximation{*value, num_detail::decimal_unit(digits), BoundKind::Estimated}
                        : Approximation{};
   // Estimativa SEM prova: o aviso viaja como DADO (§princípio 4), nunca silêncio nem impressão.
   for (std::size_t i = 0; i < state.point.size(); ++i)

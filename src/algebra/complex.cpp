@@ -14,6 +14,7 @@
 #include "symmath/algebra/complex.hpp"
 
 #include "internal/gauss_detail.hpp"   // DONA ÚNICA da aritmética Q(i) (Lote 1/§5.0)
+#include "internal/literal.hpp"  // predicados literais: dona unica
 #include "internal/node_build.hpp"
 #include "internal/poly_canon.hpp"
 #include "symmath/core/constants.hpp"
@@ -262,8 +263,7 @@ Expression negated_part(const Expression& part) {
 }
 
 bool integer_exponent(const Expression& exponent) {
-  const auto value = exponent.try_rational();
-  return value && value->is_integer();
+  return internal::is_integer_exponent(exponent);
 }
 
 // Distribuição do conjugado sobre contêiner n-ário: exige TODOS os operandos redutíveis; qualquer

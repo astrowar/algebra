@@ -3,6 +3,7 @@
 // dois eixos, ausencia estruturada em vez de palpite). Toda aritmetica vive em canon_rat_*
 // (internal/poly_canon) e a eliminacao em linalg/rat_detail.hpp — sem segunda verdade.
 #include "internal/ast_args.hpp"
+#include "internal/eliminate.hpp"  // kernel Gauss-Jordan (dona unica)
 #include "symmath/linalg/solve.hpp"
 
 #include <algorithm>
@@ -33,7 +34,7 @@ using detail::RatGrid;
 using detail::RatVec;
 
 
-Rational rat_abs(const Rational& value) { return value.is_negative() ? canon_rat_neg(value) : value; }
+using detail::rat_abs;
 
 bool require_square(const Matrix& matrix, const char* context) {
   if (matrix.rows() != matrix.cols()) reject(std::string(context) + ": exige matriz quadrada");
@@ -441,37 +442,27 @@ std::optional<std::vector<SymRow>> sld05_symbolic_rows(const Matrix& matrix, Par
   return rows;
 }
 
-// Zera a coluna-pivô da linha-alvo: target -= target[pivot_column]·source (source tem pivo 1).
-bool sld05_clear_row(SymRow& target, const SymRow& source, std::size_t pivot_column,
-                     CanonBudget& budget) {
-  const CanonRatForm coefficient = target[pivot_column];
-  if (canon_rat_form_is_zero(coefficient)) return true;   // linha ja limpa nesta coluna
-  for (std::size_t index = 0; index < target.size(); ++index) {
-    auto scaled = canon_rat_form_product(coefficient, source[index], budget);
-    std::optional<CanonRatForm> reduced;
-    if (scaled) reduced = canon_rat_form_difference(target[index], *scaled, budget);
-    if (!reduced) return false;
-    target[index] = *reduced;
-  }
-  return true;
-}
 
 // Um passo de Gauss-Jordan sobre formas: normaliza a linha-pivô (pivo vira 1) e limpa a coluna
 // nas demais linhas. Cada pivo registra seu Nonzero(numerador) como condicao publicada.
 bool sld05_pivot_step(ParametricRref& work, std::size_t column, std::size_t pivot_row) {
-  SymRow& source = work.rows[pivot_row];
-  const CanonRatForm pivot = source[column];
-  for (CanonRatForm& entry : source) {
-    auto normalized = canon_rat_form_quotient(entry, pivot, work.budget);
-    if (!normalized) return false;
-    entry = *normalized;
-  }
+  const CanonRatForm pivot = work.rows[pivot_row][column];  // numerador ANTES de normalizar
+  // Kernel compartilhado (internal/eliminate.hpp): normaliza e limpa a coluna.
+  if (!internal::normalize_pivot_row(work.rows[pivot_row], column,
+                                     [&](const CanonRatForm& entry, const CanonRatForm& pivot) {
+                                       return canon_rat_form_quotient(entry, pivot, work.budget);
+                                     }))
+    return false;
   work.pivots.push_back(static_cast<long long>(column));
   work.pivot_numerators.push_back(pivot.num);
-  for (std::size_t row = 0; row < work.rows.size(); ++row)
-    if (row != pivot_row && !sld05_clear_row(work.rows[row], source, column, work.budget))
-      return false;
-  return true;
+  return internal::clear_column(
+      work.rows, column, pivot_row, [](const CanonRatForm& value) { return canon_rat_form_is_zero(value); },
+      [&](const CanonRatForm& target, const CanonRatForm& factor, const CanonRatForm& source)
+          -> std::optional<CanonRatForm> {
+        const auto scaled = canon_rat_form_product(factor, source, work.budget);
+        if (!scaled) return std::nullopt;
+        return canon_rat_form_difference(target, *scaled, work.budget);
+      });
 }
 
 std::optional<ParametricRref> sld05_rref(ParametricRref work) {

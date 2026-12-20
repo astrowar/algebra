@@ -5,29 +5,13 @@
 #include <utility>
 
 #include "internal/poly_canon.hpp"
+#include "internal/eliminate.hpp"  // kernel Gauss-Jordan (dona unica)
 #include "internal/trace.hpp"
 
 namespace symmath {
 namespace detail {
 
 namespace {
-
-// Normaliza a linha pelo pivo: pivo vira 1 (aritmetica canonica canon_rat_* — sem segunda verdade).
-void normalize_pivot_row(RatVec& row, std::size_t pivot_column) {
-  const auto inverse = canon_rat_div(Rational{1}, row[pivot_column]);
-  if (!inverse) return;   // pivo zero nunca é normalizado (chamador garante nonzero)
-  for (Rational& entry : row) entry = canon_rat_mul(entry, *inverse);
-}
-
-// Zera a coluna-pivô nas demais linhas usando a linha `source` (ja com pivo unitario).
-void eliminate_column(RatGrid& matrix, std::size_t pivot_column, std::size_t source) {
-  for (std::size_t row = 0; row < matrix.size(); ++row) {
-    if (row == source || matrix[row][pivot_column].is_zero()) continue;
-    const Rational factor = matrix[row][pivot_column];
-    for (std::size_t column = 0; column < matrix[row].size(); ++column)
-      matrix[row][column] = rat_sub(matrix[row][column], canon_rat_mul(factor, matrix[source][column]));
-  }
-}
 
 long long find_pivot_row(const RatGrid& matrix, std::size_t from_row, std::size_t column) {
   for (std::size_t row = from_row; row < matrix.size(); ++row)
@@ -109,6 +93,10 @@ Rational rat_sub(const Rational& a, const Rational& b) {
   return canon_rat_add(a, canon_rat_neg(b));
 }
 
+Rational rat_abs(const Rational& value) {
+  return value.is_negative() ? canon_rat_neg(value) : value;
+}
+
 Rational rat_half(const Rational& value) {
   return canon_rat_div(value, Rational(2)).value_or(value);
 }
@@ -139,8 +127,21 @@ RrefResult rat_rref(RatGrid matrix) {
                "pivo escolhido por prova de nonzero: linha trocada para cima, normalizada e coluna eliminada");
     std::swap(result.reduced[static_cast<std::size_t>(pivot_row)],
               result.reduced[static_cast<std::size_t>(pivot)]);
-    normalize_pivot_row(result.reduced[static_cast<std::size_t>(pivot_row)], column);
-    eliminate_column(result.reduced, column, static_cast<std::size_t>(pivot_row));
+    // Kernel compartilhado (internal/eliminate.hpp): normaliza e limpa a coluna.
+    const auto inverse = canon_rat_div(Rational{1}, result.reduced[static_cast<std::size_t>(pivot_row)][column]);
+    if (inverse) {
+      internal::normalize_pivot_row(
+          result.reduced[static_cast<std::size_t>(pivot_row)], column,
+          [&](const Rational& entry, const Rational&) {
+            return std::optional<Rational>(canon_rat_mul(entry, *inverse));
+          });
+      internal::clear_column(
+          result.reduced, column, static_cast<std::size_t>(pivot_row),
+          [](const Rational& value) { return value.is_zero(); },
+          [](const Rational& entry, const Rational& factor, const Rational& source) {
+            return std::optional<Rational>(rat_sub(entry, canon_rat_mul(factor, source)));
+          });
+    }
     result.pivots.push_back(static_cast<long long>(column));
     ++pivot_row;
   }

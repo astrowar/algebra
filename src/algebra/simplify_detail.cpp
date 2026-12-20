@@ -3,6 +3,8 @@
 #include "internal/ast_args.hpp"
 #include "algebra/simplify_detail.hpp"
 
+#include "internal/literal.hpp"  // predicados literais: dona unica
+#include "internal/atom_keys.hpp"  // conjuntos de atomos (dona unica)
 #include "internal/small_sort.hpp"  // [ROM-05]
 #include <algorithm>
 
@@ -64,13 +66,7 @@ std::optional<RatFn> mul_factors(const std::vector<Expression>& factors,
 // Achatamento associativo (Add/Mul) vive UMA vez em poly_canon::canon_flatten — ver .hpp.
 
 std::optional<long long> negative_integer_exponent(const Expression& expr) {
-  const auto args = expr.args();
-  if (args.size() != 2 || args[1].type() != NodeType::Rational) return std::nullopt;
-  const Rational exponent = args[1].rational_value();
-  if (!exponent.is_integer() || exponent.sign() >= 0) return std::nullopt;
-  // Expoente gigante fora de long long não é suportado: ausência honesta, nunca trap.
-  if (!exponent.numerator().fits_long_long()) return std::nullopt;
-  return -exponent.numerator().to_long_long();
+  return internal::negative_integer_exponent(expr);
 }
 
 bool is_negative_integer_power(const Expression& expr) {
@@ -165,21 +161,11 @@ CanonPoly monic_scale(const CanonPoly& poly) {
 // [POLÍTICA-STRINGS] átomos por ID em ORDEM LÉXICA histórica (atom_key_less ≡ < das strings:
 // mesma escolha determinística de antes, sem materializar texto).
 std::vector<AtomId> atom_keys_of(const CanonPoly& poly) {
-  std::vector<AtomId> keys;
-  for (const auto& [mono, coeff] : poly)
-    for (const auto& [key, exp] : mono) keys.push_back(key);
-  internal::small_sort(keys.begin(), keys.end(),
-                       [](AtomId left, AtomId right) { return atom_key_less(left, right); });
-  keys.erase(std::unique(keys.begin(), keys.end()), keys.end());
-  return keys;
+  return internal::sorted_unique_atoms(poly);
 }
 
 std::vector<AtomId> shared_atoms(const RatFn& fn) {
-  const std::vector<AtomId> den_keys = atom_keys_of(fn.den);
-  std::vector<AtomId> result;
-  for (const AtomId key : atom_keys_of(fn.num))
-    if (std::find(den_keys.begin(), den_keys.end(), key) != den_keys.end()) result.push_back(key);
-  return result;
+  return internal::shared_atoms(fn.num, fn.den);
 }
 
 }  // namespace

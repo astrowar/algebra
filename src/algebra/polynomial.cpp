@@ -16,7 +16,9 @@
 #include <algorithm>
 
 #include "algebra/simplify_detail.hpp"
+#include "internal/dense_rat_poly.hpp"  // polinômios densos Q[x] (dona única)
 #include "internal/rat_detail.hpp"   // [ROAD-008] Bareiss racional da matriz de Sylvester (dono único)
+#include "internal/atom_keys.hpp"  // conjuntos de atomos (dona unica)
 #include "internal/small_sort.hpp"
 
 namespace symmath {
@@ -115,13 +117,7 @@ std::optional<CanonPoly> accumulate_coefficient(const CanonPoly& poly, AtomId va
 // vector<AtomId> ordenado por atom_key_less — ORDEM LÉXICA IDÊNTICA à histórica (a ordem dos
 // expoentes publicados não pode mudar; atom_key_less ≡ < byte-a-byte das strings).
 std::vector<AtomId> sorted_variables(const CanonPoly& poly) {
-  std::vector<AtomId> keys;
-  for (const auto& [mono, coeff] : poly)
-    for (const auto& [key, exp] : mono) keys.push_back(key);
-  internal::small_sort(keys.begin(), keys.end(),
-                       [](AtomId left, AtomId right) { return atom_key_less(left, right); });
-  keys.erase(std::unique(keys.begin(), keys.end()), keys.end());
-  return keys;
+  return internal::sorted_unique_atoms(poly);
 }
 
 long long exponent_of_variable(const MonoKey& mono, AtomId var) {
@@ -132,15 +128,7 @@ long long exponent_of_variable(const MonoKey& mono, AtomId var) {
 
 // Um átomo compartilhado entre os dois operandos, caso exista exatamente um.
 std::optional<AtomId> shared_atom_key(const CanonPoly& lhs, const CanonPoly& rhs) {
-  const std::vector<AtomId> left = sorted_variables(lhs);
-  const std::vector<AtomId> right = sorted_variables(rhs);
-  std::optional<AtomId> shared;
-  for (const AtomId key : left)
-    if (std::find(right.begin(), right.end(), key) != right.end()) {
-      if (shared) return std::nullopt;   // mais de um candidato: sem escolha determinística
-      shared = key;
-    }
-  return shared;
+  return internal::single_shared_atom(lhs, rhs);
 }
 
 // --- [ALG-02] gcd paramétrico: Euclides sobre Q(átomos-livres)[variável-principal] ------------
@@ -598,13 +586,7 @@ std::optional<Expression> shared_atom_gcd(const PolyContext& lhs, const PolyCont
 
 // ≥2 átomos livres no universo dos operandos => domínio paramétrico Q(params)[v].
 bool parametric_domain(const CanonPoly& lhs, const CanonPoly& rhs) {
-  std::vector<AtomId> keys = sorted_variables(lhs);
-  const std::vector<AtomId> more = sorted_variables(rhs);
-  keys.insert(keys.end(), more.begin(), more.end());
-  internal::small_sort(keys.begin(), keys.end(),
-                       [](AtomId left, AtomId right) { return atom_key_less(left, right); });
-  keys.erase(std::unique(keys.begin(), keys.end()), keys.end());
-  return keys.size() >= 2;
+  return internal::union_sorted_atoms(lhs, rhs).size() >= 2;
 }
 
 // Variável principal determinística: átomo presente EM AMBOS os operandos com maior grau somado;
@@ -736,43 +718,25 @@ std::optional<RationalSlice> rational_slice(const Expression& expr, const Expres
   return slice;
 }
 
-long long rat_deg(const std::vector<Rational>& poly) {
-  for (long long i = static_cast<long long>(poly.size()) - 1; i >= 0; --i)
-    if (!poly[static_cast<std::size_t>(i)].is_zero()) return i;
-  return -1;
-}
+long long rat_deg(const std::vector<Rational>& poly) { return densepoly::poly_degree(poly); }
 
 std::vector<Rational> rat_derivative(const std::vector<Rational>& poly) {
-  std::vector<Rational> out;
-  for (std::size_t k = 1; k < poly.size(); ++k)
-    out.push_back(canon_rat_mul(poly[k], Rational(static_cast<long long>(k))));
-  if (out.empty()) out.push_back(Rational{});
-  return out;
+  return densepoly::poly_derivative(poly);
 }
 
 // Divisão euclidiana COMUM sobre Q[v] (frações exatas; resto menor que o divisor).
 std::optional<std::pair<std::vector<Rational>, std::vector<Rational>>>
 rat_divrem(const std::vector<Rational>& numerator, const std::vector<Rational>& denominator) {
-  const long long top = rat_deg(numerator);
-  const long long bottom = rat_deg(denominator);
-  if (bottom < 0) return std::nullopt;
-  std::vector<Rational> remainder = numerator;
-  if (top < bottom) return std::make_pair(std::vector<Rational>{}, remainder);
-  std::vector<Rational> quotient(static_cast<std::size_t>(top - bottom) + 1);
-  const Rational lead = denominator[static_cast<std::size_t>(bottom)];
-  for (long long power = top; power >= bottom && !quotient.empty(); --power) {
-    const auto factor = canon_rat_div(remainder[static_cast<std::size_t>(power)], lead);
-    if (!factor) return std::nullopt;
-    quotient[static_cast<std::size_t>(power - bottom)] = *factor;
-    for (long long j = 0; j <= bottom; ++j) {
-      const auto term = canon_rat_mul(*factor, denominator[static_cast<std::size_t>(j)]);
-      remainder[static_cast<std::size_t>(power - bottom + j)] =
-          canon_rat_add(remainder[static_cast<std::size_t>(power - bottom + j)], canon_rat_neg(term));
-    }
+  // Dona única: densepoly::poly_div. Casos que poly_div recusa (divisor nulo ou
+  // grau(numerador) < grau(divisor)) preservam a semântica histórica abaixo.
+  const auto division = densepoly::poly_div(numerator, denominator);
+  if (!division) {
+    if (densepoly::poly_degree(denominator) < 0) return std::nullopt;
+    if (densepoly::poly_degree(numerator) < densepoly::poly_degree(denominator))
+      return std::make_pair(std::vector<Rational>{}, numerator);
+    return std::nullopt;
   }
-  while (!quotient.empty() && quotient.back().is_zero()) quotient.pop_back();
-  while (!remainder.empty() && remainder.back().is_zero()) remainder.pop_back();
-  return std::make_pair(quotient, remainder);
+  return std::make_pair(division->quotient, division->remainder);
 }
 
 // Quociente EXATO: devolve nullopt se o divisor não divide (ausência > palpite).
@@ -788,23 +752,7 @@ std::optional<std::vector<Rational>> rat_exact_quotient(const std::vector<Ration
 // leaving a parte primitiva em Z[x]; f == content·prim exato (aritmética Integer/igcd donos únicos).
 std::optional<std::pair<Rational, std::vector<Rational>>> rational_primitive_part(
     const std::vector<Rational>& coeffs) {
-  Integer scale{1};
-  for (const Rational& coeff : coeffs) {
-    const Integer& den = coeff.denominator();
-    scale = scale / igcd(scale, den) * den;
-  }
-  Integer common{0};
-  for (const Rational& coeff : coeffs) {
-    const Integer numer = coeff.numerator() * (scale / coeff.denominator());
-    common = igcd(common, numer < Integer{0} ? -numer : numer);
-  }
-  if (common.is_zero()) return std::nullopt;             // polinômio nulo (defensivo)
-  std::vector<Rational> prim;
-  for (const Rational& coeff : coeffs) {
-    const Integer numer = coeff.numerator() * (scale / coeff.denominator());
-    prim.push_back(Rational(numer / common));
-  }
-  return std::make_pair(Rational(common, scale), prim);
+  return densepoly::content_and_primitive(coeffs);
 }
 
 // ===== Euclides mônico sobre Q[v] com ESTRATÉGIA-ANTI-EXPLOSÃO (PERFORMANCE; cartão-formal
@@ -817,36 +765,11 @@ std::optional<std::pair<Rational, std::vector<Rational>>> rational_primitive_par
 // gcd mônico único ⇒ saída final byte-idêntica à rota-ingênua onde ambas definem (aritmética
 // exata nas duas; sem aproximação no caminho). Guard/nulo/indeterminado: contagem idêntica
 // (1 decremento por divrem-da-rota-antiga) ⇒ limiares-de-recusa preservados literalmente.
-namespace {
-
-// Normalização mônica canônica idêntica à da rota-ingênua (canon_rat_div pelo líder).
-std::optional<std::vector<Rational>> monic_normalize(std::vector<Rational> poly) {
-  if (rat_deg(poly) < 0) return std::nullopt;
-  const Rational lead = poly[static_cast<std::size_t>(rat_deg(poly))];
-  for (auto& coeff : poly) {
-    const auto scaled = canon_rat_div(coeff, lead);
-    if (!scaled) return std::nullopt;
-    coeff = *scaled;
-  }
-  return poly;
-}
-
-}  // namespace
-
 std::optional<std::vector<Rational>> rat_gcd(std::vector<Rational> left, std::vector<Rational> right) {
-  long long guard = static_cast<long long>(kWorkBudget) + 1;
-  while (rat_deg(right) >= 0) {
-    if (guard-- <= 0) return std::nullopt;
-    const auto step = rat_divrem(left, right);
-    if (!step) return std::nullopt;
-    left = std::move(right);
-    if (const auto primitive = rational_primitive_part(step->second))
-      right = std::move(primitive->second);            // representante primitivo: trava o inchaço
-    else
-      right = std::move(step->second);                 // polinômio nulo: termina o laço
-  }
-  if (rat_deg(left) < 0) return std::nullopt;          // ambos nulos: indeterminado
-  return monic_normalize(std::move(left));
+  // Dona única: densepoly::poly_gcd_monic_bounded (guarda kWorkBudget+1 + parte
+  // primitiva anti-explosão, portadas literalmente para o densepoly).
+  return densepoly::poly_gcd_monic_bounded(std::move(left), std::move(right),
+                                           static_cast<long long>(kWorkBudget) + 1);
 }
 
 // Renderiza coeficientes ascendentes em Q[v] como Expression (forma canônica única do módulo).
@@ -971,13 +894,7 @@ squarefree_classes(const std::vector<Rational>& primitive) {
 // pré-condição do chamador (cada classe publicada tem grau >= 1).
 std::vector<Rational> rat_vec_mul(const std::vector<Rational>& lhs,
                                   const std::vector<Rational>& rhs) {
-  if (lhs.empty() || rhs.empty()) return {Rational{}};
-  std::vector<Rational> out(lhs.size() + rhs.size() - 1, Rational{});
-  for (std::size_t i = 0; i < lhs.size(); ++i)
-    for (std::size_t j = 0; j < rhs.size(); ++j)
-      out[i + j] = canon_rat_add(out[i + j], canon_rat_mul(lhs[i], rhs[j]));
-  while (out.size() > 1 && out.back().is_zero()) out.pop_back();
-  return out;
+  return densepoly::poly_mul(lhs, rhs);
 }
 
 }  // namespace

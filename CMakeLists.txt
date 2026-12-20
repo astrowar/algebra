@@ -98,6 +98,8 @@ add_library(symmath
   src/internal/fn_catalog.cpp
   src/internal/notable_angles.cpp
   src/internal/linear_form.cpp          # [DESIG-FASE2/REUSE] dono único da leitura afim a·v+b
+  src/internal/literal.cpp              # predicados literais estruturais (dona única)
+  src/internal/expr_fold.cpp            # folds Q-exatos de linalg (familias leaf/deep)
   src/internal/dense_rat_poly.cpp       # [SPRINT-2] utilitários densos racionais exatos compartilhados (F2/F3)
   src/internal/trig_identities.cpp
   src/core/node_invariants.cpp

@@ -11,6 +11,7 @@
 #include "algebra/expand_factor_detail.hpp"
 #include "algebra/simplify_detail.hpp"
 #include "internal/poly_canon.hpp"   // [ONDA-1/L item2] canon_* (dono único da aritmética canônica)
+#include "internal/atom_keys.hpp"  // conjuntos de atomos (dona unica)
 #include "internal/small_sort.hpp"
 
 namespace symmath {
@@ -82,13 +83,7 @@ void note_denominator_conditions(Assumptions& conditions, const Expression& expr
 // [POLÍTICA-STRINGS docs/politica_strings.md] átomos por ID em ordem léxica histórica
 // (atom_key_less ≡ < das strings: mesma determinação de antes, sem texto transitório).
 std::vector<AtomId> canon_keys(const CanonPoly& poly) {
-  std::vector<AtomId> keys;
-  for (const auto& [mono, coeff] : poly)
-    for (const auto& [key, exp] : mono) keys.push_back(key);
-  internal::small_sort(keys.begin(), keys.end(),
-                       [](AtomId left, AtomId right) { return atom_key_less(left, right); });
-  keys.erase(std::unique(keys.begin(), keys.end()), keys.end());
-  return keys;
+  return internal::sorted_unique_atoms(poly);
 }
 
 // Zero de denominador linear univariado vira raiz explicita (x != r); qualquer outro

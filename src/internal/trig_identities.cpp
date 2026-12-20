@@ -4,6 +4,8 @@
 #include "internal/ast_args.hpp"
 #include "internal/trig_identities.hpp"
 #include "internal/fn_catalog.hpp"
+#include "internal/node_build.hpp"  // rebuild_node: cópia fiel + depth-guard (antes: replace_children local)
+#include "internal/literal.hpp"  // predicados literais: dona unica
 #include "internal/notable_angles.hpp"
 
 #include "symmath/core/constants.hpp"
@@ -21,18 +23,16 @@ namespace symmath {
 namespace {
 
 bool is_number(const Expression& expr, long long value) {
-  return expr_equal(expr, number(value));
+  return internal::is_literal(expr, value);
 }
 
 Expression negated(const Expression& expr) { return mul({number(-1), expr}); }
 
 // Substitui os filhos preservando TODO o payload do nó (fn_identity incluído): rebuild()
-// reconstruiria só o cabeçalho e corromperia Fn definidas pelo usuário.
+// reconstruiria só o cabeçalho e corromperia Fn definidas pelo usuário. rebuild_node faz a
+// cópia fiel do Node e troca os operandos via push_operand (null-check + teto de profundidade).
 Expression replace_children(const Expression& expr, const std::vector<Expression>& children) {
-  Node copy = *expr.node();
-  copy.args.clear();
-  for (const Expression& child : children) copy.args.push_back(child.node());
-  return Expression(symmath::IntrusivePtr<symmath::Node>::make(std::move(copy)));
+  return Expression(rebuild_node(expr, children, "trig_identities replace_children"));
 }
 
 bool covered_kind(FnKind kind) {
@@ -368,12 +368,12 @@ PolyZ poly_scale(const PolyZ& poly, const Rational& factor) {
 }
 
 // Fração canônica: denominador NUNCA vazio (invariante: sempre um PolyZ válido).
-// [CONS-01] DONO ÚNICO das operações num/den de funções racionais é internal/poly_canon
-// (CanonRatForm + canon_rat_form_*). RatZ NÃO migra por decisão registrada: seu esquema de
-// chaves preserva a ORDEM dos operandos sob política EQ-23 própria (fogem-de-fusão: as chaves de
-// folha diferem de poly_canon — S:text sem @origin, literais Q:n/d — e fundir os domínios
-// mudaria QUAL expressões casam na prova, ou seja, semântica observável). Compartilha apenas a
-// máquina polinomial CanonPoly; a aritmética local ratz_mul/ratz_add permanece aqui.
+// [CONS-01] Aritmética num/den delegada ao DONO ÚNICO (internal/poly_canon:
+// CanonRatForm + canon_rat_form_*), via conversão trivial de campos. O que NÃO migra
+// por decisão registrada: o ESQUEMA DE CHAVES — preserva a ORDEM dos operandos sob
+// política EQ-23 própria (folha S:text sem @origin, literais Q:n/d) e fundir os domínios
+// mudaria QUAL expressões casam na prova (semântica observável). rat_of/pow_rule e o
+// atom_key_of permanecem aqui; ratz_mul/ratz_add são apenas a casca sobre o dono.
 struct RatZ {
   PolyZ numerator{};
   PolyZ denominator{poly_one()};
@@ -381,28 +381,20 @@ struct RatZ {
 
 std::optional<RatZ> rat_of(const Expression& expr, CanonBudget& budget);
 
+CanonRatForm to_form(const RatZ& form) { return CanonRatForm{form.numerator, form.denominator}; }
+RatZ from_form(const CanonRatForm& form) { return RatZ{form.num, form.den}; }
+
 std::optional<RatZ> ratz_mul(const RatZ& left, const RatZ& right, CanonBudget& budget) {
-  RatZ result;
-  const auto numerator = canon_poly_mul(left.numerator, right.numerator, budget);
-  if (!numerator) return std::nullopt;
-  const auto denominator = canon_poly_mul(left.denominator, right.denominator, budget);
-  if (!denominator) return std::nullopt;
-  result.numerator = *numerator;
-  result.denominator = *denominator;
-  return result;
+  const auto product = canon_rat_form_product(to_form(left), to_form(right), budget);
+  return product ? std::optional<RatZ>(from_form(*product)) : std::nullopt;
 }
 
 std::optional<RatZ> ratz_add(const RatZ& left, const RatZ& right, CanonBudget& budget) {
-  RatZ result;
-  const auto lhs = canon_poly_mul(left.numerator, right.denominator, budget);
-  if (!lhs) return std::nullopt;
-  const auto rhs = canon_poly_mul(right.numerator, left.denominator, budget);
-  if (!rhs) return std::nullopt;
-  result.numerator = canon_poly_add(*lhs, *rhs);
-  const auto denominator = canon_poly_mul(left.denominator, right.denominator, budget);
-  if (!denominator) return std::nullopt;
-  result.denominator = *denominator;
-  return result;
+  // L + R = L - (-R): canon_rat_form_difference faz os mesmos 3 canon_poly_mul
+  // (mesmo consumo de budget) e a mesma soma cruzada com sinal trocado.
+  CanonRatForm negated_right{canon_poly_sub(PolyZ{}, to_form(right).num), to_form(right).den};
+  const auto sum = canon_rat_form_difference(to_form(left), negated_right, budget);
+  return sum ? std::optional<RatZ>(from_form(*sum)) : std::nullopt;
 }
 
 std::optional<std::string> atom_key_of(const Expression& expr, CanonBudget& budget);

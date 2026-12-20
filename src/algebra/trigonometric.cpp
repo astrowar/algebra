@@ -18,6 +18,9 @@
 #include <vector>
 
 #include "algebra/expand_factor_detail.hpp"
+#include "internal/literal.hpp"  // predicados literais: dona unica
+#include "internal/node_build.hpp"  // rebuild_node (via walk_postorder)
+#include "internal/walk.hpp"  // walk_postorder (dona unica do laço pos-ordem)
 #include "internal/small_sort.hpp"
 
 namespace symmath {
@@ -27,12 +30,10 @@ namespace {
 // Teto de orçamento da recomposição pós-redução (trig_reduce): contido, puro e determinístico.
 constexpr std::size_t kRecombineBudget = 4096;
 
-// Substitui filhos preservando o payload do nó (fn_identity incluído).
+// Substitui filhos preservando o payload do nó (fn_identity incluído): rebuild_node faz a
+// cópia fiel do Node e troca os operandos via push_operand (null-check + teto de profundidade).
 Expression rebuild_with(const Expression& expr, const std::vector<Expression>& children) {
-  Node copy = *expr.node();
-  copy.args.clear();
-  for (const Expression& child : children) copy.args.push_back(child.node());
-  return Expression(symmath::IntrusivePtr<symmath::Node>::make(std::move(copy)));
+  return Expression(rebuild_node(expr, children, "trig rebuild_with"));
 }
 
 bool is_two_term_sum(const Expression& arg, Expression& left, Expression& right) {
@@ -91,31 +92,15 @@ std::optional<Expression> addition_rule(const Expression& node) {
 }
 
 Expression expand_tree(const Expression& expr) {
-  if (expr.is_null()) return expr;
-  std::vector<Expression> children;
-  bool changed = false;
-  for (const Expression& arg : expr.args()) {
-    const Expression next = expand_tree(arg);
-    changed = changed || next != arg;
-    children.push_back(next);
-  }
-  const Expression base = changed ? rebuild_with(expr, children) : expr;
-  if (auto hit = addition_rule(base)) return *hit;
-  return base;
+  return walk_postorder(expr, [](const Expression& base, int&) -> std::optional<Expression> {
+    return addition_rule(base);
+  });
 }
 
 // --- redução de potências pares (ângulo duplo) ----------------------------------
 
 std::optional<long long> even_exponent_at_least_two(const Expression& expr) {
-  if (expr.type() != NodeType::Pow) return std::nullopt;
-  const auto args = expr.args();
-  if (args.size() != 2) return std::nullopt;
-  const auto exponent = args[1].try_rational();
-  if (!exponent || !exponent->is_integer() || !exponent->numerator().fits_long_long())
-    return std::nullopt;
-  const long long value = exponent->numerator().to_long_long();
-  if (value < 2 || value % 2 != 0) return std::nullopt;
-  return value;
+  return internal::even_exponent_at_least_two(expr);
 }
 
 // Redução clássica: sin²t=(1−cos2t)/2, cos²t=(1+cos2t)/2, sinh²t=(cosh2t−1)/2,
@@ -145,18 +130,13 @@ std::optional<Expression> half_angle_power(const Expression& node, long long exp
 }
 
 Expression reduce_tree(const Expression& expr) {
-  if (expr.is_null()) return expr;
-  if (const auto exponent = even_exponent_at_least_two(expr)) {
-    if (auto hit = half_angle_power(expr, *exponent)) return *hit;
-  }
-  std::vector<Expression> children;
-  bool changed = false;
-  for (const Expression& arg : expr.args()) {
-    const Expression next = reduce_tree(arg);
-    changed = changed || next != arg;
-    children.push_back(next);
-  }
-  return changed ? rebuild_with(expr, children) : expr;
+  return walk_postorder(
+      expr, [](const Expression&, int&) -> std::optional<Expression> { return std::nullopt; },
+      [](const Expression& node, int&) -> std::optional<Expression> {
+        if (const auto exponent = even_exponent_at_least_two(node))
+          if (auto hit = half_angle_power(node, *exponent)) return hit;
+        return std::nullopt;
+      });
 }
 
 // --- Recomposição de somas pós-redução -----------------------------------------------------
@@ -222,17 +202,9 @@ std::optional<Expression> exponential_conversion(const Expression& node) {
 }
 
 Expression to_exp_tree(const Expression& expr) {
-  if (expr.is_null()) return expr;
-  std::vector<Expression> children;
-  bool changed = false;
-  for (const Expression& arg : expr.args()) {
-    const Expression next = to_exp_tree(arg);
-    changed = changed || next != arg;
-    children.push_back(next);
-  }
-  const Expression base = changed ? rebuild_with(expr, children) : expr;
-  if (auto hit = exponential_conversion(base)) return *hit;
-  return base;
+  return walk_postorder(expr, [](const Expression& base, int&) -> std::optional<Expression> {
+    return exponential_conversion(base);
+  });
 }
 
 // --- exp_to_trig: reconhecimento CONSERVADOR da imagem de trig_to_exp ------------
@@ -375,17 +347,13 @@ std::optional<Expression> assemble_trig(const EulerShape& shape) {
 }
 
 Expression to_trig_tree(const Expression& expr) {
-  if (expr.is_null()) return expr;
-  const auto shape = parse_euler(expr);
-  if (shape && assemble_trig(*shape)) return *assemble_trig(*shape);
-  std::vector<Expression> children;
-  bool changed = false;
-  for (const Expression& arg : expr.args()) {
-    const Expression next = to_trig_tree(arg);
-    changed = changed || next != arg;
-    children.push_back(next);
-  }
-  return changed ? rebuild_with(expr, children) : expr;
+  return walk_postorder(
+      expr, [](const Expression&, int&) -> std::optional<Expression> { return std::nullopt; },
+      [](const Expression& node, int&) -> std::optional<Expression> {
+        const auto shape = parse_euler(node);
+        if (shape) return assemble_trig(*shape);
+        return std::nullopt;
+      });
 }
 
 }  // namespace
@@ -598,20 +566,16 @@ std::optional<Expression> nested_power_rule(const Expression& node, const Assump
 // Aplica as regras nos Filhos primeiro e depois no no atual; nodes fora das guardas
 // permanecem FIÉIS entrada (D3, ausencia honesta).
 Expression power_tree(const Expression& expr, const Assumptions& assume) {
-  if (expr.is_null()) return expr;
-  std::vector<Expression> children;
-  bool changed = false;
-  for (const Expression& arg : expr.args()) {
-    const Expression next = power_tree(arg, assume);
-    changed = changed || next != arg;
-    children.push_back(next);
-  }
-  const Expression base = changed ? rebuild_with(expr, children) : expr;
-  if (base.type() == NodeType::Pow && ast_arg_count(base) == 2) {
-    if (auto hit = product_power_rule(ast_arg_at(base, 0), ast_arg_at(base, 1), assume)) return *hit;
-    if (auto hit = nested_power_rule(base, assume)) return *hit;
-  }
-  return base;
+  const Assumptions* ctx = &assume;
+  return walk_postorder(expr, ctx,
+                        [](const Expression& base, const Assumptions* assume) -> std::optional<Expression> {
+                          if (base.type() == NodeType::Pow && ast_arg_count(base) == 2) {
+                            if (auto hit = product_power_rule(ast_arg_at(base, 0), ast_arg_at(base, 1), *assume))
+                              return hit;
+                            if (auto hit = nested_power_rule(base, *assume)) return hit;
+                          }
+                          return std::nullopt;
+                        });
 }
 
 }  // namespace

@@ -74,3 +74,29 @@
 // e a rota de Laplace (face DECLARADA com recusa nomeada: a casa nao tem transformada). Ver
 // docs/tests/ode_familias_simbolicas.md. Nenhum include acima muda de lugar.
 #include "symmath/solver/ode_families.hpp"
+
+// APPEND-ONLY (DEC-35): faces publicas que existiam sem entrar no ponto unico de entrada
+// (vector_geometry, inequalities, result, algebraic/recurrence/root_isolation/ode_exact,
+// parity/continuity/rational_shape/vector_ops e carriers de core). So adicoes ao fim.
+#include "symmath/algebra/parity.hpp"
+#include "symmath/calculus/continuity.hpp"
+#include "symmath/calculus/rational_shape.hpp"
+#include "symmath/calculus/vector_ops.hpp"
+#include "symmath/core/api.hpp"
+#include "symmath/core/failure_matrix.hpp"
+#include "symmath/core/gaussian_value.hpp"
+#include "symmath/core/interval.hpp"
+#include "symmath/core/numeric_core.hpp"
+#include "symmath/core/numeric_facade.hpp"
+#include "symmath/core/numeric_value.hpp"
+#include "symmath/core/proof_origin.hpp"
+#include "symmath/core/trap.hpp"
+#include "symmath/inequalities/analysis.hpp"
+#include "symmath/inequalities/inequality.hpp"
+#include "symmath/inequalities/transformations.hpp"
+#include "symmath/linalg/vector_geometry.hpp"
+#include "symmath/numeric/result.hpp"
+#include "symmath/solver/algebraic.hpp"
+#include "symmath/solver/ode_exact.hpp"
+#include "symmath/solver/recurrence.hpp"
+#include "symmath/solver/root_isolation.hpp"

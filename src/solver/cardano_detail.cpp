@@ -167,10 +167,14 @@ Integer scaled_leading_local(const DensePoly& coeffs) {
 }  // namespace
 
 RationalProbe probe_rational_root(const DensePoly& poly, const RationalTriedSet& tried,
-                                  std::size_t trial_limit) {
+                                  std::size_t trial_limit,
+                                  std::optional<Rational> allow_repeat) {
   RationalProbe probe;
   const Rational zero;
-  if (!poly.empty() && poly[0].is_zero() && !tried.count(zero)) {
+  const auto already_tried = [&](const Rational& candidate) {
+    return tried.count(candidate) && (!allow_repeat || candidate != *allow_repeat);
+  };
+  if (!poly.empty() && poly[0].is_zero() && !already_tried(zero)) {
     probe.root = zero;
     return probe;
   }
@@ -199,7 +203,7 @@ RationalProbe probe_rational_root(const DensePoly& poly, const RationalTriedSet&
       }
       if (!emitted.insert({*divided, *divided}).second) continue;   // fração-reduzida-já-emitida: sem reavaliação
       for (const Rational& signed_candidate : {*divided, canon_rat_neg(*divided)})
-        if (!tried.count(signed_candidate) &&
+        if (!already_tried(signed_candidate) &&
             poly_value(poly, signed_candidate).is_zero()) {
           probe.root = signed_candidate;
           return probe;
@@ -449,13 +453,21 @@ std::optional<std::vector<Expression>> ferrari_rational_factorization(
   // Resolvente classical: z³ + 2Pz² + (P²−4R)z − Q² = 0 (grau crescente).
   const DensePoly resolvent = {canon_rat_neg(sq(form.q)), rs(sq(form.p), fk(form.r, 4)),
                                fk(form.p, 2), Rational{1}};
-  const RationalProbe probe = probe_rational_root(resolvent, {}, trial_limit);
-  if (!probe.root) return std::nullopt;
-  const Rational z0 = *probe.root;
-  if (z0.is_negative() || z0.is_zero()) return std::nullopt;
-  const auto s = detail::exact_sqrt(z0);
-  if (!s) return std::nullopt;   // z0 nao-quadrado pede a extensao Q(√z0): gap declarado
-  return ferrari_from_resolvent_root(form, *s);
+  // Um único probe devolve a PRIMEIRA candidata em ordem de divisores, não a primeira
+  // ÚTIL (positiva e quadrada): resolvente (z-2)²(z-4) batia em z0=2 (não-quadrado) e
+  // abandonava z0=4, que fecha a fatoração. Varre as racionais com tried-set, aceitando
+  // a primeira positiva e quadrada; sem nenhuma, ausência honesta (gap declarado).
+  solver_detail::RationalTriedSet tried;
+  while (true) {
+    const RationalProbe probe = probe_rational_root(resolvent, tried, trial_limit);
+    if (!probe.root) return std::nullopt;
+    tried.insert({*probe.root, *probe.root});
+    const Rational z0 = *probe.root;
+    if (z0.is_negative() || z0.is_zero()) continue;
+    const auto s = detail::exact_sqrt(z0);
+    if (!s) continue;   // z0 nao-quadrado pede a extensao Q(√z0): tenta a próxima raiz
+    return ferrari_from_resolvent_root(form, *s);
+  }
 }
 
 // [SLD-03] Certificado de estrutura: sonda Ruffini exaustiva + argumento de grau (2-3) ou

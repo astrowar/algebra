@@ -9,6 +9,7 @@
 #include "symmath/core/trap.hpp"
 #include "symmath/linalg/solve.hpp"
 
+#include "internal/expr_fold.hpp"  // folds Q-exatos (dona unica)
 #include "internal/poly_canon.hpp"   // [ROAD-002] aritmética Rational compartilhada (canon_rat_*)
 
 namespace symmath {
@@ -20,35 +21,6 @@ namespace {
 // via canon_rat_* (única verdade aritmética da biblioteca). Nada além disso: normalização de
 // polinômios continua sendo papel exclusivo do poly_canon/expand — este fold NÃO redistribui
 // produtos nem reescreve formas (x·x⁻¹ permanece como está: ausência honesta de domínio).
-std::optional<Rational> exact_rational(const Expression& expr) {
-  if (!expr.is_null() && expr.type() == NodeType::Rational) return expr.rational_value();
-  return std::nullopt;
-}
-
-// Produto binário: lado zero anula, lado um desaparece, dois racionais combinam.
-Expression fold_product(const Expression& left_factor, const Expression& right_factor) {
-  const auto lv = exact_rational(left_factor);
-  const auto rv = exact_rational(right_factor);
-  if ((lv && lv->is_zero()) || (rv && rv->is_zero())) return number(0);
-  if (!lv && !rv) return make_mul({left_factor, right_factor});
-  Rational coeff(1);
-  if (lv) coeff = *lv;
-  if (rv) coeff = canon_rat_mul(coeff, *rv);
-  const bool folded_unit = coeff.is_one();
-  if (!lv) return folded_unit ? left_factor : make_mul({left_factor, canon_rat_expr(coeff)});
-  if (!rv) return folded_unit ? right_factor : make_mul({canon_rat_expr(coeff), right_factor});
-  return canon_rat_expr(coeff);
-}
-
-// Soma com fold: termos zero são descartados pelo chamador; racionais acumulam EXATOS.
-Expression accumulate_folded(const Expression& accumulator, const Expression& term) {   // [CONSTREF] só lê o acumulado
-  if (accumulator.is_null()) return term;
-  const auto av = exact_rational(accumulator);
-  const auto tv = exact_rational(term);
-  if (av && tv) return canon_rat_expr(canon_rat_add(*av, *tv));
-  return add({accumulator, term});
-}
-
 void require_dimensions(long long rows, long long cols, const char* context) {
   if (rows <= 0 || cols <= 0)
     reject(std::string(context) + ": exige dimensoes positivas");
@@ -271,10 +243,10 @@ Matrix matmul(const Matrix& left, const Matrix& right) {
   return Matrix::from_function(left.rows(), right.cols(), [&](long long row, long long column) {
     Expression accumulator;
     for (long long k = 1; k <= left.cols(); ++k) {
-      const Expression term = fold_product(left.at(row, k), right.at(k, column));
-      const auto tv = exact_rational(term);
+      const Expression term = internal::fold_product_leaf(left.at(row, k), right.at(k, column));
+      const auto tv = internal::leaf_rational(term);
       if (tv && tv->is_zero()) continue;                    // termo nulo não entra na soma
-      accumulator = accumulate_folded(accumulator, term);
+      accumulator = internal::accumulate_folded_leaf(accumulator, term);
     }
     return accumulator.is_null() ? number(0) : accumulator;
   });
@@ -352,22 +324,6 @@ void require_same_shape(const Matrix& left, const Matrix& right, const char* ope
 
 // Soma elementar com o MESMO fold definicional do matmul: zero some, racionais combinam EXATOS,
 // simbolicos viram no de composicao sem canonicalizacao (MAT-NOTA vale aqui tambem).
-Expression fold_sum(const Expression& left_term, const Expression& right_term) {
-  const auto lv = exact_rational(left_term);
-  const auto rv = exact_rational(right_term);
-  if (lv && lv->is_zero()) return right_term;
-  if (rv && rv->is_zero()) return left_term;
-  return accumulate_folded(left_term, right_term);
-}
-
-// Inversao aditiva de UMA entrada: racionais negam EXATOS; simbolicos usam o operator- canonico.
-Expression negate_entry(const Expression& entry) {
-  const auto value = exact_rational(entry);
-  if (value) return canon_rat_expr(canon_rat_neg(*value));
-  return -entry;
-}
-
-// Binarya elementar sobre formas JA validadas iguais; forma vazia curta-circita para forma vazia.
 Matrix map_pair(const Matrix& left, const Matrix& right,
                 const std::function<Expression(Expression, Expression)>& combine) {
   if (left.empty() || right.empty()) return Matrix{};
@@ -380,13 +336,13 @@ Matrix map_pair(const Matrix& left, const Matrix& right,
 
 Matrix matrix_add(const Matrix& left, const Matrix& right) {
   require_same_shape(left, right, "matrix_add");
-  return map_pair(left, right, [](const Expression& a, const Expression& b) { return fold_sum(a, b); });
+  return map_pair(left, right, [](const Expression& a, const Expression& b) { return internal::fold_sum_leaf(a, b); });
 }
 
 Matrix matrix_sub(const Matrix& left, const Matrix& right) {
   require_same_shape(left, right, "matrix_sub");
   return map_pair(left, right, [](const Expression& a, const Expression& b) {
-    return fold_sum(a, negate_entry(b));
+    return internal::fold_sum_leaf(a, internal::negate_entry_leaf(b));
   });
 }
 
@@ -394,14 +350,14 @@ Matrix matrix_scale(const Expression& scalar, const Matrix& matrix) {
   if (scalar.is_null()) reject("matrix_scale: escalar ausente nao multiplica matriz");
   if (matrix.empty()) return Matrix{};
   return Matrix::from_function(matrix.rows(), matrix.cols(), [&](long long row, long long column) {
-    return fold_product(scalar, matrix.at(row, column));
+    return internal::fold_product_leaf(scalar, matrix.at(row, column));
   });
 }
 
 Matrix matrix_negate(const Matrix& matrix) {
   if (matrix.empty()) return Matrix{};
   return Matrix::from_function(matrix.rows(), matrix.cols(),
-                               [&](long long row, long long column) { return negate_entry(matrix.at(row, column)); });
+                               [&](long long row, long long column) { return internal::negate_entry_leaf(matrix.at(row, column)); });
 }
 
 Matrix commutator(const Matrix& left, const Matrix& right) {

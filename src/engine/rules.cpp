@@ -20,6 +20,7 @@
 #include "symmath/core/trap.hpp"
 
 #include "internal/poly_canon.hpp"
+#include "internal/fixpoint.hpp"  // form_seen + cobranca de memoria (dona unica)
 #include "internal/walk.hpp"
 #include "symmath/engine/rules.hpp"
 
@@ -314,10 +315,6 @@ struct PassState {
   std::vector<Expression> seen;  // formas ja visitadas (deteccao de ciclos)
 };
 
-bool form_seen(const std::vector<Expression>& seen, const Expression& form) {
-  return std::any_of(seen.begin(), seen.end(),
-                     [&](const Expression& known) { return known == form; });
-}
 
 // Aplica a primeira regra que-produz em um no; registra o id vencedor na auditoria.
 std::optional<Expression> step_node(const Expression& node, const RuleSet& rules,
@@ -423,8 +420,7 @@ const char* stop_reason_name(StopReason reason) {
 // NodeLimit continua sendo quem recusa primeiro quando ambos estouram) — o orçamento de memória
 // pega O QUE max_nodes não pega (payloads largos: limbs/identificadores/buffers temporários).
 bool over_memory_budget(const TransformOptions& options, const Expression& form) {
-  return options.memory_budget_bytes != 0 &&
-         estimate_footprint(form) * kFootprintSafetyFactor > options.memory_budget_bytes;
+  return internal::memory_budget_exceeded(options.memory_budget_bytes, form);
 }
 
 TransformResult transform(const Expression& expression, const RuleSet& rules) {
@@ -473,7 +469,7 @@ TransformResult transform(const Expression& expression, const RuleSet& rules,
       finish(out, StopReason::FixedPoint, FailureKind::None);
       break;
     }
-    if (options.cycle_detection && form_seen(state.seen, current)) {
+    if (options.cycle_detection && internal::form_seen(state.seen, current)) {
       finish(out, StopReason::CycleDetected, FailureKind::ResourceLimit);
       break;
     }

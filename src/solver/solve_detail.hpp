@@ -94,6 +94,23 @@ struct ParametricLinearRoot {
 std::optional<ParametricLinearRoot> parametric_linear_root(const Expression& expr,
                                                           const Expression& var);
 
+// Cardano PARAMETRICO (grau exatamente 3, coeficientes Expressoes livres de var): depressa
+// t = x + B/3A e formula generica u+v, omega*u + omega^2*v, omega^2*u + omega*v com
+// v = -p/3u (consistencia uv = -p/3 por construcao). Sem sign-do-discriminante (parametro
+// livre): as tres formas fechadas sao publicadas e o chamador marca Unknown sob Real.
+// Nullopt fora do caso (grau != 3, lider estruturalmente zero/ausente, termo fora do polinomio).
+struct ParametricPolynomialRoots {
+  std::vector<Expression> roots;   // tres formas fechadas (ou uma, se raiz tripla p=q=0)
+  Assumptions conditions;          // Nonzero(lider) quando ha simbolo livre / Numeric nela
+};
+std::optional<ParametricPolynomialRoots> parametric_cubic_roots(const Expression& expr,
+                                                          const Expression& var);
+
+// Quártico PAR paramétrico A4*x^4 + A2*x^2 + A0 = 0 via y = x^2 (Bhaskara paramétrica em y,
+// x = ±sqrt(y) por raiz). Nullopt fora do caso (grau ímpar, grau != 4, lider zero/ausente).
+std::optional<ParametricPolynomialRoots> parametric_even_quartic_roots(
+    const Expression& expr, const Expression& var);
+
 // [F1-1 sub-lote POLY] Equações RACIONAIS simples: leitura reducente de uma diferença
 // lhs−rhs como função racional exato (dono único: canon_rational_form/CONS-01) + coleta
 // genérica dos denominadores originais da AST (padrão anti-SOLV-003: bases de potências de

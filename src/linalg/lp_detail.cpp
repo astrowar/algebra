@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <optional>
 
+#include "internal/eliminate.hpp"  // kernel Gauss-Jordan (dona unica)
 #include "internal/poly_canon.hpp"
 
 namespace symmath {
@@ -73,19 +74,20 @@ long long choose_leaving(const SimplexTableau& tableau, std::size_t entering) {
 }
 
 void pivot(SimplexTableau& tableau, std::size_t pivot_row, std::size_t entering) {
-  RatVec& pivot_line = tableau.rows[pivot_row];
-  const auto inverse = canon_rat_div(Rational{1}, pivot_line[entering]);
-  if (!inverse) return;   // pivo zero nunca é escolhido; defesa local
-  for (Rational& entry : pivot_line) entry = canon_rat_mul(entry, *inverse);
-  const std::size_t width = pivot_line.size();
-  for (std::size_t row = 0; row < tableau.rows.size(); ++row) {
-    if (row == pivot_row) continue;
-    const Rational factor = tableau.rows[row][entering];
-    if (factor.is_zero()) continue;
-    for (std::size_t column = 0; column < width; ++column)
-      tableau.rows[row][column] =
-          detail::rat_sub(tableau.rows[row][column], canon_rat_mul(factor, pivot_line[column]));
-  }
+  // Kernel compartilhado (internal/eliminate.hpp): normaliza e limpa a coluna.
+  // Pivô zero nunca é escolhido; defesa local preservada (normalize recusaria).
+  const auto inverse = canon_rat_div(Rational{1}, tableau.rows[pivot_row][entering]);
+  if (!inverse) return;
+  internal::normalize_pivot_row(tableau.rows[pivot_row], entering,
+                                [&](const Rational& entry, const Rational&) {
+                                  return std::optional<Rational>(canon_rat_mul(entry, *inverse));
+                                });
+  internal::clear_column(tableau.rows, entering, pivot_row,
+                         [](const Rational& value) { return value.is_zero(); },
+                         [](const Rational& entry, const Rational& factor, const Rational& source) {
+                           return std::optional<Rational>(
+                               detail::rat_sub(entry, canon_rat_mul(factor, source)));
+                         });
   tableau.basis[pivot_row] = entering;
 }
 

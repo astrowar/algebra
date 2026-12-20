@@ -1,6 +1,7 @@
 // Tabelas de definicoes imutaveis + motor de reescrita REAL dirigido por definicoes.
 #include "symmath/engine/definitions.hpp"
 
+#include "internal/fixpoint.hpp"  // form_seen + cobranca de memoria (dona unica)
 #include "internal/walk.hpp"
 #include "symmath/core/complexity.hpp"  // [MEM-BUDGET] estimate_footprint da cobrança por operação
 #include "symmath/core/failure.hpp"
@@ -71,10 +72,6 @@ Expression run_pass(const Expression& root, const RewriteTable& table,
   });
 }
 
-bool form_seen(const std::vector<Expression>& seen, const Expression& form) {
-  return std::any_of(seen.begin(), seen.end(),
-                     [&](const Expression& known) { return known == form; });
-}
 
 // Toda saida carrega a auditoria: applied eh parte do CONTRATO do outcome (D14), nao um detalhe
 // do caminho feliz — estabilizacao/ciclo/teto tambem devem reportar o que foi aplicado.
@@ -91,8 +88,7 @@ RewriteOutcome run_rewrites(const Expression& expression, const RewriteTable& ta
   // [MEM-BUDGET/R4(1)(3)] Cobrança PRÉ-alocação POR OPERAÇÃO: mesma receita do motor de
   // transformacao — footprint × fator de segurança; teto de nós mantém precedência.
   auto over_memory = [&options](const Expression& form) {
-    return options.memory_budget_bytes != 0 &&
-           estimate_footprint(form) * kFootprintSafetyFactor > options.memory_budget_bytes;
+    return internal::memory_budget_exceeded(options.memory_budget_bytes, form);
   };
   RewriteOutcome out;
   out.expression = expression;
@@ -113,7 +109,7 @@ RewriteOutcome run_rewrites(const Expression& expression, const RewriteTable& ta
     if (over_memory(current))  // cobrança na adoção da passada
       return commit(out, state, false, FailureKind::ResourceLimit);
     if (current == state.seen.back()) return commit(out, state, true, FailureKind::None);
-    if (form_seen(state.seen, current))
+    if (internal::form_seen(state.seen, current))
       return commit(out, state, false, FailureKind::ResourceLimit);  // ciclo estrutural
     state.seen.push_back(current);
     if (iteration >= options.max_iterations)
