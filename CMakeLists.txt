@@ -380,6 +380,15 @@ add_test(NAME math_algebra COMMAND symmath_math_algebra algebra)
 # `ctest -R algebra` continua válido (casa os dois) e o gate do portão vê a nova âncora verde.
 add_test(NAME math_algebra_rational_reduce COMMAND symmath_math_algebra algebra_rational_reduce)
 add_test(NAME math_algebra_groebner COMMAND symmath_math_algebra algebra_groebner)
+# pattern_match: módulo interno DESATIVADO por padrão (define
+# SYMMATH_PATTERN_MATCH_ENABLED). Ligar com -DSYMMATH_PATTERN_MATCH_ENABLED=ON
+# inclui o módulo + a suíte; até lá, o motor de produção não depende dele.
+if(SYMMATH_PATTERN_MATCH_ENABLED)
+  target_sources(symmath PRIVATE src/internal/pattern_match.cpp)
+  target_sources(symmath_math_algebra PRIVATE tests/pattern_match_test.cpp)
+  add_test(NAME math_algebra_pattern_match COMMAND symmath_math_algebra pattern_match)
+endif()
+
 set_tests_properties(math_algebra_rational_reduce PROPERTIES
                      FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
 set_tests_properties(math_algebra PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
