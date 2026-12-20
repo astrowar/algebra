@@ -1,1 +1,1 @@
-dsolve(D(y,x,2)+(5-x^2)*y==0,y)[exato] <hermite-eigenfunction> -2 * exp(-1/2 * x^2) * C1 + 4 * exp(-1/2 * x^2) * C1 * x^2
+dsolve(D(y,x,2)+(5-x^2)*y==0,y)[exato] <hermite-eigenfunction> 4 * exp(-1/2 * x^2) * C1 * x^2 - 2 * exp(-1/2 * x^2) * C1

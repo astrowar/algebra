@@ -366,6 +366,10 @@ bool convert_symbol(const sm_parse_ctx& pc, const sm_node& nd, Expression* out) 
     *out = imaginary_unit();
     return true;
   }
+  if (name == "infinity") {
+    *out = positive_infinity();   /* literal Extended da casa; -infinity chega como Mul(-1, infinity) */
+    return true;
+  }
   *out = symbol(name);
   return true;
 }

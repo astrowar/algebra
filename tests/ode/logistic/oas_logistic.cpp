@@ -35,11 +35,10 @@ void suite_ode_oas_logistic() {
           "[OAS-04] equilíbrio perdido y=0 presente em `singular` (divisão por y)");
     check(contains_expression(result.singular, number(1)),
           "[OAS-04] equilíbrio perdido y=1 presente em `singular` (divisão por K−y)");
-    // CHARACTERIZATION medida: r=1,K=1 cai no plano B (relação implícita log·log do núcleo,
-    // mesma spelling do anchor edo006_2_logistica); a canônica explícita só foi medida verde
-    // para r=2/K=3 e para o par simbólico (LGC02/03). Ambos os planos são PROVADOS.
-    check(result.implicit_form,
-          "[CHARACTERIZATION] r=1,K=1 medido via plano B implícito (prova herdada do núcleo)");
+    // FIXED (simplify recursivo): r=1,K=1 agora publica a forma canônica EXPLÍCITA
+    // (antes caía no plano B implícito porque o fechamento de resíduo não dobrava).
+    check(!result.implicit_form,
+          "[FIXED] r=1,K=1 publica forma canônica explícita (antes: plano B implícito)");
   });
 
   // ---- LGC02 forma canônica EXPLÍCITA y = K/(1+C·e^(−r·x)) com prova ----

@@ -1,1 +1,1 @@
-dsolve(D(y,x,2)+(7-x^2)*y==0,y)[exato] <hermite-eigenfunction> -12 * exp(-1/2 * x^2) * C1 * x + 8 * exp(-1/2 * x^2) * C1 * x^3
+dsolve(D(y,x,2)+(7-x^2)*y==0,y)[exato] <hermite-eigenfunction> 8 * exp(-1/2 * x^2) * C1 * x^3 - 12 * exp(-1/2 * x^2) * C1 * x

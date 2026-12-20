@@ -319,13 +319,49 @@ Expression build_mul(const std::vector<Expression>& factors) {
 
 // --- Construtores -----------------------------------------------------------
 
+namespace {
+// [STATIC-CACHE] Handles estáticos compartilhados para os inteiros -10..10 e os
+// símbolos x, y, z, a, b (os mais quentes do motor): a AST é IMUTÁVEL, logo
+// compartilhar o nó entre chamadas é seguro (só o refcount intrusivo sobe).
+// Evita UMA alocação de Node por chamada de number()/symbol() — medido no
+// alloc_stress (ode_lin2). Contrato single-thread (902a475): sem lock; a
+// inicialização preguiçosa com flag só roda na primeira chamada.
+constexpr long long kStaticNumberMin = -10;
+constexpr long long kStaticNumberMax = 10;
+constexpr std::size_t kStaticNumberCount =
+    static_cast<std::size_t>(kStaticNumberMax - kStaticNumberMin + 1);
+Expression g_static_numbers[kStaticNumberCount];
+bool g_static_numbers_ready = false;
+Expression g_static_symbols[5];
+bool g_static_symbols_ready = false;
+
+Expression make_number_node(long long value) {
+  auto node = new_node(NodeType::Rational);
+  node->value = NumericValue(Rational(value));
+  return Expression(adopt(std::move(node)));
+}
+
+Expression make_symbol_node(std::string_view name) {
+  auto node = new_node(NodeType::Symbol);
+  node->symbol_id = Identifier(name);
+  return Expression(adopt(std::move(node)));
+}
+}  // namespace
+
 Expression symbol(std::string_view name) {
   // '#' marca sufixo GERADO (renomeação alfa, C#N de condições); usuário não usa.
   if (std::string_view(name).find('#') != std::string_view::npos)
     reject("symbol: nome de usuario nao pode conter '#' — pertence ao gerador");
-  auto node = new_node(NodeType::Symbol);
-  node->symbol_id = Identifier(name);
-  return Expression(adopt(std::move(node)));
+  static const char* const kCachedNames[5] = {"x", "y", "z", "a", "b"};
+  for (std::size_t i = 0; i < 5; ++i)
+    if (name == kCachedNames[i]) {
+      if (!g_static_symbols_ready) {
+        for (std::size_t j = 0; j < 5; ++j) g_static_symbols[j] = make_symbol_node(kCachedNames[j]);
+        g_static_symbols_ready = true;
+      }
+      return g_static_symbols[i];
+    }
+  return make_symbol_node(name);
 }
 
 Expression symbol(const Identifier& id) {
@@ -380,12 +416,19 @@ Expression complex_imaginary_part(const Expression& value) {
 }
 
 Expression number(long long value) {
-  auto node = new_node(NodeType::Rational);
-  node->value = NumericValue(Rational(value));
-  return Expression(adopt(std::move(node)));
+  if (value >= kStaticNumberMin && value <= kStaticNumberMax) {
+    if (!g_static_numbers_ready) {
+      for (std::size_t i = 0; i < kStaticNumberCount; ++i)
+        g_static_numbers[i] = make_number_node(kStaticNumberMin + static_cast<long long>(i));
+      g_static_numbers_ready = true;
+    }
+    return g_static_numbers[static_cast<std::size_t>(value - kStaticNumberMin)];
+  }
+  return make_number_node(value);
 }
 
 Expression rational(long long numerator, long long denominator) {
+  if (denominator == 1) return number(numerator);  // inteiro: reusa o cache estático
   auto node = new_node(NodeType::Rational);
   node->value = NumericValue(Rational(numerator, denominator));
   return Expression(adopt(std::move(node)));

@@ -227,6 +227,113 @@ static int symmath_suite_algebra_rational_reduce() {
         "face pura e report compartilham o MESMO veredito byte a byte (corpo único)");
   });
 
+  scenario("simplify_valores_especiais_canonicos", [] {
+  // Argumento CANONICAMENTE zero (não literal): simplify deve dobrar via special_value_rule.
+  // Medido antes: simplify(exp(0*x)) devolvia exp(0*x) — o matching exigia literal 0.
+  check(expr_equal(simplify(exp(number(0) * X())), number(1)), "simplify(exp(0*x)) == 1");
+  check(expr_equal(simplify(exp(number(-1) * (number(0) * X()))), number(1)),
+        "simplify(exp(-0*x)) == 1");
+  check(expr_equal(simplify(sin(X() - X())), number(0)), "simplify(sin(x-x)) == 0");
+  check(expr_equal(simplify(cos(number(0) * X())), number(1)), "simplify(cos(0*x)) == 1");
+  // Fold ANINHADO: candidate_impl propagava a reconstrucao so de Fn/Add; simplify(exp(-sin(0)*x))
+  // devolvia a entrada intacta porque o fold do filho era descartado no Mul.
+  check(expr_equal(simplify(exp(make_mul({number(-1), sin(number(0)), X()}))), number(1)),
+        "simplify(exp(-sin(0)*x)) == 1 (fold aninhado)");
+  check(expr_equal(simplify(exp(make_mul({number(-1), sin(make_mul({number(0), number(0)})), X()}))),
+                       number(1)),
+        "simplify(exp(-sin(0*0)*x)) == 1 (fold aninhado duplo)");
+  // Matriz de mutacoes de argumento: cada forma de zero deve dobrar igual ao literal 0
+  // (e 1 igual ao literal 1), em todos os Fn cobertos por special_value_rule.
+  const std::vector<std::pair<std::string, Expression>> zero_forms = {
+      {"0", number(0)}, {"0*x", number(0) * X()}, {"-0*x", number(-1) * (number(0) * X())},
+      {"x-x", X() - X()}, {"0*0", number(0) * number(0)}, {"2-2", number(2) - number(2)},
+      {"sin(0)", sin(number(0))}, {"0*sin(x)", number(0) * sin(X())},
+  };
+  struct ZeroCase { Expression (*fn)(const Expression&); long long expected; const char* name; };
+  const std::vector<ZeroCase> zero_cases = {
+      {sin, 0, "sin"}, {cos, 1, "cos"}, {tan, 0, "tan"}, {exp, 1, "exp"},
+      {sinh, 0, "sinh"}, {cosh, 1, "cosh"}, {tanh, 0, "tanh"},
+      {arctan, 0, "arctan"}, {arcsin, 0, "arcsin"},
+  };
+  for (const auto& zc : zero_cases)
+    for (const auto& zf : zero_forms)
+      check(expr_equal(simplify(zc.fn(zf.second)), number(zc.expected)),
+            std::string("simplify(") + zc.name + "(" + zf.first + ") == " +
+                std::to_string(zc.expected));
+  // log: 1 dobra para 0; 0 permanece log(0) (indefinido — nunca vira numero).
+  check(expr_equal(simplify(log(number(2) - number(1))), number(0)), "simplify(log(2-1)) == 0");
+  check(expr_equal(simplify(log(number(0) * X())), log(number(0))),
+        "simplify(log(0*x)) == log(0) (indefinido preservado)");
+  check(expr_equal(simplify(log(make_mul({number(-1), sin(make_mul({number(0), number(0)})), X()}))),
+                       log(number(0))),
+        "simplify(log(-sin(-0*0)*x)) == log(0) (fold aninhado)");
+  // Controles: formas nao degeneradas nao podem ser dobradas por engano.
+  check(expr_equal(simplify(exp(number(2) * X())), exp(number(2) * X())), "simplify(exp(2*x)) intacto");
+  check(expr_equal(simplify(sin(X())), sin(X())), "simplify(sin(x)) intacto");
+  check(expr_equal(simplify(log(X() + number(1))), log(X() + number(1))),
+        "simplify(log(x+1)) intacto");
+  // pi: marcas racionais da tabela TRG-03 via candidate_impl (antes simplify nao chamava
+  // pi_special_value_rule; pi/2 chegava como pi * 2^(-1) e o leitor nao lia a potencia).
+  check(expr_equal(simplify(sin(pi())), number(0)), "simplify(sin(pi)) == 0");
+  check(expr_equal(simplify(cos(pi())), number(-1)), "simplify(cos(pi)) == -1");
+  check(expr_equal(simplify(sin(pi() / number(2))), number(1)), "simplify(sin(pi/2)) == 1");
+  check(expr_equal(simplify(cos(pi() / number(2))), number(0)), "simplify(cos(pi/2)) == 0");
+  check(expr_equal(simplify(tan(pi() / number(4))), number(1)), "simplify(tan(pi/4)) == 1");
+  check(expr_equal(simplify(cos(number(2) * pi())), number(1)), "simplify(cos(2*pi)) == 1");
+  check(format(simplify(sin(pi() / number(4)))).find("sin(") != std::string::npos,
+        "simplify(sin(pi/4)) permanece simbolico (valor irracional fora da tabela racional)");
+  // infinito (Extended): exp/log(+inf) e exp(-inf) dobram; sin(inf) e log(-inf) sao
+  // indefinidos e permanecem simbolicos — nunca fabricar valor.
+  check(expr_equal(simplify(exp(positive_infinity())), positive_infinity()),
+        "simplify(exp(+inf)) == +inf");
+  check(expr_equal(simplify(log(positive_infinity())), positive_infinity()),
+        "simplify(log(+inf)) == +inf");
+  check(expr_equal(simplify(exp(negative_infinity())), number(0)),
+        "simplify(exp(-inf)) == 0");
+  check(expr_equal(simplify(sin(positive_infinity())), sin(positive_infinity())),
+        "simplify(sin(+inf)) permanece simbolico (indefinido)");
+  check(expr_equal(simplify(exp(make_mul({number(-1), positive_infinity()}))), number(0)),
+        "simplify(exp(-1*+inf)) == 0 (forma Mul(-1, inf) normalizada)");
+  // Inversas trigonométricas notáveis (tabela dona-única em notable_angles, ligada ao
+  // candidate_impl): pi/2 e pi/4 têm MAIS nós que a entrada — a exceção de avaliação
+  // fechada em constantes (apply_choice) é o que permite o fold.
+  check(expr_equal(simplify(arcsin(number(1))), make_mul({rational(1, 2), pi()})),
+        "simplify(arcsin(1)) == pi/2");
+  check(expr_equal(simplify(arcsin(number(-1))), make_mul({rational(-1, 2), pi()})),
+        "simplify(arcsin(-1)) == -pi/2");
+  check(expr_equal(simplify(arccos(number(0))), make_mul({rational(1, 2), pi()})),
+        "simplify(arccos(0)) == pi/2");
+  check(expr_equal(simplify(arccos(number(1))), number(0)), "simplify(arccos(1)) == 0");
+  check(expr_equal(simplify(arccos(number(-1))), pi()), "simplify(arccos(-1)) == pi");
+  check(expr_equal(simplify(arctan(number(1))), make_mul({rational(1, 4), pi()})),
+        "simplify(arctan(1)) == pi/4");
+  check(expr_equal(simplify(arctan(number(-1))), make_mul({rational(-1, 4), pi()})),
+        "simplify(arctan(-1)) == -pi/4");
+  check(expr_equal(simplify(arcsin(rational(1, 2))), make_mul({rational(1, 6), pi()})),
+        "simplify(arcsin(1/2)) == pi/6");
+  // Hiperbólicas em 0 (canônico e literal): tabela at_zero já coberta; pin da forma 0*x.
+  check(expr_equal(simplify(sinh(number(0) * X())), number(0)), "simplify(sinh(0*x)) == 0");
+  check(expr_equal(simplify(cosh(number(0) * X())), number(1)), "simplify(cosh(0*x)) == 1");
+  check(expr_equal(simplify(tanh(number(0) * X())), number(0)), "simplify(tanh(0*x)) == 0");
+  // Cancelamento monominal comum (qualquer número de átomos): antes rf_reduce só
+  // reduzia o caso univariado de UM átomo compartilhado.
+  check(expr_equal(cancel(make_mul({make_mul({pi(), make_pow(euler(), number(-1))}),
+                                    make_mul({euler(), make_pow(pi(), number(-1))})})),
+                       number(1)),
+        "cancel((pi/e)*(e/pi)) == 1");
+  check(expr_equal(simplify(make_mul({make_mul({pi(), make_pow(euler(), number(-1))}),
+                                      make_mul({euler(), make_pow(pi(), number(-1))})})),
+                       number(1)),
+        "simplify((pi/e)*(e/pi)) == 1");
+  check(expr_equal(cancel(make_mul({make_add({make_mul({make_pow(X(), number(2)), Y()}), X()}),
+                                    make_pow(X(), number(-1))})),
+                       make_add({make_mul({X(), Y()}), number(1)})),
+        "cancel((x^2*y+x)/x) == x*y+1");
+  check(expr_equal(cancel(make_mul({make_pow(pi(), number(2)), X(), make_pow(make_mul({pi(), X()}), number(-1))})),
+                       pi()),
+        "cancel((pi^2*x)/(pi*x)) == pi");
+  });
+
   return report("reducao racional canonica compacta Ex6.7 (ONDA-1/lib item2)");
 }
 

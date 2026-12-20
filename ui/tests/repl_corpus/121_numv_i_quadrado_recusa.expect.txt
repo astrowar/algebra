@@ -1,4 +1,9 @@
-eval(i*i)[exato] i * i
-numv(i*i)recusado: operacao nao suportada pelo motor
+eval(i*i)[exato] -1
+numv(i*i)[aproximado] <machine-approximation> ~-1.000000+~0.000000i
+condicoes:
+metodo:produto_complexo
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=0.0e+00
 numv(-1)recusado: operacao nao suportada pelo motor
 q[exato] q

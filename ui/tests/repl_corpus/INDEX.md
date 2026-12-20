@@ -675,7 +675,9 @@ deq_drop_zero_terms), de modo que y″+0·x·y==0 chega como y″=0; o golden an
   motor disse — mesma porta honesta do corpus 33 (numv(1/3)); confirmado pelo par `numv(-1)`
   que recusa idêntico na mesma execução. Ausência ≠ palpite nos DOIS sentidos (nem promociona,
   nem chama de aproximado o exato). no-gt (recusa de contrato; WL daria -1.. sem rótulo da casa).
-  PASS (recusa esperada É o resultado correto).
+  RE-PIN (2026-12): numv_eval passou a avaliar Complex (partes re/im com cota em módulo) e
+  potência fracionária real; `numv(i*i)` agora publica `~-1.000000+~0.000000i` rotulado
+  `[aproximado]` (capacidade nova). O par `numv(-1)` segue recusando (exato puro).
 - **122_numv_gaussiano_aninhado** — Q(i) com argumento COMPOSTO (potência de soma complexa):
   `numv((1+i)^2)` → `[exato] 2 * i` <trajetoria_exata_qi> — (1+i)² = 1+2i+i² = 2i (hand-check ✓);
   re/im Rigorous erro zero autoriza [exato] (regra da ilha do 106). O oráculo local dá aproximação
@@ -1547,6 +1549,9 @@ uiB.merge usou 241–254 sem interseção.
   ('entrada invalida' sem literal — audit §6.2/b7); agora `<nonlinear_system_out_of_slice>` via
   solve_refusal_name() da lib (ponto único do literal). GT WM resolve por radicais ((3±√5)/2) —
   a recusa é ESCOPO do núcleo exato de sistemas (SLD-05), nomeado e não-crúo. PASS.
+  RE-PIN (2026-12): com o fallback Groebner (base LEX + back-substitution) o sistema resolve por
+  radicais — expect agora publica `(3±√5)/2` e `3/2 ∓ √5/2` em pretty print (capacidade nova,
+  não só grafia).
 - **256_solve_nonlinear_system_rota_expressao** — MESMA causa pela rota EXPRESSÃO (paridade guard).
   PIN doubles do FIX-UAF: `unk.assign(args[1].args().begin(),...)` iterava temporário destruído —
   segfault medido (n=1108 elementos fantasma no gdb Debug-build); cópia nomeada conserta. A rota
@@ -1678,6 +1683,7 @@ Pins dos 5 literais SPRINT-0 NA PORTA (characterization-first, pedido de lib reg
   merge sequencial fica com o coordenador). Pin characterize-first até o merge.
   Nota pos-merge ae49c2d: desig2 mergeou antes desta onda — RE-PIN legitimo: expect agora
   e a recusa NOMEADA <nonlinear_system_out_of_slice> (constancia sprint-0 fiada na borda).
+  RE-PIN (2026-12): idem 255 — fallback Groebner resolve o sistema; expect publica as soluções.
 - **333_pin_sprint0_intg_ranges_lista** — `intg(f,x,[a,b])` cai CRU; a superfície ranges-lista E6 foi
   COMMITADA na lib pelo irmão sprint2-lib (57f929e) mas a FACE REPL é onda seguinte — pin characterizer.
   Nota onda uiW (ui-wave-fecho): RE-PIN legitimo — a face RANGES-LISTA ([UIW/G2/E6]: formatos R1
@@ -2112,3 +2118,44 @@ residuo montado a mao (sem aritmetica de listas), dot(u1,u2)=0.
 ## 400_wf_equilibrio_estrutura
 Junta com peso W=100: solve 2x2 -> T1=125, T2=-75 (compressao); verificacao
 componente a componente; magnitude ~145.77.
+
+## Lote GROEBNER-REPL — sistemas polinomiais nao-lineares (401–405 + 255/256/332)
+
+Rota nova em `ui/adapter/adapter_groebner.cpp`: quando `solve` recusa com
+`NonlinearSystemOutsideSlice`, a base LEX de Groebner e resolvida por
+substituicao retroativa (gcd univariado por nivel + `solve_one`). As
+expectativas 255/256/332 (antes recusa nomeada) foram REGENERADAS com as
+solucoes: xy=1, x+y=3 => (3±√5)/2. Nomes de arquivo preservados como ancoras.
+
+- **401_solve_groebner_v04** — x²+y²=5, xy=2: 4 solucoes (±1,±2)/(±2,±1) (V04 da spec).
+- **402_solve_groebner_vazio_provado** — xy=1, y=0: base [1] => vazio PROVADO.
+- **403_solve_groebner_nao_zero_dimensional** — xy=1 sozinho: dimensao 1, recusa nomeada.
+- **404_solve_groebner_tres_vars** — x²=y, y²=z, z=2: 4 solucoes sobre C (y=±√2).
+- **405_solve_groebner_rota_expressao** — paridade CMD≡expressao: lista de listas de regras.
+
+Nota GROEBNER-REPL: 389_wf_lagrange_parametrizacao tambem regenerado (x^2+y^2=1, x^2*y=0 => 4 pontos da circunferencia, antes recusa).
+
+## 406_dsolve_exp_zero_fold
+Raiz zero da indicial: exp(0*x)*C2 dobrava para C2 (fold DSOLVE-FOLD-ZERO/EXP agora dispara
+mesmo sem descendente alterado na recursao de deq_drop_zero_terms; antes publicava exp(0 * x)).
+
+## 407/408_simplify_*_fold_aninhado
+Fold de argumento constante canonico em candidate_impl (log(-sin(-0*0)*x) -> log(0),
+exp(-sin(-0*0)*x) -> 1). Matriz de mutacoes de argumento em algebra_rational_reduce.
+
+## 409-412_simplify_pi_e_infinito
+pi: pi_special_value_rule agora chamada por candidate_impl + leitor de pi * 2^(-1).
+infinito: literal Extended na borda (convert_symbol) + extended_value_rule (exp/log(+-inf)).
+
+## Re-anchor 254/255/256/332/358/393/394/396/399/42 (simplify recursivo)
+Goldens re-anchorados por spelling apenas (matematicamente identicos): expoentes 2^(1*2^(-1)) -> 2^(1/2),
+fold de fatores constantes e ordem de termos em Add. 358: condicao nonzero(0+2^(1*2^(-1))) e
+vacia como nonzero(2) (mesma vacuuidade; follow-up CANON pode descarta-la).
+
+## 413/414_eval_colapso + re-anchor 88/90
+fold_numeric_subtrees colapsa identidade/zero (1*k->k, 0*k->0, 0+expr->expr) com guardas D04;
+guard in_add refinado para forma de sinal -u apenas. 88/90 re-anchorados por spelling (0+ droppado).
+
+## Re-anchor 2: 255/256/332/389/393 (denominador constante como fator 1/d)
+Render de denominador constante passou de Pow(d,-1) para fator racional 1/d (custo menor,
+forma limpa); goldens re-anchorados por spelling apenas (valores identicos).

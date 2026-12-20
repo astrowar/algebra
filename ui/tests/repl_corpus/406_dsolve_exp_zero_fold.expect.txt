@@ -1,0 +1,1 @@
+dsolve(D(y,x)+D(y,x,2)==0,y)[exato] <constcoef> exp(-x) * C1 + C2

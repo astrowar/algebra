@@ -1,0 +1,1 @@
+solve([x*y==1],[x,y])recusado: entrada invalida para esta operacao <groebner_not_zero_dimensional>

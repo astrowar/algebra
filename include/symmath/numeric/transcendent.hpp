@@ -104,6 +104,12 @@ struct NumvEvaluated {
     return available ? "" : numv_refusal_name(refusal);
   }
   NumericValue value;               // presente ⇔ available (kind carrega o rótulo honesto)
+  // Complexo: re/im aproximados com cota em MÓDULO (complex_error_bound). Quando
+  // is_complex, `value` carrega apenas um marcador machine(0) — as partes vivem aqui.
+  bool is_complex = false;
+  double complex_re = 0.0;
+  double complex_im = 0.0;
+  double complex_error_bound = 0.0;
   NumericOrigin origin = NumericOrigin::Exact;   // DERIVADO de value (numeric_origin_of)
   double absolute_error_bound = 0.0;   // witness R5: contém o desvio REAL; 0.0 ⇔ trilha exata
   long long requested_digits = 0;      // (§4 do dono) precisão SOLICITADA pelo chamador

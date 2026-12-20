@@ -39,14 +39,30 @@ inline std::optional<Rational> exact_rational_exponent(const Expression& exponen
 }
 
 // b^e (e racional ≠ 0) tem o mesmo locus de singularidade que b ⇒ o sujeito canônico é b.
-// Symbol/Add/Mul/fn nativa voltam INTACTOS: nada aqui reescreve o que não é potência.
+// Add(0, x) → x (somar zero não muda o locus — medido: condição saía nonzero(0 + √2)
+// em vez de nonzero(2)). Demais formas voltam INTACTAS: nada aqui reescreve o que não é
+// potência nem zero-soma.
 inline Expression peel_nonzero_subject(const Expression& subject) {
   Expression current = subject;
-  for (int depth = 0; depth < kPeelDepthLimit && current.type() == NodeType::Pow &&
-       ast_arg_count(current) == 2u; ++depth) {
-    const auto exponent = exact_rational_exponent(ast_arg_at(current, 1));
-    if (!exponent || exponent->is_zero()) break;   // expoente 0/indecidível: para (DEC-09=A)
-    current = ast_arg_at(current, 0);
+  for (int depth = 0; depth < kPeelDepthLimit; ++depth) {
+    if (current.type() == NodeType::Add && ast_arg_count(current) == 2u) {
+      if (const auto zero = ast_arg_at(current, 0).try_rational(); zero && zero->is_zero()) {
+        current = ast_arg_at(current, 1);
+        continue;
+      }
+      if (const auto zero = ast_arg_at(current, 1).try_rational(); zero && zero->is_zero()) {
+        current = ast_arg_at(current, 0);
+        continue;
+      }
+      break;
+    }
+    if (current.type() == NodeType::Pow && ast_arg_count(current) == 2u) {
+      const auto exponent = exact_rational_exponent(ast_arg_at(current, 1));
+      if (!exponent || exponent->is_zero()) break;   // expoente 0/indecidível: para (DEC-09=A)
+      current = ast_arg_at(current, 0);
+      continue;
+    }
+    break;
   }
   return current;
 }

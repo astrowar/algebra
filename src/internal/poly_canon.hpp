@@ -127,6 +127,22 @@ CanonPoly canon_poly_sub(const CanonPoly& left, const CanonPoly& right);
 std::optional<CanonPoly> canon_poly_mul(const CanonPoly& left, const CanonPoly& right,
                                         CanonBudget& budget);
 
+// Conteúdo monominal: maior monômio que divide TODO termo do polinômio (mínimo de
+// expoentes por átomo); vazio (constante) se algum termo não menciona o átomo.
+MonoKey poly_monomial_content(const CanonPoly& poly);
+// Maior monômio comum a dois monômios (mínimo componente a componente).
+MonoKey mono_common_factor(const MonoKey& left, const MonoKey& right);
+// Divide cada monômio de `poly` por `divisor` (pré-condição: divide todo termo);
+// coeficientes intactos, ordem preservada.
+CanonPoly poly_div_by_monomial(const CanonPoly& poly, const MonoKey& divisor);
+// Conteúdo constante: maior racional que divide todos os coeficientes
+// (gcd dos numeradores / mmc dos denominadores); Rational{0} se poly vazio.
+Rational poly_constant_content(const CanonPoly& poly);
+// MDC de dois racionais (gcd dos numeradores / mmc dos denominadores).
+Rational rational_gcd(const Rational& left, const Rational& right);
+// Divide todos os coeficientes de `poly` por `divisor` (não zero).
+CanonPoly poly_div_by_constant(const CanonPoly& poly, const Rational& divisor);
+
 // --- Extensões aditivas (dono do módulo: algebra-simplify-rational, fase 3b) -------------
 // Aritmética de Rational compartilhada: evita que os módulos construídos SOBRE esta camada
 // duplichem o par pré-redução/normalização. Compatibilidade: nenhuma assinatura existente muda.

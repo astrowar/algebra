@@ -1,0 +1,4 @@
+eval(1*k)
+eval(0*k)
+eval(1+0*x)
+eval((x+0)*1+0)

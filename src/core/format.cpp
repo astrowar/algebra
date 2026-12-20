@@ -114,6 +114,45 @@ void dump_complex_node(const Expression& expression, Buffer& out) {
     return;
   }
   if (im.type() == NodeType::Mul) {
+    /* Fração comum: re = p/q e im carrega fator Racional r/q (q > 1) — exibe
+     * mul(add(p, mul(r, resto, i)), 1/q) em vez de add(p/q, mul(r/q, resto, i))
+     * (medido em solve([x*y==1,x+y==1]): (1 - i√3)/2 saía como duas frações). */
+    if (const auto re_rat = re.try_rational()) {
+      std::vector<Expression> flat0;
+      for (const Expression& f : im.args()) {
+        if (f.type() == NodeType::Mul) {
+          for (const Expression& g : f.args()) flat0.push_back(g);
+        } else {
+          flat0.push_back(f);
+        }
+      }
+      std::optional<Rational> im_rat;
+      std::vector<Expression> rest0;
+      for (const Expression& f : flat0) {
+        if (const auto r = f.try_rational()) {
+          im_rat = im_rat
+                       ? Rational(im_rat->numerator() * r->numerator(),
+                                  im_rat->denominator() * r->denominator())
+                       : *r;
+        } else {
+          rest0.push_back(f);
+        }
+      }
+      if (im_rat && !rest0.empty() && re_rat->denominator() > Integer{1} &&
+          im_rat->denominator() == re_rat->denominator()) {
+        std::vector<Expression> imag_factors;
+        imag_factors.push_back(rational(im_rat->numerator(), Integer{1}));
+        imag_factors.insert(imag_factors.end(), rest0.begin(), rest0.end());
+        imag_factors.push_back(constant("i"));
+        std::vector<Expression> sum_terms;
+        sum_terms.push_back(rational(re_rat->numerator(), Integer{1}));
+        sum_terms.push_back(make_mul(imag_factors));
+        dump(make_mul({make_add(sum_terms),
+                       rational(Integer{1}, re_rat->denominator())}),
+             out);
+        return;
+      }
+    }
     /* Mul multi-fator (ou sem colapso -1) sai em FORMA DE CHAMADA add(re, mul(im, i)):
      * o pretty textual do REPL só reescreve chamadas; o infix 're+mul(...)i' caía no
      * fallback verbatim (medido em solve(b*x^3-4.1)). Exceção: colapso único -1 com
@@ -169,7 +208,18 @@ void dump_complex_node(const Expression& expression, Buffer& out) {
         signed_with_i.push_back(constant("i"));
         dump(make_add({re, make_mul(signed_with_i)}), out);
       } else {
-        dump(make_add({re, make_mul({im, constant("i")})}), out);
+        // Achatamento: im já é Mul — embuti-lo como fator único gerava
+        // mul(mul(coef, pow(...)), i) (medido em solve([x*y==1,x+y==1])).
+        std::vector<Expression> flat_with_i;
+        for (const Expression& f : im.args()) {
+          if (f.type() == NodeType::Mul) {
+            for (const Expression& g : f.args()) flat_with_i.push_back(g);
+          } else {
+            flat_with_i.push_back(f);
+          }
+        }
+        flat_with_i.push_back(constant("i"));
+        dump(make_add({re, make_mul(flat_with_i)}), out);
       }
       return;
     }

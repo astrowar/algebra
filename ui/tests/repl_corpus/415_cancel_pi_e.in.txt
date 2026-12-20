@@ -1,0 +1,2 @@
+cancel((pi/e)*(e/pi))
+simplify((pi/e)*(e/pi))

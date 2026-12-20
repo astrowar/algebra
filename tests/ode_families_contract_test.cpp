@@ -188,14 +188,13 @@ void suite_ode_families_bernoulli() {
   });
 
   run([] {
-    // [CONTRACT] Regime geral n=2 MEDIDO: a redução z=y^{-1} fecha COM prova no núcleo, mas o resíduo
-    // da forma explícita y = Z^(1/(1−n)) não canonicaliza a zero hoje (Pow aninhado). Ausência honesta
-    // ResourceLimit — nunca publicação sem prova (follow-up OAF-003b registrado no doc da suíte).
+    // [FIXED-OAF-003b] Regime geral n=2: a redução z=y^{-1} fecha COM prova e o resíduo
+    // da forma explícita canonicaliza a zero (simplify recursivo + folds de exp/Pow).
     OdeBernoulliSpec spec{number(1), X(), number(2), Expression(), Expression()};
     const SymbolicOdeResult result = ode_solve_bernoulli(spec);
-    check(result.failure == FailureKind::ResourceLimit,
-          "[CONTRACT] y'+y=x·y^2 recusa ResourceLimit ('não provei'), não palpite");
-    check(result.family.is_null(), "[CONTRACT] recusa de prova não publica família");
+    check(result.failure == FailureKind::None && result.residual_verified,
+          "[FIXED] y'+y=x·y^2 publica família com resíduo provado");
+    check(!result.family.is_null(), "[FIXED] família explícita publicada");
   });
 
   run([] {

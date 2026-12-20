@@ -37,13 +37,13 @@ void check_normed(const char* face, const char* reason, FailureKind expected) {
 
 // --- expansao: unica recusa real da familia e paridade integral no demais --------------------
 void test_expand_report_paridade_e_recusa() {
-  // M1: (x+1)(x-1) = x^2 - 1 por identidade notável; a forma canônica esperada é `add(-1,pow(x,2))`.
+  // M1: (x+1)(x-1) = x^2 - 1 por identidade notável; a forma canônica esperada é `add(pow(x,2),-1)` (grau decrescente).
   const Expression product = mul({add({X(), N(1)}), add({X(), N(-1)})});
   const FrontierReport report = expand_report(product);
   check(!report.failed() && report.reason == nullptr,
         "[B4] expansao de produto polinomial é sucesso legitimo (classe-L nao se aplica: houve trabalho)");
   check(report.expression == expand(product), "[B4] paridade: .expression == expand(expr) exatamente");
-  check_dump(report.expression, "add(-1,pow(x,2))", "[B4] forma expandida conferida à mão (M1/D4)");
+  check_dump(report.expression, "add(pow(x,2),-1)", "[B4] forma expandida conferida à mão (M1/D4)");
   check(expand_report(product).expression == expand_report(product, Assumptions{}).expression,
         "[B4] as duas sobrecargas devolvem a mesma forma sem hipóteses");
 
@@ -51,7 +51,7 @@ void test_expand_report_paridade_e_recusa() {
   check(!all.failed() && all.expression == expand_all(mul({pow(add({X(), N(1)}), N(2)), Y()})),
         "[B4] expand_all_report espelha expand_all (paridade por construção)");
   // (x+1)^2·y = x^2·y + 2xy + y — distribuição conferida à mão.
-  check_dump(all.expression, "add(mul(2,x,y),mul(pow(x,2),y),y)",
+  check_dump(all.expression, "add(mul(pow(x,2),y),mul(2,x,y),y)",
              "[B4] forma recursiva esperada (M1)");
 
   const FrontierReport refused = expand_report(Expression());
@@ -120,7 +120,7 @@ void test_trig_factor_report_recusas() {
   const FrontierReport factored = trig_factor_report(source);
   check(!factored.failed(), "[B4] combinação fatorável é sucesso");
   check(factored.expression == trig_factor(source), "[B4] paridade: .expression == trig_factor(expr)");
-  check_dump(factored.expression, "mul(sin(x),add(1,sin(x)))", "[B4] fatoração conferida à mão (M1)");
+  check_dump(factored.expression, "mul(sin(x),add(sin(x),1))", "[B4] fatoração conferida à mão (M1)");
 }
 
 // --- [DEC-FUT-03] selecao por PADRAO ESTRUTURAL: recusa nomeada + classe-L -----------------

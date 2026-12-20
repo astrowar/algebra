@@ -1,5 +1,5 @@
 eq(n_sum(k,k,1,4),10)[exato] <decidido> verdadeiro
-0+roots(x^2-4,x)[exato] 0 + list(-2,2)
+0+roots(x^2-4,x)[exato] list(-2,2)
 0+find_root(x^2-2,x,0,3)[exato] 12738103345051545/9007199254740992
 0+n_integrate(sin(x),x,0,1)[exato] 22984884706593/50000000000000
 0+optimize(x^2-6*x+11,x)[exato] 2

@@ -2,11 +2,11 @@ lim(sin(theta)/theta,theta,0)[exato] <exists> 1
 series(sin(theta),theta,0,4)[exato] theta - 1/6 * theta^3
 L=1[exato] 1
 g=4[exato] 4
-w=sqrt(g/L)[exato] 4^(1 * 2^(-1))
+w=sqrt(g/L)[exato] 4^(1/2)
 numv(w)[aproximado] ~2.000000
 dsolve(D(theta,t,2)+4*theta==0,theta,t)[exato] <constcoef> cos(2 * t) * C1 + sin(2 * t) * C2
 simplify(diff(cos(2*t),t,2)+4*cos(2*t))[exato] 0
-T=2*pi/w[exato] 2 * pi * (4^(1 * 2^(-1)))^(-1)
+T=2*pi/w[exato] 2 * 4^(-1/2) * pi
 numv(2*pi/2)[aproximado] <machine-approximation> ~3.141593
 condicoes:
 metodo:produto_valores_parciais

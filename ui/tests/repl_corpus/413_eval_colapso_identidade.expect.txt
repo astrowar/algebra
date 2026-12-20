@@ -1,0 +1,4 @@
+eval(1*k)[exato] k
+eval(0*k)[exato] 0
+eval(1+0*x)[exato] 1
+eval((x+0)*1+0)[exato] x

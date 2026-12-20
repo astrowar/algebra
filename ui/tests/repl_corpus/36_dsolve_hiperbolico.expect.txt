@@ -1,1 +1,1 @@
-dsolve(D(y,x,2)-4*y==0,y)[exato] <constcoef> exp(-2 * x) * C1 + exp(2 * x) * C2
+dsolve(D(y,x,2)-4*y==0,y)[exato] <constcoef> exp(2 * x) * C2 + exp(-2 * x) * C1

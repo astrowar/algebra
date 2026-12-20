@@ -138,6 +138,7 @@ if(SMU_BUILD_ADAPTER)
   # linkam a biblioteca em vez de compilar o TU inteiro cada um.
   add_library(symmath_adapter_lib STATIC
     adapter/adapter_convert.cpp
+    adapter/adapter_groebner.cpp
     adapter/adapter_ineq.cpp
     adapter/adapter_expr_ops.cpp
     adapter/adapter_dsolve.cpp

@@ -1,6 +1,6 @@
 dsolve(D(y(x),x)+1==0, y, x)erro[nome-desconhecido] coluna 10: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
 dsolve(D(y(x),x)+D(y,x)+2==0, y, x)erro[nome-desconhecido] coluna 10: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
-dsolve(D(y,x,2)+1==0, y, x)[exato] <direct> -1/2 * x^2 + C1 + C2 * x
+dsolve(D(y,x,2)+1==0, y, x)[exato] <direct> -1/2 * x^2 + C2 * x + C1
 dsolve(D(y,x)+1==0, y, y)recusado: entrada invalida para esta operacao <dependent_is_variable>
 dsolve(D(y(z),x)+1==0, y, x)erro[nome-desconhecido] coluna 10: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
 dsolve(D(y,x)+1==0, y, x)[exato] <direct> -x + C1

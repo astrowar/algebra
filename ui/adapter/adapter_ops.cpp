@@ -840,7 +840,10 @@ sm_status op_numeric(const char* const* argv, int argc, sm_result* out) {
       const NumvEvaluated rec =
           numv_eval(e, requested_digits);
       if (rec.available && rec.origin == NumericOrigin::MachineApproximation) {
-        Expression pub = approximate(Numeric{rec.value.to_double().value_or(0.0)});
+        Expression pub = rec.is_complex
+                             ? complex_number(approximate(Numeric{rec.complex_re}),
+                                              approximate(Numeric{rec.complex_im}))
+                             : approximate(Numeric{rec.value.to_double().value_or(0.0)});
         char line_prec[96];
         if (digits_fonte != nullptr) {
           std::snprintf(line_prec, sizeof(line_prec),
@@ -1483,7 +1486,20 @@ sm_status op_solve(const char* const* argv, int argc, sm_result* out) {
   out->n_entries = 1;
   {
     sm_status fs = map_failure(set.failure);
-    if (fs != SYM_OP_OK) {
+    /* [GROEBNER-REPL] Sistemas polinomiais nao-lineares: o motor historico recusa com
+     * NonlinearSystemOutsideSlice; a rota Groebner (base LEX + substituicao retroativa)
+     * tenta antes de publicar a recusa. Sucesso substitui `set` e segue para a
+     * publicacao normal (incl. vazio provado); recusa nomeada da rota vira o token. */
+    bool groebner_handled = false;
+    if (fs != SYM_OP_OK && set.refusal == SolveRefusal::NonlinearSystemOutsideSlice) {
+      const char* gb_refusal = nullptr;
+      groebner_handled = groebner_solve_system(eqs, unk, &set, &gb_refusal);
+      if (!groebner_handled && gb_refusal != nullptr) {
+        copy_capped(gb_refusal, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+        return fs;
+      }
+    }
+    if (fs != SYM_OP_OK && !groebner_handled) {
       /* [SPRINT-0/RECUSAS-CRUAS fiada] o núcleo agora NOMEIA sua recusa estruturada
        * (SolutionSet.refusal, canal tipado append-only): o literal canônico da lib vale mais que
        * o palpite local de 'transcendental' e é publicado quando existe. Medido antes da fiação:

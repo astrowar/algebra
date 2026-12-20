@@ -54,6 +54,7 @@
 #include "symmath/solver/recurrence.hpp" /* [SPRINT-2/F3] recurrence: solve_linear_recurrence (D1 cap 6) */
 #include "symmath/solver/solve.hpp"
 #include "symmath/algebra/polynomial.hpp"      /* [DESIG-REPL/INEQ-FACE] degree(): gate polinomial */
+#include "symmath/algebra/groebner.hpp"         /* [GROEBNER-REPL] fallback nao-linear de solve */
 #include "symmath/inequalities/inequality.hpp" /* [DESIG-REPL/INEQ-FACE] Relation/constraint bridge */
 
 using namespace symmath;
@@ -134,6 +135,9 @@ Expression matrix_as_nested_list(const Matrix& m);
 bool carries_approximate(const Expression& e);
 bool eval_at_core(const Expression& target, const Expression& sol,
                   Expression* out, const char** refusal);
+bool groebner_solve_system(const std::vector<Expression>& equations,
+                           const std::vector<Expression>& unknowns, SolutionSet* out_set,
+                           const char** refusal);
 bool solve_inequality_core(const Expression& relation_node, const Expression& variable,
                            InequalitySolution* out_sol, const char** refusal);
 Expression fold_if_pure_numeric(const Expression& e);

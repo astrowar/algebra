@@ -14,6 +14,7 @@
 #include "symmath/algebra/rational.hpp"
 #include "symmath/core/equivalence.hpp"
 #include "algebra/simplify_detail.hpp"
+#include "internal/node_build.hpp"
 #include "internal/trig_identities.hpp"
 #include "internal/trace.hpp"
 #include "internal/small_sort.hpp"
@@ -102,8 +103,21 @@ std::optional<Expression> rational_form_candidate(const Expression& expression,
   CanonAtoms atoms;
   // [BUG-21] As hypothesis ENTRAM na normalização: fusão base^a·base^b→base^{a+b} só com
   // positive(base) DECLARADA (camada única poly_canon; sem hipótese nada funde — controles).
-  const auto form = canon_rational_form(expression, assumptions, budget, &atoms);
+  auto form = canon_rational_form(expression, assumptions, budget, &atoms);
   if (!form) return std::nullopt;
+  // Cancelamento monominal comum (mesma identidade de rf_reduce): (pi/e)*(e/pi) -> 1.
+  const MonoKey common = mono_common_factor(poly_monomial_content(form->num), poly_monomial_content(form->den));
+  if (!common.empty()) {
+    form->num = poly_div_by_monomial(form->num, common);
+    form->den = poly_div_by_monomial(form->den, common);
+  }
+  // Conteúdo constante comum: 6/(6*e) -> 1/e.
+  const Rational const_common = rational_gcd(poly_constant_content(form->num),
+                                             poly_constant_content(form->den));
+  if (!const_common.is_zero() && !const_common.is_one()) {
+    form->num = poly_div_by_constant(form->num, const_common);
+    form->den = poly_div_by_constant(form->den, const_common);
+  }
   const auto numerator = canon_render(form->num, atoms, CanonRenderOrder::DegreeDesc);
   if (!numerator) return std::nullopt;
   // [BUG-21] Zero com denominador não-unitário é 0 LITERAL: mul(0, den⁻¹) manteria a prova
@@ -113,6 +127,14 @@ std::optional<Expression> rational_form_candidate(const Expression& expression,
   if (unit_denominator(*form)) return numerator;
   const auto denominator = canon_render(form->den, atoms, CanonRenderOrder::DegreeDesc);
   if (!denominator) return std::nullopt;
+  // Denominador constante: fator racional 1/d (custo menor que Pow(d,-1) e forma
+  // limpa — sem isto, (3+√5)/2 empata em custo com a entrada e perde o desempate).
+  if (const auto den_rat = denominator->try_rational(); den_rat && !den_rat->is_zero())
+    return make_mul({*numerator, canon_rat_expr(Rational(den_rat->denominator(), den_rat->numerator()))});
+  // Numerador unitário: 1/den -> den^(-1) direto (sem fator 1 — medido: solve(x*y==1,x)
+  // publicava 1 * y^(-1)).
+  if (const auto num_rat = numerator->try_rational(); num_rat && num_rat->is_one())
+    return make_pow(*denominator, number(-1));
   return make_mul({*numerator, make_pow(*denominator, number(-1))});
 }
 
@@ -396,11 +418,41 @@ CandidateSearch build_candidates(const Expression& expr, const Assumptions& assu
   return search;
 }
 
+// Forma FECHADA em constantes: nenhuma Symbol/Fn na subárvore (folhas Rational/Constant;
+// Add/Mul/Pow só de constantes contam — pi/2 é Mul(1/2, pi), não uma folha) — uma
+// avaliação completa (arcsin(1) -> pi/2, exp(0*x) -> 1), não um rearranjo.
+bool is_closed_constant(const Expression& expr) {
+  if (expr.is_null()) return false;
+  if (expr.type() == NodeType::Symbol || expr.type() == NodeType::Fn) return false;
+  for (const Expression& child : expr.args())
+    if (!is_closed_constant(child)) return false;
+  return true;
+}
+
+bool contains_fn_node(const Expression& expr) {
+  if (expr.type() == NodeType::Fn) return true;
+  for (const Expression& child : expr.args())
+    if (contains_fn_node(child)) return true;
+  return false;
+}
+
 // Menor custo vence; empate já resolvido pela ordenação; nada melhor => entrada.
+// Exceção de AVALIAÇÃO: candidata fechada em constantes vence mesmo com custo maior
+// (arcsin(1): 2 nós -> mul(1/2, pi): 3 nós — rejeitar por tamanho deixava o valor
+// especial não dobrado, medido). Só formas totalmente avaliadas entram nesta exceção.
 Expression apply_choice(const Expression& expr, const ComplexityFunction& cost,
                         const std::vector<Expression>& sorted) {
-  if (sorted.empty() || sorted.front() == expr) return expr;
+  if (sorted.empty()) return expr;
   if (safe_cost(cost, expr) < 0) return sorted.front();   // entrada rejeitada: trocar
+  // Exceção de AVALIAÇÃO: a primeira candidata fechada em constantes (ordem = custo
+  // crescente) vence mesmo com custo maior — a entrada pode vir PRIMEIRA na ordenação
+  // (arcsin(1): 2 nós < mul(1/2,pi): 3), logo olhar só sorted.front() nunca a alcançava.
+  // Só quando a ENTRADA tem um Fn que a candidata avaliou (arcsin/exp/sin...): sem Fn,
+  // uma candidata fechada pior (ex.: (3+√5)*1/2*1) não pode vencer por tamanho.
+  if (!is_closed_constant(expr) && contains_fn_node(expr))
+    for (const Expression& candidate : sorted)
+      if (is_closed_constant(candidate)) return candidate;
+  if (sorted.front() == expr) return expr;
   if (safe_cost(cost, sorted.front()) >= safe_cost(cost, expr)) return expr;
   return sorted.front();
 }
@@ -472,9 +524,60 @@ Expression best_candidate(const Expression& expression, const Assumptions& assum
   return choose_searched(build_candidates(expression, assumptions, options), options.cost);
 }
 
+// --- Recursão bottom-up (desenho adotado) ---------------------------------------
+// simplify desce primeiro: filhos já simplificados entram na busca de candidatas do pai,
+// e re-busca enquanto o custo ESTRICTAMENTE diminui (ou uma avaliação fechada em
+// constantes aparece) — terminação por construção (custo não-negativo, teto de passes).
+// Profundidade limitada: acima dela, passe único em vez de estourar a pilha.
+// Custo medido: churn de ode_lin2 sobe de ~410 KB para ~1,02 MB (rebuild de filhos +
+// re-buscas); otimização de tamanho fica para rodada própria, sem tocar a correção.
+namespace {
+
+// Rebuild com filhos novos via o helper compartilhado (node_build): cópia fiel do Node
+// com payload preservado, validação de operando nulo e teto de profundidade.
+
+Expression simplify_recursive(const Expression& expression, const Assumptions& assumptions,
+                              const SimplifyOptions& options, int depth) {
+  if (expression.is_null()) return expression;
+  // Folha (Rational/Constant/Symbol/Extended): nenhuma transformação a melhora;
+  // pular a busca de candidatas inteira é a maior economia da recursão.
+  if (expression.args().empty()) return expression;
+  if (depth >= 32) return best_candidate(expression, assumptions, options);
+  std::vector<Expression> children;
+  children.reserve(expression.args().size());
+  bool changed = false;
+  for (const Expression& child : expression.args()) {
+    Expression simplified = simplify_recursive(child, assumptions, options, depth + 1);
+    if (!simplified.is_null() && simplified != child) changed = true;
+    children.push_back(simplified.is_null() ? child : simplified);
+  }
+  Expression result = changed ? Expression(rebuild_node(expression, children, "simplify"))
+                              : expression;
+  // Re-busca enquanto o custo ESTRICTAMENTE diminui (ou avaliação fechada aparece):
+  // os gates de resíduo precisam de até 4 passes para compor folds de expoente/termos
+  // (medido: 2 passes não fundem pow(pow(k,1/3),2) -> pow(k,2/3)). Terminação por
+  // custo não-negativo + teto de passes. Churn medido no alloc_stress: ~1,02 MB
+  // (vs ~410 KB pré-recursão) — otimização de tamanho em rodada própria.
+  for (int pass = 0; pass < 4; ++pass) {
+    const Expression next = best_candidate(result, assumptions, options);
+    if (next == result || next.is_null()) break;
+    if (is_closed_constant(next) && !is_closed_constant(result)) {
+      result = next;
+      continue;
+    }
+    const long long next_cost = safe_cost(options.cost, next);
+    const long long current_cost = safe_cost(options.cost, result);
+    if (next_cost < 0 || current_cost < 0 || next_cost >= current_cost) break;
+    result = next;
+  }
+  return result;
+}
+
+}  // namespace
+
 Expression simplify(const Expression& expression, const Assumptions& assumptions,
                     const SimplifyOptions& options) {
-  return best_candidate(expression, assumptions, options);
+  return simplify_recursive(expression, assumptions, options, 0);
 }
 
 Expression simplify(const Expression& expression, const Assumptions& assumptions) {
@@ -517,7 +620,7 @@ Expression full_simplify(const Expression& expression, const Assumptions& assump
   SimplifyOptions extended = options;
   // Escopo Extended só se o usuario nao trouxe lista propria (mesma criterio, mais buscas).
   if (extended.transformations.empty()) extended.scope = TransformationScope::Extended;
-  return best_candidate(expression, assumptions, extended);
+  return simplify_recursive(expression, assumptions, extended, 0);
 }
 
 Expression full_simplify(const Expression& expression, const Assumptions& assumptions) {
@@ -574,6 +677,10 @@ FrontierReport simplify_report(const Expression& expression, const Assumptions& 
     return FrontierReport{Expression(), FailureKind::InvalidArgument, "null_expression"};
   if (const auto conflict = parity_contradiction(assumptions))
     return FrontierReport{expression, FailureKind::InvalidArgument, *conflict};
+  // Mesma recursão da face pura: o canal report não pode divergir da face.
+  const Expression simplified = simplify_recursive(expression, assumptions, options, 0);
+  if (!simplified.is_null())
+    return FrontierReport{simplified, FailureKind::None, nullptr};
   const CandidateSearch search = build_candidates(expression, assumptions, options);
   if (search.truncated)
     return FrontierReport{expression, FailureKind::ResourceLimit, "candidate_search_truncated"};

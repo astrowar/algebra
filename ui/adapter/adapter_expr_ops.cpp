@@ -46,6 +46,8 @@ bool subtree_is_closed_numeric(const Expression& e) {
   }
 }
 
+/* Disciplina funcional: NUNCA muta um nó — a entrada é só lida; filhos dobrados viram
+ * handles novos e o resultado é montado por make_add/make_mul/make_pow/list/make_fn. */
 Expression fold_numeric_subtrees(const Expression& e, bool in_add) {
   if (e.is_null() || e.args().empty()) return e;
   /* Forma de SINAL: Mul(-1, u) e Pow(u, -1) sao representacao de sinal/inverso do parser
@@ -60,8 +62,12 @@ Expression fold_numeric_subtrees(const Expression& e, bool in_add) {
     const auto is_leaf = [](const Expression& f) {
       return f.type() == NodeType::Rational || f.type() == NodeType::Numeric || f.type() == NodeType::Constant;
     };
+    /* Só a FORMA DE SINAL com -1 é bloqueada (dentro de Add, dobrar imprimiria
+     * 'x + -5' em vez de 'x - (2 + 3)'). O `|| in_add` solto bloqueava TODO Mul de
+     * 2 argumentos dentro de Add — (x+0)*1+0 nunca dobrava (medido). */
     if ((is_minus_one(e.args()[0]) && is_leaf(e.args()[1])) ||
-        (is_minus_one(e.args()[1]) && is_leaf(e.args()[0])) || in_add)
+        (is_minus_one(e.args()[1]) && is_leaf(e.args()[0])) ||
+        (in_add && (is_minus_one(e.args()[0]) || is_minus_one(e.args()[1]))))
       return e;
   }
   if (e.type() == NodeType::Pow && e.args().size() == 2u &&
@@ -79,14 +85,77 @@ Expression fold_numeric_subtrees(const Expression& e, bool in_add) {
     if (!child.is_null() && !expr_equal(child, arg)) changed = true;
     rebuilt.push_back(child.is_null() ? arg : child);
   }
-  if (!changed) return e;
+  /* [REPL-EVAL/COLLAPSE] Colapso de IDENTIDADE/ZERO após dobrar os filhos — distinto de
+   * canonizar: só remove fatores/termos neutros e absorve zero (1*k -> k, 0*k -> 0,
+   * 1+0*x -> 1, x+0 -> x). Guardas DEC-13/D04: 0 * x^(-1) e 0 * infinito NÃO colapsam
+   * (indeterminado como função); sinal -1 preservado (Mul(-1, u) imprime '-u'). */
+  auto is_zero_rat = [](const Expression& f) {
+    return f.type() == NodeType::Rational && f.try_rational().has_value() &&
+           f.try_rational()->is_zero();
+  };
+  auto is_one_rat = [](const Expression& f) {
+    return f.type() == NodeType::Rational && f.try_rational().has_value() &&
+           f.try_rational()->is_one();
+  };
+  std::function<bool(const Expression&)> has_unsafe_zero_factor = [&](const Expression& f) -> bool {
+    if (f.type() == NodeType::Extended) return true;
+    if (f.type() == NodeType::Pow && f.args().size() == 2u && f.args()[1].try_rational().has_value() &&
+        f.args()[1].try_rational()->is_negative())
+      return true;
+    for (const Expression& child : f.args())
+      if (has_unsafe_zero_factor(child)) return true;
+    return false;
+  };
   switch (e.type()) {
-    case NodeType::Add: return rebuilt.size() == 1u ? rebuilt.front() : make_add(rebuilt);
-    case NodeType::Mul: return rebuilt.size() == 1u ? rebuilt.front() : make_mul(rebuilt);
-    case NodeType::Pow:
-      return rebuilt.size() == 2u ? make_pow(rebuilt[0], rebuilt[1]) : e;
-    case NodeType::List: return list(rebuilt);
+    case NodeType::Add: {
+      std::vector<Expression> keep;
+      for (const Expression& term : rebuilt) {
+        if (is_zero_rat(term)) continue;
+        if (term.type() == NodeType::Mul) {
+          /* args() devolve POR VALOR: bind uma vez (duas chamadas gerariam temporários
+           * distintos — UAF que derrubava eval(1+0*x)). */
+          const std::vector<Expression> term_args = term.args();
+          if (std::any_of(term_args.begin(), term_args.end(), is_zero_rat) &&
+              !std::any_of(term_args.begin(), term_args.end(), has_unsafe_zero_factor))
+            continue; /* termo inteiro é zero (ex.: Mul(-1, 0)) */
+        }
+        keep.push_back(term);
+      }
+      if (keep.empty()) return number(0);
+      if (keep.size() == rebuilt.size() && !changed) return e; /* nada colapsado: forma original */
+      return keep.size() == 1u ? keep.front() : make_add(keep);
+    }
+    case NodeType::Mul: {
+      if (std::any_of(rebuilt.begin(), rebuilt.end(), is_zero_rat) &&
+          !std::any_of(rebuilt.begin(), rebuilt.end(), has_unsafe_zero_factor))
+        return number(0); /* absorção por zero (guarda D04 acima) */
+      std::vector<Expression> keep;
+      for (const Expression& factor : rebuilt) {
+        /* Fator 1^(-1) (forma de x/1): vale 1, cai no colapso de identidade. */
+        if (factor.type() == NodeType::Pow && factor.args().size() == 2u &&
+            is_one_rat(factor.args()[0]) && factor.args()[1].try_rational().has_value() &&
+            factor.args()[1].try_rational()->is_negative())
+          continue;
+        if (!is_one_rat(factor)) keep.push_back(factor);
+      }
+      if (keep.empty()) return number(1);
+      if (keep.size() == rebuilt.size() && !changed) return e; /* nada colapsado: forma original */
+      return keep.size() == 1u ? keep.front() : make_mul(keep);
+    }
+    case NodeType::Pow: {
+      if (rebuilt.size() != 2u) return e;
+      const auto exp_rat = rebuilt[1].try_rational();
+      const auto base_rat = rebuilt[0].try_rational();
+      if (exp_rat && exp_rat->is_one()) return rebuilt[0]; /* u^1 -> u */
+      if (base_rat && base_rat->is_one() && exp_rat) return number(1); /* 1^n -> 1 (n racional) */
+      if (!changed) return e;
+      return make_pow(rebuilt[0], rebuilt[1]);
+    }
+    case NodeType::List:
+      if (!changed) return e;
+      return list(rebuilt);
     case NodeType::Fn:
+      if (!changed) return e;
       if (is_custom_function(e)) return custom_function(custom_function_name(e), rebuilt);
       return make_fn(e.fn_kind(), rebuilt);
     default: return e; /* tipos exóticos: poda incompleta é segura; cabeça perdida não é */
@@ -455,7 +524,15 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
         return conv_refuse("solve_trap");
       }
       const sm_status fs = map_failure(set.failure);
-      if (fs != SYM_OP_OK) {
+      /* [GROEBNER-REPL] paridade CMD≡expressão: sistemas polinomiais nao-lineares
+       * tentam a rota Groebner antes da recusa (mesma core do op_solve). */
+      bool groebner_handled = false;
+      if (fs != SYM_OP_OK && set.refusal == SolveRefusal::NonlinearSystemOutsideSlice) {
+        const char* gb_refusal = nullptr;
+        groebner_handled = groebner_solve_system(eqs, unk, &set, &gb_refusal);
+        if (!groebner_handled && gb_refusal != nullptr) return conv_refuse(gb_refusal);
+      }
+      if (fs != SYM_OP_OK && !groebner_handled) {
         /* [SPRINT-0/RECUSAS-CRUAS fiada] paridade CMD≡expressão: causa tipada da lib
          * (SolutionSet.refusal, append-only) vence o palpite local. */
         if (set.refusal != SolveRefusal::None) {
@@ -467,18 +544,23 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
         /* ausência PROVADA ≠ lista-vazia-muda: recusa nomeada (borda registrada na missão) */
         return conv_refuse("solve_no_solutions");
       }
-      std::vector<Expression> rules;
+      /* [GROEBNER-REPL] Multi-incognita: lista de listas de regras (uma lista por
+       * solucao). Incognita unica preserva a forma historica: lista plana de regras. */
+      std::vector<Expression> rule_lists;
       for (const auto& assignment_set : set.solutions) {
-        if (assignment_set.size() != 1u) {
-          /* vínculo múltiplo num só nó não tem forma de equação: rota CMD publica melhor */
-          return conv_refuse("solve_multi_assign_use_cmd");
+        std::vector<Expression> rules;
+        for (const auto& binding : assignment_set) {
+          const Expression simplified = simplify(binding.to);
+          rules.push_back(make_fn(FnKind::EvEqual,
+                                  {binding.from, simplified.is_null() ? binding.to : simplified}));
         }
-        const Expression from_value = assignment_set[0].from;
-        const Expression to_raw = assignment_set[0].to;
-        const Expression simplified = simplify(to_raw);
-        rules.push_back(make_fn(FnKind::EvEqual, {from_value, simplified.is_null() ? to_raw : simplified}));
+        if (unk.size() == 1u && rules.size() == 1u) {
+          rule_lists.push_back(rules.front());
+        } else {
+          rule_lists.push_back(list(rules));
+        }
       }
-      *out = list(rules);
+      *out = list(rule_lists);
       return true;
     }
     if (name == "at") {
@@ -568,7 +650,10 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
       const NumvEvaluated rec =
           numv_eval(args[0], requested_digits);
       if (rec.available && rec.origin == NumericOrigin::MachineApproximation) {
-        *out = approximate(Numeric{rec.value.to_double().value_or(0.0)});
+        *out = rec.is_complex
+                   ? complex_number(approximate(Numeric{rec.complex_re}),
+                                    approximate(Numeric{rec.complex_im}))
+                   : approximate(Numeric{rec.value.to_double().value_or(0.0)});
         return true;
       }
       if (!rec.available &&

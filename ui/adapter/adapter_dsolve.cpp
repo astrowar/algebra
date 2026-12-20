@@ -200,16 +200,18 @@ Expression deq_drop_zero_terms(const Expression& e) {
       if (!changed || rebuilt.size() != 2u) return e;
       return make_pow(rebuilt[0], rebuilt[1]);
     case NodeType::Fn: {
-      if (!changed) return e;
       /* [DSOLVE-FOLD-ZERO/EXP — item (a) do dono] Fold do expoente degenerado: exp(0·t)→1.
        * Medido antes: y''+0·x·y==0 publicava 'exp(0 * x) * C1 + exp(0 * x) * C2 * x' pela rota
        * <constcoef>; exp(0)=1 é identidade (zero como segunda verdade via expand+try_rational —
        * aritmética canon existente), e a família dobrada C1 + C2*x é a MESMA que o GT Wolfram
-       * confirma (C[1]+x·C[2]). */
+       * confirma (C[1]+x·C[2]). O fold roda ANTES do early-return !changed: medido — exp(0*x)
+       * nao muda nenhum descendente na recursao (mul(0,x) intacto), logo `changed` ficava
+       * false e o fold nunca disparava (dsolve(D(y,x)+D(y,x,2)==0,y) publicava 'exp(0 * x) * C2'). */
       if (e.fn_kind() == FnKind::Exp && rebuilt.size() == 1u) {
         const auto rat = expand(rebuilt[0]).try_rational();
         if (rat.has_value() && rat->is_zero()) return number(1);
       }
+      if (!changed) return e;
       if (is_custom_function(e)) return custom_function(custom_function_name(e), rebuilt);
       return make_fn(e.fn_kind(), rebuilt);
     }

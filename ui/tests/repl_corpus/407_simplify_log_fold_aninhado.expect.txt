@@ -1,0 +1,1 @@
+simplify(log(-sin(-0*0)*x))[exato] log(0)

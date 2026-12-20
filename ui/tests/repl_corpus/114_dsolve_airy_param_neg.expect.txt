@@ -1,3 +1,3 @@
-dsolve(D(y,x,2)-k*x*y==0,y)[exato] <airy-parametric> AiryAi(-(-k)^(1/3) * x) * C1 + AiryBi(-(-k)^(1/3) * x) * C2
+dsolve(D(y,x,2)-k*x*y==0,y)[exato] <airy-parametric> AiryBi(-(-k)^(1/3) * x) * C2 + AiryAi(-(-k)^(1/3) * x) * C1
 condicoes:
 nonzero(-k)

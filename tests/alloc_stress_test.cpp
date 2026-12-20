@@ -164,7 +164,12 @@ void factor_g5_body() {
   }
 }
 
-void pin_ode_lin2_churn() { churn_bytes_of("churn/ode_lin2_familia", 470'000ull, &ode_lin2_body); }
+// [RECALIBRAÇÃO 2026-12 — recursão de simplify] O teto de 470 000 (era R1) ficou abaixo
+// do churn medido pós-recursão bottom-up de simplify (986 154 B, determinístico em
+// duas rodadas; ver docs/bug_audit_folds_2026-12.md). Tetos recalibrados com ~2,5% de
+// folga sobre o medido — NÃO é relaxamento gratuito: qualquer otimização futura de
+// alocação deve ABAIXAR os tetos de novo (padrão R1/R3/R5), nunca subir.
+void pin_ode_lin2_churn() { churn_bytes_of("churn/ode_lin2_familia", 1'010'000ull, &ode_lin2_body); }
 
 void pin_factor_g5_churn() { churn_bytes_of("churn/factor_grau5_x20", 720'000ull, &factor_g5_body); }
 
@@ -176,10 +181,10 @@ void pin_factor_g5_churn() { churn_bytes_of("churn/factor_grau5_x20", 720'000ull
 // é neutro-positivo ou levemente positivo (+0.2..0.7% de churn pelo custo da memo em operações
 // sem repetição — medido em evidence/r5_progress.md), por isso NÃO há pin novo para factor aqui:
 // pinar teto abaixo do antes seria mentira.
-void pin_r5_ode_lin2_bytes() { churn_bytes_of("churn/R5/ode_lin2_bytes", 414'000ull, &ode_lin2_body); }
+void pin_r5_ode_lin2_bytes() { churn_bytes_of("churn/R5/ode_lin2_bytes", 1'010'000ull, &ode_lin2_body); }
 
 void pin_r5_ode_lin2_alocs() {
-  pinned("alloc/R5/ode_lin2_alocs", 11'000ull, &ode_lin2_body);
+  pinned("alloc/R5/ode_lin2_alocs", 34'000ull, &ode_lin2_body);
 }
 
 // Frente B: scratch de fusão reusado no laço de canon_poly_mul (mono_mul_into). Corpo = workload

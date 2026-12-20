@@ -24,6 +24,7 @@ Names below are the current public API in `include/symmath/`; the umbrella heade
 | Simplification | `simplify`, `full_simplify`, injectable `ComplexityFunction`, `TransformationScope {Automatic, Extended}`, `candidate_forms`, `best_candidate`, `refine` |
 | Rational layer | `together`, `apart`, `cancel`, `domain_restrictions`, `rational_equivalent` |
 | Polynomials | `collect`, `coefficient`, `coefficient_list`, `monomial_list`, `terms_list`, `degree`, `exponent`, `polynomial_gcd`, `polynomial_quotient`, `polynomial_remainder` |
+| Gröbner bases | `groebner`, `polynomial_reduce`, `is_groebner`, `eliminate`, `ideal_contains`, `groebner_verify` — reduced monic bases over ℚ/GF(p), LEX/GRLEX/GREVLEX, with named resource-limit statuses |
 | Trigonometry and complex | `trig_expand`, `trig_reduce`, `trig_factor`, `trig_to_exp`, `complex_expand`, `complex_conjugate`, `complex_abs` (exact arithmetic in ℚ(i)) |
 | Rewriting engine | `match`, `match_with_bindings`, immutable `RewriteTable` (`rule_immediate`, `rule_delayed`, `with_rule`, `rules_for`), iterative `rewrite` with `EvaluationStrategy` and `ResourceLimits` |
 | Functional composition | `map_terms`, `map_at_levels`, `apply_at_levels`, `replace_all`, `replace_part`, `replace_at_levels`, `select_subexpressions`, `nest`, `nest_list`, `nest_while`, `fold_left`, `compose`, `compose_functions`, `fixed_point`, `lambda`, `apply_function`, `substitute` |

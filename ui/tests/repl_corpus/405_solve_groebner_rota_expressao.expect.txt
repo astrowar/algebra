@@ -1,0 +1,1 @@
+eval(solve([x^2+y^2==5,x*y==2],[x,y]))[exato] list(list((x==-1),(y==-2)),list((x==-2),(y==-1)),list((x==2),(y==1)),list((x==1),(y==2)))

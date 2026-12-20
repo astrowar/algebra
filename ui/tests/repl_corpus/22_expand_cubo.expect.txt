@@ -1,1 +1,1 @@
-expand((x+1)^3)[exato] 1 + 3 * x + 3 * x^2 + x^3
+expand((x+1)^3)[exato] x^3 + 3 * x^2 + 3 * x + 1

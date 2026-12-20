@@ -1,1 +1,1 @@
-dsolve(D(y,x,2)-x*y==0,y)[exato] <special-ode> AiryAi(x) * C1 + AiryBi(x) * C2
+dsolve(D(y,x,2)-x*y==0,y)[exato] <special-ode> AiryBi(x) * C2 + AiryAi(x) * C1

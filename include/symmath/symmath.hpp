@@ -36,6 +36,7 @@
 #include "symmath/algebra/expand.hpp"
 #include "symmath/algebra/factor.hpp"
 #include "symmath/algebra/polynomial.hpp"
+#include "symmath/algebra/groebner.hpp"
 #include "symmath/algebra/rational.hpp"
 #include "symmath/algebra/simplify.hpp"
 #include "symmath/algebra/structural.hpp"

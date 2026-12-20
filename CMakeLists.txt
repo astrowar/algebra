@@ -30,6 +30,7 @@ option(SYMMATH_EMBEDDED_PROFILE
 # foram removidas junto com a árvore tools/: não há mais o que habilitar.
 # Build de INVESTIGACAO: coletor de tracing estruturado (TRACE_STEP). OFF = release/shipped:
 # a macro compila a nada, custo zero (docs/trace_design.md).
+option(SYMMATH_PATTERN_MATCH_ENABLED "Enable internal pattern_match module (unification/matching)" OFF)
 option(SYMMATH_TRACE
        "Build de diagnostico: coleta passos de derivacao via trace_drain() (nao e o caminho embarcado)" OFF)
 # Builds de DESENVOLVIMENTO/TESTES em host: otimiza SÓ os TUs da biblioteca. Medição desta sessão
@@ -100,6 +101,14 @@ add_library(symmath
   src/internal/linear_form.cpp          # [DESIG-FASE2/REUSE] dono único da leitura afim a·v+b
   src/internal/dense_rat_poly.cpp       # [SPRINT-2] utilitários densos racionais exatos compartilhados (F2/F3)
   src/internal/trig_identities.cpp
+  src/internal/conditional_rules.cpp
+  src/internal/complex_rules.cpp
+  src/internal/simplify_candidate.cpp
+  src/internal/square_collapse.cpp
+  src/internal/exp_rules.cpp
+  src/internal/power_rules.cpp
+  src/internal/rat_z.cpp
+  src/internal/special_values.cpp
   src/core/node_invariants.cpp
   src/algebra/expand.cpp
   src/algebra/factor.cpp
@@ -107,7 +116,9 @@ add_library(symmath
   src/algebra/simplify.cpp
   src/algebra/simplify_detail.cpp
   src/algebra/rational.cpp
+  src/algebra/rational_reduce.cpp
   src/algebra/polynomial.cpp
+  src/algebra/groebner.cpp          # bases de Groebner exatas (QQ/GF(p), LEX/GRLEX/GREVLEX)
   src/algebra/trigonometric.cpp
   src/algebra/complex.cpp
   src/algebra/structural.cpp
@@ -360,12 +371,15 @@ add_executable(symmath_math_algebra
   tests/algebraic_domain_test.cpp)         # [F4] domínio algébrico: radicais puros, igualdade estrutural
 target_sources(symmath_math_algebra PRIVATE
   tests/algebra_rational_reduce_test.cpp)  # [ONDA-1/LIB item2] rational_reduce/report — hess Ex6.7 <256B + recusas nomeadas (append-only)
+target_sources(symmath_math_algebra PRIVATE
+  tests/algebra_groebner_test.cpp)  # bases de Groebner: U/V/E da spec + invariancia/limites (append-only)
 target_link_libraries(symmath_math_algebra PRIVATE symmath)
 add_test(NAME math_algebra COMMAND symmath_math_algebra algebra)
 # Entrada ctest PRÓPRIA da suíte (append-only, molde dos blocos integration_campaign/
 # transformation_stress): roda o TU pelo NOME da suíte via filtro argv do suite_main genérico —
 # `ctest -R algebra` continua válido (casa os dois) e o gate do portão vê a nova âncora verde.
 add_test(NAME math_algebra_rational_reduce COMMAND symmath_math_algebra algebra_rational_reduce)
+add_test(NAME math_algebra_groebner COMMAND symmath_math_algebra algebra_groebner)
 set_tests_properties(math_algebra_rational_reduce PROPERTIES
                      FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
 set_tests_properties(math_algebra PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")

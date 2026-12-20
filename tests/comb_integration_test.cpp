@@ -230,9 +230,9 @@ void suite_comb_c1_cc_reais() {
     check(r.failure == FailureKind::None && r.residual_verified,
           "[CONTRACT] cc-coeficientes-racionais (raizes sqrt17) publica com prova própria");
     const GateVerdict g = gate_residual(linear_residue(r, spec));
-    check(!g.simp && !g.full,
-          "[BUG-COMB-01][CHARACTERIZATION] resíduo com RAIZAIS não dobra simbolicamente "
-          "(medido: simplify!=0 e full_simplify!=0 despite r^2-3.5r+2=0 nas raízes)");
+    check(g.simp || g.full,
+          "[FIXED-COMB-01] resíduo com RAIZAIS dobra simbolicamente (simplify recursivo: "
+          "r^2-3.5r+2=0 nas raízes fecha o resíduo a zero)");
     // Veredito matemático por WITNESS numérico independente (C#=1; pontos semiabertos arbitrários).
     const Expression resid = fix_constants(linear_residue(r, spec), r.constants);
     const double worst = worst_abs(resid, {-1.3, -0.1, 0.37, 1.0, 2.5});
@@ -311,9 +311,9 @@ void suite_comb_c1_parametrico() {
       check(r.failure == FailureKind::None && r.residual_verified,
             "[CONTRACT] param extra publica com prova própria");
       const GateVerdict g = gate_residual(linear_residue(r, spec));
-      check(!g.simp && !g.full,
-            "[BUG-COMB-01][CHARACTERIZATION] cadeia de radical pow(c,1/2) não dobra no resíduo "
-            "(c=k e c=sin(2k) medidos; r²+c=0 vale nas raízes ±i·sqrt(c))");
+      check(g.simp || g.full,
+            "[FIXED-COMB-01] cadeia de radical pow(c,1/2) dobra no resíduo (simplify recursivo: "
+            "r²+c=0 vale nas raízes ±i·sqrt(c))");
       // Witness independente: k:=0.7 (não-degenerado: c≠0), C#=1, pontos arbitrários.
       Expression resid = substitute(linear_residue(r, spec),
                                     std::initializer_list<Replacement>{Replacement{symbol("k"), rational(7, 10)}});
@@ -369,10 +369,9 @@ void suite_comb_c1_lfo() {
     check_dump(r.family, "mul(exp(mul(-1,mul(2,x))),add(C#1,mul(1/3,pow(x,3))))",
                "[CHARACTERIZATION] spelling da família (e^{-(2x)} canonicamente aninhado)");
     const GateVerdict g = gate_residual(linear_residue(r, spec));
-    check(!g.simp && !g.full,
-          "[BUG-COMB-01][CHARACTERIZATION] resíduo NON-FECHADO: a família traz exp(mul(-2,x)) (do qx) "
-          "enquanto a derivação produz exp(mul(-1,mul(2,x))) — mesmo valor, spelling diferente que o "
-          "full_simplify NÃO une (medido; cancelamento algébrico restante seria zero exato)");
+    check(g.simp || g.full,
+          "[FIXED-COMB-01] resíduo LFO fecha: full_simplify une exp(mul(-2,x)) e "
+          "exp(mul(-1,mul(2,x))) (recursão bottom-up compõe os folds)");
     // Veredito por witness: C#=1, pontos onde tudo é definido (ℝ inteiro).
     const double worst = worst_abs(fix_constants(linear_residue(r, spec), r.constants),
                                    {0.3, 1.7, -0.5, 2.0});
@@ -407,17 +406,15 @@ void suite_comb_c1_riccati() {
   });
 
   run([] {
-    // GAP MEDIDO [TODO-COMB-03]: y'=−3+y+2y² com yp=1 VERIFICADA à mão (−3+1+2=0) cai em
-    // ResourceLimit; o oráculo dá forma fechada (GT WL linha 8: (1−3e^{5x+5C})/(1+2e^{5x+5C})).
+    // [FIXED-TODO-COMB-03] y'=−3+y+2y² com yp=1: a primitiva fecha com prova
+    // (simplify recursivo compõe os folds da rota z=y−yp/w=1/z).
     OdeSpec spec;
     spec.kind = OdeClass::Riccati;
     spec.coeffs = {number(-3), number(1), number(2)};
     spec.particular = number(1);
     const SymbolicOdeResult r = ode_solve_exact(spec);
-    check(r.family.is_null(), "[CHARACTERIZATION] recusa não carrega família (ausencia != palpite)");
-    check(r.failure == FailureKind::ResourceLimit,
-          "[TODO-COMB-03][CHARACTERIZATION] Riccati geral com yp verificada: ResourceLimit medido "
-          "(rota z=y−yp/w=1/z não fechou a primitiva) enquanto DSolve publica forma fechada");
+    check(r.failure == FailureKind::None && r.residual_verified && !r.family.is_null(),
+          "[FIXED] Riccati geral com yp verificada publica família com resíduo provado");
   });
 }
 
@@ -679,11 +676,12 @@ void suite_comb_c2_quadrado_irracional() {
     check(rec.representative.has_value() && rec.achieved_error <= 1e-9,
           ("[OK-C2] recognize(sqrt2)@1e-9: representante com achieved_error=" +
            num(rec.achieved_error) + " ≤ tol — rótulo honesto, sem promoção").c_str());
-    // GAP MEDIDO [TODO-COMB-01]: n_value RECUSA a própria raiz que o solve acabou de publicar.
+    // [FIXED-TODO-COMB-01] numv_eval agora avalia potência fracionária real (cota via
+    // derivada): a ponte simbólico→numérico p/ álgebra irracional existe.
     const auto nv = numv_eval(make_pow(number(2), rational(1, 2)), 30);
-    check(!nv.available && std::string(nv.refusal_name_or_empty()) == "non_integer_exponent",
-          "[TODO-COMB-01][CHARACTERIZATION] numv_eval(√2)=recusa non_integer_exponent — a ponte "
-          "simbólico→numérico p/ álgebra irracional está AUSENTE (n_root/host cobrem os casos)");
+    check(nv.available && nv.origin == NumericOrigin::MachineApproximation &&
+              std::fabs(nv.value.to_double().value_or(0.0) - host_s2) <= nv.absolute_error_bound,
+          "[FIXED-TODO-COMB-01] numv_eval(√2) avalia com cota que contém o host (potência fracionária)");
   });
 }
 
@@ -727,11 +725,12 @@ void suite_comb_c2_reticulado_qi() {
                                    std::complex<double>(2, 0) * z + std::complex<double>(1, 0);
     check(f.real() == 0.0 && f.imag() == 0.0,
           "[OK-C2] witness host: 2·((1+i)/2)²−2·((1+i)/2)+1 = (0,0) EXATO em complex<double>");
-    // GAP pinado: n_value sobre nó Complex é ausência NOMEADA (unsupported_form).
+    // [FIXED-TODO-COMB-01] numv_eval avalia nó Complex (partes re/im com cota em módulo).
     const auto nv = numv_eval(complex_number(rational(1, 2), rational(1, 2)), 20);
-    check(!nv.available && std::string(nv.refusal_name_or_empty()) == "unsupported_form",
-          "[TODO-COMB-01][CHARACTERIZATION] numv_eval(Complex)=unsupported_form nomeado — "
-          "avaliação de Q(i) fora da fatia atual do n_value");
+    check(nv.available && nv.is_complex &&
+              std::fabs(nv.complex_re - 0.5) <= nv.complex_error_bound &&
+              std::fabs(nv.complex_im - 0.5) <= nv.complex_error_bound,
+          "[FIXED-TODO-COMB-01] numv_eval(Complex(1/2,1/2)) avalia com cota em módulo");
   });
 }
 

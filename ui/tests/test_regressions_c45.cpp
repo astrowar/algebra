@@ -112,12 +112,12 @@ int main() {
   {
     sm_result out{};
     HT_CHECK(invoke_list(SYM_OP_FACTOR, {"x^2-1"}, &out) == SYM_OP_OK);
-    HT_CHECK_STR(out.text, "mul(add(-1,x),add(1,x))");   /* legitimate factorization unchanged */
+    HT_CHECK_STR(out.text, "mul(add(x,-1),add(x,1))");   /* legitimate factorization unchanged */
   }
   {
     sm_result out{};
     HT_CHECK(invoke_list(SYM_OP_FACTOR, {"x^3-x"}, &out) == SYM_OP_OK);
-    HT_CHECK_STR(out.text, "mul(x,add(-1,x),add(1,x))");
+    HT_CHECK_STR(out.text, "mul(x,add(x,-1),add(x,1))");
   }
 
   /* --- [SHC-227][CONTRACT] A named reason produced by an inner layer keeps its name at the
@@ -184,14 +184,14 @@ int main() {
     sm_result out{};
     HT_CHECK(invoke_list(SYM_OP_APART, {"(x^2+1)/(x^2-1)", "x"}, &out) == SYM_OP_OK);
     HT_CHECK_STR(out.text,
-        "add(1,add(pow(add(-1,x),-1),mul(-1,pow(add(1,x),-1))))");   /* wired path untouched */
+        "add(1,add(pow(add(x,-1),-1),mul(-1,pow(add(x,1),-1))))");   /* wired path untouched */
   }
   {
     sm_result out{};
     HT_CHECK(invoke_list(SYM_OP_APART, {"(x^2+1)/(x^2-1)"}, &out) == SYM_OP_OK);
     /* [qa-uifollow weak-pin hardening] Upgraded from a non-empty-text assertion to the measured
      * byte string: the one-argument form must stay IDENTICAL to the wired explicit-variable shape. */
-    HT_CHECK_STR(out.text, "add(1,add(pow(add(-1,x),-1),mul(-1,pow(add(1,x),-1))))");
+    HT_CHECK_STR(out.text, "add(1,add(pow(add(x,-1),-1),mul(-1,pow(add(x,1),-1))))");
   }
   {
     sm_result out{};
@@ -625,7 +625,9 @@ int main() {
     HT_CHECK(invoke_list(SYM_OP_SOLVE, {"sin(2^(1/2)*x)==0", "x"}, &trig) == SYM_OP_OK);
     HT_CHECK(strstr(trig.text, "pi") != nullptr && strstr(trig.conditions, "nonzero(") != nullptr);
     HT_CHECK(invoke_list(SYM_OP_SOLVE, {"cos(0.123*x)==0", "x"}, &trig) == SYM_OP_OK);
-    HT_CHECK(strstr(trig.text, "arccos(0)") != nullptr);   /* decimal é racional: base exata */
+    /* FIXED: arccos(0) dobra para pi/2 na publicação (inverse_value_rule); a família sai
+     * já com pi explícito (500/123*pi + 2000/123*pi*k) — decimal é racional: base exata. */
+    HT_CHECK(strstr(trig.text, "pi") != nullptr && strstr(trig.text, "arccos") == nullptr);
     HT_CHECK(invoke_list(SYM_OP_SOLVE, {"sin(pi*x)==0", "x"}, &trig) == SYM_OP_OK);
     HT_CHECK(strstr(trig.conditions, "integer(k)") != nullptr);
     /* Caso clássico promovido de branch-limited para FAMÍLIA COMPLETA com condição — a recusa

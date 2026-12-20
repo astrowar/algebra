@@ -551,16 +551,19 @@ bool mono_divides(const MonoKey& divisor, const MonoKey& dividend) {
 
 MonoKey mono_quotient(const MonoKey& dividend, const MonoKey& divisor) {
   MonoKey diff;
-  std::size_t cursor = 0;
-  for (const auto& [atom, needed] : divisor) {
-    while (cursor < dividend.size() &&
-           atom_key_before(dividend[cursor].first, atom)) ++cursor;
+  // Correspondência por átomo (ordem preservada): entradas do dividendo ANTES do
+  // primeiro átomo do divisor NÃO podem ser descartadas (medido: dividir C1*x por x
+  // devolvia monômio vazio, perdendo C1 — exposto pela divisão por conteúdo monominal).
+  for (const auto& [atom, exp] : dividend) {
+    std::uint32_t needed = 0;
+    for (const auto& [d_atom, d_exp] : divisor)
+      if (d_atom == atom) {
+        needed = d_exp;
+        break;
+      }
     // Expoente zerado não entra na chave: x^0 não é monômio (seria segunda verdade).
-    if (static_cast<long long>(dividend[cursor].second) - needed > 0)
-      diff.emplace_back(atom, static_cast<std::uint32_t>(dividend[cursor].second - needed));
-    ++cursor;
+    if (exp > needed) diff.emplace_back(atom, exp - needed);
   }
-  for (; cursor < dividend.size(); ++cursor) diff.push_back(dividend[cursor]);
   return diff;
 }
 
@@ -569,6 +572,76 @@ CanonPoly single_monomial(const MonoKey& mono, const Rational& coeff) {
   if (!coeff.is_zero()) poly.emplace(mono, coeff);
   return poly;
 }
+
+}  // namespace
+
+MonoKey poly_monomial_content(const CanonPoly& poly) {
+  if (poly.empty()) return MonoKey{};
+  MonoKey content = poly.begin()->first;
+  for (auto it = std::next(poly.begin()); it != poly.end() && !content.empty(); ++it) {
+    MonoKey next;
+    for (const auto& [atom, needed] : content) {
+      std::uint32_t have = 0;
+      for (const auto& [candidate_atom, candidate_exp] : it->first)
+        if (candidate_atom == atom) {
+          have = candidate_exp;
+          break;
+        }
+      if (have > 0) next.emplace_back(atom, std::min(needed, have));
+    }
+    content = std::move(next);
+  }
+  return content;
+}
+
+MonoKey mono_common_factor(const MonoKey& left, const MonoKey& right) {
+  MonoKey common;
+  for (const auto& [atom, needed] : left) {
+    for (const auto& [candidate_atom, candidate_exp] : right)
+      if (candidate_atom == atom && candidate_exp > 0) {
+        common.emplace_back(atom, std::min(needed, candidate_exp));
+        break;
+      }
+  }
+  return common;
+}
+
+CanonPoly poly_div_by_monomial(const CanonPoly& poly, const MonoKey& divisor) {
+  CanonPoly out;
+  for (const auto& [mono, coeff] : poly) out.emplace(mono_quotient(mono, divisor), coeff);
+  return out;
+}
+
+Rational rational_gcd(const Rational& left, const Rational& right) {
+  const Integer num_gcd = gcd(left.numerator().abs(), right.numerator().abs());
+  const Integer den_gcd = gcd(left.denominator(), right.denominator());
+  const Integer den_lcm = (left.denominator() * right.denominator()) / den_gcd;
+  return Rational(num_gcd, den_lcm);
+}
+
+Rational poly_constant_content(const CanonPoly& poly) {
+  if (poly.empty()) return Rational{0};
+  Integer num_gcd = poly.begin()->second.numerator().abs();
+  Integer den_lcm = poly.begin()->second.denominator();
+  for (auto it = std::next(poly.begin()); it != poly.end(); ++it) {
+    num_gcd = gcd(num_gcd, it->second.numerator().abs());
+    den_lcm = (den_lcm * it->second.denominator()) / gcd(den_lcm, it->second.denominator());
+  }
+  return Rational(num_gcd, den_lcm);
+}
+
+CanonPoly poly_div_by_constant(const CanonPoly& poly, const Rational& divisor) {
+  CanonPoly out;
+  for (const auto& [mono, coeff] : poly)
+    out.emplace(mono, Rational(coeff.numerator() * divisor.denominator(),
+                               coeff.denominator() * divisor.numerator()));
+  return out;
+}
+
+// poly_monomial_content / mono_common_factor / poly_div_by_monomial acima vivem no
+// namespace symmath (fora do anonimo): declarados em poly_canon.hpp, usados por
+// algebra/simplify e algebra/simplify_detail. rat_div segue interno.
+namespace {
 
 Rational rat_div(const Rational& a, const Rational& b) {
   return Rational(a.numerator() * b.denominator(), a.denominator() * b.numerator());

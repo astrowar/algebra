@@ -373,9 +373,9 @@ void suite_quantico_airy_parametric() {
                "[CHARACTERIZATION] spelling da primeira derivada da cadeia escalada");
     const Expression d2 = special_derivative(d1, X());
     check(!d2.is_null(), "[CONTRACT] derivação dupla existe (composição D²Ai=u·Ai)");
-    check_dump(d2, "add(mul(-1,pow(k,1/3),mul(pow(pow(k,1/3),2),"
+    check_dump(d2, "add(mul(-1,pow(k,1/3),mul(pow(k,2/3),"
                    "AiryAi(mul(-1,pow(k,1/3),x)),x)))",
-               "[CHARACTERIZATION] spelling da derivação dupla antes do auditório");
+               "[FIXED] derivação dupla com torre fundida pow(k,2/3) (simplify recursivo)");
   });
 
   run([] {

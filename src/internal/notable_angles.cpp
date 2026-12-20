@@ -84,6 +84,7 @@ const MagRow kMagRows[] = {
     {FnKind::ArcCos, Rational(1, 2),  2, 1, 4},   // arccos(√2/2)  = π/4
     {FnKind::ArcTan, Rational(1),     3, 1, 3},   // arctan(√3)    = π/3
     {FnKind::ArcTan, Rational(1, 3),  3, 1, 6},   // arctan(√3/3)  = π/6
+    {FnKind::ArcTan, Rational(1),     0, 1, 4},   // arctan(1)     = π/4 (flip: -π/4)
 };
 
 struct RawRow {

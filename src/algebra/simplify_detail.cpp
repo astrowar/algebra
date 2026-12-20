@@ -274,16 +274,33 @@ std::optional<CanonPoly> poly_gcd(const CanonPoly& a, const CanonPoly& b, CanonB
 }
 
 std::optional<RatFn> rf_reduce(const RatFn& fn, CanonBudget& budget) {
-  const auto shared = shared_atoms(fn);
-  if (shared.size() != 1) return fn;
+  // Cancelamento monominal comum (qualquer número de átomos): pi*e/(pi*e) -> 1, x*y+x / x -> y+1.
+  // Antes só o caso univariado de UM átomo compartilhado reduzia (medido: (pi/e)*(e/pi)
+  // publicava e*pi*(e*pi)^(-1) em vez de 1).
+  const MonoKey common = mono_common_factor(poly_monomial_content(fn.num), poly_monomial_content(fn.den));
+  RatFn reduced = fn;
+  if (!common.empty()) {
+    reduced.num = poly_div_by_monomial(fn.num, common);
+    reduced.den = poly_div_by_monomial(fn.den, common);
+  }
+  // Conteúdo constante comum: 6/(6*e) -> 1/e (sem isto, a forma ficava 6*(6*e)^(-1)).
+  const Rational const_common = rational_gcd(poly_constant_content(reduced.num),
+                                             poly_constant_content(reduced.den));
+  if (!const_common.is_zero() && !const_common.is_one()) {
+    reduced.num = poly_div_by_constant(reduced.num, const_common);
+    reduced.den = poly_div_by_constant(reduced.den, const_common);
+  }
+  const auto shared = shared_atoms(reduced);
+  if (shared.size() != 1) return reduced;
   const AtomId atom = shared.front();
-  if (!poly_univariate_in(fn.num, atom) || !poly_univariate_in(fn.den, atom)) return fn;
-  const auto gcd = poly_gcd(fn.num, fn.den, budget);
-  if (!gcd || poly_degree_in(*gcd, atom) <= 0) return fn;
-  const auto num_step = canon_poly_div(fn.num, *gcd, budget);
-  const auto den_step = canon_poly_div(fn.den, *gcd, budget);
-  if (!num_step || !den_step) return fn;
-  if (!num_step->second.empty() || !den_step->second.empty()) return fn;   // divisão não exata
+  if (!poly_univariate_in(reduced.num, atom) || !poly_univariate_in(reduced.den, atom))
+    return reduced;
+  const auto gcd = poly_gcd(reduced.num, reduced.den, budget);
+  if (!gcd || poly_degree_in(*gcd, atom) <= 0) return reduced;
+  const auto num_step = canon_poly_div(reduced.num, *gcd, budget);
+  const auto den_step = canon_poly_div(reduced.den, *gcd, budget);
+  if (!num_step || !den_step) return reduced;
+  if (!num_step->second.empty() || !den_step->second.empty()) return reduced;   // divisão não exata
   return RatFn{num_step->first, den_step->first};
 }
 
@@ -293,6 +310,8 @@ std::optional<Expression> rf_to_expr(const RatFn& fn, const AtomMap& atoms) {
   const auto denominator = render_poly(fn.den, atoms);
   if (!numerator || !denominator) return std::nullopt;
   if (rf_den_is_one(fn)) return numerator;
+  if (const auto den_rat = denominator->try_rational(); den_rat && !den_rat->is_zero())
+    return make_mul({*numerator, canon_rat_expr(Rational(den_rat->denominator(), den_rat->numerator()))});
   return make_mul({*numerator, make_pow(*denominator, number(-1))});
 }
 

@@ -713,6 +713,9 @@ static void emit_mul_factors(const pk_arena* a, unsigned idx, sm_buf* out, unsig
   }
   for (i = 0; i < n; i++) {
     unsigned k = kids[i];
+    if (a->nodes[k].kind == PK_NUM && a->nodes[k].len == 1u && a->src[a->nodes[k].off] == '1') {
+      continue; /* '1' some: identidade multiplicativa (medido: '1 * 3^(1/2) * i') */
+    }
     if (pk_num_negative(a, k)) {
       unsigned j;
       bool only_one = (a->nodes[k].len == 2u && a->src[a->nodes[k].off + 1u] == '1');
@@ -1013,7 +1016,7 @@ size_t sm_render_pretty(const char* src, char* buf, size_t cap) {
         const char* r = q + 1;
         unsigned rhs = parse_add(&a, &r);
         q = eat_ws(r);
-        if (rhs == PK_NONE || a.bad || *q != '\0') {
+        if (rhs == PK_NONE || a.bad || (*q != '\0' && *q != ',')) {
           a.bad = true; /* forma incompleta: verbatim honesto, nunca relação inventada */
         } else {
           unsigned rel = push_node(&a, PK_REL, op_off, 1u);
@@ -1045,7 +1048,24 @@ size_t sm_render_pretty(const char* src, char* buf, size_t cap) {
             a.bad = true;
             break;
           }
+          /* Cada elemento da cadeia pode ser relação ('x=expr, y=expr'): o '=' só era
+           * tratado no primeiro elemento, então linhas de sistema caíam em verbatim
+           * (medido em solve([x*y==1,x+y==1],[x,y])). */
           q = eat_ws(after_comma);
+          if (*q == '=' && q[1] != '=' && q[1] != '\0') {
+            const unsigned short op_off = (unsigned short)(q - src);
+            const char* r = q + 1;
+            unsigned rhs = parse_add(&a, &r);
+            q = eat_ws(r);
+            if (rhs == PK_NONE || a.bad || (*q != '\0' && *q != ',')) {
+              a.bad = true;
+              break;
+            }
+            unsigned rel = push_node(&a, PK_REL, op_off, 1u);
+            add_kid(&a, rel, nxt);
+            add_kid(&a, rel, rhs);
+            nxt = rel;
+          }
           seqKids[n_seq++] = (unsigned short)nxt;
           p = q;
         }

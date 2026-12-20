@@ -416,15 +416,18 @@ void tstress_complex() {
   {
     // TRANSPORTE de substituição por valor complexo: x→(1+2i) em x²−3x+2.
     // GT aritmético (batido à mão; WM avalia direto): (1+2i)²−3(1+2i)+2 = −4−2i — o portão
-    // `complex_expand` dobra EXATAMENTE em Q(i); `simplify` sozinho preserva a árvore sem perda
-    // (ausência honesta de regra de fold ali — documentado, não é bug: o portão dono existe).
+    // `complex_expand` dobra EXATAMENTE em Q(i); `simplify` dobra escalares×Complex
+    // componente a componente (regra Complex-Mul/Add) sem perder valor.
     const Expression sub_i =
         substitute(ex("x^2-3*x+2"), {{Xv, complex_number(number(1), number(2))}});
     const Expression dobrado = complex_expand(sub_i);
     check(is_complex_number(dobrado) && format(dobrado) == "-4-2i",
           "C-ok-02 transport x->1+2i: complex_expand dobra para -4-2i exato em Q(i)");
-    check(expr_equal(simplify(sub_i), sub_i),
-          "C-ok-02b simplify preserva o valor complexo sem perder informação (portão de fold é outro)");
+    // `equivalent` trata Complex como átomo opaco (não normaliza Complex×escalar):
+    // a preservação de valor é provada via complex_expand contra o GT aritmético.
+    const Expression dobrado_simp = complex_expand(simplify(sub_i));
+    check(is_complex_number(dobrado_simp) && format(dobrado_simp) == "-4-2i",
+          "C-ok-02b simplify preserva o valor complexo (folds Complex×escalar, sem perda)");
   }
   {
     // Payload ~i DENTRO dos args de transformação: D[i·x²] = 2·i·x (constant("i") como coeficiente

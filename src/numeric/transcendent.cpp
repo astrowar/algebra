@@ -15,6 +15,7 @@
 // o erro real por construção: |d − π| ≤ |d − ref| + |ref − π|.
 #include "symmath/numeric/transcendent.hpp"
 
+#include "symmath/algebra/simplify.hpp"        // full_simplify: expoente do parser
 #include "symmath/core/constants.hpp"          // is_constant_named(pi()/euler())
 #include "symmath/core/machine_precision.hpp"  // config única de precisão (consultada, nunca hardcoded)
 
@@ -265,8 +266,28 @@ struct NumvTrack {
   bool approx_ok = true;
   double approx_value = 0.0;
   double approx_error = 0.0;   // cota ABSOLUTA pior-caso (witness R5)
+  // Complexo (escalar × i, nó Complex): partes re/im com cota em MÓDULO.
+  bool complex_ok = false;
+  double approx_re = 0.0;
+  double approx_im = 0.0;
+  double complex_error = 0.0;  // cota |Δz| pior-caso
   const char* method = nullptr;
 };
+
+// Track complexo a partir de re/im já avaliados (cota = soma das cotas parciais:
+// conservadora em módulo, simples e honesta).
+NumvTrack numv_complex_track(double re, double im, double re_error, double im_error,
+                             const char* method) {
+  NumvTrack out;
+  out.exact_ok = false;
+  out.approx_ok = true;
+  out.complex_ok = true;
+  out.approx_re = re;
+  out.approx_im = im;
+  out.complex_error = re_error + im_error;
+  out.method = method;
+  return out;
+}
 
 struct NumvContext {
   long long digits = 0;
@@ -380,12 +401,41 @@ NumvEvaluated numv_finish_approx(NumvContext& ctx, double value, double error, c
   return out;
 }
 
+NumvEvaluated numv_finish_complex(NumvContext& ctx, const NumvTrack& track) {
+  NumvEvaluated out;
+  out.available = true;
+  out.is_complex = true;
+  out.complex_re = track.approx_re;
+  out.complex_im = track.approx_im;
+  out.complex_error_bound = track.complex_error;
+  out.value = NumericValue::machine(0.0);   // marcador: partes vivem em complex_*
+  out.origin = NumericOrigin::MachineApproximation;
+  out.absolute_error_bound = track.complex_error;
+  out.requested_digits = ctx.digits;
+  const long long working = static_cast<long long>(machine_working_digits());
+  const double magnitude = std::hypot(track.approx_re, track.approx_im);
+  long long correct = working;
+  if (track.complex_error > 0.0 && magnitude != 0.0) {
+    const long long floored =
+        static_cast<long long>(std::floor(std::log10(magnitude / track.complex_error)));
+    correct = std::max(0LL, std::min(floored, working));
+  } else if (track.complex_error > 0.0) {
+    correct = 0;
+  }
+  out.effective_digits = std::min(correct, std::min(ctx.digits, working));
+  out.mantissa_bits = machine_precision().mantissa_bits;
+  out.decimal_digits = machine_precision().decimal_digits;
+  out.method = track.method != nullptr ? track.method : "complexo";
+  return out;
+}
+
 NumvEvaluated numv_assemble(NumvContext& ctx, const NumvTrack& track) {
   /* REGRA INEGOCIÁVEL nos dois sentidos: trilha exata disponível ⇒ publica EXATO (promoção
    * silenciosa aprox→exato jamais existe); caso contrário approx ROTULADO (folha aproximada torna
    * o resultado aproximado composition-wise — promoção exato→aprox também não é silenciosa: o kind
    * DERIVA do variant da facade). Sem nenhuma das duas ⇒ ausência nomeada. */
   const char* method = track.method != nullptr ? track.method : "structural_recursive";
+  if (track.complex_ok) return numv_finish_complex(ctx, track);
   if (track.exact_ok) return numv_finish_exact(ctx, track.exact_value, method);
   if (track.approx_ok)
     return numv_finish_approx(ctx, track.approx_value, track.approx_error, method);
@@ -396,6 +446,48 @@ NumvEvaluated numv_assemble(NumvContext& ctx, const NumvTrack& track) {
  * aritmética exata (canon_rat_* implícito — sem segunda verdade); a trilha double aplica as regras
  * de propagação documentadas; divisão por zero (exata ou ≈0) é AUSÊNCIA NOMEADA, jamais Inf. */
 NumvStep numv_combine(char op, const NumvTrack& left, const NumvTrack& right) {
+  if (left.complex_ok || right.complex_ok) {
+    if (!left.approx_ok || !right.approx_ok)
+      return numv_step_fail(NumvRefusal::MagnitudeOutsideDouble);
+    const double a_re = left.complex_ok ? left.approx_re : left.approx_value;
+    const double a_im = left.complex_ok ? left.approx_im : 0.0;
+    const double a_err = left.complex_ok ? left.complex_error : left.approx_error;
+    const double b_re = right.complex_ok ? right.approx_re : right.approx_value;
+    const double b_im = right.complex_ok ? right.approx_im : 0.0;
+    const double b_err = right.complex_ok ? right.complex_error : right.approx_error;
+    double re = 0.0, im = 0.0, err = 0.0;
+    switch (op) {
+      case '+':
+        re = a_re + b_re; im = a_im + b_im;
+        err = a_err + b_err;
+        break;
+      case '-':
+        re = a_re - b_re; im = a_im - b_im;
+        err = a_err + b_err;
+        break;
+      case '*':
+        re = a_re * b_re - a_im * b_im;
+        im = a_re * b_im + a_im * b_re;
+        err = std::hypot(b_re, b_im) * a_err + std::hypot(a_re, a_im) * b_err + a_err * b_err;
+        break;
+      default: {
+        if (numv_denominator_indistinguishable_from_zero(std::hypot(b_re, b_im),
+                                                         std::hypot(a_re, a_im)))
+          return numv_step_fail(NumvRefusal::DenominatorNearZero);
+        const double scale = b_re * b_re + b_im * b_im;
+        re = (a_re * b_re + a_im * b_im) / scale;
+        im = (a_im * b_re - a_re * b_im) / scale;
+        err = (std::hypot(a_re, a_im) * b_err + std::hypot(b_re, b_im) * a_err + a_err * b_err) /
+              scale;
+        break;
+      }
+    }
+    if (!std::isfinite(re) || !std::isfinite(im))
+      return numv_step_fail(NumvRefusal::MagnitudeOutsideDouble);
+    return numv_step_ok(numv_complex_track(re, im, 0.0, err,
+                                           op == '*' ? "produto_complexo" :
+                                           op == '/' ? "quociente_complexo" : "soma_complexa"));
+  }
   NumvTrack out;
   if (left.exact_ok && right.exact_ok) {
     const NumericValue l(left.exact_value);
@@ -484,6 +576,36 @@ bool numv_rational_is_double_exact(const Rational& value) {
 
 NumvStep numv_leaf(const Expression& node, NumvContext& ctx);   // adiantamento (uso em bindings)
 NumvStep numv_evaluate_node(const Expression& node, NumvContext& ctx);   // adiantamento (bindings)
+NumvStep numv_fractional_power(const NumvTrack& base, const Rational& exponent);
+
+/* Potência fracionária REAL x^a (a Racional não-inteiro): exige base estritamente
+ * positiva com o INTERVALO de erro inteiro em (0, ∞) — base ≤ 0 ou intervalo tocando
+ * zero é ausência nomeada (raiz real de base negativa fora desta fatia). Cota:
+ * |d/dx x^a| = |a|·x^(a−1) é monotônica em x para a fixo ⇒ o máximo no intervalo
+ * [x−δ, x+δ] vive numa ponta (x+δ se a>1, x−δ caso contrário); Δy ≤ dmax·δ + ε·|y|. */
+NumvStep numv_fractional_power(const NumvTrack& base, const Rational& exponent) {
+  if (base.complex_ok || !base.approx_ok)
+    return numv_step_fail(NumvRefusal::UnsupportedForm);
+  const double x = base.approx_value;
+  const double delta = base.approx_error;
+  if (!(x > 0.0) || !(x - delta > 0.0))
+    return numv_step_fail(NumvRefusal::UnsupportedForm);
+  if (!exponent.numerator().fits_long_long() || !exponent.denominator().fits_long_long())
+    return numv_step_fail(NumvRefusal::ExponentBeyondCap);
+  const double a = static_cast<double>(exponent.numerator().to_long_long()) /
+                   static_cast<double>(exponent.denominator().to_long_long());
+  const double y = std::pow(x, a);
+  if (!std::isfinite(y)) return numv_step_fail(NumvRefusal::MagnitudeOutsideDouble);
+  const double endpoint = a > 1.0 ? x + delta : x - delta;
+  const double dmax = std::fabs(a) * std::pow(endpoint, a - 1.0);
+  NumvTrack out;
+  out.exact_ok = false;
+  out.approx_ok = true;
+  out.approx_value = y;
+  out.approx_error = dmax * delta + machine_eps() * std::fabs(y);
+  out.method = "potencia_fracionaria";
+  return numv_step_ok(out);
+}
 
 /* Folha decidida por quem a POSSUI: Rational dobra exato; π/e vêm da infra de digitação
  * (machine_precision consultada — commit bdf3f2f, nunca hardcoded); ilha Numeric entra pela
@@ -523,6 +645,10 @@ NumvStep numv_leaf(const Expression& node, NumvContext& ctx) {
                              : numv_step_fail(NumvRefusal::MagnitudeOutsideDouble);
     }
     case NodeType::Constant: {
+      if (is_constant_named(node, "i")) {
+        NumvTrack unit = numv_complex_track(0.0, 1.0, 0.0, 0.0, "folha_imaginaria");
+        return numv_step_ok(unit);
+      }
       /* π/e BRUTOS: digitização pela infra existente (transcendental_digits — config consultada). */
       const TranscendentDigits d = transcendental_digits(node, ctx.digits);
       if (!d.available) {
@@ -630,6 +756,16 @@ NumvStep numv_evaluate_node(const Expression& node, NumvContext& ctx) {
     case NodeType::Pow: {
       const std::vector<Expression> parts = node.args();
       if (parts.size() != 2u) return numv_step_fail(NumvRefusal::UnsupportedForm);
+      /* Expoente do PARSER ('1/2' vira mul(1,pow(2,-1))) não é nó Rational: lê-se o
+       * racional exato via full_simplify (mesma dobra de nonzero_canon). */
+      const std::optional<Rational> expo =
+          parts[1].try_rational() ? parts[1].try_rational()
+                                  : full_simplify(parts[1]).try_rational();
+      if (expo && !expo->is_integer()) {
+        const NumvStep base_step = numv_evaluate_node(parts[0], ctx);
+        if (!base_step.ok) return base_step;
+        return numv_fractional_power(base_step.track, *expo);
+      }
       const NumvStep exponent_step = numv_integer_exponent(parts[1]);
       if (!exponent_step.ok) return exponent_step;
       const NumvStep base_step = numv_evaluate_node(parts[0], ctx);
@@ -638,6 +774,22 @@ NumvStep numv_evaluate_node(const Expression& node, NumvContext& ctx) {
       if (powered.ok && powered.track.method != nullptr)
         powered.track.method = "potencia_inteira_iterada";
       return powered;
+    }
+    case NodeType::Complex: {
+      const std::vector<Expression> parts = node.args();
+      if (parts.size() != 2u) return numv_step_fail(NumvRefusal::UnsupportedForm);
+      const NumvStep re_step = numv_evaluate_node(parts[0], ctx);
+      if (!re_step.ok) return re_step;
+      const NumvStep im_step = numv_evaluate_node(parts[1], ctx);
+      if (!im_step.ok) return im_step;
+      if (re_step.track.complex_ok || im_step.track.complex_ok)
+        return numv_step_fail(NumvRefusal::UnsupportedForm);   // Complex de Complex: fora
+      if (im_step.track.exact_ok && im_step.track.exact_value.is_zero())
+        return re_step;   // imaginação exata zero: colapsa para a trilha real
+      return numv_step_ok(numv_complex_track(re_step.track.approx_value,
+                                             im_step.track.approx_value,
+                                             re_step.track.approx_error,
+                                             im_step.track.approx_error, "complexo"));
     }
     case NodeType::Fn: {
       /* Nó de função fora da rota numérica ESTRUTURAL: o resíduo REAL onde

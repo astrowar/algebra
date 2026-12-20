@@ -1,0 +1,230 @@
+// rat_z.cpp — ver rat_z.hpp.
+#include "internal/rat_z.hpp"
+
+#include "internal/ast_args.hpp"
+
+namespace symmath {
+
+// A MÁQUINA POLINOMIAL é a de poly_canon (MonoKey/CanonPoly + canon_poly_add/sub/mul): esta
+// unidade só acrescenta o esquema de CHAVES próprio (átomos opacos com ordem preservada).
+
+PolyZ poly_one() { return PolyZ{{MonoKey{}, Rational(1)}}; }
+
+PolyZ poly_scale(const PolyZ& poly, const Rational& factor) {
+  PolyZ scaled;
+  for (const auto& entry : poly) {
+    const Rational value = canon_rat_mul(entry.second, factor);
+    if (!value.is_zero()) scaled.emplace(entry.first, value);
+  }
+  return scaled;
+}
+
+// Fração canônica: denominador NUNCA vazio (invariante: sempre um PolyZ válido).
+// [CONS-01] DONO ÚNICO das operações num/den de funções racionais é internal/poly_canon
+// (CanonRatForm + canon_rat_form_*). RatZ NÃO migra por decisão registrada: seu esquema de
+// chaves preserva a ORDEM dos operandos sob política EQ-23 própria (fogem-de-fusão: as chaves de
+// folha diferem de poly_canon — S:text sem @origin, literais Q:n/d — e fundir os domínios
+// mudaria QUAL expressões casam na prova, ou seja, semântica observável). Compartilha apenas a
+// máquina polinomial CanonPoly; a aritmética local ratz_mul/ratz_add permanece aqui.
+std::optional<RatZ> rat_of(const Expression& expr, CanonBudget& budget);
+
+std::optional<RatZ> ratz_mul(const RatZ& left, const RatZ& right, CanonBudget& budget) {
+  RatZ result;
+  const auto numerator = canon_poly_mul(left.numerator, right.numerator, budget);
+  if (!numerator) return std::nullopt;
+  const auto denominator = canon_poly_mul(left.denominator, right.denominator, budget);
+  if (!denominator) return std::nullopt;
+  result.numerator = *numerator;
+  result.denominator = *denominator;
+  return result;
+}
+
+std::optional<RatZ> ratz_add(const RatZ& left, const RatZ& right, CanonBudget& budget) {
+  RatZ result;
+  const auto lhs = canon_poly_mul(left.numerator, right.denominator, budget);
+  if (!lhs) return std::nullopt;
+  const auto rhs = canon_poly_mul(right.numerator, left.denominator, budget);
+  if (!rhs) return std::nullopt;
+  result.numerator = canon_poly_add(*lhs, *rhs);
+  const auto denominator = canon_poly_mul(left.denominator, right.denominator, budget);
+  if (!denominator) return std::nullopt;
+  result.denominator = *denominator;
+  return result;
+}
+
+std::optional<std::string> atom_key_of(const Expression& expr, CanonBudget& budget);
+
+// Chave-átomo injetiva: prefixo discrimina espécie; Fn carrega kind + identidade de usuário
+// + chaves recursivas dos argumentos. A ORDEM dos operandos é preservada (não ordenada):
+// a aplicação de função é OPACA no núcleo — f(x+y) e f(y+x) permanecem distintos (EQ-23);
+// comutatividade só entra onde uma IDENTIDADE a usa legitimamente (fusão de expoentes).
+std::optional<std::string> composite_atom_key(const Expression& expr, CanonBudget& budget) {
+  if (expr.type() != NodeType::Add && expr.type() != NodeType::Mul) return std::nullopt;
+  std::vector<std::string> parts;
+  for (const Expression& arg : expr.args()) {
+    const auto part = atom_key_of(arg, budget);
+    if (!part) return std::nullopt;
+    parts.push_back(*part);
+  }
+  std::string key = expr.type() == NodeType::Add ? "A:" : "M:";
+  for (const auto& part : parts) key += "|" + part;
+  return key;
+}
+
+std::optional<std::string> fn_atom_key(const Expression& expr, CanonBudget& budget) {
+  if (expr.type() != NodeType::Fn) return std::nullopt;
+  std::string key = "F" + std::to_string(static_cast<int>(expr.fn_kind()));
+  key += ":" + std::string(expr.node()->fn_payload.identity.text());
+  for (const Expression& arg : expr.args()) {
+    const auto part = atom_key_of(arg, budget);
+    if (!part) return std::nullopt;
+    key += "|" + *part;
+  }
+  return key;
+}
+
+std::optional<std::string> leaf_atom_key(const Expression& expr, CanonBudget& budget) {
+  switch (expr.type()) {
+    case NodeType::Rational: {   // literais dentro de argumentos compostos (ex.: e^(−x))
+      const auto value = expr.rational_value();
+      if (!value.numerator().fits_long_long() || !value.denominator().fits_long_long())
+        return std::nullopt;
+      return "Q:" + std::to_string(value.numerator().to_long_long()) + "/" +
+             std::to_string(value.denominator().to_long_long());
+    }
+    case NodeType::Symbol:
+      return std::string("S:") + std::string(expr.symbol_identity().text());
+    case NodeType::Constant:
+      return std::string("K:") + std::string(expr.symbol_identity().text());
+    default:
+      return fn_atom_key(expr, budget);
+  }
+}
+
+std::optional<std::string> pow_atom_key(const Expression& expr, CanonBudget& budget) {
+  if (expr.type() != NodeType::Pow) return std::nullopt;
+  const auto args = expr.args();
+  if (args.size() != 2) return std::nullopt;
+  const auto base = atom_key_of(args[0], budget);
+  const auto exponent = atom_key_of(args[1], budget);
+  if (!base || !exponent) return std::nullopt;
+  return "P:" + *base + "^" + *exponent;
+}
+
+std::optional<std::string> atom_key_of(const Expression& expr, CanonBudget& budget) {
+  if (!canon_budget_spend(budget, 1)) return std::nullopt;
+  if (auto key = leaf_atom_key(expr, budget)) return key;
+  if (auto key = composite_atom_key(expr, budget)) return key;
+  return pow_atom_key(expr, budget);
+}
+
+constexpr long long kMaxIntegerPower = 4096;   // teto determinístico além do budget
+
+std::optional<RatZ> integer_power(const Expression& base, long long exponent,
+                                  CanonBudget& budget) {
+  const auto fraction = rat_of(base, budget);
+  if (!fraction) return std::nullopt;
+  if (exponent > kMaxIntegerPower || exponent < -kMaxIntegerPower) return std::nullopt;
+  RatZ accumulator{poly_one(), poly_one()};
+  for (long long step = 0; step < (exponent < 0 ? -exponent : exponent); ++step) {
+    if (!canon_budget_spend(budget, 1)) return std::nullopt;
+    const RatZ& factor = exponent < 0
+                            ? RatZ{fraction->denominator, fraction->numerator}
+                            : *fraction;
+    const auto product = ratz_mul(accumulator, factor, budget);
+    if (!product) return std::nullopt;
+    accumulator = *product;
+  }
+  return accumulator;
+}
+
+// Chave-átomo única de Pot(u, p/q) — mesma forma textual da linha opaca de pow_rule, para que
+// (√Q)^{-1} e Q^{-1/2} casem na prova (destrava primitivas arcsin/log com raiz, G&R 2.2xx).
+std::optional<RatZ> power_atom_key(const Expression& base, const Rational& exponent,
+                                   CanonBudget& budget) {
+  const auto base_key = atom_key_of(base, budget);
+  if (!base_key || !exponent.numerator().fits_long_long()
+      || !exponent.denominator().fits_long_long())
+    return std::nullopt;
+  const std::string key = "P:" + *base_key + "^" +
+                          std::to_string(exponent.numerator().to_long_long()) + "/" +
+                          std::to_string(exponent.denominator().to_long_long());
+  return RatZ{PolyZ{{MonoZ{{atom_intern(key), 1u}}, Rational(1)}}, poly_one()};   // [ALLOC-R1] chave internada
+}
+
+std::optional<RatZ> pow_rule(const Expression& expr, CanonBudget& budget) {
+  const auto args = expr.args();
+  if (args.size() != 2) return std::nullopt;
+  const auto exponent = args[1].try_rational();
+  if (exponent && exponent->is_integer() && exponent->numerator().fits_long_long()) {
+    // Leitura da torre vem do dono ÚNICO: poly_canon::canon_tower_read ({base, produto exato}).
+    // Soundness continua aqui: fundir só com expoente EXTERNO inteiro (ramo do log principal).
+    if (const auto tower = canon_tower_read(expr, *exponent)) {
+      const Rational merged = tower->second;
+      if (merged.is_integer() && merged.numerator().fits_long_long())
+        return integer_power(tower->first, merged.numerator().to_long_long(), budget);
+      if (const auto atom = power_atom_key(tower->first, merged, budget)) return atom;
+      // expoente fora do domínio: segue para o caminho opaco abaixo (ausência honesta).
+    } else if (const auto folded =
+                   integer_power(args[0], exponent->numerator().to_long_long(), budget))
+      return folded;
+  }
+  // Expoente não-inteiro: átomo opaco com chave estrutural própria (sqrt(2)^x != 2^(x/2)
+  // sem hipóteses — ausência honesta, nunca palpite).
+  const auto base_key = atom_key_of(args[0], budget);
+  if (!base_key || !exponent || !exponent->numerator().fits_long_long()
+      || !exponent->denominator().fits_long_long())
+    return std::nullopt;
+  const std::string key = "P:" + *base_key + "^" +
+                          std::to_string(exponent->numerator().to_long_long()) + "/" +
+                          std::to_string(exponent->denominator().to_long_long());
+  return RatZ{PolyZ{{MonoZ{{atom_intern(key), 1u}}, Rational(1)}}, poly_one()};   // [ALLOC-R1] chave internada
+}
+
+std::optional<RatZ> fold_operands(bool multiply, const Expression& expr, CanonBudget& budget) {
+  const auto operands = expr.args();
+  if (operands.empty()) return std::nullopt;   // Add()/Mul() sem operandos: fora do domínio
+  std::optional<RatZ> accumulator = rat_of(operands[0], budget);
+  if (!accumulator) return std::nullopt;
+  for (std::size_t index = 1; index < operands.size(); ++index) {
+    const auto part = rat_of(operands[index], budget);
+    if (!part) return std::nullopt;
+    accumulator = multiply ? ratz_mul(*accumulator, *part, budget)
+                           : ratz_add(*accumulator, *part, budget);
+    if (!accumulator) return std::nullopt;
+  }
+  return accumulator;
+}
+
+// Normalização de um nó pós-rewrite. Ausência honesta em qualquer forma fora do domínio
+// (Numeric, Extended, Lambda, Apply, Hold, List, Derivative, Piecewise, Complex, RootOf...).
+std::optional<RatZ> rat_of(const Expression& expr, CanonBudget& budget) {
+  if (expr.is_null() || !canon_budget_spend(budget, 1)) return std::nullopt;
+  if (const auto literal = expr.try_rational())
+    return RatZ{poly_scale(poly_one(), *literal), poly_one()};
+  // Átomo STRUCTURAL: folha indecomponível. Add/Mul/Pow NÃO são átomos aqui — eles seguem a
+  // normalização algébrica; a chave profunda existe só para ARGUMENTOS dentro de Fn.
+  const bool atomic = expr.type() == NodeType::Symbol || expr.type() == NodeType::Constant ||
+                      expr.type() == NodeType::Fn;
+  if (atomic) {
+    const auto key = atom_key_of(expr, budget);
+    if (!key) return std::nullopt;
+    return RatZ{PolyZ{{MonoZ{{atom_intern(*key), 1u}}, Rational(1)}},
+                poly_one()};   // [ALLOC-R1] chave internada
+  }
+  if (expr.type() == NodeType::Add) return fold_operands(false, expr, budget);
+  if (expr.type() == NodeType::Mul) return fold_operands(true, expr, budget);
+  if (expr.type() == NodeType::Pow) return pow_rule(expr, budget);
+  return std::nullopt;
+}
+
+// Soma canônica de expoentes e fusão de exponenciais: e^u·e^v = e^(u+v) vale em todo C,
+
+bool rational_difference_zero(const RatZ& lhs, const RatZ& rhs, CanonBudget& budget) {
+  const auto cross_left = canon_poly_mul(lhs.numerator, rhs.denominator, budget);
+  const auto cross_right = canon_poly_mul(rhs.numerator, lhs.denominator, budget);
+  if (!cross_left || !cross_right) return false;
+  return canon_is_zero(canon_poly_sub(*cross_left, *cross_right));
+}
+
+}  // namespace symmath
