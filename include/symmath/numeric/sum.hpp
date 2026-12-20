@@ -34,6 +34,10 @@ struct NSumResult {
   NumericStatus status = NumericStatus::NotConverged;
   std::vector<NumericWarning> warnings;
   FailureKind failure = FailureKind::NotSupported;
+
+  SYMMATH_API bool converged() const {
+    return status == NumericStatus::Converged && failure == FailureKind::None;
+  }
 };
 
 SYMMATH_API NSumResult n_sum(const Expression& term, const Expression& index, const Expression& first,

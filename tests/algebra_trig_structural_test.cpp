@@ -150,6 +150,14 @@ void test_complex_potencias_e_simplificacao() {
 // Conjugado como transformação estrutural: involução, coerção, distribuição quando nem tudo é
 // literal fechável; ausência honesta para símbolo livre (sem representação inerte, nada se fabrica).
 void test_complex_conjugado() {
+  // LOTE-2: canais *_report — sucesso fecha failure None; símbolo livre é recusa tipada.
+  check(!complex_conjugate_report(cz(3, 4)).failed(),
+        "conjugate_report: conj(3+4i) fecha failure None");
+  check(complex_conjugate_report(symbol("z")).failed(),
+        "conjugate_report: símbolo livre é recusa tipada, não palpite");
+  check(complex_conjugate_report(Expression()).failure == FailureKind::InvalidArgument,
+        "conjugate_report: entrada nula é InvalidArgument");
+  check(!complex_abs_report(cz(3, 4)).failed(), "abs_report: |3+4i| = 5 fecha failure None");
   check(complex_conjugate(cz(3, 4)) == cz(3, -4), "CM01: conj(3+4i)=3-4i");
   check(complex_conjugate(complex_conjugate(cz(3, 4))) == cz(3, 4), "CM01: conj(conj(z))=z");
   check(complex_conjugate(number(5)) == number(5), "coerção: conj(5)=5 (parte imag nula)");

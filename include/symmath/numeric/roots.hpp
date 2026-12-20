@@ -41,6 +41,12 @@ struct RootsResult {
   // nullptr quando não há causa a declarar (recursos esgotados carregam failure/status próprios;
   // completude provada não declara nada).
   const char* reason = nullptr;
+
+  // Varredura concluída dentro do orçamento (status/failure); completude é o campo `complete`,
+  // não esta leitura — uma varredura completa pode ter massa fora de alcance (reason nomeado).
+  SYMMATH_API bool converged() const {
+    return status == NumericStatus::Converged && failure == FailureKind::None;
+  }
 };
 
 // Ponto de partida para busca local. [Lote-0/§5.0] Escopo ATUAL: `start` PRECISA dobrar em Rational
@@ -62,6 +68,10 @@ struct FindRootResult {
   // FrontierReport): literal canônico da matriz normativa (core/failure_matrix.hpp, append-only)
   // ou nullptr quando não há recusa de entrada. APPEND-ONLY no fim do agregado.
   const char* reason = nullptr;
+
+  SYMMATH_API bool converged() const {
+    return status == NumericStatus::Converged && failure == FailureKind::None;
+  }
 };
 
 SYMMATH_API RootsResult n_roots(const Expression& polynomial, const Expression& variable,

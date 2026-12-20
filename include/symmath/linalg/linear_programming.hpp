@@ -45,6 +45,7 @@ struct LpResult {
   Expression objective;
   LpStatus status = LpStatus::Unknown;
   FailureKind failure = FailureKind::NotSupported;
+  SYMMATH_API bool failed() const { return failure != FailureKind::None; }
 };
 
 SYMMATH_API LpResult linear_programming(const LinearProgram& program,

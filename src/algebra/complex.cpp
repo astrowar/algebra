@@ -319,6 +319,14 @@ Expression complex_conjugate(const Expression& value) {
   return Expression();   // ausência honesta: sem representação de conj inerte na AST
 }
 
+FrontierReport complex_conjugate_report(const Expression& value) {
+  if (value.is_null())
+    return FrontierReport{Expression(), FailureKind::InvalidArgument, "null_expression"};
+  const Expression result = complex_conjugate(value);
+  if (result.is_null()) return FrontierReport{value, FailureKind::NotSupported, nullptr};
+  return FrontierReport{result, FailureKind::None, nullptr};
+}
+
 Expression complex_abs(const Expression& value) {
   if (value.is_null()) return Expression();
   if (auto literal = lit_of(value)) {
@@ -335,6 +343,14 @@ Expression complex_abs(const Expression& value) {
   if (auto real = rat_atom(value))
     return canon_rat_expr(real->is_negative() ? canon_rat_neg(*real) : *real);
   return Expression();   // fora do alcance reconhecido: ausencia, nunca palpite
+}
+
+FrontierReport complex_abs_report(const Expression& value) {
+  if (value.is_null())
+    return FrontierReport{Expression(), FailureKind::InvalidArgument, "null_expression"};
+  const Expression result = complex_abs(value);
+  if (result.is_null()) return FrontierReport{value, FailureKind::NotSupported, nullptr};
+  return FrontierReport{result, FailureKind::None, nullptr};
 }
 
 }  // namespace symmath

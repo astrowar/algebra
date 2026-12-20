@@ -38,6 +38,10 @@ struct NIntegrationResult {
    * Witness de erro: o próprio Approximation::error (cota Estimated acumulada entre TODAS as
    * dimensões no caminho iterado, incluindo desvio de digitalização de bordas quando houver). */
   NumericOrigin origin = NumericOrigin::MachineApproximation;
+
+  SYMMATH_API bool converged() const {
+    return status == NumericStatus::Converged && failure == FailureKind::None;
+  }
 };
 
 SYMMATH_API NIntegrationResult n_integrate(const Expression& integrand,

@@ -99,6 +99,10 @@ struct OdeSolution {
   //     0.0 = NÃO MEDIDO (métodos fixos não têm estimativa local — nada é fabricado aqui).
   NumericOrigin origin = NumericOrigin::MachineApproximation;
   double error_witness = 0.0;
+
+  SYMMATH_API bool converged() const {
+    return status == NumericStatus::Converged && failure == FailureKind::None;
+  }
 };
 
 SYMMATH_API OdeSolution n_ode_solve(const OdeSystem& system, const OdeRange& range,

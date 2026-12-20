@@ -48,6 +48,7 @@ struct LinearSolution {
   // Unicidade só é alegada COM cálculo: failure==None && consistency==Consistent e núcleo
   // vazio (F8). Um LinearSolution default (NotSupported/Unknown) jamais afirma solução única.
   SYMMATH_API bool unique() const;
+  SYMMATH_API bool failed() const { return failure != FailureKind::None; }
 };
 
 struct LUFactors {
@@ -56,6 +57,7 @@ struct LUFactors {
   std::vector<long long> permutation;   // 1-based, como Index
   Expression conditions;
   FailureKind failure = FailureKind::NotSupported;
+  SYMMATH_API bool failed() const { return failure != FailureKind::None; }
 };
 
 struct RowReduceResult {
@@ -63,12 +65,14 @@ struct RowReduceResult {
   std::vector<long long> pivot_columns;
   Expression conditions;
   FailureKind failure = FailureKind::NotSupported;
+  SYMMATH_API bool failed() const { return failure != FailureKind::None; }
 };
 
 struct LinearSystem {
   Matrix a;
   Vector b;
   FailureKind failure = FailureKind::NotSupported;
+  SYMMATH_API bool failed() const { return failure != FailureKind::None; }
 };
 
 SYMMATH_API LinearSolution linear_solve(const Matrix& matrix, const Vector& rhs,
@@ -93,6 +97,7 @@ struct InverseResult {
   Expression conditions;
   MatrixStatus status = MatrixStatus::Unknown;
   FailureKind failure = FailureKind::NotSupported;
+  SYMMATH_API bool failed() const { return failure != FailureKind::None; }
 };
 
 // Matriz singular EXATA é PROVA, não palpite: status Singular com motivo, nunca "devolve a entrada".
@@ -101,6 +106,7 @@ SYMMATH_API InverseResult inverse(const Matrix& matrix, const LinalgOptions& opt
 struct DetResult {
   Expression value;
   FailureKind failure = FailureKind::NotSupported;
+  SYMMATH_API bool failed() const { return failure != FailureKind::None; }
 };
 
 // Bareiss para entradas inteiras/racionais: sem frações intermediárias, portanto exato.

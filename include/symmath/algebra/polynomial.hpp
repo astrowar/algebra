@@ -121,11 +121,17 @@ SYMMATH_API FrontierReport polynomial_gcd_report(const Expression& a, const Expr
 // (outro átomo livre, variável não atômica, grau zero) devolve AUSENÇA (null), nunca palpite.
 SYMMATH_API Expression polynomial_resultant(const Expression& a, const Expression& b,
                                             const Expression& variable);
+// Canal adjunto: entrada nula = InvalidArgument ("null_expression", literal da matriz);
+// face pura nula = NotSupported sem literal novo (reason nullptr). Sucesso: failure None.
+SYMMATH_API FrontierReport polynomial_resultant_report(const Expression& a, const Expression& b,
+                                                       const Expression& variable);
 
 // [ROAD-009] Discriminante de um polinômio sobre Q[v]: disc(f) = (-1)^{n(n-1)/2}·Res(f,f')/lc(f),
 // exatamente como a definição clássica (raiz dupla ⇒ 0). Exige grau >= 2 e coeficientes em Q;
 // fora do domínio devolve ausência (null) — sem inventar convenção para grau < 2.
 SYMMATH_API Expression polynomial_discriminant(const Expression& poly, const Expression& variable);
+SYMMATH_API FrontierReport polynomial_discriminant_report(const Expression& poly,
+                                                          const Expression& variable);
 
 // [ROAD-010] Decomposição square-free por CLASSES DE MULTIPLICIDADE sobre Q[v]: f =
 // content·∏ C_j^j, onde cada C_j reúne os fatores de multiplicidade exatamente j (refinar cada
@@ -141,6 +147,7 @@ struct SquareFreeResult {
   Expression content;                    // racional; null quando o conteúdo é 1
   std::vector<SquareFreePart> parts;     // ordenado por multiplicidade crescente
   FailureKind failure = FailureKind::NotSupported;
+  SYMMATH_API bool resolved() const { return failure == FailureKind::None && !parts.empty(); }
 };
 
 SYMMATH_API SquareFreeResult square_free_decomposition(const Expression& poly,

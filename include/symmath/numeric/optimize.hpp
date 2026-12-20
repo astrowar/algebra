@@ -27,6 +27,10 @@ struct OptimizationResult {
   FailureKind failure = FailureKind::NotSupported;
   // [follow-up] avisos viram DADOS (§princípio 4): estimativa sem prova viaja rotulada.
   std::vector<NumericWarning> warnings;
+
+  SYMMATH_API bool converged() const {
+    return status == NumericStatus::Converged && failure == FailureKind::None;
+  }
 };
 
 SYMMATH_API OptimizationResult find_minimum(const Expression& objective,

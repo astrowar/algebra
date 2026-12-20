@@ -483,14 +483,20 @@ SeriesData series(const Expression& expression, const Expression& variable, long
   data.order = order;                       // metadado da consulta: primeiro expoente OMITIDO
   if (order < 0) reject("series: ordem negativa é entrada inválida");
   if (order > kMaxOrder) reject_overflow("series: ordem acima do teto local");
-  if (data.at_infinity() || is_extended(data.expansion_point)) return data;   // gap documentado
-  if (order == 0) return data;              // nada é retido: sem termos, sem residual claim
+  if (data.at_infinity() || is_extended(data.expansion_point)) {
+    data.failure = FailureKind::NotSupported;   // gap documentado: expansão em ponto estendido
+    return data;
+  }
+  if (order == 0) return data;              // nada é retido: sem termos, sem residual claim (vazio legítimo)
   // [CLUSTER-harm small3 / N-3] Entry-point placement: a constant-literal pair log(-1) - log(-1) is
   // folded away inside the term builders before the per-coefficient gate ever runs (measured: the
   // series returned only the O(x^3) residual). Counting invalid-domain logarithm atoms here places the
   // refusal before any folding path; the per-coefficient gate inside derivative_terms stays as second
   // line of defense for derived trees.
-  if (carries_duplicate_invalid_log(expression, variable, data.expansion_point)) return data;
+  if (carries_duplicate_invalid_log(expression, variable, data.expansion_point)) {
+    data.failure = FailureKind::InvalidArgument;
+    return data;
+  }
   // CANAL LAURENT tem precedência quando há forma de quociente (polo ou removível): a rota de
   // Taylor pode até dobrar em formas degeneradas, mas só a divisão de séries dá a expansão certa.
   std::optional<std::vector<Expression>> terms = laurent_terms(expression, variable,
@@ -499,7 +505,10 @@ SeriesData series(const Expression& expression, const Expression& variable, long
     TRACE_STEP("series/terms", expression, list(*terms),
                "canal LAURENT: divisao de series de potencias em Q exato apos valoration de h");
   if (!terms) terms = build_terms(expression, variable, data.expansion_point, order);
-  if (!terms) return data;                  // avaliação inexata no ponto: ausência honesta
+  if (!terms) {
+    data.failure = FailureKind::NotSupported;   // avaliação inexata no ponto: ausência honesta
+    return data;
+  }
   std::vector<Expression> all = *terms;
   all.push_back(big_o(shift_term(variable, data.expansion_point), order));
   // fold_exact: série de termo único (ex.: integrando zero) devolve o próprio residual em vez
@@ -676,20 +685,33 @@ SeriesData integrate_series(const SeriesData& data) {
   SeriesData result;
   result.variable = data.variable;
   result.expansion_point = data.expansion_point;
-  if (data.at_infinity() || is_extended(data.expansion_point)) return result;  // gap do infinito
+  result.failure = data.failure;   // entrada já recusada propaga o motivo tipado
+  if (data.at_infinity() || is_extended(data.expansion_point)) {
+    result.failure = FailureKind::NotSupported;   // gap do infinito
+    return result;
+  }
   if (data.order < 0) reject("integrate_series: ordem negativa é entrada inválida");
   if (data.order >= kMaxOrder)
     reject_overflow("integrate_series: ordem acima do teto local após integrar (+1)");
   const auto residual = find_residual(data.expression);
-  if (!residual) return result;                      // sem série/sem residual: ausência preservada
+  if (!residual) {
+    result.failure = FailureKind::NotSupported;   // sem série/sem residual: ausência preservada
+    return result;
+  }
   std::vector<Expression> children;
   canon_flatten(known_body(data.expression), NodeType::Add, children);
   std::vector<Expression> terms;
   for (const Expression& child : children) {
     const auto mono = monomial_on_base(child, residual->term);
-    if (!mono) return result;                       // forma fora de monômios em Q: ausência honrada
+    if (!mono) {
+      result.failure = FailureKind::NotSupported;   // forma fora de monômios em Q: ausência honrada
+      return result;
+    }
     const auto integrated = integrate_monomial(*mono, residual->term);
-    if (!integrated.has_value()) return result;     // polo simples: log fora da família
+    if (!integrated.has_value()) {
+      result.failure = FailureKind::NotSupported;   // polo simples: log fora da família
+      return result;
+    }
     if (!integrated->is_null()) terms.push_back(*integrated);
   }
   terms.push_back(big_o(residual->term, data.order + 1));

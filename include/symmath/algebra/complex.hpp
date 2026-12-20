@@ -6,6 +6,7 @@
 
 #include "symmath/core/assumptions.hpp"
 #include "symmath/core/expression.hpp"
+#include "symmath/core/failure.hpp"   // FrontierReport (canais *_report aditivos)
 
 namespace symmath {
 
@@ -26,10 +27,14 @@ SYMMATH_API Expression complex_expand(const Expression& expression, const Assump
 // (old COMPLEX_VALIDATION §7: CM01–CM05). Fora desse alcance devolve AUSÊNCIA (Expression()),
 // nunca palpite: sem representação de conj inerte na AST, devolver z seria mentira.
 SYMMATH_API Expression complex_conjugate(const Expression& value);
+// Canal adjunto: entrada nula = InvalidArgument ("null_expression"); face pura nula
+// (forma fora do alcance) = NotSupported, reason nullptr. Sucesso: failure None.
+SYMMATH_API FrontierReport complex_conjugate_report(const Expression& value);
 
 // Modulo |z| = sqrt(re² + im²): RACIONAL EXATO quando re²+im² é quadrado perfeito
 // (|3+4i| = 5, old CX-14); caso contrário a forma simbólica sqrt(re²+im²) (|1+i| = √2).
 // Confia no par informado por construção (D28); ausência fora do alcance reconhecido.
 SYMMATH_API Expression complex_abs(const Expression& value);
+SYMMATH_API FrontierReport complex_abs_report(const Expression& value);
 
 }  // namespace symmath

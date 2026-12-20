@@ -450,6 +450,17 @@ void test_polynomial_resultant_recusas_road008() {
         "variável nao atômica: ausencia");
   check(polynomial_resultant(number(5), X(), X()).is_null(),
         "grau zero: contrato exige grau >= 1 dos dois lados");
+  // LOTE-2: canal *_report — mesma ausência, agora com FailureKind (sem literal novo).
+  check(!polynomial_resultant_report(pow(X(), 2), pow(X(), 2), X()).failed(),
+        "resultant_report: sucesso fecha failure None");
+  check(polynomial_resultant_report(add({pow(X(), 2), symbol("y")}), pow(X(), 2), X()).failed(),
+        "resultant_report: coeficiente fora de Q[x] é recusa tipada");
+  check(polynomial_resultant_report(Expression(), X(), X()).failure == FailureKind::InvalidArgument,
+        "resultant_report: entrada nula é InvalidArgument");
+  check(!polynomial_discriminant_report(pow(X(), 2), X()).failed(),
+        "discriminant_report: disc(x²) = 0 é sucesso (failure None)");
+  check(polynomial_discriminant_report(sin(X()), X()).failed(),
+        "discriminant_report: sin(x) fora de Q[x] é recusa tipada");
 }
 
 // Discriminantes dourados à mão + cruzamento com OUTRO mecanismo: disc ≠ 0 ⟺ gcd(f, f') trivial

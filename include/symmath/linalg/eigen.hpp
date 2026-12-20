@@ -29,6 +29,7 @@ struct EigenResult {
   std::vector<Eigenpair> pairs;
   FailureKind failure = FailureKind::NotSupported;
   ProofOrigin origin = ProofOrigin::Unverified;   // [SPRINT-2/F1] append-only; autovalores exatos charpoly+Cardano/Ruffini fecham ExactComputation
+  SYMMATH_API bool failed() const { return failure != FailureKind::None; }
 };
 
 /// Autovalores/autovetores EXATOS: raízes do polinômio característico via charpoly + Cardano

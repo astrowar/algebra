@@ -898,6 +898,15 @@ Expression polynomial_resultant(const Expression& a, const Expression& b, const 
   return value ? canon_rat_expr(*value) : Expression();
 }
 
+FrontierReport polynomial_resultant_report(const Expression& a, const Expression& b,
+                                           const Expression& variable) {
+  if (a.is_null() || b.is_null() || variable.is_null())
+    return FrontierReport{Expression(), FailureKind::InvalidArgument, "null_expression"};
+  const Expression value = polynomial_resultant(a, b, variable);
+  if (value.is_null()) return FrontierReport{a, FailureKind::NotSupported, nullptr};
+  return FrontierReport{value, FailureKind::None, nullptr};
+}
+
 Expression polynomial_discriminant(const Expression& poly, const Expression& variable) {
   const auto slice = rational_slice(poly, variable);
   if (!slice || rat_deg(slice->coeffs) < 1) return Expression();   // exige grau >= 2 real
@@ -913,6 +922,14 @@ Expression polynomial_discriminant(const Expression& poly, const Expression& var
   if ((n * (n - 1) / 2) % 2 == 1) disc = canon_rat_neg(disc);
   const auto scaled = canon_rat_div(disc, coeffs[static_cast<std::size_t>(n)]);
   return scaled ? canon_rat_expr(*scaled) : Expression();
+}
+
+FrontierReport polynomial_discriminant_report(const Expression& poly, const Expression& variable) {
+  if (poly.is_null() || variable.is_null())
+    return FrontierReport{Expression(), FailureKind::InvalidArgument, "null_expression"};
+  const Expression value = polynomial_discriminant(poly, variable);
+  if (value.is_null()) return FrontierReport{poly, FailureKind::NotSupported, nullptr};
+  return FrontierReport{value, FailureKind::None, nullptr};
 }
 
 namespace {

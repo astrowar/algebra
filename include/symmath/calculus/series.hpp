@@ -24,7 +24,12 @@ struct SeriesData {
   Expression variable;
   Expression expansion_point; // Expression() == 0; pode ser positive_infinity()
   long long order = 0;        // primeiro expoente omitido (limite exclusivo)
+  // [LOTE-2] Canal tipado de ausência: ponto estendido, log inválido duplicado ou avaliação
+  // inexata no ponto nomeiam-se aqui em vez de colapsar em `expression` nulo. `order == 0` é
+  // vazio LEGÍTIMO (failure == None, sem termos nem residual). Default None preserva o layout.
+  FailureKind failure = FailureKind::None;
 
+  SYMMATH_API bool resolved() const { return !expression.is_null() && failure == FailureKind::None; }
   SYMMATH_API bool at_infinity() const { return is_extended(expansion_point) &&
                                    extended_kind_of(expansion_point) == ExtendedKind::PosInfinity; }
 };
@@ -101,6 +106,10 @@ struct SeriesSumOutcome {
   SeriesSumStatus status = SeriesSumStatus::RefusedOutOfFamily;
   FailureKind failure = FailureKind::NotSupported;   // motivo nominal da recusa/ausência
   Assumptions conditions;  // condições sob as quais o valor vale (viajam do chamador/prova)
+
+  // Valor publicado exige failure == None: ConvergedConditional + NotSupported (hipótese |r|<1
+  // não declarada) é família condicional sem prova — NÃO é sucesso.
+  SYMMATH_API bool resolved() const { return !value.is_null() && failure == FailureKind::None; }
 };
 
 // Soma Σ_{k≥lower} term(k) na fatia geométrica. `index` é o símbolo do somatório, `lower` sua base
