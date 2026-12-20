@@ -308,26 +308,142 @@ struct BhaskaraParts {
   Expression cross;
 };
 
+// Funde todos os fatores racionais de um produto em UM fator Rational (preserva a ordem dos
+// não-racionais). Evita árvores como mul(2, mul(11/10, mul(4, mul(-1, a)))): o denominador
+// 2A e o termo cruzado 4AC nascem já fundidos (ex.: mul(11/5, ...) e mul(-4, a)).
+Expression rationalize_product(const Expression& expr) {
+  if (expr.type() != NodeType::Mul) return expr;
+  std::vector<Expression> factors;
+  canon_flatten(expr, NodeType::Mul, factors);
+  Rational product{1};
+  std::vector<Expression> others;
+  for (const Expression& factor : factors) {
+    if (factor.type() == NodeType::Rational) {
+      product = canon_rat_mul(product, factor.rational_value());
+    } else {
+      others.push_back(factor);
+    }
+  }
+  if (others.empty()) return canon_rat_expr(product);
+  if (others.size() == 1 && product == Rational{1}) return others.front();
+  if (product == Rational{1}) return make_mul(others);
+  others.insert(others.begin(), canon_rat_expr(product));
+  return make_mul(others);
+}
+
+// Nega sem introduzir numeral espúrio: racional nega no valor; produto nega o fator racional
+// fundido (mul(-4, a) -> mul(4, a)); demais formas ganham um único mul(-1, ...).
+Expression negate_clean(const Expression& expr) {
+  if (expr.type() == NodeType::Rational)
+    return canon_rat_expr(canon_rat_neg(expr.rational_value()));
+  if (expr.type() == NodeType::Mul) {
+    std::vector<Expression> factors;
+    canon_flatten(expr, NodeType::Mul, factors);
+    for (Expression& factor : factors) {
+      if (factor.type() == NodeType::Rational) {
+        factor = canon_rat_expr(canon_rat_neg(factor.rational_value()));
+        return rationalize_product(make_mul(factors));
+      }
+    }
+  }
+  return make_mul({number(-1), expr});
+}
+
+// Divide por denominador racional via fator recíproco único (mul(1/2, radical), não
+// pow(mul(2,11/10),-1)); denominador não-racional segue pela divisão estrutural.
+Expression divide_by(const Expression& expr, const Expression& denominator) {
+  if (denominator.type() == NodeType::Rational) {
+    if (denominator.rational_value() == Rational{1}) return expr;
+    const auto reciprocal = canon_rat_div(Rational{1}, denominator.rational_value());
+    if (reciprocal)
+      return rationalize_product(make_mul({canon_rat_expr(*reciprocal), expr}));
+  }
+  return expr / denominator;
+}
+
+// √D com extração de fator quadrado RACIONAL: √((4·a)) vira 2·√a (signed_sqrt já extrai o
+// quadrado do racional); √D com D racional negativo ou sem fator quadrado fica formal.
+Expression simplified_sqrt(const Expression& disc) {
+  if (disc.type() == NodeType::Rational) {
+    if (disc.rational_value().is_negative()) return sqrt(disc);
+    if (const auto root = signed_sqrt(Rational{1}, disc.rational_value())) return *root;
+    return sqrt(disc);
+  }
+  if (disc.type() == NodeType::Mul) {
+    std::vector<Expression> factors;
+    canon_flatten(disc, NodeType::Mul, factors);
+    Rational product{1};
+    std::vector<Expression> others;
+    for (const Expression& factor : factors) {
+      if (factor.type() == NodeType::Rational) {
+        product = canon_rat_mul(product, factor.rational_value());
+      } else {
+        others.push_back(factor);
+      }
+    }
+    if (!product.is_negative() && !product.is_zero() && product != Rational{1} && !others.empty()) {
+      if (const auto root = signed_sqrt(Rational{1}, product)) {
+        // Só extrai quando sqrt(P) é RACIONAL (P quadrado perfeito): sqrt(4*a) = 2*sqrt(a).
+        // Se sqrt(P) é radical (ex.: sqrt(22/5) = sqrt(110)/5), extrair quebra o radical
+        // em dois (sqrt(110) * sqrt(a)) — fica um único sqrt sobre o produto racionalizado.
+        if (root->type() == NodeType::Rational) {
+          const Expression rest = others.size() == 1 ? others.front() : make_mul(others);
+          return make_mul({*root, sqrt(rest)});
+        }
+        return sqrt(rationalize_product(disc));
+      }
+    }
+  }
+  return sqrt(disc);
+}
+
+// √D / den com den racional: dobra den² DENTRO do radicando (√D/den = √(D/den²)),
+// um único radical: sqrt(22a/5) / (11/5) vira sqrt(10a/11), não 5/11 * sqrt(22a/5).
+Expression sqrt_over_rational_denominator(const Expression& disc,
+                                          const Expression& denominator) {
+  if (denominator.type() != NodeType::Rational || denominator.rational_value().is_zero())
+    return divide_by(simplified_sqrt(disc), denominator);
+  const Rational den = denominator.rational_value();
+  const Rational den_sq = canon_rat_mul(den, den);
+  if (disc.type() == NodeType::Rational) {
+    if (const auto q = canon_rat_div(disc.rational_value(), den_sq))
+      return simplified_sqrt(canon_rat_expr(*q));
+    return divide_by(simplified_sqrt(disc), denominator);
+  }
+  if (disc.type() == NodeType::Mul) {
+    if (const auto reciprocal_sq = canon_rat_div(Rational{1}, den_sq))
+      return simplified_sqrt(rationalize_product(make_mul({disc, canon_rat_expr(*reciprocal_sq)})));
+  }
+  return divide_by(simplified_sqrt(disc), denominator);
+}
+
 BhaskaraParts bhaskara_parts(const std::vector<Expression>& coeffs) {
   Expression denominator = number(2);
   Expression cross = number(4);
   if (!is_rational_one(coeffs[2])) {
-    denominator = denominator * coeffs[2];
-    cross = cross * coeffs[2];
+    denominator = rationalize_product(denominator * coeffs[2]);
+    cross = rationalize_product(cross * coeffs[2]);
   }
   // Regressão SOLV-001: slot nulo é coeficiente ZERO (ausente), nunca unidade — C nulo anula
   // o termo cruzado 4AC por completo (antes vazava cross=4A espúrio em equações sem termo C).
   if (coeffs[0].is_null()) return {denominator, number(0)};
-  if (!is_rational_one(coeffs[0])) cross = cross * coeffs[0];
+  if (!is_rational_one(coeffs[0])) cross = rationalize_product(cross * coeffs[0]);
   return {denominator, cross};
 }
 
 // Par Bhaskara formal (−B ∓ √(B²−4AC))/(2A) em ordem deterministica (- primeiro, depois +),
 // com literais neutros/ausentes FORA da arvore: sem numeral espurio do tipo mul(2,1) ou
-// mul(mul(4,a),1). Cada parte sai pelas mesmas fabricas/operatores canonicos do core.
+// mul(mul(4,a),1), sem termo "0 -" quando B = 0, e com fator quadrado extraído do radicando.
 std::vector<Expression> bhaskara_pair_from(const BhaskaraParts& parts, const Expression& b) {
-  const Expression radical = sqrt(b * b - parts.cross);
-  return {(-b - radical) / parts.denominator, (-b + radical) / parts.denominator};
+  const Expression disc = is_structural_zero(b) ? negate_clean(parts.cross) : b * b - parts.cross;
+  const Expression radical = simplified_sqrt(disc);
+  if (is_structural_zero(b)) {
+    const Expression root = sqrt_over_rational_denominator(disc, parts.denominator);
+    return {negate_clean(root), root};
+  }
+  const Expression neg_b = negate_clean(b);
+  return {divide_by(neg_b - radical, parts.denominator),
+          divide_by(neg_b + radical, parts.denominator)};
 }
 
 }  // namespace
