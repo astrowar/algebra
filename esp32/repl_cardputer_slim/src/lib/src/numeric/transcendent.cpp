@@ -400,17 +400,18 @@ NumvStep numv_combine(char op, const NumvTrack& left, const NumvTrack& right) {
   if (left.exact_ok && right.exact_ok) {
     const NumericValue l(left.exact_value);
     const NumericValue r(right.exact_value);
-    NumericValue result{};
-    switch (op) {
-      case '+': result = numeric_add(l, r); break;
-      case '-': result = numeric_sub(l, r); break;
-      case '*': result = numeric_mul(l, r); break;
-      default: {
-        const auto quotient = numeric_div(l, r);
-        if (!quotient.has_value()) return numv_step_fail(NumvRefusal::DivisionByZero);
-        result = *quotient;
+    // numeric_* devolvem optional (audit P0 #1/#2): exato+exato nunca é nullopt para
+    // add/sub/mul (canon_rat_* infalível) e só é nullopt para div por zero.
+    const std::optional<NumericValue> result_opt = [&] {
+      switch (op) {
+        case '+': return numeric_add(l, r);
+        case '-': return numeric_sub(l, r);
+        case '*': return numeric_mul(l, r);
+        default: return numeric_div(l, r);
       }
-    }
+    }();
+    if (!result_opt.has_value()) return numv_step_fail(NumvRefusal::DivisionByZero);
+    const NumericValue& result = *result_opt;
     const auto rational_result = result.to_rational();   // exato+exato nunca promote (tabela §10)
     out.exact_ok = rational_result.has_value();
     if (out.exact_ok) {

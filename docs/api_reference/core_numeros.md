@@ -77,9 +77,14 @@ NumericValue d = 2.5;             // double-> kind()==MachineReal
 
 | Operação | Regra | Recusa |
 |---|---|---|
-| `numeric_add/sub/mul` | Integer+Integer→Integer; *_+Rational→Rational; qualquer+MachineReal→MachineReal | nunca falham entre si |
-| `numeric_div` | mesma promoção | denominador ZERO → `std::optional` vazio (ausência); jamais inf/NaN disfarcado |
-| `numeric_neg` | inverte sinal | — |
+| `numeric_add/sub/mul` | Integer+Integer→Integer; *_+Rational→Rational; qualquer+MachineReal→MachineReal | todas devolvem `std::optional<NumericValue>`: promoção mista fora do alcance de `double` → `nullopt` (ausência); exato+exato nunca é `nullopt` |
+| `numeric_div` | mesma promoção | denominador ZERO (exato ou MachineReal, em qualquer posição) ou promoção mista fora de `double` → `std::optional` vazio (ausência); jamais inf/NaN disfarcado |
+| `numeric_neg` | inverte sinal | devolve `std::optional<NumericValue>` (inalcançável em `nullopt` hoje) |
+
+> As cinco operações passaram de retorno direto para `std::optional` no fix P0 #1/#2
+> (`docs/fix_numeric_facade_optional.md`): antes, promoção mista fora de `double` devolvia
+> zero exato silencioso e `numeric_div` com operando esquerdo MachineReal dereferenciava
+> `nullopt` (UB).
 | `numeric_accepts(Rational)` → `NumericFacadeBoundary{accepted, refusal}` | fronteira facade↔API-exata-grande | recusa nomeada `"inteiro_fora_de_long_long"` (saída real) |
 
 Promoções mistas reais: `5 + 1/3 → rational, val=16/3`; `5 + 2.5 → machine-real, 7.5`.
@@ -131,8 +136,10 @@ Saídas reais (probe): `[0,1]+[2,3]=[2,4]`; `[0,1]*[2,3]=[0,3]`; `sqrt([4,9])=[2
 
 1. `NumericValue` não oferece `pow`/potenciação — apenas add/sub/mul/div/neg. Expoentes vivem na
    AST/facade exata, não aqui (superfície mínima declarada, mas surpreende quem vem de CAS).
-2. `numeric_div` devolve optional enquanto `numeric_add` nunca falha: a assimetria é disciplina
-   (§6 da spec: Extended não se confunde com IEEE), não descuido.
+2. [CORRIGIDO — P0 #1/#2] `numeric_div` devolvia optional enquanto `numeric_add` nunca falhava:
+   a assimetria era o sintoma — `numeric_add` devolvia zero silencioso fora de `double` e
+   `numeric_div` tinha UB com operando esquerdo MachineReal. As cinco operações agora
+   devolvem `std::optional<NumericValue>` (ver `docs/fix_numeric_facade_optional.md`).
 3. `Approximation::trustworthy()`/`trusted_value()` (módulo numeric/value.hpp, documentado em
    [numeric.md](numeric.md)) são a leitura sonora canônica: o default `Approximation{}` carrega
    value=Rational() — um zero-mágico — e `trusted_value(default)` devolve nullopt (pinado em goldens).

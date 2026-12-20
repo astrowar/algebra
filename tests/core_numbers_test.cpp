@@ -106,22 +106,31 @@ void test_numeric_core_facade() {
   check(NumericValue::machine(1.5).kind() == NumericKind::MachineReal,
         "[F1] machine(1.5) → domain MachineReal");
 
-  // Tabela §10: exato+exato PERMANECE exato (pin literal da spec).
-  const NumericValue third_plus_third =
+  // Tabela §10: exato+exato PERMANECE exato (pin literal da spec). Todas as operações
+  // devolvem optional (audit P0 #1/#2): exato+exato NUNCA é nullopt.
+  const auto third_plus_third_opt =
       numeric_add(NumericValue::rational(Rational(1, 3)), NumericValue::rational(Rational(1, 3)));
-  check(third_plus_third.kind() == NumericKind::Rational &&
-            *third_plus_third.to_rational() == Rational(2, 3),
+  check(third_plus_third_opt.has_value() && third_plus_third_opt->kind() == NumericKind::Rational &&
+            *third_plus_third_opt->to_rational() == Rational(2, 3),
         "[F1] 1/3 + 1/3 = 2/3 EXATO — sem conversão para float");
-  const NumericValue int_sum = numeric_add(NumericValue::integer(2), NumericValue::integer(3));
-  check(int_sum.kind() == NumericKind::Integer && *int_sum.to_rational() == Rational(5),
+  const auto int_sum_opt = numeric_add(NumericValue::integer(2), NumericValue::integer(3));
+  check(int_sum_opt.has_value() && int_sum_opt->kind() == NumericKind::Integer &&
+            *int_sum_opt->to_rational() == Rational(5),
         "[F1] Integer + Integer → Integer");
+  const auto sub_opt = numeric_sub(NumericValue::integer(5), NumericValue::integer(2));
+  check(sub_opt.has_value() && *sub_opt->to_rational() == Rational(3), "[F1] 5 - 2 = 3 EXATO");
+  const auto mul_opt = numeric_mul(NumericValue::integer(4), NumericValue::integer(3));
+  check(mul_opt.has_value() && *mul_opt->to_rational() == Rational(12), "[F1] 4 * 3 = 12 EXATO");
+  const auto neg_opt = numeric_neg(NumericValue::integer(7));
+  check(neg_opt.has_value() && *neg_opt->to_rational() == Rational(-7), "[F1] -7 inverte sinal");
 
   // Arbitragem do dono: Rational + MachineReal → MachineReal (com kind que rotula o resultado).
-  const NumericValue mixed =
+  const auto mixed_opt =
       numeric_add(NumericValue::rational(Rational(1, 3)), NumericValue::machine(0.5));
-  check(mixed.kind() == NumericKind::MachineReal && mixed.is_machine(),
+  check(mixed_opt.has_value() && mixed_opt->kind() == NumericKind::MachineReal &&
+            mixed_opt->is_machine(),
         "[F1] Rational + MachineReal → MachineReal (promoção autorizada pelo dono)");
-  check(!mixed.to_rational().has_value(),
+  check(mixed_opt.has_value() && !mixed_opt->to_rational().has_value(),
         "[F1] volta approx→exact NÃO existe: to_rational() em MachineReal é ausência nomeada");
 
   // Divisão por zero é AUSÊNCIA nomeada — nunca inf/NaN disfarcado de número (§6 da spec).
@@ -133,6 +142,40 @@ void test_numeric_core_facade() {
   check(quotient.has_value() && quotient->kind() == NumericKind::Rational &&
             *quotient->to_rational() == Rational(1, 3),
         "[F1] 1 / 3 permanece Rational exato");
+
+  // [AUDIT-P0-#1] numeric_div com operando ESQUERDO MachineReal: o guard anterior olhava só
+  // `right` e dereferenciava nullopt via *left.to_rational() (UB — observado como
+  // std::domain_error espúrio de Rational no probe RED). Agora promove nos dois sentidos.
+  const auto machine_quotient = numeric_div(NumericValue::machine(1.5), NumericValue::integer(2));
+  check(machine_quotient.has_value() && machine_quotient->is_machine() &&
+            *machine_quotient->to_double() == 0.75,
+        "[AUDIT-P0-#1] machine(1.5) / integer(2) = 0.75 MachineReal (sem UB)");
+  check(!numeric_div(NumericValue::machine(1.5), NumericValue::integer(0)).has_value(),
+        "[AUDIT-P0-#1] machine / zero exato é ausência, não inf");
+  const auto exact_by_machine = numeric_div(NumericValue::integer(1), NumericValue::machine(4.0));
+  check(exact_by_machine.has_value() && *exact_by_machine->to_double() == 0.25,
+        "[AUDIT-P0-#1] integer(1) / machine(4.0) = 0.25 MachineReal");
+  const auto neg_machine = numeric_neg(NumericValue::machine(2.5));
+  check(neg_machine.has_value() && *neg_machine->to_double() == -2.5,
+        "[AUDIT-P0-#1] numeric_neg(machine(2.5)) = -2.5");
+
+  // [AUDIT-P0-#2] Promoção mista fora do alcance de double: AUSÊNCIA (nullopt), nunca zero
+  // exato silencioso. Probe RED: add(machine(1.0), huge) devolvia NumericValue{} (kind
+  // Integer, to_rational()=0). Operando exato com 401 dígitos: to_double() é nullopt.
+  const NumericValue huge = NumericValue::rational(
+      Rational(Integer::from_decimal(std::string(401, '1'))));
+  check(!huge.to_double().has_value(),
+        "[AUDIT-P0-#2] pré-condição: operando exato de 401 dígitos fora de double");
+  check(!numeric_add(NumericValue::machine(1.0), huge).has_value(),
+        "[AUDIT-P0-#2] machine + huge fora de double é ausência, não zero silencioso");
+  check(!numeric_sub(huge, NumericValue::machine(1.0)).has_value(),
+        "[AUDIT-P0-#2] huge - machine fora de double é ausência");
+  check(!numeric_mul(NumericValue::machine(2.0), huge).has_value(),
+        "[AUDIT-P0-#2] machine * huge fora de double é ausência");
+  check(!numeric_div(NumericValue::machine(1.5), huge).has_value(),
+        "[AUDIT-P0-#2] machine / huge fora de double é ausência, não zero silencioso");
+  check(!numeric_div(huge, NumericValue::machine(2.0)).has_value(),
+        "[AUDIT-P0-#2] huge / machine fora de double é ausência, não zero silencioso");
 
   // Borda facade↔API exata-grande: fora de long long é RECUSA NOMEADA, jamais truncamento.
   const Rational huge_rational(Integer::from_decimal("1208925819614629174706176"));
@@ -154,11 +197,12 @@ void test_numeric_core_facade() {
   check(implicit_int.kind() == NumericKind::Integer && implicit_rat.kind() == NumericKind::Rational &&
             implicit_machine.kind() == NumericKind::MachineReal,
         "[C++23] construtores implícitos roteiam cada entrada ao domínio certo");
-  const NumericValue implicit_sum = numeric_add(implicit_int, implicit_rat);
-  check(implicit_sum.kind() == NumericKind::Rational && *implicit_sum.to_rational() == Rational(16, 3),
+  const auto implicit_sum_opt = numeric_add(implicit_int, implicit_rat);
+  check(implicit_sum_opt.has_value() && implicit_sum_opt->kind() == NumericKind::Rational &&
+            *implicit_sum_opt->to_rational() == Rational(16, 3),
         "[C++23] 5 + 1/3 permanece EXATO com operandos implícitos (5=15/3; 15/3+1/3=16/3)");
-  const NumericValue implicit_mixed = numeric_add(implicit_rat, implicit_machine);
-  check(implicit_mixed.kind() == NumericKind::MachineReal,
+  const auto implicit_mixed_opt = numeric_add(implicit_rat, implicit_machine);
+  check(implicit_mixed_opt.has_value() && implicit_mixed_opt->kind() == NumericKind::MachineReal,
         "[C++23] promoção mista com operandos implícitos → MachineReal rotulado");
 }
 

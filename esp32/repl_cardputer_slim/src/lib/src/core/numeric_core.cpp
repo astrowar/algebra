@@ -97,13 +97,16 @@ std::optional<double> NumericValue::to_double() const {
 
 namespace {
 
-// Promoción autorizada pelo dono: qualquer operando aproximado domina — o resultado é MachineReal
+// Promoção autorizada pelo dono: qualquer operando aproximado domina — o resultado é MachineReal
 // e carrega consigo a condição de rotulação [aproximado] em toda publicação que o consuma.
-NumericValue promote_mixed(const NumericValue& left, const NumericValue& right,
-                           double (*op)(double, double)) {
+// Operando
+// exato fora do alcance de double (to_double() ausente) é AUSÊNCIA — nunca NumericValue()
+// (zero exato), que seria um resultado matemático falso e indistinguível de um legítimo.
+std::optional<NumericValue> promote_mixed(const NumericValue& left, const NumericValue& right,
+                                          double (*op)(double, double)) {
   const auto left_double = left.to_double();
   const auto right_double = right.to_double();
-  if (!left_double || !right_double) return NumericValue();   // magnitudes fora de double: ausência
+  if (!left_double || !right_double) return std::nullopt;
   return NumericValue::machine(op(*left_double, *right_double));
 }
 
@@ -112,42 +115,60 @@ NumericValue promote_mixed(const NumericValue& left, const NumericValue& right,
 /* [C++23] Dispatch por API pública já pinada (to_rational/to_double): sem amizade, sem campos
  * paralelos — o variant É o discriminador. Cada combinação cai em exatamente UMA linha da tabela
  * de promoção §10; o construtor implícito carrega o rótulo honesto do destino. */
-NumericValue numeric_add(const NumericValue& left, const NumericValue& right) {
+std::optional<NumericValue> numeric_add(const NumericValue& left, const NumericValue& right) {
   if (left.is_machine() || right.is_machine())
     return promote_mixed(left, right, [](double a, double b) { return a + b; });
-  return NumericValue(canon_rat_add(*left.to_rational(), *right.to_rational()));
+  const auto left_exact = left.to_rational();
+  const auto right_exact = right.to_rational();
+  if (!left_exact || !right_exact) return std::nullopt;  // defensivo: is_exact() garante presença
+  return NumericValue(canon_rat_add(*left_exact, *right_exact));
 }
 
-NumericValue numeric_sub(const NumericValue& left, const NumericValue& right) {
+std::optional<NumericValue> numeric_sub(const NumericValue& left, const NumericValue& right) {
   if (left.is_machine() || right.is_machine())
     return promote_mixed(left, right, [](double a, double b) { return a - b; });
-  return NumericValue(canon_rat_add(*left.to_rational(), canon_rat_neg(*right.to_rational())));
+  const auto left_exact = left.to_rational();
+  const auto right_exact = right.to_rational();
+  if (!left_exact || !right_exact) return std::nullopt;
+  return NumericValue(canon_rat_add(*left_exact, canon_rat_neg(*right_exact)));
 }
 
-NumericValue numeric_mul(const NumericValue& left, const NumericValue& right) {
+std::optional<NumericValue> numeric_mul(const NumericValue& left, const NumericValue& right) {
   if (left.is_machine() || right.is_machine())
     return promote_mixed(left, right, [](double a, double b) { return a * b; });
-  return NumericValue(canon_rat_mul(*left.to_rational(), *right.to_rational()));
+  const auto left_exact = left.to_rational();
+  const auto right_exact = right.to_rational();
+  if (!left_exact || !right_exact) return std::nullopt;
+  return NumericValue(canon_rat_mul(*left_exact, *right_exact));
 }
 
 std::optional<NumericValue> numeric_div(const NumericValue& left, const NumericValue& right) {
-  if (right.is_machine()) {
-    const auto divisor = right.to_double();
-    if (!divisor || *divisor == 0.0) return std::nullopt;   // recusa NOMEADA por ausência
+  // Qualquer operando MachineReal força promoção: o caminho exato abaixo só é válido se
+  // AMBOS são exatos — o guard anterior olhava só `right`, e `*left.to_rational()` com
+  // `left` MachineReal dereferenciava nullopt (UB, audit P0 #1).
+  if (left.is_machine() || right.is_machine()) {
+    if (right.is_machine()) {
+      const auto divisor = right.to_double();
+      if (!divisor || *divisor == 0.0) return std::nullopt;  // denominador zero aproximado
+    } else if (right.to_rational() == Rational{}) {
+      return std::nullopt;  // denominador exato zero, com numerador aproximado
+    }
     return promote_mixed(left, right, [](double a, double b) { return a / b; });
   }
-  const Rational right_exact = *right.to_rational();
-  if (right_exact == Rational{}) return std::nullopt;
-  const auto quotient = canon_rat_div(*left.to_rational(), right_exact);
-  return NumericValue(quotient.value_or(Rational{}));
+  const auto left_exact = left.to_rational();
+  const auto right_exact = right.to_rational();
+  if (!left_exact || !right_exact || *right_exact == Rational{}) return std::nullopt;
+  const auto quotient = canon_rat_div(*left_exact, *right_exact);
+  return quotient ? std::optional<NumericValue>(NumericValue(*quotient)) : std::nullopt;
 }
 
-NumericValue numeric_neg(const NumericValue& value) {
+std::optional<NumericValue> numeric_neg(const NumericValue& value) {
   if (value.is_machine()) {
     const auto magnitude = value.to_double();
-    return magnitude ? NumericValue(-*magnitude) : NumericValue{};
+    return magnitude ? std::optional<NumericValue>(NumericValue(-*magnitude)) : std::nullopt;
   }
-  return NumericValue(canon_rat_neg(*value.to_rational()));
+  const auto exact = value.to_rational();
+  return exact ? std::optional<NumericValue>(NumericValue(canon_rat_neg(*exact))) : std::nullopt;
 }
 
 NumericFacadeBoundary numeric_accepts(const Rational& exact) {

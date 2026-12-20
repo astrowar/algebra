@@ -64,16 +64,27 @@ class NumericValue {
 
 
 // ===== Promoção e operações (tabela da spec §10) =========================================
-// add/sub/mul nunca falham entre si; div recusa denominador zero com AUSÊNCIA (nullopt), jamais
-// inf/NaN disfarcado de número (§6 da spec: Extended não se confunde com IEEE). pow com expoente
-// negativo inteiro cai na mesma recusa. Resultados seguem a tabela:
+// Todas devolvem `std::optional<NumericValue>`: AUSÊNCIA (nullopt) é o único canal de recusa —
+// jamais um zero silencioso (o valor `NumericValue{}` é um número legítimo, não um erro) e
+// jamais inf/NaN disfarcado de número (§6 da spec: Extended não se confunde com IEEE).
+// Recusas: (1) denominador zero em div (exato ou MachineReal); (2) promoção mista em que algum
+// operando exato está fora do alcance de double (`to_double()` ausente — magnitude não
+// representável no mundo aproximado). exato+exato NUNCA é nullopt (canon_rat_* é infalível).
+// Resultados seguem a tabela:
 //   Integer+Integer → Integer | *_+Rational → Rational | qualquer+MachineReal → MachineReal.
-SYMMATH_API NumericValue numeric_add(const NumericValue& left, const NumericValue& right);
-SYMMATH_API NumericValue numeric_sub(const NumericValue& left, const NumericValue& right);
-SYMMATH_API NumericValue numeric_mul(const NumericValue& left, const NumericValue& right);
+// [BREAKING — audit P0 #1/#2, docs/fix_numeric_facade_optional.md] add/sub/mul/neg passaram
+// de `NumericValue` para `std::optional<NumericValue>`, unificando-se com numeric_div (e com
+// gaussian_*/RationalInterval): antes, promoção mista fora de double devolvia zero exato
+// silencioso e numeric_div dereferenciava nullopt quando o operando ESQUERDO era MachineReal.
+SYMMATH_API std::optional<NumericValue> numeric_add(const NumericValue& left,
+                                                    const NumericValue& right);
+SYMMATH_API std::optional<NumericValue> numeric_sub(const NumericValue& left,
+                                                    const NumericValue& right);
+SYMMATH_API std::optional<NumericValue> numeric_mul(const NumericValue& left,
+                                                    const NumericValue& right);
 SYMMATH_API std::optional<NumericValue> numeric_div(const NumericValue& left,
                                                     const NumericValue& right);
-SYMMATH_API NumericValue numeric_neg(const NumericValue& value);
+SYMMATH_API std::optional<NumericValue> numeric_neg(const NumericValue& value);
 
 // Borda facade↔API exata-grande: Integer arbitrário fora do alcance de long long NÃO entra aqui
 // (ausência nomeada); use a API Rational/Integer existente para ele.
