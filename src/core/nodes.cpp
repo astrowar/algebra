@@ -62,7 +62,7 @@ bool is_list(const Expression& expression) {
 
 Expression rebuild(NodeType head, const std::vector<Expression>& arguments) {
   auto node = new_node(head);
-  for (const auto& argument : arguments) push_operand(node, argument, "custom_function");
+  for (const auto& argument : arguments) push_operand(node, argument, "rebuild");
   return Expression(adopt(std::move(node)));
 }
 

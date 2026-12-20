@@ -86,15 +86,17 @@ SYMMATH_API DegreeResult degree(const Expression& expression, const Expression& 
 
 /// Quociente da divisão polinomial exata sobre Q[v] (coeficientes racionais arbitrários).
 /// Pré-condição matemática: divisível em Q[v]; fora do domínio (variável não atômica,
-/// expoente fraco...) a saída é identidade honesta, nunca palpite.
+/// expoente fraco...) a saída é AUSÊNCIA (Expression() nulo), nunca palpite nem identidade.
 /// Ex.: `polynomial_quotient(x^2 - 1, x - 1, x)` vale x + 1.
 SYMMATH_API Expression polynomial_quotient(const Expression& numerator, const Expression& denominator,
                                const Expression& variable);
-/// Resto da divisão polinomial sobre Q[v]; mesma disciplina de ausência do quociente.
+/// Resto da divisão polinomial sobre Q[v]; mesma disciplina de ausência do quociente
+/// (Expression() nulo fora do domínio).
 /// Ex.: `polynomial_remainder(x^2, x - 1, x)` vale o escalar 1.
 SYMMATH_API Expression polynomial_remainder(const Expression& numerator, const Expression& denominator,
                                 const Expression& variable);
-/// MDC polinomial sobre Q[v]; gcd(a, 0) == a (normalizado); fora do domínio, identidade honesta.
+/// MDC polinomial sobre Q[v]; gcd(a, 0) == a (normalizado); fora do domínio, AUSÊNCIA
+/// (Expression() nulo — ver polynomial_gcd_report para a recusa nomeada de cada frente).
 /// Ex.: `polynomial_gcd(x^2 - 1, x - 1, x)` vale x - 1.
 SYMMATH_API Expression polynomial_gcd(const Expression& a, const Expression& b);
 

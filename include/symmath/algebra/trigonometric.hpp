@@ -46,14 +46,17 @@ SYMMATH_API Expression trig_to_exp(const Expression& expression);
 /// Direção inversa: exponenciais de volta a trigonométricas (análogo de ExpToTrig).
 SYMMATH_API Expression exp_to_trig(const Expression& expression);
 
-/// STUB FIEL DECLARADO: devolve a própria entrada (contrato de identidade do README).
-/// Existe para que chamadas futuras não mudem de assinatura; operation_is_stub(FunctionExpand)
-/// reporta o estado real em runtime.
+/// Expande a superfície trigonométrica (ângulos compostos) e distribui sobre a forma
+/// resultante via expand(). Formas sem superfície trigonométrica — e especiais como
+/// gamma — permanecem fiéis (identidade). operation_is_stub(FunctionExpand) é diagnóstico
+/// de build, não descrição desta face.
 SYMMATH_API Expression function_expand(const Expression& expression);
 
 // power_expand exige hipoteses adequadas ou allow_conditional explicito:
 // (x*y)^p -> x^p * y^p nao vale em todo dominio.
 SYMMATH_API Expression power_expand(const Expression& expression, const Assumptions& assumptions);
-SYMMATH_API Expression power_expand(const Expression& expression, bool allow_conditional = false);
+// allow_conditional=true reusa a MESMA guarda demonstrável da variante com Assumptions
+// (sem hipóteses nenhuma guarda existe, logo hoje não há diferença de comportamento
+// entre allow_conditional=true e Assumptions{}; não há canal público de warning).
 
 }  // namespace symmath

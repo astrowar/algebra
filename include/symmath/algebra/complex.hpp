@@ -14,7 +14,9 @@ namespace symmath {
 /// Ausência honesta: formas fora do alcance reconhecido permanecem intactas.
 /// Ex.: `complex_expand(complex_number(number(1), number(2)) + number(3))` combina as partes reais.
 SYMMATH_API Expression complex_expand(const Expression& expression);
-/// Variante sob hipóteses (ex.: real(x) habilita regras condicionadas).
+/// Variante sob hipóteses: aceita o parâmetro por compatibilidade de assinatura, mas hoje
+/// NÃO altera o resultado — o fechamento só toca operandos LITERAIS em Q(i), independentes
+/// das variáveis hipotecadas (ver src/algebra/complex.cpp).
 SYMMATH_API Expression complex_expand(const Expression& expression, const Assumptions& assumptions);
 
 // --- Operacoes pontuais sobre Complex (aditivo; docs/TODO.md §CPL §4) -----------------

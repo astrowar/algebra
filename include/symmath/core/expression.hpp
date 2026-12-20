@@ -376,7 +376,9 @@ SYMMATH_API Expression make_mul(const std::vector<Expression>& factors);
 /// Nó Pow(base, exponent) com exatamente 2 operandos. Não valida domínio:
 /// `pow(x, 1/2)` é a representação canônica de sqrt(x).
 SYMMATH_API Expression make_pow(const Expression& base, const Expression& exponent);
-/// Aplicação de função elementar conhecida (nó Fn). Aridade validada pelo núcleo da espécie.
+/// Aplicação de função elementar conhecida (nó Fn). Construção bruta (DEC-52): a aridade
+/// e o kind NÃO são validados aqui — `make_fn(FnKind::None, {x})` ou aridade errada
+/// produzem um nó inválido que `node_invariants_hold` detecta e o formatador rotula.
 /// Ex.: `make_fn(FnKind::Sin, {x}) == sin(x)`.
 SYMMATH_API Expression make_fn(FnKind kind, const std::vector<Expression>& args);
 
@@ -403,8 +405,10 @@ SYMMATH_API Expression list(const std::vector<Expression>& elements);
 /// True quando o nó é List. Ausência: expressão nula ou de outra espécie => false (predicado puro).
 SYMMATH_API bool is_list(const Expression& expression);
 
-// Reconstrui um no trocando apenas o cabecalho estrutural, preservando os operandos.
-// E a base de Apply[f, expr, 0] (troca de head) e de adaptadores de tipo.
+// Constrói um nó NOVO a partir de (head, argumentos) — não recebe nó-fonte, logo não
+// preserva payload algum: FnKind, identidade de função customizada e payloads escalares
+// (Rational/Numeric/Symbol) nascem padrão para o head pedido. É a base de Apply[f, expr, 0]
+// (troca de head) e de adaptadores de tipo, sempre com os argumentos já montados à mão.
 SYMMATH_API Expression rebuild(NodeType head, const std::vector<Expression>& arguments);
 
 // --- Valores estendidos (§A do calculo) --------------------------------------
@@ -523,6 +527,8 @@ SYMMATH_API inline Expression operator+(const Expression& a, long long b) { retu
 SYMMATH_API inline Expression operator-(const Expression& a, long long b) { return a - number(b); }
 SYMMATH_API inline Expression operator*(const Expression& a, long long b) { return a * number(b); }
 SYMMATH_API inline Expression operator/(const Expression& a, long long b) { return a / number(b); }
+SYMMATH_API inline Expression operator^(const Expression& a, long long b) { return pow(a, b); }
+SYMMATH_API inline Expression operator^(long long a, const Expression& b) { return pow(number(a), b); }
 
 /// Fábricas do catálogo elementar: cada uma constrói o nó Fn correspondente,
 /// SEM avaliar nem verificar domínio (ex.: `sin(number(0))` permanece a árvore, não 0).
@@ -545,6 +551,11 @@ SYMMATH_API Expression tanh(const Expression& x);
 SYMMATH_API Expression arcsin(const Expression& x);
 SYMMATH_API Expression arccos(const Expression& x);
 SYMMATH_API Expression arctan(const Expression& x);
+/// Funções especiais do catálogo já definidas em src/core/expression.cpp (FnKind::Erf/Floor/Sign);
+/// declaração aditiva — antes só alcançáveis por `make_fn`.
+SYMMATH_API Expression erf(const Expression& x);
+SYMMATH_API Expression floor(const Expression& x);
+SYMMATH_API Expression sign(const Expression& x);
 
 // Recíprocos trig/hiperbólicas — AÇÚCAR ESTRUCTURAL (DEC-06 = OPCAO_B, docs/TODO.md §DEC).
 // NINGÚN enumerador nuevo en FnKind: sec(x) es POR CONSTRUCCIÓN pow(cos(x), -1) y análogamente
@@ -573,8 +584,10 @@ SYMMATH_API bool expr_equal(const Expression& a, const Expression& b);   // igua
 SYMMATH_API std::size_t count_nodes(const Expression& e);
 
 /// Impressão via o formatador único (src/internal/text.cpp): dump prefixado estável
-/// (`add(x,mul(2,y))`...). Removido no perfil SYMMATH_NO_IO.
+/// (`add(x,mul(2,y))`...). Removido no perfil SYMMATH_NO_IO (declaração e definição).
+#ifndef SYMMATH_NO_IO
 SYMMATH_API std::ostream& operator<<(std::ostream& os, const Expression& e);  // via formatador
+#endif
 
 }  // namespace symmath
 

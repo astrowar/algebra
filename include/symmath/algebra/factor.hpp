@@ -39,8 +39,9 @@ struct FactorEntry {
 /// Ex.: `factor_list(x^2 - 1)` tem duas entradas com exponent 1.
 SYMMATH_API std::vector<FactorEntry> factor_list(const Expression& expression);
 
-/// Fatoração completa na EXTENSÃO ALGÉBRICA permitida pelas hipóteses declaradas
-/// (sem hipóteses o alcance é o mesmo domínio de Q de factor()).
+/// Fatoração completa SOBRE Q, hoje: extensões algébricas radicais (ex.: x²−2 em
+/// (x−√2)(x+√2)) são GAP documentado em factor.cpp — esta face atualmente delega a
+/// factor(expression, assumptions), sem alargar o domínio.
 /// Ausência honesta: mesma disciplina de factor() (identidade quando não fatora);
 /// para raízes explícitas acima do alcance daqui, o caminho é solver/solve.hpp.
 SYMMATH_API Expression factor_complete(const Expression& expression);

@@ -86,6 +86,9 @@ struct LimitOptions {
 // (cenario "dec10-convencao-temporaria-bilateral-ramo"). Quando DEC-04/A chegar: esses casos
 // viram Unknown (falta de dominio lateral); 0+ = 0 e a rota de polos (+-∞/DoesNotExist)
 // permanecem inalterados.
+// `assumptions` é aceito por compatibilidade de assinatura (convenção A3), mas hoje as
+// regras escalares de limit() não o consultam: ele é repassado por limit_vector e descartado
+// em limit/limit_nested/limit_multivariate. Não prometa regra condicionada por hipótese aqui.
 SYMMATH_API LimitResult limit(const Expression& expression, const LimitPoint& point,
                   const Assumptions& assumptions = {}, const LimitOptions& options = {});
 

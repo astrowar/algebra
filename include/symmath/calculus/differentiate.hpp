@@ -55,7 +55,8 @@ SYMMATH_API inline DiffVar diff_var(const Expression& variable, const Expression
 
 /// Derivada como EXPRESSÃO: D[f, x] — regras formais do núcleo.
 /// Ausência honesta: formas fora das regras cobertas (função do usuário sem definição,
-/// |x| sem hipótese...) devolvem a PRÓPRIA ENTRADA; para motivo nomeado use derive_vector().
+/// |x| sem hipótese...) devolvem expressão NULA (Expression()), NÃ£o a entrada; para motivo
+/// nomeado use differentiate_with_reason().
 /// Ex.: `differentiate(pow(x,2), x)` vale 2·x como árvore.
 SYMMATH_API Expression differentiate(const Expression& expression, const Expression& variable);
 /// Variante sob hipóteses.

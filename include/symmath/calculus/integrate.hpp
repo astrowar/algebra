@@ -206,6 +206,8 @@ SYMMATH_API IntegrationResult integrate(const Expression& expression, const Expr
 
 /// Integral definida sobre um intervalo simples; convergência segue ConditionPolicy
 /// (`options.conditions`). Ausência: mesma disciplina de integrate() — o canal carrega motivo.
+/// `options.opts.constants` (ConstantPolicy) não altera o VALOR: a constante cancela em
+/// F(b)−F(a); principal_value é intenção registrada, com o mesmo status declarativo.
 /// Convenção A3: `assumptions` posicional imediatamente antes de `options`.
 /// [FTC-PARAM] Bordas COM SÍMBOLO LIVRE ('a','b','x'): sob primitiva confirmada pelo oráculo e sem
 /// veto de polo de catálogo/colisão de borda, publica F(upper)−F(lower) como Expressão paramétrica —
