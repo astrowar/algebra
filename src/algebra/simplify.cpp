@@ -172,15 +172,53 @@ bool unit_product(const Rational& left, const Rational& right) {
   return canon_rat_mul(left, right) == Rational(1);
 }
 
+// Valor racional de um literal racional, de potencia de literal racional com
+// expoente inteiro (2^(-1) -> 1/2) ou de produto de literais racionais
+// (mul(1, 2^(-1)) -> 1/2, a forma que o REPL da a `1/2` digitada):
+// try_rational() nao avalia essas formas — sem isto as regras de radical
+// ficavam cegas a qualquer 1/n digitada no REPL.
+std::optional<Rational> literal_rational(const Expression& expr) {
+  if (const auto value = expr.try_rational()) return value;
+  if (expr.type() == NodeType::Mul) {
+    Rational product(1);
+    for (const Expression& factor : expr.args()) {
+      const auto part = literal_rational(factor);
+      if (!part.has_value()) return std::nullopt;
+      product = Rational(product.numerator() * part->numerator(),
+                         product.denominator() * part->denominator());
+    }
+    return product;
+  }
+  if (expr.type() != NodeType::Pow) return std::nullopt;
+  const auto args = expr.args();
+  if (args.size() != 2u) return std::nullopt;
+  const auto base = args[0].try_rational();
+  const auto exponent = args[1].try_rational();
+  if (!base.has_value() || !exponent.has_value() || !exponent->is_integer() || base->is_zero())
+    return std::nullopt;
+  const long long power = exponent->numerator().to_long_long();
+  Rational result(1);
+  const Rational step = power < 0 ? Rational(base->denominator(), base->numerator())
+                                  : *base;
+  for (long long i = 0; i < (power < 0 ? -power : power); ++i)
+    result = Rational(result.numerator() * step.numerator(),
+                      result.denominator() * step.denominator());
+  return result;
+}
+
 // sqrt(x^2) -> x somente com positive(x): sem ela o resultado correto seria |x|.
+// Expoentes aceitos via literal_rational() (nao so no Rational): o REPL
+// construi 1/2 como 2^(-1) (divisao vira potencia), e a regra tem de enxergar
+// a forma do REPL tanto quanto a fabrica sqrt() da lib.
 std::optional<Expression> power_radical_rule(const Expression& expr, const Assumptions& assumptions) {
+  if (expr.type() != NodeType::Pow) return std::nullopt;
   const auto args = expr.args();
   if (args.size() != 2 || args[0].type() != NodeType::Pow) return std::nullopt;
   const auto inner = args[0].args();
-  if (inner.size() != 2 || args[1].type() != NodeType::Rational ||
-      inner[1].type() != NodeType::Rational)
-    return std::nullopt;
-  if (!unit_product(inner[1].rational_value(), args[1].rational_value())) return std::nullopt;
+  const auto inner_exp = inner.size() == 2u ? literal_rational(inner[1]) : std::nullopt;
+  const auto outer_exp = literal_rational(args[1]);
+  if (!inner_exp.has_value() || !outer_exp.has_value()) return std::nullopt;
+  if (!unit_product(*inner_exp, *outer_exp)) return std::nullopt;
   if (!assumptions.has_positive(inner[0])) return std::nullopt;
   return inner[0];
 }
@@ -189,12 +227,11 @@ std::optional<Expression> power_radical_rule(const Expression& expr, const Assum
 // Mesma disciplina da forma pow: sem positive(x) o certo seria |x| — ausência honesta.
 // Base com outro conteúdo (x·y, x³, coeficiente) NÃO casa: recusa nomeada pelo retorno nulo.
 std::optional<Expression> product_square_rule(const Expression& expr, const Assumptions& assumptions) {
+  if (expr.type() != NodeType::Pow) return std::nullopt;
   const auto args = expr.args();
-  if (args.size() != 2 || args[0].type() != NodeType::Mul ||
-      args[1].type() != NodeType::Rational)
-    return std::nullopt;
-  const Rational one_half(1, 2);
-  if (args[1].rational_value() != one_half) return std::nullopt;
+  if (args.size() != 2 || args[0].type() != NodeType::Mul) return std::nullopt;
+  const auto outer_exp = literal_rational(args[1]);
+  if (!outer_exp.has_value() || *outer_exp != Rational(1, 2)) return std::nullopt;
   const auto factors = args[0].args();
   if (factors.size() != 2 || !(factors[0] == factors[1])) return std::nullopt;
   if (!assumptions.has_positive(factors[0])) return std::nullopt;

@@ -47,4 +47,15 @@ SYMMATH_API FrontierReport expand_all_report(const Expression& expression);
 SYMMATH_API FrontierReport expand_all_report(const Expression& expression,
                                             const Assumptions& assumptions);
 
+/// Expansao de `Piecewise` sob aritmetica (análogo de PiecewiseExpand do Wolfram,
+/// medido no oráculo 12.3): distribui `Add`/`Mul` sobre os casos e `Pow` com
+/// expoente inteiro >= 0 literal sobre cada valor; o produto de DOIS `Piecewise`
+/// combina os casos por produto cartesiano com `cond_and` nas condicoes. As
+/// condicoes sao preservadas (sem simplificacao de condicoes); o caso padrao
+/// (`otherwise`) distribui como qualquer caso. Sem superficie `Piecewise`, ou
+/// expoente nao inteiro literal, a forma permanece fiel (identidade classe-L).
+/// Ex.: `piecewise_expand(2 * piecewise({{x>0, x}, {x<=0, -x}}))` vale o
+/// `Piecewise` com valores `2*x` e `-2*x` sob as mesmas condicoes.
+SYMMATH_API Expression piecewise_expand(const Expression& expression);
+
 }  // namespace symmath

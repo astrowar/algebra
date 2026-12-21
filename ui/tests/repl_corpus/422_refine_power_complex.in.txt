@@ -1,0 +1,6 @@
+assume x>0
+refine(abs(x))
+refine(sqrt(x^2))
+refine(sqrt(x*y))
+power_expand((x*y)^(1/2))
+complex_expand((1+2*i)^2)

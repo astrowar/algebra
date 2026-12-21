@@ -1,0 +1,6 @@
+y + 2*x*y + x^2*y
+1
+-2*Sin[Pi/4 - x]*Sin[Pi/4 + x]
+Sin[x + y]
+x^2*y^2
+-5 + 10*I

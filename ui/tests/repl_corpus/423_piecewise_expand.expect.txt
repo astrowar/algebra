@@ -1,0 +1,4 @@
+piecewise(x>0,x,x<=0,-x)[exato] piecewise((x > 0),x,(x <= 0),-x)
+piecewise_expand(2*piecewise(x>0,x,x<=0,-x))[exato] piecewise((x > 0),2 * x,(x <= 0),-2 * x)
+piecewise_expand(piecewise(x>0,x^2,0)^2)[exato] piecewise((x > 0),x^4,0)
+piecewise_expand(piecewise(x>0,x,x<=0,-x)*piecewise(x>0,1,x<=0,2))[exato] piecewise(and((x > 0),(x > 0)),x,and((x > 0),(x <= 0)),2 * x,and((x <= 0),(x > 0)),-x,and((x <= 0),(x <= 0)),-2 * x)

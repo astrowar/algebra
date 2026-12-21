@@ -1,0 +1,4 @@
+Piecewise[{{x, x > 0}, {-x, x <= 0}}]
+Piecewise[{{-2*x, x <= 0}}, 2*x]
+Piecewise[{{x^4, x > 0}}, 0]
+Piecewise[{{-2*x, x <= 0}}, x]

@@ -1,0 +1,4 @@
+piecewise(x>0,x,x<=0,-x)
+piecewise_expand(2*piecewise(x>0,x,x<=0,-x))
+piecewise_expand(piecewise(x>0,x^2,0)^2)
+piecewise_expand(piecewise(x>0,x,x<=0,-x)*piecewise(x>0,1,x<=0,2))
