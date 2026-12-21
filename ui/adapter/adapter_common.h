@@ -76,17 +76,8 @@ struct InequalitySolution {
   std::vector<Expression> pieces; /* união disjuntiva: átomo/conjunção por trecho */
   bool empty_proven = false;      /* relação FALSA em toda reta: conjunto vazio PROVADO */
 };
-struct DeqClassification {
-  bool ok = false;
-  OdeClass kind = OdeClass::Unspecified;
-  long long order = 0;
-  std::vector<Expression> coeffs;   /* p_k por ordem crescente */
-  Expression fx;                    /* DirectIntegrate: y^(n) = f(x) */
-  Expression px, qx;                /* FirstOrderLinear: y' + p(x)*y = q(x) */
-  Expression cond_nonzero;
-  std::string note;
-};
-
+/* [P0/ode] DeqClassification migrou para a lib: OdeClassificationResult /
+ * classify_ode_equation em symmath/solver/ode_exact.hpp. */
 /* globais de estado do adaptador (definidos nos modulos; escopo de processo,
  * como antes da Fase 3 — modelo de processo unico documentado em cada uso) */
 extern char g_conv_detail[96];
@@ -173,32 +164,15 @@ sm_status deq_publish(const SymbolicOdeResult& r, sm_result* out, bool* too_big)
 bool contains_symbol_of(const Expression& expr, const Expression& target);
 Expression deq_fold(const Expression& e);
 Expression deq_add(const Expression& a, const Expression& b);
-bool deq_is_dependent(const Expression& e, const Expression& dependent);
 void deq_collect_factors(const Expression& node, std::vector<Expression>* out);
-bool deq_monomial(const Expression& node, const Expression& dependent, const Expression& variable,
-                  bool constants_only, Expression* coeff, long long* order);
-bool deq_derivative_term(const Expression& term, const Expression& dependent,
-                         const Expression& variable, Expression* coeff, long long* order);
 bool expr_is_declared_symbol(const Expression& e);
 bool declared_hypothesized_diff(const Expression& e, const Expression& variable,
                                 long long order, Expression* out, const char** reason,
                                 bool* var_covered);
 bool formal_differentiation_extend(const Expression& e, long long extra,
                                    const Expression& variable, Expression* out);
-long long deq_binomial_small(long long n, long long k);
-bool deq_expand_from_base(const Expression& base, long long k, const Expression& dependent,
-                          const Expression& variable, Expression* out);
-bool deq_expand_deriv_node(const Expression& node, const Expression& dependent,
-                           const Expression& variable, Expression* out);
-bool deq_preexpand_tree(const Expression& in, const Expression& dependent,
-                        const Expression& variable, Expression* out);
-bool deq_contains_approximation(const Expression& node);
-DeqClassification classify_deq_equation(const Expression& eq, const Expression& dependent,
-                                       const Expression& variable);
 bool deq_parse_relation(const char* text, Expression* lhs, Expression* rhs,
                         bool* parsed_as_expression);
-Expression free_side_of(const DeqClassification& found);
-Expression deq_nonzero_or_null(const Expression& value);
 sm_status deq_equation_route(const char* const* argv, int argc, sm_result* out);
 sm_status op_deq(const char* const* argv, int argc, sm_result* out);
 sm_status op_limit(const char* const* argv, int argc, sm_result* out);

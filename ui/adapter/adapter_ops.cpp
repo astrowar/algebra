@@ -587,13 +587,7 @@ bool contains_symbol_of(const Expression& expr, const Expression& target) {
   return false;
 }
 
-/* Lado direito da equação tal como as classes a consomem: negativo da parcela livre de eq. */
-Expression free_side_of(const DeqClassification& found) {
-  const Expression free_part =
-      (found.kind == OdeClass::DirectIntegrate) ? found.fx : found.qx;
-  if (free_part.is_null()) return number(0);
-  return expand(make_mul({number(-1), free_part}));
-}
+/* [P0/ode] free_side_of migrou para a lib (ode_classify_negated_free_side). */
 
 sm_status op_limit(const char* const* argv, int argc, sm_result* out) {
   Expression f, x, at;

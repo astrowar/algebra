@@ -171,6 +171,7 @@ add_library(symmath
   src/solver/cardano_detail.cpp
   src/solver/trig_solve.cpp
   src/solver/ode_exact.cpp
+  src/solver/ode_classify.cpp   # [P0/ode] classify_ode_equation (antes classify_deq_equation no adaptador)
   src/solver/ode_special.cpp
   src/solver/recurrence.cpp          # [SPRINT-2/F3] solve_linear_recurrence (D1 cap 6)
   src/solver/root_isolation.cpp      # [STORM] isolamento certificado de raizes reais (cadeia de Sturm em Q[x])
@@ -699,6 +700,16 @@ target_link_libraries(symmath_math_ode_target_families PRIVATE symmath)
 add_test(NAME math_ode_target_families COMMAND symmath_math_ode_target_families ode_target_families)
 set_tests_properties(math_ode_target_families PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
 add_dependencies(check symmath_math_ode_target_families)
+
+# --- [P0/ode] Classificação por equação: classify_ode_equation (antes classify_deq_equation no
+# adaptador). MESMA receita append-only (runner LOCAL + TU autorregistrado + add_test obrigatório).
+add_executable(symmath_math_ode_classify
+  tests/runner_math_ode_classify.cpp
+  tests/ode_classify_test.cpp)
+target_link_libraries(symmath_math_ode_classify PRIVATE symmath)
+add_test(NAME math_ode_classify COMMAND symmath_math_ode_classify ode_classify)
+set_tests_properties(math_ode_classify PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
+add_dependencies(check symmath_math_ode_classify)
 
 # --- [ODO-OAS] Suíte adversarial OAS-001 + pins da ENUMERAÇÃO AMPLIADA (spec do dono).
 # Organização §19: um TU por grupo em tests/ode/** (api/classification/exact/separable/...),

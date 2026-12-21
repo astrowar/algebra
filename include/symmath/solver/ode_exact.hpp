@@ -81,6 +81,52 @@ struct OdeSpec {
                                    // Ignorado pelas demais classes.
 };
 
+// ===== Classificação por EQUAÇÃO (P0/ode — migrada do adaptador) ==============================
+// `classify_ode_equation(eq, dependent, variable)` é a detecção AUTOMÁTICA da lib: recebe a
+// equação já montada como soma (o adaptador monta eq = lhs + (-1)*rhs a partir de `lhs==rhs`)
+// e devolve um `OdeSpec` PRONTO para `ode_solve_exact` — sem chute de classe: fora das formas
+// lineares reconhecidas (direct/constcoef/Cauchy-Euler/Hermite/Airy/SpecialODE/paramétrico/
+// FirstOrderLinear) `ok` é false e `reason` é tipado. Separable/Exact/Homogênea/Bernoulli NÃO
+// são detectadas a partir de equação (continuam faces declaradas por nome, com specs próprios
+// em ode_families.hpp); Laplace segue sem facility (recusa nomeada no adaptador).
+//
+// Convenções absorvidas pela lib (antes free_side_of/deq_nonzero_or_null no adaptador): o
+// `spec` já carrega o lado livre NEGADO (eq = parte-com-dependente + free_part = 0, logo
+// fx/qx = -free_part) e, nas classes homogêneas (constcoef/Euler/Hermite/Special/paramétrico),
+// um qx nulo-de-fato vira AUSÊNCIA (Expression nula, nunca number(0)). FirstOrderLinear NÃO faz
+// essa conversão: qx segue negado mesmo quando zero. `cond_nonzero` (não-nulo só na rota direct
+// com líder simbólico constante-em-x provado por derivação) viaja separado do spec porque
+// OdeSpec não tem canal para ele: o chamador injeta `nonzero(cond_nonzero)` nas condições.
+// Em recusa (`ok==false`) `spec` não é significativo (só `spec.variable` é preenchido).
+enum class OdeClassificationReason {
+  Direct,                              // "direct"
+  ConstantCoefficients,                // "constcoef"
+  CauchyEuler,                         // "cauchy-euler"
+  HermiteEigenfunction,                // "hermite-eigenfunction"
+  SpecialODE,                          // "special-ode" (Airy ±x)
+  AiryParametric,                      // "airy-parametric" (P ≡ K·x, K constante-em-x)
+  ParametricCoefficients,              // "parametric-coefficients"
+  FirstOrderLinear,                    // "linear"
+  NonconstantFactorUnderDerivative,    // "nonconstant_factor_under_derivative"
+  NoDerivativeTerms,                   // "no_derivative_terms"
+  NonlinearDependentTerm,              // "nonlinear_dependent_term"
+  OrderOrTermUnsupported,              // "order_or_term_unsupported"
+  CoefficientUnsupportedForm           // "coefficient_unsupported_form"
+};
+
+SYMMATH_API const char* ode_classification_reason_name(OdeClassificationReason reason);
+
+struct OdeClassificationResult {
+  bool ok = false;
+  OdeClassificationReason reason = OdeClassificationReason::NoDerivativeTerms;
+  OdeSpec spec;            // pronto para ode_solve_exact quando ok==true
+  Expression cond_nonzero; // nulo salvo na rota direct com líder simbólico (ver acima)
+};
+
+SYMMATH_API OdeClassificationResult classify_ode_equation(const Expression& eq,
+                                                          const Expression& dependent,
+                                                          const Expression& variable);
+
 // Resultado da family-general. Quando `implicit_form` é true, `family` é cond_equal(G_y, F_x+C):
 // relacao implicita declarada como tal, sem fingir explicitabilidade (ex.: y'=-x/y).
 struct SymbolicOdeResult {
