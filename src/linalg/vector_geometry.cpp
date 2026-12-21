@@ -152,7 +152,10 @@ Expression fold_product(const Expression& left_factor, const Expression& right_f
       const Expression f = stack.back();
       stack.pop_back();
       if (f.type() == NodeType::Mul) {
-        for (const Expression& g : f.args()) stack.push_back(g);
+        for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(f); ++ast_arg_i) {
+          const Expression g = ast_arg_at(f, ast_arg_i);
+          stack.push_back(g);
+        }
       } else {
         flat.push_back(f);
       }

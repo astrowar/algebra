@@ -874,7 +874,10 @@ void collect_poles(const Expression& node, const Expression& var, Assumptions& c
       }
   }
   publish_restricted_pole(restricted_pole_source(node, false), var, conditions, found);
-  for (const auto& arg : node.args()) collect_poles(arg, var, conditions, found);
+  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i) {
+    const Expression arg = ast_arg_at(node, ast_arg_i);
+    collect_poles(arg, var, conditions, found);
+  }
 }
 
 }  // namespace
@@ -1139,8 +1142,10 @@ bool node_has_interior_pole(const Expression& node, const Expression& integrand,
             if (lower <= root && root <= upper && residue_is_blown_up(integrand, var, root))
               return true;
   }
-  for (const Expression& arg : node.args())
+  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i) {
+    const Expression arg = ast_arg_at(node, ast_arg_i);
     if (node_has_interior_pole(arg, integrand, var, lower, upper)) return true;
+  }
   return false;
 }
 
@@ -1175,7 +1180,8 @@ RayPoleStatus node_ray_scan(const Expression& node, const Expression& integrand,
               }
             }
   }
-  for (const Expression& arg : node.args()) {
+  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i) {
+    const Expression arg = ast_arg_at(node, ast_arg_i);
     const RayPoleStatus deeper = node_ray_scan(arg, integrand, var, edge, saw_fractional);
     if (deeper == RayPoleStatus::Pole) return RayPoleStatus::Pole;
     if (deeper == RayPoleStatus::FractionalPole) saw_fractional = true;
@@ -1238,8 +1244,10 @@ void node_collect_poles(const Expression& node, const Expression& integrand,
               else bump_pole(audit.interior, root, negative_integer_order(*power));
             }
   }
-  for (const Expression& arg : node.args())
+  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i) {
+    const Expression arg = ast_arg_at(node, ast_arg_i);
     node_collect_poles(arg, integrand, var, lower, upper, audit);
+  }
 }
 
 }  // namespace
@@ -1475,7 +1483,8 @@ std::optional<PvElementaryTerm> read_elementary_term(const Expression& term,
     if (expr_equal(base, var)) {
       linear_seen = true;                             // shift 0: polo na origem
     } else if (base.type() == NodeType::Add && ast_arg_count(base) == 2) {
-      for (const Expression& summand : base.args()) {
+      for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(base); ++ast_arg_i) {
+        const Expression summand = ast_arg_at(base, ast_arg_i);
         if (expr_equal(summand, var)) { linear_seen = true; continue; }
         const auto constant = summand.try_rational();
         if (!constant) return std::nullopt;           // parcela não-linear: defensiva
@@ -1885,7 +1894,8 @@ std::size_t collect_risk_mesh(const Expression& node, RiskMesh& mesh) {
     }
   }
   std::size_t branches_with_risk = 0;
-  for (const Expression& child : node.args()) {
+  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i) {
+    const Expression child = ast_arg_at(node, ast_arg_i);
     const std::size_t child_found = collect_risk_mesh(child, mesh);
     found_here += child_found;
     if (child_found > 0) ++branches_with_risk;

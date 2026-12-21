@@ -84,8 +84,10 @@ std::optional<long long> lcms_denominators(const Hits& left_hits, const Hits& ri
 bool mentions_symbol(const Expression& expr, const Expression& sym) {
   if (expr.is_null()) return false;
   if (expr.type() == NodeType::Symbol) return expr.symbol_identity() == sym.symbol_identity();
-  for (const auto& arg : expr.args())
+  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expr); ++ast_arg_i) {
+    const Expression arg = ast_arg_at(expr, ast_arg_i);
     if (mentions_symbol(arg, sym)) return true;
+  }
   return false;
 }
 
@@ -108,7 +110,8 @@ Expression subst_radicals(const Expression& expr, const Expression& base, const 
   if (expr.is_null()) return expr;
   std::vector<Expression> children;
   bool changed = false;
-  for (const auto& arg : expr.args()) {
+  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expr); ++ast_arg_i) {
+    const Expression arg = ast_arg_at(expr, ast_arg_i);
     const Expression folded = subst_radicals(arg, base, sym, q);
     if (folded.is_null()) return Expression();
     changed = changed || folded != arg;
@@ -267,7 +270,8 @@ Expression subst_radical_base(const Expression& expr, const Expression& old_b,
   if (expr.is_null()) return expr;
   std::vector<Expression> children;
   bool changed = false;
-  for (const auto& arg : expr.args()) {
+  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expr); ++ast_arg_i) {
+    const Expression arg = ast_arg_at(expr, ast_arg_i);
     const Expression folded = subst_radical_base(arg, old_b, new_b, d);
     children.push_back(folded);
     changed = changed || folded != arg;

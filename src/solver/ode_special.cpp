@@ -208,9 +208,8 @@ Expression shifted_exponent(const Expression& exponent, long long delta) {
 // d/dx Z_ν(u) = u'·[s₁·Z_{ν−1}(u) + s₂·(ν/u)·Z_ν(u)] — regra da cadeia sobre o argumento.
 Expression atom_chain_rule(const Expression& atom, int index, const Expression& variable) {
   const SpecialRule& rule = RULE_TABLE[index];
-  const auto arguments = atom.args();
-  const Expression order = arguments[0];
-  const Expression argument = arguments[1];
+  const Expression order = ast_arg_at(atom, 0);
+  const Expression argument = ast_arg_at(atom, 1);
   const Expression inner_derivative = special_derivative(argument, variable);
   if (inner_derivative.is_null()) return Expression();
   const Expression shifted =
@@ -358,7 +357,8 @@ bool integer_x_power(const Expression& expression, const Expression& variable,
   }
   if (expression.type() == NodeType::Mul) {
     long long sum = 0;
-    for (const Expression& part : expression.args()) {
+    for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
+      const Expression part = ast_arg_at(expression, ast_arg_i);
       if (auto value = part.try_rational()) {
         if (*value != Rational{1}) return false;   // racional ≠ 1 na base: não é potência de x
         continue;
@@ -390,8 +390,10 @@ bool monomial_factor(const Expression& factor, const Expression& variable, Expre
     return true;
   }
   if (factor.type() == NodeType::Mul) {
-    for (const Expression& sub_factor : factor.args())
+    for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(factor); ++ast_arg_i) {
+      const Expression sub_factor = ast_arg_at(factor, ast_arg_i);
       if (!monomial_factor(sub_factor, variable, coefficient, exponent, budget)) return false;
+    }
     return true;
   }
   coefficient = make_mul({coefficient, factor});   // átomo opaco do coeficiente
@@ -401,8 +403,10 @@ bool monomial_factor(const Expression& factor, const Expression& variable, Expre
 bool monomial_of(const Expression& expression, const Expression& variable, Expression& coefficient,
                  long long& exponent, unsigned& budget) {
   if (expression.type() == NodeType::Mul) {
-    for (const Expression& factor : expression.args())
+    for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
+      const Expression factor = ast_arg_at(expression, ast_arg_i);
       if (!monomial_factor(factor, variable, coefficient, exponent, budget)) return false;
+    }
     return true;
   }
   return monomial_factor(expression, variable, coefficient, exponent, budget);
@@ -420,7 +424,8 @@ LaurentParse laurent_of(const Expression& expression, const Expression& variable
   unsigned budget = LAURENT_BUDGET;
   if (expression.type() == NodeType::Add) {
     LaurentMap accumulator;
-    for (const Expression& term : expression.args()) {
+    for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
+      const Expression term = ast_arg_at(expression, ast_arg_i);
       const LaurentParse part = laurent_of(term, variable);
       if (!part.ok) return LaurentParse();
       for (const auto& entry : part.terms) {
@@ -574,7 +579,8 @@ Expression special_derivative(const Expression& expression, const Expression& va
     }
     case NodeType::Add: {
       std::vector<Expression> terms;
-      for (const Expression& term : expression.args()) {
+      for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
+        const Expression term = ast_arg_at(expression, ast_arg_i);
         const Expression derived = special_derivative(term, variable);
         if (derived.is_null()) return Expression();
         terms.push_back(derived);
@@ -623,7 +629,10 @@ void distribute_sum(const Expression& expression, std::vector<Expression>& terms
                     DistributeCtx& ctx) {
   if (!ctx.ok) return;
   if (expression.type() == NodeType::Add) {
-    for (const Expression& term : expression.args()) distribute_sum(term, terms, ctx);
+    for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
+      const Expression term = ast_arg_at(expression, ast_arg_i);
+      distribute_sum(term, terms, ctx);
+    }
     return;
   }
   if (expression.type() != NodeType::Mul) {
@@ -632,7 +641,8 @@ void distribute_sum(const Expression& expression, std::vector<Expression>& terms
   }
   std::vector<std::vector<Expression>> factor_terms;
   bool single_term_each = true;
-  for (const Expression& factor : expression.args()) {
+  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
+    const Expression factor = ast_arg_at(expression, ast_arg_i);
     std::vector<Expression> expanded;
     distribute_sum(factor, expanded, ctx);
     if (expanded.size() != 1) single_term_each = false;
@@ -723,8 +733,10 @@ void push_bucket(AuditState& state, int index, const Expression& argument, long 
 // ficariam opacos dentro de fatores Mul e o coletor veria apenas "strays" (medido na fase).
 void flatten_mul_factors(const Expression& expression, std::vector<Expression>& factors) {
   if (expression.type() == NodeType::Mul) {
-    for (const Expression& factor : expression.args())
+    for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
+      const Expression factor = ast_arg_at(expression, ast_arg_i);
       flatten_mul_factors(factor, factors);
+    }
     return;
   }
   if (auto value = expression.try_rational()) {
@@ -758,18 +770,17 @@ void audit_term(const Expression& term, AuditState& state) {
   for (const auto& atom_entry : atoms) {
     const int index = atom_entry.first;
     const Expression& atom = atom_entry.second;
-    const auto arguments = atom.args();
-    const auto offset = order_offset(arguments[0], state.parameter);
+    const auto offset = order_offset(ast_arg_at(atom, 0), state.parameter);
     if (!offset) {
       state.ok = false; return;
     }
     auto collapsed =
-        reduce_order(*offset, state.parameter, arguments[1], index, 64, state.budget);
+        reduce_order(*offset, state.parameter, ast_arg_at(atom, 1), index, 64, state.budget);
     if (collapsed.empty()) {
       state.ok = false; return;
     }
     for (const auto& term_at_window : collapsed)
-      push_bucket(state, index, arguments[1], term_at_window.first,
+      push_bucket(state, index, ast_arg_at(atom, 1), term_at_window.first,
                   make_mul({term_at_window.second, plain_product}));
   }
 }
@@ -849,7 +860,10 @@ void collect_special_ids(const Expression& expression, std::vector<Identifier>& 
   if (auto identity = expression.try_symbol_identity()) {
     if (std::find(out.begin(), out.end(), *identity) == out.end()) out.push_back(*identity);
   }
-  for (const Expression& argument : expression.args()) collect_special_ids(argument, out);
+  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
+    const Expression argument = ast_arg_at(expression, ast_arg_i);
+    collect_special_ids(argument, out);
+  }
 }
 
 // O nó menciona a identidade-símbolo alvo em qualquer profundidade? Guard da classe paramétrica:
@@ -859,8 +873,10 @@ bool mentions_identity(const Expression& node, const Expression& target) {
   const auto own = node.try_symbol_identity();
   const auto wanted = target.try_symbol_identity();
   if (own && wanted && *own == *wanted) return true;
-  for (const Expression& argument : node.args())
+  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i) {
+    const Expression argument = ast_arg_at(node, ast_arg_i);
     if (mentions_identity(argument, target)) return true;
+  }
   return false;
 }
 
@@ -930,8 +946,10 @@ Expression nth_special_power(const Expression& family, const Expression& variabl
 bool contains_airy_node(const Expression& node) {
   if (!node) return false;
   if (airy_node_index(node) >= 0) return true;
-  for (const Expression& argument : node.args())
+  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i) {
+    const Expression argument = ast_arg_at(node, ast_arg_i);
     if (contains_airy_node(argument)) return true;
+  }
   return false;
 }
 
@@ -964,8 +982,10 @@ Expression fold_power_expression(const Expression& expression, unsigned& budget)
   if (--budget == 0) return expression;
   if (expression.type() == NodeType::Add) {
     std::vector<Expression> terms;
-    for (const Expression& term : expression.args())
+    for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
+      const Expression term = ast_arg_at(expression, ast_arg_i);
       terms.push_back(fold_power_expression(term, budget));
+    }
     return make_add(terms);
   }
   if (expression.type() != NodeType::Mul)
@@ -1046,15 +1066,16 @@ bool airy_residual_proven(const Expression& family, const OdeSpec& spec,
                        DistributeCtx& ctx) {
       if (!ctx.ok) return;
       if (expression.type() == NodeType::Add) {
-        const auto args = expression.args();
-        if (args.size() == 1u) { redistribute(args[0], terms, ctx); return; }   // add(t) ≡ t
-        for (const Expression& term : args) redistribute(term, terms, ctx);
+        if (ast_arg_count(expression) == 1u) { redistribute(ast_arg_at(expression, 0), terms, ctx); return; }   // add(t) ≡ t
+        for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i)
+          redistribute(ast_arg_at(expression, ast_arg_i), terms, ctx);
         return;
       }
       if (expression.type() != NodeType::Mul) { terms.push_back(expression); return; }
       std::vector<std::vector<Expression>> factor_terms;
       bool single_term_each = true;
-      for (const Expression& factor : expression.args()) {
+      for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
+        const Expression factor = ast_arg_at(expression, ast_arg_i);
         std::vector<Expression> expanded;
         redistribute(factor, expanded, ctx);
         if (expanded.size() != 1u || !expr_equal(expanded[0], factor))

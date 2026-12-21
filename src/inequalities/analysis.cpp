@@ -17,6 +17,7 @@
 //   * dobra algébrica pós-substituição: simplify (algebra/simplify.hpp).
 // A camada DOUBLE é rotulada honestamente (exact=false nos witnesses): promoção silenciosa
 // entre mundos exato/aproximado permanece proibida (lei D29).
+#include "internal/ast_args.hpp"
 #include "symmath/inequalities/analysis.hpp"
 
 #include <cmath>
@@ -46,7 +47,8 @@ std::optional<Rational> angle_coefficient(const Expression& argument) {
   if (argument.type() == NodeType::Mul) {
     Rational factor(1);
     bool saw_pi = false;
-    for (const Expression& piece : argument.args()) {
+    for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(argument); ++ast_arg_i) {
+      const Expression piece = ast_arg_at(argument, ast_arg_i);
       if (is_constant_named(piece, "pi")) {
         saw_pi = true;
       } else if (const auto literal = piece.try_rational()) {
@@ -81,7 +83,8 @@ std::optional<Rational> eval_exact(const Expression& expression) {
   switch (expression.type()) {
     case NodeType::Add: {
       Rational total(0);
-      for (const Expression& term : expression.args()) {
+      for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
+        const Expression term = ast_arg_at(expression, ast_arg_i);
         const auto part = eval_exact(term);
         if (!part) return std::nullopt;
         total = canon_rat_add(total, *part);
@@ -90,7 +93,8 @@ std::optional<Rational> eval_exact(const Expression& expression) {
     }
     case NodeType::Mul: {
       Rational product(1);
-      for (const Expression& factor : expression.args()) {
+      for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
+        const Expression factor = ast_arg_at(expression, ast_arg_i);
         const auto part = eval_exact(factor);
         if (!part) return std::nullopt;
         product = canon_rat_mul(product, *part);
@@ -98,10 +102,9 @@ std::optional<Rational> eval_exact(const Expression& expression) {
       return product;
     }
     case NodeType::Pow: {
-      const auto args = expression.args();
-      if (args.size() != 2) return std::nullopt;
-      const auto base = eval_exact(args[0]);
-      const auto exponent = args[1].try_rational();
+      if (ast_arg_count(expression) != 2) return std::nullopt;
+      const auto base = eval_exact(ast_arg_at(expression, 0));
+      const auto exponent = ast_arg_at(expression, 1).try_rational();
       if (!base || !exponent || !exponent->is_integer()) return std::nullopt;
       if (!exponent->numerator().fits_long_long()) return std::nullopt;
       const long long k = exponent->numerator().to_long_long();
@@ -118,12 +121,11 @@ std::optional<Rational> eval_exact(const Expression& expression) {
       return acc;
     }
     case NodeType::Fn: {
-      const auto args = expression.args();
-      if (args.size() != 1) return std::nullopt;
+      if (ast_arg_count(expression) != 1) return std::nullopt;
       const FnKind kind = expression.fn_kind();
       if (kind != FnKind::Sin && kind != FnKind::Cos && kind != FnKind::Tan)
         return std::nullopt;
-      const auto coefficient = angle_coefficient(args[0]);
+      const auto coefficient = angle_coefficient(ast_arg_at(expression, 0));
       if (!coefficient) return std::nullopt;
       const auto residue = residue_mod(*coefficient, kind == FnKind::Tan ? 1 : 2);
       if (!residue) return std::nullopt;
@@ -311,8 +313,10 @@ Sign sign_from_hypotheses(const Expression& expression, const Assumptions& hypot
 bool contains_complex(const Expression& expression) {
   if (expression.is_null()) return false;
   if (is_complex_number(expression)) return true;
-  for (const Expression& child : expression.args())
+  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
+    const Expression child = ast_arg_at(expression, ast_arg_i);
     if (contains_complex(child)) return true;
+  }
   return false;
 }
 
@@ -332,7 +336,10 @@ Sign classify(const Expression& expression, const Assumptions& hypotheses) {
         return folded->is_zero() ? Sign::Zero
                                  : (folded->is_negative() ? Sign::Negative : Sign::Positive);
       std::vector<Sign> parts;
-      for (const Expression& term : expression.args()) parts.push_back(classify(term, hypotheses));
+      for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
+        const Expression term = ast_arg_at(expression, ast_arg_i);
+        parts.push_back(classify(term, hypotheses));
+      }
       return combine_sum(parts);
     }
     case NodeType::Mul: {
@@ -340,7 +347,10 @@ Sign classify(const Expression& expression, const Assumptions& hypotheses) {
         return folded->is_zero() ? Sign::Zero
                                  : (folded->is_negative() ? Sign::Negative : Sign::Positive);
       std::vector<Sign> parts;
-      for (const Expression& factor : expression.args()) parts.push_back(classify(factor, hypotheses));
+      for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
+        const Expression factor = ast_arg_at(expression, ast_arg_i);
+        parts.push_back(classify(factor, hypotheses));
+      }
       return combine_product(parts);
     }
     case NodeType::Pow: {

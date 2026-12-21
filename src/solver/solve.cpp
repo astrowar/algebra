@@ -375,7 +375,8 @@ Expression replace_variable_node(const Expression& node, const Expression& var,
   if (node == var) return value;
   std::vector<Expression> children;
   bool changed = false;
-  for (const Expression& child : node.args()) {
+  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i) {
+    const Expression child = ast_arg_at(node, ast_arg_i);
     const Expression next = replace_variable_node(child, var, value);
     changed = changed || next != child;
     children.push_back(next);
@@ -822,8 +823,10 @@ std::optional<SolutionSet> parametric_refusal_set(const std::vector<Expression>&
 // status BranchLimited com conjunto VAZIO (proven_empty() segue false — ausência ≠ vazio).
 bool mentions_unknown(const Expression& node, const Expression& unknown) {
   if (node == unknown) return true;
-  for (const Expression& child : node.args())
+  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i) {
+    const Expression child = ast_arg_at(node, ast_arg_i);
     if (mentions_unknown(child, unknown)) return true;
+  }
   return false;
 }
 
@@ -1416,8 +1419,10 @@ std::optional<Sld05LinearForm> sld05_linear_form(const std::vector<Expression>& 
 
 bool sld05_has_symbol(const Expression& node) {
   if (node.type() == NodeType::Symbol) return true;
-  for (const Expression& child : node.args())
+  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i) {
+    const Expression child = ast_arg_at(node, ast_arg_i);
     if (sld05_has_symbol(child)) return true;
+  }
   return false;
 }
 

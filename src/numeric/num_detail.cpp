@@ -6,6 +6,7 @@
 #include <limits>
 #include <vector>
 
+#include "internal/ast_args.hpp"
 #include "internal/poly_canon.hpp"
 #include "internal/fn_catalog.hpp"
 #include "symmath/core/constants.hpp"   // [P1-a] is_constant_named(value, "i")
@@ -361,7 +362,10 @@ void collect_symbols(const Expression& expr, std::vector<Identifier>& out) {
       if (seen == id) return;   // dedupe por identidade (não por texto: ver finding F11)
     out.push_back(id);
   }
-  for (const Expression& child : expr.args()) collect_symbols(child, out);
+  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expr); ++ast_arg_i) {
+    const Expression child = ast_arg_at(expr, ast_arg_i);
+    collect_symbols(child, out);
+  }
 }
 }  // namespace
 

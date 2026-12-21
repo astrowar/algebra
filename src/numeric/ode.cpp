@@ -49,6 +49,7 @@
 #include <utility>
 #include <vector>
 
+#include "internal/ast_args.hpp"
 #include "internal/node_build.hpp"
 #include "internal/poly_canon.hpp"
 #include "internal/rat_detail.hpp"
@@ -200,7 +201,8 @@ Expression subst_state(const Expression& expression, const Identifier& var_id,
   }
   std::vector<Expression> children;
   bool changed = false;
-  for (const Expression& argument : expression.args()) {
+  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
+    const Expression argument = ast_arg_at(expression, ast_arg_i);
     const Expression folded = subst_state(argument, var_id, x_value, replacements);
     changed = changed || folded != argument;
     children.push_back(folded);

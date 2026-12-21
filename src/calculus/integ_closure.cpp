@@ -10,6 +10,7 @@
 #include "symmath/algebra/expand.hpp"
 #include "symmath/calculus/differentiate.hpp"
 #include "symmath/core/format.hpp"
+#include "internal/ast_args.hpp"
 #include "internal/poly_canon.hpp"
 #include "internal/fn_catalog.hpp"
 #include "internal/rat_detail.hpp"
@@ -34,7 +35,10 @@ constexpr std::size_t kElementNodeCap = 300;  // guarda anti-explosão: elemento
 std::size_t orbit_node_count(const Expression& node) {
   if (node.is_null()) return 0;
   std::size_t total = 1;
-  for (const Expression& arg : node.args()) total += orbit_node_count(arg);
+  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i) {
+    const Expression arg = ast_arg_at(node, ast_arg_i);
+    total += orbit_node_count(arg);
+  }
   return total;
 }
 
@@ -46,8 +50,10 @@ bool has_exp_family(const Expression& node) {
   if (node.type() == NodeType::Fn &&
       internal::fn_in_family(node.fn_kind(), internal::kTranscendentalSurface))
     return true;
-  for (const Expression& arg : node.args())
+  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i) {
+    const Expression arg = ast_arg_at(node, ast_arg_i);
     if (has_exp_family(arg)) return true;
+  }
   return false;
 }
 
@@ -55,7 +61,10 @@ bool has_exp_family(const Expression& node) {
 std::vector<Expression> additive_terms(const Expression& expr) {
   std::vector<Expression> terms;
   if (expr.type() == NodeType::Add) {
-    for (const Expression& arg : expr.args()) terms.push_back(arg);
+    for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expr); ++ast_arg_i) {
+      const Expression arg = ast_arg_at(expr, ast_arg_i);
+      terms.push_back(arg);
+    }
     return terms;
   }
   terms.push_back(expr);
@@ -73,7 +82,8 @@ bool split_term(const Expression& term, Rational& coeff, Expression& atom) {
   }
   std::vector<Expression> rest;
   bool seen_literal = false;
-  for (const Expression& factor : term.args()) {
+  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(term); ++ast_arg_i) {
+    const Expression factor = ast_arg_at(term, ast_arg_i);
     const auto literal = factor.try_rational();
     if (literal && !seen_literal) { coeff = *literal; seen_literal = true; continue; }
     rest.push_back(factor);

@@ -78,8 +78,10 @@ constexpr int kMaxDepth = 16;
 bool contains_free_symbol(const Expression& expr) {
   if (expr.is_null()) return false;
   if (expr.type() == NodeType::Symbol) return true;
-  for (const auto& arg : expr.args())
+  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expr); ++ast_arg_i) {
+    const Expression arg = ast_arg_at(expr, ast_arg_i);
     if (contains_free_symbol(arg)) return true;
+  }
   return false;
 }
 
@@ -240,8 +242,10 @@ bool carries_div_zero_atom(const Expression& e) {
     const auto exponent = ast_arg_at(e, 1).try_rational();
     if (base && base->is_zero() && exponent && exponent->is_negative()) return true;
   }
-  for (const Expression& child : e.args())
+  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(e); ++ast_arg_i) {
+    const Expression child = ast_arg_at(e, ast_arg_i);
     if (carries_div_zero_atom(child)) return true;
+  }
   return false;
 }
 
@@ -290,8 +294,10 @@ bool carries_pow_zero_zero(const Expression& e) {
   if (e.type() == NodeType::Pow && ast_arg_count(e) == 2) {
     if (has_zero_value_after_folding(ast_arg_at(e, 1)) && collapses_to_zero_base(ast_arg_at(e, 0))) return true;
   }
-  for (const Expression& child : e.args())
+  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(e); ++ast_arg_i) {
+    const Expression child = ast_arg_at(e, ast_arg_i);
     if (carries_pow_zero_zero(child)) return true;
+  }
   return false;
 }
 
@@ -1229,8 +1235,10 @@ std::optional<Expression> row_reciprocal_split(const Expression& e, const Expres
   if (!power || !power->is_negative()) return std::nullopt;
   if (calc_integ::on_trail(trail, e)) return std::nullopt;
   std::vector<Expression> distributed;
-  for (const Expression& factor : ast_arg_at(e, 0).args())
+  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(ast_arg_at(e, 0)); ++ast_arg_i) {
+    const Expression factor = ast_arg_at(ast_arg_at(e, 0), ast_arg_i);
     distributed.push_back(make_pow(factor, canon_rat_expr(*power)));
+  }
   calc_integ::IntegrationTrail deeper = trail;
   deeper.push_back(e);
   return integrate_node(calc_detail::fold_exact(make_mul(distributed)), x, depth + 1, deeper, options);
@@ -2074,7 +2082,8 @@ bool denominator_positive_under(const Expression& den, const Expression& var,
     return assumptions.has_positive(den);
   }
   bool saw_strictly_positive = false;
-  for (const auto& term : den.args()) {
+  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(den); ++ast_arg_i) {
+    const Expression term = ast_arg_at(den, ast_arg_i);
     if (!term.is_null() && assumptions.has_positive(term)) {
       saw_strictly_positive = true;
       continue;
@@ -2657,8 +2666,10 @@ AlgebraicBaseAudit audit_polynomial_base_roots(const Expression& node, const Exp
         // Bare face (no product context around it): the numerator is the structural unit 1.
         absorb_audit(audit, verdict_from_base(*dense, number(1), var, lo, hi));
   }
-  for (const Expression& arg : node.args())
+  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i) {
+    const Expression arg = ast_arg_at(node, ast_arg_i);
     absorb_audit(audit, audit_polynomial_base_roots(arg, var, lo, hi, budget));
+  }
   return audit;
 }
 
@@ -3113,8 +3124,10 @@ bool rational_bounds(const IteratedRange& range) {
 bool references_variable(const Expression& expression, const Expression& var) {
   if (expression.is_null() || var.is_null()) return false;
   if (expr_equal(expression, var)) return true;
-  for (const Expression& arg : expression.args())
+  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
+    const Expression arg = ast_arg_at(expression, ast_arg_i);
     if (references_variable(arg, var)) return true;
+  }
   return false;
 }
 

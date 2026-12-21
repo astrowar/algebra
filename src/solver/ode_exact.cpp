@@ -67,7 +67,10 @@ void collect_ids(const Expression& expression, std::vector<Identifier>& out) {
   if (auto identity = expression.try_symbol_identity()) {
     if (std::find(out.begin(), out.end(), *identity) == out.end()) out.push_back(*identity);
   }
-  for (const Expression& argument : expression.args()) collect_ids(argument, out);
+  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
+    const Expression argument = ast_arg_at(expression, ast_arg_i);
+    collect_ids(argument, out);
+  }
 }
 
 // `count` constantes frescas C#k via o gerador da casa, garantidamente livres dos simbolos do
@@ -166,7 +169,10 @@ Rational rational_sum(const Rational& left, const Rational& right) {
 // Achata SOMAS recursivamente (Add é plano canônico da casa); demais nós são um termo só.
 void flatten_sum(const Expression& expression, std::vector<Expression>& terms) {
   if (expression.type() == NodeType::Add) {
-    for (const Expression& term : expression.args()) flatten_sum(term, terms);
+    for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
+      const Expression term = ast_arg_at(expression, ast_arg_i);
+      flatten_sum(term, terms);
+    }
     return;
   }
   terms.push_back(expression);
@@ -225,7 +231,10 @@ bool factorize_rational_power(const Expression& term, Rational& coefficient,
 void factorize_factor(const Expression& factor, Monomial& monomial, unsigned& budget) {
   if (--budget == 0) return;   // estouro: resto fica inerte e a prova falha honestamente
   if (factor.type() == NodeType::Mul) {
-    for (const Expression& inner : factor.args()) factorize_factor(inner, monomial, budget);
+    for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(factor); ++ast_arg_i) {
+      const Expression inner = ast_arg_at(factor, ast_arg_i);
+      factorize_factor(inner, monomial, budget);
+    }
     return;
   }
   if (auto value = factor.try_rational()) {
@@ -233,7 +242,7 @@ void factorize_factor(const Expression& factor, Monomial& monomial, unsigned& bu
     return;
   }
   if (factor.type() == NodeType::Fn && factor.fn_kind() == FnKind::Exp) {
-    accumulate_exponent(factor.args().front(), monomial.exps);
+    accumulate_exponent(ast_arg_at(factor, 0), monomial.exps);
     return;
   }
   if (factor.type() == NodeType::Pow && factorize_rational_power(factor, monomial.coefficient,
@@ -285,13 +294,16 @@ void factorize_factor(const Expression& factor, Monomial& monomial, unsigned& bu
 bool expand_monomials(const Expression& expression, std::vector<Monomial>& out,
                       unsigned& budget) {
   if (expression.type() == NodeType::Add) {
-    for (const Expression& term : expression.args())
+    for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
+      const Expression term = ast_arg_at(expression, ast_arg_i);
       if (!expand_monomials(term, out, budget)) return false;
+    }
     return true;
   }
   if (expression.type() == NodeType::Mul) {
     std::vector<Monomial> partial{Monomial{}};
-    for (const Expression& factor : expression.args()) {
+    for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
+      const Expression factor = ast_arg_at(expression, ast_arg_i);
       std::vector<Monomial> factor_terms;
       if (!expand_monomials(factor, factor_terms, budget)) return false;
       std::vector<Monomial> merged;
@@ -439,7 +451,8 @@ std::optional<Expression> distribute_integer_power(const Expression& base,
   const long long power = integer_exponent_value(exponent);
   Rational coefficient{1};
   std::vector<Expression> factors;
-  for (const Expression& factor : base.args()) {
+  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(base); ++ast_arg_i) {
+    const Expression factor = ast_arg_at(base, ast_arg_i);
     if (auto value = factor.try_rational()) coefficient = rational_product(coefficient, *value);
     else factors.push_back(factor);
   }
@@ -463,8 +476,10 @@ Expression normalize_powers(const Expression& expression) {
     case NodeType::Mul:
     case NodeType::Fn: {
       std::vector<Expression> arguments;
-      for (const Expression& argument : expression.args())
+      for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
+        const Expression argument = ast_arg_at(expression, ast_arg_i);
         arguments.push_back(normalize_powers(argument));
+      }
       return rebuild(expression.type(), arguments);
     }
     case NodeType::Pow: {
@@ -670,7 +685,10 @@ std::optional<Expression> unfold_single_exp(const Expression& exp_node) {
     static void run(const Expression& piece, Rational& coefficient,
                     std::vector<Expression>& factors) {
       if (piece.type() == NodeType::Mul) {
-        for (const Expression& inner : piece.args()) run(inner, coefficient, factors);
+        for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(piece); ++ast_arg_i) {
+          const Expression inner = ast_arg_at(piece, ast_arg_i);
+          run(inner, coefficient, factors);
+        }
         return;
       }
       if (auto value = piece.try_rational()) {
@@ -696,7 +714,7 @@ std::optional<Expression> unfold_single_exp(const Expression& exp_node) {
       saw_log = true;
       // Expoente INTEIRO apenas: fração sobre base possivelmente negativa teria ambiguidade.
       if (term_coefficient.denominator() != Integer{1}) return std::nullopt;
-      factors.push_back(make_pow(is_log ? factor.args()[0] : factor,
+      factors.push_back(make_pow(is_log ? ast_arg_at(factor, 0) : factor,
                                  expression_of_rational(term_coefficient)));
     }
     /* O coeficiente racional da parcela É o expoente aplicado aos fatores (exp(c·u₁ᵃu₂ᵇ)=u₁^{ca}u₂^{cb});
@@ -715,7 +733,8 @@ Expression unfold_exp_of_logs(const Expression& expression) {
     case NodeType::Mul: {
       std::vector<Expression> arguments;
       bool changed = false;
-      for (const Expression& argument : expression.args()) {
+      for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
+        const Expression argument = ast_arg_at(expression, ast_arg_i);
         const Expression rewritten = unfold_exp_of_logs(argument);
         changed |= !expr_equal(rewritten, argument);
         arguments.push_back(rewritten);
@@ -740,7 +759,8 @@ Expression unfold_exp_of_logs(const Expression& expression) {
       }
       std::vector<Expression> arguments;
       bool changed = false;
-      for (const Expression& argument : expression.args()) {
+      for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
+        const Expression argument = ast_arg_at(expression, ast_arg_i);
         const Expression rewritten = unfold_exp_of_logs(argument);
         changed |= !expr_equal(rewritten, argument);
         arguments.push_back(rewritten);
@@ -1180,22 +1200,22 @@ Expression collapse_pythagorean(const Expression& expression) {
   for (std::size_t i = 0; i < ast_arg_count(expression); ++i) {
     if (used[i]) continue;
     Expression angle_i;
-    if (!is_unit_power_of(expression.args()[i], FnKind::Sin, angle_i)) {
-      kept.push_back(collapse_pythagorean(expression.args()[i]));
+    if (!is_unit_power_of(ast_arg_at(expression, i), FnKind::Sin, angle_i)) {
+      kept.push_back(collapse_pythagorean(ast_arg_at(expression, i)));
       continue;
     }
     bool paired = false;
     for (std::size_t j = i + 1; j < ast_arg_count(expression); ++j) {
       if (used[j]) continue;
       Expression angle_j;
-      if (!is_unit_power_of(expression.args()[j], FnKind::Cos, angle_j)) continue;
+      if (!is_unit_power_of(ast_arg_at(expression, j), FnKind::Cos, angle_j)) continue;
       if (!expr_equal(angle_i, angle_j)) continue;
       used[i] = used[j] = true;
       kept.push_back(number(1));          // sen²+cos² → 1
       paired = true;
       break;
     }
-    if (!paired) kept.push_back(expression.args()[i]);
+    if (!paired) kept.push_back(ast_arg_at(expression, i));
   }
   return kept.size() == 1 ? kept[0] : make_add(kept);
 }
@@ -1486,8 +1506,10 @@ Expression fold_rational_constants(const Expression& expression) {
     case NodeType::Mul:
     case NodeType::Pow: {
       std::vector<Expression> arguments;
-      for (const Expression& argument : expression.args())
+      for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
+        const Expression argument = ast_arg_at(expression, ast_arg_i);
         arguments.push_back(fold_rational_constants(argument));
+      }
       const Expression rebuilt = rebuild(expression.type(), arguments);
       if (auto value = rational_node_value(rebuilt)) return expression_of_rational(*value);
       return rebuilt;
@@ -1510,7 +1532,8 @@ std::optional<Rational> rational_node_value(const Expression& expression) {
   if (expression.type() == NodeType::Add || expression.type() == NodeType::Mul) {
     Rational accumulator{expression.type() == NodeType::Add ? 0 : 1};
     bool complete = true;
-    for (const Expression& argument : expression.args()) {
+    for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
+      const Expression argument = ast_arg_at(expression, ast_arg_i);
       const auto part = rational_node_value(argument);
       if (!part) { complete = false; break; }
       accumulator = expression.type() == NodeType::Add
@@ -1528,7 +1551,7 @@ std::optional<Rational> rational_node_value(const Expression& expression) {
     return std::nullopt;
   }
   if (expression.type() == NodeType::Fn && expression.fn_kind() == FnKind::Exp) {
-    const auto argument = rational_node_value(expression.args().front());
+    const auto argument = rational_node_value(ast_arg_at(expression, 0));
     if (argument && argument->is_zero()) return Rational{1};   // e^0 = 1 — sempre válido
     return std::nullopt;
   }
@@ -1846,7 +1869,10 @@ OdeClass detect_class(const OdeSpec& spec) {
 // Coleta fatores de Mul recursivamente (achatamento associativo — identidade algébrica, não decisão).
 void collect_mul_factors(const Expression& node, std::vector<Expression>& out) {
   if (node.type() == NodeType::Mul) {
-    for (const Expression& factor : node.args()) collect_mul_factors(factor, out);
+    for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i) {
+      const Expression factor = ast_arg_at(node, ast_arg_i);
+      collect_mul_factors(factor, out);
+    }
     return;
   }
   out.push_back(node);
@@ -1856,8 +1882,10 @@ void collect_mul_factors(const Expression& node, std::vector<Expression>& out) {
 bool contains_approximated_node(const Expression& node) {
   if (!node) return false;
   if (node.type() == NodeType::Numeric || node.type() == NodeType::Extended) return true;
-  for (const Expression& argument : node.args())
+  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i) {
+    const Expression argument = ast_arg_at(node, ast_arg_i);
     if (contains_approximated_node(argument)) return true;
+  }
   return false;
 }
 
@@ -1900,7 +1928,10 @@ SymbolicSquareReadout read_symbolic_square(const Expression& monic_coefficient,
     static void run(const Expression& node, bool& found) {
       if (!node) return;
       if (node.try_symbol_identity()) found = true;
-      for (const Expression& argument : node.args()) run(argument, found);
+      for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i) {
+        const Expression argument = ast_arg_at(node, ast_arg_i);
+        run(argument, found);
+      }
     }
   };
   Scanner::run(out.base, has_symbol);
@@ -1920,8 +1951,10 @@ Expression fold_same_base_powers(const Expression& node) {
   switch (node.type()) {
     case NodeType::Add: {
       std::vector<Expression> arguments;
-      for (const Expression& argument : node.args())
+      for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i) {
+        const Expression argument = ast_arg_at(node, ast_arg_i);
         arguments.push_back(fold_same_base_powers(argument));
+      }
       return rebuild(NodeType::Add, arguments);
     }
     case NodeType::Mul: {
@@ -1968,8 +2001,10 @@ Expression fold_same_base_powers(const Expression& node) {
       if (node.fn_kind() == FnKind::None) return node;   // custom: identidade intocada (conservador)
       {
         std::vector<Expression> arguments;
-        for (const Expression& argument : node.args())
+        for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i) {
+          const Expression argument = ast_arg_at(node, ast_arg_i);
           arguments.push_back(fold_same_base_powers(argument));
+        }
         return make_fn(node.fn_kind(), arguments);
       }
     default:

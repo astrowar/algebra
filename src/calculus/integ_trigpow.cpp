@@ -119,8 +119,10 @@ Expression scale_half(const Expression& expr) {
 std::optional<Expression> free_symbol_of(const Expression& node) {
   if (node.is_null()) return std::nullopt;
   if (node.type() == NodeType::Symbol || node.type() == NodeType::Constant) return node;
-  for (const Expression& arg : node.args())
+  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i) {
+    const Expression arg = ast_arg_at(node, ast_arg_i);
     if (const auto found = free_symbol_of(arg)) return found;
+  }
   return std::nullopt;
 }
 
@@ -136,7 +138,8 @@ Expression ring_angle(const Expression& angle) {
 bool product_data(const Expression& node, Rational& coeff, std::vector<Expression>& angles,
                   std::vector<FnKind>& kinds) {
   coeff = Rational{1};
-  for (const Expression& factor : node.args()) {
+  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i) {
+    const Expression factor = ast_arg_at(node, ast_arg_i);
     const auto literal = factor.try_rational();
     if (literal) { coeff = canon_rat_mul(coeff, *literal); continue; }
     const bool trig = factor.type() == NodeType::Fn && ast_arg_count(factor) == 1 &&
@@ -238,7 +241,8 @@ Expression hyperbolic_definition_pass(const Expression& node) {
     return node;
   std::vector<Expression> rebuilt;
   bool changed = false;
-  for (const Expression& arg : node.args()) {
+  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i) {
+    const Expression arg = ast_arg_at(node, ast_arg_i);
     const auto child = hyperbolic_definition_pass(arg);
     changed = changed || !expr_equal(child, arg);
     rebuilt.push_back(child);

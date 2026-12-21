@@ -15,6 +15,7 @@
 // semântico da migração: a checagem de falha do solver via o canal do
 // adaptador virou `roots.failure != FailureKind::None`, equivalente para os
 // quatro valores de FailureKind.
+#include "internal/ast_args.hpp"
 #include "symmath/inequalities/inequality_solve.hpp"
 
 #include <algorithm>
@@ -52,7 +53,10 @@ void ineq_collect_symbols(const Expression& expression, std::vector<Expression>&
     acc.push_back(expression);
     return;
   }
-  for (const Expression& child : expression.args()) ineq_collect_symbols(child, acc);
+  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
+    const Expression child = ast_arg_at(expression, ast_arg_i);
+    ineq_collect_symbols(child, acc);
+  }
 }
 
 bool ineq_mentions(const Expression& root, const Expression& needle) {
@@ -344,11 +348,11 @@ bool split_rational_form(const Expression& f, RationalForm* out) {
     *exp_out = v->numerator().to_long_long();
     return true;
   };
-  if (f.type() == NodeType::Pow && f.args().size() == 2u) {
+  if (f.type() == NodeType::Pow && ast_arg_count(f) == 2u) {
     long long e = 0;
-    if (negative_integer_exp(f.args()[1], &e) && e < 0) {
+    if (negative_integer_exp(ast_arg_at(f, 1), &e) && e < 0) {
       out->numerator = number(1);
-      out->denominator = pow(f.args()[0], number(-e));
+      out->denominator = pow(ast_arg_at(f, 0), number(-e));
       return true;
     }
     out->numerator = f;  /* expoente >= 0 ou nao inteiro: numerador (degree decide) */
@@ -361,15 +365,16 @@ bool split_rational_form(const Expression& f, RationalForm* out) {
     return true;
   }
   std::vector<Expression> num_factors, den_bases;
-  for (const Expression& factor : f.args()) {
-    if (factor.type() == NodeType::Pow && factor.args().size() == 2u) {
+  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(f); ++ast_arg_i) {
+    const Expression factor = ast_arg_at(f, ast_arg_i);
+    if (factor.type() == NodeType::Pow && ast_arg_count(factor) == 2u) {
       long long e = 0;
-      if (negative_integer_exp(factor.args()[1], &e)) {
+      if (negative_integer_exp(ast_arg_at(factor, 1), &e)) {
         if (e < 0) {
-          den_bases.push_back(pow(factor.args()[0], number(-e)));
+          den_bases.push_back(pow(ast_arg_at(factor, 0), number(-e)));
           continue;
         }
-      } else if (const auto v = factor.args()[1].try_rational(); v && v->sign() < 0) {
+      } else if (const auto v = ast_arg_at(factor, 1).try_rational(); v && v->sign() < 0) {
         return false;  /* expoente negativo nao inteiro: fora da familia racional */
       }
     }

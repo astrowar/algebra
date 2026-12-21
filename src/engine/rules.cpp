@@ -46,7 +46,8 @@ std::optional<Rational> folded_constant_value(const Expression& expression);
 
 std::optional<Rational> fold_rational_chain(const Expression& expression, NodeType kind) {
   std::optional<Rational> accumulator;
-  for (const Expression& child : expression.args()) {
+  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
+    const Expression child = ast_arg_at(expression, ast_arg_i);
     const std::optional<Rational> value = folded_constant_value(child);
     if (!value) return std::nullopt;
     accumulator = accumulator ? std::optional<Rational>(
@@ -87,8 +88,10 @@ std::optional<Rational> folded_constant_value(const Expression& expression) {
     return fold_rational_chain(expression, expression.type());
   if (expression.type() == NodeType::Pow) {
     std::vector<std::optional<Rational>> children;
-    for (const Expression& child : expression.args())
+    for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
+      const Expression child = ast_arg_at(expression, ast_arg_i);
       children.push_back(folded_constant_value(child));
+    }
     return fold_rational_power(children);
   }
   return std::nullopt;   // free symbols, Hold/Inactive and everything else decline by construction
@@ -123,8 +126,10 @@ bool contains_negative_power(const Expression& expr) {
     const std::optional<Rational> folded_exponent = folded_constant_value(ast_arg_at(expr, 1));
     if (folded_exponent && folded_exponent->is_integer() && folded_exponent->is_negative()) return true;
   }
-  for (const Expression& arg : expr.args())
+  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expr); ++ast_arg_i) {
+    const Expression arg = ast_arg_at(expr, ast_arg_i);
     if (contains_negative_power(arg)) return true;
+  }
   return false;
 }
 
@@ -136,8 +141,10 @@ bool contains_negative_power(const Expression& expr) {
 // in extended arithmetic a finite factor times a divergent/indeterminate factor is never zero.
 bool contains_extended_value(const Expression& expr) {
   if (expr.type() == NodeType::Extended) return true;
-  for (const Expression& arg : expr.args())
+  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expr); ++ast_arg_i) {
+    const Expression arg = ast_arg_at(expr, ast_arg_i);
     if (contains_extended_value(arg)) return true;
+  }
   return false;
 }
 

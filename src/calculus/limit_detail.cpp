@@ -386,8 +386,10 @@ PointResult pole_route(const CanonPoly& numerator, const CanonPoly& denominator,
 // a expressao INTEIRA eh esse sin/cos; qualquer outra forma segue para Unknown.
 bool contains_var(const Expression& expression, const Expression& var) {
   if (same_var(expression, var)) return true;
-  for (const Expression& kid : expression.args())
+  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
+    const Expression kid = ast_arg_at(expression, ast_arg_i);
     if (contains_var(kid, var)) return true;
+  }
   return false;
 }
 
@@ -397,8 +399,10 @@ bool has_unbounded_factor(const Expression& expression, const Expression& var) {
     if (exponent && exponent->is_negative() && contains_var(ast_arg_at(expression, 0), var))
       return true;
   }
-  for (const Expression& kid : expression.args())
+  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
+    const Expression kid = ast_arg_at(expression, ast_arg_i);
     if (has_unbounded_factor(kid, var)) return true;
+  }
   return false;
 }
 
@@ -595,7 +599,8 @@ std::optional<QuotientShape> split_reciprocal_factor(const Expression& expressio
   if (expression.type() != NodeType::Mul) return std::nullopt;
   QuotientShape shape;
   bool denominator_seen = false;
-  for (const Expression& factor : expression.args()) {
+  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
+    const Expression factor = ast_arg_at(expression, ast_arg_i);
     const auto power =
         factor.type() == NodeType::Pow ? ast_arg_at(factor, 1).try_rational() : std::nullopt;
     if (power && *power == Rational{-1}) {
