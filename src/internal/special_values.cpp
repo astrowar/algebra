@@ -161,7 +161,9 @@ std::optional<Expression> inverse_value_rule(const Expression& node) {
   const FnKind kind = node.fn_kind();
   if (kind != FnKind::ArcSin && kind != FnKind::ArcCos && kind != FnKind::ArcTan)
     return std::nullopt;
-  const Expression& arg = node.args()[0];
+  // Vetor nomeado: referencia a args() temporario morreria ao fim da expressao (UAF medido no Debug).
+  const std::vector<Expression> args = node.args();
+  const Expression& arg = args[0];
   if (const auto raw = internal::inverse_raw_row(kind, arg)) return pi_scaled(raw->first, raw->second);
   bool flip = false;
   Expression magnitude = arg;
