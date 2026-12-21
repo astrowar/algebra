@@ -15,6 +15,7 @@
 // qx segue o lado livre negado mesmo quando zero (precedente do adaptador).
 // `cond_nonzero` (lider simbolico constante-em-x da rota direct) viaja no resultado
 // e o adaptador o injeta em result.conditions como nonzero(...), como antes.
+#include "internal/ast_args.hpp"
 #include "symmath/solver/ode_exact.hpp"
 
 #include <climits>
@@ -62,8 +63,8 @@ bool ode_classify_contains_symbol(const Expression& expr, const Expression& targ
       expr.symbol_identity() == target.symbol_identity()) {
     return true;
   }
-  for (const auto& arg : expr.args()) {
-    if (ode_classify_contains_symbol(arg, target)) return true;
+  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expr); ++ast_arg_i) {
+    if (ode_classify_contains_symbol(ast_arg_at(expr, ast_arg_i), target)) return true;
   }
   return false;
 }
@@ -105,7 +106,8 @@ bool ode_classify_is_dependent(const Expression& e, const Expression& dependent)
 void ode_classify_collect_factors(const Expression& node, std::vector<Expression>* out) {
   if (node.is_null()) return;
   if (node.type() == NodeType::Mul) {
-    for (const auto& arg : node.args()) ode_classify_collect_factors(arg, out);
+    for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i)
+      ode_classify_collect_factors(ast_arg_at(node, ast_arg_i), out);
     return;
   }
   out->push_back(node);
@@ -138,17 +140,16 @@ bool ode_classify_monomial(const Expression& node, const Expression& dependent, 
     return true;
   }
   if (is_derivative(node)) {
-    const std::vector<Expression> items = node.args();
-    if (items.size() != 2u) return false;
-    const Expression orders = items[1];
-    if (!is_list(orders) || orders.args().empty()) return false;
-    const auto k = orders.args().front().try_rational();
+    if (ast_arg_count(node) != 2u) return false;
+    const Expression orders = ast_arg_at(node, 1);
+    if (!is_list(orders) || ast_arg_count(orders) == 0) return false;
+    const auto k = ast_arg_at(orders, 0).try_rational();
     if (!k || !k->is_integer() || !k->numerator().fits_long_long()) return false;
     const long long kk = k->numerator().to_long_long();
     if (kk < 0) return false;
     Expression head_coeff;
     long long head_order = 0;
-    if (!ode_classify_monomial(items[0], dependent, variable, constants_only, &head_coeff, &head_order))
+    if (!ode_classify_monomial(ast_arg_at(node, 0), dependent, variable, constants_only, &head_coeff, &head_order))
       return false;
     if (head_order > LLONG_MAX - kk) return false; /* overflow adversarial ⇒ recusa nomeada */
     *coeff = head_coeff;
@@ -236,14 +237,14 @@ bool ode_classify_expand_from_base(const Expression& base, long long k, const Ex
   Expression cur = core;
   long long m = 0;
   while (is_derivative(cur)) {
-    const std::vector<Expression> ci = cur.args();
-    if (ci.size() != 2u || !is_list(ci[1]) || ci[1].args().empty()) return false;
-    const auto ki = ci[1].args().front().try_rational();
+    if (ast_arg_count(cur) != 2u || !is_list(ast_arg_at(cur, 1)) ||
+        ast_arg_count(ast_arg_at(cur, 1)) == 0) return false;
+    const auto ki = ast_arg_at(ast_arg_at(cur, 1), 0).try_rational();
     if (!ki || !ki->is_integer() || !ki->numerator().fits_long_long()) return false;
     const long long vi = ki->numerator().to_long_long();
     if (vi < 0 || m > LLONG_MAX - vi) return false;
     m += vi;
-    cur = ci[0];
+    cur = ast_arg_at(cur, 0);
   }
   if (!(cur.type() == NodeType::Symbol &&
         cur.symbol_identity() == dependent.symbol_identity())) {
@@ -277,11 +278,10 @@ bool ode_classify_expand_from_base(const Expression& base, long long k, const Ex
 bool ode_classify_expand_deriv_node(const Expression& node, const Expression& dependent,
                            const Expression& variable, Expression* out) {
   if (!is_derivative(node)) return false;
-  const std::vector<Expression> items = node.args();
-  if (items.size() != 2u) return false;
-  const Expression orders = items[1];
-  if (!is_list(orders) || orders.args().empty()) return false;
-  const auto ko = orders.args().front().try_rational();
+  if (ast_arg_count(node) != 2u) return false;
+  const Expression orders = ast_arg_at(node, 1);
+  if (!is_list(orders) || ast_arg_count(orders) == 0) return false;
+  const auto ko = ast_arg_at(orders, 0).try_rational();
   if (!ko || !ko->is_integer() || !ko->numerator().fits_long_long()) return false;
   const long long k = ko->numerator().to_long_long();
   if (k < 1 || k > 64) return false;
@@ -289,12 +289,13 @@ bool ode_classify_expand_deriv_node(const Expression& node, const Expression& de
   Expression lc;
   long long lo;
   if (ode_classify_monomial(node, dependent, variable, true, &lc, &lo)) return false;
-  const Expression base = items[0];
+  const Expression base = ast_arg_at(node, 0);
   if (base.type() == NodeType::Add) {
     /* distributividade: cada parcela expansível individualmente; qualquer uma irrecuperável
      * aborta tudo (ausência ≠ meio-caminho publicado). */
     std::vector<Expression> pieces;
-    for (const Expression& part : base.args()) {
+    for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(base); ++ast_arg_i) {
+      const Expression part = ast_arg_at(base, ast_arg_i);
       Expression p;
       if (!ode_classify_expand_from_base(part, k, dependent, variable, &p)) return false;
       pieces.push_back(p);
@@ -319,9 +320,9 @@ bool ode_classify_preexpand_tree(const Expression& in, const Expression& depende
     case NodeType::Mul: {
       bool changed = false;
       std::vector<Expression> kids;
-      for (const Expression& child : in.args()) {
+      for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(in); ++ast_arg_i) {
         Expression c;
-        if (ode_classify_preexpand_tree(child, dependent, variable, &c)) changed = true;
+        if (ode_classify_preexpand_tree(ast_arg_at(in, ast_arg_i), dependent, variable, &c)) changed = true;
         kids.push_back(c);
       }
       *out = (in.type() == NodeType::Add) ? make_add(kids) : make_mul(kids);
@@ -331,17 +332,18 @@ bool ode_classify_preexpand_tree(const Expression& in, const Expression& depende
       /* BOTTOM-UP primeiro: filhos são processados ANTES da tentativa de expansão deste nó —
        * medido no triplamente-aninhado: o filho interno expandido vira SOMA no base do externo,
        * que então distribui pela linearidade (ode_classify_expand_deriv_node, ramo Add). */
-      const std::vector<Expression> items = in.args();
-      if (items.size() != 2u || !is_list(items[1])) {
+      if (ast_arg_count(in) != 2u || !is_list(ast_arg_at(in, 1))) {
         *out = in;
         return false;
       }
       Expression head;
       bool changed = false;
-      if (ode_classify_preexpand_tree(items[0], dependent, variable, &head)) changed = true;
-      else head = items[0];
+      if (ode_classify_preexpand_tree(ast_arg_at(in, 0), dependent, variable, &head)) changed = true;
+      else head = ast_arg_at(in, 0);
       std::vector<long long> orders;
-      for (const Expression& o : items[1].args()) {
+      const Expression order_list = ast_arg_at(in, 1);
+      for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(order_list); ++ast_arg_i) {
+        const Expression o = ast_arg_at(order_list, ast_arg_i);
         const auto q = o.try_rational();
         if (!q || !q->is_integer() || !q->numerator().fits_long_long()) {
           *out = in;
@@ -370,8 +372,9 @@ bool ode_classify_preexpand_tree(const Expression& in, const Expression& depende
 bool ode_classify_contains_approximation(const Expression& node) {
   if (!node) return false;
   if (node.type() == NodeType::Numeric || node.type() == NodeType::Extended) return true;
-  for (const Expression& argument : node.args())
-    if (ode_classify_contains_approximation(argument)) return true;
+  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i) {
+    if (ode_classify_contains_approximation(ast_arg_at(node, ast_arg_i))) return true;
+  }
   return false;
 }
 
@@ -401,8 +404,8 @@ OdeClassificationResult classify_ode_equation(const Expression& eq, const Expres
     stack.pop_back();
     if (node.is_null()) continue;
     if (node.type() == NodeType::Add) {
-      const std::vector<Expression> children = node.args();
-      for (const Expression& child : children) stack.push_back(child);
+      for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i)
+        stack.push_back(ast_arg_at(node, ast_arg_i));
       continue;
     }
     flat.push_back(node);

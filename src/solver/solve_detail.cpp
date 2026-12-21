@@ -135,8 +135,9 @@ namespace {
 // SLD-02: verdadeiro quando a subarvore CONTEM o atom structurally igual a var.
 bool mentions(const Expression& node, const Expression& var) {
   if (node == var) return true;
-  for (const Expression& child : node.args())
-    if (mentions(child, var)) return true;
+  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i) {
+    if (mentions(ast_arg_at(node, ast_arg_i), var)) return true;
+  }
   return false;
 }
 
@@ -478,7 +479,8 @@ void collect_symbol_leaves(const Expression& node, std::vector<Expression>& out)
     if (std::find(out.begin(), out.end(), node) == out.end()) out.push_back(node);
     return;
   }
-  for (const Expression& child : node.args()) collect_symbol_leaves(child, out);
+  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i)
+    collect_symbol_leaves(ast_arg_at(node, ast_arg_i), out);
 }
 
 /* [FOLLOW-UP/nonzero-pivô] Payload da ilha (~D29) também PODE ser zero — double opaco não prova
@@ -487,8 +489,9 @@ void collect_symbol_leaves(const Expression& node, std::vector<Expression>& out)
  * zeros trig, que já emitia nonzero(slope)). Este colisor cobre os nós Numeric para o MESMO gate. */
 bool contains_numeric_leaf(const Expression& node) {
   if (node.type() == NodeType::Numeric) return true;
-  for (const Expression& child : node.args())
-    if (contains_numeric_leaf(child)) return true;
+  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i) {
+    if (contains_numeric_leaf(ast_arg_at(node, ast_arg_i))) return true;
+  }
   return false;
 }
 
@@ -706,7 +709,8 @@ void collect_denominator_bases(const Expression& node, std::vector<Expression>& 
       }
     }
   }
-  for (const Expression& child : node.args()) collect_denominator_bases(child, out, overflow);
+  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i)
+    collect_denominator_bases(ast_arg_at(node, ast_arg_i), out, overflow);
 }
 
 }  // namespace
@@ -769,13 +773,12 @@ std::optional<DensePoly> normalize_monic(DensePoly poly) {
 
 std::optional<RootOfParts> root_of_parts(const Expression& node) {
   if (node.is_null() || node.type() != NodeType::RootOf) return std::nullopt;
-  const auto args = node.args();
-  if (args.size() != 2 || args[0].is_null()) return std::nullopt;
-  const auto index = args[1].try_rational();
+  if (ast_arg_count(node) != 2 || ast_arg_at(node, 0).is_null()) return std::nullopt;
+  const auto index = ast_arg_at(node, 1).try_rational();
   if (!index || !index->is_integer() || !index->numerator().fits_long_long())
     return std::nullopt;   // indice exige literal integral exato (invariante do no)
   RootOfParts parts;
-  parts.polynomial = args[0];
+  parts.polynomial = ast_arg_at(node, 0);
   parts.index = index->numerator().to_long_long();
   return parts;
 }
@@ -790,7 +793,8 @@ void collect_symbols(const Expression& node, std::vector<Expression>* symbols) {
     symbols->push_back(node);
     return;
   }
-  for (const Expression& child : node.args()) collect_symbols(child, symbols);
+  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i)
+    collect_symbols(ast_arg_at(node, ast_arg_i), symbols);
 }
 
 std::optional<Expression> single_free_symbol(const Expression& polynomial) {

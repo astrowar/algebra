@@ -7,6 +7,7 @@
 // tudo éappend em std::string por ponteiros/contagens, e `operator<<` (se existirem) delega ao mesmo
 // caminho. Com SYMMATH_NO_IO nem as sobrecargas são declaradas: quem precisa de saída usa
 // format_into(expr, buffer, capacidade), que escreve sem alocação.
+#include "internal/ast_args.hpp"
 #include "internal/unreachable.hpp"
 #include "symmath/core/format.hpp"
 #include "symmath/core/constants.hpp"   /* is_constant_named: pi/e provadamente positivos */
@@ -45,17 +46,18 @@ void view_arity_rejection(NodeType type, std::size_t actual, Buffer& out) {
 // Pow/Derivative/RootOf compartilham a forma rótulo(a,b); o comentário do Derivative (args[1] é a
 // lista de ordens) vale para todos os três e vive aqui, no único ponto que as serve.
 void dump_two_operand_call(const Expression& expression, Buffer& out) {
-  const auto args = expression.args();
-  if (args.size() > 2) {   // [DEC-52/SHC-073] excedente: recusa-explícita, nunca descarte silencioso
-    view_arity_rejection(expression.type(), args.size(), out);
+  const std::size_t arg_count = ast_arg_count(expression);
+  if (arg_count > 2) {   // [DEC-52/SHC-073] excedente: recusa-explícita, nunca descarte silencioso
+    view_arity_rejection(expression.type(), arg_count, out);
     return;
   }
-  // tamanho < 2 cai no index direto e mantém o abort contratual atual (não blindar — DEC-52).
+  // tamanho < 2 (malformado, inatingível pelas fábricas): ast_arg_at devolve nulo e o dump
+  // imprime <null>; a recusa DEC-52 acima governa apenas o excedente (> 2).
   out.view(node_type_name(expression.type()));
   out.character('(');
-  dump(args[0], out);
+  dump(ast_arg_at(expression, 0), out);
   out.character(',');
-  dump(args[1], out);   // Derivative: lista de ordens; RootOf: índice; Pow: expoente
+  dump(ast_arg_at(expression, 1), out);   // Derivative: lista de ordens; RootOf: índice; Pow: expoente
   out.character(')');
 }
 
@@ -70,14 +72,14 @@ static bool provably_positive(const Expression& e) {
     case NodeType::Constant:
       return is_constant_named(e, "pi") || is_constant_named(e, "e");
     case NodeType::Pow: {
-      const auto args = e.args();
-      if (args.size() != 2u || args[1].type() != NodeType::Rational) return false;
-      return args[1].rational_value().sign() > 0 && provably_positive(args[0]);
+      if (ast_arg_count(e) != 2u || ast_arg_at(e, 1).type() != NodeType::Rational) return false;
+      return ast_arg_at(e, 1).rational_value().sign() > 0 && provably_positive(ast_arg_at(e, 0));
     }
     case NodeType::Mul: {
-      const auto args = e.args();
-      if (args.empty()) return false;
-      for (const Expression& f : args) if (!provably_positive(f)) return false;
+      if (ast_arg_count(e) == 0) return false;
+      for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(e); ++ast_arg_i) {
+        if (!provably_positive(ast_arg_at(e, ast_arg_i))) return false;
+      }
       return true;
     }
     default:
@@ -99,15 +101,16 @@ void dump_parenthesized_mul(const Expression& expression, Buffer& out) {
 
 // Complex conserva a notação matemática legível; só o excedente de partes é interceptado.
 void dump_complex_node(const Expression& expression, Buffer& out) {
-  const auto parts = expression.args();
-  if (parts.size() > 2) {   // [DEC-52/SHC-073] re+im+extra não tem notação: recusa-nomeada
-    view_arity_rejection(expression.type(), parts.size(), out);
+  const std::size_t part_count = ast_arg_count(expression);
+  if (part_count > 2) {   // [DEC-52/SHC-073] re+im+extra não tem notação: recusa-nomeada
+    view_arity_rejection(expression.type(), part_count, out);
     return;
   }
-  // Notação matemática quando a forma é legível: `3+4i`, `3-4i`, `4i`, `-2`. Só colapsamos com
+  // Notação matemática quando a forma é legível: `3+4i`, `3-4i`, `4i`, `-2`. (Malformado com
+  // < 2 partes devolve nulo via ast_arg_at, como em dump_two_operand_call.) Só colapsamos com
   // literais conhecidos; inferir zero de expressão genérica exigiria prova (D28).
-  const Expression& re = parts[0];
-  const Expression& im = parts[1];
+  const Expression re = ast_arg_at(expression, 0);
+  const Expression im = ast_arg_at(expression, 1);
   const bool im_literal_zero = im.type() == NodeType::Rational && im.rational_value().is_zero();
   if (im_literal_zero) {
     dump(re, out);
@@ -119,9 +122,11 @@ void dump_complex_node(const Expression& expression, Buffer& out) {
      * (medido em solve([x*y==1,x+y==1]): (1 - i√3)/2 saía como duas frações). */
     if (const auto re_rat = re.try_rational()) {
       std::vector<Expression> flat0;
-      for (const Expression& f : im.args()) {
+      for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(im); ++ast_arg_i) {
+        const Expression f = ast_arg_at(im, ast_arg_i);
         if (f.type() == NodeType::Mul) {
-          for (const Expression& g : f.args()) flat0.push_back(g);
+          for (std::size_t ast_arg_j = 0; ast_arg_j < ast_arg_count(f); ++ast_arg_j)
+            flat0.push_back(ast_arg_at(f, ast_arg_j));
         } else {
           flat0.push_back(f);
         }
@@ -158,9 +163,11 @@ void dump_complex_node(const Expression& expression, Buffer& out) {
      * fallback verbatim (medido em solve(b*x^3-4.1)). Exceção: colapso único -1 com
      * resto ÚNICO provadamente positivo (ex.: -pow(3,1/2)i) segue o caminho infix. */
     std::vector<Expression> flat;
-    for (const Expression& f : im.args()) {
+    for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(im); ++ast_arg_i) {
+      const Expression f = ast_arg_at(im, ast_arg_i);
       if (f.type() == NodeType::Mul) {
-        for (const Expression& g : f.args()) flat.push_back(g);
+        for (std::size_t ast_arg_j = 0; ast_arg_j < ast_arg_count(f); ++ast_arg_j)
+          flat.push_back(ast_arg_at(f, ast_arg_j));
       } else {
         flat.push_back(f);
       }
@@ -189,10 +196,10 @@ void dump_complex_node(const Expression& expression, Buffer& out) {
           if (negative_factor.is_null() && f.type() == NodeType::Rational) {
             negative_factor = rational(-f.rational_value().numerator(), f.rational_value().denominator());
           } else if (negative_factor.is_null() && f.type() == NodeType::Pow &&
-                     f.args()[0].type() == NodeType::Rational &&
-                     f.args()[1].type() == NodeType::Rational &&
-                     f.args()[1].rational_value() == Rational{-1}) {
-            const Rational base = f.args()[0].rational_value();
+                     ast_arg_count(f) == 2 && ast_arg_at(f, 0).type() == NodeType::Rational &&
+                     ast_arg_at(f, 1).type() == NodeType::Rational &&
+                     ast_arg_at(f, 1).rational_value() == Rational{-1}) {
+            const Rational base = ast_arg_at(f, 0).rational_value();
             if (!base.is_zero())
               negative_factor = rational(-base.denominator(), base.numerator());
             else
@@ -211,9 +218,11 @@ void dump_complex_node(const Expression& expression, Buffer& out) {
         // Achatamento: im já é Mul — embuti-lo como fator único gerava
         // mul(mul(coef, pow(...)), i) (medido em solve([x*y==1,x+y==1])).
         std::vector<Expression> flat_with_i;
-        for (const Expression& f : im.args()) {
+        for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(im); ++ast_arg_i) {
+          const Expression f = ast_arg_at(im, ast_arg_i);
           if (f.type() == NodeType::Mul) {
-            for (const Expression& g : f.args()) flat_with_i.push_back(g);
+            for (std::size_t ast_arg_j = 0; ast_arg_j < ast_arg_count(f); ++ast_arg_j)
+              flat_with_i.push_back(ast_arg_at(f, ast_arg_j));
           } else {
             flat_with_i.push_back(f);
           }
@@ -234,9 +243,11 @@ void dump_complex_node(const Expression& expression, Buffer& out) {
      * de sinal — D28 intacto para símbolos/Fn). Antes caía no '+' e vazava a
      * forma interna: '-1+mul(-1,pow(3,1/2))i' (corpus 80). */
     std::vector<Expression> factors;
-    for (const Expression& f : im.args()) {
+    for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(im); ++ast_arg_i) {
+      const Expression f = ast_arg_at(im, ast_arg_i);
       if (f.type() == NodeType::Mul) {
-        for (const Expression& g : f.args()) factors.push_back(g);
+        for (std::size_t ast_arg_j = 0; ast_arg_j < ast_arg_count(f); ++ast_arg_j)
+          factors.push_back(ast_arg_at(f, ast_arg_j));
       } else {
         factors.push_back(f);
       }
@@ -359,10 +370,9 @@ void dump(const Expression& expression, Buffer& out) {
 // Só os operandos e o fechamento: quem chama escreve o rótulo antes, porque o rótulo varia —
 // nome do nó, identificador de função do usuário ou literal fixo.
 void dump_arguments(const Expression& expression, Buffer& out) {
-  const auto args = expression.args();
-  for (std::size_t index = 0; index < args.size(); ++index) {
+  for (std::size_t index = 0; index < ast_arg_count(expression); ++index) {
     if (index) out.character(',');
-    dump(args[index], out);
+    dump(ast_arg_at(expression, index), out);
   }
   out.character(')');
 }

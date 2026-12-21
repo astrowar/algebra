@@ -97,11 +97,10 @@ struct CoupledShape {
 };
 
 std::optional<long long> single_unit_order(const Expression& derivative) {
-  const auto parts = derivative.args();               // [função, lista de ordens]
-  if (parts.size() != 2 || !is_list(parts[1])) return std::nullopt;
-  const auto orders = parts[1].args();
-  if (orders.size() != 1) return std::nullopt;
-  const auto order = orders.front().try_rational();
+  if (ast_arg_count(derivative) != 2 || !is_list(ast_arg_at(derivative, 1))) return std::nullopt;
+  const Expression orders = ast_arg_at(derivative, 1);   // [função, lista de ordens]
+  if (ast_arg_count(orders) != 1) return std::nullopt;
+  const auto order = ast_arg_at(orders, 0).try_rational();
   if (!order || !order->is_integer() || !order->numerator().fits_long_long()) return std::nullopt;
   return order->numerator().to_long_long();
 }
@@ -109,10 +108,10 @@ std::optional<long long> single_unit_order(const Expression& derivative) {
 // Uma equação vale como linha do sistema iff EvEqual(Derivative[1][unknown], rhs).
 bool derivative_row_for(const Expression& equation, const Expression& unknown) {
   if (equation.type() != NodeType::Fn || equation.fn_kind() != FnKind::EvEqual) return false;
-  const auto sides = equation.args();
-  if (sides.size() != 2 || !is_derivative(sides[0])) return false;
-  if (!expr_equal(sides[0].args().front(), unknown)) return false;
-  const auto order = single_unit_order(sides[0]);
+  if (ast_arg_count(equation) != 2 || !is_derivative(ast_arg_at(equation, 0))) return false;
+  const Expression derivative = ast_arg_at(equation, 0);
+  if (ast_arg_count(derivative) == 0 || !expr_equal(ast_arg_at(derivative, 0), unknown)) return false;
+  const auto order = single_unit_order(derivative);
   return order && *order == 1;
 }
 
@@ -135,7 +134,7 @@ std::optional<CoupledShape> coupled_shape(const OdeSystem& system) {
     }
     if (match < 0) return std::nullopt;
     used[static_cast<std::size_t>(match)] = true;
-    shape.rhs.push_back(system.equations[static_cast<std::size_t>(match)].args()[1]);
+    shape.rhs.push_back(ast_arg_at(system.equations[static_cast<std::size_t>(match)], 1));
     shape.ids.push_back(unknown.symbol_identity());
   }
   return shape;
@@ -144,14 +143,14 @@ std::optional<CoupledShape> coupled_shape(const OdeSystem& system) {
 // Condição i: cond_equal(custom_function(id(y_i), {anchor}), value) com anchor/value racionais.
 std::optional<std::tuple<Identifier, Rational, Rational>> parse_condition(const Expression& condition) {
   if (condition.type() != NodeType::Fn || condition.fn_kind() != FnKind::EvEqual) return std::nullopt;
-  const auto sides = condition.args();
-  if (sides.size() != 2 || !is_custom_function(sides[0])) return std::nullopt;
-  const auto arguments = sides[0].args();
-  if (arguments.size() != 1) return std::nullopt;
-  const auto anchor = arguments.front().try_rational();
-  const auto value = sides[1].try_rational();
+  if (ast_arg_count(condition) != 2 || !is_custom_function(ast_arg_at(condition, 0)))
+    return std::nullopt;
+  const Expression arguments = ast_arg_at(condition, 0);
+  if (ast_arg_count(arguments) != 1) return std::nullopt;
+  const auto anchor = ast_arg_at(arguments, 0).try_rational();
+  const auto value = ast_arg_at(condition, 1).try_rational();
   if (!anchor || !value) return std::nullopt;
-  return std::make_tuple(custom_function_name(sides[0]), *anchor, *value);
+  return std::make_tuple(custom_function_name(arguments), *anchor, *value);
 }
 
 struct InitialValues {
@@ -193,9 +192,8 @@ Expression subst_state(const Expression& expression, const Identifier& var_id,
   if (expression.type() == NodeType::Symbol && expression.symbol_identity() == var_id)
     return x_value;
   if (is_custom_function(expression)) {
-    const auto arguments = expression.args();
-    if (arguments.size() == 1 && arguments.front().type() == NodeType::Symbol &&
-        arguments.front().symbol_identity() == var_id)
+    if (ast_arg_count(expression) == 1 && ast_arg_at(expression, 0).type() == NodeType::Symbol &&
+        ast_arg_at(expression, 0).symbol_identity() == var_id)
       for (const auto& replacement : replacements)
         if (replacement.first == custom_function_name(expression)) return replacement.second;
   }

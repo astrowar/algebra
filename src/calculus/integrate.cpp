@@ -106,28 +106,27 @@ bool integrand_continuous_em_todo_R(const Expression& expr) {
       return true;
     case NodeType::Add:
     case NodeType::Mul: {
-      const auto operands = expr.args();
-      if (operands.empty()) return false;
-      for (const auto& operand : operands)
-        if (!integrand_continuous_em_todo_R(operand)) return false;
+      if (ast_arg_count(expr) == 0) return false;
+      for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expr); ++ast_arg_i) {
+        if (!integrand_continuous_em_todo_R(ast_arg_at(expr, ast_arg_i))) return false;
+      }
       return true;   // divisão chega aqui como pow(expoente negativo): o gate Pow rejeita
     }
     case NodeType::Pow: {
-      const auto operands = expr.args();   // Pow usa exatamente 2 argumentos
-      if (operands.size() != 2) return false;
-      const auto exponent = operands[1].try_rational();
+      if (ast_arg_count(expr) != 2) return false;   // Pow usa exatamente 2 argumentos
+      const auto exponent = ast_arg_at(expr, 1).try_rational();
       if (!exponent || !exponent->is_integer() || exponent->is_negative())
         return false;   // fracionário (raiz) ou negativo (polo): fora do gate, fail-closed
-      return integrand_continuous_em_todo_R(operands[0]);
+      return integrand_continuous_em_todo_R(ast_arg_at(expr, 0));
     }
     case NodeType::Fn: {
       const FnKind kind = expr.fn_kind();
       if (kind != FnKind::Sin && kind != FnKind::Cos && kind != FnKind::Exp)
         return false;   // tan/log/abs/erf/…: dominio ou polos dependem do argumento
-      const auto operands = expr.args();
-      if (operands.empty()) return false;
-      for (const auto& operand : operands)
-        if (!integrand_continuous_em_todo_R(operand)) return false;
+      if (ast_arg_count(expr) == 0) return false;
+      for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expr); ++ast_arg_i) {
+        if (!integrand_continuous_em_todo_R(ast_arg_at(expr, ast_arg_i))) return false;
+      }
       return true;   // composição de contínuas é contínua
     }
     default:
@@ -359,22 +358,21 @@ std::optional<Expression> row_scaled(const Expression& e, const Expression& x, i
 
 // ∫x^n dx = x^(n+1)/(n+1) (n ≠ −1) e ∫dx/x = log(x); base afim u=ax+b divide pelo slope.
 std::optional<Expression> row_power(const Expression& e, const Expression& x) {
-  const auto args = e.args();
-  if (args.size() != 2) return std::nullopt;
-  const auto exponent = args[1].try_rational();
+  if (ast_arg_count(e) != 2) return std::nullopt;
+  const auto exponent = ast_arg_at(e, 1).try_rational();
   if (!exponent) return std::nullopt;                        // expoente simbólico: fora
-  const bool direct = expr_equal(args[0], x);
+  const bool direct = expr_equal(ast_arg_at(e, 0), x);
   std::optional<AffineShape> shape;
   if (!direct) {
-    shape = affine_shape(args[0], x);
+    shape = affine_shape(ast_arg_at(e, 0), x);
     if (!shape) return std::nullopt;                         // base não é afim em x
   }
   const Rational slope = direct ? Rational{1} : shape->slope;
   if (*exponent == Rational{-1})
-    return scale_by(canon_rat_expr(one_over(slope)), log(args[0]));
+    return scale_by(canon_rat_expr(one_over(slope)), log(ast_arg_at(e, 0)));
   const Rational shifted = canon_rat_add(*exponent, Rational{1});
   const Rational coefficient = canon_rat_mul(one_over(shifted), one_over(slope));
-  return scale_by(canon_rat_expr(coefficient), make_pow(args[0], canon_rat_expr(shifted)));
+  return scale_by(canon_rat_expr(coefficient), make_pow(ast_arg_at(e, 0), canon_rat_expr(shifted)));
 }
 
 // [DEC-06=B] Fila aditiva da família sech²: ∫cosh(t)^{−2} dt = tanh(t). O açúcar DEC-06 faz a
@@ -395,22 +393,22 @@ std::optional<Expression> row_power(const Expression& e, const Expression& x) {
 // (linhas existentes seguem como teste de regressão — arbitragem do dono).
 std::optional<Expression> row_sech_squared(const Expression& e) {
   if (e.type() != NodeType::Pow || ast_arg_count(e) != 2) return std::nullopt;
-  const auto args = e.args();
-  if (args[0].type() != NodeType::Fn) return std::nullopt;
-  const auto kind = args[0].fn_kind();
+  const Expression base = ast_arg_at(e, 0);
+  if (base.type() != NodeType::Fn) return std::nullopt;
+  const auto kind = base.fn_kind();
   const bool circular = kind == FnKind::Cos;
   const bool hyperbolic = kind == FnKind::Cosh;
-  const auto power = args[1].try_rational();
+  const auto power = ast_arg_at(e, 1).try_rational();
   if (!power || *power != Rational{-2}) return std::nullopt;
-  if (args[0].args().size() != 1) return std::nullopt;
+  if (ast_arg_count(base) != 1) return std::nullopt;
   if (kind == FnKind::Sin || kind == FnKind::Sinh) {
-    const Expression angle = args[0].args()[0];
+    const Expression angle = ast_arg_at(base, 0);
     const Expression partner =
         make_fn(kind == FnKind::Sin ? FnKind::Cos : FnKind::Cosh, {angle});
-    return calc_detail::fold_exact(make_mul({number(-1), partner / args[0]}));
+    return calc_detail::fold_exact(make_mul({number(-1), partner / base}));
   }
   if ((!circular && !hyperbolic)) return std::nullopt;
-  return make_fn(circular ? FnKind::Tan : FnKind::Tanh, {args[0].args()[0]});
+  return make_fn(circular ? FnKind::Tan : FnKind::Tanh, {ast_arg_at(base, 0)});
 }
 
 /* [arquitetura-int/arbitragem-do-dono §3] row_csc_squared e row_cot_squared APOSENTADAS: o caso
@@ -622,16 +620,15 @@ struct SymbolicSquareDen {
 std::optional<SymbolicSquareDen> read_symbolic_square_den(const Expression& den,
                                                           const Expression& x) {
   if (den.type() != NodeType::Add || ast_arg_count(den) != 2) return std::nullopt;
-  const auto& terms = den.args();
   const Rational two{2};
   for (int slot = 0; slot < 2; ++slot) {
-    const auto quad = quadratic_term_shape(terms[slot]);
+    const auto quad = quadratic_term_shape(ast_arg_at(den, static_cast<std::size_t>(slot)));
     const auto affine =
         quad ? calc_detail::affine_shape(quad->first, x) : std::nullopt;
     if (!quad || !affine || affine->slope.is_zero()) continue;
     const auto lead_root = rational_square_root(quad->second);
     if (!lead_root) continue;                               // lead não-quadrado: ausência honesta
-    const auto& other = terms[1 - slot];
+    const Expression other = ast_arg_at(den, static_cast<std::size_t>(1 - slot));
     if (other.type() != NodeType::Pow || ast_arg_count(other) != 2) continue;
     const auto power = ast_arg_at(other, 1).try_rational();
     if (!power || *power != two) continue;
@@ -706,16 +703,15 @@ std::optional<std::pair<Expression, Rational>> squared_mul_term(const Expression
 std::optional<SymbolicRadicalDen> read_symbolic_radical_den(const Expression& den,
                                                             const Expression& x) {
   if (den.type() != NodeType::Add || ast_arg_count(den) != 2) return std::nullopt;
-  const auto& terms = den.args();
   const Rational two{2};
   for (int slot = 0; slot < 2; ++slot) {
-    auto quad = quadratic_term_shape(terms[slot]);
-    if (!quad) quad = squared_mul_term(terms[slot]);          /* u·u na forma do parser */
+    auto quad = quadratic_term_shape(ast_arg_at(den, static_cast<std::size_t>(slot)));
+    if (!quad) quad = squared_mul_term(ast_arg_at(den, static_cast<std::size_t>(slot)));
     const auto affine = quad ? calc_detail::affine_shape(quad->first, x) : std::nullopt;
     if (!quad || !affine || affine->slope.is_zero()) continue;
     const auto lead_root = rational_square_root(quad->second);
     if (!lead_root) continue;                        // lead não-quadrado-perfeito: ausência honesta
-    const auto& other = terms[1 - slot];
+    const Expression other = ast_arg_at(den, static_cast<std::size_t>(1 - slot));
     if (other.type() == NodeType::Rational || other.try_rational()) continue;  // numeral: linha antiga
     if (!calc_detail::free_of(other, x)) continue;   // depende de x: fora desta linha
     if (other.type() == NodeType::Pow) continue;     // b² já coberto por DEC-29 (row_atan_symbolic)
@@ -783,15 +779,14 @@ struct LogDifferenceDen {
 std::optional<LogDifferenceDen> read_log_difference_den(const Expression& den, const Expression& x,
                                                         const Assumptions& assumptions) {
   if (den.type() != NodeType::Add || ast_arg_count(den) != 2) return std::nullopt;
-  const auto& terms = den.args();
   for (int slot = 0; slot < 2; ++slot) {
-    auto quad = quadratic_term_shape(terms[slot]);
-    if (!quad) quad = squared_mul_term(terms[slot]);
+    auto quad = quadratic_term_shape(ast_arg_at(den, static_cast<std::size_t>(slot)));
+    if (!quad) quad = squared_mul_term(ast_arg_at(den, static_cast<std::size_t>(slot)));
     if (!quad) continue;
     if (quad->second != Rational{1}) return std::nullopt;      /* coeficiente ≠ 1: fora da fatia */
     const auto affine = calc_detail::affine_shape(quad->first, x);
     if (!affine || affine->slope.is_zero()) continue;          /* base precisa ser afim não-constante */
-    const auto& other = terms[1 - slot];
+    const Expression other = ast_arg_at(den, static_cast<std::size_t>(1 - slot));
     if (other.try_rational()) return std::nullopt;              /* numeral: rotas antigas cobrem */
     if (!calc_detail::free_of(other, x)) return std::nullopt;
     /* Forma A: u² − q, onde o outro termo é MUL{−1, q} com q POSITIVO declarado. Medido: a primeira
@@ -975,21 +970,19 @@ struct CompositeKernel {
 
 std::optional<CompositeKernel> composite_kernel(const Expression& factor) {
   if (factor.type() == NodeType::Fn) {
-    const auto args = factor.args();
-    if (args.size() != 1) return std::nullopt;
-    const auto primitive = elementary_primitive(factor.fn_kind(), args[0]);
+    if (ast_arg_count(factor) != 1) return std::nullopt;
+    const auto primitive = elementary_primitive(factor.fn_kind(), ast_arg_at(factor, 0));
     if (!primitive) return std::nullopt;
-    return CompositeKernel{args[0], *primitive};
+    return CompositeKernel{ast_arg_at(factor, 0), *primitive};
   }
   if (factor.type() != NodeType::Pow) return std::nullopt;
-  const auto args = factor.args();
-  if (args.size() != 2) return std::nullopt;
-  const auto power = args[1].try_rational();
+  if (ast_arg_count(factor) != 2) return std::nullopt;
+  const auto power = ast_arg_at(factor, 1).try_rational();
   if (!power) return std::nullopt;                       // expoente simbólico: fora
-  if (*power == Rational{-1}) return CompositeKernel{args[0], log(args[0])};
+  if (*power == Rational{-1}) return CompositeKernel{ast_arg_at(factor, 0), log(ast_arg_at(factor, 0))};
   const Rational shifted = canon_rat_add(*power, Rational{1});
-  return CompositeKernel{args[0], scale_by(canon_rat_expr(one_over(shifted)),
-                                           make_pow(args[0], canon_rat_expr(shifted)))};
+  return CompositeKernel{ast_arg_at(factor, 0), scale_by(canon_rat_expr(one_over(shifted)),
+                                                         make_pow(ast_arg_at(factor, 0), canon_rat_expr(shifted)))};
 }
 
 // Proposta para um candidato a núcleo: resto R dos OUTROS fatores deve ser proporcional à
@@ -1030,8 +1023,7 @@ std::optional<Expression> row_composite(const Expression& e, const Expression& x
 // 1 (ex. bases de grau ≥ 2) e bases Fn (fatia DEC-06=B pinada) seguem recusa-nomeada; o ORÁCULO
 // confirma toda proposta no topo (verified_primitive) — forma estrutural propõe, derivação prova.
 std::optional<Expression> row_pow_parametric(const Expression& e, const Expression& x) {
-  const auto args = e.args();
-  if (args.size() != 2 || args[0].type() == NodeType::Fn) return std::nullopt;
+  if (ast_arg_count(e) != 2 || ast_arg_at(e, 0).type() == NodeType::Fn) return std::nullopt;
   const auto kernel = composite_kernel(e);
   if (!kernel) return std::nullopt;
   return composite_proposal({e}, 0, *kernel, x);
@@ -1213,10 +1205,9 @@ std::optional<Expression> ibp_seed_node(const Expression& e) {
   if (e.type() == NodeType::Fn)
     return is_supported_kind(e.fn_kind()) ? std::optional<Expression>{e} : std::nullopt;
   if (e.type() != NodeType::Pow) return std::nullopt;
-  const auto args = e.args();
-  if (args.size() != 2 || args[0].type() != NodeType::Fn) return std::nullopt;
-  if (!is_supported_kind(args[0].fn_kind())) return std::nullopt;
-  const auto power = args[1].try_rational();
+  if (ast_arg_count(e) != 2 || ast_arg_at(e, 0).type() != NodeType::Fn) return std::nullopt;
+  if (!is_supported_kind(ast_arg_at(e, 0).fn_kind())) return std::nullopt;
+  const auto power = ast_arg_at(e, 1).try_rational();
   if (!power || !power->is_integer() || power->is_negative() || power->is_zero())
     return std::nullopt;
   return e;
@@ -1521,19 +1512,19 @@ std::optional<Expression> integrate_node(const Expression& e_in, const Expressio
       /* [ERF] antes da primitiva elementar: e^(−x²) NÃO tem primitiva elementar — a linha erf
        * (não-elementar por natureza, com a função ESPECIAL no catálogo) responde nesta fatia. */
       if (const auto gauss = row_erf_gauss(e, x)) return gauss;
-      const auto args = e.args();
-      if (args.size() != 1) return std::nullopt;
-      const auto body = elementary_primitive(e.fn_kind(), args[0]);
+      if (ast_arg_count(e) != 1) return std::nullopt;
+      const Expression fn_arg = ast_arg_at(e, 0);
+      const auto body = elementary_primitive(e.fn_kind(), fn_arg);
       if (!body) {
         if (const auto alone = ibp_alone_row(e, x, depth, trail, options)) return alone;
         return row_expand_fallback(e, x, depth, trail, options);
       }
-      if (expr_equal(args[0], x)) return body;
-      const auto affine = affine_shape(args[0], x);       // substituição linear simples
+      if (expr_equal(fn_arg, x)) return body;
+      const auto affine = affine_shape(fn_arg, x);       // substituição linear simples
       if (!affine) {
         // Jacobiana PARAMÉTRICA: ∫K(a·x)dx = K-primitiva/jacobiana quando 1 ≡ s·g′ com s
         // simbólico (cobre ∫e^{ax} = e^{ax}/a). O oráculo confirma a proposta no topo.
-        const Expression jacobian = differentiate(args[0], x);
+        const Expression jacobian = differentiate(fn_arg, x);
         if (jacobian.is_null()) return std::nullopt;
         const auto scale = proportional_scale_expr(number(1), jacobian, x);
         return scale ? std::optional<Expression>{scale_by(*scale, *body)} : std::nullopt;
@@ -1598,16 +1589,16 @@ std::optional<Expression> tower_self_rule(const Expression& node) {
  * confirma contra o integrando ORIGINAL em verified_primitive — segurança integral. */
 std::optional<Expression> reciprocal_tangent_sugar(const Expression& node) {
   if (node.type() != NodeType::Pow || ast_arg_count(node) != 2) return std::nullopt;
-  const auto args = node.args();
-  if (args[0].type() != NodeType::Fn || args[0].args().size() != 1)
+  const Expression base = ast_arg_at(node, 0);
+  if (base.type() != NodeType::Fn || ast_arg_count(base) != 1)
     return std::nullopt;
-  const auto kind = args[0].fn_kind();
+  const auto kind = base.fn_kind();
   const bool circular = kind == FnKind::Tan;
   const bool hyperbolic = kind == FnKind::Tanh;
   if (!circular && !hyperbolic) return std::nullopt;
-  const auto power = args[1].try_rational();
+  const auto power = ast_arg_at(node, 1).try_rational();
   if (!power || *power != Rational{-1}) return std::nullopt;
-  const Expression angle = args[0].args()[0];
+  const Expression angle = ast_arg_at(base, 0);
   const Expression partner = make_fn(circular ? FnKind::Cos : FnKind::Cosh, {angle});
   const Expression denominator = make_fn(circular ? FnKind::Sin : FnKind::Sinh, {angle});
   return calc_detail::fold_exact(
@@ -1636,15 +1627,16 @@ std::optional<Expression> row_exponent_combine(const Expression& e, const Expres
   for (std::size_t i = 0; i < factors.size(); ++i) {
     const auto power = calc_detail::rational_exponent_of(factors[i]);
     if (!power || consumed[i]) continue;
+    const Expression factor_base = ast_arg_at(factors[i], 0);
     bool placed = false;
     for (std::size_t g = 0; g < groups.size(); ++g) {
-      if (!expr_equal(groups[g].first, factors[i].args()[0])) continue;
+      if (!expr_equal(groups[g].first, factor_base)) continue;
       groups[g].second = canon_rat_add(groups[g].second, *power);
       consumed[i] = true;
       placed = true;
       break;
     }
-    if (!placed) groups.emplace_back(factors[i].args()[0], *power);
+    if (!placed) groups.emplace_back(factor_base, *power);
   }
   std::vector<Expression> merged;
   std::size_t anchor = 0;
@@ -1653,10 +1645,11 @@ std::optional<Expression> row_exponent_combine(const Expression& e, const Expres
     if (consumed[i]) { combined = true; continue; }
     const auto power = calc_detail::rational_exponent_of(factors[i]);
     if (power) {
-      while (anchor < groups.size() && !expr_equal(groups[anchor].first, factors[i].args()[0]))
+      const Expression factor_base = ast_arg_at(factors[i], 0);
+      while (anchor < groups.size() && !expr_equal(groups[anchor].first, factor_base))
         ++anchor;
       if (groups[anchor].second != *power) combined = true;
-      merged.push_back(make_pow(factors[i].args()[0], canon_rat_expr(groups[anchor].second)));
+      merged.push_back(make_pow(factor_base, canon_rat_expr(groups[anchor].second)));
     } else {
       merged.push_back(factors[i]);
     }
@@ -1722,22 +1715,23 @@ struct ReductionFrame {
 
 std::optional<ReductionFrame> reduction_frame(const Expression& e) {
   if (e.type() != NodeType::Pow) return std::nullopt;
-  const auto args = e.args();
-  if (args.size() != 2 || args[0].type() != NodeType::Fn || args[0].args().size() != 1)
+  if (ast_arg_count(e) != 2 || ast_arg_at(e, 0).type() != NodeType::Fn ||
+      ast_arg_count(ast_arg_at(e, 0)) != 1)
     return std::nullopt;
-  const auto exponent = args[1].try_rational();
+  const Expression base = ast_arg_at(e, 0);
+  const auto exponent = ast_arg_at(e, 1).try_rational();
   if (!exponent || !exponent->is_integer() || !exponent->numerator().fits_long_long())
     return std::nullopt;
   const long long n = exponent->numerator().to_long_long();
   if (n < 2) return std::nullopt;
-  ReductionFrame frame{args[0], Expression{}, n, Rational{1}, Rational{1}};
+  ReductionFrame frame{base, Expression{}, n, Rational{1}, Rational{1}};
   // [CAT-B] Par relacional + sinais de redução vêm do catálogo canônico (TRA-20 — o exemplo
   // canônico do anti-padrão citado pelo dono): Sin↔Cos com primeiro=−1, Sinh↔Cosh com
   // cauda=−1 são DADOS (linha da tabela); a recorrência em row_power_reduction é a técnica
   // genérica já escrita uma vez. Kinds sem par mantêm a ausência honesta do default antigo.
-  const auto* spec = internal::fn_spec(args[0].fn_kind());
+  const auto* spec = internal::fn_spec(base.fn_kind());
   if (!spec || !spec->has_reduction_pair) return std::nullopt;
-  frame.partner = make_fn(spec->reduction_partner, {args[0].args()[0]});
+  frame.partner = make_fn(spec->reduction_partner, {ast_arg_at(base, 0)});
   frame.first_sign = Rational{static_cast<int>(spec->reduction_first_sign)};
   frame.tail_sign = Rational{static_cast<int>(spec->reduction_tail_sign)};
   return frame;
@@ -1980,9 +1974,8 @@ bool quadratic_reciprocal_with_parameter(const Expression& e, const Expression& 
         if (n > 0) degree += static_cast<unsigned>(n);
       }
     }
-    const std::vector<Expression> children = node.args();
-    for (std::size_t i = 0; i < children.size(); ++i)
-      worklist.push_back(std::move(children[i]));
+    for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i)
+      worklist.push_back(ast_arg_at(node, ast_arg_i));
   }
   quadratic_seen = (degree >= 2u);
   if (!quadratic_seen || foreign.is_null()) return false;
@@ -2114,13 +2107,12 @@ std::optional<Expression> reciprocal_denominator_of(const Expression& e,
  * (rebuild genérico não carrega identidade de função) — ausência antes de afirmação. */
 Expression abs_wrapped_log_args(const Expression& node, bool& changed) {
   if (node.is_null()) return node;
-  const std::vector<Expression> old_args = node.args();   // args() devolve POR VALOR (lição pinada)
-  if (old_args.empty()) return node;
+  if (ast_arg_count(node) == 0) return node;
   std::vector<Expression> new_args;
-  new_args.reserve(old_args.size());
+  new_args.reserve(ast_arg_count(node));
   bool child_changed = false;
-  for (std::size_t i = 0; i < old_args.size(); ++i) {
-    Expression wrapped = abs_wrapped_log_args(old_args[i], child_changed);
+  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i) {
+    Expression wrapped = abs_wrapped_log_args(ast_arg_at(node, ast_arg_i), child_changed);
     new_args.push_back(std::move(wrapped));
   }
   changed = changed || child_changed;
@@ -2632,13 +2624,12 @@ AlgebraicBaseAudit audit_polynomial_base_roots(const Expression& node, const Exp
     // children are consumed HERE and must not be revisited by the generic recursion below.
     bool revisit_child = false;
     (void)revisit_child;
-    // [ASAN-UAF-FIX] args() devolve std::vector POR VALOR (include/symmath/core/expression.hpp):
-    // ligar uma referência a node.args()[i] deixava o laço ler heap já liberado no fim da instrução
-    // anterior (use-after-free medido por ASan em Expression::type(), detectado via demo_integral_quadrature
-    // e symmath_api_tour). Materializar UMA vez elimina o dangling reference e as realocações repetidas.
-    const std::vector<Expression> args = node.args();
-    for (std::size_t i = 0; i < args.size(); ++i) {
-      const Expression& factor = args[i];
+    // [ASAN-UAF-FIX] factor por VALOR via ast_arg_at: ligar uma referência a node.args()[i]
+    // deixava o laço ler heap já liberado no fim da instrução anterior (use-after-free medido
+    // por ASan em Expression::type(), detectado via demo_integral_quadrature e symmath_api_tour).
+    const std::size_t factor_count = ast_arg_count(node);
+    for (std::size_t i = 0; i < factor_count; ++i) {
+      const Expression factor = ast_arg_at(node, i);
       const bool negative_pow =
           factor.type() == NodeType::Pow && ast_arg_count(factor) == 2 &&
           ast_arg_at(factor, 1).try_rational() && ast_arg_at(factor, 1).try_rational()->is_negative();
@@ -2648,8 +2639,8 @@ AlgebraicBaseAudit audit_polynomial_base_roots(const Expression& node, const Exp
       if (negative_pow && dense) {
         Expression numerator;
         std::vector<Expression> rest;
-        for (std::size_t j = 0; j < args.size(); ++j)
-          if (j != i) rest.push_back(args[j]);
+        for (std::size_t j = 0; j < factor_count; ++j)
+          if (j != i) rest.push_back(ast_arg_at(node, j));
         numerator = rest.empty() ? Expression(number(1))
                                  : (rest.size() == 1 ? rest.front() : make_mul(rest));
         absorb_audit(audit, verdict_from_base(*dense, numerator, var, lo, hi));
@@ -3076,15 +3067,15 @@ bool base_identically_zero(const Expression& base, CanonBudget& budget) {
 
 bool pole_collides_with_bound(const Expression& expression, CanonBudget& budget) {
   if (expression.is_null()) return false;
-  const auto args = expression.args();
-  if (!args.empty() && base_identically_zero(args[0], budget)) {
+  if (ast_arg_count(expression) != 0 && base_identically_zero(ast_arg_at(expression, 0), budget)) {
     if (expression.type() == NodeType::Fn && expression.fn_kind() == FnKind::Log) return true;
-    if (expression.type() == NodeType::Pow && args.size() == 2)
-      if (const auto power = args[1].try_rational())
+    if (expression.type() == NodeType::Pow && ast_arg_count(expression) == 2)
+      if (const auto power = ast_arg_at(expression, 1).try_rational())
         if (power->is_negative()) return true;   // 0^(−q): divergência literal na borda
   }
-  for (const auto& arg : args)
-    if (pole_collides_with_bound(arg, budget)) return true;
+  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
+    if (pole_collides_with_bound(ast_arg_at(expression, ast_arg_i), budget)) return true;
+  }
   return false;
 }
 

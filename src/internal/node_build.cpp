@@ -38,6 +38,10 @@ bool operand_at_depth_ceiling(const Expression& operand) {
   const NodePtr& root = operand.node();
   if (!root || root->args.empty()) return false;   // folha: nunca excede
   std::vector<std::pair<const Node*, long long>> stack{{root.get(), 1}};
+  // Capacidade inicial: 8 cobre a DFS de árvores binárias rasas sem realloc; 16 foi medido
+  // +67 kB de churn sobre o teto de alloc_stress (push_operand chama esta função a cada operando,
+  // inclusive rasos) — o ganho em árvores profundas vem do crescimento 8→16→… em vez de 1→2→4.
+  stack.reserve(8);
   while (!stack.empty()) {
     const auto entry = stack.back();
     stack.pop_back();

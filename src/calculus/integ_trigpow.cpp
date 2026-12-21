@@ -43,13 +43,14 @@ std::optional<Expression> squared_reciprocal_of(FnKind kind, const Expression& a
 
 std::optional<Expression> pythagorean_node(const Expression& node) {
   if (node.type() != NodeType::Pow) return std::nullopt;
-  const auto args = node.args();
-  if (args.size() != 2 || args[0].type() != NodeType::Fn || args[0].args().size() != 1)
+  if (ast_arg_count(node) != 2 || ast_arg_at(node, 0).type() != NodeType::Fn ||
+      ast_arg_count(ast_arg_at(node, 0)) != 1)
     return std::nullopt;
-  const auto exponent = args[1].try_rational();
+  const Expression base = ast_arg_at(node, 0);
+  const auto exponent = ast_arg_at(node, 1).try_rational();
   if (!exponent || *exponent != Rational(kTwo)) return std::nullopt;
-  const Expression angle = args[0].args()[0];
-  const auto kind = args[0].fn_kind();
+  const Expression angle = ast_arg_at(base, 0);
+  const auto kind = base.fn_kind();
   if (kind == FnKind::Cos) {
     const Expression partner =
         make_pow(make_fn(FnKind::Sin, {angle}), number(kTwo));
@@ -74,13 +75,14 @@ std::optional<Expression> pythagorean_node(const Expression& node) {
  * antes não prováveis. MEDIDO antes (evidence/bugint/g4_dbg3): primitiva U5 de cos^4 confirmava 0. */
 std::optional<Expression> mirrored_pythagorean_node(const Expression& node) {
   if (node.type() != NodeType::Pow) return std::nullopt;
-  const auto args = node.args();
-  if (args.size() != 2 || args[0].type() != NodeType::Fn || args[0].args().size() != 1)
+  if (ast_arg_count(node) != 2 || ast_arg_at(node, 0).type() != NodeType::Fn ||
+      ast_arg_count(ast_arg_at(node, 0)) != 1)
     return std::nullopt;
-  const auto exponent = args[1].try_rational();
+  const Expression base = ast_arg_at(node, 0);
+  const auto exponent = ast_arg_at(node, 1).try_rational();
   if (!exponent || *exponent != Rational(kTwo)) return std::nullopt;
-  const Expression angle = args[0].args()[0];
-  const auto kind = args[0].fn_kind();
+  const Expression angle = ast_arg_at(base, 0);
+  const auto kind = base.fn_kind();
   if (kind == FnKind::Sin)
     return make_add({number(1),
                      make_mul({number(-1),
@@ -95,11 +97,12 @@ std::optional<Expression> mirrored_pythagorean_node(const Expression& node) {
 // ímpares, G&R 2.511-3/2.512-3 e 2.414 ímpares).
 std::optional<Expression> odd_peel_node(const Expression& node) {
   if (node.type() != NodeType::Pow) return std::nullopt;
-  const auto args = node.args();
-  if (args.size() != 2 || args[0].type() != NodeType::Fn || args[0].args().size() != 1)
+  if (ast_arg_count(node) != 2 || ast_arg_at(node, 0).type() != NodeType::Fn ||
+      ast_arg_count(ast_arg_at(node, 0)) != 1)
     return std::nullopt;
-  const auto exponent = args[1].try_rational();
-  const auto kind = args[0].fn_kind();
+  const Expression base = ast_arg_at(node, 0);
+  const auto exponent = ast_arg_at(node, 1).try_rational();
+  const auto kind = base.fn_kind();
   const bool peelable = kind == FnKind::Sin || kind == FnKind::Cos ||
                         kind == FnKind::Sinh || kind == FnKind::Cosh;
   if (!peelable || !exponent || !exponent->is_integer()) return std::nullopt;
@@ -107,7 +110,7 @@ std::optional<Expression> odd_peel_node(const Expression& node) {
   if (!power.fits_long_long()) return std::nullopt;
   const long long value = power.to_long_long();
   if (value < 3 || value % 2 == 0) return std::nullopt;
-  return make_mul({args[0], make_pow(args[0], number(value - 1))});
+  return make_mul({base, make_pow(base, number(value - 1))});
 }
 
 // Metade mecânica (factor comum das fórmulas de produto-soma).

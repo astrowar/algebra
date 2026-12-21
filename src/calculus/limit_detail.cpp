@@ -64,10 +64,10 @@ EvVal eval_mul(const std::vector<Expression>& factors, const Expression& var, co
 }
 
 EvVal eval_pow(const Expression& expression, const Expression& var, const Rational& target) {
-  const auto operands = expression.args();
-  const EvVal base = eval_at(operands[0], var, target);
+  if (ast_arg_count(expression) != 2) return unsupported();
+  const EvVal base = eval_at(ast_arg_at(expression, 0), var, target);
   if (!status_is(base, EvStatus::Value)) return base;   // base desconhecida: propaga a ausencia
-  const auto exponent = operands[1].try_rational();
+  const auto exponent = ast_arg_at(expression, 1).try_rational();
   // Expoente nao racional (parametrico/simbolico) e CASUS PARTIDO sobre a base avaliada:
   // 0^n depende do sinal de n (0, 1 ou +infinito). Herdar o valor da base publicaria palpite
   // (foi exatamente o bug de sonoridade CONV-40a L9/L18-p: x^x em 0+/bilateral saia 0).
@@ -88,9 +88,9 @@ EvVal eval_pow(const Expression& expression, const Expression& var, const Ration
 }
 
 EvVal eval_fn(const Expression& expression, const Expression& var, const Rational& target) {
-  const auto args = expression.args();
-  if (args.size() != 1 || !expression.node()->fn_payload.identity.empty()) return unsupported();
-  const EvVal inner = eval_at(args[0], var, target);
+  if (ast_arg_count(expression) != 1 || !expression.node()->fn_payload.identity.empty())
+    return unsupported();
+  const EvVal inner = eval_at(ast_arg_at(expression, 0), var, target);
   if (!status_is(inner, EvStatus::Value)) return inner;
   const auto exact = fn_exact_value(expression.fn_kind(), inner.value);
   return exact ? ev_value(*exact) : unsupported();
@@ -204,12 +204,12 @@ std::optional<Parts> parse_product(const std::vector<Expression>& factors, const
 
 std::optional<Parts> parse_power(const Expression& expression, const Expression& var,
                                  AtomId var_atom, CanonBudget& budget) {
-  const auto operands = expression.args();
-  const auto exponent = operands[1].try_rational();
+  if (ast_arg_count(expression) != 2) return std::nullopt;
+  const auto exponent = ast_arg_at(expression, 1).try_rational();
   if (!exponent || !exponent->is_integer()) return std::nullopt;   // fracionaria: fora
   const Integer power = exponent->numerator();
   if (!power.fits_long_long()) return std::nullopt;
-  auto base = parse_expr(operands[0], var, var_atom, budget);
+  auto base = parse_expr(ast_arg_at(expression, 0), var, var_atom, budget);
   if (!base) return std::nullopt;
   return pair_pow(*base, power.to_long_long(), budget);
 }
@@ -528,7 +528,8 @@ std::optional<Expression> squeeze_sin_linear(const Expression& expression, const
   const auto residue = collapse_factors(rest, var);
   if (!inner || !residue || inner->power != 1 || inner->power + residue->power != 0)
     return std::nullopt;
-  if (!structural_zero((*atom).args()[0], var, target)) return std::nullopt;
+  if (ast_arg_count(*atom) != 1 || !structural_zero(ast_arg_at(*atom, 0), var, target))
+    return std::nullopt;
   std::vector<Expression> coeffs = inner->coeff;
   coeffs.insert(coeffs.end(), residue->coeff.begin(), residue->coeff.end());
   return combine_coefficients(std::move(coeffs));
@@ -977,10 +978,11 @@ bool polynomial_factor(const Expression& expression, const Expression& variable)
   if (expression.type() == NodeType::Numeric) return true;
   if (expression.try_rational()) return true;
   if (expression.type() == NodeType::Add || expression.type() == NodeType::Mul) {
-    const std::vector<Expression> children = expression.args();   // args() POR VALOR (lição pinada)
-    for (const auto& child : children)
-      if (!polynomial_factor(child, variable)) return false;
-    return !children.empty();
+    if (ast_arg_count(expression) == 0) return false;
+    for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
+      if (!polynomial_factor(ast_arg_at(expression, ast_arg_i), variable)) return false;
+    }
+    return true;
   }
   if (expression.type() == NodeType::Pow && ast_arg_count(expression) == 2u) {
     const auto power = ast_arg_at(expression, 1).try_rational();
@@ -999,10 +1001,9 @@ std::optional<Expression> exponential_tail(const Expression& expression, const E
      da classe ou com cauda não-nula devolve ausência — somas mistas 0/±∞ exigem análise de sinal
      que não existe nesta fatia (fail-closed). */
   if (expression.type() == NodeType::Add) {
-    const std::vector<Expression> terms = expression.args();
-    if (terms.empty()) return std::nullopt;
-    for (const auto& term : terms) {
-      const auto part = exponential_tail(term, variable, kind);
+    if (ast_arg_count(expression) == 0) return std::nullopt;
+    for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
+      const auto part = exponential_tail(ast_arg_at(expression, ast_arg_i), variable, kind);
       if (!part) return std::nullopt;
       const auto value = part->try_rational();
       if (!value || !value->is_zero()) return std::nullopt;
@@ -1028,7 +1029,7 @@ std::optional<Expression> exponential_tail(const Expression& expression, const E
     tail = &factor;
   }
   if (!tail) return std::nullopt;
-  const auto shape = calc_detail::affine_shape(tail->args()[0], variable);
+  const auto shape = calc_detail::affine_shape(ast_arg_at(*tail, 0), variable);
   if (!shape || shape->slope.is_zero()) return std::nullopt;
   if (scale.is_zero()) return number(0);
   const int direction = kind == ExtendedKind::PosInfinity ? 1 : -1;
@@ -1067,7 +1068,7 @@ std::optional<Expression> arctan_tail(const Expression& expression, const Expres
     tail = &factor;
   }
   if (!tail) return std::nullopt;
-  const auto shape = calc_detail::affine_shape(tail->args()[0], variable);
+  const auto shape = calc_detail::affine_shape(ast_arg_at(*tail, 0), variable);
   if (!shape || shape->slope.is_zero()) return std::nullopt;   // opaco/invariante: ausência
   if (scale.is_zero()) return number(0);
   const int side = kind == ExtendedKind::PosInfinity ? 1 : -1;
@@ -1099,7 +1100,7 @@ std::optional<Expression> log_tail(const Expression& expression, const Expressio
     tail = &factor;
   }
   if (!tail) return std::nullopt;
-  const auto shape = calc_detail::affine_shape(tail->args()[0], variable);
+  const auto shape = calc_detail::affine_shape(ast_arg_at(*tail, 0), variable);
   if (!shape || shape->slope.is_zero()) return std::nullopt;
   if (scale.is_zero()) return number(0);                        // c=0: log vira nulo
   if (shape->slope.sign() > 0) return positive_infinity();      // argumento → +∞: log → +∞
@@ -1141,7 +1142,7 @@ std::optional<Expression> erf_tail(const Expression& expression, const Expressio
     tail = &factor;
   }
   if (!tail) return std::nullopt;
-  const auto shape = calc_detail::affine_shape(tail->args()[0], variable);
+  const auto shape = calc_detail::affine_shape(ast_arg_at(*tail, 0), variable);
   if (!shape || shape->slope.is_zero()) return std::nullopt;
   if (scale.is_zero()) return number(0);
   const int side = kind == ExtendedKind::PosInfinity ? 1 : -1;
@@ -1228,9 +1229,9 @@ PointResult infinite_limit(const Expression& expression, const Expression& varia
 bool oscillatory(const Expression& expression, const Expression& variable) {
   if (expression.fn_kind() != FnKind::Sin && expression.fn_kind() != FnKind::Cos)
     return false;
-  const auto args = expression.args();
-  if (args.size() != 1) return false;
-  return contains_var(args[0], variable) && has_unbounded_factor(args[0], variable);
+  if (ast_arg_count(expression) != 1) return false;
+  return contains_var(ast_arg_at(expression, 0), variable) &&
+         has_unbounded_factor(ast_arg_at(expression, 0), variable);
 }
 
 }  // namespace limit_detail

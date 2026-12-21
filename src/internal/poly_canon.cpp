@@ -724,7 +724,8 @@ void canon_flatten(const Expression& expr, NodeType flatten_head, std::vector<Ex
     out.push_back(expr);
     return;
   }
-  for (const Expression& part : expr.args()) canon_flatten(part, flatten_head, out);
+  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expr); ++ast_arg_i)
+    canon_flatten(ast_arg_at(expr, ast_arg_i), flatten_head, out);
 }
 
 namespace {
@@ -739,6 +740,7 @@ long long total_degree_of(const MonoKey& mono) {
 std::optional<Expression> render_monomial(const MonoKey& mono, const Rational& coeff,
                                           const CanonAtoms& atoms) {
   std::vector<Expression> factors;
+  factors.reserve(mono.size() + (coeff.is_one() ? 0u : 1u));
   if (!coeff.is_one()) factors.push_back(canon_rat_expr(coeff));
   for (const auto& pair : mono) {
     // [ALLOC-R1] registro CanonAtoms permanece keyed por string (contrato dos consumidores);
@@ -767,6 +769,7 @@ std::optional<Expression> canon_render(const CanonPoly& poly, const CanonAtoms& 
                        return by_degree != 0 ? by_degree > 0 : left.first > right.first;
                      });
   std::vector<Expression> terms;
+  terms.reserve(ordered.size());
   for (const auto& entry : ordered) {
     const auto rendered = render_monomial(entry.first, entry.second, atoms);
     if (!rendered) return std::nullopt;

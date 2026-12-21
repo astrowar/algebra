@@ -47,10 +47,9 @@ std::optional<Rational> rational_tree_value(const Expression& expr) {
       return expr.rational_value();
     case NodeType::Add: {
       Rational total;
-      const auto terms = expr.args();
-      if (terms.empty()) return std::nullopt;
-      for (const Expression& term : terms) {
-        const auto value = rational_tree_value(term);
+      if (ast_arg_count(expr) == 0) return std::nullopt;
+      for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expr); ++ast_arg_i) {
+        const auto value = rational_tree_value(ast_arg_at(expr, ast_arg_i));
         if (!value) return std::nullopt;
         total = canon_rat_add(total, *value);
       }
@@ -58,36 +57,34 @@ std::optional<Rational> rational_tree_value(const Expression& expr) {
     }
     case NodeType::Mul: {
       Rational product(1);
-      const auto factors = expr.args();
-      if (factors.empty()) return std::nullopt;
-      for (const Expression& factor : factors) {
-        const auto value = rational_tree_value(factor);
+      if (ast_arg_count(expr) == 0) return std::nullopt;
+      for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expr); ++ast_arg_i) {
+        const auto value = rational_tree_value(ast_arg_at(expr, ast_arg_i));
         if (!value) return std::nullopt;
         product = canon_rat_mul(product, *value);
       }
       return product;
     }
     case NodeType::Pow: {
-      const auto args = expr.args();
-      if (args.size() != 2u) return std::nullopt;
-      const auto exponent = rational_tree_value(args[1]);
+      if (ast_arg_count(expr) != 2u) return std::nullopt;
+      const auto exponent = rational_tree_value(ast_arg_at(expr, 1));
       if (!exponent || !exponent->numerator().fits_long_long()) return std::nullopt;
       /* [POW-POW] (a^b)^c = a^(b*c) para a racional > 0 e b,c racionais:
        * colapsa a torre ANTES da avaliacao — (6^(1/2))^(-1) so vira racional
        * apos a segunda potencia; sem o colapso, norm/project_onto de vetores
        * normalizados (1/sqrt(n)) nao dobravam. */
-      if (args[0].type() == NodeType::Pow) {
-        const auto inner = args[0].args();
-        if (inner.size() == 2u && inner[0].type() == NodeType::Rational &&
-            inner[0].rational_value().sign() > 0) {
-          const auto inner_exp = rational_tree_value(inner[1]);
+      if (ast_arg_at(expr, 0).type() == NodeType::Pow) {
+        const Expression inner = ast_arg_at(expr, 0);
+        if (ast_arg_count(inner) == 2u && ast_arg_at(inner, 0).type() == NodeType::Rational &&
+            ast_arg_at(inner, 0).rational_value().sign() > 0) {
+          const auto inner_exp = rational_tree_value(ast_arg_at(inner, 1));
           if (inner_exp) {
             const Rational merged = canon_rat_mul(*inner_exp, *exponent);
-            return rational_tree_value(pow(inner[0], canon_rat_expr(merged)));
+            return rational_tree_value(pow(ast_arg_at(inner, 0), canon_rat_expr(merged)));
           }
         }
       }
-      const auto base = rational_tree_value(args[0]);
+      const auto base = rational_tree_value(ast_arg_at(expr, 0));
       if (!base) return std::nullopt;
       if (!exponent->is_integer()) {
         /* expoente racional a/b (forma reduzida): base^a deve ser b-esima
@@ -140,8 +137,8 @@ Expression fold_product(const Expression& left_factor, const Expression& right_f
     const std::function<bool(const Expression&)> base_positive =
         [&](const Expression& b) -> bool {
           if (b.type() == NodeType::Rational) return b.rational_value().sign() > 0;
-          if (b.type() == NodeType::Pow && b.args().size() == 2u)
-            return base_positive(b.args()[0]);
+          if (b.type() == NodeType::Pow && ast_arg_count(b) == 2u)
+            return base_positive(ast_arg_at(b, 0));
           return false;
         };
     // Copias no stack: ponteiros para args() (temporario) morreriam ao fim do for
@@ -164,11 +161,11 @@ Expression fold_product(const Expression& left_factor, const Expression& right_f
     std::vector<Expression> out;
     for (const Expression& f : flat) {
       bool merged = false;
-      if (f.type() == NodeType::Pow && f.args().size() == 2u && base_positive(f.args()[0])) {
+      if (f.type() == NodeType::Pow && ast_arg_count(f) == 2u && base_positive(ast_arg_at(f, 0))) {
         for (Expression& o : out) {
-          if (o.type() == NodeType::Pow && o.args().size() == 2u &&
-              expr_equal(o.args()[0], f.args()[0])) {
-            o = pow(o.args()[0], add({o.args()[1], f.args()[1]}));
+          if (o.type() == NodeType::Pow && ast_arg_count(o) == 2u &&
+              expr_equal(ast_arg_at(o, 0), ast_arg_at(f, 0))) {
+            o = pow(ast_arg_at(o, 0), add({ast_arg_at(o, 1), ast_arg_at(f, 1)}));
             merged = true;
             combined = true;
             break;

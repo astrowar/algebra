@@ -212,9 +212,9 @@ Rule add_zero_rule() { return make_rule(kAddZero, drop_from_add(is_zero)); }
 Rule mul_zero_rule() {
   RuleFunction fn = [](const Expression& e, const TransformContext&) -> RuleResult {
     if (e.type() != NodeType::Mul) return RuleResult::not_applicable();
-    const std::vector<Expression> factors = e.args();
-    for (std::size_t i = 0; i < factors.size(); ++i) {
-      if (!is_zero(factors[i])) continue;
+    const std::size_t factor_count = ast_arg_count(e);
+    for (std::size_t i = 0; i < factor_count; ++i) {
+      if (!is_zero(ast_arg_at(e, i))) continue;
       // [CLUSTER-harm / B-03, extension of DEC-13(a)] Refuse when any OTHER factor is either a proven
       // pole (negative literal exponent) or a typed indeterminate (Extended kind: positive/negative/
       // complex infinity, or Indeterminate). Facts measured before this fix: transform published 0 for
@@ -222,9 +222,9 @@ Rule mul_zero_rule() {
       // (equivalent(mul(0,+inf),0) is FALSE) and the universal convention is NaN (Sympy, measured).
       // Channel used: the existing not_applicable identity-preserving outcome; capacity unchanged:
       // 0 * x still simplifies to 0 and 0 * rational still publishes 0.
-      for (std::size_t j = 0; j < factors.size(); ++j)
-        if (j != i && (contains_negative_power(factors[j]) ||
-                    contains_extended_value(factors[j])))
+      for (std::size_t j = 0; j < factor_count; ++j)
+        if (j != i && (contains_negative_power(ast_arg_at(e, j)) ||
+                    contains_extended_value(ast_arg_at(e, j))))
           return RuleResult::not_applicable();
       return RuleResult::produced(number(0));
     }
@@ -237,10 +237,9 @@ Rule mul_one_rule() { return make_rule(kMulOne, drop_from_mul(1)); }
 
 Rule pow_one_rule() {
   RuleFunction fn = [](const Expression& e, const TransformContext&) -> RuleResult {
-    if (e.type() != NodeType::Pow) return RuleResult::not_applicable();
-    const auto args = e.args();
-    return integer_literal(args[1], 1) ? RuleResult::produced(args[0])
-                                       : RuleResult::not_applicable();
+    if (e.type() != NodeType::Pow || ast_arg_count(e) != 2) return RuleResult::not_applicable();
+    return integer_literal(ast_arg_at(e, 1), 1) ? RuleResult::produced(ast_arg_at(e, 0))
+                                                : RuleResult::not_applicable();
   };
   return make_rule(kPowOne, std::move(fn));
 }
@@ -249,10 +248,9 @@ Rule pow_zero_rule() {
   // [DEC-13(c)] x⁰→1 SOMENTE com base comprovadamente não-nula; 0⁰ recusado em toda parte
   // (coerente com core/equivalent que já recusa — DEC-09=A alinhado ao engine aqui).
   RuleFunction fn = [](const Expression& e, const TransformContext& ctx) -> RuleResult {
-    if (e.type() != NodeType::Pow) return RuleResult::not_applicable();
-    const auto args = e.args();
-    if (!integer_literal(args[1], 0)) return RuleResult::not_applicable();
-    if (!proven_nonzero_base(args[0], ctx)) return RuleResult::not_applicable();
+    if (e.type() != NodeType::Pow || ast_arg_count(e) != 2) return RuleResult::not_applicable();
+    if (!integer_literal(ast_arg_at(e, 1), 0)) return RuleResult::not_applicable();
+    if (!proven_nonzero_base(ast_arg_at(e, 0), ctx)) return RuleResult::not_applicable();
     return RuleResult::produced(number(1));
   };
   return make_rule(kPowZero, std::move(fn));
@@ -265,17 +263,17 @@ Rule pow_zero_rule() {
 Rule reciprocal_cancel_rule() {
   RuleFunction fn = [](const Expression& e, const TransformContext& ctx) -> RuleResult {
     if (e.type() != NodeType::Mul) return RuleResult::not_applicable();
-    const std::vector<Expression> factors = e.args();
-    for (std::size_t i = 0; i < factors.size(); ++i) {
-      if (factors[i].type() != NodeType::Pow) continue;
-      const auto pair = factors[i].args();
-      if (!integer_literal(pair[1], -1)) continue;
-      for (std::size_t j = 0; j < factors.size(); ++j) {
-        if (j == i || factors[j] != pair[0]) continue;
-        if (!proven_nonzero_base(pair[0], ctx)) continue;  // [SHC-046] skip do par, nao fome global
+    const std::size_t factor_count = ast_arg_count(e);
+    for (std::size_t i = 0; i < factor_count; ++i) {
+      if (ast_arg_at(e, i).type() != NodeType::Pow || ast_arg_count(ast_arg_at(e, i)) != 2) continue;
+      const Expression pair_base = ast_arg_at(ast_arg_at(e, i), 0);
+      if (!integer_literal(ast_arg_at(ast_arg_at(e, i), 1), -1)) continue;
+      for (std::size_t j = 0; j < factor_count; ++j) {
+        if (j == i || ast_arg_at(e, j) != pair_base) continue;
+        if (!proven_nonzero_base(pair_base, ctx)) continue;  // [SHC-046] skip do par, nao fome global
         std::vector<Expression> kept;
-        for (std::size_t k = 0; k < factors.size(); ++k)
-          if (k != i && k != j) kept.push_back(factors[k]);
+        for (std::size_t k = 0; k < factor_count; ++k)
+          if (k != i && k != j) kept.push_back(ast_arg_at(e, k));
         if (kept.empty()) return RuleResult::produced(number(1));
         return RuleResult::produced(make_mul(kept));
       }
@@ -288,8 +286,7 @@ Rule reciprocal_cancel_rule() {
 Rule trig_zero_rule(FnKind kind, long long result, RuleId id) {
   RuleFunction fn = [kind, result](const Expression& e, const TransformContext&) -> RuleResult {
     if (e.type() != NodeType::Fn || e.fn_kind() != kind) return RuleResult::not_applicable();
-    const auto args = e.args();
-    if (args.empty() || !is_zero(args[0])) return RuleResult::not_applicable();
+    if (ast_arg_count(e) == 0 || !is_zero(ast_arg_at(e, 0))) return RuleResult::not_applicable();
     return RuleResult::produced(number(result));
   };
   return make_rule(id, std::move(fn));
@@ -297,18 +294,19 @@ Rule trig_zero_rule(FnKind kind, long long result, RuleId id) {
 
 Rule complex_real_rule() {
   RuleFunction fn = [](const Expression& e, const TransformContext&) -> RuleResult {
-    if (e.type() != NodeType::Complex) return RuleResult::not_applicable();
-    const auto parts = e.args();
-    return is_zero(parts[1]) ? RuleResult::produced(parts[0]) : RuleResult::not_applicable();
+    if (e.type() != NodeType::Complex || ast_arg_count(e) != 2) return RuleResult::not_applicable();
+    return is_zero(ast_arg_at(e, 1)) ? RuleResult::produced(ast_arg_at(e, 0))
+                                     : RuleResult::not_applicable();
   };
   return make_rule(kComplexRealOnly, std::move(fn));
 }
 
 Rule special_zero_rule(FnKind kind, long long result, RuleId id) {
   RuleFunction fn = [kind, result](const Expression& e, const TransformContext&) -> RuleResult {
-    if (e.type() != NodeType::Fn || e.fn_kind() != kind) return RuleResult::not_applicable();
-    const auto args = e.args();
-    const bool anchor = kind == FnKind::Log ? integer_literal(args[0], 1) : is_zero(args[0]);
+    if (e.type() != NodeType::Fn || e.fn_kind() != kind || ast_arg_count(e) != 1)
+      return RuleResult::not_applicable();
+    const bool anchor = kind == FnKind::Log ? integer_literal(ast_arg_at(e, 0), 1)
+                                            : is_zero(ast_arg_at(e, 0));
     return anchor ? RuleResult::produced(number(result)) : RuleResult::not_applicable();
   };
   return make_rule(id, std::move(fn));

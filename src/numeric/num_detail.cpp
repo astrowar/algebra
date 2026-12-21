@@ -187,20 +187,18 @@ std::optional<Rational> eval_node(const Expression& expr, const Expression& var,
 
 std::optional<Rational> eval_fn_exact(const Expression& expr, const Expression& var,
                                       const Rational& point) {
-  const auto args = expr.args();
-  if (expr.type() != NodeType::Fn || args.size() != 1 ||
+  if (expr.type() != NodeType::Fn || ast_arg_count(expr) != 1 ||
       !expr.node()->fn_payload.identity.empty()) return std::nullopt;
-  const auto inner = eval_node(args[0], var, point);
+  const auto inner = eval_node(ast_arg_at(expr, 0), var, point);
   if (!inner) return std::nullopt;
   return fn_notable_value(expr.fn_kind(), *inner);
 }
 
 std::optional<Rational> eval_pow_exact(const Expression& expr, const Expression& var,
                                        const Rational& point) {
-  const auto args = expr.args();
-  if (args.size() != 2) return std::nullopt;
-  const auto base = eval_node(args[0], var, point);
-  const auto exponent = eval_node(args[1], var, point);
+  if (ast_arg_count(expr) != 2) return std::nullopt;
+  const auto base = eval_node(ast_arg_at(expr, 0), var, point);
+  const auto exponent = eval_node(ast_arg_at(expr, 1), var, point);
   if (!base || !exponent) return std::nullopt;
   if (!exponent->is_integer() || !exponent->numerator().fits_long_long())
     return std::nullopt;   // expoente fraco: aproximação proibida na trajetória exata
@@ -212,22 +210,20 @@ std::optional<Rational> eval_node(const Expression& expr, const Expression& var,
   if (expr.is_null()) return std::nullopt;
   switch (expr.type()) {
     case NodeType::Add: {
-      const auto args = expr.args();
-      if (args.empty()) return std::nullopt;
+      if (ast_arg_count(expr) == 0) return std::nullopt;
       Rational total;
-      for (const Expression& term : args) {
-        const auto value = eval_node(term, var, point);
+      for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expr); ++ast_arg_i) {
+        const auto value = eval_node(ast_arg_at(expr, ast_arg_i), var, point);
         if (!value) return std::nullopt;
         total = canon_rat_add(total, *value);
       }
       return total;
     }
     case NodeType::Mul: {
-      const auto args = expr.args();
-      if (args.empty()) return std::nullopt;
+      if (ast_arg_count(expr) == 0) return std::nullopt;
       Rational product(1);
-      for (const Expression& factor : args) {
-        const auto value = eval_node(factor, var, point);
+      for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expr); ++ast_arg_i) {
+        const auto value = eval_node(ast_arg_at(expr, ast_arg_i), var, point);
         if (!value) return std::nullopt;
         product = canon_rat_mul(product, *value);
       }
@@ -264,10 +260,9 @@ std::optional<double> bound_value_of(const Expression& expr,
 std::optional<double> sample_fn(const Expression& expr, const Expression& var,
                                 const Rational& point,
                                 const std::vector<std::pair<Expression, Rational>>* bindings) {
-  const auto args = expr.args();
-  if (expr.type() != NodeType::Fn || args.size() != 1 ||
+  if (expr.type() != NodeType::Fn || ast_arg_count(expr) != 1 ||
       !expr.node()->fn_payload.identity.empty()) return std::nullopt;
-  const auto inner = sample_node(args[0], var, point, bindings);
+  const auto inner = sample_node(ast_arg_at(expr, 0), var, point, bindings);
   if (!inner) return std::nullopt;
   return fn_double(expr.fn_kind(), *inner);
 }
@@ -275,10 +270,9 @@ std::optional<double> sample_fn(const Expression& expr, const Expression& var,
 std::optional<double> sample_pow(const Expression& expr, const Expression& var,
                                  const Rational& point,
                                  const std::vector<std::pair<Expression, Rational>>* bindings) {
-  const auto args = expr.args();
-  if (args.size() != 2) return std::nullopt;
-  const auto base = sample_node(args[0], var, point, bindings);
-  const auto exponent = sample_node(args[1], var, point, bindings);
+  if (ast_arg_count(expr) != 2) return std::nullopt;
+  const auto base = sample_node(ast_arg_at(expr, 0), var, point, bindings);
+  const auto exponent = sample_node(ast_arg_at(expr, 1), var, point, bindings);
   if (!base || !exponent) return std::nullopt;
   return std::pow(*base, *exponent);   // inf/NaN de polos chegam como SINAL ao chamador
 }
@@ -346,9 +340,8 @@ std::optional<double> sample_double_with(const Expression& expr, const Expressio
 
 std::optional<Expression> equation_as_function(const Expression& entry) {
   if (entry.type() == NodeType::Fn && entry.fn_kind() == FnKind::EvEqual) {
-    const auto sides = entry.args();
-    if (sides.size() != 2) return std::nullopt;
-    return make_add({sides[0], make_mul({number(-1), sides[1]})});
+    if (ast_arg_count(entry) != 2) return std::nullopt;
+    return make_add({ast_arg_at(entry, 0), make_mul({number(-1), ast_arg_at(entry, 1)})});
   }
   return entry.is_null() ? std::nullopt : std::optional<Expression>(entry);
 }
@@ -383,10 +376,9 @@ namespace {
 // só o reconhecimento léxico de LITERAIS puros).
 std::optional<Rational> gauss_flat_real(const Expression& value) {
   if (value.type() == NodeType::Rational) return value.rational_value();
-  if (!is_complex_number(value)) return std::nullopt;
-  const auto parts = value.args();
-  const auto im = gauss_flat_real(parts[1]);
-  if (im && im->is_zero()) return gauss_flat_real(parts[0]);
+  if (!is_complex_number(value) || ast_arg_count(value) != 2) return std::nullopt;
+  const auto im = gauss_flat_real(ast_arg_at(value, 1));
+  if (im && im->is_zero()) return gauss_flat_real(ast_arg_at(value, 0));
   return std::nullopt;
 }
 
@@ -398,32 +390,29 @@ std::optional<GaussianValue> gauss_lit(const Expression& value, int depth) {
     return gaussian_value(value.rational_value(), Rational{});
   if (depth >= 8) return std::nullopt;
   if (value.type() == NodeType::Add) {
-    const auto terms = value.args();
-    if (terms.empty()) return std::nullopt;
+    if (ast_arg_count(value) == 0) return std::nullopt;
     std::optional<GaussianValue> acc;
-    for (const Expression& term : terms) {
-      const auto part = gauss_lit(term, depth + 1);
+    for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(value); ++ast_arg_i) {
+      const auto part = gauss_lit(ast_arg_at(value, ast_arg_i), depth + 1);
       if (!part) return std::nullopt;
       acc = acc ? std::optional<GaussianValue>{gaussian_add(*acc, *part)} : part;
     }
     return acc;
   }
   if (value.type() == NodeType::Mul) {
-    const auto factors = value.args();
-    if (factors.empty()) return std::nullopt;
+    if (ast_arg_count(value) == 0) return std::nullopt;
     std::optional<GaussianValue> acc{gaussian_value(Rational{1}, Rational{})};
-    for (const Expression& factor : factors) {
-      const auto part = gauss_lit(factor, depth + 1);
+    for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(value); ++ast_arg_i) {
+      const auto part = gauss_lit(ast_arg_at(value, ast_arg_i), depth + 1);
       if (!part) return std::nullopt;
       acc = gaussian_mul(*acc, *part);
     }
     return acc;
   }
   if (value.type() == NodeType::Pow) {
-    const auto parts = value.args();
-    if (parts.size() != 2) return std::nullopt;
-    const auto base = gauss_lit(parts[0], depth + 1);
-    const auto exponent = parts[1].try_rational();
+    if (ast_arg_count(value) != 2) return std::nullopt;
+    const auto base = gauss_lit(ast_arg_at(value, 0), depth + 1);
+    const auto exponent = ast_arg_at(value, 1).try_rational();
     if (!base || !exponent || !exponent->is_integer()) return std::nullopt;
     const Integer& count = exponent->numerator();
     if (!count.fits_long_long()) return std::nullopt;
@@ -434,10 +423,9 @@ std::optional<GaussianValue> gauss_lit(const Expression& value, int depth) {
     if (!powered) return std::nullopt;                 // base zero com expoente negativo: ausência
     return gaussian_div(gaussian_value(Rational{1}, Rational{}), *powered);
   }
-  if (!is_complex_number(value)) return std::nullopt;
-  const auto parts = value.args();
-  const auto re = gauss_flat_real(parts[0]);
-  const auto im = gauss_flat_real(parts[1]);
+  if (!is_complex_number(value) || ast_arg_count(value) != 2) return std::nullopt;
+  const auto re = gauss_flat_real(ast_arg_at(value, 0));
+  const auto im = gauss_flat_real(ast_arg_at(value, 1));
   if (!re || !im) return std::nullopt;
   return gaussian_value(*re, *im);
 }

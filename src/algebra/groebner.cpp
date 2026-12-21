@@ -9,6 +9,7 @@
 #include <optional>
 #include <utility>
 
+#include "internal/ast_args.hpp"
 #include "symmath/algebra/expand.hpp"     // groebner_solve_system: expand/substituicao retroativa
 #include "symmath/algebra/polynomial.hpp"  // groebner_solve_system: polynomial_gcd univariado
 #include "symmath/algebra/simplify.hpp"    // groebner_solve_system: limpeza dos valores publicados
@@ -415,8 +416,8 @@ std::optional<Poly> parse_poly(Ctx& ctx, const Expression& expr, int depth) {
     }
     case NodeType::Add: {
       Poly acc;
-      for (const Expression& child : expr.args()) {
-        auto part = parse_poly(ctx, child, depth + 1);
+      for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expr); ++ast_arg_i) {
+        auto part = parse_poly(ctx, ast_arg_at(expr, ast_arg_i), depth + 1);
         if (!part) return std::nullopt;
         auto next_acc = add_poly(ctx, acc, *part);
         if (!next_acc) return std::nullopt;
@@ -430,8 +431,8 @@ std::optional<Poly> parse_poly(Ctx& ctx, const Expression& expr, int depth) {
                          ? Coeff::gf_value(1, ctx.domain.prime)
                          : Coeff::qq(Rational{1}),
                      ExpVec(ctx.vars.size(), 0)});
-      for (const Expression& child : expr.args()) {
-        auto part = parse_poly(ctx, child, depth + 1);
+      for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expr); ++ast_arg_i) {
+        auto part = parse_poly(ctx, ast_arg_at(expr, ast_arg_i), depth + 1);
         if (!part) return std::nullopt;
         auto next_acc = mul_poly(ctx, acc, *part);
         if (!next_acc) return std::nullopt;
@@ -440,10 +441,9 @@ std::optional<Poly> parse_poly(Ctx& ctx, const Expression& expr, int depth) {
       return acc;
     }
     case NodeType::Pow: {
-      const auto args = expr.args();
-      if (args.size() != 2)
+      if (ast_arg_count(expr) != 2)
         return ctx.fail(GroebnerStatus::InvalidInput, "malformed_pow"), std::nullopt;
-      return parse_pow(ctx, args[0], args[1], depth);
+      return parse_pow(ctx, ast_arg_at(expr, 0), ast_arg_at(expr, 1), depth);
     }
     default:
       return ctx.fail(GroebnerStatus::InvalidInput, "non_polynomial_expression"), std::nullopt;
@@ -453,12 +453,11 @@ std::optional<Poly> parse_poly(Ctx& ctx, const Expression& expr, int depth) {
 std::optional<Poly> parse_generator(Ctx& ctx, const Expression& generator) {
   if (!generator.is_null() && generator.type() == NodeType::Fn &&
       generator.fn_kind() == FnKind::EvEqual) {
-    const auto args = generator.args();
-    if (args.size() != 2)
+    if (ast_arg_count(generator) != 2)
       return ctx.fail(GroebnerStatus::InvalidInput, "malformed_equation"), std::nullopt;
-    auto lhs = parse_poly(ctx, args[0], 0);
+    auto lhs = parse_poly(ctx, ast_arg_at(generator, 0), 0);
     if (!lhs) return std::nullopt;
-    auto rhs = parse_poly(ctx, args[1], 0);
+    auto rhs = parse_poly(ctx, ast_arg_at(generator, 1), 0);
     if (!rhs) return std::nullopt;
     return sub_poly(ctx, *lhs, *rhs);
   }
@@ -1204,8 +1203,9 @@ namespace {
 bool mentions_var(const Expression& expr, const Expression& var) {
   if (expr.is_null()) return false;
   if (expr.type() == NodeType::Symbol) return expr.symbol_identity() == var.symbol_identity();
-  for (const Expression& child : expr.args())
-    if (mentions_var(child, var)) return true;
+  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expr); ++ast_arg_i) {
+    if (mentions_var(ast_arg_at(expr, ast_arg_i), var)) return true;
+  }
   return false;
 }
 
@@ -1220,14 +1220,16 @@ int var_position(const std::vector<Expression>& unknowns, const Expression& expr
 int max_var_position(const Expression& expr, const std::vector<Expression>& unknowns) {
   int best = -1;
   if (expr.type() == NodeType::Symbol) return var_position(unknowns, expr);
-  for (const Expression& child : expr.args()) best = std::max(best, max_var_position(child, unknowns));
+  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expr); ++ast_arg_i) {
+    best = std::max(best, max_var_position(ast_arg_at(expr, ast_arg_i), unknowns));
+  }
   return best;
 }
 int min_var_position(const Expression& expr, const std::vector<Expression>& unknowns) {
   int best = -1;
   if (expr.type() == NodeType::Symbol) return var_position(unknowns, expr);
-  for (const Expression& child : expr.args()) {
-    const int child_min = min_var_position(child, unknowns);
+  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expr); ++ast_arg_i) {
+    const int child_min = min_var_position(ast_arg_at(expr, ast_arg_i), unknowns);
     if (child_min >= 0 && (best < 0 || child_min < best)) best = child_min;
   }
   return best;
@@ -1337,12 +1339,11 @@ GroebnerSolveResult groebner_solve_system(const std::vector<Expression>& equatio
   std::vector<Expression> generators;
   for (const Expression& eq : equations) {
     if (eq.is_null() || eq.type() != NodeType::Fn || eq.fn_kind() != FnKind::EvEqual ||
-        eq.args().size() != 2u) {
+        ast_arg_count(eq) != 2u) {
       result.failure = FailureKind::InvalidArgument;
       return result;
     }
-    const auto sides = eq.args();
-    generators.push_back(sides[0] - sides[1]);
+    generators.push_back(ast_arg_at(eq, 0) - ast_arg_at(eq, 1));
   }
   GroebnerLimits groebner_limits;
   groebner_limits.max_pairs_processed = limits.max_pairs_processed;

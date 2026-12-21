@@ -28,8 +28,9 @@ namespace {
 // Travessia rasa da AST (size_ledger §8 @7c424ce): sem pilha acumulada por frames de solve.
 bool references_unknown(const Expression& node, const Expression& unknown) {
   if (node == unknown) return true;
-  for (const Expression& child : node.args())
-    if (references_unknown(child, unknown)) return true;
+  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i) {
+    if (references_unknown(ast_arg_at(node, ast_arg_i), unknown)) return true;
+  }
   return false;
 }
 
@@ -73,8 +74,8 @@ std::optional<Rational> rational_of_term(const Expression& term) {
   if (term.type() != NodeType::Mul) return std::nullopt;
   Rational factor{1};
   bool any_child = false;
-  for (const Expression& child : term.args()) {
-    const auto piece = child.try_rational();
+  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(term); ++ast_arg_i) {
+    const auto piece = ast_arg_at(term, ast_arg_i).try_rational();
     if (!piece) return std::nullopt;
     factor = canon_rat_mul(factor, *piece);
     any_child = true;
@@ -182,9 +183,11 @@ bool constant_leaf_allowed(const Expression& node) {
   if (node.type() == NodeType::Pow && ast_arg_count(node) == 2 &&
       (ast_arg_at(node, 0).type() == NodeType::Rational || is_constant_named(ast_arg_at(node, 0), "pi")))
     return true;   // base concreta; expoente pode ser símbolo (SHC-052: alcance real declarado)
-  if (node.type() == NodeType::Add || node.type() == NodeType::Mul)
-    for (const Expression& child : node.args())
-      if (!constant_leaf_allowed(child)) return false;
+  if (node.type() == NodeType::Add || node.type() == NodeType::Mul) {
+    for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i) {
+      if (!constant_leaf_allowed(ast_arg_at(node, ast_arg_i))) return false;
+    }
+  }
   if (node.type() == NodeType::Add || node.type() == NodeType::Mul) return true;
   return false;   // símbolos/Numeric/etc: fora da dobra concreta (sub-lote D)
 }
@@ -201,7 +204,8 @@ std::optional<Rational> linear_coefficient(const Expression& term, const Express
   if (term.type() != NodeType::Mul) return std::nullopt;
   Rational factor{1};
   int atom_seen = 0;
-  for (const Expression& child : term.args()) {
+  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(term); ++ast_arg_i) {
+    const Expression child = ast_arg_at(term, ast_arg_i);
     if (child == unknown) { ++atom_seen; continue; }
     const auto fraction = child.try_rational();
     if (!fraction) return std::nullopt;
@@ -385,7 +389,8 @@ std::optional<HarmonicTerm> harmonic_term_of(const Expression& term) {
     fn_seen = true;
   } else {
     if (term.type() != NodeType::Mul) return std::nullopt;
-    for (const Expression& child : term.args()) {
+    for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(term); ++ast_arg_i) {
+      const Expression child = ast_arg_at(term, ast_arg_i);
       if (child.type() == NodeType::Fn) {
         if (fn_seen || ast_arg_count(child) != 1) return std::nullopt;   // produto: fora
         out.kind = child.fn_kind();
@@ -503,7 +508,8 @@ std::optional<Expression> symbolic_slope_of(const Expression& term, const Expres
   if (term.type() != NodeType::Mul) return std::nullopt;
   Expression factor;
   int atom_seen = 0;
-  for (const Expression& child : term.args()) {
+  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(term); ++ast_arg_i) {
+    const Expression child = ast_arg_at(term, ast_arg_i);
     if (child == unknown) { ++atom_seen; continue; }
     factor = factor.is_null() ? child : factor * child;
   }
@@ -551,8 +557,9 @@ std::optional<Expression> fresh_parameter(const Expression& unknown,
 
 bool mentions_symbol(const Expression& node) {
   if (node.type() == NodeType::Symbol) return true;
-  for (const Expression& child : node.args())
-    if (mentions_symbol(child)) return true;
+  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i) {
+    if (mentions_symbol(ast_arg_at(node, ast_arg_i))) return true;
+  }
   return false;
 }
 
@@ -575,7 +582,8 @@ void push_unique(std::vector<Expression>& found, const Expression& item) {
 // como pow(base,negativo) (CONS-01): toda base com símbolo publica nonzero(base).
 void collect_factors(const Expression& node, std::vector<Expression>& out) {
   if (node.type() == NodeType::Mul) {
-    for (const Expression& child : node.args()) collect_factors(child, out);
+    for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i)
+      collect_factors(ast_arg_at(node, ast_arg_i), out);
     return;
   }
   if (node.try_rational() || negative_power_of(node)) return;   // potências negativas: abaixo
@@ -588,7 +596,8 @@ void collect_denominators(const Expression& node, std::vector<Expression>& out) 
     push_unique(out, ast_arg_at(node, 0));
     return;
   }
-  for (const Expression& child : node.args()) collect_denominators(child, out);
+  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i)
+    collect_denominators(ast_arg_at(node, ast_arg_i), out);
 }
 
 // Ordem DECLARADA de determinismo C1: integer(param) primeiro, depois nonzero dos fatores da
