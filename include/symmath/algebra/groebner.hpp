@@ -24,7 +24,9 @@
 #include <optional>
 #include <vector>
 
+#include "symmath/algebra/structural.hpp"  // Replacement (GroebnerSolveResult)
 #include "symmath/core/expression.hpp"
+#include "symmath/core/failure.hpp"  // FailureKind (GroebnerSolveResult)
 
 namespace symmath {
 
@@ -134,6 +136,60 @@ SYMMATH_API GroebnerResult eliminate(const std::vector<Expression>& generators,
                                      const std::vector<Expression>& eliminated,
                                      GroebnerDomain domain = GroebnerDomain{},
                                      const GroebnerLimits& limits = GroebnerLimits{});
+
+// --- Resolucao de sistemas polinomiais nao-lineares (fallback de solve) ------------------
+// Limites da rota de resolucao: os defaults preservam os tetos hardcoded do fallback
+// historico do REPL (max_pairs_processed=4096, max_reduction_steps=100000). Sao
+// mapeados, sem outros campos, para GroebnerLimits de groebner() (LEX/QQ, criterio do
+// produto ligado). Um teto 0 e um teto real zero, como em GroebnerLimits.
+struct GroebnerSolveLimits {
+  long long max_pairs_processed = 4096;
+  long long max_reduction_steps = 100000;
+};
+
+/// Resultado de groebner_solve_system(). `failure == FailureKind::None` cobre os dois
+/// sucessos (solutions nao vazio, ou proven_empty com solutions vazio); sob qualquer
+/// outra FailureKind, `solutions` esta vazio e `proven_empty` e falso. `reason` carrega
+/// o literal ASCII exato da frente de recusa (ver abaixo) ou nullptr quando nao ha
+/// recusa nomeada — nunca inventar literal: a tabela e append-only.
+struct GroebnerSolveResult {
+  std::vector<std::vector<Replacement>> solutions;  // uma lista de ligações por solução, na ordem de `unknowns`
+  bool proven_empty = false;  // somente base [1] (ideal unitário): vazio PROVADO sobre o fecho algébrico
+  FailureKind failure = FailureKind::None;
+  const char* reason = nullptr;
+  SYMMATH_API bool ok() const { return failure == FailureKind::None; }
+};
+
+/// Resolve `equations` (cond_equal(lhs, rhs)) nas `unknowns` (símbolos, ordem x1 > ... > xn)
+/// pela base LEX sobre QQ + substituicao retroativa nivel a nivel (gcd univariado +
+/// solve_one em cada nível), com simplify de limpeza nos valores publicados.
+///
+/// Contrato / tabela de recusas (literais EXATOS preservados do fallback historico):
+///   * entrada fora do dominio (unknowns vazio, incógnita nula/nao-simbolo, equacao
+///     nula/nao-cond_equal/argidade != 2): failure=InvalidArgument, reason=nullptr;
+///   * groebner() ResourceLimit: failure=ResourceLimit, reason="groebner_resource_limit";
+///   * groebner() Overflow: failure=ResourceLimit (FailureKind nao tem canal Overflow;
+///     o literal preserva a distincao), reason="groebner_overflow";
+///   * demais status de groebner() nao-OK: reason=nullptr (InvalidInput -> InvalidArgument,
+///     demais -> NotSupported);
+///   * base [1] (expandido, racional 1): proven_empty=true, failure=None;
+///   * substituicao expand(substitute(...)) lancando: reason="groebner_substitution_failed";
+///   * nivel sem univariado / polinomio ainda mencionando variavel posterior / sem a
+///     variavel do nivel: reason="groebner_not_zero_dimensional";
+///   * gcd univariado nulo, solve_one falhando/sem raiz provavel, ou ligacao de raiz
+///     malformada: reason="groebner_univariate_unsolved";
+///   * qualquer recusa acima de extract_level: failure=NotSupported.
+///
+/// Decisao sobre solutions.empty() pos-extract_level (PRESERVADA do fallback historico):
+/// extract_level devolve sucesso (true) sem publicar solucao tambem para ramos mortos
+/// (constante nao nula apos substituicao, gcd constante ou univariado provado vazio),
+/// e o contrato nao distingue esse caso de uma extracao inconclusiva. Logo
+/// solutions vazio apos extract_level com sucesso NAO e promovido a proven_empty: vira
+/// failure=NotSupported, reason="groebner_not_zero_dimensional", exatamente como antes.
+/// Unico vazio provado e a base [1].
+SYMMATH_API GroebnerSolveResult groebner_solve_system(const std::vector<Expression>& equations,
+                                                      const std::vector<Expression>& unknowns,
+                                                      const GroebnerSolveLimits& limits = GroebnerSolveLimits{});
 
 // --- Operacoes elementares (secao 2-3 do documento) -------------------------------
 // Vetores de expoentes de mesmo tamanho (pre-condicao); compare > 0 => a maior que b.

@@ -130,6 +130,9 @@ Expression matrix_as_nested_list(const Matrix& m);
 bool carries_approximate(const Expression& e);
 bool eval_at_core(const Expression& target, const Expression& sol,
                   Expression* out, const char** refusal);
+/* Wrapper fino (adapter_groebner.cpp) sobre symmath::groebner_solve_system (lib,
+ * include/symmath/algebra/groebner.hpp): adapta o GroebnerSolveResult tipado para
+ * SolutionSet + const char** refusal, preservando as recusas nomeadas. */
 bool groebner_solve_system(const std::vector<Expression>& equations,
                            const std::vector<Expression>& unknowns, SolutionSet* out_set,
                            const char** refusal);

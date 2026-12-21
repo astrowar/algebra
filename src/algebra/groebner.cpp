@@ -9,7 +9,11 @@
 #include <optional>
 #include <utility>
 
+#include "symmath/algebra/expand.hpp"     // groebner_solve_system: expand/substituicao retroativa
+#include "symmath/algebra/polynomial.hpp"  // groebner_solve_system: polynomial_gcd univariado
+#include "symmath/algebra/simplify.hpp"    // groebner_solve_system: limpeza dos valores publicados
 #include "symmath/core/symbol.hpp"
+#include "symmath/solver/solve.hpp"  // groebner_solve_system: solve_one por nivel
 
 namespace symmath {
 namespace {
@@ -1186,6 +1190,216 @@ GroebnerVerificationResult groebner_verify(const std::vector<Expression>& genera
       return result;
     }
   result.verdict = GroebnerVerification::Valid;
+  return result;
+}
+
+// --- groebner_solve_system: base LEX + substituicao retroativa --------------------------
+// Movido do fallback historico do REPL (ui/adapter/adapter_groebner.cpp), verbatim na
+// logica: helpers de posicao de variavel, extract_level (gcd univariado + solve_one por
+// nivel) e o simplify de limpeza dos valores publicados. Soundness: cada nivel resolve o
+// gcd de TODOS os polinomios que restam univariados apos as substituicoes ja fixadas, logo
+// toda raiz publicada zera a base inteira (e as equacoes originais). Sem float/epsilon.
+namespace {
+
+bool mentions_var(const Expression& expr, const Expression& var) {
+  if (expr.is_null()) return false;
+  if (expr.type() == NodeType::Symbol) return expr.symbol_identity() == var.symbol_identity();
+  for (const Expression& child : expr.args())
+    if (mentions_var(child, var)) return true;
+  return false;
+}
+
+int var_position(const std::vector<Expression>& unknowns, const Expression& expr) {
+  if (expr.type() != NodeType::Symbol) return -1;
+  for (std::size_t i = 0; i < unknowns.size(); ++i)
+    if (expr.symbol_identity() == unknowns[i].symbol_identity()) return static_cast<int>(i);
+  return -1;
+}
+
+/* Maior/menor posicao de variavel em expr; -1 se expr nao menciona variavel alguma. */
+int max_var_position(const Expression& expr, const std::vector<Expression>& unknowns) {
+  int best = -1;
+  if (expr.type() == NodeType::Symbol) return var_position(unknowns, expr);
+  for (const Expression& child : expr.args()) best = std::max(best, max_var_position(child, unknowns));
+  return best;
+}
+int min_var_position(const Expression& expr, const std::vector<Expression>& unknowns) {
+  int best = -1;
+  if (expr.type() == NodeType::Symbol) return var_position(unknowns, expr);
+  for (const Expression& child : expr.args()) {
+    const int child_min = min_var_position(child, unknowns);
+    if (child_min >= 0 && (best < 0 || child_min < best)) best = child_min;
+  }
+  return best;
+}
+
+/* Extrai solucoes descendo de idx = n-1 (menor variavel) para 0. Devolve false
+ * somente com recusa estrutural nomeada; ramos mortos (constante nao nula apos
+ * substituicao) sao sucesso sem solucao. */
+bool extract_level(int idx, const std::vector<Replacement>& partial,
+                   const std::vector<Expression>& basis,
+                   const std::vector<Expression>& unknowns,
+                   std::vector<std::vector<Replacement>>* out, const char** refusal) {
+  if (idx < 0) {
+    std::vector<Replacement> ordered;
+    for (const Expression& var : unknowns)
+      for (const Replacement& rep : partial)
+        if (rep.from.symbol_identity() == var.symbol_identity()) ordered.push_back(rep);
+    if (ordered.size() == unknowns.size()) out->push_back(ordered);
+    return true;
+  }
+  const Expression var = unknowns[static_cast<std::size_t>(idx)];
+  std::vector<Expression> univariates;
+  for (const Expression& poly : basis) {
+    Expression substituted;
+    try {
+      substituted = expand(substitute(poly, partial));
+    } catch (...) {
+      *refusal = "groebner_substitution_failed";
+      return false;
+    }
+    if (min_var_position(substituted, unknowns) < 0) {
+      /* constante apos substituicao: nao nula mata o ramo; nula e trivial. */
+      if (const auto rat = substituted.try_rational(); rat.has_value() && !rat->is_zero()) return true;
+      continue;
+    }
+    if (min_var_position(substituted, unknowns) < idx) continue;  /* menciona variavel anterior */
+    if (max_var_position(substituted, unknowns) > idx) {
+      *refusal = "groebner_not_zero_dimensional";
+      return false;
+    }
+    if (!mentions_var(substituted, var)) {
+      *refusal = "groebner_not_zero_dimensional";
+      return false;
+    }
+    univariates.push_back(substituted);
+  }
+  if (univariates.empty()) {
+    *refusal = "groebner_not_zero_dimensional";
+    return false;
+  }
+  Expression gcd_poly = univariates.front();
+  for (std::size_t k = 1; k < univariates.size(); ++k) {
+    try {
+      gcd_poly = polynomial_gcd(gcd_poly, univariates[k]);
+    } catch (...) {
+      gcd_poly = Expression();
+    }
+    if (gcd_poly.is_null()) {
+      *refusal = "groebner_univariate_unsolved";
+      return false;
+    }
+  }
+  if (const auto rat = expand(gcd_poly).try_rational(); rat.has_value()) {
+    /* gcd constante: nao ha raiz comum — ramo morto (ou polinomio constante nao nulo). */
+    return true;
+  }
+  SolutionSet roots;
+  try {
+    roots = solve_one({cond_equal(gcd_poly, number(0))}, var, Assumptions(), SolveOptions());
+  } catch (...) {
+    *refusal = "groebner_univariate_unsolved";
+    return false;
+  }
+  if (roots.failure != FailureKind::None || (roots.solutions.empty() && !roots.proven_empty())) {
+    *refusal = "groebner_univariate_unsolved";
+    return false;
+  }
+  for (const auto& assignment : roots.solutions) {
+    if (assignment.size() != 1u ||
+        assignment.front().from.symbol_identity() != var.symbol_identity()) {
+      *refusal = "groebner_univariate_unsolved";
+      return false;
+    }
+    std::vector<Replacement> next = partial;
+    next.push_back(assignment.front());
+    if (!extract_level(idx - 1, next, basis, unknowns, out, refusal)) return false;
+  }
+  return true;
+}
+
+}  // namespace
+
+GroebnerSolveResult groebner_solve_system(const std::vector<Expression>& equations,
+                                          const std::vector<Expression>& unknowns,
+                                          const GroebnerSolveLimits& limits) {
+  GroebnerSolveResult result;
+  if (unknowns.empty()) {
+    result.failure = FailureKind::InvalidArgument;
+    return result;
+  }
+  for (const Expression& var : unknowns) {
+    if (var.is_null() || var.type() != NodeType::Symbol) {
+      result.failure = FailureKind::InvalidArgument;
+      return result;
+    }
+  }
+  std::vector<Expression> generators;
+  for (const Expression& eq : equations) {
+    if (eq.is_null() || eq.type() != NodeType::Fn || eq.fn_kind() != FnKind::EvEqual ||
+        eq.args().size() != 2u) {
+      result.failure = FailureKind::InvalidArgument;
+      return result;
+    }
+    const auto sides = eq.args();
+    generators.push_back(sides[0] - sides[1]);
+  }
+  GroebnerLimits groebner_limits;
+  groebner_limits.max_pairs_processed = limits.max_pairs_processed;
+  groebner_limits.max_reduction_steps = limits.max_reduction_steps;
+  const GroebnerResult groebner_result =
+      groebner(generators, unknowns, GroebnerOrder::Lex, groebner_qq(), groebner_limits);
+  if (!groebner_result.ok()) {
+    switch (groebner_result.status) {
+      case GroebnerStatus::ResourceLimit:
+        result.failure = FailureKind::ResourceLimit;
+        result.reason = "groebner_resource_limit";
+        break;
+      case GroebnerStatus::Overflow:
+        // FailureKind nao tem canal Overflow: ResourceLimit e a categoria de limite
+        // computacional; o literal preserva a distincao exata do fallback historico.
+        result.failure = FailureKind::ResourceLimit;
+        result.reason = "groebner_overflow";
+        break;
+      case GroebnerStatus::InvalidInput:
+        result.failure = FailureKind::InvalidArgument;
+        break;
+      default:
+        result.failure = FailureKind::NotSupported;
+        break;
+    }
+    return result;
+  }
+  if (groebner_result.basis.size() == 1u) {
+    if (const auto rat = expand(groebner_result.basis.front()).try_rational();
+        rat.has_value() && rat->is_one()) {
+      result.proven_empty = true;
+      return result;
+    }
+  }
+  std::vector<std::vector<Replacement>> solutions;
+  const char* extract_refusal = nullptr;
+  if (!extract_level(static_cast<int>(unknowns.size()) - 1, {}, groebner_result.basis, unknowns,
+                     &solutions, &extract_refusal)) {
+    result.failure = FailureKind::NotSupported;
+    result.reason = extract_refusal != nullptr ? extract_refusal : "groebner_not_zero_dimensional";
+    return result;
+  }
+  if (solutions.empty()) {
+    // DECISAO PRESERVADA (ver header): sucesso sem solucao de extract_level nao e prova
+    // de vazio — ramos mortos sao indistinguiveis de extracao inconclusiva aqui.
+    result.failure = FailureKind::NotSupported;
+    result.reason = "groebner_not_zero_dimensional";
+    return result;
+  }
+  // Publicacao limpa: os valores crus de solve_one (ex.: mul(-1, add(...))) passam por
+  // simplify antes de sair — medido: solve([x*y==1,x+y==1],[x,y]) publicava formas
+  // aninhadas em vez de (1 ± i√3)/2.
+  for (auto& solution : solutions)
+    for (auto& binding : solution)
+      if (const Expression cleaned = simplify(binding.to); !cleaned.is_null())
+        binding.to = cleaned;
+  result.solutions = std::move(solutions);
   return result;
 }
 

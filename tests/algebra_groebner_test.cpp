@@ -350,6 +350,111 @@ void test_smoke_stress() {
         "S6-controle pigeonhole (2,2) satisfativel: nao e [1]");
 }
 
+void test_groebner_solve_system() {
+  group("groebner_solve_system");
+  const auto verifies = [](const std::vector<Expression>& eqs,
+                           const std::vector<Replacement>& solution) {
+    for (const Expression& eq : eqs) {
+      const Expression lhs = eq.args()[0] - eq.args()[1];
+      if (format(simplify(substitute(lhs, solution))) != "0") return false;
+    }
+    return true;
+  };
+  const auto binding_formats = [](const GroebnerSolveResult& result) {
+    std::vector<std::string> out;
+    for (const auto& solution : result.solutions)
+      for (const Replacement& binding : solution) out.push_back(format(binding.to));
+    std::sort(out.begin(), out.end());
+    return out;
+  };
+  // Sistema nao-linear com 2 solucoes (x*y==1, x+y==3): formas (3 ± sqrt(5))/2.
+  const std::vector<Expression> xy3{cond_equal(X() * Y(), number(1)),
+                                    cond_equal(X() + Y(), number(3))};
+  const GroebnerSolveResult two = groebner_solve_system(xy3, {X(), Y()});
+  check(two.ok() && two.failure == FailureKind::None && two.reason == nullptr &&
+            !two.proven_empty && two.solutions.size() == 2,
+        "solve_system: x*y==1, x+y==3 tem 2 solucoes, sem falha");
+  check(two.solutions.size() == 2 &&
+            std::all_of(two.solutions.begin(), two.solutions.end(),
+                        [&](const std::vector<Replacement>& sol) {
+                          return sol.size() == 2 &&
+                                 sol[0].from.symbol_identity() == X().symbol_identity() &&
+                                 sol[1].from.symbol_identity() == Y().symbol_identity() &&
+                                 verifies(xy3, sol);
+                        }),
+        "solve_system: ligações na ordem [x,y] e zeram as equações originais");
+  check(binding_formats(two) ==
+            std::vector<std::string>{"add(3/2,mul(-1,mul(1/2,pow(5,1/2))))",
+                                     "add(3/2,mul(1/2,pow(5,1/2)))",
+                                     "mul(add(mul(-1,pow(5,1/2)),3),1/2)",
+                                     "mul(add(pow(5,1/2),3),1/2)"},
+        "solve_system: formas publicadas de (3 ± sqrt(5))/2");
+  // Sistema sem solucao: base [1] => proven_empty, sem falha nem literal.
+  const GroebnerSolveResult empty = groebner_solve_system(
+      {cond_equal(X() * Y(), number(1)), cond_equal(Y(), number(0))}, {X(), Y()});
+  check(empty.ok() && empty.proven_empty && empty.solutions.empty() && empty.reason == nullptr,
+        "solve_system: x*y==1, y==0 => base [1], proven_empty");
+  // Dimensao positiva (xy-1 sozinho): recusa nomeada, nao vazio provado.
+  const GroebnerSolveResult positive = groebner_solve_system({cond_equal(X() * Y(), number(1))}, {X(), Y()});
+  check(!positive.ok() && positive.failure == FailureKind::NotSupported &&
+            positive.reason != nullptr &&
+            std::string(positive.reason) == "groebner_not_zero_dimensional" &&
+            !positive.proven_empty && positive.solutions.empty(),
+        "solve_system: xy==1 sozinho => groebner_not_zero_dimensional");
+  // Caso dependente do simplify de limpeza: (1 ± i*sqrt(3))/2 em forma limpa
+  // (sem simplify, solve_one publicava mul(-1, add(...)) aninhado).
+  const std::vector<Expression> xy1{cond_equal(X() * Y(), number(1)),
+                                    cond_equal(X() + Y(), number(1))};
+  const GroebnerSolveResult complex_roots = groebner_solve_system(xy1, {X(), Y()});
+  // (Nota: simplify nao prova (1-i*sqrt(3))/2 * (1+i*sqrt(3))/2 == 1, logo aqui a
+  // verificacao e estrutural: ordem [x,y] + as duas formas conjugadas distintas.)
+  check(complex_roots.ok() && complex_roots.solutions.size() == 2 &&
+            std::all_of(complex_roots.solutions.begin(), complex_roots.solutions.end(),
+                        [](const std::vector<Replacement>& sol) {
+                          return sol.size() == 2 &&
+                                 sol[0].from.symbol_identity() == X().symbol_identity() &&
+                                 sol[1].from.symbol_identity() == Y().symbol_identity() &&
+                                 format(sol[0].to) != format(sol[1].to);
+                        }),
+        "solve_system: x*y==1, x+y==1 tem 2 solucoes complexas conjugadas na ordem [x,y]");
+  check(binding_formats(complex_roots) ==
+            std::vector<std::string>{"mul(add(1,mul(-1,pow(3,1/2),i)),1/2)",
+                                     "mul(add(1,mul(-1,pow(3,1/2),i)),1/2)",
+                                     "mul(add(1,mul(1,pow(3,1/2),i)),1/2)",
+                                     "mul(add(1,mul(1,pow(3,1/2),i)),1/2)"},
+        "solve_system: simplify de limpeza => (1 ± i*sqrt(3))/2");
+  // Limites parametrizados (defaults 4096/100000): teto zero força recusa nomeada.
+  GroebnerSolveLimits no_pairs;
+  no_pairs.max_pairs_processed = 0;
+  const GroebnerSolveResult limited = groebner_solve_system(
+      {cond_equal(pow(X(), 2) + pow(Y(), 2), number(5)), cond_equal(X() * Y(), number(2))},
+      {X(), Y()}, no_pairs);
+  check(!limited.ok() && limited.failure == FailureKind::ResourceLimit &&
+            limited.reason != nullptr &&
+            std::string(limited.reason) == "groebner_resource_limit" && !limited.proven_empty,
+        "solve_system: max_pairs_processed=0 => groebner_resource_limit");
+  GroebnerSolveLimits no_steps;
+  no_steps.max_reduction_steps = 0;
+  const GroebnerSolveResult no_steps_result = groebner_solve_system(
+      {cond_equal(pow(X(), 2) + pow(Y(), 2), number(5)), cond_equal(X() * Y(), number(2))},
+      {X(), Y()}, no_steps);
+  check(!no_steps_result.ok() && no_steps_result.reason != nullptr &&
+            std::string(no_steps_result.reason) == "groebner_resource_limit",
+        "solve_system: max_reduction_steps=0 => groebner_resource_limit");
+  // Overflow preserva o literal; entrada invalida nao inventa literal.
+  const GroebnerSolveResult overflow =
+      groebner_solve_system({cond_equal(make_pow(X(), number(100001)), number(0))}, {X()});
+  check(!overflow.ok() && overflow.reason != nullptr &&
+            std::string(overflow.reason) == "groebner_overflow",
+        "solve_system: expoente excessivo => groebner_overflow");
+  const GroebnerSolveResult bad_unknowns = groebner_solve_system({}, {});
+  const GroebnerSolveResult bad_equation = groebner_solve_system({X()}, {X()});
+  check(bad_unknowns.failure == FailureKind::InvalidArgument && bad_unknowns.reason == nullptr &&
+            bad_equation.failure == FailureKind::InvalidArgument &&
+            bad_equation.reason == nullptr,
+        "solve_system: entrada invalida => InvalidArgument sem literal (recusa original preservada)");
+}
+
 int symmath_suite_algebra_groebner() {
   test_monomial_ops();
   test_orders_monic();
@@ -361,6 +466,7 @@ int symmath_suite_algebra_groebner() {
   test_invariance_and_verify();
   test_limits_and_invalid();
   test_smoke_stress();
+  test_groebner_solve_system();
   return symmath::testing::failures() == 0 ? 0 : 1;
 }
 
