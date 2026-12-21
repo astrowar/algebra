@@ -13,6 +13,7 @@
 #include <iterator>
 
 #include "symmath/core/identifier.hpp"
+#include "internal/ast_args.hpp"
 #include "internal/small_sort.hpp"
 
 namespace symmath {
@@ -320,33 +321,35 @@ std::optional<CanonPoly> product_poly(const std::vector<Expression>& factors,
 // (b^m)^q -> b^(m*q) apenas com positive(b) declarado: sob hipótese falsa ((-2)^2)^(1/2)=2≠-2.
 std::optional<Expression> fold_power_of_power(const Expression& base, const Rational& outer,
                                              const Assumptions& assumptions) {
-  if (base.type() != NodeType::Pow) return std::nullopt;
-  const auto inner = base.args();
-  if (inner.size() != 2 || inner[1].type() != NodeType::Rational) return std::nullopt;
-  if (!assumptions.has_positive(inner[0])) return std::nullopt;
-  const Rational combined = rat_mul(inner[1].rational_value(), outer);
+  if (base.type() != NodeType::Pow || ast_arg_count(base) != 2 ||
+      ast_arg_at(base, 1).type() != NodeType::Rational)
+    return std::nullopt;
+  const Expression inner_base = ast_arg_at(base, 0);
+  const Expression inner_exp = ast_arg_at(base, 1);
+  if (!assumptions.has_positive(inner_base)) return std::nullopt;
+  const Rational combined = rat_mul(inner_exp.rational_value(), outer);
   long long exponent = 0;
   if (!rat_is_nonneg_integer(combined, &exponent)) return std::nullopt;
-  return make_pow(inner[0], number(exponent));
+  return make_pow(inner_base, number(exponent));
 }
 
 std::optional<std::pair<Expression, long long>> pow_normalized(const Expression& expr,
                                                               const Assumptions& assumptions) {
-  const auto args = expr.args();
-  if (args.size() != 2) return std::nullopt;
+  if (ast_arg_count(expr) != 2) return std::nullopt;
+  const Expression base = ast_arg_at(expr, 0);
+  const Expression exponent = ast_arg_at(expr, 1);
   long long direct = 0;
-  if (args[1].type() == NodeType::Rational && rat_is_nonneg_integer(args[1].rational_value(), &direct)) {
+  if (exponent.type() == NodeType::Rational && rat_is_nonneg_integer(exponent.rational_value(), &direct)) {
     if (direct > kMaxMonomialExponent) return std::nullopt;   // trava anti-soufflement
-    return std::make_pair(args[0], direct);
+    return std::make_pair(base, direct);
   }
-  if (args[1].type() != NodeType::Rational) return std::nullopt;
-  const auto folded = fold_power_of_power(args[0], args[1].rational_value(), assumptions);
+  if (exponent.type() != NodeType::Rational) return std::nullopt;
+  const auto folded = fold_power_of_power(base, exponent.rational_value(), assumptions);
   if (!folded) return std::nullopt;
-  const auto inner_args = folded->args();
   long long merged = 0;
-  if (!rat_is_nonneg_integer(inner_args[1].rational_value(), &merged)) return std::nullopt;
+  if (!rat_is_nonneg_integer(ast_arg_at(*folded, 1).rational_value(), &merged)) return std::nullopt;
   if (merged > kMaxMonomialExponent) return std::nullopt;
-  return std::make_pair(inner_args[0], merged);
+  return std::make_pair(ast_arg_at(*folded, 0), merged);
 }
 
 std::optional<CanonPoly> int_pow(const CanonPoly& base, long long exponent, CanonBudget& budget) {
@@ -376,17 +379,17 @@ std::optional<CanonPoly> int_pow(const CanonPoly& base, long long exponent, Cano
 // sem cache e sem double; qualquer outra forma devolve ausencia honesta.
 std::optional<Rational> literal_exponent(const Expression& expr) {
   if (expr.type() == NodeType::Rational) return expr.rational_value();
-  if (expr.type() != NodeType::Pow) return std::nullopt;
-  const auto inner = expr.args();
-  if (inner.size() != 2 || inner[0].type() != NodeType::Rational) return std::nullopt;
+  if (expr.type() != NodeType::Pow || ast_arg_count(expr) != 2 ||
+      ast_arg_at(expr, 0).type() != NodeType::Rational)
+    return std::nullopt;
   // try_rational OBRIGATORIO: rational_value() devolve 0/1 default para nos nao-Rational e
   // transformaria uma torre de TRES níveis em expoente-zero FABRICADO (pow(2,pow(3,pow(5,2)))
   // valeria 2). Ausência honesta quando o expoente interno não é Rational direto.
-  const auto inner_exp = inner[1].try_rational();
+  const auto inner_exp = ast_arg_at(expr, 1).try_rational();
   if (!inner_exp) return std::nullopt;
   long long exponent = 0;
   if (!rat_is_integer(*inner_exp, &exponent)) return std::nullopt;
-  return rat_pow_integer(inner[0].rational_value(), exponent);
+  return rat_pow_integer(ast_arg_at(expr, 0).rational_value(), exponent);
 }
 
 // pow(base literal, expoente inteiro) é CONSTANTE exata: sai direto como polinômio constante,
@@ -395,14 +398,14 @@ std::optional<Rational> literal_exponent(const Expression& expr) {
 // exigindo NodeType::Rational puro — nunca há símbolo livre no caminho, logo o colapso é
 // aritmética exata em Q (mesma política ratificada de constant_pow), sem palpite.
 std::optional<CanonPoly> constant_pow(const Expression& expr, CanonBudget& budget) {
-  const auto args = expr.args();
-  if (args.size() != 2 || args[0].type() != NodeType::Rational || !canon_budget_spend(budget, 1))
+  if (ast_arg_count(expr) != 2 || ast_arg_at(expr, 0).type() != NodeType::Rational ||
+      !canon_budget_spend(budget, 1))
     return std::nullopt;
-  const auto evaluated = literal_exponent(args[1]);
+  const auto evaluated = literal_exponent(ast_arg_at(expr, 1));
   if (!evaluated) return std::nullopt;
   long long exponent = 0;
   if (!rat_is_integer(*evaluated, &exponent)) return std::nullopt;
-  const auto value = rat_pow_integer(args[0].rational_value(), exponent);
+  const auto value = rat_pow_integer(ast_arg_at(expr, 0).rational_value(), exponent);
   if (!value) return std::nullopt;
   CanonPoly poly;
   if (!value->is_zero()) poly.emplace(MonoKey{}, *value);
@@ -414,8 +417,8 @@ std::optional<CanonPoly> constant_pow(const Expression& expr, CanonBudget& budge
 bool has_free_symbol(const Expression& expr) {
   if (expr.is_null()) return false;
   if (expr.type() == NodeType::Symbol) return true;
-  for (const auto& arg : expr.args())
-    if (has_free_symbol(arg)) return true;
+  for (std::size_t i = 0; i < ast_arg_count(expr); ++i)
+    if (has_free_symbol(ast_arg_at(expr, i))) return true;
   return false;
 }
 
@@ -673,13 +676,12 @@ std::optional<std::string> canon_atom_key(const Expression& atom, CanonBudget& b
 
 std::optional<std::pair<Expression, Rational>>
 canon_tower_read(const Expression& expr, const Rational& outer_exponent) {
-  const auto args = expr.args();
-  if (args.size() != 2 || args[0].type() != NodeType::Pow) return std::nullopt;
-  const auto inner_args = args[0].args();
-  if (inner_args.size() != 2) return std::nullopt;
-  const auto inner_exp = inner_args[1].try_rational();
+  if (ast_arg_count(expr) != 2 || ast_arg_at(expr, 0).type() != NodeType::Pow) return std::nullopt;
+  const Expression inner = ast_arg_at(expr, 0);
+  if (ast_arg_count(inner) != 2) return std::nullopt;
+  const auto inner_exp = ast_arg_at(inner, 1).try_rational();
   if (!inner_exp) return std::nullopt;
-  return std::make_pair(inner_args[0], canon_rat_mul(*inner_exp, outer_exponent));
+  return std::make_pair(ast_arg_at(inner, 0), canon_rat_mul(*inner_exp, outer_exponent));
 }
 
 // Um passo da divisão: zera o termo líder de `remainder` com um termo de quociente.
@@ -880,11 +882,10 @@ std::optional<std::pair<Expression, Rational>> rational_pow_parts(const Expressi
   if (factor.type() == NodeType::Symbol || factor.type() == NodeType::Constant)
     return std::make_pair(factor, Rational{1});
   if (factor.type() != NodeType::Pow) return std::nullopt;
-  const auto args = factor.args();
-  if (args.size() != 2) return std::nullopt;
-  const auto exponent = args[1].try_rational();
+  if (ast_arg_count(factor) != 2) return std::nullopt;
+  const auto exponent = ast_arg_at(factor, 1).try_rational();
   if (!exponent) return std::nullopt;
-  return std::make_pair(args[0], *exponent);
+  return std::make_pair(ast_arg_at(factor, 0), *exponent);
 }
 
 bool base_is_zero_literal(const Expression& base) {
@@ -935,18 +936,17 @@ std::vector<Expression> fold_same_base_powers(const std::vector<Expression>& fac
 // Um denominador resultante ZERO (0^-m) é recusa honesta — divisão por zero nunca publica.
 std::optional<CanonRatForm> rat_of_pow(const Expression& expr, const Assumptions& assumptions,
                                        CanonBudget& budget, CanonAtoms* registry) {
-  const auto args = expr.args();
   // [BUG-22] Fold LITERAL: base 0 com expoente RACIONAL > 0 vale 0 em QUALQUER ramo
   // (0^{p/q}=0 e incondicional p/ p/q>0). Expoente <= 0 segue intacto (0^0 pertence a
   // DEC-09/DEC-13 — recusado em toda parte; 0^{-n} permanece ausencia honesta); base
   // simbolica nao e tocada aqui (zero-set de radicais vive no canal cond_equal do solver).
-  if (args.size() == 2 && base_is_zero_literal(args[0])) {
-    const auto value = args[1].try_rational();
+  if (ast_arg_count(expr) == 2 && base_is_zero_literal(ast_arg_at(expr, 0))) {
+    const auto value = ast_arg_at(expr, 1).try_rational();
     if (value && value->sign() > 0) return CanonRatForm{CanonPoly{}, poly_one()};
   }
   long long exponent = 0;
-  if (args.size() != 2 || args[1].type() != NodeType::Rational ||
-      !rat_is_integer_exp(args[1].rational_value(), &exponent)) {
+  if (ast_arg_count(expr) != 2 || ast_arg_at(expr, 1).type() != NodeType::Rational ||
+      !rat_is_integer_exp(ast_arg_at(expr, 1).rational_value(), &exponent)) {
     const auto atom = opaque_atom(expr, budget, registry);
     if (!atom) return std::nullopt;
     return CanonRatForm{*atom, poly_one()};   // expoente fracionário: átomo opaco
@@ -956,7 +956,7 @@ std::optional<CanonRatForm> rat_of_pow(const Expression& expr, const Assumptions
   // MESMA chave estrutural de pow(u, r·n) direto — fecha a prova (√Q)^{-1} ≡ Q^{-1/2} que as
   // primitivas arcsin/log com raiz produzem ao derivar (G&R 2.2xx / níveis L6).
   // A LEITURA da torre é única: canon_tower_read (compartilhada com o motor transcendental).
-  Expression base_node = args[0];
+  Expression base_node = ast_arg_at(expr, 0);
   if (const auto tower = canon_tower_read(expr, Rational(exponent))) {
     const Rational merged = tower->second;
     if (merged.is_integer() && merged.numerator().fits_long_long()) {

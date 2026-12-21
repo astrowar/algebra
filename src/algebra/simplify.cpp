@@ -13,6 +13,7 @@
 #include "symmath/algebra/factor.hpp"
 #include "symmath/algebra/rational.hpp"
 #include "symmath/core/equivalence.hpp"
+#include "internal/ast_args.hpp"
 #include "algebra/simplify_detail.hpp"
 #include "internal/node_build.hpp"
 #include "internal/trig_identities.hpp"
@@ -68,8 +69,8 @@ bool unit_denominator(const CanonRatForm& form) {
 bool has_free_identifier(const Expression& expression) {
   if (expression.is_null()) return false;
   if (expression.type() == NodeType::Symbol) return true;
-  for (const Expression& argument : expression.args())
-    if (has_free_identifier(argument)) return true;
+  for (std::size_t i = 0; i < ast_arg_count(expression); ++i)
+    if (has_free_identifier(ast_arg_at(expression, i))) return true;
   return false;
 }
 
@@ -78,17 +79,17 @@ bool contains_undetermined_zero_power(const Expression& expression,
                                       const Assumptions& assumptions) {
   if (expression.is_null()) return false;
   if (expression.type() == NodeType::Pow) {
-    const auto args = expression.args();
-    const auto exponent = args.size() == 2 ? args[1].try_rational() : std::nullopt;
+    const auto exponent =
+        ast_arg_count(expression) == 2 ? ast_arg_at(expression, 1).try_rational() : std::nullopt;
     // [BUG-21] Sob positive(u) DECLARADA a tela NÃO recusa: x>0 prova x≠0 e o domínio positivo
     // é exatamente onde u^0=1 é incondicional. O canal nonzero(u) SEGUUE recusado — pin
     // DEC-09=A intacto (reabrir só por DEC dedicado; assimetria honesta documentada).
-    if (exponent && exponent->is_zero() && has_free_identifier(args[0]) &&
-        !assumptions.has_positive(args[0]))
+    if (exponent && exponent->is_zero() && has_free_identifier(ast_arg_at(expression, 0)) &&
+        !assumptions.has_positive(ast_arg_at(expression, 0)))
       return true;
   }
-  for (const Expression& argument : expression.args())
-    if (contains_undetermined_zero_power(argument, assumptions)) return true;
+  for (std::size_t i = 0; i < ast_arg_count(expression); ++i)
+    if (contains_undetermined_zero_power(ast_arg_at(expression, i), assumptions)) return true;
   return false;
 }
 
@@ -181,8 +182,8 @@ std::optional<Rational> literal_rational(const Expression& expr) {
   if (const auto value = expr.try_rational()) return value;
   if (expr.type() == NodeType::Mul) {
     Rational product(1);
-    for (const Expression& factor : expr.args()) {
-      const auto part = literal_rational(factor);
+    for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
+      const auto part = literal_rational(ast_arg_at(expr, i));
       if (!part.has_value()) return std::nullopt;
       product = Rational(product.numerator() * part->numerator(),
                          product.denominator() * part->denominator());
@@ -190,10 +191,9 @@ std::optional<Rational> literal_rational(const Expression& expr) {
     return product;
   }
   if (expr.type() != NodeType::Pow) return std::nullopt;
-  const auto args = expr.args();
-  if (args.size() != 2u) return std::nullopt;
-  const auto base = args[0].try_rational();
-  const auto exponent = args[1].try_rational();
+  if (ast_arg_count(expr) != 2u) return std::nullopt;
+  const auto base = ast_arg_at(expr, 0).try_rational();
+  const auto exponent = ast_arg_at(expr, 1).try_rational();
   if (!base.has_value() || !exponent.has_value() || !exponent->is_integer() || base->is_zero())
     return std::nullopt;
   const long long power = exponent->numerator().to_long_long();
@@ -211,31 +211,34 @@ std::optional<Rational> literal_rational(const Expression& expr) {
 // construi 1/2 como 2^(-1) (divisao vira potencia), e a regra tem de enxergar
 // a forma do REPL tanto quanto a fabrica sqrt() da lib.
 std::optional<Expression> power_radical_rule(const Expression& expr, const Assumptions& assumptions) {
-  if (expr.type() != NodeType::Pow) return std::nullopt;
-  const auto args = expr.args();
-  if (args.size() != 2 || args[0].type() != NodeType::Pow) return std::nullopt;
-  const auto inner = args[0].args();
-  const auto inner_exp = inner.size() == 2u ? literal_rational(inner[1]) : std::nullopt;
-  const auto outer_exp = literal_rational(args[1]);
+  if (expr.type() != NodeType::Pow || ast_arg_count(expr) != 2 ||
+      ast_arg_at(expr, 0).type() != NodeType::Pow)
+    return std::nullopt;
+  const Expression inner = ast_arg_at(expr, 0);
+  const auto inner_exp = ast_arg_count(inner) == 2u ? literal_rational(ast_arg_at(inner, 1))
+                                                   : std::nullopt;
+  const auto outer_exp = literal_rational(ast_arg_at(expr, 1));
   if (!inner_exp.has_value() || !outer_exp.has_value()) return std::nullopt;
   if (!unit_product(*inner_exp, *outer_exp)) return std::nullopt;
-  if (!assumptions.has_positive(inner[0])) return std::nullopt;
-  return inner[0];
+  if (!assumptions.has_positive(ast_arg_at(inner, 0))) return std::nullopt;
+  return ast_arg_at(inner, 0);
 }
 
 // [ROAD-001] sqrt(x·x) -> x sob positive(x): a forma PRODUTO do mesmo quadrado perfeito.
 // Mesma disciplina da forma pow: sem positive(x) o certo seria |x| — ausência honesta.
 // Base com outro conteúdo (x·y, x³, coeficiente) NÃO casa: recusa nomeada pelo retorno nulo.
 std::optional<Expression> product_square_rule(const Expression& expr, const Assumptions& assumptions) {
-  if (expr.type() != NodeType::Pow) return std::nullopt;
-  const auto args = expr.args();
-  if (args.size() != 2 || args[0].type() != NodeType::Mul) return std::nullopt;
-  const auto outer_exp = literal_rational(args[1]);
+  if (expr.type() != NodeType::Pow || ast_arg_count(expr) != 2 ||
+      ast_arg_at(expr, 0).type() != NodeType::Mul)
+    return std::nullopt;
+  const auto outer_exp = literal_rational(ast_arg_at(expr, 1));
   if (!outer_exp.has_value() || *outer_exp != Rational(1, 2)) return std::nullopt;
-  const auto factors = args[0].args();
-  if (factors.size() != 2 || !(factors[0] == factors[1])) return std::nullopt;
-  if (!assumptions.has_positive(factors[0])) return std::nullopt;
-  return factors[0];
+  const Expression factors_parent = ast_arg_at(expr, 0);
+  if (ast_arg_count(factors_parent) != 2 ||
+      !(ast_arg_at(factors_parent, 0) == ast_arg_at(factors_parent, 1)))
+    return std::nullopt;
+  if (!assumptions.has_positive(ast_arg_at(factors_parent, 0))) return std::nullopt;
+  return ast_arg_at(factors_parent, 0);
 }
 
 std::optional<Expression> radical_rule(const Expression& expr, const Assumptions& assumptions) {
@@ -245,22 +248,21 @@ std::optional<Expression> radical_rule(const Expression& expr, const Assumptions
 
 std::optional<Expression> absolute_rule(const Expression& expr, const Assumptions& assumptions) {
   if (expr.type() != NodeType::Fn || expr.fn_kind() != FnKind::Abs) return std::nullopt;
-  const auto args = expr.args();
-  if (args.size() != 1 || !assumptions.has_positive(args[0])) return std::nullopt;
-  return args[0];
+  if (ast_arg_count(expr) != 1 || !assumptions.has_positive(ast_arg_at(expr, 0)))
+    return std::nullopt;
+  return ast_arg_at(expr, 0);
 }
 
 // [ABSTRACT] Fatia QV2-8: paridade sob hypothesis declarada. Convenção medida do dump:
 // f(-x) chega como Fn custom com argumento mul(-1,x) — o núcleo v é extraído dessa forma.
 // Sem hypothesis nada acontece (D-honesto: nenhuma propriedade é presumida).
 std::optional<Expression> negated_core(const Expression& u) {
-  const auto factors = u.args();
-  if (u.type() != NodeType::Mul || factors.size() != 2) return std::nullopt;
+  if (u.type() != NodeType::Mul || ast_arg_count(u) != 2) return std::nullopt;
   const Rational minus_one(-1);
   for (int slot = 0; slot < 2; ++slot)
-    if (factors[slot].type() == NodeType::Rational &&
-        factors[slot].rational_value() == minus_one)
-      return factors[1 - slot];
+    if (ast_arg_at(u, static_cast<std::size_t>(slot)).type() == NodeType::Rational &&
+        ast_arg_at(u, static_cast<std::size_t>(slot)).rational_value() == minus_one)
+      return ast_arg_at(u, static_cast<std::size_t>(1 - slot));
   return std::nullopt;
 }
 
@@ -274,9 +276,8 @@ bool parity_conflicted(const Expression& f, const Assumptions& assumptions) {
 std::optional<Expression> parity_rule(const Expression& expr, const Assumptions& assumptions) {
   if (!is_custom_function(expr)) return std::nullopt;
   if (parity_conflicted(expr, assumptions)) return std::nullopt;   // contradião => inerte
-  const auto args = expr.args();
-  if (args.size() != 1) return std::nullopt;
-  const auto core = negated_core(args[0]);
+  if (ast_arg_count(expr) != 1) return std::nullopt;
+  const auto core = negated_core(ast_arg_at(expr, 0));
   if (!core) return std::nullopt;
   const Expression folded = custom_function(custom_function_name(expr), {*core});
   if (assumptions.has_even(expr)) return folded;                 // f(-v) = f(v)
@@ -295,14 +296,15 @@ bool periodic_declared_for(const Assumption& item, const Expression& f) {
 
 std::optional<Expression> periodic_fold_rule(const Expression& expr, const Assumptions& assumptions) {
   if (!is_custom_function(expr)) return std::nullopt;
-  const auto args = expr.args();
-  if (args.size() != 1 || args[0].type() != NodeType::Add) return std::nullopt;
-  const auto parts = args[0].args();
-  if (parts.size() != 2) return std::nullopt;
+  if (ast_arg_count(expr) != 1 || ast_arg_at(expr, 0).type() != NodeType::Add) return std::nullopt;
+  const Expression parts_parent = ast_arg_at(expr, 0);
+  if (ast_arg_count(parts_parent) != 2) return std::nullopt;
   for (int slot = 0; slot < 2; ++slot)
     for (const Assumption& item : assumptions.items())
-      if (periodic_declared_for(item, expr) && expr_equal(item.lhs, parts[slot]))
-        return custom_function(custom_function_name(expr), {parts[1 - slot]});
+      if (periodic_declared_for(item, expr) &&
+          expr_equal(item.lhs, ast_arg_at(parts_parent, static_cast<std::size_t>(slot))))
+        return custom_function(custom_function_name(expr),
+                               {ast_arg_at(parts_parent, static_cast<std::size_t>(1 - slot))});
   return std::nullopt;
 }
 
@@ -320,11 +322,11 @@ Expression rewrite_with_hypotheses(const Expression& expr, const Assumptions& as
   if (expr.is_null()) return expr;
   const auto rule = hypothesis_rule(expr, assumptions);
   if (rule) return rewrite_with_hypotheses(*rule, assumptions);   // reprocessa o resultado
-  const auto args = expr.args();
-  if (args.empty()) return expr;
+  if (ast_arg_count(expr) == 0) return expr;
   std::vector<Expression> rewritten;
   bool changed = false;
-  for (const Expression& arg : args) {
+  for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
+    const Expression arg = ast_arg_at(expr, i);
     const auto next = rewrite_with_hypotheses(arg, assumptions);
     changed = changed || next != arg;
     rewritten.push_back(next);
@@ -461,15 +463,15 @@ CandidateSearch build_candidates(const Expression& expr, const Assumptions& assu
 bool is_closed_constant(const Expression& expr) {
   if (expr.is_null()) return false;
   if (expr.type() == NodeType::Symbol || expr.type() == NodeType::Fn) return false;
-  for (const Expression& child : expr.args())
-    if (!is_closed_constant(child)) return false;
+  for (std::size_t i = 0; i < ast_arg_count(expr); ++i)
+    if (!is_closed_constant(ast_arg_at(expr, i))) return false;
   return true;
 }
 
 bool contains_fn_node(const Expression& expr) {
   if (expr.type() == NodeType::Fn) return true;
-  for (const Expression& child : expr.args())
-    if (contains_fn_node(child)) return true;
+  for (std::size_t i = 0; i < ast_arg_count(expr); ++i)
+    if (contains_fn_node(ast_arg_at(expr, i))) return true;
   return false;
 }
 
@@ -578,12 +580,13 @@ Expression simplify_recursive(const Expression& expression, const Assumptions& a
   if (expression.is_null()) return expression;
   // Folha (Rational/Constant/Symbol/Extended): nenhuma transformação a melhora;
   // pular a busca de candidatas inteira é a maior economia da recursão.
-  if (expression.args().empty()) return expression;
+  if (ast_arg_count(expression) == 0) return expression;
   if (depth >= 32) return best_candidate(expression, assumptions, options);
   std::vector<Expression> children;
-  children.reserve(expression.args().size());
+  children.reserve(ast_arg_count(expression));
   bool changed = false;
-  for (const Expression& child : expression.args()) {
+  for (std::size_t i = 0; i < ast_arg_count(expression); ++i) {
+    const Expression child = ast_arg_at(expression, i);
     Expression simplified = simplify_recursive(child, assumptions, options, depth + 1);
     if (!simplified.is_null() && simplified != child) changed = true;
     children.push_back(simplified.is_null() ? child : simplified);

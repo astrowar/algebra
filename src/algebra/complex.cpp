@@ -51,9 +51,8 @@ std::optional<Rational> rat_atom(const Expression& value) {
 std::optional<Rational> flat_real(const Expression& value) {
   if (auto direct = rat_atom(value)) return direct;
   if (!is_complex_number(value)) return std::nullopt;
-  const auto parts = value.args();
-  const auto im = rat_atom(parts[1]);
-  if (im && im->is_zero()) return rat_atom(parts[0]);
+  const auto im = rat_atom(ast_arg_at(value, 1));
+  if (im && im->is_zero()) return rat_atom(ast_arg_at(value, 0));
   return std::nullopt;
 }
 
@@ -95,9 +94,8 @@ std::optional<LitC> lit_of_depth(const Expression& value, int depth) {
   if (value.type() == NodeType::Mul) return mul_lit(value.args(), depth);
   if (value.type() == NodeType::Add) return add_lit(value.args(), depth);
   if (!is_complex_number(value)) return std::nullopt;
-  const auto parts = value.args();
-  const auto re = flat_real(parts[0]);
-  const auto im = flat_real(parts[1]);
+  const auto re = flat_real(ast_arg_at(value, 0));
+  const auto im = flat_real(ast_arg_at(value, 1));
   if (!re || !im) return std::nullopt;
   return LitC{*re, *im};
 }
@@ -152,10 +150,10 @@ std::optional<Rational> exact_rat_sqrt(const Rational& value) {
 // --- Fechadores de nó ------------------------------------------------------
 
 std::optional<Expression> fold_add(const Expression& node) {
-  const auto terms = node.args();
-  if (terms.empty()) return std::nullopt;
+  if (ast_arg_count(node) == 0) return std::nullopt;
   std::optional<LitC> acc;
-  for (const Expression& term : terms) {
+  for (std::size_t i = 0; i < ast_arg_count(node); ++i) {
+    const Expression term = ast_arg_at(node, i);
     const auto part = lit_of(term);
     if (!part) return std::nullopt;
     acc = acc ? std::optional<LitC>{add_c(*acc, *part)} : part;
@@ -164,10 +162,10 @@ std::optional<Expression> fold_add(const Expression& node) {
 }
 
 std::optional<Expression> fold_mul(const Expression& node) {
-  const auto factors = node.args();
-  if (factors.empty()) return std::nullopt;
+  if (ast_arg_count(node) == 0) return std::nullopt;
   std::optional<LitC> acc{LitC{Rational{1}, Rational{}}};
-  for (const Expression& factor : factors) {
+  for (std::size_t i = 0; i < ast_arg_count(node); ++i) {
+    const Expression factor = ast_arg_at(node, i);
     const auto part = lit_of(factor);
     if (!part) return std::nullopt;
     acc = mul_c(*acc, *part);
@@ -178,10 +176,9 @@ std::optional<Expression> fold_mul(const Expression& node) {
 // Potência inteira limitada: expoente inteiro racional, |k| <= 4096 (teto determinístico barato;
 // CP01–CP07 e CS01 ficam dentro). Fora disso, ausência honesta (nodo permanece inerte).
 std::optional<Expression> fold_pow(const Expression& node) {
-  const auto parts = node.args();
-  if (parts.size() != 2) return std::nullopt;
-  const auto base = lit_of(parts[0]);
-  const auto exponent = parts[1].try_rational();
+  if (ast_arg_count(node) != 2) return std::nullopt;
+  const auto base = lit_of(ast_arg_at(node, 0));
+  const auto exponent = ast_arg_at(node, 1).try_rational();
   if (!base || !exponent || !exponent->is_integer()) return std::nullopt;
   const Integer& count = exponent->numerator();
   if (!count.fits_long_long()) return std::nullopt;
@@ -198,10 +195,9 @@ std::optional<Expression> fold_pow(const Expression& node) {
 // Normalização de coerção: complex_number(re, 0) colapsa para re (REP01; casa com a regra de
 // transform kComplexRealOnly do catálogo, engine/rules.cpp).
 std::optional<Expression> collapse_zero_im(const Expression& node) {
-  const auto parts = node.args();
-  const auto im = flat_real(parts[1]);
+  const auto im = flat_real(ast_arg_at(node, 1));
   if (!im || !im->is_zero()) return std::nullopt;
-  const auto re = flat_real(parts[0]);
+  const auto re = flat_real(ast_arg_at(node, 0));
   if (!re) return std::nullopt;
   return canon_rat_expr(*re);
 }
@@ -236,7 +232,8 @@ Expression walk(const Expression& expression, WalkCtx& ctx);
 Expression grow_children(const Expression& expression, WalkCtx& ctx) {
   ++ctx.depth;
   std::vector<Expression> children;
-  for (const Expression& child : expression.args()) children.push_back(walk(child, ctx));
+  for (std::size_t i = 0; i < ast_arg_count(expression); ++i)
+    children.push_back(walk(ast_arg_at(expression, i), ctx));
   --ctx.depth;
   return Expression(rebuild_node(expression, children, "complex_expand"));
 }
@@ -271,7 +268,8 @@ bool integer_exponent(const Expression& exponent) {
 template <typename Rebuild>
 Expression distribute_conjugate(const Expression& value, Rebuild rebuild) {
   std::vector<Expression> operands;
-  for (const Expression& operand : value.args()) {
+  for (std::size_t i = 0; i < ast_arg_count(value); ++i) {
+    const Expression operand = ast_arg_at(value, i);
     const auto conj = complex_conjugate(operand);
     if (conj.is_null()) return Expression();
     operands.push_back(conj);
@@ -300,8 +298,8 @@ Expression complex_conjugate(const Expression& value) {
   if (auto literal = lit_of(value))
     return canonical_c(LitC{literal->re, canon_rat_neg(literal->im)});
   if (is_complex_number(value)) {
-    const auto parts = value.args();
-    return complex_number(parts[0], negated_part(parts[1]));
+    if (ast_arg_count(value) != 2) return Expression();
+    return complex_number(ast_arg_at(value, 0), negated_part(ast_arg_at(value, 1)));
   }
   if (value.type() == NodeType::Add)
     return distribute_conjugate(value, [](std::vector<Expression> terms) {
@@ -337,8 +335,9 @@ Expression complex_abs(const Expression& value) {
     return sqrt(canon_rat_expr(norm_sq));   // |1+i| = sqrt(2): exato, sem aproximação (D29)
   }
   if (is_complex_number(value)) {
-    const auto parts = value.args();
-    return sqrt(make_add({make_pow(parts[0], number(2)), make_pow(parts[1], number(2))}));
+    if (ast_arg_count(value) != 2) return Expression();
+    return sqrt(make_add({make_pow(ast_arg_at(value, 0), number(2)),
+                          make_pow(ast_arg_at(value, 1), number(2))}));
   }
   if (auto real = rat_atom(value))
     return canon_rat_expr(real->is_negative() ? canon_rat_neg(*real) : *real);

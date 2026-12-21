@@ -94,7 +94,8 @@ Expression expand_tree(const Expression& expr) {
   if (expr.is_null()) return expr;
   std::vector<Expression> children;
   bool changed = false;
-  for (const Expression& arg : expr.args()) {
+  for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
+    const Expression arg = ast_arg_at(expr, i);
     const Expression next = expand_tree(arg);
     changed = changed || next != arg;
     children.push_back(next);
@@ -107,10 +108,8 @@ Expression expand_tree(const Expression& expr) {
 // --- redução de potências pares (ângulo duplo) ----------------------------------
 
 std::optional<long long> even_exponent_at_least_two(const Expression& expr) {
-  if (expr.type() != NodeType::Pow) return std::nullopt;
-  const auto args = expr.args();
-  if (args.size() != 2) return std::nullopt;
-  const auto exponent = args[1].try_rational();
+  if (expr.type() != NodeType::Pow || ast_arg_count(expr) != 2) return std::nullopt;
+  const auto exponent = ast_arg_at(expr, 1).try_rational();
   if (!exponent || !exponent->is_integer() || !exponent->numerator().fits_long_long())
     return std::nullopt;
   const long long value = exponent->numerator().to_long_long();
@@ -121,13 +120,14 @@ std::optional<long long> even_exponent_at_least_two(const Expression& expr) {
 // Redução clássica: sin²t=(1−cos2t)/2, cos²t=(1+cos2t)/2, sinh²t=(cosh2t−1)/2,
 // cosh²t=(cosh2t+1)/2; potência par n eleva a forma-base a n/2 (sem展开 binomial).
 std::optional<Expression> half_angle_power(const Expression& node, long long exponent) {
-  const auto args = node.args();
-  if (args.size() != 2 || args[0].type() != NodeType::Fn || args[0].args().size() != 1)
+  if (ast_arg_count(node) != 2 || ast_arg_at(node, 0).type() != NodeType::Fn ||
+      ast_arg_count(ast_arg_at(node, 0)) != 1)
     return std::nullopt;
-  const Expression doubled = make_mul({number(2), args[0].args()[0]});
+  const Expression base_fn = ast_arg_at(node, 0);
+  const Expression doubled = make_mul({number(2), ast_arg_at(base_fn, 0)});
   FnKind inner = FnKind::Cos;
   int sign = 1;
-  switch (args[0].fn_kind()) {
+  switch (base_fn.fn_kind()) {
     case FnKind::Sin:  inner = FnKind::Cos;  sign = -1; break;   // sin²t =(1−cos2t)/2
     case FnKind::Cos:  inner = FnKind::Cos;  sign = 1;  break;
     case FnKind::Sinh: inner = FnKind::Cosh; sign = -1; break;   // sinh²t=(cosh2t−1)/2
@@ -137,7 +137,7 @@ std::optional<Expression> half_angle_power(const Expression& node, long long exp
   const Expression core = make_fn(inner, {doubled});
   // sinh² é o único par cuja forma canônica é (cosh2t − 1)/2: termo núcleo primeiro.
   const Expression summand =
-      args[0].fn_kind() == FnKind::Sinh ? make_add({core, number(-1)})
+      base_fn.fn_kind() == FnKind::Sinh ? make_add({core, number(-1)})
                                         : make_add({number(1), number(sign) * core});
   const Expression base = make_mul({rational(1, 2), summand});
   const long long half = exponent / 2;
@@ -151,7 +151,8 @@ Expression reduce_tree(const Expression& expr) {
   }
   std::vector<Expression> children;
   bool changed = false;
-  for (const Expression& arg : expr.args()) {
+  for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
+    const Expression arg = ast_arg_at(expr, i);
     const Expression next = reduce_tree(arg);
     changed = changed || next != arg;
     children.push_back(next);
@@ -225,7 +226,8 @@ Expression to_exp_tree(const Expression& expr) {
   if (expr.is_null()) return expr;
   std::vector<Expression> children;
   bool changed = false;
-  for (const Expression& arg : expr.args()) {
+  for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
+    const Expression arg = ast_arg_at(expr, i);
     const Expression next = to_exp_tree(arg);
     changed = changed || next != arg;
     children.push_back(next);
@@ -380,7 +382,8 @@ Expression to_trig_tree(const Expression& expr) {
   if (shape && assemble_trig(*shape)) return *assemble_trig(*shape);
   std::vector<Expression> children;
   bool changed = false;
-  for (const Expression& arg : expr.args()) {
+  for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
+    const Expression arg = ast_arg_at(expr, i);
     const Expression next = to_trig_tree(arg);
     changed = changed || next != arg;
     children.push_back(next);
@@ -417,8 +420,8 @@ bool trig_family(FnKind kind) {
 bool has_trig_surface(const Expression& expression) {
   if (expression.is_null()) return false;
   if (expression.type() == NodeType::Fn && trig_family(expression.fn_kind())) return true;
-  for (const Expression& child : expression.args())
-    if (has_trig_surface(child)) return true;
+  for (std::size_t i = 0; i < ast_arg_count(expression); ++i)
+    if (has_trig_surface(ast_arg_at(expression, i))) return true;
   return false;
 }
 
@@ -570,13 +573,17 @@ bool integer_proof(const Expression& exponent, const Assumptions& assume) {
 std::optional<Expression> product_power_rule(const Expression& base, const Expression& exponent,
                                              const Assumptions& assume) {
   if (base.type() != NodeType::Mul || ast_arg_count(base) < 2) return std::nullopt;
-  const auto factors = base.args();   // cópia local: args() devolve por valor
-  const bool positive_factors =
-      std::all_of(factors.begin(), factors.end(),
-                  [&](const Expression& factor) { return assume.has_positive(factor); });
+  bool positive_factors = true;
+  for (std::size_t i = 0; i < ast_arg_count(base); ++i) {
+    if (!assume.has_positive(ast_arg_at(base, i))) {
+      positive_factors = false;
+      break;
+    }
+  }
   if (!positive_factors && !integer_proof(exponent, assume)) return std::nullopt;
   std::vector<Expression> parts;
-  for (const Expression& factor : factors) parts.push_back(make_pow(factor, exponent));
+  for (std::size_t i = 0; i < ast_arg_count(base); ++i)
+    parts.push_back(make_pow(ast_arg_at(base, i), exponent));
   return make_mul(parts);
 }
 
@@ -601,7 +608,8 @@ Expression power_tree(const Expression& expr, const Assumptions& assume) {
   if (expr.is_null()) return expr;
   std::vector<Expression> children;
   bool changed = false;
-  for (const Expression& arg : expr.args()) {
+  for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
+    const Expression arg = ast_arg_at(expr, i);
     const Expression next = power_tree(arg, assume);
     changed = changed || next != arg;
     children.push_back(next);

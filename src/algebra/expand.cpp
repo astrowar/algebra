@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "algebra/expand_factor_detail.hpp"
+#include "internal/ast_args.hpp"
 #include "internal/node_build.hpp"
 
 namespace symmath {
@@ -25,19 +26,19 @@ Expression expand_children(const Expression& expression, const Assumptions& assu
   switch (expression.type()) {
     case NodeType::Add: {
       std::vector<Expression> terms;
-      for (const Expression& term : expression.args()) terms.push_back(expand(term, assumptions));
+      for (std::size_t i = 0; i < ast_arg_count(expression); ++i)
+        terms.push_back(expand(ast_arg_at(expression, i), assumptions));
       return make_add(terms);
     }
     case NodeType::Mul: {
       std::vector<Expression> factors;
-      for (const Expression& factor : expression.args())
-        factors.push_back(expand(factor, assumptions));
+      for (std::size_t i = 0; i < ast_arg_count(expression); ++i)
+        factors.push_back(expand(ast_arg_at(expression, i), assumptions));
       return make_mul(factors);
     }
     case NodeType::Pow: {
-      const auto args = expression.args();
-      if (args.size() != 2) return expression;
-      return make_pow(expand(args[0], assumptions), args[1]);
+      if (ast_arg_count(expression) != 2) return expression;
+      return make_pow(expand(ast_arg_at(expression, 0), assumptions), ast_arg_at(expression, 1));
     }
     default:
       return expression;   // átomo honesto: nada a distribuir aqui
@@ -50,20 +51,21 @@ Expression expand_node(const Expression& expression, const Assumptions& assumpti
   switch (expression.type()) {
     case NodeType::Add: {
       std::vector<Expression> terms;
-      for (const Expression& term : expression.args())
-        terms.push_back(expand_node(term, assumptions));
+      for (std::size_t i = 0; i < ast_arg_count(expression); ++i)
+        terms.push_back(expand_node(ast_arg_at(expression, i), assumptions));
       return expand(make_add(terms), assumptions);
     }
     case NodeType::Mul: {
       std::vector<Expression> factors;
-      for (const Expression& factor : expression.args())
-        factors.push_back(expand_node(factor, assumptions));
+      for (std::size_t i = 0; i < ast_arg_count(expression); ++i)
+        factors.push_back(expand_node(ast_arg_at(expression, i), assumptions));
       return expand(make_mul(factors), assumptions);
     }
     case NodeType::Pow: {
-      const auto args = expression.args();
-      if (args.size() != 2) return expression;
-      return expand(make_pow(expand_node(args[0], assumptions), args[1]), assumptions);
+      if (ast_arg_count(expression) != 2) return expression;
+      return expand(make_pow(expand_node(ast_arg_at(expression, 0), assumptions),
+                             ast_arg_at(expression, 1)),
+                    assumptions);
     }
     default:
       return expression;
@@ -132,14 +134,15 @@ struct PwCase {
 // Divide os args de um no Piecewise (pares + `otherwise` opcional no fim).
 bool split_piecewise(const Expression& expression, std::vector<PwCase>* cases) {
   if (!is_piecewise(expression)) return false;
-  const std::vector<Expression> args = expression.args();
-  if (args.empty()) return false;
-  const std::size_t pair_count = args.size() % 2u == 1u ? args.size() - 1u : args.size();
+  const std::size_t arg_count = ast_arg_count(expression);
+  if (arg_count == 0) return false;
+  const std::size_t pair_count = arg_count % 2u == 1u ? arg_count - 1u : arg_count;
   if (pair_count == 0u) return false;
   cases->clear();
   for (std::size_t i = 0; i < pair_count; i += 2u)
-    cases->push_back(PwCase{true, args[i], args[i + 1u]});
-  if (args.size() % 2u == 1u) cases->push_back(PwCase{false, Expression(), args.back()});
+    cases->push_back(PwCase{true, ast_arg_at(expression, i), ast_arg_at(expression, i + 1u)});
+  if (arg_count % 2u == 1u)
+    cases->push_back(PwCase{false, Expression(), ast_arg_at(expression, arg_count - 1)});
   return true;
 }
 
@@ -167,7 +170,7 @@ Expression apply_others(const std::vector<Expression>& others, const Expression&
   // Splice RECURSIVO: mul(mul(-1,x), 2) (produto de Piecewise) achata em dois niveis.
   const std::function<void(const Expression&)> splice = [&](const Expression& term) {
     if ((mul && term.type() == NodeType::Mul) || (!mul && term.type() == NodeType::Add)) {
-      for (const Expression& child : term.args()) splice(child);
+      for (std::size_t i = 0; i < ast_arg_count(term); ++i) splice(ast_arg_at(term, i));
     } else {
       terms.push_back(term);
     }
@@ -242,8 +245,8 @@ Expression piecewise_expand_node(const Expression& expression) {
   switch (expression.type()) {
     case NodeType::Piecewise: {
       std::vector<Expression> expanded;
-      for (const Expression& arg : expression.args())
-        expanded.push_back(piecewise_expand_node(arg));
+      for (std::size_t i = 0; i < ast_arg_count(expression); ++i)
+        expanded.push_back(piecewise_expand_node(ast_arg_at(expression, i)));
       // Reconstroi sobre os args ja expandidos, preservando pares/otherwise.
       std::vector<Expression> pairs;
       Expression otherwise;
@@ -257,8 +260,8 @@ Expression piecewise_expand_node(const Expression& expression) {
     }
     case NodeType::Add: {
       std::vector<Expression> children;
-      for (const Expression& arg : expression.args())
-        children.push_back(piecewise_expand_node(arg));
+      for (std::size_t i = 0; i < ast_arg_count(expression); ++i)
+        children.push_back(piecewise_expand_node(ast_arg_at(expression, i)));
       // Distribui UM Piecewise por vez ate nao restar nenhum no topo.
       while (true) {
         std::size_t hit = children.size();
@@ -277,8 +280,8 @@ Expression piecewise_expand_node(const Expression& expression) {
     }
     case NodeType::Mul: {
       std::vector<Expression> children;
-      for (const Expression& arg : expression.args())
-        children.push_back(piecewise_expand_node(arg));
+      for (std::size_t i = 0; i < ast_arg_count(expression); ++i)
+        children.push_back(piecewise_expand_node(ast_arg_at(expression, i)));
       std::vector<PwCase> acc;
       std::vector<Expression> others;
       bool have_piecewise = false;
@@ -295,10 +298,9 @@ Expression piecewise_expand_node(const Expression& expression) {
       return children.size() == 1u ? children.front() : make_mul(children);
     }
     case NodeType::Pow: {
-      const std::vector<Expression> args = expression.args();
-      if (args.size() != 2u) return expression;
-      const Expression base = piecewise_expand_node(args[0]);
-      const Expression exponent = piecewise_expand_node(args[1]);
+      if (ast_arg_count(expression) != 2u) return expression;
+      const Expression base = piecewise_expand_node(ast_arg_at(expression, 0));
+      const Expression exponent = piecewise_expand_node(ast_arg_at(expression, 1));
       std::vector<PwCase> cases;
       const auto exp_value = exponent.try_rational();
       if (is_piecewise(base) && split_piecewise(base, &cases) && exp_value.has_value() &&
@@ -306,14 +308,14 @@ Expression piecewise_expand_node(const Expression& expression) {
         std::vector<PwCase> out;
         for (const PwCase& c : cases) {
           Expression mapped;
-          const auto inner = c.value.type() == NodeType::Pow && c.value.args().size() == 2u
-                                 ? c.value.args()[1].try_rational()
+          const auto inner = c.value.type() == NodeType::Pow && ast_arg_count(c.value) == 2u
+                                 ? ast_arg_at(c.value, 1).try_rational()
                                  : std::nullopt;
           if (inner.has_value() && inner->is_integer()) {
             // (v^m)^n -> v^(m*n) com expoentes inteiros literais.
             const Rational combined(inner->numerator() * exp_value->numerator(),
                                     inner->denominator() * exp_value->denominator());
-            mapped = pow(c.value.args()[0],
+            mapped = pow(ast_arg_at(c.value, 0),
                          rational(combined.numerator(), combined.denominator()));
           } else if (c.value.try_rational().has_value()) {
             mapped = expand(pow(c.value, exponent));  // dobra constante: 0^2 -> 0
@@ -329,7 +331,8 @@ Expression piecewise_expand_node(const Expression& expression) {
     default: {
       std::vector<Expression> children;
       bool changed = false;
-      for (const Expression& arg : expression.args()) {
+      for (std::size_t i = 0; i < ast_arg_count(expression); ++i) {
+        const Expression arg = ast_arg_at(expression, i);
         Expression next = piecewise_expand_node(arg);
         changed = changed || next != arg;
         children.push_back(std::move(next));

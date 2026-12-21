@@ -1,6 +1,7 @@
 // special_values.cpp — ver special_values.hpp.
 #include "internal/special_values.hpp"
 
+#include "internal/ast_args.hpp"
 #include "internal/fn_catalog.hpp"
 #include "internal/notable_angles.hpp"
 #include "internal/poly_canon.hpp"
@@ -43,18 +44,18 @@ bool canonically_is(const Expression& expr, long long value) {
 // (π/2, π, π/4…) vivem em pi_special_value_rule mais abaixo (TRG-03): ali o átomo pi() é
 // reconhecido estruturalmente, sem valor numérico no nó.
 std::optional<Expression> special_value_rule(const Expression& node) {
-  const auto args = node.args();
   // [CAT-C] valores notáveis VIA CATÁLOGO (TRA-11 ≡ TRA-43 fundidos em fn_catalog): o dado
   // (Zero/One em 0, log_at_one) tem UM dono; a lógica de matching permanece aqui uma só vez.
   const auto* spec = internal::fn_spec(node.fn_kind());
-  if (args.size() != 1 || !spec) return std::nullopt;
+  if (ast_arg_count(node) != 1 || !spec) return std::nullopt;
+  const Expression arg = ast_arg_at(node, 0);
   if (spec->at_zero != internal::NotableAtZero::Absent &&
-      (is_number(args[0], 0) || canonically_is(args[0], 0)))
+      (is_number(arg, 0) || canonically_is(arg, 0)))
     return number(spec->at_zero == internal::NotableAtZero::Zero ? 0 : 1);
-  if (node.fn_kind() == FnKind::Exp && is_number(args[0], 1)) return euler();  /* exp(1) = e */
+  if (node.fn_kind() == FnKind::Exp && is_number(arg, 1)) return euler();  /* exp(1) = e */
   if (node.fn_kind() == FnKind::Log) {
-    if (spec->log_at_one && (is_number(args[0], 1) || canonically_is(args[0], 1))) return number(0);
-    if (is_constant_named(args[0], "e")) return number(1);
+    if (spec->log_at_one && (is_number(arg, 1) || canonically_is(arg, 1))) return number(0);
+    if (is_constant_named(arg, "e")) return number(1);
   }
   return std::nullopt;
 }
@@ -93,12 +94,12 @@ std::optional<Rational> pi_coefficient(const Expression& angle) {
         factor = canon_rat_mul(factor, *literal);
       } else if (is_constant_named(piece, "pi")) {
         saw_pi = true;
-      } else if (piece.type() == NodeType::Pow && piece.args().size() == 2) {
-        const auto base = piece.args()[0].try_rational();
-        const auto exponent = piece.args()[1].try_rational();
+      } else if (piece.type() == NodeType::Pow && ast_arg_count(piece) == 2) {
+        const auto base = ast_arg_at(piece, 0).try_rational();
+        const auto exponent = ast_arg_at(piece, 1).try_rational();
         if (base && exponent && rational_integer_power(*base, *exponent))
           factor = canon_rat_mul(factor, *rational_integer_power(*base, *exponent));
-        else if (is_constant_named(piece.args()[0], "pi")) {
+        else if (is_constant_named(ast_arg_at(piece, 0), "pi")) {
           if (exponent && exponent->is_integer() && exponent->numerator().to_long_long() == 1)
             saw_pi = true;
           else
@@ -135,9 +136,8 @@ std::optional<Rational> periodic_residue(const Rational& value, int period) {
 // leitor do ângulo + resíduo. Polos (tan ≡ ½ mod 1) e k fora das marcas = ausência
 // (nunca palpite, nunca infinito fabricado). Zero superfície pública.
 std::optional<Expression> pi_special_value_rule(const Expression& node) {
-  const auto args = node.args();
-  if (args.size() != 1) return std::nullopt;
-  const auto coefficient = pi_coefficient(args[0]);          // ângulo = u·π, u ∈ ℚ
+  if (ast_arg_count(node) != 1) return std::nullopt;
+  const auto coefficient = pi_coefficient(ast_arg_at(node, 0));  // ângulo = u·π, u ∈ ℚ
   if (!coefficient) return std::nullopt;
   const FnKind kind = node.fn_kind();
   const auto residue = periodic_residue(*coefficient, kind == FnKind::Tan ? 1 : 2);
@@ -157,13 +157,11 @@ Expression pi_scaled(long long num, long long den) {
 // internal/notable_angles (kMagRows/kRawRows); aqui só a política de ramo — flip de sinal
 // nas funções ímpares (arcsin/arctan); arccos NÃO é ímpar, usa linhas cruas explícitas.
 std::optional<Expression> inverse_value_rule(const Expression& node) {
-  if (node.type() != NodeType::Fn || node.args().size() != 1) return std::nullopt;
+  if (node.type() != NodeType::Fn || ast_arg_count(node) != 1) return std::nullopt;
   const FnKind kind = node.fn_kind();
   if (kind != FnKind::ArcSin && kind != FnKind::ArcCos && kind != FnKind::ArcTan)
     return std::nullopt;
-  // Vetor nomeado: referencia a args() temporario morreria ao fim da expressao (UAF medido no Debug).
-  const std::vector<Expression> args = node.args();
-  const Expression& arg = args[0];
+  const Expression arg = ast_arg_at(node, 0);
   if (const auto raw = internal::inverse_raw_row(kind, arg)) return pi_scaled(raw->first, raw->second);
   bool flip = false;
   Expression magnitude = arg;
@@ -182,14 +180,14 @@ std::optional<Expression> inverse_value_rule(const Expression& node) {
 // Infinito (Extended) em Fn: exp(+inf)=+inf, exp(-inf)=0, log(+inf)=+inf. log(-inf) e
 // sin/cos/tan(inf) sao INDEFINIDOS — ausencia (nunca fabricar valor). Somente esses tres.
 std::optional<Expression> extended_value_rule(const Expression& node) {
-  if (node.type() != NodeType::Fn || node.args().size() != 1) return std::nullopt;
-  Expression arg = node.args()[0];
+  if (node.type() != NodeType::Fn || ast_arg_count(node) != 1) return std::nullopt;
+  Expression arg = ast_arg_at(node, 0);
   /* -infinity na borda chega como Mul(-1, +infinity): normaliza para o nó Extended. */
-  if (arg.type() == NodeType::Mul && arg.args().size() == 2) {
-    const auto first = arg.args()[0].try_rational();
+  if (arg.type() == NodeType::Mul && ast_arg_count(arg) == 2) {
+    const auto first = ast_arg_at(arg, 0).try_rational();
     if (first && first->is_integer() && first->numerator() == Integer{-1} &&
-        arg.args()[1].type() == NodeType::Extended &&
-        extended_kind_of(arg.args()[1]) == ExtendedKind::PosInfinity)
+        ast_arg_at(arg, 1).type() == NodeType::Extended &&
+        extended_kind_of(ast_arg_at(arg, 1)) == ExtendedKind::PosInfinity)
       arg = negative_infinity();
   }
   if (!is_extended(arg)) return std::nullopt;
@@ -210,10 +208,10 @@ std::optional<Expression> extended_value_rule(const Expression& node) {
 // função∘inversa NÃO é segura (ramos) e fica de fora propositalmente.
 std::optional<Expression> inverse_rule(const Expression& node) {
   if (node.fn_kind() != FnKind::Tan) return std::nullopt;
-  const auto args = node.args();
-  if (args.size() != 1 || args[0].type() != NodeType::Fn) return std::nullopt;
-  if (args[0].fn_kind() != FnKind::ArcTan || args[0].args().size() != 1) return std::nullopt;
-  return args[0].args()[0];
+  if (ast_arg_count(node) != 1 || ast_arg_at(node, 0).type() != NodeType::Fn) return std::nullopt;
+  const Expression inner = ast_arg_at(node, 0);
+  if (inner.fn_kind() != FnKind::ArcTan || ast_arg_count(inner) != 1) return std::nullopt;
+  return ast_arg_at(inner, 0);
 }
 
 
