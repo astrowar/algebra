@@ -867,7 +867,10 @@ std::optional<Expression> symbolic_charpoly(const Matrix& matrix, const Expressi
 // DEC-51 — e responde true se algum carrega o nome-da-texto da variavel (comparacao por texto,
 // nao por Identifier completo: conservador contra variantes de Origin, ausencia sobre suposicao).
 bool shc097_binder_collides(const Matrix& matrix, const Expression& variable) {
-  const std::string_view target = symbol_of(variable).text();
+  // Local nomeado: Identifier temporario morre ao fim da expressao (string_view dangling,
+  // mesmo padrao medido sob ASan em ode_special.cpp).
+  const Identifier identity = symbol_of(variable);
+  const std::string_view target = identity.text();
   std::vector<Expression> pending;
   for (long long row = 1; row <= matrix.rows(); ++row)
     for (long long column = 1; column <= matrix.cols(); ++column)

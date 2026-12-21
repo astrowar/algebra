@@ -144,13 +144,15 @@ Expression fold_product(const Expression& left_factor, const Expression& right_f
             return base_positive(b.args()[0]);
           return false;
         };
+    // Copias no stack: ponteiros para args() (temporario) morreriam ao fim do for
+    // (UAF medido sob ASan em math_linalg).
     std::vector<Expression> flat;
-    std::vector<const Expression*> stack{&left_factor, &right_factor};
+    std::vector<Expression> stack{left_factor, right_factor};
     while (!stack.empty()) {
-      const Expression& f = *stack.back();
+      const Expression f = stack.back();
       stack.pop_back();
       if (f.type() == NodeType::Mul) {
-        for (const Expression& g : f.args()) stack.push_back(&g);
+        for (const Expression& g : f.args()) stack.push_back(g);
       } else {
         flat.push_back(f);
       }

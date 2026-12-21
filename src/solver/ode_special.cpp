@@ -104,7 +104,10 @@ std::string_view airy_prime_token(SpecialFunction kind) {
 // Índice do nó Airy: 0=Ai, 1=Bi, 2=Ai', 3=Bi'; −1 se não é nó Airy (aridade 1 obrigatória).
 int airy_node_index(const Expression& node) {
   if (!is_custom_function(node) || ast_arg_count(node) != 1) return -1;
-  const std::string_view name = custom_function_name(node).text();
+  // Local nomeado: Identifier temporario morre ao fim da expressao (string_view dangling,
+  // stack-use-after-scope medido sob ASan em math_calculus).
+  const Identifier identity = custom_function_name(node);
+  const std::string_view name = identity.text();
   if (name == "AiryAi") return 0;
   if (name == "AiryBi") return 1;
   if (name == "AiryAiPrime") return 2;
