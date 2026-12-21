@@ -479,33 +479,34 @@ bool convert_fn(const sm_parse_ctx& pc, const sm_node& nd, Expression* out) {
    *   coth(a) ≡ cosh(a)·sinh(a)^(-1)   sech(a) ≡ cosh(a)^(-1)   csch(a) ≡ sinh(a)^(-1)
    * Aridade monocular ESTRITA (n_kids==1): qualquer outra aridade cai fora deste bloco e segue para
    * a recusa de aridade já publicada hoje por sin/tanh — nenhum literal novo inventado. A forma
-   * canônica publicada é a estrutural acima (a própria lib fecha intg(coth(x),x)=log(sinh(x))+C
+   * Construções via as fábricas públicas coth/sech/csch da lib (DEC-06; 'coth' NÃO entra
+   * no catálogo do parser — FnKind novo rejeitado). A forma canônica publicada é a
+   * estrutural acima (a própria lib fecha intg(coth(x),x)=log(sinh(x))+C
    * com nonzero(sinh(x)) — medido no oráculo da casa e no Wolfram Log[Sinh[x]]). */
   if (kind == FnKind::None && nd.n_kids == 1u) {
     Expression a;
     if (!convert(pc, pc.kids[nd.kids_off], &a)) return false;
     if (fn_name == "coth") {
-      *out = make_mul({make_fn(FnKind::Cosh, {a}),
-                       make_pow(make_fn(FnKind::Sinh, {a}), number(-1))});
+      *out = coth(a);  /* fábrica pública da lib (core/expression.hpp, DEC-06) */
       return true;
     }
     if (fn_name == "sech") {
-      *out = make_pow(make_fn(FnKind::Cosh, {a}), number(-1));
+      *out = sech(a);
       return true;
     }
     if (fn_name == "csch") {
-      *out = make_pow(make_fn(FnKind::Sinh, {a}), number(-1));
+      *out = csch(a);
       return true;
     }
     /* [SQRT-ALIAS] gap b9 do repl_gap_audit (§3/§7): 'sqrt(2)' era recusado enquanto limits.md
-     * mandava digitar x^(1/2). Mesmo padrão definicional dos acima: sqrt(a) ≡ a^(1/2) pelo MESMO
-     * nó Pow da AST — zero enum/fábrica novo. Aridade monocular estrita: outra aridade cai fora
+     * mandava digitar x^(1/2). Mesmo padrão definicional dos acima: sqrt(a) ≡ a^(1/2) pela
+     * fábrica pública sqrt() da lib (pow(a, rational(1,2)) — forma canônica). Aridade monocular estrita: outra aridade cai fora
      * deste bloco e segue a recusa já publicada hoje para nomes fora do catálogo com args extras
      * (medido: 'entrada invalida' genérico da borda — classe §6.3 do audit, rota compartilhada;
      * nenhum literal novo inventado aqui — decisão de coordenação: os literais das recusas cruas
      * são fila própria, NÃO desta fatia). */
     if (fn_name == "sqrt") {
-      *out = a ^ (number(1) / number(2));
+      *out = sqrt(a);  /* fábrica pública da lib: pow(a, rational(1,2)) */
       return true;
     }
   }

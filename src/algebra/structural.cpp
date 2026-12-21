@@ -6,6 +6,7 @@
 // REAL (T02/COR-03): politicizacao numerica documentada no anonymous namespace abaixo.
 #include "internal/ast_args.hpp"
 #include "symmath/algebra/structural.hpp"
+#include "symmath/algebra/simplify.hpp"
 
 #include "algebra/simplify_detail.hpp"
 
@@ -230,6 +231,30 @@ Expression substitute(const Expression& expression, const std::vector<Replacemen
 Expression substitute(const Expression& expression, const Expression& from,
                       const Expression& to) {
   return substitute(expression, {Replacement{from, to}});
+}
+
+// evaluate_at_replacements: um valor por Replacement, na ordem. Ausência de
+// substitute é preservada POSICIONALMENTE (entrada nula no vetor) — quem chama
+// decide a recusa; aqui nada é pulado, fundido ou lançado.
+std::vector<Expression> evaluate_at_replacements(
+    const Expression& target, const std::vector<Replacement>& replacements,
+    bool simplify_results) {
+  std::vector<Expression> values;
+  values.reserve(replacements.size());
+  for (const Replacement& replacement : replacements) {
+    const Expression sub = substitute(target, std::vector<Replacement>{replacement});
+    if (sub.is_null()) {
+      values.push_back(Expression());
+      continue;
+    }
+    if (!simplify_results) {
+      values.push_back(sub);
+      continue;
+    }
+    const Expression simp = simplify(sub);
+    values.push_back(simp.is_null() ? sub : simp);
+  }
+  return values;
 }
 
 // Portas guardadas [DEC-05/COR-05]: ausencia explicita = GuardedExpression{nulo, vazio}.

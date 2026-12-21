@@ -545,6 +545,9 @@ Expression sec(const Expression& x) { return pow(cos(x), number(-1)); }
 Expression csc(const Expression& x) { return pow(sin(x), number(-1)); }
 Expression sech(const Expression& x) { return pow(cosh(x), number(-1)); }
 Expression csch(const Expression& x) { return pow(sinh(x), number(-1)); }
+Expression coth(const Expression& x) {
+  return make_mul({cosh(x), pow(sinh(x), number(-1))});
+}
 
 // --- Utilitarios ------------------------------------------------------------
 

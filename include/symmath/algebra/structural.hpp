@@ -58,6 +58,20 @@ SYMMATH_API Expression substitute(const Expression& expression,
 // "ligações aplicáveis direto em substitute()".
 SYMMATH_API Expression substitute(const Expression& expression,
                       const std::vector<Replacement>& replacements);
+/// Avaliação em uma LISTA de substituições — a matemática por trás de `at(expr, sol)`
+/// do REPL (antes duplicada em ui/adapter/adapter_ops.cpp::eval_at_core): UM valor por
+/// `Replacement`, NA ORDEM recebida, cada um via `substitute(target, {replacement})`
+/// (substituição individual, nunca simultânea entre os elementos da lista).
+/// `simplify_results` (padrão true): aplica `simplify` a cada substituto; se `simplify`
+/// devolver nulo, o substituto bruto é preservado (fallback histórico do REPL).
+/// Ausência POSICIONAL: se `substitute` devolver Expression() nulo para um Replacement,
+/// o vetor carrega Expression() nulo NAQUELA posição — nada é pulado nem fundido, e o
+/// chamador decide a recusa (o REPL publica `at_substitute_absent` e descarta o lote).
+/// Lista vazia devolve vetor vazio.
+SYMMATH_API std::vector<Expression> evaluate_at_replacements(
+    const Expression& target, const std::vector<Replacement>& replacements,
+    bool simplify_results = true);
+
 /// Forma escalar única: equivale a `substitute(e, {{from, to}})`.
 SYMMATH_API Expression substitute(const Expression& expression, const Expression& from,
                       const Expression& to);

@@ -53,10 +53,11 @@ bool carries_approximate(const Expression& e) {
  * da lista de soluções (um valor por solução — semântica de ALTERNATIVAS, que é exatamente o caso
  * de solve(eq,x); sistemas simultâneos seguem pela rota CMD com publicação rica). Cada elemento de
  * sol precisa ser uma equação reparseável xi==valor ( nó EvEqual da própria lib — nenhum Rule novo).
- * A substituição usa a face pública substitute(vector<Replacement>) — a MESMA que consome os elos
- * de SolutionSet (overload da ponte SOLVE→substitute, gr-X03). Simplificação é camada de APRESENTAÇÃO
- * (mesma disciplina de [SOLVE-SIMP]): nunca decide nada matemático. O motivo da recusa sai por
- * ponteiro nomeado (canal qualifier DIR-8), jamais silêncio. */
+ * WRAPPER FINO (P0/small): a matemática (substitute por regra + simplify com fallback ao bruto)
+ * vive em symmath::evaluate_at_replacements (algebra/structural.hpp) — este núcleo só faz o
+ * parsing da lista/EvEqual e traduz as recusas nomeadas (canal qualifier DIR-8, jamais silêncio).
+ * Ausência de substitute vira entrada nula posicional na lib; aqui ela recusa o LOTE INTEIRO
+ * com at_substitute_absent, como antes (nada parcial é publicado). */
 bool eval_at_core(const Expression& target, const Expression& sol,
                   Expression* out, const char** refusal) {
   if (!is_list(sol)) {
@@ -68,7 +69,8 @@ bool eval_at_core(const Expression& target, const Expression& sol,
     *refusal = "at_sol_empty";
     return false;
   }
-  std::vector<Expression> values;
+  std::vector<Replacement> replacements;
+  replacements.reserve(elems.size());
   for (const Expression& rule : elems) {
     if (rule.is_null() || rule.type() != NodeType::Fn ||
         rule.fn_kind() != FnKind::EvEqual || rule.args().size() != 2u) {
@@ -76,15 +78,14 @@ bool eval_at_core(const Expression& target, const Expression& sol,
       return false;
     }
     const std::vector<Expression> sides = rule.args();
-    /* substituição por elemento via a sobrecarga vector<Replacement> (ponte SOLVE→substitute) */
-    Expression sub = substitute(
-        target, std::vector<Replacement>{Replacement{sides[0], sides[1]}});
-    if (sub.is_null()) {
+    replacements.push_back(Replacement{sides[0], sides[1]});
+  }
+  const std::vector<Expression> values = evaluate_at_replacements(target, replacements);
+  for (const Expression& value : values) {
+    if (value.is_null()) {
       *refusal = "at_substitute_absent";
       return false;
     }
-    const Expression simp = simplify(sub);
-    values.push_back(simp.is_null() ? sub : simp);
   }
   *out = list(values);
   return true;

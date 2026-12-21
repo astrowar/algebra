@@ -394,6 +394,9 @@ add_test(NAME math_algebra_inequalities_reduce COMMAND symmath_math_algebra ineq
 # algebra/refine_literal: refine sob hipoteses com expoentes na forma do REPL (append-only)
 target_sources(symmath_math_algebra PRIVATE tests/algebra_refine_literal_test.cpp)
 add_test(NAME math_algebra_refine_literal COMMAND symmath_math_algebra algebra_refine_literal)
+# algebra/evaluate_at: evaluate_at_replacements (at() do REPL -> lib) + fábrica coth (P0/small, append-only)
+target_sources(symmath_math_algebra PRIVATE tests/algebra_evaluate_at_test.cpp)
+add_test(NAME math_algebra_evaluate_at COMMAND symmath_math_algebra algebra_evaluate_at)
 # pattern_match: módulo interno DESATIVADO por padrão (define
 # SYMMATH_PATTERN_MATCH_ENABLED). Ligar com -DSYMMATH_PATTERN_MATCH_ENABLED=ON
 # inclui o módulo + a suíte; até lá, o motor de produção não depende dele.

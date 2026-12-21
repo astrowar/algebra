@@ -572,6 +572,10 @@ SYMMATH_API Expression sec(const Expression& x);
 SYMMATH_API Expression csc(const Expression& x);
 SYMMATH_API Expression sech(const Expression& x);
 SYMMATH_API Expression csch(const Expression& x);
+/// coth(a) ≡ cosh(a)·sinh(a)^(-1) — razão definicional, não recíproco único:
+/// mesmo açúcar estrutural DEC-06, sem FnKind novo (o parser não ganha 'coth'
+/// como nome de núcleo; a conversão do REPL chama esta fábrica).
+SYMMATH_API Expression coth(const Expression& x);
 
 // --- Utilitarios (funcoes puras) -------------------------------------------
 
