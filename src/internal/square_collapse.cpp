@@ -52,13 +52,13 @@ bool match_squared(const Expression& term, FnKind kind, SquareHit& hit) {
     if (rest.size() != 1) return false;
     body = rest.front();
   }
-  const auto args = body->type() == NodeType::Pow ? body->args()
-                                                  : std::vector<Expression>{};
-  if (args.size() != 2 || !is_number(args[1], 2)) return false;
-  if (args[0].type() != NodeType::Fn || args[0].fn_kind() != kind ||
-      args[0].args().size() != 1)
+  if (body->type() != NodeType::Pow || ast_arg_count(*body) != 2 ||
+      !is_number(ast_arg_at(*body, 1), 2))
     return false;
-  hit = {coefficient, args[0].args()[0]};
+  const Expression base = ast_arg_at(*body, 0);
+  if (base.type() != NodeType::Fn || base.fn_kind() != kind || ast_arg_count(base) != 1)
+    return false;
+  hit = {coefficient, ast_arg_at(base, 0)};
   return true;
 }
 

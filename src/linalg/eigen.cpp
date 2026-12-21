@@ -208,8 +208,8 @@ bool is_half_power(const Expression& node) {
 
 Expression first_radical(const Expression& node) {
   if (is_half_power(node)) return node;
-  for (const Expression& child : node.args()) {
-    const Expression found = first_radical(child);
+  for (std::size_t i = 0; i < ast_arg_count(node); ++i) {
+    const Expression found = first_radical(ast_arg_at(node, i));
     if (!found.is_null()) return found;
   }
   return Expression();
@@ -229,7 +229,7 @@ std::optional<SquareProof> square_proof(const Expression& lambda) {
   const auto key = atom_key_of(proof.radical, proof.budget);
   if (!key) return std::nullopt;
   proof.radical_key = *key;
-  const auto radicand = canon_polynomial(proof.radical.args()[0], Assumptions{}, proof.budget);
+  const auto radicand = canon_polynomial(ast_arg_at(proof.radical, 0), Assumptions{}, proof.budget);
   if (!radicand) return std::nullopt;
   proof.disc = *radicand;
   for (const auto& entry : proof.disc)   // radical aninhado no radicando: fail-closed
@@ -835,8 +835,7 @@ bool dec51_entry_participates(const Expression& entry) {
     const Expression head = pending.back();
     pending.pop_back();
     if (head.type() == NodeType::Symbol) return true;
-    const auto nested = head.args();
-    pending.insert(pending.end(), nested.begin(), nested.end());
+    for (std::size_t i = 0; i < ast_arg_count(head); ++i) pending.push_back(ast_arg_at(head, i));
   }
   return entry.type() == NodeType::Rational;
 }
@@ -882,8 +881,7 @@ bool shc097_binder_collides(const Matrix& matrix, const Expression& variable) {
       if (symbol_of(head).text() == target) return true;
       continue;
     }
-    const auto nested = head.args();
-    pending.insert(pending.end(), nested.begin(), nested.end());
+    for (std::size_t i = 0; i < ast_arg_count(head); ++i) pending.push_back(ast_arg_at(head, i));
   }
   return false;
 }

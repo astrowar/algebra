@@ -113,14 +113,15 @@ std::optional<Expression> exp_product_rule(const Expression& node, CanonBudget& 
 std::optional<Expression> exp_power_rule(const Expression& node, const Assumptions& assumptions,
                                          CanonBudget& budget) {
   if (node.type() != NodeType::Pow) return std::nullopt;
-  const auto args = node.args();
-  if (args.size() != 2 || args[0].type() != NodeType::Fn || args[0].fn_kind() != FnKind::Exp ||
-      args[0].args().size() != 1) return std::nullopt;
-  const auto exponent = args[1].try_rational();
+  if (ast_arg_count(node) != 2 || ast_arg_at(node, 0).type() != NodeType::Fn ||
+      ast_arg_at(node, 0).fn_kind() != FnKind::Exp || ast_arg_count(ast_arg_at(node, 0)) != 1)
+    return std::nullopt;
+  const auto exponent = ast_arg_at(node, 1).try_rational();
   if (!exponent) return std::nullopt;
-  if (!exponent->is_integer() && !assumptions.has_real(args[0].args()[0])) return std::nullopt;
+  if (!exponent->is_integer() && !assumptions.has_real(ast_arg_at(ast_arg_at(node, 0), 0)))
+    return std::nullopt;
   if (!canon_budget_spend(budget, 2)) return std::nullopt;
-  return make_fn(FnKind::Exp, {mul({args[1], args[0].args()[0]})});
+  return make_fn(FnKind::Exp, {mul({ast_arg_at(node, 1), ast_arg_at(ast_arg_at(node, 0), 0)})});
 }
 
 }  // namespace symmath

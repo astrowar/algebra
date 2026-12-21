@@ -61,8 +61,8 @@ std::optional<std::string> atom_key_of(const Expression& expr, CanonBudget& budg
 std::optional<std::string> composite_atom_key(const Expression& expr, CanonBudget& budget) {
   if (expr.type() != NodeType::Add && expr.type() != NodeType::Mul) return std::nullopt;
   std::vector<std::string> parts;
-  for (const Expression& arg : expr.args()) {
-    const auto part = atom_key_of(arg, budget);
+  for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
+    const auto part = atom_key_of(ast_arg_at(expr, i), budget);
     if (!part) return std::nullopt;
     parts.push_back(*part);
   }
@@ -75,8 +75,8 @@ std::optional<std::string> fn_atom_key(const Expression& expr, CanonBudget& budg
   if (expr.type() != NodeType::Fn) return std::nullopt;
   std::string key = "F" + std::to_string(static_cast<int>(expr.fn_kind()));
   key += ":" + std::string(expr.node()->fn_payload.identity.text());
-  for (const Expression& arg : expr.args()) {
-    const auto part = atom_key_of(arg, budget);
+  for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
+    const auto part = atom_key_of(ast_arg_at(expr, i), budget);
     if (!part) return std::nullopt;
     key += "|" + *part;
   }
@@ -103,10 +103,9 @@ std::optional<std::string> leaf_atom_key(const Expression& expr, CanonBudget& bu
 
 std::optional<std::string> pow_atom_key(const Expression& expr, CanonBudget& budget) {
   if (expr.type() != NodeType::Pow) return std::nullopt;
-  const auto args = expr.args();
-  if (args.size() != 2) return std::nullopt;
-  const auto base = atom_key_of(args[0], budget);
-  const auto exponent = atom_key_of(args[1], budget);
+  if (ast_arg_count(expr) != 2) return std::nullopt;
+  const auto base = atom_key_of(ast_arg_at(expr, 0), budget);
+  const auto exponent = atom_key_of(ast_arg_at(expr, 1), budget);
   if (!base || !exponent) return std::nullopt;
   return "P:" + *base + "^" + *exponent;
 }
@@ -153,9 +152,8 @@ std::optional<RatZ> power_atom_key(const Expression& base, const Rational& expon
 }
 
 std::optional<RatZ> pow_rule(const Expression& expr, CanonBudget& budget) {
-  const auto args = expr.args();
-  if (args.size() != 2) return std::nullopt;
-  const auto exponent = args[1].try_rational();
+  if (ast_arg_count(expr) != 2) return std::nullopt;
+  const auto exponent = ast_arg_at(expr, 1).try_rational();
   if (exponent && exponent->is_integer() && exponent->numerator().fits_long_long()) {
     // Leitura da torre vem do dono ÚNICO: poly_canon::canon_tower_read ({base, produto exato}).
     // Soundness continua aqui: fundir só com expoente EXTERNO inteiro (ramo do log principal).
@@ -166,12 +164,12 @@ std::optional<RatZ> pow_rule(const Expression& expr, CanonBudget& budget) {
       if (const auto atom = power_atom_key(tower->first, merged, budget)) return atom;
       // expoente fora do domínio: segue para o caminho opaco abaixo (ausência honesta).
     } else if (const auto folded =
-                   integer_power(args[0], exponent->numerator().to_long_long(), budget))
+                   integer_power(ast_arg_at(expr, 0), exponent->numerator().to_long_long(), budget))
       return folded;
   }
   // Expoente não-inteiro: átomo opaco com chave estrutural própria (sqrt(2)^x != 2^(x/2)
   // sem hipóteses — ausência honesta, nunca palpite).
-  const auto base_key = atom_key_of(args[0], budget);
+  const auto base_key = atom_key_of(ast_arg_at(expr, 0), budget);
   if (!base_key || !exponent || !exponent->numerator().fits_long_long()
       || !exponent->denominator().fits_long_long())
     return std::nullopt;
@@ -182,12 +180,11 @@ std::optional<RatZ> pow_rule(const Expression& expr, CanonBudget& budget) {
 }
 
 std::optional<RatZ> fold_operands(bool multiply, const Expression& expr, CanonBudget& budget) {
-  const auto operands = expr.args();
-  if (operands.empty()) return std::nullopt;   // Add()/Mul() sem operandos: fora do domínio
-  std::optional<RatZ> accumulator = rat_of(operands[0], budget);
+  if (ast_arg_count(expr) == 0) return std::nullopt;   // Add()/Mul() sem operandos: fora do domínio
+  std::optional<RatZ> accumulator = rat_of(ast_arg_at(expr, 0), budget);
   if (!accumulator) return std::nullopt;
-  for (std::size_t index = 1; index < operands.size(); ++index) {
-    const auto part = rat_of(operands[index], budget);
+  for (std::size_t index = 1; index < ast_arg_count(expr); ++index) {
+    const auto part = rat_of(ast_arg_at(expr, index), budget);
     if (!part) return std::nullopt;
     accumulator = multiply ? ratz_mul(*accumulator, *part, budget)
                            : ratz_add(*accumulator, *part, budget);

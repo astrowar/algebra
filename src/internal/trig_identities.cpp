@@ -61,11 +61,10 @@ std::vector<Expression> flatten_add(const Expression& expr) {
 // cosh²−sinh²=1, tanh=sinh/cosh etc., sem relação especial nenhuma.
 std::optional<Expression> hyperbolic_exp_rule(const Expression& node) {
   const FnKind kind = node.fn_kind();
-  const auto args = node.args();
-  if (args.size() != 1) return std::nullopt;
+  if (ast_arg_count(node) != 1) return std::nullopt;
   if (kind != FnKind::Sinh && kind != FnKind::Cosh && kind != FnKind::Tanh) return std::nullopt;
-  const Expression pos = make_fn(FnKind::Exp, {args[0]});
-  const Expression back = make_fn(FnKind::Exp, {negated(args[0])});
+  const Expression pos = make_fn(FnKind::Exp, {ast_arg_at(node, 0)});
+  const Expression back = make_fn(FnKind::Exp, {negated(ast_arg_at(node, 0))});
   const Expression difference = add({pos, negated(back)});   // e^t − e^(−t)
   const Expression sum = add({pos, back});                   // e^t + e^(−t)
   if (kind == FnKind::Sinh) return mul({rational(1, 2), difference});
@@ -102,12 +101,12 @@ constexpr PythagoreanRow k_pythagorean_table[] = {
 
 std::optional<Expression> pythagorean_rule(const Expression& node) {
   if (node.type() != NodeType::Pow) return std::nullopt;
-  const auto args = node.args();
-  if (args.size() != 2 || args[0].type() != NodeType::Fn || args[0].args().size() != 1)
+  if (ast_arg_count(node) != 2 || ast_arg_at(node, 0).type() != NodeType::Fn ||
+      ast_arg_count(ast_arg_at(node, 0)) != 1)
     return std::nullopt;
-  if (!is_number(args[1], 2)) return std::nullopt;
-  const Expression angle = args[0].args()[0];
-  const auto kind = args[0].fn_kind();
+  if (!is_number(ast_arg_at(node, 1), 2)) return std::nullopt;
+  const Expression angle = ast_arg_at(ast_arg_at(node, 0), 0);
+  const auto kind = ast_arg_at(node, 0).fn_kind();
   for (const PythagoreanRow& row : k_pythagorean_table) {
     if (row.source != kind) continue;
     const Expression partner = pow(make_fn(row.partner, {angle}), number(row.exponent));
@@ -129,8 +128,8 @@ std::optional<Expression> tangent_quotient_rule(const Expression& node) {
 bool has_identity_surface(const Expression& expression) {
   if (expression.is_null()) return false;
   if (expression.type() == NodeType::Fn && covered_kind(expression.fn_kind())) return true;
-  for (const Expression& arg : expression.args())
-    if (has_identity_surface(arg)) return true;
+  for (std::size_t i = 0; i < ast_arg_count(expression); ++i)
+    if (has_identity_surface(ast_arg_at(expression, i))) return true;
   return false;
 }
 
@@ -171,7 +170,8 @@ Expression trig_id_rewrite(const Expression& expression, const Assumptions& assu
       return trig_id_rewrite(*hit, assumptions, budget);
   std::vector<Expression> children;
   bool changed = false;
-  for (const Expression& arg : expression.args()) {
+  for (std::size_t i = 0; i < ast_arg_count(expression); ++i) {
+    const Expression arg = ast_arg_at(expression, i);
     const auto next = trig_id_rewrite(arg, assumptions, budget);
     changed = changed || next != arg;
     children.push_back(next);

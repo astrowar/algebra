@@ -38,11 +38,14 @@ std::optional<Expression> power_candidate(const Expression& base) {
   }
   if (base.type() == NodeType::Mul) {
     std::vector<Expression> factors;
-    for (const Expression& f : base.args())
-      if (f.type() == NodeType::Mul)
-        for (const Expression& g : f.args()) factors.push_back(g);
-      else
+    for (std::size_t i = 0; i < ast_arg_count(base); ++i) {
+      const Expression f = ast_arg_at(base, i);
+      if (f.type() == NodeType::Mul) {
+        for (std::size_t j = 0; j < ast_arg_count(f); ++j) factors.push_back(ast_arg_at(f, j));
+      } else {
         factors.push_back(f);
+      }
+    }
     std::vector<Expression> others;
     long long i_count = 0;
     for (const Expression& factor : factors) {

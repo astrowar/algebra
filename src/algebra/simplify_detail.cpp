@@ -24,7 +24,7 @@ void walk_atoms(const Expression& expr, AtomMap& atoms, CanonBudget& budget) {
     const auto key = canon_atom_key(expr, budget);
     if (key) atoms.emplace(*key, expr);
   }
-  for (const Expression& arg : expr.args()) walk_atoms(arg, atoms, budget);
+  for (std::size_t i = 0; i < ast_arg_count(expr); ++i) walk_atoms(ast_arg_at(expr, i), atoms, budget);
 }
 
 std::optional<Rational> pow_rational(const Rational& value, long long exponent,
@@ -64,9 +64,9 @@ std::optional<RatFn> mul_factors(const std::vector<Expression>& factors,
 // Achatamento associativo (Add/Mul) vive UMA vez em poly_canon::canon_flatten — ver .hpp.
 
 std::optional<long long> negative_integer_exponent(const Expression& expr) {
-  const auto args = expr.args();
-  if (args.size() != 2 || args[1].type() != NodeType::Rational) return std::nullopt;
-  const Rational exponent = args[1].rational_value();
+  if (ast_arg_count(expr) != 2 || ast_arg_at(expr, 1).type() != NodeType::Rational)
+    return std::nullopt;
+  const Rational exponent = ast_arg_at(expr, 1).rational_value();
   if (!exponent.is_integer() || exponent.sign() >= 0) return std::nullopt;
   // Expoente gigante fora de long long não é suportado: ausência honesta, nunca trap.
   if (!exponent.numerator().fits_long_long()) return std::nullopt;
@@ -325,7 +325,7 @@ void walk_denominators(const Expression& expr, std::vector<Expression>& out) {
     const Expression base = ast_arg_at(expr, 0);
     if (std::find(out.begin(), out.end(), base) == out.end()) out.push_back(base);
   }
-  for (const Expression& arg : expr.args()) walk_denominators(arg, out);
+  for (std::size_t i = 0; i < ast_arg_count(expr); ++i) walk_denominators(ast_arg_at(expr, i), out);
 }
 
 }  // namespace

@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "symmath/algebra/expand.hpp"
+#include "internal/ast_args.hpp"
 #include "symmath/algebra/rational.hpp"   // together(): recolhe somas em num/den único
 #include "symmath/algebra/structural.hpp" // substitute(): f(−x) nasce da MESMA face pública
 #include "symmath/core/equivalence.hpp"
@@ -29,24 +30,21 @@ bool decompose_fraction(const Expression& normalized, Expression* numerator, Exp
   std::vector<Expression> num_factors;
   std::vector<Expression> den_factors;
   const bool is_mul = normalized.type() == NodeType::Mul;
-  const std::vector<Expression> factors = is_mul ? normalized.args()
-                                                 : std::vector<Expression>{normalized};
-  for (const Expression& factor : factors) {
+  const std::size_t factor_count = is_mul ? ast_arg_count(normalized) : 1;
+  for (std::size_t factor_index = 0; factor_index < factor_count; ++factor_index) {
+    const Expression factor = is_mul ? ast_arg_at(normalized, factor_index) : normalized;
     bool sent_to_denominator = false;
-    if (factor.type() == NodeType::Pow) {
-      const std::vector<Expression> parts = factor.args();
-      if (parts.size() == 2u) {
-        const auto exponent = parts[1].try_rational();
-        if (exponent && exponent->is_integer() && exponent->numerator().fits_long_long() &&
-            exponent->numerator().to_long_long() < 0) {
-          // expoente inteiro negativo ⇒ fator vai para o denominador com expoente trocado:
-          // base^k (k<0) contribui base^(-k) ao denominador. Oexpoente trocado nasce como
-          // INTEIRO LITERAL (number(-k)): pow com expoente não-racional cairia em átomo opaco
-          // no poly_canon e mataria a prova do produto cruzado (medido no pin RED da F2).
-          const long long flipped = -exponent->numerator().to_long_long();
-          den_factors.push_back(pow(parts[0], number(flipped)));
-          sent_to_denominator = true;
-        }
+    if (factor.type() == NodeType::Pow && ast_arg_count(factor) == 2u) {
+      const auto exponent = ast_arg_at(factor, 1).try_rational();
+      if (exponent && exponent->is_integer() && exponent->numerator().fits_long_long() &&
+          exponent->numerator().to_long_long() < 0) {
+        // expoente inteiro negativo ⇒ fator vai para o denominador com expoente trocado:
+        // base^k (k<0) contribui base^(-k) ao denominador. Oexpoente trocado nasce como
+        // INTEIRO LITERAL (number(-k)): pow com expoente não-racional cairia em átomo opaco
+        // no poly_canon e mataria a prova do produto cruzado (medido no pin RED da F2).
+        const long long flipped = -exponent->numerator().to_long_long();
+        den_factors.push_back(pow(ast_arg_at(factor, 0), number(flipped)));
+        sent_to_denominator = true;
       }
     }
     if (!sent_to_denominator) {

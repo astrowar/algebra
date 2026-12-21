@@ -15,6 +15,7 @@
 
 #include <algorithm>
 
+#include "internal/ast_args.hpp"
 #include "algebra/simplify_detail.hpp"
 #include "internal/rat_detail.hpp"   // [ROAD-008] Bareiss racional da matriz de Sylvester (dono único)
 #include "internal/small_sort.hpp"
@@ -58,8 +59,8 @@ std::optional<PolyContext> canonicalize(const Expression& expr) {
 // "não é polinômio" (P05: sin(x)+x), mesmo que o canon as trate como átomos.
 bool has_elementary_fn(const Expression& expr) {
   if (expr.type() == NodeType::Fn) return true;
-  for (const Expression& arg : expr.args())
-    if (has_elementary_fn(arg)) return true;
+  for (std::size_t i = 0; i < ast_arg_count(expr); ++i)
+    if (has_elementary_fn(ast_arg_at(expr, i))) return true;
   return false;
 }
 

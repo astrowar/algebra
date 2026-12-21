@@ -1,6 +1,7 @@
 // complex_rules.cpp — ver complex_rules.hpp.
 #include "internal/complex_rules.hpp"
 
+#include "internal/ast_args.hpp"
 #include "internal/poly_canon.hpp"
 
 #include <vector>
@@ -70,7 +71,7 @@ std::optional<Expression> complex_candidate(const Expression& base) {
     for (const Expression& term : terms) {
       if (term.type() == NodeType::Complex) {
         has_complex = true;
-        if (term.args().size() != 2u) all_complex_or_rat = false;
+        if (ast_arg_count(term) != 2u) all_complex_or_rat = false;
       } else if (!term.try_rational()) {
         all_complex_or_rat = false;
       }
@@ -79,8 +80,9 @@ std::optional<Expression> complex_candidate(const Expression& base) {
       std::vector<Expression> re_parts, im_parts;
       for (const Expression& term : terms) {
         if (term.type() == NodeType::Complex) {
-          re_parts.push_back(term.args()[0]);
-          im_parts.push_back(term.args()[1]);
+          // Aridade 2 ja garantida pelo loop acima (all_complex_or_rat).
+          re_parts.push_back(ast_arg_at(term, 0));
+          im_parts.push_back(ast_arg_at(term, 1));
         } else {
           re_parts.push_back(term);
         }

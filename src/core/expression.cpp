@@ -2,6 +2,7 @@
 // semantica; a impressao vive em core/format.cpp.
 #include "symmath/core/expression.hpp"
 #include "symmath/core/trap.hpp"
+#include "internal/ast_args.hpp"
 #include "internal/node_build.hpp"
 
 #include <algorithm>
@@ -404,15 +405,13 @@ bool is_complex_number(const Expression& value) {
 }
 
 Expression complex_real_part(const Expression& value) {
-  if (!is_complex_number(value)) return Expression();
-  const auto parts = value.args();
-  return parts.empty() ? Expression() : parts[0];
+  if (!is_complex_number(value) || ast_arg_count(value) == 0) return Expression();
+  return ast_arg_at(value, 0);
 }
 
 Expression complex_imaginary_part(const Expression& value) {
-  if (!is_complex_number(value)) return Expression();
-  const auto parts = value.args();
-  return parts.size() < 2 ? Expression() : parts[1];
+  if (!is_complex_number(value) || ast_arg_count(value) < 2) return Expression();
+  return ast_arg_at(value, 1);
 }
 
 Expression number(long long value) {
@@ -571,18 +570,16 @@ bool expr_equal(const Expression& a, const Expression& b) {
     }
     default: break;
   }
-  const auto left = a.args();
-  const auto right = b.args();
-  if (left.size() != right.size()) return false;
-  for (std::size_t i = 0; i < left.size(); ++i)
-    if (!expr_equal(left[i], right[i])) return false;
+  if (ast_arg_count(a) != ast_arg_count(b)) return false;
+  for (std::size_t i = 0; i < ast_arg_count(a); ++i)
+    if (!expr_equal(ast_arg_at(a, i), ast_arg_at(b, i))) return false;
   return true;
 }
 
 std::size_t count_nodes(const Expression& e) {
   if (e.is_null()) return 0;
   std::size_t total = 1;
-  for (const auto& arg : e.args()) total += count_nodes(arg);
+  for (std::size_t i = 0; i < ast_arg_count(e); ++i) total += count_nodes(ast_arg_at(e, i));
   return total;
 }
 

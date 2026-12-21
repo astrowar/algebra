@@ -8,6 +8,7 @@
 
 #include "symmath/core/expression.hpp"
 #include "symmath/inequalities/analysis.hpp"
+#include "internal/ast_args.hpp"
 #include "internal/poly_canon.hpp"   // aritmética racional canônica (kernel único da casa)
 #include "symmath/algebra/simplify.hpp"  // dobra algébrica pós-transformação (canonicalização do lado isolado)
 #include "internal/linear_form.hpp"      // [DESIG-FASE2/REUSE] DONO ÚNICO da leitura afim a·v+b
@@ -205,8 +206,8 @@ namespace {
 // sem ocorrência a regra não se aplica (decisão constante-vs-constante é papel da verificação).
 bool occurs(const Expression& expression, const Expression& var) {
   if (expression == var) return true;
-  for (const Expression& child : expression.args())
-    if (occurs(child, var)) return true;
+  for (std::size_t i = 0; i < ast_arg_count(expression); ++i)
+    if (occurs(ast_arg_at(expression, i), var)) return true;
   return false;
 }
 
@@ -416,9 +417,9 @@ RuleOutcome absolute_value_expansion(const InequalityConstraint& constraint,
   // Padrão: Fn(Abs,{arg}) R q. Qualquer outro padrão => recusa nomeada (porta fechada).
   const Expression& lhs = constraint.lhs;
   if (lhs.is_null() || lhs.type() != NodeType::Fn || lhs.fn_kind() != FnKind::Abs ||
-      lhs.args().size() != 1)
+      ast_arg_count(lhs) != 1)
     return refused(FailureKind::InvalidArgument, "abs_pattern_expected", constraint);
-  const Expression arg = lhs.args()[0];
+  const Expression arg = ast_arg_at(lhs, 0);
   const Expression radius = constraint.rhs;
   // Raio negativo canônico: literal dobra em-Q (-3 limpo, não mul(-1,3)); simbólico segue
   // como negação estrutural (ausência de dobra nunca é fingida).

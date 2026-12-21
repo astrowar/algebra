@@ -3,6 +3,7 @@
 // mesma semantica — apenas unidade de compilacao separada do nucleo aritmetico.
 #include "symmath/core/expression.hpp"
 #include "symmath/core/trap.hpp"
+#include "internal/ast_args.hpp"
 #include "internal/node_build.hpp"
 
 #include <algorithm>
@@ -32,11 +33,11 @@ Expression hold(HoldKind kind, const std::vector<Expression>& arguments) {
 
 HoldKind hold_kind_of(const Expression& expression) {
   if (expression.is_null() || expression.type() != NodeType::Hold) return HoldKind::None;
-  const auto args = expression.args();
-  if (args.empty() || args[0].type() != NodeType::Rational) return HoldKind::None;
+  if (ast_arg_count(expression) == 0 || ast_arg_at(expression, 0).type() != NodeType::Rational)
+    return HoldKind::None;
   // Aqui o inteiro pequeno é exigência do domínio (um enumerador de Hold), não do número:
   // fora do intervalo devolvemos None em vez de truncar.
-  const Integer raw = args[0].rational_value().numerator();  // cópia: rational_value é por valor
+  const Integer raw = ast_arg_at(expression, 0).rational_value().numerator();  // cópia: rational_value é por valor
   if (!raw.fits_long_long()) return HoldKind::None;
   const long long value = raw.to_long_long();
   if (value < 0 || value > static_cast<long long>(HoldKind::Rest)) return HoldKind::None;

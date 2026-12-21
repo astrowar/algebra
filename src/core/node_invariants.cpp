@@ -27,9 +27,9 @@ bool leaf_invariants_hold(const Expression& expression) {
 // Hold exige um MODO TIPADO valido em args[0]: literal Rational inteiro dentro do intervalo
 // do enumerador HoldKind. O modo viaja como numero de proposito — nenhum texto participa.
 bool hold_mode_is_typed(const Expression& expression) {
-  const auto args = expression.args();
-  if (args.empty() || args[0].type() != NodeType::Rational) return false;
-  const Rational mode = args[0].rational_value();
+  if (ast_arg_count(expression) == 0 || ast_arg_at(expression, 0).type() != NodeType::Rational)
+    return false;
+  const Rational mode = ast_arg_at(expression, 0).rational_value();
   if (!mode.is_integer()) return false;
   const Integer raw = mode.numerator();   // copiado: rational_value() devolve por valor
   if (!raw.fits_long_long()) return false;
@@ -79,28 +79,29 @@ bool structural_invariants_hold(const Expression& expression) {
 
 // Especies restantes, cada uma com sua regra propria (nada de regras compartilhadas por conveniencia).
 bool special_invariants_hold(const Expression& expression) {
-  const auto args = expression.args();
+  const std::size_t arity = ast_arg_count(expression);
   switch (expression.type()) {
     case NodeType::Fn:
       // Funcao catalogada OU definida pelo usuario com identidade presente.
-      return !args.empty() &&
+      return arity > 0 &&
              (expression.fn_kind() != FnKind::None || !expression.node()->fn_payload.identity.empty());
     case NodeType::Derivative:
-      return args.size() == 2 && is_list(args[1]);        // funcao + lista de ordens
+      return arity == 2 && is_list(ast_arg_at(expression, 1));        // funcao + lista de ordens
     case NodeType::RootOf:
       // Polinomio + indice numerico EXATO (root_of guarda o índice como Rational integral) e
       // NAO-NEGATIVO: indice negativo não nomeia raiz alguma ([DEC-52/SHC-075] gate no detector,
       // regime único de aridade — fábricas permanecem permissivas por blast-radius da DEC-52).
-      return args.size() == 2 && args[1].type() == NodeType::Rational &&
-             args[1].rational_value().is_integer() && !args[1].rational_value().is_negative();
+      return arity == 2 && ast_arg_at(expression, 1).type() == NodeType::Rational &&
+             ast_arg_at(expression, 1).rational_value().is_integer() &&
+             !ast_arg_at(expression, 1).rational_value().is_negative();
     case NodeType::Complex:
       // Par real+imaginario; a prova de REAISIDADE dos operandos e D28 (existe aiantes de mim).
-      return args.size() == 2;
+      return arity == 2;
     case NodeType::Piecewise: {
       // pares (condicao, valor) + padrao opcional: minimo um par. A PARIDADE par/padrão não é
       // observável de fora (nao ha marcador do slot 'otherwise'), entao a forma maxima
       // verificavel aqui e arity >= 2; a fabrica rejeita entrada de tamanho ímpar.
-      return args.size() >= 2;
+      return arity >= 2;
     }
     default:
       return false;

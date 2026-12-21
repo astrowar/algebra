@@ -65,12 +65,12 @@ Expression replace_deep(const Expression& expression,
 
 Expression replace_children(const Expression& expression,
                             const std::vector<Replacement>& replacements) {
-  const auto children = expression.args();
-  if (children.empty()) return expression;
+  if (ast_arg_count(expression) == 0) return expression;
   std::vector<Expression> rebuilt;
   bool changed = false;
-  rebuilt.reserve(children.size());
-  for (const Expression& child : children) {
+  rebuilt.reserve(ast_arg_count(expression));
+  for (std::size_t i = 0; i < ast_arg_count(expression); ++i) {
+    const Expression child = ast_arg_at(expression, i);
     const Expression fresh = replace_deep(child, replacements);
     changed = changed || !(fresh == child);
     rebuilt.push_back(std::move(fresh));
@@ -156,8 +156,8 @@ constexpr std::size_t kCanonBudget = 4096;
 // fracao a resposta honesta e ausencia — nunca palpite sobre a forma de sin/cos/gamma.
 bool has_fn_node(const Expression& expression) {
   if (expression.type() == NodeType::Fn) return true;
-  for (const Expression& arg : expression.args())
-    if (has_fn_node(arg)) return true;
+  for (std::size_t i = 0; i < ast_arg_count(expression); ++i)
+    if (has_fn_node(ast_arg_at(expression, i))) return true;
   return false;
 }
 
@@ -326,8 +326,8 @@ DoubleView as_double(const Expression& value) {
 // Símbolo livre em qualquer profundidade torna a árvore NÃO pura (identidade garantida).
 bool has_free_symbol(const Expression& expression) {
   if (expression.type() == NodeType::Symbol) return true;
-  for (const Expression& child : expression.args())
-    if (has_free_symbol(child)) return true;
+  for (std::size_t i = 0; i < ast_arg_count(expression); ++i)
+    if (has_free_symbol(ast_arg_at(expression, i))) return true;
   return false;
 }
 
@@ -459,7 +459,8 @@ Expression eval_numeric_node(const Expression& expression);
 bool eval_children(const Expression& source, std::vector<Expression>& children,
                    bool* changed) {
   *changed = false;
-  for (const Expression& child : source.args()) {
+  for (std::size_t i = 0; i < ast_arg_count(source); ++i) {
+    const Expression child = ast_arg_at(source, i);
     const Expression evaluated = eval_numeric_node(child);
     if (evaluated.is_null()) return false;
     *changed = *changed || !(evaluated == child);

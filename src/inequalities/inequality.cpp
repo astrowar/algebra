@@ -1,6 +1,7 @@
 // Desigualdades — tipos fundamentais e pontes AST (§1/§10 da spec do dono).
 // Implementação pura: tabelas fechadas + conversões estruturais. Nada aqui decide ordem nem
 // sinal — isso vive em analysis.cpp (SignAnalysis) e transformations.cpp (regras com.conditions).
+#include "internal/ast_args.hpp"
 #include "symmath/inequalities/inequality.hpp"
 
 namespace symmath {
@@ -34,8 +35,7 @@ Expression relation_to_expression(Relation relation, const Expression& lhs,
 bool relation_from_expression(const Expression& expression, Relation* out) {
   if (out == nullptr) return false;
   if (expression.is_null() || expression.type() != NodeType::Fn) return false;
-  const auto args = expression.args();
-  if (args.size() != 2) return false;
+  if (ast_arg_count(expression) != 2) return false;
   switch (expression.fn_kind()) {
     case FnKind::EvEqual: *out = Relation::Equal; return true;
     case FnKind::EvNotEqual: *out = Relation::NotEqual; return true;
@@ -96,9 +96,8 @@ Expression constraint_to_expression(const InequalityConstraint& constraint) {
 bool constraint_from_expression(const Expression& expression, InequalityConstraint* out) {
   if (out == nullptr) return false;
   Relation relation;
-  if (!relation_from_expression(expression, &relation)) return false;
-  const auto args = expression.args();
-  *out = make_constraint(args[0], relation, args[1]);
+  if (!relation_from_expression(expression, &relation)) return false;  // aridade 2 garantida aí
+  *out = make_constraint(ast_arg_at(expression, 0), relation, ast_arg_at(expression, 1));
   return true;
 }
 
@@ -121,13 +120,13 @@ bool system_from_expression(const Expression& expression, InequalitySystem* out)
     return true;
   }
   system.constraints.clear();
-  const auto args = expression.args();
-  if (args.empty()) return false;
+  if (ast_arg_count(expression) == 0) return false;
   // Cabeça do agregador: List n-ária OU raiz lógica EvAnd/EvOr (os dois hosts de sistemas).
   const bool is_list = expression.type() == NodeType::List;
   const FnKind head = expression.type() == NodeType::Fn ? expression.fn_kind() : FnKind::None;
   if (!is_list && head != FnKind::EvAnd && head != FnKind::EvOr) return false;
-  for (const Expression& child : args) {
+  for (std::size_t i = 0; i < ast_arg_count(expression); ++i) {
+    const Expression child = ast_arg_at(expression, i);
     InequalityConstraint constraint;
     if (!child_is_constraint(child, &constraint)) return false;   // tudo-ou-nada: um filho fora
     system.constraints.push_back(constraint);                     // invalida o sistema inteiro

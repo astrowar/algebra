@@ -21,6 +21,7 @@
 #include "symmath/calculus/integrate.hpp"      // oraculo de primitivas (ConstantPolicy::None)
 #include "symmath/core/identifier_generator.hpp"
 #include "symmath/solver/solve.hpp"            // solve(): zeros de F(v)−v para as singularidades
+#include "internal/ast_args.hpp"
 #include "internal/nonzero_canon.hpp"          // [CANON-NONZERO] forma canônica do sujeito nonzero(...)
 
 namespace symmath {
@@ -191,7 +192,8 @@ void collect_ids(const Expression& expression, std::vector<Identifier>& out) {
   if (auto identity = expression.try_symbol_identity()) {
     if (std::find(out.begin(), out.end(), *identity) == out.end()) out.push_back(*identity);
   }
-  for (const Expression& argument : expression.args()) collect_ids(argument, out);
+  for (std::size_t i = 0; i < ast_arg_count(expression); ++i)
+    collect_ids(ast_arg_at(expression, i), out);
 }
 
 // Par (identificador, Expressao) da constante fresca C#k — deterministico: duas chamadas iguais
@@ -310,9 +312,8 @@ SymbolicOdeResult solve_exact_differential(const OdeExactSpec& spec) {
 bool relation_proven(const Expression& relation, const Expression& slope,
                      const Expression& x_variable, const Expression& y_variable) {
   if (relation.is_null() || relation.fn_kind() != FnKind::EvEqual) return false;
-  const std::vector<Expression> sides = relation.args();
-  if (sides.size() != 2) return false;
-  const Expression left_side = sides[0] - sides[1];   // R = lhs − rhs
+  if (ast_arg_count(relation) != 2) return false;
+  const Expression left_side = ast_arg_at(relation, 0) - ast_arg_at(relation, 1);   // R = lhs − rhs
   const Expression total =
       differentiate(left_side, x_variable) + slope * differentiate(left_side, y_variable);
   return residual_zero(total);

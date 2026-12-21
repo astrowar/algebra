@@ -13,6 +13,7 @@
 // por divisão inteira exata + ldexp — determinístico entre plataformas IEEE). Erro de
 // representação é MEDIDO como |double − referência| em Q exato; achieved_error = trunc+rep contém
 // o erro real por construção: |d − π| ≤ |d − ref| + |ref − π|.
+#include "internal/ast_args.hpp"
 #include "symmath/numeric/transcendent.hpp"
 
 #include "symmath/algebra/simplify.hpp"        // full_simplify: expoente do parser
@@ -754,21 +755,20 @@ NumvStep numv_evaluate_node(const Expression& node, NumvContext& ctx) {
     case NodeType::Mul:
       return numv_fold_children('*', node.args(), ctx);
     case NodeType::Pow: {
-      const std::vector<Expression> parts = node.args();
-      if (parts.size() != 2u) return numv_step_fail(NumvRefusal::UnsupportedForm);
+      if (ast_arg_count(node) != 2u) return numv_step_fail(NumvRefusal::UnsupportedForm);
       /* Expoente do PARSER ('1/2' vira mul(1,pow(2,-1))) não é nó Rational: lê-se o
        * racional exato via full_simplify (mesma dobra de nonzero_canon). */
       const std::optional<Rational> expo =
-          parts[1].try_rational() ? parts[1].try_rational()
-                                  : full_simplify(parts[1]).try_rational();
+          ast_arg_at(node, 1).try_rational() ? ast_arg_at(node, 1).try_rational()
+                                             : full_simplify(ast_arg_at(node, 1)).try_rational();
       if (expo && !expo->is_integer()) {
-        const NumvStep base_step = numv_evaluate_node(parts[0], ctx);
+        const NumvStep base_step = numv_evaluate_node(ast_arg_at(node, 0), ctx);
         if (!base_step.ok) return base_step;
         return numv_fractional_power(base_step.track, *expo);
       }
-      const NumvStep exponent_step = numv_integer_exponent(parts[1]);
+      const NumvStep exponent_step = numv_integer_exponent(ast_arg_at(node, 1));
       if (!exponent_step.ok) return exponent_step;
-      const NumvStep base_step = numv_evaluate_node(parts[0], ctx);
+      const NumvStep base_step = numv_evaluate_node(ast_arg_at(node, 0), ctx);
       if (!base_step.ok) return base_step;
       NumvStep powered = numv_power(base_step.track, exponent_step.integer_value);
       if (powered.ok && powered.track.method != nullptr)
@@ -776,11 +776,10 @@ NumvStep numv_evaluate_node(const Expression& node, NumvContext& ctx) {
       return powered;
     }
     case NodeType::Complex: {
-      const std::vector<Expression> parts = node.args();
-      if (parts.size() != 2u) return numv_step_fail(NumvRefusal::UnsupportedForm);
-      const NumvStep re_step = numv_evaluate_node(parts[0], ctx);
+      if (ast_arg_count(node) != 2u) return numv_step_fail(NumvRefusal::UnsupportedForm);
+      const NumvStep re_step = numv_evaluate_node(ast_arg_at(node, 0), ctx);
       if (!re_step.ok) return re_step;
-      const NumvStep im_step = numv_evaluate_node(parts[1], ctx);
+      const NumvStep im_step = numv_evaluate_node(ast_arg_at(node, 1), ctx);
       if (!im_step.ok) return im_step;
       if (re_step.track.complex_ok || im_step.track.complex_ok)
         return numv_step_fail(NumvRefusal::UnsupportedForm);   // Complex de Complex: fora

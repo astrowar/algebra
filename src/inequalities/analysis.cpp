@@ -172,12 +172,11 @@ std::optional<double> eval_double(const Expression& expression) {
     return static_cast<double>(literal->numerator().to_long_long()) /
            static_cast<double>(literal->denominator().to_long_long());
   }
-  const auto args = expression.args();
   switch (expression.type()) {
     case NodeType::Add: {
       double acc = 0.0;
-      for (const Expression& term : args) {
-        const auto part = eval_double(term);
+      for (std::size_t i = 0; i < ast_arg_count(expression); ++i) {
+        const auto part = eval_double(ast_arg_at(expression, i));
         if (!part) return std::nullopt;
         acc += *part;
       }
@@ -185,23 +184,23 @@ std::optional<double> eval_double(const Expression& expression) {
     }
     case NodeType::Mul: {
       double acc = 1.0;
-      for (const Expression& factor : args) {
-        const auto part = eval_double(factor);
+      for (std::size_t i = 0; i < ast_arg_count(expression); ++i) {
+        const auto part = eval_double(ast_arg_at(expression, i));
         if (!part) return std::nullopt;
         acc *= *part;
       }
       return acc;
     }
     case NodeType::Pow: {
-      if (args.size() != 2) return std::nullopt;
-      const auto base = eval_double(args[0]);
-      const auto exponent = eval_double(args[1]);
+      if (ast_arg_count(expression) != 2) return std::nullopt;
+      const auto base = eval_double(ast_arg_at(expression, 0));
+      const auto exponent = eval_double(ast_arg_at(expression, 1));
       if (!base || !exponent) return std::nullopt;
       return std::pow(*base, *exponent);
     }
     case NodeType::Fn: {
-      if (args.size() != 1) return std::nullopt;
-      const auto arg = eval_double(args[0]);
+      if (ast_arg_count(expression) != 1) return std::nullopt;
+      const auto arg = eval_double(ast_arg_at(expression, 0));
       if (!arg) return std::nullopt;
       switch (expression.fn_kind()) {
         case FnKind::Sin: return std::sin(*arg);
@@ -354,30 +353,28 @@ Sign classify(const Expression& expression, const Assumptions& hypotheses) {
       return combine_product(parts);
     }
     case NodeType::Pow: {
-      const auto args = expression.args();
-      if (args.size() != 2) return Sign::Unknown;
+      if (ast_arg_count(expression) != 2) return Sign::Unknown;
       // Raiz quadrada principal (forma canônica pow(x,1/2)): ramo não-negativo em ℝ.
-      if (args[1] == rational(1, 2)) return Sign::NonNegative;
-      const auto exponent = args[1].try_rational();
+      if (ast_arg_at(expression, 1) == rational(1, 2)) return Sign::NonNegative;
+      const auto exponent = ast_arg_at(expression, 1).try_rational();
       if (!exponent || !exponent->is_integer() || !exponent->numerator().fits_long_long())
         return Sign::Unknown;
       const long long k = exponent->numerator().to_long_long();
       if (k < -kMaxPower || k > kMaxPower || k == 0) return Sign::Unknown;
-      const Sign base = classify(args[0], hypotheses);
+      const Sign base = classify(ast_arg_at(expression, 0), hypotheses);
       if (base == Sign::Zero) return Sign::Zero;
       if (k % 2 == 0) return Sign::NonNegative;   // par: paridade even ⇒ >=0 em ℝ (spec §6)
       return base;                               // ímpar: mesmo sinal da base (crescente strict)
     }
     case NodeType::Fn: {
-      const auto args = expression.args();
-      if (args.empty()) return Sign::Unknown;
+      if (ast_arg_count(expression) == 0) return Sign::Unknown;
       if (expression.fn_kind() == FnKind::Abs) {
-        const Sign arg = classify(args[0], hypotheses);
+        const Sign arg = classify(ast_arg_at(expression, 0), hypotheses);
         if (arg == Sign::Zero) return Sign::Zero;
         if (arg == Sign::Unknown) return Sign::NonNegative;   // |x| >= 0 sempre (spec §8)
         return Sign::Positive;                                // |±algo≠0| > 0
       }
-      if (expression.fn_kind() == FnKind::Exp && args.size() == 1)
+      if (expression.fn_kind() == FnKind::Exp && ast_arg_count(expression) == 1)
         return Sign::Positive;   // e^x > 0 para todo x real (spec §7: exp é ℝ↑ sempre positiva)
       return Sign::Unknown;      // sin/cos/log/... sem prova local: AUSÊNCIA honesta
     }
@@ -444,9 +441,9 @@ RelationWitness verify_relation(const Expression& relation,
       return witness;
     }
   }
-  const auto sides = relation.args();
-  const Expression lhs = simplify(substitute(sides[0], bindings));
-  const Expression rhs = simplify(substitute(sides[1], bindings));
+  // Aridade 2 garantida por relation_from_expression acima.
+  const Expression lhs = simplify(substitute(ast_arg_at(relation, 0), bindings));
+  const Expression rhs = simplify(substitute(ast_arg_at(relation, 1), bindings));
 
   // CAMADA 1 — EXATA: ambos os lados dobram em ℚ ⇒ ordem canônica decide (com prova).
   if (const auto left = eval_exact(lhs)) {

@@ -217,14 +217,14 @@ bool is_bridge_node(const Expression& value) {
 // portanto payload vazio só representa a forma 0×0.
 std::optional<Matrix> read_tagged_matrix(const Expression& value) {
   if (!is_bridge_node(value)) return std::nullopt;
-  const auto args = value.args();
-  if (args.size() != 3 || !is_list(args[2])) return std::nullopt;
-  const auto data = args[2].args();
+  if (ast_arg_count(value) != 3 || !is_list(ast_arg_at(value, 2))) return std::nullopt;
+  const Expression data = ast_arg_at(value, 2);
   std::vector<Vector> rows;
-  rows.reserve(data.size());
+  rows.reserve(ast_arg_count(data));
   std::size_t width = 0;
   bool first = true;
-  for (const auto& line : data) {
+  for (std::size_t line_index = 0; line_index < ast_arg_count(data); ++line_index) {
+    const Expression line = ast_arg_at(data, line_index);
     if (!is_list(line)) return std::nullopt;
     if (first) {
       width = ast_arg_count(line);
@@ -232,11 +232,14 @@ std::optional<Matrix> read_tagged_matrix(const Expression& value) {
     } else if (ast_arg_count(line) != width) {
       return std::nullopt;
     }
-    rows.push_back(line.args());
+    Vector row;
+    row.reserve(ast_arg_count(line));
+    for (std::size_t j = 0; j < ast_arg_count(line); ++j) row.push_back(ast_arg_at(line, j));
+    rows.push_back(std::move(row));
   }
-  const long long declared_rows = static_cast<long long>(data.size());
+  const long long declared_rows = static_cast<long long>(ast_arg_count(data));
   const long long declared_cols = first ? 0 : static_cast<long long>(width);
-  if (args[0] != number(declared_rows) || args[1] != number(declared_cols))
+  if (ast_arg_at(value, 0) != number(declared_rows) || ast_arg_at(value, 1) != number(declared_cols))
     return std::nullopt;
   return Matrix::from_rows(rows);
 }

@@ -5,6 +5,7 @@
 // ausência ≠ palpite (D3).
 #include "symmath/core/equivalence.hpp"
 
+#include "internal/ast_args.hpp"
 #include "internal/poly_canon.hpp"
 #include "internal/trig_identities.hpp"
 
@@ -183,15 +184,15 @@ int structural_order(const Expression& left, const Expression& right) {
   // Isto completa a ordem total para TODOS os NodeTypes: os sem payload próprio
   // (Add/Mul/Pow/Lambda/Apply/Hold/List/Derivative/Piecewise/Inactive/RootOf/Complex)
   // têm todo o conteúdo nos operandos.
-  const auto lhs = left.args();
-  const auto rhs = right.args();
-  const std::size_t shared = lhs.size() < rhs.size() ? lhs.size() : rhs.size();
+  const std::size_t lhs_count = ast_arg_count(left);
+  const std::size_t rhs_count = ast_arg_count(right);
+  const std::size_t shared = lhs_count < rhs_count ? lhs_count : rhs_count;
   for (std::size_t i = 0; i < shared; ++i) {
-    const int order = structural_order(lhs[i], rhs[i]);
+    const int order = structural_order(ast_arg_at(left, i), ast_arg_at(right, i));
     if (order != 0) return order;
   }
-  if (lhs.size() == rhs.size()) return 0;
-  return lhs.size() < rhs.size() ? -1 : 1;
+  if (lhs_count == rhs_count) return 0;
+  return lhs_count < rhs_count ? -1 : 1;
 }
 
 bool structural_less(const Expression& left, const Expression& right) {

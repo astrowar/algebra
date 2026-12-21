@@ -45,7 +45,8 @@ void collect_matching(const Expression& expression, const ExpressionPredicate& p
                       std::vector<Expression>& out) {
   if (expression.is_null()) return;
   if (predicate(expression)) out.push_back(expression);
-  for (const Expression& child : expression.args()) collect_matching(child, predicate, out);
+  for (std::size_t i = 0; i < ast_arg_count(expression); ++i)
+    collect_matching(ast_arg_at(expression, i), predicate, out);
 }
 
 // [DEC-FUT-03] Mesma coleta pre-order da irma acima com o casamento do motor de padroes no lugar
@@ -54,7 +55,8 @@ void collect_pattern_matches(const Expression& expression, const Pattern& patter
                              std::vector<Expression>& out) {
   if (expression.is_null()) return;
   if (match(expression, pattern)) out.push_back(expression);
-  for (const Expression& child : expression.args()) collect_pattern_matches(child, pattern, out);
+  for (std::size_t i = 0; i < ast_arg_count(expression); ++i)
+    collect_pattern_matches(ast_arg_at(expression, i), pattern, out);
 }
 
 bool all_lists(const std::initializer_list<Expression>& operands) {
@@ -168,7 +170,7 @@ Expression zip_positions(ExprMultiFunction function,
   std::vector<Expression> results;
   for (std::size_t position = 0; position < length; ++position) {
     std::vector<Expression> tuple;
-    for (const Expression& operand : operands) tuple.push_back(operand.args()[position]);
+    for (const Expression& operand : operands) tuple.push_back(ast_arg_at(operand, position));
     results.push_back(function(tuple));
   }
   return list(results);
@@ -523,7 +525,8 @@ bool map_list_core(const ExprFunction& fn, const Expression& seq,
   if (!fn) { refusal = "map_list_null_functor"; return false; }
   if (!is_list(seq)) { refusal = "map_list_operand_not_a_list"; return false; }
   results.clear();
-  for (const Expression& element : seq.args()) {
+  for (std::size_t i = 0; i < ast_arg_count(seq); ++i) {
+    const Expression element = ast_arg_at(seq, i);
     const Expression applied = fn(element);
     if (applied.is_null()) {
       refusal = "map_list_element_returns_absence";

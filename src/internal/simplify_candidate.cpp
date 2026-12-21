@@ -32,7 +32,8 @@ std::optional<Expression> candidate_impl(const Expression& expr, CanonBudget& bu
   if (expr.is_null() || !canon_budget_spend(budget, 1)) return std::nullopt;
   std::vector<Expression> children;
   bool changed = false;
-  for (const Expression& arg : expr.args()) {
+  for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
+    const Expression arg = ast_arg_at(expr, i);
     const auto next = candidate_impl(arg, budget);
     if (next && *next != arg) {
       changed = true;

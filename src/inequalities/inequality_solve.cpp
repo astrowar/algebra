@@ -181,11 +181,10 @@ bool collect_critical_boundaries(const Expression& poly,
           if (is_complex_number(value)) {
             /* par estritamente complexo: NÃO cruza o eixo real — não divide sinais em ℝ.
              * Parte imaginária zero (=real disfarçado) volta ao mundo racional. */
-            const std::vector<Expression> parts = value.args();
-            if (parts.size() == 2u) {
-              const std::optional<Rational> im = parts[1].try_rational();
+            if (ast_arg_count(value) == 2u) {
+              const std::optional<Rational> im = ast_arg_at(value, 1).try_rational();
               if (im && im->is_zero()) {
-                const std::optional<Rational> re = parts[0].try_rational();
+                const std::optional<Rational> re = ast_arg_at(value, 0).try_rational();
                 if (re) {
                   rational_out.push_back(*re);
                   continue;

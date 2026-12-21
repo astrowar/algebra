@@ -3,6 +3,7 @@
 // deflate de potências perfeitas para reduzir o gerador à forma mínima.
 #include "symmath/solver/algebraic.hpp"
 
+#include "internal/ast_args.hpp"
 #include "internal/poly_canon.hpp"   // canon_rat_* — única aritmética canônica
 #include "internal/sqrt_detail.hpp"  // isqrt_floor — raiz inteira exata sem teto int64
 
@@ -132,10 +133,9 @@ AlgebraicFromExpression algebraic_from_expression(const Expression& expression) 
   AlgebraicFromExpression result;
   // Reconhece SOMENTE pow(q, 1/n): base racional positiva + expoente 1/n inteiro ≥2.
   if (expression.type() != NodeType::Pow) return result;
-  const auto operands = expression.args();
-  if (operands.size() != 2) return result;
-  const auto base_value = operands[0].try_rational();
-  const auto exponent_value = operands[1].try_rational();
+  if (ast_arg_count(expression) != 2) return result;
+  const auto base_value = ast_arg_at(expression, 0).try_rational();
+  const auto exponent_value = ast_arg_at(expression, 1).try_rational();
   if (!base_value || !exponent_value) return result;
   if (base_value->is_negative()) { result.refusal = AlgebraicRefusal::BaseNaoPositiva; return result; }
   if (base_value->is_zero()) return result;

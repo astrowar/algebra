@@ -4,6 +4,8 @@
 // Inclui a estimativa de ocupação em bytes usada para orçamento em alvo restrito (D25).
 #include "symmath/core/complexity.hpp"
 
+#include "internal/ast_args.hpp"
+
 #include <cstddef>
 #include <cstdint>
 
@@ -63,8 +65,8 @@ std::size_t estimate_footprint(const Expression& expression) {
   if (expression.is_null()) return 0;
 
   std::size_t bytes = kNodeBase + kIntrusiveOwnershipOverhead;
-  for (const Expression& child : expression.args())
-    bytes += estimate_footprint(child);   // recursivo hoje: ver D25 (traversal iterativo p/ MCU)
+  for (std::size_t i = 0; i < ast_arg_count(expression); ++i)
+    bytes += estimate_footprint(ast_arg_at(expression, i));   // recursivo hoje: ver D25 (traversal iterativo p/ MCU)
 
   switch (expression.type()) {
     case NodeType::Rational: {

@@ -1091,9 +1091,8 @@ std::optional<int> liate_rank(const Expression& factor, const Expression& var) {
     if (canon_polynomial(factor, Assumptions{}, budget)) return Algebraic;
     return radicate_rank(factor, var);
   }
-  const auto args = factor.args();
-  if (args.size() != 1) return std::nullopt;
-  if (!calc_detail::affine_shape(args[0], var)) return std::nullopt;   // arg não afim: fora
+  if (ast_arg_count(factor) != 1) return std::nullopt;
+  if (!calc_detail::affine_shape(ast_arg_at(factor, 0), var)) return std::nullopt;   // arg não afim: fora
   // [CAT-C] classe LIATE derivada da PERTINÊNCIA canônica (TRA-24): rótulos locais mantidos;
   // quem diz quais kinds existem é o catálogo — sets disjointes, ordem de teste irrelevante.
   const auto* spec = internal::fn_spec(factor.fn_kind());
@@ -1763,10 +1762,10 @@ std::optional<Expression> reduce_param_quotient(const Expression& numerator,
 // composição/produto ⇒ nullopt honesto — contrexample: f=id daria ∫₋₁¹(x+5)dx=10≠0 sob odd(f).
 bool integrates_symmetric_argument(const Expression& arg, const Expression& var) {
   if (expr_equal(arg, var)) return true;
-  const auto factors = arg.args();
-  if (arg.type() != NodeType::Mul || factors.size() != 2) return false;
+  if (arg.type() != NodeType::Mul || ast_arg_count(arg) != 2) return false;
   for (int slot = 0; slot < 2; ++slot)
-    if (factors[slot].type() == NodeType::Rational && expr_equal(factors[1 - slot], var))
+    if (ast_arg_at(arg, static_cast<std::size_t>(slot)).type() == NodeType::Rational &&
+        expr_equal(ast_arg_at(arg, static_cast<std::size_t>(1 - slot)), var))
       return true;   // a·x homogêneo (a racional qualquer ≠0; sinal negativo só espelha o intervalo)
   return false;
 }
@@ -1775,8 +1774,8 @@ std::optional<Expression> symmetric_odd_value(const Expression& integrand,
                                              const IteratedRange& range,
                                              const Assumptions& hypotheses) {
   if (!hypotheses.has_odd(integrand)) return std::nullopt;
-  const auto args = integrand.args();
-  if (args.size() != 1 || !integrates_symmetric_argument(args[0], range.variable))
+  if (ast_arg_count(integrand) != 1 ||
+      !integrates_symmetric_argument(ast_arg_at(integrand, 0), range.variable))
     return std::nullopt;   // argumento deslocado: fora da dobra de substituição-simétrica
   const auto lower = range.lower.try_rational();
   const auto upper = range.upper.try_rational();

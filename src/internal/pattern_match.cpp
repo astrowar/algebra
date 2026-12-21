@@ -160,7 +160,8 @@ Term lift(const Expression& expr) {
       term.lit = expr;
       return term;
   }
-  for (const Expression& child : expr.args()) term.children.push_back(lift(child));
+  for (std::size_t i = 0; i < ast_arg_count(expr); ++i)
+    term.children.push_back(lift(ast_arg_at(expr, i)));
   return term;
 }
 
@@ -517,9 +518,10 @@ std::optional<Expression> rewrite_first(const TermPattern& pattern,
   // Bottom-up: filhos primeiro; o padrão também é tentado no nó já reescrito.
   Expression base = expr;
   bool changed = false;
-  if (!expr.args().empty()) {
+  if (ast_arg_count(expr) > 0) {
     std::vector<Expression> children;
-    for (const Expression& child : expr.args()) {
+    for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
+      const Expression child = ast_arg_at(expr, i);
       if (auto rewritten = rewrite_first(pattern, replacement, child)) {
         changed = true;
         children.push_back(*rewritten);
@@ -545,8 +547,7 @@ std::optional<Expression> rewrite_first(const TermPattern& pattern,
       const Expression cur = worklist.back();
       worklist.pop_back();
       if (cur.type() == base.type() && ast_arg_count(cur) > 0) {
-        const std::vector<Expression> kids = cur.args();
-        worklist.insert(worklist.end(), kids.begin(), kids.end());
+        for (std::size_t i = 0; i < ast_arg_count(cur); ++i) worklist.push_back(ast_arg_at(cur, i));
       } else {
         flat.push_back(cur);
       }

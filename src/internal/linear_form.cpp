@@ -7,6 +7,7 @@
 // byte-a-byte da suíte solver pinam as rotas exp/log/Bhaskara que consomem este leitor).
 #include "internal/linear_form.hpp"
 
+#include "internal/ast_args.hpp"
 #include "internal/poly_canon.hpp"   // canon_flatten (achatamento aditivo/multiplicativo único)
 
 namespace symmath {
@@ -17,8 +18,8 @@ namespace {
 // Menção estrutural à variável (espelho do `mentions` do solver).
 bool mentions_var(const Expression& node, const Expression& var) {
   if (node == var) return true;
-  for (const Expression& child : node.args())
-    if (mentions_var(child, var)) return true;
+  for (std::size_t i = 0; i < ast_arg_count(node); ++i)
+    if (mentions_var(ast_arg_at(node, i), var)) return true;
   return false;
 }
 
@@ -46,8 +47,8 @@ std::optional<std::vector<Monomial>> decompose(const Expression& term, const Exp
                                                unsigned depth) {
   if (depth > 32u) return std::nullopt;   // teto de recursos local (guarda honesta)
   if (term == var) return std::vector<Monomial>{{1, {}}};
-  if (term.type() == NodeType::Pow && term.args().size() == 2u && term.args()[0] == var) {
-    const auto exponent = term.args()[1].try_rational();
+  if (term.type() == NodeType::Pow && ast_arg_count(term) == 2u && ast_arg_at(term, 0) == var) {
+    const auto exponent = ast_arg_at(term, 1).try_rational();
     if (!exponent || !exponent->is_integer() || !exponent->numerator().fits_long_long())
       return std::nullopt;
     const long long k = exponent->numerator().to_long_long();
@@ -56,8 +57,8 @@ std::optional<std::vector<Monomial>> decompose(const Expression& term, const Exp
   }
   if (term.type() == NodeType::Add) {
     std::vector<Monomial> acc;
-    for (const Expression& child : term.args()) {
-      auto part = decompose(child, var, depth + 1u);
+    for (std::size_t i = 0; i < ast_arg_count(term); ++i) {
+      auto part = decompose(ast_arg_at(term, i), var, depth + 1u);
       if (!part) return std::nullopt;
       for (Monomial m : *part) acc.push_back(std::move(m));
     }

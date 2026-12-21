@@ -8,6 +8,7 @@
 
 #include <string>
 
+#include "internal/ast_args.hpp"
 #include "calculus/diff_detail.hpp"          // classify_component_block (motivo tipado, item1)
 #include "symmath/algebra/expand.hpp"        // expand — achata potencias antes da canonizacao
 #include "symmath/algebra/structural.hpp"    // substitute + n_evaluate (avaliacao local T02/COR-03)
@@ -275,19 +276,18 @@ VectorFieldOutcome divergence_impl(const Expression& field, const std::vector<Di
     outcome.reason = "vector_field_not_a_list";
     return outcome;
   }
-  const auto components = field.args();
   const auto entries = normalized_vars(vars);
-  if (components.size() != entries.size()) {
+  if (ast_arg_count(field) != entries.size()) {
     outcome.failure = FailureKind::InvalidArgument;
     outcome.reason = "vector_field_length_mismatch";
     return outcome;
   }
   Expression total;
-  for (std::size_t i = 0; i < components.size(); ++i) {
+  for (std::size_t i = 0; i < ast_arg_count(field); ++i) {
     FailureKind kind = FailureKind::NotSupported;
     const char* reason = nullptr;
     ComponentBlockCause cause = ComponentBlockCause::Unknown;
-    const Expression partial = diff_component(components[i], entries[i], kind, &reason, &cause);
+    const Expression partial = diff_component(ast_arg_at(field, i), entries[i], kind, &reason, &cause);
     if (partial.is_null()) {
       outcome.failure = kind;
       outcome.reason = reason;
@@ -318,8 +318,7 @@ VectorFieldOutcome curl_impl(const Expression& field, const std::vector<DiffVar>
     outcome.reason = "vector_field_not_a_list";
     return outcome;
   }
-  const auto components = field.args();
-  if (components.size() != 3) {
+  if (ast_arg_count(field) != 3) {
     outcome.failure = FailureKind::InvalidArgument;
     outcome.reason = "vector_field_not_a_list";
     return outcome;
@@ -331,7 +330,7 @@ VectorFieldOutcome curl_impl(const Expression& field, const std::vector<DiffVar>
     FailureKind kind_a = FailureKind::NotSupported;
     const char* reason_a = nullptr;
     ComponentBlockCause cause_a = ComponentBlockCause::Unknown;
-    const Expression da = diff_component(components[pair.first], entries[pair.second], kind_a, &reason_a, &cause_a);
+    const Expression da = diff_component(ast_arg_at(field, pair.first), entries[pair.second], kind_a, &reason_a, &cause_a);
     if (da.is_null()) {
       outcome.failure = kind_a;
       outcome.reason = reason_a;
@@ -341,7 +340,7 @@ VectorFieldOutcome curl_impl(const Expression& field, const std::vector<DiffVar>
     FailureKind kind_b = FailureKind::NotSupported;
     const char* reason_b = nullptr;
     ComponentBlockCause cause_b = ComponentBlockCause::Unknown;
-    const Expression db = diff_component(components[pair.second], entries[pair.first], kind_b, &reason_b, &cause_b);
+    const Expression db = diff_component(ast_arg_at(field, pair.second), entries[pair.first], kind_b, &reason_b, &cause_b);
     if (db.is_null()) {
       outcome.failure = kind_b;
       outcome.reason = reason_b;

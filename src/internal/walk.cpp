@@ -1,6 +1,7 @@
 // Definicoes do percorrido por niveis — ver internal/walk.hpp.
 #include "internal/walk.hpp"
 
+#include "internal/ast_args.hpp"
 #include "internal/node_build.hpp"
 
 namespace symmath {
@@ -29,8 +30,8 @@ Expression rebuild_levels(const Expression& node, const LevelSpec& spec, long lo
     if (replacement && *replacement != node) return *replacement;
   }
   std::vector<Expression> children;
-  for (const Expression& child : node.args())
-    children.push_back(rebuild_levels(child, spec, depth + 1, visit));
+  for (std::size_t i = 0; i < ast_arg_count(node); ++i)
+    children.push_back(rebuild_levels(ast_arg_at(node, i), spec, depth + 1, visit));
   return Expression(rebuild_node(node, children, "rewrite_levels"));
 }
 
@@ -47,8 +48,8 @@ Expression rebuild_post(const Expression& node, const LevelSpec& spec, long long
                         const PostLevelVisitor& visit) {
   if (node.is_null()) return node;
   std::vector<Expression> children;
-  for (const Expression& child : node.args())
-    children.push_back(rebuild_post(child, spec, depth + 1, visit));
+  for (std::size_t i = 0; i < ast_arg_count(node); ++i)
+    children.push_back(rebuild_post(ast_arg_at(node, i), spec, depth + 1, visit));
   Expression rebuilt(rebuild_node(node, children, "rewrite_postorder"));
   if (!qualifies(spec, depth)) return rebuilt;
   const std::optional<Expression> replacement = visit(rebuilt);
@@ -64,8 +65,8 @@ std::vector<const Node*> linear_index(const Expression& root) {
   std::vector<const Node*> out;
   if (root.is_null()) return out;
   out.push_back(root.node().get());
-  for (const Expression& child : root.args()) {
-    std::vector<const Node*> sub = linear_index(child);
+  for (std::size_t i = 0; i < ast_arg_count(root); ++i) {
+    std::vector<const Node*> sub = linear_index(ast_arg_at(root, i));
     out.insert(out.end(), sub.begin(), sub.end());
   }
   return out;

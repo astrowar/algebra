@@ -1,6 +1,7 @@
 // ESQUELETO: identidade de cabecalho como valor tipado.
 #include "symmath/core/head.hpp"
 
+#include "internal/ast_args.hpp"
 #include "symmath/core/trap.hpp"
 
 namespace symmath {
@@ -68,8 +69,7 @@ Head head(const Expression& expression) {
       return Head::functional(expression);
     case NodeType::Apply: {
       // f[x, y]: a cabeca eh o termo aplicado.
-      const auto args = expression.args();
-      if (!args.empty()) return Head::functional(args[0]);
+      if (ast_arg_count(expression) > 0) return Head::functional(ast_arg_at(expression, 0));
       break;
     }
     case NodeType::Symbol:

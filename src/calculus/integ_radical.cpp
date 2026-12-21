@@ -50,18 +50,17 @@ using Hits = std::vector<Rational>;   // expoentes racionais não-inteiros de um
 // continua sound — o representante reduzido nonzero denuncia a identidade falsa.
 bool collect_family(const Expression& expr, std::optional<Expression>& family, Hits& hits) {
   if (expr.is_null()) return true;
-  const auto args = expr.args();
-  if (expr.type() == NodeType::Pow && args.size() == 2) {
-    const auto exponent = args[1].try_rational();
+  if (expr.type() == NodeType::Pow && ast_arg_count(expr) == 2) {
+    const auto exponent = ast_arg_at(expr, 1).try_rational();
     if (exponent && !exponent->is_integer()) {
-      if (!family) family = args[0];
-      else if (!expr_equal(*family, args[0])) return false;   // segunda base distinta
+      if (!family) family = ast_arg_at(expr, 0);
+      else if (!expr_equal(*family, ast_arg_at(expr, 0))) return false;   // segunda base distinta
       hits.push_back(*exponent);
       return true;                                            // nó-radical é folha da família
     }
   }
-  for (const auto& arg : args)
-    if (!collect_family(arg, family, hits)) return false;
+  for (std::size_t i = 0; i < ast_arg_count(expr); ++i)
+    if (!collect_family(ast_arg_at(expr, i), family, hits)) return false;
   return true;
 }
 
@@ -247,17 +246,17 @@ bool prove_in_quotient(const Expression& left, const Expression& right, const Ex
 // preservando a ordem de aparição e deduplicando por igualdade estrutural.
 void collect_radical_bases(const Expression& expr, std::vector<Expression>& bases) {
   if (expr.is_null()) return;
-  const auto args = expr.args();
-  if (expr.type() == NodeType::Pow && args.size() == 2) {
-    const auto exponent = args[1].try_rational();
+  if (expr.type() == NodeType::Pow && ast_arg_count(expr) == 2) {
+    const auto exponent = ast_arg_at(expr, 1).try_rational();
     if (exponent && !exponent->is_integer()) {
       for (const auto& seen : bases)
-        if (expr_equal(seen, args[0])) return;   // já registrada: sem duplicata
-      bases.push_back(args[0]);
+        if (expr_equal(seen, ast_arg_at(expr, 0))) return;   // já registrada: sem duplicata
+      bases.push_back(ast_arg_at(expr, 0));
       return;
     }
   }
-  for (const auto& arg : args) collect_radical_bases(arg, bases);
+  for (std::size_t i = 0; i < ast_arg_count(expr); ++i)
+    collect_radical_bases(ast_arg_at(expr, i), bases);
 }
 
 // Substituição da base velha pela nova NOS NÓS-RAIZ: pow(old_b, n/2) vira d^n · pow(new_b, n/2),

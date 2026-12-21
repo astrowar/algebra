@@ -17,6 +17,7 @@
 #include <utility>
 #include <vector>
 
+#include "internal/ast_args.hpp"
 #include "internal/node_build.hpp"
 #include "internal/poly_canon.hpp"
 #include "internal/rat_detail.hpp"
@@ -62,7 +63,8 @@ Expression subst_points(const Expression& expression, const std::vector<Expressi
   }
   std::vector<Expression> children;
   bool changed = false;
-  for (const Expression& argument : expression.args()) {
+  for (std::size_t i = 0; i < ast_arg_count(expression); ++i) {
+    const Expression argument = ast_arg_at(expression, i);
     const Expression folded = subst_points(argument, vars, point);
     changed = changed || folded != argument;
     children.push_back(folded);

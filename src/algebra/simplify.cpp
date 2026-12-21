@@ -421,13 +421,31 @@ std::vector<Expression> ordered_candidates(const SimplifyOptions& options,
   return filtered;
 }
 
+// Cache do preset: os dois escopos sao constantes do programa (mesmo conteudo/ordem do
+// preset historico). A rota quente (build_candidates) liga-se a referencia estatica em vez
+// de reconstruir o vector a cada chamada; a face publica por valor copia deste cache.
+const std::vector<RewriteFunctor>& default_rewrite_functors_cached(TransformationScope scope) {
+  static const std::vector<RewriteFunctor> automatic{{collect_canonical_transform, nullptr},
+                                                     {expand_transform, nullptr},
+                                                     {factor_transform, nullptr},
+                                                     {identity_transform, nullptr},
+                                                     {rational_canonical_transform, nullptr}};
+  static const std::vector<RewriteFunctor> extended{{collect_canonical_transform, nullptr},
+                                                    {expand_transform, nullptr},
+                                                    {factor_transform, nullptr},
+                                                    {identity_transform, nullptr},
+                                                    {rational_canonical_transform, nullptr},
+                                                    {together_transform, nullptr}};
+  return scope == TransformationScope::Extended ? extended : automatic;
+}
+
 CandidateSearch build_candidates(const Expression& expr, const Assumptions& assumptions,
                                  const SimplifyOptions& options) {
   CandidateSearch search;
   search.origin = expr;
   if (expr.is_null()) return search;
   const std::vector<RewriteFunctor>& transformations =
-      options.transformations.empty() ? default_rewrite_functors(options.scope)
+      options.transformations.empty() ? default_rewrite_functors_cached(options.scope)
                                       : options.transformations;
   search.forms.emplace_back(expr);
   for (std::size_t i = 0; i < transformations.size(); ++i) {
@@ -521,16 +539,10 @@ const char* transformation_scope_name(TransformationScope scope) {
 }
 
 // [ROM-PAS-2] Preset na representacao leve. `default_transformations` permanece como adapter
-// legado; quem usa a face nova nunca instancia std::function.
+// legado; quem usa a face nova nunca instancia std::function. Face publica por valor:
+// delega ao cache interno (a copia para chamadores externos e aceitavel).
 std::vector<RewriteFunctor> default_rewrite_functors(TransformationScope scope) {
-  std::vector<RewriteFunctor> preset{{collect_canonical_transform, nullptr},
-                                     {expand_transform, nullptr},
-                                     {factor_transform, nullptr},
-                                     {identity_transform, nullptr},
-                                     {rational_canonical_transform, nullptr}};
-  if (scope == TransformationScope::Extended)
-    preset.push_back(RewriteFunctor{together_transform, nullptr});
-  return preset;
+  return default_rewrite_functors_cached(scope);
 }
 
 Expression apply_rewrite(const RewriteFunctor& functor, const Expression& expression) {
@@ -540,7 +552,7 @@ Expression apply_rewrite(const RewriteFunctor& functor, const Expression& expres
 
 std::vector<ExprFunction> default_transformations(TransformationScope scope) {
   std::vector<ExprFunction> preset;
-  for (const RewriteFunctor& functor : default_rewrite_functors(scope)) {
+  for (const RewriteFunctor& functor : default_rewrite_functors_cached(scope)) {
     Expression (*call)(const Expression&, void*) = functor.call;
     void* context = functor.context;
     preset.push_back([call, context](const Expression& expression) {

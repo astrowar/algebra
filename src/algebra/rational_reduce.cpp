@@ -3,6 +3,7 @@
 // Extraído de rational.cpp (apart/together/cancel): API pública em rational.hpp.
 #include "symmath/algebra/rational.hpp"
 
+#include "internal/ast_args.hpp"
 #include "internal/poly_canon.hpp"
 #include "internal/small_sort.hpp"
 
@@ -28,13 +29,13 @@ struct ReduceTerm {
 void collect_product_factors(const Expression& node, ReduceTerm& out) {
   if (!out.ok) return;
   if (node.type() == NodeType::Mul) {
-    for (const Expression& factor : node.args()) collect_product_factors(factor, out);
+    for (std::size_t i = 0; i < ast_arg_count(node); ++i)
+      collect_product_factors(ast_arg_at(node, i), out);
     return;
   }
   if (node.type() == NodeType::Pow) {
-    const auto args = node.args();
-    if (args.size() != 2) { out.ok = false; return; }
-    const auto exponent = args[1].try_rational();
+    if (ast_arg_count(node) != 2) { out.ok = false; return; }
+    const auto exponent = ast_arg_at(node, 1).try_rational();
     if (!exponent || !exponent->is_integer() || !exponent->numerator().fits_long_long()) {
       out.ok = false;   // expoente fracionário/simbólico: fora da dobra da onda 1
       return;
@@ -42,7 +43,7 @@ void collect_product_factors(const Expression& node, ReduceTerm& out) {
     const long long value = exponent->numerator().to_long_long();
     if (value < -kMaxExponent || value > kMaxExponent) { out.ok = false; return; }
     if (value < 0)
-      out.denoms.emplace_back(args[0], value);
+      out.denoms.emplace_back(ast_arg_at(node, 0), value);
     else
       out.fragment_parts.push_back(node);
     return;
@@ -55,8 +56,8 @@ void collect_product_factors(const Expression& node, ReduceTerm& out) {
 std::vector<Expression> distribute_sums(const Expression& root, bool& too_big) {
   if (root.type() == NodeType::Add) {
     std::vector<Expression> leaves;
-    for (const Expression& term : root.args()) {
-      auto part = distribute_sums(term, too_big);
+    for (std::size_t i = 0; i < ast_arg_count(root); ++i) {
+      auto part = distribute_sums(ast_arg_at(root, i), too_big);
       for (Expression& leaf : part) leaves.push_back(std::move(leaf));
       if (leaves.size() > kMaxLeaves) { too_big = true; return leaves; }
     }
@@ -64,8 +65,8 @@ std::vector<Expression> distribute_sums(const Expression& root, bool& too_big) {
   }
   if (root.type() == NodeType::Mul) {
     std::vector<Expression> products{number(1)};
-    for (const Expression& factor : root.args()) {
-      auto factors = distribute_sums(factor, too_big);
+    for (std::size_t i = 0; i < ast_arg_count(root); ++i) {
+      auto factors = distribute_sums(ast_arg_at(root, i), too_big);
       std::vector<Expression> next;
       for (const Expression& left : products)
         for (const Expression& right : factors) {

@@ -26,6 +26,7 @@
 // integrável profunda (cauda ~√eps acima da tolerância, ex. 1/√(1−x²)) ou oscillatórias ficam fora
 // da CERTIFICAÇÃO da escada e permanecem ausência honesta — nunca convergência fingida.
 #include "symmath/numeric/integrate.hpp"
+#include "internal/ast_args.hpp"
 #include "internal/rat_detail.hpp"
 #include "symmath/core/machine_precision.hpp"   // tetos/tolerâncias derivam da config única
 
@@ -633,8 +634,8 @@ Halt status_to_halt(NumericStatus status) {
 bool expr_refs_var(const Expression& expression, const Expression& var) {
   if (expression.is_null() || var.is_null()) return false;
   if (expr_equal(expression, var)) return true;
-  for (const Expression& arg : expression.args())
-    if (expr_refs_var(arg, var)) return true;
+  for (std::size_t i = 0; i < ast_arg_count(expression); ++i)
+    if (expr_refs_var(ast_arg_at(expression, i), var)) return true;
   return false;
 }
 
@@ -671,8 +672,7 @@ bool bound_is_rational_shape(const Expression& edge) {
     case NodeType::Mul:
       return true;
     case NodeType::Pow: {
-      const std::vector<Expression> args = edge.args();
-      return args.size() == 2 && bound_is_rational_shape(args[0]);
+      return ast_arg_count(edge) == 2 && bound_is_rational_shape(ast_arg_at(edge, 0));
     }
     default:
       return false;
@@ -723,8 +723,8 @@ std::optional<Rational> eval_dependent_bound(const Expression& bound,
       return std::nullopt;
     case NodeType::Add: {
       std::optional<Rational> acc;
-      for (const Expression& arg : bound.args()) {
-        const auto value = eval_dependent_bound(arg, ranges, depth, coords);
+      for (std::size_t i = 0; i < ast_arg_count(bound); ++i) {
+        const auto value = eval_dependent_bound(ast_arg_at(bound, i), ranges, depth, coords);
         if (!value) return std::nullopt;
         acc = acc ? std::optional<Rational>(canon_rat_add(*acc, *value)) : value;
       }
@@ -732,18 +732,17 @@ std::optional<Rational> eval_dependent_bound(const Expression& bound,
     }
     case NodeType::Mul: {
       std::optional<Rational> acc(Rational(1));
-      for (const Expression& arg : bound.args()) {
-        const auto value = eval_dependent_bound(arg, ranges, depth, coords);
+      for (std::size_t i = 0; i < ast_arg_count(bound); ++i) {
+        const auto value = eval_dependent_bound(ast_arg_at(bound, i), ranges, depth, coords);
         if (!value) return std::nullopt;
         acc = canon_rat_mul(*acc, *value);
       }
       return acc;
     }
     case NodeType::Pow: {
-      const std::vector<Expression> args = bound.args();
-      if (args.size() != 2) return std::nullopt;
-      const auto base = eval_dependent_bound(args[0], ranges, depth, coords);
-      const auto exponent = eval_dependent_bound(args[1], ranges, depth, coords);
+      if (ast_arg_count(bound) != 2) return std::nullopt;
+      const auto base = eval_dependent_bound(ast_arg_at(bound, 0), ranges, depth, coords);
+      const auto exponent = eval_dependent_bound(ast_arg_at(bound, 1), ranges, depth, coords);
       if (!base || !exponent || !exponent->is_integer()) return std::nullopt;
       if (!exponent->numerator().fits_long_long()) return std::nullopt;
       return num_detail::exact_power(*base, exponent->numerator().to_long_long());

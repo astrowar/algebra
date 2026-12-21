@@ -27,8 +27,8 @@ LimitResult make_unknown() {
 bool carries_approximation(const Expression& expression) {
   if (expression.is_null()) return false;
   if (expression.type() == NodeType::Numeric) return true;
-  for (const Expression& child : expression.args())
-    if (carries_approximation(child)) return true;
+  for (std::size_t i = 0; i < ast_arg_count(expression); ++i)
+    if (carries_approximation(ast_arg_at(expression, i))) return true;
   return false;
 }
 
@@ -196,13 +196,13 @@ LimitResult limit_multivariate(const Expression&, const std::vector<LimitPoint>&
 LimitVectorResult limit_vector(const Expression& vector_expression, const LimitPoint& point,
                                const Assumptions& assumptions, const LimitOptions& options) {
   if (!is_list(vector_expression)) return invalid_container();
-  const std::vector<Expression> elements = vector_expression.args();
   LimitVectorResult result;
-  for (std::size_t index = 0; index < elements.size(); ++index) {
-    const LimitResult component = limit(elements[index], point, assumptions, options);
+  for (std::size_t index = 0; index < ast_arg_count(vector_expression); ++index) {
+    const Expression element = ast_arg_at(vector_expression, index);
+    const LimitResult component = limit(element, point, assumptions, options);
     result.components.push_back(component);
     if (!component.resolved()) {
-      TRACE_STEP("limit/vector_blocked", elements[index], Expression(),
+      TRACE_STEP("limit/vector_blocked", element, Expression(),
                  "componente sem valor: canal bloqueado com motivo nomeado (N4=A)");
       result.blocked_at = index;
       result.failure = blocking_kind(component);

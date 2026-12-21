@@ -1,6 +1,7 @@
 // Definicoes da reducao beta — ver term_apply.hpp (contrato e limitacoes la documentados).
 #include "engine/term_apply.hpp"
 
+#include "internal/ast_args.hpp"
 #include "internal/node_build.hpp"
 #include "symmath/core/identifier_generator.hpp"
 
@@ -35,15 +36,17 @@ void collect_free_into(const Expression& expression, const std::vector<Identifie
     if (!id_in(bound, id) && !id_in(out, id)) out.push_back(id);
     return;
   }
-  const std::vector<Expression> parts = expression.args();
-  if (expression.type() == NodeType::Lambda && !parts.empty()) {
+  if (expression.type() == NodeType::Lambda && ast_arg_count(expression) > 0) {
     // Params sao binders; o corpo (ultimo operando) e analizado fora deles.
     std::vector<Identifier> inner = bound;
-    for (std::size_t i = 0; i + 1 < parts.size(); ++i) inner.push_back(parts[i].symbol_identity());
-    collect_free_into(parts.back(), inner, out);
+    const std::size_t count = ast_arg_count(expression);
+    for (std::size_t i = 0; i + 1 < count; ++i)
+      inner.push_back(ast_arg_at(expression, i).symbol_identity());
+    collect_free_into(ast_arg_at(expression, count - 1), inner, out);
     return;
   }
-  for (const Expression& child : parts) collect_free_into(child, bound, out);
+  for (std::size_t i = 0; i < ast_arg_count(expression); ++i)
+    collect_free_into(ast_arg_at(expression, i), bound, out);
 }
 
 std::vector<Identifier> free_symbols_of(const Expression& expression) {
@@ -74,18 +77,18 @@ Expression subst_node(const Expression& expression, SubstituteCtx& ctx);
 // Parametros SEM colisao viram sombra: ocorrencias internas ficam intactas mesmo se houver
 // binding externo com o mesmo nome (shadowing lexico correto).
 Expression subst_lambda(const Expression& e, SubstituteCtx& ctx) {
-  const std::vector<Expression> parts = e.args();
-  const Expression body = parts.back();
+  if (ast_arg_count(e) == 0) return e;  // Lambda sem corpo: sem operando a substituir.
+  const Expression body = ast_arg_at(e, ast_arg_count(e) - 1);
   const std::vector<Identifier> body_free = free_symbols_of(body);
   std::size_t pushed = 0;
   std::vector<Expression> new_params;
-  for (std::size_t i = 0; i + 1 < parts.size(); ++i) {
-    const Identifier param = parts[i].symbol_identity();
+  for (std::size_t i = 0; i + 1 < ast_arg_count(e); ++i) {
+    const Identifier param = ast_arg_at(e, i).symbol_identity();
     const bool collision = id_in(ctx.free_values, param) && id_in(body_free, param);
     if (collision) {
       new_params.push_back(alpha_rename(param, &ctx));
     } else {
-      new_params.push_back(parts[i]);
+      new_params.push_back(ast_arg_at(e, i));
       ctx.shadow.push_back(param);
       ++pushed;
     }
@@ -108,7 +111,8 @@ Expression subst_node(const Expression& expression, SubstituteCtx& ctx) {
   }
   if (expression.type() == NodeType::Lambda) return subst_lambda(expression, ctx);
   std::vector<Expression> children;
-  for (const Expression& child : expression.args()) children.push_back(subst_node(child, ctx));
+  for (std::size_t i = 0; i < ast_arg_count(expression); ++i)
+    children.push_back(subst_node(ast_arg_at(expression, i), ctx));
   return Expression(rebuild_node(expression, children, "term_apply"));
 }
 
@@ -122,17 +126,16 @@ Expression substitution(const Expression& expression, const Identifier& param,
 
 // Uma rodada beta sobre um no Apply: reduz somente cabeca Lambda com arity exata.
 Expression beta_once(const Expression& application) {
-  if (application.is_null() || application.type() != NodeType::Apply) return application;
-  const std::vector<Expression> parts = application.args();
-  const Expression head = parts[0];
+  if (application.is_null() || application.type() != NodeType::Apply || ast_arg_count(application) == 0)
+    return application;
+  const Expression head = ast_arg_at(application, 0);
   if (is_held(head) || is_inactive(head)) return application;  // Hold/Inactive nunca avaliam
   if (head.type() != NodeType::Lambda) return application;
-  const std::vector<Expression> formals = head.args();
-  if (formals.empty()) return application;
-  if (parts.size() - 1 != formals.size() - 1) return application;  // gap: aplicacao parcial
-  Expression result = formals.back();
-  for (std::size_t i = 0; i + 1 < parts.size(); ++i)
-    result = substitution(result, formals[i].symbol_identity(), parts[i + 1]);
+  if (ast_arg_count(head) == 0) return application;
+  if (ast_arg_count(application) - 1 != ast_arg_count(head) - 1) return application;  // gap: aplicacao parcial
+  Expression result = ast_arg_at(head, ast_arg_count(head) - 1);
+  for (std::size_t i = 0; i + 1 < ast_arg_count(application); ++i)
+    result = substitution(result, ast_arg_at(head, i).symbol_identity(), ast_arg_at(application, i + 1));
   return result;
 }
 
