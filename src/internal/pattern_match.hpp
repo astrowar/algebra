@@ -28,12 +28,14 @@ namespace symmath {
 // comum de padrões e de expressões levantadas (lift).
 struct Term {
   enum class Kind { Var, Lit, Add, Mul, Pow, Fn, Custom, FnVar };
-  Kind kind = Kind::Lit;
+  // Ordem por alinhamento descendente (112 -> 104 B): strings/vetor primeiro,
+  // enums de 4 B por último — sem padding interno.
   std::string var_name;               // Kind::Var / Kind::FnVar
   Expression lit{};                   // Kind::Lit
-  FnKind fn_kind = FnKind::None;      // Kind::Fn
   std::string custom_name;            // Kind::Custom (identidade da função definida)
   std::vector<Term> children;
+  Kind kind = Kind::Lit;
+  FnKind fn_kind = FnKind::None;      // Kind::Fn
 };
 
 // Identidade de função ligada por FnVar: FnKind do catálogo ou nome customizado.
@@ -48,11 +50,13 @@ struct FnIdentity {
 // face DEC-FUT-03 em engine/patterns.hpp.)
 struct TermPattern {
   enum class Kind { Var, Rational, Symbol, Constant, Add, Mul, Pow, Fn, Custom, FnVar };
-  Kind kind = Kind::Var;
+  // Ordem por alinhamento descendente (120 -> 112 B): string/Rational/vetor primeiro,
+  // enums de 4 B por último — sem padding interno.
   std::string name;                   // Var / Symbol / Constant
   Rational literal{};                 // Rational
-  FnKind fn_kind = FnKind::None;      // Fn
   std::vector<TermPattern> children;
+  Kind kind = Kind::Var;
+  FnKind fn_kind = FnKind::None;      // Fn
 
   static TermPattern var(const std::string& name) {
     TermPattern p; p.kind = Kind::Var; p.name = name; return p;

@@ -61,10 +61,11 @@ RrefResult rat_rref(RatGrid matrix);
 
 // Gauss sobre A x = b: consistencia PROVADA, posto, solucao particular e base do nucleo.
 struct ExactGauss {
-  bool consistent = false;            // valido quando rank_decision = true
+  // Ordem por alinhamento descendente (72 -> 64 B): o bool no topo forçava 7 B de padding.
   long long rank = 0;                 // posto de A
   RatVec particular;                  // vazia quando inconsistente
   std::vector<RatVec> null_space;     // cols - rank vetores (vazia se rank == cols)
+  bool consistent = false;            // valido quando rank_decision = true
   bool decided = false;               // falso => obstaculo estrutural (nao ocorre em racionais)
 };
 ExactGauss rat_gauss_solve(const RatGrid& a, const RatVec& rhs);
