@@ -65,11 +65,14 @@ pelo MESMO parser antes de chegar ao motor.
 | `lim(f,x,a)` / `lim(f,x,a,d)` | 3–4 | limit; `[DESIG-REPL/b2-audit]` slot OPCIONAL `d` = direção lateral na convenção Wolfram (`limit.hpp`): `-1` pela esquerda (x→a⁻), `+1` pela direita (x→a⁺), `0` bilateral explícito; fora de {-1,0,1} ⇒ `<limit_direction_invalid>` |
 | `series(f,x,a,n)` | 4 | series+taylor path |
 | `simplify(e) expand(e) factor(e) together(e) cancel(e) texp(e) treduce(e) numv(e)` | 1 | fronteira algébrica |
+| `full_simplify(e) expand_all(e) trig_factor(e) function_expand(e) power_expand(e) complex_expand(e) refine(e) piecewise_expand(e)` | 1 | [EXPAND-SIMPLIFY] família expand/simplify (docs/expand_simplify_replica.md): faces da lib que o REPL não alcançava; `piecewise(cond, valor, ...)` constrói o nó `Piecewise` (condições infix, `otherwise` opcional no fim) |
+| `assume`-slot em `simplify`/`full_simplify`/`expand`/`expand_all`/`factor`/`refine`/`power_expand`/`complex_expand` | — | hipóteses da sessão (`assume x>0`, `assume x!=0`) viajam como slot extra de argv, como `intg`; forma-expressão aninhada usa `Assumptions{}` (sem hipótese declarada, nada é inventado) |
 | `numv(e[,N])` | 1–2 | `[DESIG-REPL/b1-audit]` slot OPCIONAL `N` = dígitos SOLICITADOS (inteiro ≥1); a lib rotula solicitada-vs-efetiva (clamp honesto na precisão da máquina); inválido ⇒ `<numv_digits_invalid>` |
 | `n_integrate(f,var,lo,hi)` / `n_integrate(f,[v,lo,hi],…)` | 4 ou 2–9 | quadratura numérica ([UIW/G3]): forma plana LEGADA intacta; RANGES-LISTA R1 (listas completas de 3) ativa o Fubini adaptativo-aninhado da lib — saídas rotulam `[aproximado] <converged>` + witness `origem:machine-approximation` nas condições (molde n_ode/laudos numv); bordas puramente numéricas são DOBRADAS na borda (`0-1`→`-1`; precedente UI-R1/FOLD — dependentes/π intactos); ordem inválida/variável duplicada caem em `<invalid-argument>` GENÉRICO (pedido-de-lib: causa tipada no canal numérico — evidence/uiW_progress.md); forma malformada ⇒ `<n_integrate_range_shape_invalid>` |
 | `apart(e[,x])` | 1–2 | apart |
 | `eq(l,r)` | 2 | equivalent |
 | `solve(eq,x)` / `solve([eq1,..],[x,y])` | 2 | solve (Complete default; argumentos extras ⇒ `<solve_arity>` — [SHC-222]/E1); relações puras `< <= > >=` caem na FACE DE DESIGUALDADES (abaixo); sistema sem NENHUMA equação `==` ⇒ `<solve_requires_relation>` (E1) |
+| `reduce(expr, x)` / `reduce([exprs], [vars])` | 2 | Reduce: enunciado lógico único — desigualdade pura (única) resolve via `reduce_inequality` da lib (`include/symmath/inequalities/inequality_solve.hpp`) e dobra as peças em `or` (peça única sai como ela mesma); vazio provado ⇒ CMD imprime `sem solucoes (conjunto vazio provado)` e forma-expressão recusa `<reduce_empty_set>`; equação(s) ⇒ `reduce_equations` da lib; aridade ≠ 2 ⇒ `<reduce_arity>`; recusas de desigualdade publicam o literal da lib (`non_polynomial_inequality`, `relation_is_equation_use_solve`, … — ver docs/reduce_discontinuities.md) |
 | `list(a,b,..)` | 1–16 | nó List da biblioteca (ordem literal preservada) |
 | `map(f,[e1,..])` | 2 | Map sobre ELEMENTOS de lista (`f` do catálogo confirmado; fora ⇒ `map_head_not_in_catalog`) |
 | `apply(g,[a1,..])` | 2 | troca de cabeça: catálogo valida aridade por espécie; identificador-as vira custom_function (alvo não-List ⇒ `apply_fn_target_not_a_list`) — docs/list_map_apply.md |
@@ -579,6 +582,31 @@ Três detalhes medidos e tratados nesta fatia:
 Resultados implícitos (`==(...)`) saem em forma canônica porque a gramática da linha não tem relações;
 isso é limitação registrada, não erro silencioso. Condições e soluções singulares perdidas por divisão
 viajam no canal de condições.
+
+## Padrões: `matchq` / `match` / `cases` / `replace` `[PATTERNS-REPL]`
+
+Réplica do tutorial Wolfram *Patterns* (`docs/patterns_wolfram_replica.md`): o argv de
+padrão viaja como **texto cru** (parser dedicado do adaptador sobre `engine/patterns.hpp` —
+blanks, `..`, `|`, cabeças arbitrárias `f(x_)` não existem na gramática C99 de expressões).
+Comandos-único, sem forma-expressão aninhável (precedente: `dsolve`). Sujeito e template
+são lidos por um parser de expressões do adaptador (cabeças arbitrárias viram `custom_function`);
+`_`, `x_` no padrão são blanks — a expansão de bindings/`_` da sessão é pulada nestes comandos.
+
+```
+matchq(f(a,b), f(x_, y_))          → [exato] <decidido> verdadeiro
+matchq(f(a,b), f(x_, x_))          → [exato] <decidido> falso
+match(f(a,b,c), f(x__, y_))        → [exato] list((x==list(a,b)),(y==c))  binding de sequência = List
+cases([1,0,2,0,3], Except(0))      → [exato] list(1,2,3)
+cases([3,4,x,x^2,x^3], x^_)        → [exato] list(x^2,x^3)
+replace([f(a,a), f(a,b)], f(x_, x_), p(x_)) → [exato] list(p(a),f(a,b))
+```
+
+Gramática do padrão: `x_`/`_` blank; `x__`/`x___` sequência 1+/0+; `x_Rational`, `_Integer`,
+`__List` tipados; `f(p, ...)` headed; `p | q`; `x : p` (named); `Except[p]`, `Except[p, q]`;
+`p..`, `p...`, `Repeated[p, min, max]` (`Repeated[p, n]` = exato n, divergência documentada);
+`Longest[p]`/`Shortest[p]`; `[p, ...]` lista; literais estruturais (`a`, `x^2`, `a+b`).
+Template de `replace`: `nome_` é placeholder de binding. Sem match, `match` recusa
+`<pattern_no_match>` e `replace` devolve o sujeito intacto. Sem Flat/Orderless.
 
 ## Adoções da SPEC — `docs/design/repl_evolution_spec.md` §5 (onda uiW/ui-wave-fecho)
 

@@ -1438,8 +1438,9 @@ mesma arbitragem do caso 105: Solve dá fulldim-warning {{}} para uniões de dim
   provada por substituição; amostras seguem RACIONAIS entre certificados (raízes nunca aproximadas).
   O `<critical_points_not_rational>` histórico vive em docs/git history — ausência ≠ palpite vigorou
   até o card STORM fechar o isolamento certificado (DEC-FUT-01).
-- **227_solve_ineq_racional_recusa** — 1/x>2: família quociente fora da fatia 1 ⇒
-  `<non_polynomial_inequality>`. GT `Inequality[0,x,1/2]`.
+- **227_solve_ineq_racional_recusa** — 1/x>2 ⇒ `0<x<1/2` (REDUCE-DISCONT: família
+  racional agora resolvida; zeros do denominador viram fronteiras de descontinuidade).
+  GT `Inequality[0,x,1/2]`.
 - **228_solve_ineq_multivar_recusa** — `[x,y]` ⇒ `<solve_needs_single_variable>`; variável pedida
   ausente da relação ⇒ `<variable_not_in_relation>`.
 - **229_solve_ineq_sistema_multi_recusa** — 2 relações puras ⇒ `<inequality_system_unsupported>`
@@ -1690,8 +1691,9 @@ Pins dos 5 literais SPRINT-0 NA PORTA (characterization-first, pedido de lib reg
   `[v,lo,hi]` e R2 `v,[lo,hi]`) foi fiada consumindo integrate_iterated/integrate_definite; este caso
   agora sai `[exato] <closed> 1/3`. Literais verbatim da lib nesta face: iter_range_inverted /
   duplicate_range_variable; forma malformada ⇒ `<intg_range_shape_invalid>` (borda).
-- **334_pin_sprint0_relacao_gt0_canal** — relação >0 fora de polinômio JÁ tem literal canônico nesta
-  porta: `<non_polynomial_inequality>` (sin(x)>0 e 1/x>2 medidos idênticos). Pin de anti-regressão verde.
+- **334_pin_sprint0_relacao_gt0_canal** — relação >0 fora da família: `<non_polynomial_inequality>`
+  (sin(x)>0, pin preservado); 1/x>2 agora RESOLVIDO (REDUCE-DISCONT: racionais entraram na família —
+  `0<x<1/2`), golden regenerado deliberadamente na migração do motor para a lib.
 
 Contagem: ctest ui 279/279 verde (256 anteriores + 23 casos novos); guard test_universal_expr com
 família nova `pin_multivar_faces_family` (critérios 2/3 plenos do roadmap para as 8 portas);
@@ -2134,6 +2136,34 @@ solucoes: xy=1, x+y=3 => (3±√5)/2. Nomes de arquivo preservados como ancoras.
 - **405_solve_groebner_rota_expressao** — paridade CMD≡expressao: lista de listas de regras.
 
 Nota GROEBNER-REPL: 389_wf_lagrange_parametrizacao tambem regenerado (x^2+y^2=1, x^2*y=0 => 4 pontos da circunferencia, antes recusa).
+
+## Lote PATTERNS-REPL — tutorial Wolfram "Patterns" no REPL (416–420)
+
+Comandos-único `matchq`/`match`/`cases`/`replace` (`ui/adapter/adapter_patterns.cpp`):
+argv de padrão em texto cru lido por parser dedicado sobre `engine/patterns.hpp`
+(gramática C99 não tem blanks/cabeças arbitrárias). GT medido no wolframscript 12.3
+(`.gt.wl`/`.gt.txt`); binding de sequência é nó `List` (WL liga `Sequence`);
+`match` publica a lista de regras `list(x==a, ...)` — o `Match[]` do WL devolve o
+objeto `Match` sem expor bindings, então a equivalência é de casamento, não de forma.
+
+- **416_matchq_headed** — `f(x_, y_)` headed; consistência de `x_` repetido; `sin(x_)` (cabeça FnKind).
+- **417_match_bindings** — bindings de `x_`, de `x__` (List) e de `x : h(_)` (named).
+- **418_cases_except** — `Except(0)`, `Except[_Integer]`, `Except[0, _Integer]`, `x^_`.
+- **419_replace_template** — `/.` com template (`p(x_)`, `x_^2 + y_`).
+- **420_repeated_longest** — `a..`, `Repeated[a, {2}]` (REPL: `Repeated(a, 2)` exato), `Longest`/`Shortest`.
+
+## Lote EXPAND-SIMPLIFY — família expand/simplify no REPL (421–423)
+
+Faces já públicas da lib expostas no REPL (docs/expand_simplify_replica.md):
+`full_simplify`, `expand_all`, `trig_factor`, `function_expand`,
+`power_expand`, `complex_expand`, `refine`, `piecewise_expand` + construtor
+`piecewise(cond, valor, ...)`; o slot de `assume` da sessão agora alimenta
+`simplify`/`full_simplify`/`expand`/`expand_all`/`factor`/`refine`/
+`power_expand`/`complex_expand`. GT medido no wolframscript 12.3.
+
+- **421_expand_simplify_family** — `expand_all`, `full_simplify(sin²+cos²)=1`, `trig_factor(sin²−cos²)`, `function_expand(sin(x+y))`, `power_expand((x*y)^2)`, `complex_expand` em Q(i).
+- **422_refine_power_complex** — sob `assume x>0`: `refine(abs(x))` e `refine(sqrt(x^2))` colapsam; `refine(sqrt(x*y))` e `power_expand((x*y)^(1/2))` ficam fiéis (sem hipótese de `y`).
+- **423_piecewise_expand** — construtor `piecewise(...)` e distribuição em `Mul`/`Pow`/produto de dois `Piecewise` (condições preservadas, `cond_and`).
 
 ## 406_dsolve_exp_zero_fold
 Raiz zero da indicial: exp(0*x)*C2 dobrava para C2 (fold DSOLVE-FOLD-ZERO/EXP agora dispara

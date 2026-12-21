@@ -614,6 +614,74 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
       *out = r;
       return true;
     }
+    /* [EXPAND-SIMPLIFY] família expand/simplify como forma-expressão: MESMAS faces
+     * dos CMDs (*_report quando existem). Sem acesso às hipóteses da sessão aqui:
+     * as faces com Assumptions usam Assumptions{} — nada é inventado. */
+    if (name == "full_simplify" || name == "expand_all" || name == "trig_factor") {
+      if (args.size() != 1u) return conv_refuse("frontier_arity");
+      FrontierReport rep = (name == "full_simplify") ? full_simplify_report(args[0])
+                            : (name == "expand_all") ? expand_all_report(args[0])
+                                                     : trig_factor_report(args[0]);
+      if (rep.failed()) return conv_refuse(rep.reason != nullptr ? rep.reason : "frontier_refused");
+      if (rep.expression.is_null()) return conv_refuse("frontier_absent");
+      *out = rep.expression;
+      return true;
+    }
+    if (name == "function_expand" || name == "power_expand" || name == "complex_expand" ||
+        name == "refine" || name == "piecewise_expand") {
+      if (args.size() != 1u) return conv_refuse("expand_simplify_arity");
+      Expression r;
+      if (name == "function_expand") r = function_expand(args[0]);
+      else if (name == "power_expand") r = power_expand(args[0], Assumptions{});
+      else if (name == "complex_expand") r = complex_expand(args[0], Assumptions{});
+      else if (name == "refine") r = refine(args[0], Assumptions{});
+      else r = piecewise_expand(args[0]);
+      if (r.is_null()) return conv_refuse("expand_simplify_absent");
+      *out = r;
+      return true;
+    }
+    /* [REDUCE] reduce(expr, x) como forma-expressao: MESMO nucleo do CMD
+     * (desigualdade pura -> enunciado dobrado em `or`; equacoes -> reduce_equations). */
+    if (name == "reduce") {
+      if (args.size() != 2u) return conv_refuse("reduce_arity");
+      const auto as_list = [](const Expression& e) {
+        return is_list(e) ? e.args() : std::vector<Expression>{e};
+      };
+      const std::vector<Expression> eqs = as_list(args[0]);
+      const std::vector<Expression> unk = as_list(args[1]);
+      if (eqs.empty() || unk.empty()) return conv_refuse("reduce_arity");
+      if (eqs.size() == 1u) {
+        InequalityConstraint probe;
+        if (constraint_from_expression(eqs[0], &probe) && probe.relation != Relation::Equal) {
+          if (unk.size() != 1u) return conv_refuse("solve_needs_single_variable");
+          InequalitySolution solution;
+          const char* why = nullptr;
+          if (!solve_inequality_core(eqs[0], unk[0], &solution, &why))
+            return conv_refuse(why);
+          if (solution.empty_proven) return conv_refuse("reduce_empty_set");
+          *out = solution.pieces.size() == 1u ? solution.pieces[0]
+                                              : make_fn(FnKind::EvOr, solution.pieces);
+          return true;
+        }
+      }
+      if (eqs.size() == 1u && unk.size() == 1u) {
+        InequalityConstraint identity;
+        if (constraint_from_expression(eqs[0], &identity) && identity.relation == Relation::Equal &&
+            equivalent(identity.lhs, identity.rhs)) {
+          *out = cond_and({cond_greater(unk[0], negative_infinity()),
+                           cond_less(unk[0], positive_infinity())});
+          return true;
+        }
+      }
+      try {
+        const ReductionResult reduced = reduce_equations(eqs, unk, Assumptions(), SolveOptions());
+        if (!reduced.resolved()) return conv_refuse("reduce_statement_absent");
+        *out = reduced.statement;
+        return true;
+      } catch (...) {
+        return conv_refuse("reduce_absent");
+      }
+    }
     if (name == "numv" || name == "numeric") {
       /* espelho fiel do op_numeric: só publica o que o motor AVALIOU numericamente; a ausência
        * mantém as causas tipadas já medidas (transcendentais x não-digitizável). O flag de

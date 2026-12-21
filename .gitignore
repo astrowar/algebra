@@ -22,3 +22,4 @@ build*/
 
 # estado local do harness (timers/agendador) — nao versionar
 .pi/
+tmp/*

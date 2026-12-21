@@ -72,6 +72,14 @@ static const char* const catalog_fns[] = {
    * FORMA-EXPRESSÃO (dispatch genérico no tradutor; CMDs seguem como açúcar). substitute entra como
    * superfície EXPRESSÃO-PRÓPRIA (não tem CMD histórico — whitelist do guard registra o porquê). */
   "simplify", "expand", "factor", "together", "apart", "cancel", "texp", "treduce", "numv",
+  /* [EXPAND-SIMPLIFY] família expand/simplify como forma-expressão (mesmas faces dos CMDs). */
+  "full_simplify", "expand_all", "trig_factor", "function_expand", "power_expand",
+  "complex_expand", "refine", "piecewise_expand",
+  /* [REDUCE] Reduce como forma-expressão (mesmo núcleo do CMD). */
+  "reduce",
+  /* [EXPAND-SIMPLIFY] construtor de nó Piecewise: piecewise(cond, valor, ...)
+   * com `otherwise` opcional no fim; o conversor monta o nó da lib. */
+  "piecewise",
   /* [SPEC-A4/LN-ALIAS] alias LONGO de numv (docs/design/repl_evolution_spec.md §5-alt-1): a forma
    * OFICIAL permanece numv (canônica, laudo superior ao da WL); 'numeric' é o alias longo append-only
    * no padrão [LN-ALIAS] — mesmo alvo, zero semântica nova. 'N[…]' NÃO entra: recusa NOMEADA

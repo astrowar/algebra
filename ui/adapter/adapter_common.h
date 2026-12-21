@@ -38,6 +38,7 @@
 #include "symmath/core/expression.hpp"
 #include "symmath/core/format.hpp"
 #include "symmath/core/failure.hpp"
+#include "symmath/engine/patterns.hpp"     /* [PATTERNS-REPL] match/replace_all sobre Pattern */
 #include "symmath/engine/composition.hpp"  /* [MAP/APPLY] map_list/try_map_list + recusas nomeadas */
 #include "symmath/numeric/roots.hpp"       /* [MISSÃO repl-expand item 2] n_roots/find_root_bracketed */
 #include "symmath/numeric/transcendent.hpp" /* [TRANSCENDENTES] passo 3: numv(pi)/numv(e) digitados c/ origem rotulada */
@@ -74,12 +75,6 @@ using namespace symmath;
 struct InequalitySolution {
   std::vector<Expression> pieces; /* união disjuntiva: átomo/conjunção por trecho */
   bool empty_proven = false;      /* relação FALSA em toda reta: conjunto vazio PROVADO */
-};
-struct CriticalBoundary {
-  Rational sort_lo;
-  Rational sort_hi;
-  Expression expr;
-  bool point_exact = false;
 };
 struct DeqClassification {
   bool ok = false;
@@ -155,6 +150,11 @@ bool expr_to_text(const Expression& e, sm_result* res, bool* too_big);
 sm_status map_failure(FailureKind f);
 void collect_free_symbols(const Expression& expression, std::vector<Expression>& acc);
 bool parse_assume_spec(const char* spec, Assumptions* out);   // protótipo: spec viaja antes da definição
+/* [PATTERNS-REPL] adapter_patterns.cpp: parser de padrões em texto cru + ops. */
+sm_status op_matchq(const char* const* argv, int argc, sm_result* out);
+sm_status op_match(const char* const* argv, int argc, sm_result* out);
+sm_status op_cases(const char* const* argv, int argc, sm_result* out);
+sm_status op_replace_pat(const char* const* argv, int argc, sm_result* out);
 
 sm_status op_eval(const char* const* argv, int argc, sm_result* out);
 sm_status op_diff(const char* const* argv, int argc, sm_result* out);

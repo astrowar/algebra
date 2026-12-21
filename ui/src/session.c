@@ -66,6 +66,18 @@ static const cmd_entry commands[] = {
   CMD("cancel", SYM_OP_CANCEL, 1, 1),
   CMD("texp", SYM_OP_TRIG_EXPAND, 1, 1),
   CMD("treduce", SYM_OP_TRIG_REDUCE, 1, 1),
+  /* [EXPAND-SIMPLIFY] família expand/simplify: aridade 1; o slot de hipóteses
+   * da sessão é acrescentado abaixo (transporte, como intg) — nunca é digitado. */
+  CMD("full_simplify", SYM_OP_FULL_SIMPLIFY, 1, 1),
+  CMD("expand_all", SYM_OP_EXPAND_ALL, 1, 1),
+  CMD("trig_factor", SYM_OP_TRIG_FACTOR, 1, 1),
+  CMD("function_expand", SYM_OP_FUNCTION_EXPAND, 1, 1),
+  CMD("power_expand", SYM_OP_POWER_EXPAND, 1, 1),
+  CMD("complex_expand", SYM_OP_COMPLEX_EXPAND, 1, 1),
+  CMD("refine", SYM_OP_REFINE, 1, 1),
+  CMD("piecewise_expand", SYM_OP_PIECEWISE_EXPAND, 1, 1),
+  /* [REDUCE] reduce(expr, x) / reduce([eqs], [vars]): enunciado lógico único. */
+  CMD("reduce", SYM_OP_REDUCE, 2, 2),
   /* [DESIG-REPL/b1-audit] argc 1..2: segundo slot OPCIONAL = dígitos solicitados
    * (numv(pi,50)); validação/arredondamento honesto vivem no adaptador (lib pronta). */
   CMD("numv", SYM_OP_NUMERIC, 1, 2),
@@ -98,7 +110,13 @@ static const cmd_entry commands[] = {
   /* [SPRINT-1/F3 PLOT-FACE] plot(f, a..b): ORQUESTRADE NATIVO da sessao (divide a janela com o
    * parser decimal proprio, coleta amostras via SYM_OP_SAMPLE, desenha com sm_plot_render).
    * A aridade abaixo e documentaria; run_plot valida o par (expr, janela) por conta propria. */
-  CMD("plot", SYM_OP_PLOT, 2, 2)
+  CMD("plot", SYM_OP_PLOT, 2, 2),
+  /* [PATTERNS-REPL] comandos-único (argv de padrão = texto cru, sem forma-expressão
+   * aninhável — mesmo precedente de dsolve): matchq/match/cases/replace. */
+  CMD("matchq", SYM_OP_MATCHQ, 2, 2),
+  CMD("match", SYM_OP_MATCH, 2, 2),
+  CMD("cases", SYM_OP_CASES, 2, 2),
+  CMD("replace", SYM_OP_REPLACE_PAT, 3, 3)
 };
 
 #define N_COMMANDS ((int)(sizeof(commands) / sizeof(commands[0])))
@@ -588,7 +606,14 @@ static sm_status run_call(sm_session* s, const cmd_entry* ce, const char* line,
    * recebia "entrada invalida" onde o parser sabia exatamente o que estava errado. */
   {
     unsigned i;
+    /* [PATTERNS-REPL] comandos de padrão: o argv de padrão/template viaja CRU
+     * (blanks, `..`, `|`, cabeças arbitrárias não existem na gramática C99);
+     * o adaptador valida com seu parser dedicado. Preflight aqui só geraria
+     * erro de nome-desconhecido falso — mesmo precedente de dsolve no corpo. */
+    const bool raw_pattern_op = (ce->op == SYM_OP_MATCHQ || ce->op == SYM_OP_MATCH ||
+                                 ce->op == SYM_OP_CASES || ce->op == SYM_OP_REPLACE_PAT);
     for (i = 0; i < argc; i++) {
+      if (raw_pattern_op) continue;
       if (!preflight_argument(s, argv[i], open_paren + 1u)) {
         return SYM_OP_ABORTED;
       }
@@ -606,7 +631,15 @@ static sm_status run_call(sm_session* s, const cmd_entry* ce, const char* line,
     for (i = 0; i < argc && i < SYM_UI_MAX_ARGS; i++) {
       argv_ext[i] = argv[i];
     }
-    if (s->n_assume > 0u && ce->op == SYM_OP_INTEGRATE) {
+    /* [EXPAND-SIMPLIFY] o slot de hipóteses também alimenta a família
+     * expand/simplify (simplify/full_simplify/expand/expand_all/factor/
+     * refine/power_expand/complex_expand); as demais portas seguem sem slot. */
+    const bool assume_op = ce->op == SYM_OP_INTEGRATE || ce->op == SYM_OP_SIMPLIFY ||
+                           ce->op == SYM_OP_FULL_SIMPLIFY || ce->op == SYM_OP_EXPAND ||
+                           ce->op == SYM_OP_EXPAND_ALL || ce->op == SYM_OP_FACTOR ||
+                           ce->op == SYM_OP_REFINE || ce->op == SYM_OP_POWER_EXPAND ||
+                           ce->op == SYM_OP_COMPLEX_EXPAND;
+    if (s->n_assume > 0u && assume_op) {
       if (!build_assume_spec(s, spec, sizeof(spec))) {
         emit_err(s, SYM_ERR_SIZE, open_paren, "assumption spec exceeds the transport buffer");
         return SYM_OP_ABORTED;
@@ -1391,8 +1424,21 @@ static sm_status run_core_span(sm_session* s, const char* line) {
   }
   /* CLI-complete 2+3: expande referencias a bindings/'_' antes do dispatch.
    * A expansao acontece SOBRE a linha inteira, cobrindo tambem argumentos de
-   * comandos (ex.: diff(_,x)). O texto pos-expansao passa a ser a linha viva. */
-  if (has_binding_ref(s, p)) {
+   * comandos (ex.: diff(_,x)). O texto pos-expansao passa a ser a linha viva.
+   * [PATTERNS-REPL] EXCECAO: comandos de padrao recebem argv CRU — `_`/`x_` sao
+   * blanks do padrao, nao o slot de ultimo resultado; expandir destruiria o
+   * padrao (medido: cases(..., x^_) recusava '_ has no value'). */
+  bool raw_pattern_cmd = false;
+  if (ident_start(p[0])) {
+    unsigned ne = 1;
+    while (ne < len && ident_cont(p[ne])) ne++;
+    const cmd_entry* ce0 = find_command(p, ne);
+    if (ce0 != NULL && skip_ws(p + ne)[0] == '(' &&
+        (ce0->op == SYM_OP_MATCHQ || ce0->op == SYM_OP_MATCH || ce0->op == SYM_OP_CASES ||
+         ce0->op == SYM_OP_REPLACE_PAT))
+      raw_pattern_cmd = true;
+  }
+  if (!raw_pattern_cmd && has_binding_ref(s, p)) {
     unsigned ecol;
     exp_rc rc = expand_bindings(s, p, &ecol);
     if (rc == EXP_UNSET_LAST) {

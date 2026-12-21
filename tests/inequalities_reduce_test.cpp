@@ -1,0 +1,192 @@
+// inequalities_reduce — pins da API publica reduce_inequality
+// (include/symmath/inequalities/inequality_solve.hpp, motor movido do adaptador).
+//
+// Contrato pinado: resultado e uma UNIAO DISJUNTIVA de pecas (vetor, nao um no
+// unico cond_or) de atomos/conjuncoes nos nos canonicos cond_*; `empty_proven`
+// (com failure == None) e PROVA de vazio pela particicao completa, distinto de
+// recusa; recusa e `failure != FailureKind::None` + `reason` literal nomeado,
+// com pieces vazio e empty_proven falso. As comparacoes sao ESTRUTURAIS sobre
+// cada peca (igualdade de Expression) — nunca equivalent() (que nao desce em
+// Piecewise e nao e o canal desta API).
+//
+// Recorte pinado: racionais univariadas (numerador/denominador polinomiais)
+// sim; Abs/sin fora (non_polynomial_inequality); `==` segue a rota solve
+// (relation_is_equation_use_solve). Borda registrada: denominador
+// identicamente zero na forma NAO expandida (1/(x-x)) recusa
+// non_polynomial_inequality — o caminho den_deg.is_zero -> empty_proven do
+// motor nao e atingivel a partir dessas formas (ver docs/reduce_discontinuities.md).
+#include "harness.hpp"
+
+#include <symmath/inequalities/inequality_solve.hpp>
+
+#include <string>
+#include <vector>
+
+using namespace symmath;
+using namespace symmath::testing;
+
+namespace {
+
+Expression X() { return symbol("x"); }
+Expression Y() { return symbol("y"); }
+Expression N(long long v) { return number(v); }
+Expression neg(const Expression& e) { return make_mul({N(-1), e}); }
+
+// sqrt(2) na forma canonica da casa (Pow literal com expoente Rational).
+Expression sqrt2() { return pow(number(2), rational(1, 2)); }
+
+bool has_piece(const InequalityReductionResult& result, const Expression& piece) {
+  for (const Expression& actual : result.pieces)
+    if (actual == piece) return true;
+  return false;
+}
+
+// Sucesso com exatamente estas pecas, nesta ordem (fronteiras ordenadas pelo motor).
+void check_pieces(const InequalityReductionResult& result,
+                  const std::vector<Expression>& expected, const std::string& description) {
+  check(result.resolved() && result.failure == FailureKind::None && result.reason == nullptr &&
+            !result.empty_proven && result.pieces == expected,
+        description);
+}
+
+// Vazio PROVADO: sucesso (None) sem pecas, mas empty_proven — nunca recusa.
+void check_empty_proven(const InequalityReductionResult& result, const std::string& description) {
+  check(result.resolved() && result.failure == FailureKind::None && result.reason == nullptr &&
+            result.empty_proven && result.pieces.empty(),
+        description);
+}
+
+// Recusa nomeada: failure tipado + literal exato; pieces vazio, empty_proven falso.
+void check_refusal(const InequalityReductionResult& result, FailureKind expected_failure,
+                   const char* expected_reason, const std::string& description) {
+  check(!result.resolved() && result.failure == expected_failure && result.reason != nullptr &&
+            std::string(result.reason) == expected_reason && result.pieces.empty() &&
+            !result.empty_proven,
+        description);
+}
+
+void test_polynomials() {
+  const Expression x = X();
+  check_pieces(reduce_inequality(cond_greater(pow(x, 2), N(1)), x),
+               {cond_less(x, N(-1)), cond_greater(x, N(1))},
+               "x^2>1: pecas x<-1 e x>1 (uniao disjuntiva, ordem crescente)");
+  check_pieces(reduce_inequality(cond_less(pow(x, 2), N(1)), x),
+               {cond_and({cond_greater(x, N(-1)), cond_less(x, N(1))})},
+               "x^2<1: uma peca-conjuncao -1<x<1");
+  check_pieces(reduce_inequality(cond_geq(pow(x, 2), N(1)), x),
+               {cond_leq(x, N(-1)), cond_geq(x, N(1))},
+               "x^2>=1: pecas nao-estritas x<=-1 e x>=1");
+  check_empty_proven(reduce_inequality(cond_less(make_add({pow(x, 2), N(1)}), N(0)), x),
+                     "x^2+1<0: empty_proven (prova de vazio, nao recusa)");
+  // Estrito exclui o zero isolado; nao-estrito com quadrado fecha a reta toda.
+  check_pieces(reduce_inequality(cond_greater(pow(x, 2), N(0)), x),
+               {cond_less(x, N(0)), cond_greater(x, N(0))},
+               "x^2>0: x<0 ou x>0 (0 excluido pelo estrito)");
+  check_pieces(reduce_inequality(cond_leq(pow(make_add({x, N(-1)}), 2), N(0)), x),
+               {cond_equal(x, N(1))},
+               "(x-1)^2<=0: ponto isolado x==1");
+}
+
+void test_rational_with_discontinuities() {
+  const Expression x = X();
+  const InequalityReductionResult inv_gt = reduce_inequality(cond_greater(N(1) / x, N(1)), x);
+  check_pieces(inv_gt, {cond_and({cond_greater(x, N(0)), cond_less(x, N(1))})},
+               "1/x>1: 0<x<1 (descontinuidade em 0 divide o eixo)");
+  const InequalityReductionResult inv_geq = reduce_inequality(cond_geq(N(1) / x, N(1)), x);
+  check_pieces(inv_geq, {cond_and({cond_greater(x, N(0)), cond_leq(x, N(1))})},
+               "1/x>=1: 0<x<=1");
+  // PIN NEGATIVO explicito: 1/x>=1 NUNCA vira x>=0 (0 nao pertence, nem como
+  // peca solta nem como conjuncao com bound 0 inclusivo).
+  check(!has_piece(inv_geq, cond_geq(x, N(0))) && !has_piece(inv_geq, cond_greater(x, N(0))) &&
+            inv_geq.pieces.size() == 1u,
+        "1/x>=1: nenhuma peca x>=0 / x>0 solta (0 e descontinuidade, nao fronteira de solucao)");
+  check_pieces(reduce_inequality(cond_greater(make_add({x, N(1)}) / make_add({x, N(-1)}), N(0)), x),
+               {cond_less(x, N(-1)), cond_greater(x, N(1))},
+               "(x+1)/(x-1)>0: x<-1 ou x>1 (zeros do num e do den dividem o eixo)");
+  const InequalityReductionResult cancelled =
+      reduce_inequality(cond_greater(make_add({pow(x, 2), N(-1)}) / make_add({x, N(-1)}), N(0)), x);
+  // (x^2-1)/(x-1): o fator (x-1) cancela ALGEBRAICAMENTE, mas 1 continua
+  // descontinuidade — sem fusao de runs em torno de 1.
+  check_pieces(cancelled,
+               {cond_and({cond_greater(x, N(-1)), cond_less(x, N(1))}), cond_greater(x, N(1))},
+               "(x^2-1)/(x-1)>0: -1<x<1 e x>1, com furo em x=1");
+  check(!has_piece(cancelled, cond_geq(x, N(1))) && !has_piece(cancelled, cond_equal(x, N(1))),
+        "(x^2-1)/(x-1)>0: x=1 nao e solucao (descontinuidade nao se funde)");
+  const InequalityReductionResult self =
+      reduce_inequality(cond_greater(x / x, N(0)), x);
+  check_pieces(self, {cond_less(x, N(0)), cond_greater(x, N(0))},
+               "x/x>0: x<0 ou x>0 (cancelamento NAO apaga o furo em 0)");
+  check(!has_piece(self, cond_and({cond_greater(x, negative_infinity()),
+                                   cond_less(x, positive_infinity())})),
+        "x/x>0: nao vira reta inteira (furo em 0 preservado)");
+  check_pieces(reduce_inequality(cond_greater(N(1) / make_add({x, N(-1)}), N(0)), x),
+               {cond_greater(x, N(1))}, "1/(x-1)>0: x>1 (unica fronteira de descontinuidade)");
+  check_pieces(reduce_inequality(cond_greater(x / make_add({x, N(-1)}), N(0)), x),
+               {cond_less(x, N(0)), cond_greater(x, N(1))},
+               "x/(x-1)>0: x<0 ou x>1");
+}
+
+void test_irrational_denominator() {
+  const Expression x = X();
+  // Fronteiras irracionais certificadas (isolamento Sturm): -sqrt(2) < x < sqrt(2).
+  check_pieces(reduce_inequality(cond_greater(N(1) / make_add({pow(x, 2), N(-2)}), N(0)), x),
+               {cond_less(x, neg(sqrt2())), cond_greater(x, sqrt2())},
+               "1/(x^2-2)>0: -sqrt(2)<x<sqrt(2) (fronteiras radicais exatas)");
+}
+
+void test_zero_numerator_and_denominator() {
+  const Expression x = X();
+  check_empty_proven(reduce_inequality(cond_greater(N(0) / x, N(0)), x),
+                     "0/x>0: numerador zero => empty_proven");
+  check_empty_proven(
+      reduce_inequality(cond_greater(make_add({x, neg(x)}) / x, N(0)), x),
+      "(x-x)/x>0: numerador identicamente zero => empty_proven");
+  // Contraste nao-estrito: 0/x>=0 vale onde 0/x e definido — reta inteira.
+  check_pieces(reduce_inequality(cond_geq(N(0) / x, N(0)), x),
+               {cond_and({cond_greater(x, negative_infinity()),
+                          cond_less(x, positive_infinity())})},
+               "0/x>=0: reta inteira (conjuncao com infinitos canonicos)");
+  // Borda registrada (comportamento real do motor, nao o ideal): denominador
+  // identicamente zero na forma nao expandida recusa — o caminho
+  // den_deg.is_zero -> empty_proven nao e atingido por 1/(x-x).
+  check_refusal(reduce_inequality(cond_greater(N(1) / make_add({x, neg(x)}), N(0)), x),
+                FailureKind::NotSupported, "non_polynomial_inequality",
+                "1/(x-x)>0: recusa non_polynomial_inequality (borda: denominador identicamente zero nao expandido)");
+  check_refusal(reduce_inequality(cond_greater(N(1) / N(0), N(0)), x),
+                FailureKind::NotSupported, "constant_order_not_decidable",
+                "1/0>0: recusa constant_order_not_decidable (constante indefinida)");
+}
+
+void test_refusals_named() {
+  const Expression x = X();
+  check_refusal(reduce_inequality(cond_greater(make_fn(FnKind::Abs, {x}), N(1)), x),
+                FailureKind::NotSupported, "non_polynomial_inequality",
+                "abs(x)>1: fora da familia racional => non_polynomial_inequality");
+  check_refusal(reduce_inequality(cond_greater(make_fn(FnKind::Sin, {x}), N(0)), x),
+                FailureKind::NotSupported, "non_polynomial_inequality",
+                "sin(x)>0: fora da familia racional => non_polynomial_inequality");
+  check_refusal(reduce_inequality(cond_equal(x, N(1)), x),
+                FailureKind::InvalidArgument, "relation_is_equation_use_solve",
+                "x==1: equacao segue a rota solve => relation_is_equation_use_solve");
+  check_refusal(reduce_inequality(cond_not_equal(x, N(1)), x),
+                FailureKind::NotSupported, "relation_neq_unsupported",
+                "x!=1: complemento fora do recorte => relation_neq_unsupported");
+  check_refusal(reduce_inequality(cond_greater(Y(), N(0)), x),
+                FailureKind::InvalidArgument, "variable_not_in_relation",
+                "y>0 com variavel x: => variable_not_in_relation");
+  check_refusal(reduce_inequality(x, x),
+                FailureKind::InvalidArgument, "relation_not_an_atom",
+                "entrada nao-atomica (x solto): => relation_not_an_atom");
+}
+
+int symmath_suite_inequalities_reduce() {
+  test_polynomials();
+  test_rational_with_discontinuities();
+  test_irrational_denominator();
+  test_zero_numerator_and_denominator();
+  test_refusals_named();
+  return failures() == 0 ? 0 : 1;
+}
+
+SYM_MATH_REGISTER("inequalities_reduce", "algebra", symmath_suite_inequalities_reduce)
+}  // namespace

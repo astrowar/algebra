@@ -19,6 +19,12 @@ namespace {
 const char* const kExportedExprOps[] = {"diff", "intg", "lim", "series", "solve", "at",
                                         "simplify", "expand", "factor", "together", "apart",
                                         "cancel", "texp", "treduce", "numv",
+                                        /* [EXPAND-SIMPLIFY] família expand/simplify (faces da lib) */
+                                        "full_simplify", "expand_all", "trig_factor",
+                                        "function_expand", "power_expand", "complex_expand",
+                                        "refine", "piecewise_expand",
+                                        /* [REDUCE] enunciado lógico único (Reduce) */
+                                        "reduce",
                                         /* [SPEC-A4/LN-ALIAS] alias longo append-only de numv */
                                         "numeric", "substitute",
                                         "roots", "find_root", "n_sum", "n_product",
@@ -719,6 +725,66 @@ sm_status run_frontier_report(Fn fn, const char* text_arg, sm_result* out) {
   return emit_frontier_report(rep, out);
 }
 
+/* [EXPAND-SIMPLIFY] Slot opcional de hipóteses injetado pela sessão (mesmo
+ * transporte do intg): argc==1 -> Assumptions{}; argc==2 -> parse_assume_spec
+ * do argv[1] (spec mal escrita recusa, nunca é ignorada). */
+bool optional_assumptions(const char* const* argv, int argc, Assumptions* out) {
+  *out = Assumptions();
+  if (argc == 1) return true;
+  if (argc != 2) return false;
+  return parse_assume_spec(argv[1], out);
+}
+
+template <typename Fn>
+sm_status run_frontier_report_hyps(Fn fn, const char* const* argv, int argc, sm_result* out) {
+  Expression e;
+  sm_err_cat cat = SYM_ERR_NONE;
+  Assumptions hyps;
+  if (!text_to_expr(argv[0], &e, &cat) || !optional_assumptions(argv, argc, &hyps)) {
+    return SYM_OP_INVALID_ARG;
+  }
+  try {
+    return emit_frontier_report(fn(e, hyps), out);
+  } catch (...) {
+    return SYM_OP_INVALID_ARG;
+  }
+}
+
+template <typename Fn>
+sm_status run_pure(Fn fn, const char* text_arg, sm_result* out) {
+  Expression e;
+  sm_err_cat cat = SYM_ERR_NONE;
+  bool too_big = false;
+  if (!text_to_expr(text_arg, &e, &cat)) return SYM_OP_INVALID_ARG;
+  try {
+    Expression r = fn(e);
+    if (r.is_null()) return SYM_OP_ABSENT;
+    out->exact = true;
+    return expr_to_text(r, out, &too_big) ? SYM_OP_OK : SYM_OP_RESOURCE_LIMIT;
+  } catch (...) {
+    return SYM_OP_INVALID_ARG;
+  }
+}
+
+template <typename Fn>
+sm_status run_pure_hyps(Fn fn, const char* const* argv, int argc, sm_result* out) {
+  Expression e;
+  sm_err_cat cat = SYM_ERR_NONE;
+  Assumptions hyps;
+  if (!text_to_expr(argv[0], &e, &cat) || !optional_assumptions(argv, argc, &hyps)) {
+    return SYM_OP_INVALID_ARG;
+  }
+  bool too_big = false;
+  try {
+    Expression r = fn(e, hyps);
+    if (r.is_null()) return SYM_OP_ABSENT;
+    out->exact = true;
+    return expr_to_text(r, out, &too_big) ? SYM_OP_OK : SYM_OP_RESOURCE_LIMIT;
+  } catch (...) {
+    return SYM_OP_INVALID_ARG;
+  }
+}
+
 /* [NUMV/NOME] A ausência de digitização ganha NOME quando a árvore carrega π/e como constantes
  * simbólicas (missão repl-expand item 4: semântica nomeada honesta). MEDIDO (evidence/probe_pi.cpp):
  * n_value(pi,n)/n_value(e,n) devolvem BoundKind::Unknown — contrato de numeric/value.hpp exige
@@ -1342,6 +1408,104 @@ static void publish_inequality_solution(const InequalitySolution& solution, sm_r
   expr_to_text(list(solution.pieces), out, too_big);
 }
 
+/* [REDUCE] reduce(expr, x) / reduce([exprs], [vars]): enunciado lógico ÚNICO.
+ * Desigualdade pura: mesma amostragem entre críticos do solve, mas as peças
+ * são dobradas em `or` (uma peça sai como ela mesma; vazio provado espelha o
+ * op_solve). Equação(s): reduce_equations da lib (disjunção de ligações).
+ * Sistemas mistos seguem para reduce_equations (filtros aplicados pelo solve). */
+sm_status op_reduce(const char* const* argv, int argc, sm_result* out) {
+  if (argc != 2) {
+    copy_capped("reduce_arity", out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+    return SYM_OP_INVALID_ARG;
+  }
+  std::vector<Expression> eqs, unk;
+  bool too_big = false;
+  for (int slot = 0; slot < 2; ++slot) {
+    sm_parse_ctx ctx;
+    memset(&ctx, 0, sizeof(ctx));
+    const sm_u16 root = sm_parse(&ctx, argv[slot]);
+    if (root == (sm_u16)-1) return SYM_OP_INVALID_ARG;
+    Expression head_e;
+    if (!convert(ctx, root, &head_e)) return SYM_OP_INVALID_ARG;
+    std::vector<Expression>& dest = slot == 0 ? eqs : unk;
+    if (is_list(head_e)) {
+      /* [REDUCE/UAF] args() devolve o vetor POR VALOR: chamar duas vezes
+       * (begin() e end()) cria DOIS temporários com buffers distintos e
+       * assign() calculava a distância entre ponteiros de alocações
+       * diferentes (garbage -> std::length_error, terminate no REPL para
+       * 'reduce([x^2-2==0], x)'). Cópia ÚNICA nomeada primeiro — mesmo
+       * padrão já registrado em op_solve e na rota forma-expressão. */
+      const std::vector<Expression> items = head_e.args();
+      dest.assign(items.begin(), items.end());
+    } else {
+      dest.push_back(head_e);
+    }
+  }
+  if (eqs.empty() || unk.empty()) return SYM_OP_INVALID_ARG;
+  /* Desigualdade pura (única, relacao != Equal): núcleo de amostragem. */
+  if (eqs.size() == 1u) {
+    InequalityConstraint probe;
+    if (constraint_from_expression(eqs[0], &probe) && probe.relation != Relation::Equal) {
+      if (unk.size() != 1u) {
+        copy_capped("solve_needs_single_variable", out->qualifier, sizeof(out->qualifier),
+                    NULL_BOOL());
+        return SYM_OP_NOT_SUPPORTED;
+      }
+      InequalitySolution solution;
+      const char* why = nullptr;
+      if (!solve_inequality_core(eqs[0], unk[0], &solution, &why)) {
+        copy_capped(why, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+        return SYM_OP_NOT_SUPPORTED;
+      }
+      out->n_entries = 1;
+      out->exact = true;
+      copy_capped(solve_status_name(SolveStatus::Complete), out->qualifier, sizeof(out->qualifier),
+                  NULL_BOOL());
+      copy_capped("metodo:amostragem_exata_entre_criticos;criticos:enumeracao_completa_do_solver",
+                  out->conditions, sizeof(out->conditions), NULL_BOOL());
+      if (solution.empty_proven) {
+        copy_capped("sem solucoes (conjunto vazio provado)", out->text, sizeof(out->text),
+                    NULL_BOOL());
+        return SYM_OP_OK;
+      }
+      const Expression statement = solution.pieces.size() == 1u
+                                       ? solution.pieces[0]
+                                       : make_fn(FnKind::EvOr, solution.pieces);
+      return expr_to_text(statement, out, &too_big) ? SYM_OP_OK : SYM_OP_RESOURCE_LIMIT;
+    }
+  }
+  /* identidade provada (x==x): todo valor satisfaz — enunciado = reta inteira
+   * (mesma forma que a face de desigualdades publica para o caso constante). */
+  if (eqs.size() == 1u && unk.size() == 1u) {
+    InequalityConstraint identity;
+    if (constraint_from_expression(eqs[0], &identity) && identity.relation == Relation::Equal &&
+        equivalent(identity.lhs, identity.rhs)) {
+      out->n_entries = 1;
+      out->exact = true;
+      copy_capped(solve_status_name(SolveStatus::Complete), out->qualifier, sizeof(out->qualifier),
+                  NULL_BOOL());
+      const Expression full_line = cond_and({cond_greater(unk[0], negative_infinity()),
+                                             cond_less(unk[0], positive_infinity())});
+      return expr_to_text(full_line, out, &too_big) ? SYM_OP_OK : SYM_OP_RESOURCE_LIMIT;
+    }
+  }
+  try {
+    const ReductionResult reduced = reduce_equations(eqs, unk, Assumptions(), SolveOptions());
+    if (!reduced.resolved()) {
+      copy_capped("reduce_statement_absent", out->qualifier, sizeof(out->qualifier),
+                  NULL_BOOL());
+      return SYM_OP_NOT_SUPPORTED;
+    }
+    out->n_entries = 1;
+    out->exact = true;
+    copy_capped(solve_status_name(SolveStatus::Complete), out->qualifier, sizeof(out->qualifier),
+                NULL_BOOL());
+    return expr_to_text(reduced.statement, out, &too_big) ? SYM_OP_OK : SYM_OP_RESOURCE_LIMIT;
+  } catch (...) {
+    return SYM_OP_INVALID_ARG;
+  }
+}
+
 sm_status op_solve(const char* const* argv, int argc, sm_result* out) {
   /* Formas: solve(eq,x) ou solve([eq1,eq2],[x,y]) */
   std::vector<Expression> eqs, unk;
@@ -1935,37 +2099,21 @@ sm_status dispatch(void* user, sm_op op, const char* const* argv, int argc,
     case SYM_OP_LIMIT: return op_limit(argv, argc, out);
     case SYM_OP_SERIES: return op_series(argv, argc, out);
     case SYM_OP_SIMPLIFY:
-      return run_frontier_report<>([](const Expression& e) { return simplify_report(e); },
-                                   argv[0], out);
-    case SYM_OP_EXPAND: {
-      try {
-        Expression e;
-        sm_err_cat cat = SYM_ERR_NONE;
-        bool big = false;
-        if (!text_to_expr(argv[0], &e, &cat)) {
-          return SYM_OP_INVALID_ARG;
-        }
-        out->exact = true;
-        Expression r = expand(e);
-        if (r.is_null()) {
-          return SYM_OP_ABSENT;
-        }
-        if (!expr_to_text(r, out, &big)) {
-          return SYM_OP_RESOURCE_LIMIT;
-        }
-        return SYM_OP_OK;
-      } catch (...) {
-        return SYM_OP_INVALID_ARG;
-      }
-    }
+      return run_frontier_report_hyps(
+          [](const Expression& e, const Assumptions& hyps) { return simplify_report(e, hyps); },
+          argv, argc, out);
+    case SYM_OP_EXPAND:
+      return run_pure_hyps([](const Expression& e, const Assumptions& hyps) { return expand(e, hyps); },
+                           argv, argc, out);
     case SYM_OP_FACTOR:
       // [SHC-226 / BATCH-ui-seam-fixes member 1] The factor door now routes through the PUBLIC
       // factor_report sibling (SHC-195) instead of pure factor(): interrupted scans and domain
       // refusals reach the user as typed statuses with named reasons via the SAME emission helper
       // extracted for SHC-223 (that extraction was built for exactly this moment). The report's
       // expression echoes the INPUT under refusal and is never published as an outcome.
-      return run_frontier_report<>(
-          [](const Expression& e) { return factor_report(e); }, argv[0], out);
+      return run_frontier_report_hyps(
+          [](const Expression& e, const Assumptions& hyps) { return factor_report(e, hyps); },
+          argv, argc, out);
     case SYM_OP_TOGETHER:
       return run_frontier_report<>(
           [](const Expression& e) { return together_report(e); }, argv[0], out);
@@ -2001,6 +2149,7 @@ sm_status dispatch(void* user, sm_op op, const char* const* argv, int argc,
     case SYM_OP_NUMERIC: return op_numeric(argv, argc, out);
     case SYM_OP_EQUIVALENT: return op_equivalent(argv, argc, out);
     case SYM_OP_SOLVE: return op_solve(argv, argc, out);
+    case SYM_OP_REDUCE: return op_reduce(argv, argc, out);
     case SYM_OP_DEQ: return op_deq(argv, argc, out);
     case SYM_OP_LIST: return op_list(argv, argc, out);
     case SYM_OP_MAP: return op_map(argv, argc, out);
@@ -2012,6 +2161,10 @@ sm_status dispatch(void* user, sm_op op, const char* const* argv, int argc,
     case SYM_OP_N_INTEGRATE: return op_n_integrate(argv, argc, out);
     case SYM_OP_OPTIMIZE: return op_optimize(argv, argc, out);
     case SYM_OP_EVAL_AT: return op_eval_at(argv, argc, out);
+    case SYM_OP_MATCHQ: return op_matchq(argv, argc, out);
+    case SYM_OP_MATCH: return op_match(argv, argc, out);
+    case SYM_OP_CASES: return op_cases(argv, argc, out);
+    case SYM_OP_REPLACE_PAT: return op_replace_pat(argv, argc, out);
     case SYM_OP_TRIG_EXPAND: {
       try {
         Expression e;
@@ -2054,6 +2207,27 @@ sm_status dispatch(void* user, sm_op op, const char* const* argv, int argc,
         return SYM_OP_INVALID_ARG;
       }
     }
+    case SYM_OP_FULL_SIMPLIFY:
+      return run_frontier_report_hyps(
+          [](const Expression& e, const Assumptions& hyps) { return full_simplify_report(e, hyps); },
+          argv, argc, out);
+    case SYM_OP_EXPAND_ALL:
+      return run_pure_hyps([](const Expression& e, const Assumptions& hyps) { return expand_all(e, hyps); },
+                           argv, argc, out);
+    case SYM_OP_TRIG_FACTOR:
+      return run_frontier_report<>(
+          [](const Expression& e) { return trig_factor_report(e); }, argv[0], out);
+    case SYM_OP_FUNCTION_EXPAND:
+      return run_pure(function_expand, argv[0], out);
+    case SYM_OP_POWER_EXPAND:
+      return run_pure_hyps(power_expand, argv, argc, out);
+    case SYM_OP_COMPLEX_EXPAND:
+      return run_pure_hyps([](const Expression& e, const Assumptions& hyps) { return complex_expand(e, hyps); },
+                           argv, argc, out);
+    case SYM_OP_REFINE:
+      return run_pure_hyps(refine, argv, argc, out);
+    case SYM_OP_PIECEWISE_EXPAND:
+      return run_pure(piecewise_expand, argv[0], out);
     case SYM_OP_DECLARE_FN:
       return op_declare_fn(argv, argc, out); /* [DECL-FIRST] registro de declarações */
     case SYM_OP_SET_PRECISION: {

@@ -12,6 +12,7 @@
 
 #include "symmath/inequalities/analysis.hpp"
 #include "symmath/inequalities/inequality.hpp"
+#include "symmath/inequalities/inequality_solve.hpp"   // reduce_inequality (motor movido do adaptador)
 #include "symmath/inequalities/transformations.hpp"
 #include "symmath/core/failure_matrix.hpp"
 
@@ -580,6 +581,53 @@ void test_solve_com_filtro_de_desigualdades() {
 }
 
 
+// --- Grupo 7: reduce_inequality — API pública do motor de desigualdades -----------------
+
+void test_reduce_inequality_api() {
+  const Expression x = X();
+  // Polinômio: x²>1 ⇔ x<-1 ∨ x>1 (peças disjuntivas nos nós canônicos cond_*).
+  InequalityReductionResult quad = reduce_inequality(cond_greater(pow(x, number(2)), N(1)), x);
+  check(quad.resolved() && quad.reason == nullptr && !quad.empty_proven && quad.pieces.size() == 2 &&
+            quad.pieces[0] == cond_less(x, N(-1)) && quad.pieces[1] == cond_greater(x, N(1)),
+        "reduce_inequality: x^2>1 devolve peças x<-1 e x>1");
+  // Irracional certificado: x²-2>0 ⇔ x<-√2 ∨ x>√2 (isolamento Sturm + radical do solver).
+  InequalityReductionResult irrat = reduce_inequality(cond_greater(pow(x, number(2)), N(2)), x);
+  check(irrat.resolved() && irrat.pieces.size() == 2 &&
+            irrat.pieces[1] == cond_greater(x, pow(number(2), rational(1, 2))),
+        "reduce_inequality: x^2-2>0 publica a fronteira radical √2 exata");
+  // Racional com descontinuidade: 1/x>=1 ⇔ 0<x<=1 (0 divide o eixo, nunca fusão).
+  InequalityReductionResult rac = reduce_inequality(cond_geq(number(1) / x, N(1)), x);
+  check(rac.resolved() && rac.pieces.size() == 1 &&
+            rac.pieces[0] == cond_and({cond_greater(x, N(0)), cond_leq(x, N(1))}),
+        "reduce_inequality: 1/x>=1 => 0<x<=1 (descontinuidade estrita em 0)");
+  // Raiz isolada não-estrita: (x-1)²<=0 ⇔ x==1.
+  InequalityReductionResult iso = reduce_inequality(cond_leq(pow(make_add({x, N(-1)}), number(2)), N(0)), x);
+  check(iso.resolved() && iso.pieces.size() == 1 && iso.pieces[0] == cond_equal(x, N(1)),
+        "reduce_inequality: (x-1)^2<=0 => peça isolada x==1");
+  // Vazio PROVADO (partição completa): x²+1<0.
+  InequalityReductionResult vazio = reduce_inequality(cond_less(make_add({pow(x, number(2)), N(1)}), N(0)), x);
+  check(vazio.resolved() && vazio.empty_proven && vazio.pieces.empty(),
+        "reduce_inequality: x^2+1<0 => empty_proven (prova, não ausência silenciosa)");
+  // Recusas nomeadas exatas (literais preservados do adaptador) + FailureKind tipado.
+  InequalityReductionResult eq = reduce_inequality(cond_equal(x, N(1)), x);
+  check(!eq.resolved() && eq.failure == FailureKind::InvalidArgument &&
+            std::string(eq.reason) == "relation_is_equation_use_solve" && eq.pieces.empty(),
+        "reduce_inequality: == recusa 'relation_is_equation_use_solve' (rota solve)");
+  InequalityReductionResult neq = reduce_inequality(cond_not_equal(x, N(1)), x);
+  check(!neq.resolved() && neq.failure == FailureKind::NotSupported &&
+            std::string(neq.reason) == "relation_neq_unsupported",
+        "reduce_inequality: != recusa 'relation_neq_unsupported'");
+  InequalityReductionResult transc = reduce_inequality(cond_greater(sin_of(x), N(0)), x);
+  check(!transc.resolved() && std::string(transc.reason) == "non_polynomial_inequality",
+        "reduce_inequality: sin(x)>0 fora da família racional => 'non_polynomial_inequality'");
+  InequalityReductionResult ausente = reduce_inequality(cond_greater(Y(), N(0)), x);
+  check(!ausente.resolved() && std::string(ausente.reason) == "variable_not_in_relation",
+        "reduce_inequality: variável pedida ausente => 'variable_not_in_relation'");
+  InequalityReductionResult nao_atomo = reduce_inequality(x, x);
+  check(!nao_atomo.resolved() && std::string(nao_atomo.reason) == "relation_not_an_atom",
+        "reduce_inequality: entrada não-atômica => 'relation_not_an_atom'");
+}
+
 static int symmath_suite_inequalities() {
   group("inequalities");
   test_relation_tabelas_fechadas();
@@ -602,6 +650,7 @@ static int symmath_suite_inequalities() {
   test_exp_monotonico();
   test_valor_absoluto_expansoes();
   test_solve_com_filtro_de_desigualdades();
+  test_reduce_inequality_api();
   return failures();
 }
 

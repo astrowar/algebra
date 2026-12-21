@@ -220,6 +220,12 @@ bool is_expression_op_name(const std::string& n) {
   static const char* const kExprOps[] = {"diff", "intg", "lim", "series", "solve", "at",
                                          "simplify", "expand", "factor", "together", "apart",
                                          "cancel", "texp", "treduce", "numv",
+                                         /* [EXPAND-SIMPLIFY] família expand/simplify */
+                                         "full_simplify", "expand_all", "trig_factor",
+                                         "function_expand", "power_expand", "complex_expand",
+                                         "refine", "piecewise_expand",
+                                         /* [REDUCE] Reduce como forma-expressão */
+                                         "reduce",
                                          /* [SPEC-A4/LN-ALIAS] alias longo append-only de numv */
                                          "numeric", "substitute",
                                          "roots", "find_root", "n_sum", "n_product",
@@ -502,6 +508,27 @@ bool convert_fn(const sm_parse_ctx& pc, const sm_node& nd, Expression* out) {
       *out = a ^ (number(1) / number(2));
       return true;
     }
+  }
+  /* [EXPAND-SIMPLIFY] piecewise(cond, valor, ...) — nó Piecewise da lib, não
+   * Fn: pares (condição, valor) + `otherwise` opcional no fim (nº ímpar de
+   * argumentos). Sem pares completos a fábrica recusa (canal nomeado da borda). */
+  if (kind == FnKind::None && fn_name == "piecewise") {
+    if (nd.n_kids < 2u) return false;
+    for (j = 0; j < nd.n_kids; j++) {
+      Expression a;
+      if (!convert(pc, pc.kids[nd.kids_off + j], &a)) return false;
+      args.push_back(a);
+    }
+    const std::size_t pair_count = args.size() % 2u == 1u ? args.size() - 1u : args.size();
+    try {
+      *out = pair_count == args.size() ? piecewise(args, Expression())
+                                       : piecewise(std::vector<Expression>(args.begin(),
+                                                                            args.begin() + pair_count),
+                                                   args.back());
+    } catch (...) {
+      return false;
+    }
+    return true;
   }
   if (kind == FnKind::None) {
     return false; /* catalogo fechado: nome fora vira recusa, nao palpite */

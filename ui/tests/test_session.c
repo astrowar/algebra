@@ -386,10 +386,13 @@ static void test_banner(void) {
    * (gap a11 da auditoria REPL; sem CMD novo); atualização PROPOSITAIS deste lote: 67→69 funcs.
    * e em [WORKFLOW-399] com 'vadd'/'vsub' — soma/diferença de vetores (entidade
    * Vector, não aritmética de List); atualização PROPOSITAIS deste lote: 69→71 funcs.
+   * e em [EXPAND-SIMPLIFY] com a família expand/simplify + 'piecewise' (9 nomes);
+   * atualização PROPOSITAIS deste lote: 71→80 funcs.
+   * e em [REDUCE] com 'reduce' (1 nome); atualização PROPOSITAIS deste lote: 80→81 funcs.
    * O pin fixa o numero ATUAL;
    * qualquer outra adicao ao catalogo tem de atualiza-lo aqui de proposito,
    * nunca por regeneracao silenciosa. */
-  HT_CHECK(strstr(buf, "71 funcs") != NULL);
+  HT_CHECK(strstr(buf, "81 funcs") != NULL);
   HT_CHECK(strstr(buf, "3 consts") != NULL);
   HT_CHECK(strstr(buf, ":help") != NULL);
   /* overflow devolve apresentacao vazia, nunca truncamento/lixo */

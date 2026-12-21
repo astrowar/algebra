@@ -126,6 +126,7 @@ add_library(symmath
   src/inequalities/inequality.cpp      # [DESIG-FASE1] módulo dedicado de desigualdades (spec do dono)
   src/inequalities/analysis.cpp        # SignAnalysis (§13) + verificação por instanciação
   src/inequalities/transformations.cpp # regras §3/§4/§5/§11 com condições suficientes publicadas
+  src/inequalities/inequality_solve.cpp # [INEQ-SOLVE] reduce_inequality: motor de desigualdades movido do adaptador (amostragem exata + isolamento Sturm)
   src/engine/composition.cpp
   src/engine/definitions.cpp
   src/engine/limits.cpp
@@ -380,6 +381,19 @@ add_test(NAME math_algebra COMMAND symmath_math_algebra algebra)
 # `ctest -R algebra` continua válido (casa os dois) e o gate do portão vê a nova âncora verde.
 add_test(NAME math_algebra_rational_reduce COMMAND symmath_math_algebra algebra_rational_reduce)
 add_test(NAME math_algebra_groebner COMMAND symmath_math_algebra algebra_groebner)
+# engine/patterns: replicação do tutorial Wolfram "Patterns" (headed/named/literal/
+# Except/sequências/Repeated/Longest-Shortest), oráculo wolframscript 12.3 (append-only)
+target_sources(symmath_math_algebra PRIVATE tests/engine_patterns_test.cpp)
+add_test(NAME math_algebra_engine_patterns COMMAND symmath_math_algebra engine_patterns)
+# algebra/piecewise_expand: PiecewiseExpand (oraculo 12.3, append-only)
+target_sources(symmath_math_algebra PRIVATE tests/algebra_piecewise_expand_test.cpp)
+add_test(NAME math_algebra_piecewise_expand COMMAND symmath_math_algebra algebra_piecewise_expand)
+# inequalities/reduce_inequality: API publica de desigualdades racionais (append-only)
+target_sources(symmath_math_algebra PRIVATE tests/inequalities_reduce_test.cpp)
+add_test(NAME math_algebra_inequalities_reduce COMMAND symmath_math_algebra inequalities_reduce)
+# algebra/refine_literal: refine sob hipoteses com expoentes na forma do REPL (append-only)
+target_sources(symmath_math_algebra PRIVATE tests/algebra_refine_literal_test.cpp)
+add_test(NAME math_algebra_refine_literal COMMAND symmath_math_algebra algebra_refine_literal)
 # pattern_match: módulo interno DESATIVADO por padrão (define
 # SYMMATH_PATTERN_MATCH_ENABLED). Ligar com -DSYMMATH_PATTERN_MATCH_ENABLED=ON
 # inclui o módulo + a suíte; até lá, o motor de produção não depende dele.
