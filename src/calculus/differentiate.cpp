@@ -84,33 +84,39 @@ const char* derivative_gap_reason(const Expression& expression, const Expression
                                   const Assumptions& assumptions) {
   if (expression.is_null()) return nullptr;
   if (is_derivative(expression)) {
-    const auto args = expression.args();
-    if (args.size() != 2 || !is_list(args[1])) return "derivative_chain_undetermined";
+    if (ast_arg_count(expression) != 2 || !is_list(ast_arg_at(expression, 1)))
+      return "derivative_chain_undetermined";
+    const Expression orders_list = ast_arg_at(expression, 1);
     bool pair_form = false;
-    for (const Expression& element : args[1].args()) {
+    const std::size_t orders_count = ast_arg_count(orders_list);
+    for (std::size_t ei = 0; ei < orders_count; ++ei) {
+      const Expression element = ast_arg_at(orders_list, ei);
       if (!is_list(element)) continue;
       pair_form = true;
-      const auto parts = element.args();
-      if (parts.size() == 2 && expr_equal(parts[0], variable)) return nullptr;   // par casado: não é gap
+      if (ast_arg_count(element) == 2 && expr_equal(ast_arg_at(element, 0), variable))
+        return nullptr;   // par casado: não é gap
     }
     if (pair_form) return "derivative_chain_undetermined";   // par wrt outra variável
     // forma só-de-ordens: gap salvo FunctionOf(raiz-da-cadeia, var) declarado + ordens inteiras.
     Expression root = expression;
     bool orders_ok = true;
-    while (is_derivative(root) && root.args().size() == 2 && is_list(root.args()[1])) {
-      for (const Expression& element : root.args()[1].args()) {
-        const auto value = element.try_rational();
+    while (is_derivative(root) && ast_arg_count(root) == 2 && is_list(ast_arg_at(root, 1))) {
+      const Expression chain_orders = ast_arg_at(root, 1);
+      const std::size_t chain_count = ast_arg_count(chain_orders);
+      for (std::size_t i = 0; i < chain_count; ++i) {
+        const auto value = ast_arg_at(chain_orders, i).try_rational();
         if (!value || !value->is_integer() || !value->numerator().fits_long_long())
           orders_ok = false;
       }
-      root = root.args()[0];
+      root = ast_arg_at(root, 0);
     }
     if (!orders_ok) return "derivative_chain_undetermined";
     if (!assumptions.has_function_of(root, variable)) return "derivative_chain_undetermined";
     return nullptr;   // cadeia declarada: este átomo FECHA; eventual null vem de outro lugar
   }
-  for (const Expression& child : expression.args()) {
-    const char* reason = derivative_gap_reason(child, variable, assumptions);
+  const std::size_t arg_count = ast_arg_count(expression);
+  for (std::size_t i = 0; i < arg_count; ++i) {
+    const char* reason = derivative_gap_reason(ast_arg_at(expression, i), variable, assumptions);
     if (reason) return reason;
   }
   return nullptr;
@@ -178,9 +184,11 @@ bool is_derivative_operator(const Expression& expression) { return is_derivative
 std::vector<long long> derivative_orders(const Expression& expression) {
   std::vector<long long> orders;
   if (!is_derivative(expression)) return orders;
-  const auto args = expression.args();
-  if (args.size() < 2 || !is_list(args[1])) return orders;
-  for (const auto& element : args[1].args()) {
+  if (ast_arg_count(expression) < 2 || !is_list(ast_arg_at(expression, 1))) return orders;
+  const Expression orders_list = ast_arg_at(expression, 1);
+  const std::size_t orders_count = ast_arg_count(orders_list);
+  for (std::size_t i = 0; i < orders_count; ++i) {
+    const Expression element = ast_arg_at(orders_list, i);
     if (element.type() != NodeType::Rational) continue;
     // Ordens de derivação são contagens pequenas. Fora do intervalo ignoramos em vez de
     // truncar; copiamos o valor porque rational_value() devolve por valor.
@@ -205,12 +213,14 @@ bool try_derivative_orders(const Expression& expression,
     failure = FailureKind::None;
     return true;
   }
-  const auto args = expression.args();
-  if (args.size() < 2 || !is_list(args[1])) {
+  if (ast_arg_count(expression) < 2 || !is_list(ast_arg_at(expression, 1))) {
     failure = FailureKind::InvalidArgument;   // Derivative malformado: ilegível, nunca mudo
     return false;
   }
-  for (const auto& element : args[1].args()) {
+  const Expression orders_list = ast_arg_at(expression, 1);
+  const std::size_t orders_count = ast_arg_count(orders_list);
+  for (std::size_t i = 0; i < orders_count; ++i) {
+    const Expression element = ast_arg_at(orders_list, i);
     // Não-Racional (símbolo 'n' etc.): fora-do-contrato — nunca vira ordem zero fabricated.
     if (element.type() != NodeType::Rational) {
       failure = FailureKind::InvalidArgument;
@@ -270,19 +280,22 @@ bool try_mixed_partial(const Expression& operator_expression,
     failure = FailureKind::InvalidArgument;   // sem nó-misto: não há canal de variáveis aqui
     return false;
   }
-  const auto args = operator_expression.args();
-  if (args.size() < 2 || !is_list(args[1])) {
+  if (ast_arg_count(operator_expression) < 2 || !is_list(ast_arg_at(operator_expression, 1))) {
     failure = FailureKind::InvalidArgument;
     return false;
   }
-  for (const auto& element : args[1].args()) {
+  const Expression orders_list = ast_arg_at(operator_expression, 1);
+  const std::size_t orders_count = ast_arg_count(orders_list);
+  for (std::size_t i = 0; i < orders_count; ++i) {
+    const Expression element = ast_arg_at(orders_list, i);
     if (!is_list(element) || ast_arg_count(element) != 2) {
       failure = FailureKind::InvalidArgument;   // incl. operador só-de-ordens (Rational ≠ par)
       return false;
     }
-    const auto parts = element.args();
-    const auto value = parts[1].try_rational();
-    if (parts[0].is_null() || !value || value->denominator() != Integer{1}) {
+    const Expression part0 = ast_arg_at(element, 0);
+    const Expression part1 = ast_arg_at(element, 1);
+    const auto value = part1.try_rational();
+    if (part0.is_null() || !value || value->denominator() != Integer{1}) {
       failure = FailureKind::InvalidArgument;
       return false;
     }
@@ -291,7 +304,7 @@ bool try_mixed_partial(const Expression& operator_expression,
       failure = FailureKind::InvalidArgument;
       return false;
     }
-    entries.push_back(DiffVar{parts[0], parts[1]});
+    entries.push_back(DiffVar{part0, part1});
   }
   return true;
 }
@@ -302,10 +315,10 @@ bool try_mixed_partial(const Expression& operator_expression,
 DerivativeVectorResult derive_vector(const Expression& vector_expression,
                                      const Expression& variable) {
   if (!is_list(vector_expression)) return invalid_container();
-  const std::vector<Expression> elements = vector_expression.args();
   DerivativeVectorResult result;
-  for (std::size_t index = 0; index < elements.size(); ++index) {
-    const auto derivative = diff_core(elements[index], variable, Assumptions{});
+  const std::size_t element_count = ast_arg_count(vector_expression);
+  for (std::size_t index = 0; index < element_count; ++index) {
+    const auto derivative = diff_core(ast_arg_at(vector_expression, index), variable, Assumptions{});
     if (!derivative)
       return blocked(result, index, FailureKind::NotSupported);   // ausencia honesta, sem palpite
     result.derivatives.push_back(*derivative);

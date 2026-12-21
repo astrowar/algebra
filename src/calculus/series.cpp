@@ -179,8 +179,9 @@ bool collect_window_ok(const Expression& expr) {
     default:
       return false;
   }
-  for (const Expression& arg : expr.args())
-    if (!collect_window_ok(arg)) return false;
+  const std::size_t arg_count = ast_arg_count(expr);
+  for (std::size_t i = 0; i < arg_count; ++i)
+    if (!collect_window_ok(ast_arg_at(expr, i))) return false;
   return true;
 }
 
@@ -256,8 +257,9 @@ Expression collect_powers(const Expression& expr, BranchCtx ctx) {
 bool series_coefficient_ok(const Expression& value) {
   if (!calc_detail::is_closed_form(value)) return false;   // símbolo livre/fora-do-domínio
   if (value.type() == NodeType::Fn) return false;          // fatia estreita TRG-03d: sem Fn aplicado
-  for (const Expression& arg : value.args())
-    if (!series_coefficient_ok(arg)) return false;
+  const std::size_t arg_count = ast_arg_count(value);
+  for (std::size_t i = 0; i < arg_count; ++i)
+    if (!series_coefficient_ok(ast_arg_at(value, i))) return false;
   return true;
 }
 
@@ -301,8 +303,9 @@ long long series_count_literal_invalid_log_nodes(const Expression& node,
     const auto arg_at_point = calc_detail::eval_at(ast_arg_at(node, 0), x, x0).try_rational();
     if (arg_at_point && arg_at_point->is_negative()) ++occurrences;
   }
-  for (const Expression& child : node.args())
-    occurrences += series_count_literal_invalid_log_nodes(child, x, x0);
+  const std::size_t arg_count = ast_arg_count(node);
+  for (std::size_t i = 0; i < arg_count; ++i)
+    occurrences += series_count_literal_invalid_log_nodes(ast_arg_at(node, i), x, x0);
   return occurrences;
 }
 
@@ -534,16 +537,19 @@ struct ResidualInfo {
 std::optional<ResidualInfo> find_residual(const Expression& expression) {
   if (expression.is_null()) return std::nullopt;
   if (expression.type() == NodeType::Fn && expression.fn_kind() == FnKind::BigO) {
-    const auto args = expression.args();
-    if (args.size() == 1 && args[0].type() == NodeType::Pow) {
-      const auto power = args[0].args()[1].try_rational();
-      if (power && power->is_integer() && power->numerator().fits_long_long())
-        return ResidualInfo{args[0].args()[0], power->numerator().to_long_long()};
+    if (ast_arg_count(expression) == 1) {
+      const Expression first = ast_arg_at(expression, 0);
+      if (first.type() == NodeType::Pow) {
+        const auto power = ast_arg_at(first, 1).try_rational();
+        if (power && power->is_integer() && power->numerator().fits_long_long())
+          return ResidualInfo{ast_arg_at(first, 0), power->numerator().to_long_long()};
+      }
     }
     return std::nullopt;
   }
-  for (const auto& arg : expression.args())
-    if (const auto found = find_residual(arg)) return found;
+  const std::size_t arg_count = ast_arg_count(expression);
+  for (std::size_t i = 0; i < arg_count; ++i)
+    if (const auto found = find_residual(ast_arg_at(expression, i))) return found;
   return std::nullopt;
 }
 
@@ -557,8 +563,9 @@ Expression strip_residual(const Expression& expression) {
     return expression;
   std::vector<Expression> kept;
   bool changed = false;
-  for (const auto& arg : expression.args()) {
-    const Expression child = strip_residual(arg);
+  const std::size_t arg_count = ast_arg_count(expression);
+  for (std::size_t i = 0; i < arg_count; ++i) {
+    const Expression child = strip_residual(ast_arg_at(expression, i));
     changed = changed || child.is_null();
     if (!child.is_null()) kept.push_back(child);
   }
@@ -676,8 +683,9 @@ Expression big_o(const Expression& term, long long order) {
 bool has_residual_term(const Expression& expression) {
   if (expression.is_null()) return false;
   if (expression.type() == NodeType::Fn && expression.fn_kind() == FnKind::BigO) return true;
-  for (const auto& argument : expression.args())
-    if (has_residual_term(argument)) return true;
+  const std::size_t arg_count = ast_arg_count(expression);
+  for (std::size_t i = 0; i < arg_count; ++i)
+    if (has_residual_term(ast_arg_at(expression, i))) return true;
   return false;
 }
 
@@ -738,8 +746,9 @@ namespace {
 // O nó menciona estruturalmente o símbolo do somatório?
 bool mentions_index(const Expression& node, const Expression& index) {
   if (expr_equal(node, index)) return true;
-  for (const Expression& arg : node.args())
-    if (mentions_index(arg, index)) return true;
+  const std::size_t arg_count = ast_arg_count(node);
+  for (std::size_t i = 0; i < arg_count; ++i)
+    if (mentions_index(ast_arg_at(node, i), index)) return true;
   return false;
 }
 

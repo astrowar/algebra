@@ -2,6 +2,7 @@
 // vem da camada canonica compartilhada (internal/poly_canon); nada de segunda verdade numerica.
 #include "calculus/diff_detail.hpp"
 
+#include "internal/ast_args.hpp"
 #include "internal/node_build.hpp"
 #include "internal/poly_canon.hpp"
 #include "internal/fn_catalog.hpp"
@@ -58,7 +59,9 @@ Expression collapse_mul(const std::vector<Expression>& factors) {   // [CONSTREF
 Expression tidy(const Expression& expression) {
   std::vector<Expression> kids;
   bool changed = false;
-  for (const Expression& kid : expression.args()) {
+  const std::size_t arg_count = ast_arg_count(expression);
+  for (std::size_t i = 0; i < arg_count; ++i) {
+    const Expression kid = ast_arg_at(expression, i);
     const Expression cleaned = tidy(kid);
     changed = changed || !(cleaned == kid);
     kids.push_back(cleaned);
@@ -185,7 +188,9 @@ std::optional<Rational> rational_slope_of(const Expression& u, const Expression&
   if (u.type() != NodeType::Mul) return std::nullopt;
   Rational factor{1};
   bool atom_seen = false;
-  for (const Expression& child : u.args()) {
+  const std::size_t arg_count = ast_arg_count(u);
+  for (std::size_t i = 0; i < arg_count; ++i) {
+    const Expression child = ast_arg_at(u, i);
     if (same_var(child, var)) { atom_seen = true; continue; }
     const auto piece = child.try_rational();
     if (!piece) return std::nullopt;
@@ -246,9 +251,8 @@ std::optional<Expression> fn_rule_result(const Expression& expression,
 // [DIFF-OP] Ordens >1 sobre nó Derivative FECHARAM: ver diff_derivative_atom abaixo
 // (antes deste lote era gap documentado; agora é operação de primeira classe).
 std::optional<Expression> diff_abstract_fn(const Expression& expression, const Ctx& ctx) {
-  const auto args = expression.args();
-  if (args.size() != 1) return std::nullopt;   // D1: aridade 1; f(x,y) não diferenciável aqui
-  const auto inner = diff_child(ctx, args[0]);
+  if (ast_arg_count(expression) != 1) return std::nullopt;   // D1: aridade 1; f(x,y) não diferenciável aqui
+  const auto inner = diff_child(ctx, ast_arg_at(expression, 0));
   if (!inner) return std::nullopt;
   TRACE_STEP("differentiate/abstract_fn", expression,
              mul({derivative_term(expression, {1}), *inner}),
@@ -298,9 +302,8 @@ std::optional<Expression> catalog_derivative(const internal::FnSpec& spec, const
 // tabela (gamma/floor/sign/relacionais) mantêm a ausência honesta do default:nullopt antigo.
 std::optional<Expression> diff_fn(const Expression& expression, const Ctx& ctx) {
   if (!expression.node()->fn_payload.identity.empty()) return diff_abstract_fn(expression, ctx);
-  const auto args = expression.args();
-  if (args.size() != 1) return std::nullopt;
-  const Expression& u = args[0];
+  if (ast_arg_count(expression) != 1) return std::nullopt;
+  const Expression u = ast_arg_at(expression, 0);
   const auto inner = diff_child(ctx, u);
   if (!inner) return std::nullopt;
   if (expression.fn_kind() == FnKind::Abs) return diff_abs(u, ctx);   // rota estrutural própria
@@ -324,7 +327,9 @@ std::optional<Expression> diff_fn(const Expression& expression, const Ctx& ctx) 
 // convenção de leitura do engine — pins 198/199 esperam 'derivative(y,list(n))') —
 // ordens fracionárias/símbolo/fora-do-intervalo seguem recusadas (irmã de try_derivative_orders).
 bool integer_orders_available(const Expression& orders_list) {
-  for (const Expression& element : orders_list.args()) {
+  const std::size_t arg_count = ast_arg_count(orders_list);
+  for (std::size_t i = 0; i < arg_count; ++i) {
+    const Expression element = ast_arg_at(orders_list, i);
     const auto value = element.try_rational();
     if (!value || !value->is_integer()) return false;
     if (!value->numerator().fits_long_long()) return false;
@@ -333,26 +338,28 @@ bool integer_orders_available(const Expression& orders_list) {
 }
 
 std::optional<Expression> diff_derivative_atom(const Expression& expression, const Ctx& ctx) {
-  const auto args = expression.args();
-  if (args.size() != 2 || !is_list(args[1])) return std::nullopt;   // átomos malformados: ilegível
-  const Expression& inner = args[0];
+  if (ast_arg_count(expression) != 2 || !is_list(ast_arg_at(expression, 1)))
+    return std::nullopt;   // átomos malformados: ilegível
+  const Expression inner = ast_arg_at(expression, 0);
+  const Expression orders_list = ast_arg_at(expression, 1);
 
   // Forma PAR mista: soma estrutural na entrada cuja variável é exatamente dx.
   bool pair_form = false;
   bool matched = false;
   std::vector<Expression> elements;
-  for (const Expression& element : args[1].args()) {
+  const std::size_t orders_count = ast_arg_count(orders_list);
+  for (std::size_t ei = 0; ei < orders_count; ++ei) {
+    const Expression element = ast_arg_at(orders_list, ei);
     if (is_list(element)) {
       pair_form = true;
-      const auto parts = element.args();
-      if (parts.size() != 2) return std::nullopt;
-      const auto order = parts[1].try_rational();
+      if (ast_arg_count(element) != 2) return std::nullopt;
+      const auto order = ast_arg_at(element, 1).try_rational();
       if (!order || !order->is_integer() || !order->numerator().fits_long_long())
         return std::nullopt;   // ordem não-inteira: mesma recusa das leitoras existentes
-      if (same_var(parts[0], *ctx.var)) {
+      if (same_var(ast_arg_at(element, 0), *ctx.var)) {
         matched = true;
         const Integer bumped = order->numerator() + Integer(1);
-        elements.push_back(list({parts[0], number(bumped.to_long_long())}));
+        elements.push_back(list({ast_arg_at(element, 0), number(bumped.to_long_long())}));
       } else {
         elements.push_back(element);
       }
@@ -376,13 +383,15 @@ std::optional<Expression> diff_derivative_atom(const Expression& expression, con
   // indeterminável (ausência honesta, nomeada no canal differentiate_with_reason).
   long long summed = 0;
   Expression root = expression;
-  while (is_derivative(root) && root.args().size() == 2 && is_list(root.args()[1])) {
-    if (!integer_orders_available(root.args()[1])) return std::nullopt;
-    for (const Expression& element : root.args()[1].args()) {
-      const auto value = element.try_rational();
+  while (is_derivative(root) && ast_arg_count(root) == 2 && is_list(ast_arg_at(root, 1))) {
+    const Expression chain_orders = ast_arg_at(root, 1);
+    if (!integer_orders_available(chain_orders)) return std::nullopt;
+    const std::size_t chain_count = ast_arg_count(chain_orders);
+    for (std::size_t i = 0; i < chain_count; ++i) {
+      const auto value = ast_arg_at(chain_orders, i).try_rational();
       summed += value->numerator().to_long_long();   // integralidade verificada acima
     }
-    root = root.args()[0];
+    root = ast_arg_at(root, 0);
   }
   if (!ctx.hyp->has_function_of(root, *ctx.var)) {
     TRACE_STEP("differentiate/derivative_chain", expression, Expression(),
@@ -425,9 +434,8 @@ std::optional<Expression> diff_core(const Expression& expression, const Expressi
     case NodeType::Mul:
       return diff_product(expression.args(), ctx);
     case NodeType::Pow: {
-      const auto operands = expression.args();
-      if (operands.size() != 2) return std::nullopt;
-      return diff_power(operands[0], operands[1], ctx);
+      if (ast_arg_count(expression) != 2) return std::nullopt;
+      return diff_power(ast_arg_at(expression, 0), ast_arg_at(expression, 1), ctx);
     }
     case NodeType::Fn:
       return diff_fn(expression, ctx);
@@ -456,15 +464,14 @@ ComponentBlockCause classify_node(const Expression& expression, const Expression
   if (expression.is_null() || variable.is_null()) return ComponentBlockCause::Unknown;
   switch (expression.type()) {
     case NodeType::Fn: {
-      const auto args = expression.args();
       // Função ABSTRATA: aridade ≠ 1 não tem forma derivada DEC-D=D1 — mesmo sitio semântico
       // de "fora das regras" para fins de diagnóstico.
       if (!expression.node()->fn_payload.identity.empty())
-        return args.size() == 1 ? ComponentBlockCause::Unknown
-                                : ComponentBlockCause::OutsideDerivationRules;
-      if (args.size() != 1) return ComponentBlockCause::OutsideDerivationRules;
+        return ast_arg_count(expression) == 1 ? ComponentBlockCause::Unknown
+                                              : ComponentBlockCause::OutsideDerivationRules;
+      if (ast_arg_count(expression) != 1) return ComponentBlockCause::OutsideDerivationRules;
       if (expression.fn_kind() == FnKind::Abs) {
-        if (!abs_fold_available(args[0], variable, assumptions))
+        if (!abs_fold_available(ast_arg_at(expression, 0), variable, assumptions))
           return ComponentBlockCause::SignHypothesisUndeclared;   // falta nonzero/positive
         break;                                                     // fold existe: desce aos filhos
       }
@@ -481,8 +488,10 @@ ComponentBlockCause classify_node(const Expression& expression, const Expression
     default:
       break;
   }
-  for (const Expression& child : expression.args()) {
-    const ComponentBlockCause cause = classify_node(child, variable, assumptions);
+  const std::size_t arg_count = ast_arg_count(expression);
+  for (std::size_t i = 0; i < arg_count; ++i) {
+    const ComponentBlockCause cause =
+        classify_node(ast_arg_at(expression, i), variable, assumptions);
     if (cause != ComponentBlockCause::Unknown) return cause;
   }
   return ComponentBlockCause::Unknown;

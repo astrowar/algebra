@@ -35,7 +35,9 @@ Expression subst_node(const Expression& expr, const Expression& var, const Expre
   }
   std::vector<Expression> children;
   bool changed = false;
-  for (const auto& arg : expr.args()) {
+  const std::size_t arg_count = ast_arg_count(expr);
+  for (std::size_t i = 0; i < arg_count; ++i) {
+    const Expression arg = ast_arg_at(expr, i);
     const Expression folded = subst_node(arg, var, replacement);
     changed = changed || folded != arg;
     children.push_back(folded);
@@ -73,8 +75,9 @@ struct FoldPiece {
 bool contains_residual(const Expression& expr) {
   if (expr.is_null()) return false;
   if (expr.type() == NodeType::Fn && expr.fn_kind() == FnKind::BigO) return true;
-  for (const auto& arg : expr.args())
-    if (contains_residual(arg)) return true;
+  const std::size_t arg_count = ast_arg_count(expr);
+  for (std::size_t i = 0; i < arg_count; ++i)
+    if (contains_residual(ast_arg_at(expr, i))) return true;
   return false;
 }
 
@@ -274,7 +277,7 @@ std::vector<Expression> merge_exp_factors(const std::vector<Expression>& rest) {
       if (!other || consumed[j] || exp_identity_of(*other) != exp_identity_of(*first))
         continue;
       // refold imediato: exp(0) dobra a 1 via ponto notavel (merge roda APOS o fold recursivo).
-      merged = fold_exact(make_fn(FnKind::Exp, {merge_exponent(ast_arg_at(merged, 0), other->args()[0])}));
+      merged = fold_exact(make_fn(FnKind::Exp, {merge_exponent(ast_arg_at(merged, 0), ast_arg_at(*other, 0))}));
       consumed[j] = true;
       changed = true;
     }
@@ -318,10 +321,9 @@ std::optional<Expression> exact_power(const Rational& base, const Rational& expo
 }
 
 Expression fold_pow(const Expression& expr) {
-  const auto args = expr.args();
-  if (args.size() != 2) return expr;
-  const Expression base = fold_exact(args[0]);
-  const Expression exponent = fold_exact(args[1]);
+  if (ast_arg_count(expr) != 2) return expr;
+  const Expression base = fold_exact(ast_arg_at(expr, 0));
+  const Expression exponent = fold_exact(ast_arg_at(expr, 1));
   const auto power = exponent.try_rational();
   if (power && power->is_zero()) return number(1);
   if (power && power->is_one()) return base;
@@ -441,14 +443,15 @@ std::optional<Expression> local_identity_fold(FnKind kind, const std::vector<Exp
 
 Expression fold_fn(const Expression& expr) {
   std::vector<Expression> children;
-  for (const auto& arg : expr.args()) children.push_back(fold_exact(arg));
+  const std::size_t arg_count = ast_arg_count(expr);
+  for (std::size_t i = 0; i < arg_count; ++i) children.push_back(fold_exact(ast_arg_at(expr, i)));
   // Punto notável dispensa comparação com o original: cos(x) substituído por cos(0) já chega
   // dobrável — a regra é sobre o VALOR do argumento, não sobre ter mudado nesta passada.
   if (children.size() == 1)
     if (const auto value = notable_fn_value(expr.fn_kind(), children.front())) return *value;
   if (const auto identity = local_identity_fold(expr.fn_kind(), children)) return *identity;
   bool changed = false;
-  for (std::size_t i = 0; i < children.size(); ++i) changed = changed || children[i] != expr.args()[i];
+  for (std::size_t i = 0; i < children.size(); ++i) changed = changed || children[i] != ast_arg_at(expr, i);
   return changed ? Expression(rebuild_node(expr, children, "calc_subst")) : expr;
 }
 
@@ -459,8 +462,9 @@ bool free_of(const Expression& expr, const Expression& var) {
   const bool var_is_symbol = var.type() == NodeType::Symbol;
   if (expr.type() == NodeType::Symbol)
     return !(var_is_symbol && expr.symbol_identity() == var.symbol_identity());
-  for (const auto& arg : expr.args())
-    if (!free_of(arg, var)) return false;
+  const std::size_t arg_count = ast_arg_count(expr);
+  for (std::size_t i = 0; i < arg_count; ++i)
+    if (!free_of(ast_arg_at(expr, i), var)) return false;
   return true;
 }
 
@@ -474,7 +478,9 @@ Expression normalize_container(const Expression& root, ContainerSelfRule self_ru
   if (type != NodeType::Add && type != NodeType::Mul && type != NodeType::Pow) return root;
   std::vector<Expression> rebuilt;
   bool changed = false;
-  for (const Expression& arg : root.args()) {
+  const std::size_t arg_count = ast_arg_count(root);
+  for (std::size_t i = 0; i < arg_count; ++i) {
+    const Expression arg = ast_arg_at(root, i);
     const Expression child = normalize_container(arg, self_rule);
     changed = changed || !expr_equal(child, arg);
     rebuilt.push_back(child);
@@ -493,8 +499,8 @@ Expression normalize_container(const Expression& root, ContainerSelfRule self_ru
 
 std::optional<Rational> rational_exponent_of(const Expression& factor) {
   if (factor.type() != NodeType::Pow) return std::nullopt;
-  const auto args = factor.args();
-  return args.size() == 2 ? args[1].try_rational() : std::nullopt;
+  if (ast_arg_count(factor) != 2) return std::nullopt;
+  return ast_arg_at(factor, 1).try_rational();
 }
 
 Expression fold_exact(const Expression& expr) {
@@ -608,11 +614,12 @@ bool closed_form_node(const Expression& node) {
     if (base && power && !pow_domain_real(*base, *power)) return false;
   }
   if (node.type() == NodeType::Fn && node.fn_kind() == FnKind::Log && ast_arg_count(node) != 0) {
-    const auto arg = node.args().front().try_rational();
+    const auto arg = ast_arg_at(node, 0).try_rational();
     if (arg && arg->sign() <= 0) return false;          // log(q≤0): fora do domínio real
   }
-  for (const Expression& arg : node.args())
-    if (!closed_form_node(arg)) return false;
+  const std::size_t arg_count = ast_arg_count(node);
+  for (std::size_t i = 0; i < arg_count; ++i)
+    if (!closed_form_node(ast_arg_at(node, i))) return false;
   return true;
 }
 
@@ -631,7 +638,9 @@ long long count_literal_invalid_log_nodes(const Expression& root) {
     const auto arg = calc_detail::fold_exact(ast_arg_at(root, 0)).try_rational();
     if (arg && arg->is_negative()) ++occurrences;
   }
-  for (const Expression& child : root.args()) occurrences += count_literal_invalid_log_nodes(child);
+  const std::size_t arg_count = ast_arg_count(root);
+  for (std::size_t i = 0; i < arg_count; ++i)
+    occurrences += count_literal_invalid_log_nodes(ast_arg_at(root, i));
   return occurrences;
 }
 
