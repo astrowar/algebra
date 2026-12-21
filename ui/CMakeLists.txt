@@ -142,7 +142,8 @@ if(SMU_BUILD_ADAPTER)
     adapter/adapter_ineq.cpp
     adapter/adapter_expr_ops.cpp
     adapter/adapter_dsolve.cpp
-    adapter/adapter_ops.cpp)
+    adapter/adapter_ops.cpp
+    adapter/adapter_patterns.cpp)  # [PATTERNS-REPL] parser de padrões em texto + matchq/match/cases/replace
   target_include_directories(symmath_adapter_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include PRIVATE ${SYMMATH_INCLUDE})
   set_target_properties(symmath_adapter_lib PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
   add_executable(smu_adapter

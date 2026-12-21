@@ -51,6 +51,11 @@ const char* pattern_kind_name(PatternKind kind) {
     case PatternKind::OptionalPart: return "optional-part";
     case PatternKind::SequenceAny: return "sequence-any";
     case PatternKind::Satisfying: return "satisfying";
+    case PatternKind::Headed: return "headed";
+    case PatternKind::Literal: return "literal";
+    case PatternKind::Named: return "named";
+    case PatternKind::Except: return "except";
+    case PatternKind::Sequence: return "sequence";
   }
   return "?";
 }
@@ -113,12 +118,78 @@ Pattern satisfying(const NamedPredicate& predicate) {
   return pattern;
 }
 
+Pattern headed(Identifier head, std::initializer_list<Pattern> args) {
+  Pattern pattern;
+  pattern.kind = PatternKind::Headed;
+  pattern.name = std::move(head);
+  pattern.parts.assign(args.begin(), args.end());
+  return pattern;
+}
+
+Pattern literal(Expression value) {
+  Pattern pattern;
+  pattern.kind = PatternKind::Literal;
+  pattern.fallback = std::move(value);
+  return pattern;
+}
+
+Pattern named(Identifier name, Pattern inner) {
+  Pattern pattern;
+  pattern.kind = PatternKind::Named;
+  pattern.name = std::move(name);
+  pattern.parts.push_back(std::move(inner));
+  return pattern;
+}
+
+Pattern except(Pattern exception) {
+  Pattern pattern;
+  pattern.kind = PatternKind::Except;
+  pattern.parts.push_back(std::move(exception));
+  return pattern;
+}
+
+Pattern except(Pattern exception, Pattern inner) {
+  Pattern pattern;
+  pattern.kind = PatternKind::Except;
+  pattern.parts.push_back(std::move(exception));
+  pattern.parts.push_back(std::move(inner));
+  return pattern;
+}
+
+Pattern sequence(Pattern element, long long min_count, long long max_count, Identifier name,
+                 bool longest) {
+  Pattern pattern;
+  pattern.kind = PatternKind::Sequence;
+  pattern.parts.push_back(std::move(element));
+  pattern.min_count = min_count;
+  pattern.max_count = max_count;
+  pattern.name = std::move(name);
+  pattern.longest = longest;
+  return pattern;
+}
+
+Pattern sequence_one_or_more(Pattern element, Identifier name, bool longest) {
+  return sequence(std::move(element), 1, -1, std::move(name), longest);
+}
+
+Pattern sequence_zero_or_more(Pattern element, Identifier name, bool longest) {
+  return sequence(std::move(element), 0, -1, std::move(name), longest);
+}
+
+Pattern repeated(Pattern element, long long min_count, long long max_count, Identifier name,
+                 bool longest) {
+  return sequence(std::move(element), min_count, max_count, std::move(name), longest);
+}
+
 // Comparação estrutural: ignora totalmente os predicados (closures nao sao
 // comparaveis). Para decidir se dois padroes podem servir como chave, use
 // pattern_equality(), que devolve Indeterminate quando falta identidade de predicado.
 bool pattern_equal(const Pattern& left, const Pattern& right) {
   if (left.kind != right.kind || left.target != right.target) return false;
   if (!(left.name == right.name)) return false;
+  if (left.min_count != right.min_count || left.max_count != right.max_count ||
+      left.longest != right.longest)
+    return false;
   if (left.parts.size() != right.parts.size()) return false;
   for (std::size_t i = 0; i < left.parts.size(); ++i)
     if (!pattern_equal(left.parts[i], right.parts[i])) return false;
@@ -154,6 +225,21 @@ namespace {
 
 using Bindings = std::vector<std::pair<Identifier, Expression>>;
 
+// Identidade da cabeça de um nó (Symbol/Constant/Fn/custom_function) — usada
+// por Headed e pela troca de cabeçalho de apply_at_levels.
+Identifier head_identifier(const Expression& term) {
+  if (term.type() == NodeType::Symbol || term.type() == NodeType::Constant)
+    return term.symbol_identity();
+  if (is_custom_function(term)) return custom_function_name(term);
+  if (term.type() == NodeType::Fn) {
+    /* identity só existe p/ funções do usuário; catálogo (FnKind) usa o nome
+     * canônico — senão `headed(sin, ...)` nunca casaria sin(x) (medido). */
+    if (!term.node()->fn_payload.identity.empty()) return term.node()->fn_payload.identity;
+    return Identifier{std::string(fn_kind_name(term.node()->fn_payload.kind))};
+  }
+  return Identifier();
+}
+
 // Variável sem nome age como curinga sem vínculo; repetição exige expr_equal.
 bool bind_consistent(Bindings& bindings, const Identifier& name, const Expression& value) {
   if (name.empty()) return true;
@@ -180,15 +266,19 @@ bool match_alternative(const Expression& expression, const Pattern& pattern, Bin
   return false;
 }
 
-// Nome capturável efetivo de um padrão: Variable usa o próprio; Conditional/OptionalPart
-// encaminham para o inner (x_/;pred$:fb ainda sabe QUE nome recebe o fallback).
+// Nome capturável efetivo de um padrão: Variable/Named usam o próprio;
+// Conditional/OptionalPart encaminham para o inner (x_/;pred$:fb ainda sabe
+// QUE nome recebe o fallback); Except encaminha para o inner (parts[1]).
 Identifier effective_name(const Pattern& pattern) {
   switch (pattern.kind) {
     case PatternKind::Variable:
+    case PatternKind::Named:
       return pattern.name;
     case PatternKind::Conditional:
     case PatternKind::OptionalPart:
       return pattern.parts.empty() ? Identifier() : effective_name(pattern.parts[0]);
+    case PatternKind::Except:
+      return pattern.parts.size() >= 2 ? effective_name(pattern.parts[1]) : Identifier();
     default:
       return Identifier();
   }
@@ -208,31 +298,78 @@ bool match_optional(const Expression& expression, const Pattern& pattern, Bindin
   return bind_consistent(bindings, target, pattern.fallback);
 }
 
-// Quantos padrões posicionais (não-curinga) ainda vêm a partir de `from`.
+bool is_sequence_part(const Pattern& pattern) {
+  return pattern.kind == PatternKind::Sequence || pattern.kind == PatternKind::SequenceAny;
+}
+
+// Quantos padrões posicionais (não-sequência) ainda vêm a partir de `from`.
 std::size_t count_fixed(const std::vector<Pattern>& parts, std::size_t from) {
   std::size_t fixed = 0;
   for (std::size_t i = from; i < parts.size(); ++i)
-    if (parts[i].kind != PatternKind::SequenceAny) ++fixed;
+    if (!is_sequence_part(parts[i])) ++fixed;
   return fixed;
 }
 
-// Partições posicionais de args contra parts: curinga guloso absorve o máximo possível
-// mantendo o fixo reservado depois dele; sem curinga a aridade é estrita.
+bool match_parts(const std::vector<Expression>& args, std::size_t ai,
+                 const std::vector<Pattern>& parts, std::size_t pi, Bindings& bindings);
+
+// Sequência (`__`/`___`/Repeated): tenta contagens na ordem Longest (descendente)
+// ou Shortest (ascendente), casa `element` em cada consumido (com rollback) e só
+// então liga `name` ao List dos consumidos. Backtracking: a primeira contagem
+// que permite casar o RESTO vence — igual ao primeiro match do ReplaceList.
+bool match_sequence_part(const std::vector<Expression>& args, std::size_t ai,
+                         const std::vector<Pattern>& parts, std::size_t pi, Bindings& bindings) {
+  const Pattern& pattern = parts[pi];
+  const Pattern element =
+      (pattern.kind == PatternKind::Sequence && !pattern.parts.empty()) ? pattern.parts[0]
+                                                                          : any();
+  const long long lo = pattern.kind == PatternKind::Sequence ? pattern.min_count : 0;
+  const long long hi_unbounded =
+      static_cast<long long>(args.size() - ai) - static_cast<long long>(count_fixed(parts, pi + 1));
+  long long hi = pattern.kind == PatternKind::Sequence ? pattern.max_count : -1;
+  hi = hi < 0 ? hi_unbounded : std::min(hi, hi_unbounded);
+  if (lo > hi) return false;
+  for (long long step = 0; step <= hi - lo; ++step) {
+    const long long count = pattern.longest ? hi - step : lo + step;
+    Bindings trial = bindings;
+    bool ok = true;
+    for (long long k = 0; k < count; ++k) {
+      if (!match_node(args[ai + static_cast<std::size_t>(k)], element, trial)) {
+        ok = false;
+        break;
+      }
+    }
+    if (ok && !pattern.name.empty()) {
+      std::vector<Expression> consumed(args.begin() + static_cast<std::ptrdiff_t>(ai),
+                                       args.begin() + static_cast<std::ptrdiff_t>(ai + count));
+      ok = bind_consistent(trial, pattern.name, list(consumed));
+    }
+    if (ok && match_parts(args, ai + static_cast<std::size_t>(count), parts, pi + 1, trial)) {
+      bindings = std::move(trial);
+      return true;
+    }
+  }
+  return false;
+}
+
+bool match_parts(const std::vector<Expression>& args, std::size_t ai,
+                 const std::vector<Pattern>& parts, std::size_t pi, Bindings& bindings) {
+  if (pi == parts.size()) return ai == args.size();
+  if (is_sequence_part(parts[pi]))
+    return match_sequence_part(args, ai, parts, pi, bindings);
+  if (ai >= args.size()) return false;
+  Bindings trial = bindings;
+  if (!match_node(args[ai], parts[pi], trial)) return false;
+  if (!match_parts(args, ai + 1, parts, pi + 1, trial)) return false;
+  bindings = std::move(trial);
+  return true;
+}
+
+// Partições posicionais de args contra parts (recursivo, com backtracking nas
+// sequências); sem sequência a aridade é estrita.
 bool match_arguments(const std::vector<Expression>& args, const std::vector<Pattern>& parts,
                      Bindings& bindings) {
-  std::size_t cursor = 0;
-  for (std::size_t i = 0; i < parts.size(); ++i) {
-    if (parts[i].kind == PatternKind::SequenceAny) {
-      const std::size_t reserved = count_fixed(parts, i + 1);
-      if (reserved > args.size() - cursor) return false;
-      cursor += args.size() - cursor - reserved;
-      continue;
-    }
-    if (cursor >= args.size()) return false;
-    if (!match_node(args[cursor], parts[i], bindings)) return false;
-    ++cursor;
-  }
-  return cursor == args.size();
+  return match_parts(args, 0, parts, 0, bindings);
 }
 
 bool match_node(const Expression& expression, const Pattern& pattern, Bindings& bindings) {
@@ -256,6 +393,28 @@ bool match_node(const Expression& expression, const Pattern& pattern, Bindings& 
       return match_optional(expression, pattern, bindings);
     case PatternKind::SequenceAny:
       return pattern.parts.empty() || match_arguments(expression.args(), pattern.parts, bindings);
+    case PatternKind::Sequence:
+      // Sozinho (fora de lista de argumentos) casa qualquer expressão —
+      // mesmo contrato do SequenceAny (oráculo: MatchQ[5, __] True).
+      return true;
+    case PatternKind::Headed:
+      return !pattern.name.empty() && head_identifier(expression) == pattern.name &&
+             match_arguments(expression.args(), pattern.parts, bindings);
+    case PatternKind::Literal:
+      return !pattern.fallback.is_null() && expr_equal(expression, pattern.fallback);
+    case PatternKind::Named:
+      return !pattern.parts.empty() && match_node(expression, pattern.parts[0], bindings) &&
+             bind_consistent(bindings, pattern.name, expression);
+    case PatternKind::Except: {
+      if (pattern.parts.empty()) return false;
+      Bindings trial = bindings;
+      if (pattern.parts.size() >= 2 && !match_node(expression, pattern.parts[1], trial))
+        return false;
+      Bindings exception_trial;
+      if (match_node(expression, pattern.parts[0], exception_trial)) return false;
+      bindings = std::move(trial);
+      return true;
+    }
   }
   return false;
 }
@@ -367,14 +526,6 @@ Expression rewrite_to_stable(const Expression& root, const std::vector<RewriteRu
   }
   reject_overflow("replace_all/replace_at_levels: iteration_ceiling_exceeded — iteracoes de"
                   " ResourceLimits esgotadas sem convergencia");
-}
-
-Identifier head_identifier(const Expression& term) {
-  if (term.type() == NodeType::Symbol || term.type() == NodeType::Constant)
-    return term.symbol_identity();
-  if (is_custom_function(term)) return custom_function_name(term);
-  if (term.type() == NodeType::Fn) return term.node()->fn_payload.identity;
-  return Identifier();
 }
 
 // Troca de cabeçalho: operandos preservados; identidade extraída do termo quando existir.

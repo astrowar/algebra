@@ -1,0 +1,191 @@
+// engine_patterns_test.cpp — padrões do tutorial Wolfram "Patterns"
+// (reference.wolfram.com/language/tutorial/Patterns.html), medidos no oráculo
+// wolframscript 12.3 (tmp/patterns_oracle.wl): named `x:pattern`, literais,
+// Except, `__`/`___` tipados e com binding, `..`/`...` (Repeated com limites),
+// Longest/Shortest e fábrica `headed` (f[x_, y_]).
+//
+// Contrastes honestos vs Wolfram (ver docs/patterns_wolfram_replica.md):
+//   * binding de sequência é um nó List (WL liga Sequence[...] e o splice
+//     em templates é sintaxe de regra, não de binding);
+//   * Verbatim sem análogo: padrões aqui são valores tipados, não expressões
+//     que podem conter blanks — literal() é o análogo de expressão concreta;
+//   * casamento estrutural puro: sem Flat/Orderless (Plus/Times não são
+//     achatados nem reordenados pelo motor de engine/patterns).
+#include "harness.hpp"
+
+#include <symmath/engine/patterns.hpp>
+
+using namespace symmath;
+using namespace symmath::testing;
+
+namespace {
+
+Identifier X(const char* name = "x") { return Identifier{name}; }
+Expression A() { return symbol("a"); }
+Expression B() { return symbol("b"); }
+Expression C() { return symbol("c"); }
+Expression D() { return symbol("d"); }
+Expression F(const std::vector<Expression>& args) { return custom_function(Identifier{"f"}, args); }
+Expression H(const Expression& arg) { return custom_function(Identifier{"h"}, {arg}); }
+
+bool bound_eq(const MatchResult& result, const char* name, const Expression& expected) {
+  return result.has(Identifier{name}) && expr_equal(result.bound(Identifier{name}), expected);
+}
+
+void test_headed_and_literal() {
+  const Pattern f_two = headed(X("f"), {variable(X()), variable(X("y"))});
+  const MatchResult ok = match_with_bindings(F({A(), B()}), f_two);
+  check(ok.matched() && bound_eq(ok, "x", A()) && bound_eq(ok, "y", B()),
+        "headed(f,{x_,y_}) casa f[a,b] com bindings (oráculo: f[a,b] estrutura)");
+  check(!match(F({A()}), f_two), "headed exige aridade exata (f[a] não casa f[x_,y_])");
+  check(!match(custom_function(Identifier{"g"}, {A(), B()}), f_two), "headed exige a cabeça f (g[a,b] não casa)");
+
+  const Pattern lit_a = literal(A());
+  check(match(A(), lit_a) && !match(B(), lit_a), "literal(a) casa só a");
+  const Pattern ab = alternative({literal(A()), literal(B())});
+  check(match(A(), ab) && match(B(), ab) && !match(C(), ab),
+        "alternativa de literais (a|b) — oráculo: {a,b,c} /. (a|b)->p = {p,p,c}");
+  check(pattern_equal(lit_a, literal(A())) && !pattern_equal(lit_a, literal(B())),
+        "pattern_equal distingue literais");
+}
+
+void test_named() {
+  // {f[h[4], h[4]], f[h[4], h[5]]} /. f[x : h[_], x_] -> r[x]  =>  {r[h[4]], f[h[4], h[5]]}
+  const Pattern pat = headed(X("f"), {named(X(), headed(X("h"), {any()})), variable(X())});
+  const MatchResult ok = match_with_bindings(F({H(number(4)), H(number(4))}), pat);
+  check(ok.matched() && bound_eq(ok, "x", H(number(4))), "named x:h[_] liga o todo h[4]");
+  check(!match(F({H(number(4)), H(number(5))}), pat),
+        "named repetido exige igualdade (h[4] != h[5])");
+
+  // f[a^b] /. f[x : _^n_] -> p[x, n]  =>  p[a^b, b]
+  const Pattern pow_pat = of_type(NodeType::Pow);
+  Pattern pow_parts = pow_pat;
+  pow_parts.parts = {any(), variable(X("n"))};
+  const MatchResult pow_ok =
+      match_with_bindings(F({make_pow(A(), B())}), headed(X("f"), {named(X(), pow_parts)}));
+  check(pow_ok.matched() && bound_eq(pow_ok, "x", make_pow(A(), B())) && bound_eq(pow_ok, "n", B()),
+        "named sobre _^n_ liga x=a^b e n=b");
+}
+
+void test_except() {
+  // Cases[{1,0,2,0,3}, Except[0]] => {1,2,3}
+  const Pattern not_zero = except(literal(number(0)));
+  check(match(number(1), not_zero) && !match(number(0), not_zero), "Except[0]");
+  // Cases[{a,b,0,1,2,x,y}, Except[_Integer]] => {a,b,x,y}
+  const Pattern not_rational = except(of_type(NodeType::Rational));
+  check(match(A(), not_rational) && !match(number(4), not_rational), "Except[_Rational]");
+  // Cases[..., Except[0, _Integer]] => {1,2}
+  const Pattern nonzero_rational = except(literal(number(0)), of_type(NodeType::Rational));
+  check(match(number(1), nonzero_rational) && !match(number(0), nonzero_rational) &&
+            !match(A(), nonzero_rational),
+        "Except[0, _Rational] restringe e exclui");
+  check(!pattern_equal(not_zero, not_rational), "pattern_equal distingue Except");
+}
+
+void test_sequences() {
+  // MatchQ[f[a], f[x__]] True; MatchQ[f[], f[x__]] False
+  const Pattern dbl = headed(X("f"), {sequence_one_or_more(any(), X())});
+  check(match(F({A()}), dbl), "__ casa 1 elemento");
+  check(!match(F({}), dbl), "__ NÃO casa 0 elementos");
+  const MatchResult three = match_with_bindings(F({A(), B(), C()}), dbl);
+  check(three.matched() && bound_eq(three, "x", list({A(), B(), C()})),
+        "x__ liga List{a,b,c} (análogo tipado de Sequence)");
+
+  // MatchQ[f[1,2], f[__Integer]] True; f[1,a] False
+  const Pattern typed = headed(X("f"), {sequence_one_or_more(of_type(NodeType::Rational))});
+  check(match(F({number(1), number(2)}), typed) && !match(F({number(1), A()}), typed),
+        "__h tipado exige TODOS os elementos do tipo");
+
+  // MatchQ[f[], f[x___]] True
+  const Pattern tpl = headed(X("f"), {sequence_zero_or_more(any(), X())});
+  const MatchResult empty = match_with_bindings(F({}), tpl);
+  check(empty.matched() && bound_eq(empty, "x", list({})), "x___ casa 0 elementos (List vazio)");
+  check(match(F({A(), B()}), tpl), "___ casa vários elementos");
+
+  // Curinga legado sequence_any continua guloso: f[___, x_] em f[a,b,c] => x=c
+  const MatchResult legacy =
+      match_with_bindings(F({A(), B(), C()}), headed(X("f"), {sequence_any(), variable(X())}));
+  check(legacy.matched() && bound_eq(legacy, "x", C()), "sequence_any legado preservado (x=c)");
+}
+
+void test_repeated() {
+  // Cases[{f[a], f[a,b,a], f[a,a,a]}, f[a..]] => {f[a], f[a,a,a]}
+  const Pattern a_plus = headed(X("f"), {repeated(literal(A()), 1, -1)});
+  check(match(F({A()}), a_plus) && match(F({A(), A(), A()}), a_plus) &&
+            !match(F({A(), B(), A()}), a_plus) && !match(F({}), a_plus),
+        "a.. : 1+ repetições de a");
+  // a... admite 0
+  check(match(F({}), headed(X("f"), {repeated(literal(A()), 0, -1)})), "a... admite 0");
+  // Repeated[a, {2,3}]: {f[a,a], f[a,a,a]}; Repeated[a,{2}]: só f[a,a]
+  const Pattern two_three = headed(X("f"), {repeated(literal(A()), 2, 3)});
+  check(match(F({A(), A()}), two_three) && match(F({A(), A(), A()}), two_three) &&
+            !match(F({A()}), two_three) && !match(F({A(), A(), A(), A()}), two_three),
+        "Repeated[a,{2,3}]");
+  check(match(F({A(), A()}), headed(X("f"), {repeated(literal(A()), 2, 2)})) &&
+            !match(F({A(), A(), A()}), headed(X("f"), {repeated(literal(A()), 2, 2)})),
+        "Repeated[a,{2}] exato");
+  // f[(a|b)..] — oráculo: {f[a], f[a,b,a]}
+  const Pattern alt_rep = headed(X("f"), {repeated(alternative({literal(A()), literal(B())}), 1, -1)});
+  check(match(F({A(), B(), A()}), alt_rep) && !match(F({A(), C()}), alt_rep),
+        "(a|b).. repete a alternativa");
+  check(!pattern_equal(a_plus, two_three), "pattern_equal distingue Repeated por limites");
+}
+
+void test_longest_shortest() {
+  // ReplaceList[f[a,b,c,d], f[Longest[x__], y__]] primeiro: g[{a,b,c},{d}]
+  const Pattern longest_first =
+      headed(X("f"), {sequence_one_or_more(any(), X(), /*longest=*/true),
+                      sequence_one_or_more(any(), X("y"))});
+  const MatchResult lg = match_with_bindings(F({A(), B(), C(), D()}), longest_first);
+  check(lg.matched() && bound_eq(lg, "x", list({A(), B(), C()})) && bound_eq(lg, "y", list({D()})),
+        "Longest[x__] toma o máximo (x={a,b,c}, y={d})");
+
+  // Shortest: primeiro match dá x=a (WL ReplaceList ordena curto-primeiro)
+  const Pattern shortest_first =
+      headed(X("f"), {sequence_one_or_more(any(), X(), /*longest=*/false),
+                      sequence_one_or_more(any(), X("y"))});
+  const MatchResult sh = match_with_bindings(F({A(), B(), C(), D()}), shortest_first);
+  check(sh.matched() && bound_eq(sh, "x", list({A()})) && bound_eq(sh, "y", list({B(), C(), D()})),
+        "Shortest[x__] toma o mínimo (x={a})");
+}
+
+void test_replace_all_named() {
+  // {f[a,a], f[a,b]} /. f[x_, x_] -> p[x]  =>  {p[a], f[a,b]}
+  const RewriteRule rule{1,
+                         headed(X("f"), {variable(X()), variable(X())}),
+                         [](const MatchResult& m) {
+                           return custom_function(Identifier{"p"}, {m.bound(X())});
+                         }};
+  const Expression input = list({F({A(), A()}), F({A(), B()})});
+  const Expression out = replace_all(input, {rule});
+  check(expr_equal(out, list({custom_function(Identifier{"p"}, {A()}), F({A(), B()})})),
+        "replace_all com f[x_,x_] -> p[x] só troca o par igual");
+}
+
+void test_satisfying_and_conditional() {
+  // ?teste (Satisfying) e x_ /; teste (Conditional): predicado decide, nome liga.
+  const NamedPredicate is_rational{Identifier{"is_rational"},
+                                   [](const Expression& e) { return e.type() == NodeType::Rational; }};
+  check(match(number(3), satisfying(is_rational)) && !match(A(), satisfying(is_rational)),
+        "satisfying(?eh_racional) decide por predicado");
+  const MatchResult bound =
+      match_with_bindings(number(7), conditional(variable(X("n")), is_rational));
+  check(bound.matched() && bound_eq(bound, "n", number(7)), "conditional liga quando o predicado passa");
+  check(!match(A(), conditional(variable(X("n")), is_rational)),
+        "conditional recusa quando o predicado falha");
+}
+
+int symmath_suite_engine_patterns() {
+  test_headed_and_literal();
+  test_named();
+  test_except();
+  test_sequences();
+  test_repeated();
+  test_longest_shortest();
+  test_replace_all_named();
+  test_satisfying_and_conditional();
+  return failures() == 0 ? 0 : 1;
+}
+
+SYM_MATH_REGISTER("engine_patterns", "algebra", symmath_suite_engine_patterns)
+}  // namespace

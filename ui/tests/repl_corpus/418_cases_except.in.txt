@@ -1,0 +1,4 @@
+cases([1,0,2,0,3], Except(0))
+cases([a,b,0,1,2,x,y], Except(_Integer))
+cases([a,b,0,1,2,x,y], Except(0, _Integer))
+cases([3,4,x,x^2,x^3], x^_)

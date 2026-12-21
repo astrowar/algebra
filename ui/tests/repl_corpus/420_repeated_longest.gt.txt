@@ -1,0 +1,5 @@
+True
+False
+True
+g[{a, b, c}, {d}]
+g[{a}, {b, c, d}]

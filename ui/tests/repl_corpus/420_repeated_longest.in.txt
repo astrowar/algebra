@@ -1,0 +1,5 @@
+matchq(f(a,a,a), f(a..))
+matchq(f(a,b), f(a..))
+matchq(f(a,a), f(Repeated(a, 2)))
+match(f(a,b,c,d), f(Longest(x__), y__))
+match(f(a,b,c,d), f(Shortest(x__), y__))

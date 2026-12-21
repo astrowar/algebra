@@ -1,0 +1,4 @@
+matchq(f(a,b), f(x_, y_))
+matchq(f(a,a), f(x_, x_))
+matchq(f(a,b), f(x_, x_))
+matchq(sin(x), sin(x_))

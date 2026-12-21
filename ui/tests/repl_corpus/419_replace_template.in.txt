@@ -1,0 +1,2 @@
+replace([f(a,a), f(a,b)], f(x_, x_), p(x_))
+replace(f(a,b), f(x_, y_), x_^2 + y_)

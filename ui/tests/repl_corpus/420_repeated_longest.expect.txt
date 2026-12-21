@@ -1,0 +1,5 @@
+matchq(f(a,a,a), f(a..))[exato] <decidido> verdadeiro
+matchq(f(a,b), f(a..))[exato] <decidido> falso
+matchq(f(a,a), f(Repeated(a, 2)))[exato] <decidido> verdadeiro
+match(f(a,b,c,d), f(Longest(x__), y__))[exato] list((x==list(a,b,c)),(y==list(d)))
+match(f(a,b,c,d), f(Shortest(x__), y__))[exato] list((x==list(a)),(y==list(b,c,d)))

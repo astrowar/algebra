@@ -34,6 +34,15 @@ Padrões são VALORES imutáveis (fábricas puras C1):
 | `optional(inner, fallback)` | `p__:fallback` | ausência usa fallback como valor do binding |
 | `sequence_any()` | `___` | zero-ou-mais dentro de listas de args |
 | `satisfying(NamedPredicate)` | `?Positive` | predicado solto com IDENTIDADE explícita (D9); não há variante anônima (anônima = `NamedPredicate{{},test}` e nunca iguala outro padrão) |
+| `headed(head, {args…})` | `f[x_, y_]` | identidade da cabeça + args (distinto de `of_type`+parts, que ignora a cabeça) |
+| `literal(value)` | `a`, `0` | expressão concreta, só igualdade estrutural (análogo de literal; `Verbatim` sem correspondente) |
+| `named(name, inner)` | `x : pattern` | liga o todo o candidato; repetições exigem igualdade |
+| `except(exc)` / `except(exc, inner)` | `Except[c]` / `Except[c, patt]` | casa quem não case com a exceção (e case com o inner) |
+| `sequence_one_or_more` / `sequence_zero_or_more` | `x__` / `x___` | 1+ / 0+ elementos; binding vira nó `List` (não `Sequence`) |
+| `repeated(element, min, max)` | `p..` / `p...` / `Repeated[p, {min, max}]` | repete o padrão; `longest` escolhe ordem Longest/Shortest |
+
+Réplica medido-a-medida do tutorial Wolfram *Patterns* (oráculo 12.3):
+`docs/patterns_wolfram_replica.md`; pins em `tests/engine_patterns_test.cpp`.
 
 - `pattern_equal(l,r)`: estrutural, IGNORA predicados (preserva reflexividade).
 - `pattern_equality(l,r)` → `{Equal, Different, Indeterminate}`: predicado sem identidade torna a

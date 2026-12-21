@@ -1,0 +1,4 @@
+matchq(f(a,b), f(x_, y_))[exato] <decidido> verdadeiro
+matchq(f(a,a), f(x_, x_))[exato] <decidido> verdadeiro
+matchq(f(a,b), f(x_, x_))[exato] <decidido> falso
+matchq(sin(x), sin(x_))[exato] <decidido> verdadeiro

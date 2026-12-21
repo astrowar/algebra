@@ -1,0 +1,4 @@
+cases([1,0,2,0,3], Except(0))[exato] list(1,2,3)
+cases([a,b,0,1,2,x,y], Except(_Integer))[exato] list(a,b,x,y)
+cases([a,b,0,1,2,x,y], Except(0, _Integer))[exato] list(1,2)
+cases([3,4,x,x^2,x^3], x^_)[exato] list(x^2,x^3)

@@ -36,7 +36,8 @@ namespace symmath {
 // Padroes
 // ---------------------------------------------------------------------------
 
-enum class PatternKind { Any, OfType, Variable, Conditional, Alternative, OptionalPart, SequenceAny, Satisfying };
+enum class PatternKind { Any, OfType, Variable, Conditional, Alternative, OptionalPart, SequenceAny, Satisfying,
+                         Headed, Literal, Named, Except, Sequence };
 
 SYMMATH_API const char* pattern_kind_name(PatternKind kind);  // diagnostico
 
@@ -60,7 +61,10 @@ struct Pattern {
   std::vector<Pattern> parts;               // Alternative / OptionalPart / SequenceAny
   PatternTest test;                         // Conditional / Satisfying
   Identifier predicate_id;                  // identidade do predicado (comparacao)
-  Expression fallback;                      // OptionalPart
+  Expression fallback;                      // OptionalPart | Literal (valor esperado)
+  long long min_count = 0;                  // Sequence: repeticoes minimas (literal; sem teto e so no max)
+  long long max_count = -1;                 // Sequence: repeticoes maximas (-1 = ilimitado)
+  bool longest = true;                      // Sequence: ordem de tentativa (Longest/Shortest)
 };
 
 /// Fábricas de padrões (funções puras; valores imutáveis, deterministas — C1):
@@ -80,6 +84,37 @@ SYMMATH_API Pattern optional(Pattern inner, Expression fallback);          // p_
 SYMMATH_API Pattern sequence_any();                              // ___
 /// Predicado solto sobre o nó inteiro (`?Positive`), com identidade explícita (D9).
 SYMMATH_API Pattern satisfying(const NamedPredicate& predicate);            // ?Positive
+/// Cabeça + argumentos posicionais (`f[x_, y_]`): exige a identidade da cabeça
+/// (Symbol/Constant/Fn/custom_function) E os argumentos — diferente de
+/// OfType+parts, que ignora a cabeça. Sem análogo exato em `any()/of_type()`.
+SYMMATH_API Pattern headed(Identifier head, std::initializer_list<Pattern> args);  // f[x_, y_]
+/// Expressão concreta (`a`, `0`, `a + b`): casa só por igualdade estrutural
+/// (expr_equal), nunca matemática. É o análogo de uma expressão literal num
+/// padrão Wolfram; `Verbatim` não tem correspondente — padrões aqui são
+/// valores tipados, não expressões que possam conter blanks.
+SYMMATH_API Pattern literal(Expression value);
+/// Nome sobre qualquer peça (`x : pattern`): casa o inner e liga o TODO o
+/// candidato a `name`; repetições do mesmo nome exigem igualdade estrutural.
+SYMMATH_API Pattern named(Identifier name, Pattern inner);                  // x : pattern
+/// `Except[excecao]`: casa qualquer expressão que NÃO case com `excecao`
+/// (padrão, não valor). Com `inner`: `Except[excecao, inner]` — casa só quem
+/// case com `inner` e não case com `excecao`.
+SYMMATH_API Pattern except(Pattern exception);
+SYMMATH_API Pattern except(Pattern exception, Pattern inner);
+/// Sequência de argumentos com elemento, limites e binding: `element` casa
+/// CADA elemento consumido; `name` liga um nó List dos consumidos (WL liga
+/// Sequence[...] e faz splice em templates — aqui o binding é o List, sem
+/// splice). `longest` escolhe a ordem de tentativa (Longest/Shortest).
+SYMMATH_API Pattern sequence(Pattern element, long long min_count, long long max_count,
+                             Identifier name = {}, bool longest = true);
+/// `x__` / `__`: 1+ elementos (tipados se `element` restringir).
+SYMMATH_API Pattern sequence_one_or_more(Pattern element, Identifier name = {}, bool longest = true);
+/// `x___` / `___`: 0+ elementos (tipados se `element` restringir).
+SYMMATH_API Pattern sequence_zero_or_more(Pattern element, Identifier name = {}, bool longest = true);
+/// `p..` / `p...` / `Repeated[p, {min, max}]`: repete o PADRÃO `element`
+/// (não qualquer elemento) entre `min_count` e `max_count` vezes (-1 = sem teto).
+SYMMATH_API Pattern repeated(Pattern element, long long min_count, long long max_count,
+                             Identifier name = {}, bool longest = true);
 // Nao existe variante anonima (D9): predicado sem identidade expressa-se como
 // NamedPredicate{{}, test} e nunca iguala outro padrao.
 

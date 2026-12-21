@@ -1,0 +1,5 @@
+Print[MatchQ[f[a,a,a], f[a..]]]
+Print[MatchQ[f[a,b], f[a..]]]
+Print[MatchQ[f[a,a], f[Repeated[a, {2}]]]]
+Print[First[ReplaceList[f[a,b,c,d], f[Longest[x__], y__] -> g[{x}, {y}]]]]
+Print[First[ReplaceList[f[a,b,c,d], f[Shortest[x__], y__] -> g[{x}, {y}]]]]
