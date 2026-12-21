@@ -485,6 +485,7 @@ std::optional<CanonPoly> canon_polynomial(const Expression& expr, const Assumpti
 
 CanonPoly canon_poly_add(const CanonPoly& left, const CanonPoly& right) {
   CanonPoly merged = left;
+  merged.reserve(left.size() + right.size());  // teto exato: cada entrada de right vira no máx. uma nova
   for (const auto& [mono, coeff] : right) {
     auto slot = merged.find(mono);
     if (slot == merged.end()) merged.emplace(mono, coeff);
@@ -495,6 +496,7 @@ CanonPoly canon_poly_add(const CanonPoly& left, const CanonPoly& right) {
 
 CanonPoly canon_poly_sub(const CanonPoly& left, const CanonPoly& right) {
   CanonPoly negated;
+  negated.reserve(right.size());
   for (const auto& [mono, coeff] : right) negated.emplace(mono, rat_neg(coeff));
   return canon_poly_add(left, negated);
 }
@@ -503,6 +505,12 @@ std::optional<CanonPoly> canon_poly_mul(const CanonPoly& left, const CanonPoly& 
                                         CanonBudget& budget) {
   if (left.empty() || right.empty()) return CanonPoly{};   // zero absorve
   CanonPoly acc;
+  // Teto seguro: no máx. um produto por par visitado e pares visitados ≤ orçamento restante,
+  // mas reservar o teto inteiro desperdiçaria quando o resultado é muito menor (medido em
+  // alloc_stress/expand384). Reserva modesta: cresce amortizado a partir daqui.
+  acc.reserve(std::min({left.size() * right.size(),
+                        budget.limit > budget.used ? budget.limit - budget.used : std::size_t{0},
+                        std::size_t{64}}));
   for (const auto& [mono_l, coeff_l] : left) {
     for (const auto& [mono_r, coeff_r] : right) {
       if (!canon_budget_spend(budget, 1)) return std::nullopt;

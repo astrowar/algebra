@@ -67,6 +67,7 @@ class flat_ordered_map {
   bool size_is_zero() const noexcept { return items_.empty(); }
   size_type size() const noexcept { return items_.size(); }
   void clear() noexcept { items_.clear(); }
+  void reserve(size_type count) { items_.reserve(count); }
 
   iterator begin() noexcept { return items_.data(); }
   iterator end() noexcept { return items_.data() + items_.size(); }
