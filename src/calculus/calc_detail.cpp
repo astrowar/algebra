@@ -9,6 +9,7 @@
 #include "internal/node_build.hpp"
 #include "internal/notable_angles.hpp"
 #include "internal/poly_canon.hpp"
+#include "internal/special_values.hpp"   // pi_scaled (versão única)
 #include "numeric/num_detail.hpp"
 
 #include "symmath/algebra/expand.hpp"
@@ -384,13 +385,7 @@ std::optional<Expression> trig_pi_value(FnKind kind, const Expression& arg) {
   return internal::pi_special_at(kind, *residue);             // marcas/valores: dona única
 }
 
-// (num/den)·π na forma canônica da casa: racional canônico × átomo pi(); zero vira numeral.
-Expression pi_scaled(long long num, long long den) {
-  if (num == 0) return number(0);
-  if (num == den) return pi();
-  const Expression coeff = den == 1 ? number(num) : rational(num, den);
-  return make_mul({coeff, pi()});
-}
+// pi_scaled: versão única em internal/special_values.hpp.
 
 // Linhas das inversas no RAMO PRINCIPAL: os DADOS (pares magnitude→múltiplo-de-π, incluindo as
 // linhas cruas de arccos negativo) vivem dona-única em internal/notable_angles.cpp
@@ -466,6 +461,20 @@ bool free_of(const Expression& expr, const Expression& var) {
   for (std::size_t i = 0; i < arg_count; ++i)
     if (!free_of(ast_arg_at(expr, i), var)) return false;
   return true;
+}
+
+bool band_declared(const Expression& ratio, const Assumptions& hypotheses) {
+  bool below_one = false;
+  bool above_minus_one = false;
+  for (const Assumption& item : hypotheses.items()) {
+    if (item.kind == PredicateKind::Less && expr_equal(item.lhs, ratio) &&
+        expr_equal(item.rhs, number(1)))
+      below_one = true;
+    if (item.kind == PredicateKind::Greater && expr_equal(item.lhs, ratio) &&
+        expr_equal(item.rhs, number(-1)))
+      above_minus_one = true;
+  }
+  return below_one && above_minus_one;
 }
 
 Expression subst_var(const Expression& expr, const Expression& var, const Expression& replacement) {

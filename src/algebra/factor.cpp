@@ -42,36 +42,47 @@ Expression assemble_pieces(const ef::FactorResult& factored, const CanonAtoms& a
   return assemble(factors);
 }
 
+// Motivo de ausência de factor_polynomial: distingue domínio (entrada é a resposta) de
+// interrupção por orçamento — o canal report precisa nomear os dois de forma diferente.
+enum class FactorFail { None, OutsideDomain, Interrupted };
+
 std::optional<Expression> factor_polynomial(const Expression& expression,
-                                            const Assumptions& assumptions) {
+                                            const Assumptions& assumptions,
+                                            FactorFail* fail = nullptr,
+                                            const char** abort_reason = nullptr) {
   const auto normalized = ef::normalize(expression, assumptions);
-  if (!normalized) return std::nullopt;                 // fora do domínio: entrada é a resposta
+  if (!normalized) {                                    // fora do domínio: entrada é a resposta
+    if (fail) *fail = FactorFail::OutsideDomain;
+    return std::nullopt;
+  }
   if (canon_is_zero(normalized->poly)) return number(0);
   CanonBudget budget{ef::kDefaultBudget};
-  const auto factored = ef::factorize(normalized->poly, budget);
-  if (!factored) return std::nullopt;
+  const auto factored = ef::factorize(normalized->poly, budget, abort_reason);
+  if (!factored) {
+    if (fail) *fail = FactorFail::Interrupted;
+    return std::nullopt;
+  }
   return assemble_pieces(*factored, normalized->atoms);
 }
 
-// [SHC-195] Report-channel implementation: identical mathematics to factor(), but every scan
-// interruption is NAMED instead of being published as a completed search over Q.
+// [SHC-195] Report-channel implementation: DELEGA a factor_polynomial (mesma matemática de
+// factor()); só traduz a ausência nomeada para o canal report, sem reexecutar a varredura.
 FrontierReport factor_report_impl(const Expression& expression, const Assumptions& assumptions) {
-  const auto normalized = ef::normalize(expression, assumptions);
-  // Precedent DES12-F/collect_report: normalization absence (non-polynomial domain or its own
-  // resource limit) maps to InvalidArgument "outside_polynomial_domain".
-  if (!normalized)
-    return FrontierReport{expression, FailureKind::InvalidArgument, "outside_polynomial_domain"};
-  if (canon_is_zero(normalized->poly)) return FrontierReport{number(0), FailureKind::None, nullptr};
-  CanonBudget budget{ef::kDefaultBudget};
+  FactorFail fail = FactorFail::None;
   const char* abort_reason = nullptr;
-  const auto factored = ef::factorize(normalized->poly, budget, &abort_reason);
-  if (!factored)
+  const auto result = factor_polynomial(expression, assumptions, &fail, &abort_reason);
+  if (!result) {
+    if (fail == FactorFail::OutsideDomain)
+      // Precedent DES12-F/collect_report: normalização ausente (domínio não-polinomial ou
+      // limite de recurso próprio) => InvalidArgument "outside_polynomial_domain".
+      return FrontierReport{expression, FailureKind::InvalidArgument, "outside_polynomial_domain"};
     return FrontierReport{expression, FailureKind::ResourceLimit,
                           abort_reason != nullptr ? abort_reason : "scan_interrupted_by_budget"};
+  }
   if (abort_reason != nullptr)
     return FrontierReport{expression, FailureKind::ResourceLimit, abort_reason};
   // Completed scan: the assembled form (possibly an honest identity — class-L, failure None).
-  return FrontierReport{assemble_pieces(*factored, normalized->atoms), FailureKind::None, nullptr};
+  return FrontierReport{*result, FailureKind::None, nullptr};
 }
 
 // Chave-átomo da variável em factor_terms: exige que `variable` normalize a um átomo puro

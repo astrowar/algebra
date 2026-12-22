@@ -930,21 +930,7 @@ std::optional<GeometricReading> read_geometric(const Expression& folded_term,
   return reading;
 }
 
-// |r|<1 declarado pelo chamador? Exige o PAR completo less(r,1) ∧ greater(r,−1) com igualdade
-// estrutural — meia hipótese não publica nada (corpus adversarial de hypotheses da missão).
-bool band_declared(const Expression& ratio, const Assumptions& hypotheses) {
-  bool below_one = false;
-  bool above_minus_one = false;
-  for (const Assumption& item : hypotheses.items()) {
-    if (item.kind == PredicateKind::Less && expr_equal(item.lhs, ratio) &&
-        expr_equal(item.rhs, number(1)))
-      below_one = true;
-    if (item.kind == PredicateKind::Greater && expr_equal(item.lhs, ratio) &&
-        expr_equal(item.rhs, number(-1)))
-      above_minus_one = true;
-  }
-  return below_one && above_minus_one;
-}
+// band_declared: versão única em calc_detail.
 
 // Par de hipóteses que PROVAM |r|<1 (viaja em conditions quando a publicação é simbólica).
 Assumptions band_assumptions(const Expression& ratio) {
@@ -1055,7 +1041,7 @@ SeriesSumOutcome rational_path(const Rational& a, const Rational& r, long long s
 // AUSÊNCIA nomeada (value nulo + NotSupported) — jamais valor silencioso.
 SeriesSumOutcome symbolic_path(const Expression& a, const Expression& r, long long start,
                                const Assumptions& hypotheses, bool poly) {
-  if (!band_declared(r, hypotheses))
+  if (!calc_detail::band_declared(r, hypotheses))
     return named_refusal(SeriesSumStatus::ConvergedConditional, FailureKind::NotSupported);
   SeriesSumOutcome outcome;
   outcome.value = poly ? symbolic_poly_closed_form(a, r, start)

@@ -17,6 +17,7 @@
 #include <functional>
 #include <optional>
 
+#include "symmath/core/assumptions.hpp"
 #include "symmath/core/expression.hpp"
 #include "symmath/core/rational_value.hpp"
 
@@ -25,6 +26,11 @@ namespace calc_detail {
 
 // true quando `var` NÃO aparece livre em `expr` (varredura estrutural pura).
 bool free_of(const Expression& expr, const Expression& var);
+
+// |ratio|<1 declarado pelo chamador? Exige o PAR completo less(ratio,1) ∧ greater(ratio,−1)
+// com igualdade estrutural — meia hipótese não publica nada. Antes vivia como cópia idêntica
+// em series.cpp e sum_product.cpp.
+bool band_declared(const Expression& ratio, const Assumptions& hypotheses);
 
 // Substituição puramente estrutural: cada símbolo com a identidade de `var` vira `replacement`.
 Expression subst_var(const Expression& expr, const Expression& var, const Expression& replacement);

@@ -485,9 +485,16 @@ std::vector<Expression> coefficient_list(const Expression& expression, const Exp
   if (!key || !context || !poly_univariate_in(context->poly, *key)) return {};
   const long long top = std::max(poly_degree_in(context->poly, *key), 0LL);
   std::vector<Expression> coefficients;
+  // Passagem única sobre o contexto já canonicalizado: o laço anterior chamava
+  // coefficient() por potência, re-canonicalizando a árvore a cada iteração.
   for (long long power = 0; power <= top; ++power) {
-    const auto picked = coefficient(expression, variable, power);
-    coefficients.push_back(picked.is_null() ? number(0) : picked);
+    const auto acc = accumulate_coefficient(context->poly, *key, power);
+    if (!acc) {
+      coefficients.push_back(number(0));
+      continue;
+    }
+    const auto rendered = render_poly(*acc, context->atoms);
+    coefficients.push_back(rendered ? *rendered : number(0));
   }
   return coefficients;
 }

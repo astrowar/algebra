@@ -32,10 +32,12 @@ namespace {
 using calc_detail::fold_exact;
 
 // --- leitura estrutural -------------------------------------------------------
+// Adaptador out-param sobre a fonte única input_guards::int_literal (sem segunda
+// verdade de leitura de inteiro-literal); os chamadores deste TU mantêm o idiom local.
 bool int_literal(const Expression& e, long long& out) {
-  const auto r = e.try_rational();
-  if (!r || !r->is_integer() || !r->numerator().fits_long_long()) return false;
-  out = r->numerator().to_long_long();
+  const auto value = symmath::int_literal(e);
+  if (!value) return false;
+  out = *value;
   return true;
 }
 
@@ -278,6 +280,19 @@ bool nonzero_minus_one_declared(const Expression& ratio, const Assumptions& hypo
   return false;
 }
 
+// Forma fechada Σ a·r^k (sem fator polinomial): a_eff recolhe o deslocamento e o termo
+// inicial; o fator geométrico é (r^{contagem} − 1)/(r − 1). Única construção — os ramos
+// racional/simbólico de finite_geometric só diferem nos portões que a antecedem.
+Expression geometric_closed_form(const GeoRead& read, const Expression& lo, const Expression& hi) {
+  Expression a_eff = read.coeff;
+  if (read.shift != 0) a_eff = fold_exact(make_mul({a_eff, make_pow(read.ratio, number(read.shift))}));
+  a_eff = fold_exact(make_mul({a_eff, make_pow(read.ratio, lo)}));
+  const Expression geom = fold_exact(make_mul({make_add({make_pow(read.ratio, count_expr(lo, hi)),
+                                                         number(-1)}),
+                                               make_pow(make_add({read.ratio, number(-1)}), number(-1))}));
+  return fold_exact(make_mul({a_eff, geom}));
+}
+
 std::optional<Expression> finite_geometric(const GeoRead& read, const Expression& lo,
                                            const Expression& hi,
                                            const Assumptions& hypotheses) {
@@ -301,22 +316,10 @@ std::optional<Expression> finite_geometric(const GeoRead& read, const Expression
   }
   if (const auto r = read.ratio.try_rational()) {
     if (r->is_one()) return fold_exact(make_mul({read.coeff, count_expr(lo, hi)}));
-    Expression a_eff = read.coeff;
-    if (read.shift != 0) a_eff = fold_exact(make_mul({a_eff, make_pow(read.ratio, number(read.shift))}));
-    a_eff = fold_exact(make_mul({a_eff, make_pow(read.ratio, lo)}));
-    const Expression geom = fold_exact(make_mul({make_add({make_pow(read.ratio, count_expr(lo, hi)),
-                                                           number(-1)}),
-                                                 make_pow(make_add({read.ratio, number(-1)}), number(-1))}));
-    return fold_exact(make_mul({a_eff, geom}));
+    return geometric_closed_form(read, lo, hi);
   }
   if (!nonzero_minus_one_declared(read.ratio, hypotheses)) return std::nullopt;
-  Expression a_eff = read.coeff;
-  if (read.shift != 0) a_eff = fold_exact(make_mul({a_eff, make_pow(read.ratio, number(read.shift))}));
-  a_eff = fold_exact(make_mul({a_eff, make_pow(read.ratio, lo)}));
-  const Expression geom = fold_exact(make_mul({make_add({make_pow(read.ratio, count_expr(lo, hi)),
-                                                         number(-1)}),
-                                               make_pow(make_add({read.ratio, number(-1)}), number(-1))}));
-  return fold_exact(make_mul({a_eff, geom}));
+  return geometric_closed_form(read, lo, hi);
 }
 
 // --- Telescópio racional de passo d: apart() → Σ c/(k+a); emparelha a com a+d de
@@ -1355,16 +1358,7 @@ Assumptions band(const Expression& r) {
   return Assumptions{less(r, number(1)), greater(r, number(-1))};
 }
 
-bool band_declared(const Expression& r, const Assumptions& hypotheses) {
-  bool below = false, above = false;
-  for (const Assumption& item : hypotheses.items()) {
-    if (item.kind == PredicateKind::Less && expr_equal(item.lhs, r) && expr_equal(item.rhs, number(1)))
-      below = true;
-    if (item.kind == PredicateKind::Greater && expr_equal(item.lhs, r) && expr_equal(item.rhs, number(-1)))
-      above = true;
-  }
-  return below && above;
-}
+// band_declared: versão única em calc_detail.
 
 }  // namespace
 
@@ -1404,7 +1398,7 @@ ConvergenceOutcome convergence_analysis(const Expression& term, const Expression
       if (mag > Rational(1)) return verdict(ConvergenceVerdict::Diverges, ConvergenceTest::RatioTest);
       return verdict(ConvergenceVerdict::Diverges, ConvergenceTest::TermTest);  // |r|=1: termos não → 0
     }
-    if (band_declared(geo->ratio, hypotheses))
+    if (calc_detail::band_declared(geo->ratio, hypotheses))
       return verdict(ConvergenceVerdict::ConvergesAbsolutely, ConvergenceTest::RatioTest, band(geo->ratio));
   }
   // Raiz: c^k · polinômio(k), c racional literal.
