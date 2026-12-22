@@ -1,4 +1,4 @@
-diff(series(exp(x),x,0,4),x)
-diff(taylor(sin(x),x,6),x)
-diff(series(exp(x),x,0,4),x,2)
-diff(series(exp(x),x,0,1),x)
+diff(taylor(exp(x),x,0,4),x)
+diff(taylor(sin(x),x,0,6),x)
+diff(taylor(exp(x),x,0,4),x,2)
+diff(taylor(exp(x),x,0,1),x)

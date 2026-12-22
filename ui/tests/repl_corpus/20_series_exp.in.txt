@@ -1,1 +1,1 @@
-series(exp(x),x,0,3)
+taylor(exp(x),x,0,3)

@@ -71,7 +71,7 @@ static sm_status t_invoke(void* user, sm_op op, const char* const* argv, int arg
       copy_text(out->qualifier, sizeof(out->qualifier), "generic");
       out->exact = false;
       return SYM_OP_OK;
-    case SYM_OP_SERIES:
+    case SYM_OP_TAYLOR:
       copy_text(out->text, sizeof(out->text), "TECO-series");
       out->exact = true;
       return SYM_OP_OK;

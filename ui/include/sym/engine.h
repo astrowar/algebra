@@ -27,7 +27,7 @@ typedef enum {
   SYM_OP_DIFF,          /* derivar                                       diff(f,x[,n])  */
   SYM_OP_INTEGRATE,     /* integrar; a/b nulos => indefinida             intg(f,x,a,b)  */
   SYM_OP_LIMIT,         /* limite                                        lim(f,x,a)     */
-  SYM_OP_SERIES,        /* serie/taylor                                  series(f,x,a,n)*/
+  SYM_OP_TAYLOR,        /* serie de Taylor                               taylor(f,x,x0,n)*/
   SYM_OP_SIMPLIFY,      /* simplificar                                   simplify(e)    */
   SYM_OP_EXPAND,        /* expand                                        expand(e)      */
   SYM_OP_FACTOR,        /* factor                                        factor(e)      */

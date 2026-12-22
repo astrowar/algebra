@@ -16,7 +16,7 @@ extern "C" void symmath_engine_init(sm_engine* eng) {
 extern "C" unsigned smu_expr_op_count(void);
 extern "C" const char* smu_expr_op_name(unsigned i);
 namespace {
-const char* const kExportedExprOps[] = {"diff", "intg", "lim", "series", "sum", "product", "solve", "at",
+const char* const kExportedExprOps[] = {"diff", "intg", "lim", "taylor", "sum", "product", "solve", "at",
                                         "simplify", "expand", "factor", "together", "apart",
                                         "cancel", "texp", "treduce", "numv",
                                         /* [EXPAND-SIMPLIFY] família expand/simplify (faces da lib) */
@@ -264,7 +264,7 @@ sm_status op_diff(const char* const* argv, int argc, sm_result* out) {
       return SYM_OP_INVALID_ARG;
     }
   }
-  /* [SER-CROSS-D] diff(series(f,x,a,n), x, ordem) / diff(taylor(f,x,n), x, ordem): a
+  /* [SER-CROSS-D] diff(taylor(f,x,x0,n), x, ordem): a
    * série é SeriesData, não Expression — derivada termo-a-termo via differentiate_series
    * (lib). Detectado no AST de argv[0]; série em outra variável segue a rota genérica. */
   {
@@ -274,9 +274,8 @@ sm_status op_diff(const char* const* argv, int argc, sm_result* out) {
     if (sroot != (sm_u16)-1 && sctx.nodes[sroot].kind == SYM_N_FN) {
       const sm_node& call = sctx.nodes[sroot];
       const std::string fn_name(sctx.src + call.text_off, call.text_len);
-      if (fn_name == "series" || fn_name == "taylor") {
-        const bool is_series = fn_name == "series";
-        if (call.n_kids == (is_series ? 4u : 3u)) {
+      if (fn_name == "taylor") {
+        if (call.n_kids == 4u) {
           std::vector<Expression> parts;
           bool ok = true;
           for (unsigned i = 0; i < call.n_kids; ++i) {
@@ -286,16 +285,13 @@ sm_status op_diff(const char* const* argv, int argc, sm_result* out) {
           }
           if (ok && expr_equal(parts[1], x)) {
             long n = 0;
-            const bool order_ok = is_series ? conv_int_arg(parts[3], 1, &n)
-                                            : conv_int_arg(parts[2], 1, &n);
+            const bool order_ok = conv_int_arg(parts[3], 1, &n);
             if (!order_ok) {
-              copy_capped(is_series ? "series_order_not_positive_int"
-                                    : "taylor_order_not_positive_int",
-                          out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+              copy_capped("taylor_order_not_positive_int", out->qualifier,
+                          sizeof(out->qualifier), NULL_BOOL());
               return SYM_OP_INVALID_ARG;
             }
-            SeriesData data = is_series ? series(parts[0], parts[1], n, parts[2])
-                                        : taylor(parts[0], parts[1], n);
+            SeriesData data = series(parts[0], parts[1], n, parts[2]);
             for (long step = 0; step < order; ++step) {
               data = differentiate_series(data);
               if (data.failure != FailureKind::None || data.expression.is_null()) {
@@ -709,7 +705,7 @@ sm_status op_limit(const char* const* argv, int argc, sm_result* out) {
   return SYM_OP_OK;
 }
 
-sm_status op_series(const char* const* argv, int argc, sm_result* out) {
+sm_status op_taylor(const char* const* argv, int argc, sm_result* out) {
   Expression f, x, at;
   sm_err_cat cat = SYM_ERR_NONE;
   bool too_big = false;
@@ -729,9 +725,9 @@ sm_status op_series(const char* const* argv, int argc, sm_result* out) {
     long n = strtol(argv[3], &endp, 10);
     if (endp == argv[3] || *endp != '\0' || n < 1) {
       /* Paridade CMD≡expressão: ordem simbólica ('n') ou <1 cai no MESMO literal da
-       * rota de expressão (series_order_not_positive_int) — a lib só aceita ordem
+       * rota de expressão (taylor_order_not_positive_int) — a lib só aceita ordem
        * inteira literal (long long); ordem simbólica é ausência nomeada, não palpite. */
-      copy_capped("series_order_not_positive_int", out->qualifier, sizeof(out->qualifier),
+      copy_capped("taylor_order_not_positive_int", out->qualifier, sizeof(out->qualifier),
                   NULL_BOOL());
       return SYM_OP_INVALID_ARG;
     }
@@ -2252,7 +2248,7 @@ sm_status dispatch(void* user, sm_op op, const char* const* argv, int argc,
     case SYM_OP_DIFF: return op_diff(argv, argc, out);
     case SYM_OP_INTEGRATE: return op_integrate(argv, argc, out);
     case SYM_OP_LIMIT: return op_limit(argv, argc, out);
-    case SYM_OP_SERIES: return op_series(argv, argc, out);
+    case SYM_OP_TAYLOR: return op_taylor(argv, argc, out);
     case SYM_OP_SUM: return op_sum_product(argv, argc, out, false);
     case SYM_OP_PRODUCT: return op_sum_product(argv, argc, out, true);
     case SYM_OP_SIMPLIFY:

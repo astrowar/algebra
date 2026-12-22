@@ -1,2 +1,2 @@
-series(1/(j*j*j),j,1,n)
-series(1/(j*j*j),j,1,0)
+taylor(1/(j*j*j),j,1,n)
+taylor(1/(j*j*j),j,1,0)

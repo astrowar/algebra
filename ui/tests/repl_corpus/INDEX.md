@@ -48,7 +48,7 @@ dado fixo de entrada; nenhum relógio/aleatoriedade nas faces testadas).
 | `(x)^(-1)` | `1/x` | forma negativa = inverso multiplicativo |
 | soma em ordem crescente | Mathematica imprime em ordem decrescente | MESMO polinômio, só apresentação |
 | `solve(...)` lista `1) x=a` | `Solve[...]` devolve `{{x -> a}, ...}` | conjunto vs tuplas |
-| `series(f,x,a,n)` | `Normal[Series[f,{x,a,n-1}]]` | a casa trunca em grau ≤ n−1 (medido: n=3 → até x²) |
+| `taylor(f,x,x0,n)` | `Normal[Series[f,{x,x0,n-1}]]` | a casa trunca em grau ≤ n−1 (medido: n=3 → até x²) |
 | `list(a,b,..)` / `map(f,[..])` | `List[..]` / `Map[f,..]` | sequência ORDENADA; dump da casa usa `list(...)` no lugar de `{...}` (docs/list_map_apply.md) |
 | `apply(g,[a,b,..])` | `Apply[g,{..}]` | troca de cabeça; `f(a,b,c)` ≡ `f[a,b,c]` |
 | numv `~2.718282` | `N[E,7]` | a casa publica ~6 casas decimais; comparação manual dígito a dígito |
@@ -1919,9 +1919,9 @@ Lote TAYLOR (auditoria §5 linha a9: 'taylor/series extensions — alias/face ba
 aritmética de Taylor = material clássico de qualquer texto de análise):
 
 ## 371_taylor_exp_paridade
-`taylor(exp(x),x,3)` sai BYTE-IDÊNTICO a `series(exp(x),x,0,3)`: o alias consume a MESMA máquina
-SeriesData com ponto fixo 0 (nenhum motor novo). Semântica de n documentada honestamente: truncamento
+`taylor(exp(x),x,0,3)` usa a MESMA máquina SeriesData com ponto x0=0 (nenhum motor novo). Semântica de n documentada honestamente: truncamento
 `O(x^n)` DA CASA (aqui 1 + x + x²/2; a convenção WL inclusive-da-ordem publicaria também x³/6 —
+diferença registrada para não confundir leitor). Prova a mao: eˣ = Σ xᵏ/k!, termos até x² =
 diferença registrada para não confundir leitor). Prova a mao: eˣ = Σ xᵏ/k!, termos até x² =
 1 + x + 1/2x². no-gt (paridade interna CMD≡expr já coberta pelo guard; aqui a equivalência é
 entre DUAS formas-expressão).
@@ -2197,11 +2197,11 @@ nó recebido: `variable_expected_got_constant` (pi/e/i — caso do dono: índice
 compartilhado `unbound_variable_refusal` (adapter_convert.cpp), CMD e forma-expressão.
 
 ## 426_series_order_not_positive_int
-Ordem simbólica (`n`) ou <1 em series(): recusa nomeada `series_order_not_positive_int`
+Ordem simbólica (`n`) ou <1 em taylor(): recusa nomeada `taylor_order_not_positive_int`
 (paridade CMD≡expressão; a lib só aceita ordem inteira literal).
 
 ## 427_series_deslocada_sem_expansao
-series(1/j^3, j, 1, 6): montagem sem fold_exact em series() preserva a base (j−1)^k
+taylor(1/j^3, j, 1, 6): montagem sem fold_exact em series() preserva a base (j−1)^k
 (antes: fold distribuía em potências de j e a ordem 6 estourava SYM_UI_MAX_TEXT
 com <text_capacity_exceeded>).
 
@@ -2210,7 +2210,7 @@ com <text_capacity_exceeded>).
 unidade imaginária é `I` (identidade canônica da lib; sufixo complexo `I`).
 
 ## 429_series_ordem30_e_residuo
-series(1/j^3,j,1,30): cabe em SYM_UI_MAX_TEXT=4096 e exibe resíduo O((j−1)^30);
+taylor(1/j^3,j,1,30): cabe em SYM_UI_MAX_TEXT=4096 e exibe resíduo O((j−1)^30);
 ordem 2: `1 - 3*(-1+j) + O((-1+j)^2)` (rotas CMD e expressão usam data.expression).
 
 ## 430_fracao_solta_duas_casas
@@ -2243,7 +2243,7 @@ gamma(·+1) (x! = gamma(x+1)); postfix liga mais forte que `^` (3!^2 = 36,
 `factorial_negative_integer`; acima do teto (101!) segue simbólico.
 
 ## 435_derivada_de_serie
-`diff(series(f,x,a,n),x,ordem)` / `diff(taylor(f,x,n),x,ordem)` derivam
+`diff(taylor(f,x,x0,n),x,ordem)` deriva
 TERMO-A-TERMO (differentiate_series da lib): c·u^k → k·c·u^{k−1}, resíduo
 O(u^n) → O(u^{n−1}); ordem 1 (só resíduo) ⇒ recusa nomeada
 `series_differentiate_absent`. Família ℚ sobre a base do residual, como

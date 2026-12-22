@@ -225,7 +225,7 @@ bool conv_ranges_from_call_args(const std::vector<Expression>& range_args,
 /* Tabela das ops-de-expressao registradas nesta fatia; espelha o catalogo do parser.
  * A ANTI-regressao (test_universal_expr) percorre comando×catalogo×tabela e cobra paridade. */
 bool is_expression_op_name(const std::string& n) {
-  static const char* const kExprOps[] = {"diff", "intg", "lim", "series", "sum", "product", "solve", "at",
+  static const char* const kExprOps[] = {"diff", "intg", "lim", "taylor", "sum", "product", "solve", "at",
                                          "simplify", "expand", "factor", "together", "apart",
                                          "cancel", "texp", "treduce", "numv",
                                          /* [EXPAND-SIMPLIFY] família expand/simplify */

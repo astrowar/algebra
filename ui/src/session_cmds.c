@@ -497,7 +497,7 @@ bool run_session_cmd(sm_session* s, const char* line) {
                "  algebraica: simplify expand factor together apart cancel "
                "texp treduce numv\n"
                "  calculo:    diff(f,x[,n]) intg(f,x[,a,b]) lim(f,x,a) "
-               "series(f,x,a,n)\n"
+               "taylor(f,x,x0,n)\n"
                "  equacoes:   eq(l,r) solve(eq,x) solve([eq1,..],[x,y])\n"
                "  listas:     list(a,b,..) map(f,[e1,..]) apply(g,[a1,..])  (docs/list_map_apply.md)\n"
                "  edo:        dsolve(D(y,x,2)+y==0, y)    ou por classe: direct f,n |\n"

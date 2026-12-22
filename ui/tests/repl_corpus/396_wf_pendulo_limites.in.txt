@@ -1,5 +1,5 @@
 lim(sin(theta)/theta,theta,0)
-series(sin(theta),theta,0,4)
+taylor(sin(theta),theta,0,4)
 L=1
 g=4
 w=sqrt(g/L)

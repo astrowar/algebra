@@ -64,7 +64,7 @@ static const char* const catalog_fns[] = {
    * eval_expression_op chama a MESMA face C++ que o CMD usa) — aqui no parser só entra o NOME para
    * a tabela fechada admitir a chamada. Os CMDs de topo permanecem funcionais como açúcar de aridade
    * fixa; a paridade comando↔expressão é cobrada pelo guard test_universal_expr (anti-regressão). */
-  "diff", "intg", "lim", "series", "sum", "product",
+  "diff", "intg", "lim", "taylor", "sum", "product",
   /* [REPL-UNIVERSAL/SOLVAL] prioridade máxima do dono: guardar a saída de um solve e aplicá-la a
    * uma função. solve vira FORMA-EXPRESSÃO (lista canônica de regras xi==valor reparseáveis) e 'at'
    * aplica uma expressão em cada regra — um valor por solução (cf. 'f /@ (x /. Solve[eq,x])'). */
@@ -131,11 +131,9 @@ static const char* const catalog_fns[] = {
    * (symmath_adapter.cpp eval_expression_op, bloco UI-R1/MULTIVAR). Sem CMD histórico —
    * superfície Expressão-própria como cross/norm/matriz. */
   "grad", "jac", "hess", "divergence", "curl", "scalar_curl", "classify_critical_point",
-  /* [AUDIT-a9/TAYLOR-FACE] taylor(f,x,n) ≡ series(f,x,0,n): alias de FACE sobre a MESMA máquina
-   * SeriesData da casa (docs/design/repl_gap_audit.md §5 linha a9: 'taylor/series extensions —
-   * alias/face barata sobre SeriesData'). Só aqui no parser entra o NOME para a tabela fechada
-   * admitir a chamada; a costura vive no tradutor. Sem CMD histórico — superfície Expressão-própria
-   * como grad/det (aritmética de Taylor clássico: qualquer texto de análise elementar). */
+  /* [TAYLOR-RENAME] taylor(f,x,x0,n): série de Taylor em torno de x0 (a lib chama de
+   * series(); x0=0 é o caso Maclaurin). Só aqui no parser entra o NOME para a tabela
+   * fechada admitir a chamada — o corpo vive no tradutor. */
   "taylor",
   /* [AUDIT-a11/FACES-CX] conjugado/módulo de complexos exatos em Q(i) como FORMA-EXPRESSÃO
    * (docs/design/repl_gap_audit.md §2 linha a11: 'Faces de complexos — nó Complex já circula'):

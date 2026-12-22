@@ -151,7 +151,7 @@ struct DesignatorExpect {
   unsigned mode; /* 1 = segundo argumento; 2 = ultimo (solve) */
 };
 const DesignatorExpect kDesignators[] = {
-    {"diff", 1}, {"intg", 1}, {"lim", 1}, {"series", 1}, {"taylor", 1},
+    {"diff", 1}, {"intg", 1}, {"lim", 1}, {"taylor", 1},
     {"sum", 1}, {"product", 1},
     {"roots", 1}, {"find_root", 1}, {"n_sum", 1}, {"n_product", 1},
     {"n_integrate", 1}, {"optimize", 1}, {"substitute", 1},
@@ -220,8 +220,8 @@ void pin_calculus_family() {
   HT_CHECK(invoke_eval("lim(sin(x)/x,x,0)+1", &ev));
   printf("lim(sin(x)/x,x,0)+1 = [%s]\n", ev.text);
   /* series como subárvore */
-  HT_CHECK(invoke_eval("series(exp(x),x,0,3)", &ev));
-  printf("series(exp(x),x,0,3) = [%s]\n", ev.text);
+  HT_CHECK(invoke_eval("taylor(exp(x),x,0,3)", &ev));
+  printf("taylor(exp(x),x,0,3) = [%s]\n", ev.text);
   /* diff direto como expressão */
   HT_CHECK(invoke_eval("diff(x^3,x)", &ev));
   printf("diff(x^3,x) = [%s]\n", ev.text);

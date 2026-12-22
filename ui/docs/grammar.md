@@ -65,7 +65,7 @@ pelo MESMO parser antes de chegar ao motor.
 | `intg(f,x)` / `intg(f,x,a,b)` | 2 ou 4 | integrate / integrate_definite (aridade 3 recusada com motivo — [SHC-221]) |
 | `intg` RANGES-LISTA ([UIW/G2/E6]) | 2–5 | superfície E6 (`api_propostas_calculo.md` §2.E6): R1 `intg(f,[v,lo,hi],…)` (listas completas de 3, ≥1, convenção WL) ou R2 `intg(f,v,[lo,hi],…)` (pares); UMA faixa ≡ integrate_definite, MULTIFAIXAS → integrate_iterated (domínio Real; slot `@spec` NÃO existe no modo ranges); forma malformada/mista ⇒ `<intg_range_shape_invalid>` |
 | `lim(f,x,a)` / `lim(f,x,a,d)` | 3–4 | limit; `[DESIG-REPL/b2-audit]` slot OPCIONAL `d` = direção lateral na convenção Wolfram (`limit.hpp`): `-1` pela esquerda (x→a⁻), `+1` pela direita (x→a⁺), `0` bilateral explícito; fora de {-1,0,1} ⇒ `<limit_direction_invalid>` |
-| `series(f,x,a,n)` | 4 | series+taylor path |
+| `taylor(f,x,x0,n)` | 4 | série de Taylor em torno de x0 (lib: `series()`; x0=0 = Maclaurin) |
 | `sum(termo,idx,inf,sup)` / `product(fator,idx,inf,sup)` | 4 | [SUM-PROD] somatório/produtório SIMBÓLICO (`evaluate_sum`/`evaluate_product`): limites simbólicos fecham em `harmonic_number`/`zeta`/Faulhaber/geométrico; fora das famílias prováveis o nó `sum`/`product` é PRESERVADO (`<unevaluated>`), nunca expandido. `n_sum`/`n_product` com limite simbólico ou `infinity` delegam a esta porta |
 | `simplify(e) expand(e) factor(e) together(e) cancel(e) texp(e) treduce(e) numv(e)` | 1 | fronteira algébrica |
 | `full_simplify(e) expand_all(e) trig_factor(e) function_expand(e) power_expand(e) complex_expand(e) refine(e) piecewise_expand(e)` | 1 | [EXPAND-SIMPLIFY] família expand/simplify (docs/expand_simplify_replica.md): faces da lib que o REPL não alcançava; `piecewise(cond, valor, ...)` constrói o nó `Piecewise` (condições infix, `otherwise` opcional no fim) |
@@ -211,15 +211,21 @@ nenhum nó/enum novo. Aridade monocular estrita; equivalência pinada: `sqrt(2)`
 `2^(1/2)` e `simplify(sqrt(2)-2^(1/2))` → `0`. Aninhável em tudo (`diff`, `intg`, `numv` —
 `numv(sqrt(2))` → `~1.414214`). Corpus 254.
 
-### Alias de FACE `[AUDIT-a9/TAYLOR-FACE]` — `taylor(f,x,n) ≡ series(f,x,0,n)` (gap a9)
+### `taylor(f,x,x0,n)` — série de Taylor em torno de x0 (`[TAYLOR-RENAME]`)
 
-Face Expressão-própria sobre a MESMA máquina `SeriesData` da casa (nenhum motor novo; sem CMD
-histórico). A semântica de `n` é a DA CASA — truncamento em `O(x^n)` idêntica à de `series`
-(não a convenção WL inclusive-da-ordem): `taylor(exp(x),x,3)` → `1 + x + 1/2*x^2`, byte-idêntico a
-`series(exp(x),x,0,3)` (pin de paridade corpus 371). Aninhável em tudo (`simplify(1+taylor(cos(x),x,3))`
-→ `2 - 1/2*x^2`; geométrica `taylor(1/(1-x),x,4)` → `1 + x + x^2 + x^3`). Recusas nomeadas
-append-only espelhando as de series: `taylor_arity` · `taylor_order_not_positive_int` ·
-`taylor_absent`. Catálogo 66→67 funcs (bump PROPOSITAIS em test_session.c).
+
+
+Único nome da face: a lib chama de `series()`; x0=0 é o caso Maclaurin. A semântica de `n` é a
+
+DA CASA — truncamento em `O((x−x0)^n)` (limite exclusivo, não a convenção WL inclusive-da-ordem):
+
+`taylor(exp(x),x,0,3)` → `1 + x + 1/2*x^2` (pin corpus 371). Aninhável em tudo
+
+(`simplify(1+taylor(cos(x),x,0,3))` → `2 - 1/2*x^2`; geométrica `taylor(1/(1-x),x,0,4)`
+
+→ `1 + x + x^2 + x^3`). Recusas nomeadas: `taylor_arity` · `taylor_order_not_positive_int` ·
+
+`taylor_absent`.
 
 ### Faces de complexos `[AUDIT-a11/FACES-CX]` — `conj(z)` e `abs_c(z)` (gap a11)
 
@@ -705,7 +711,7 @@ permanecem EXATAMENTE como documentado):
   segue sendo equivalencia). Nome colide com catalogo/comandos => recusa
   nomeada. O binding guarda a fonte; referencias expandem recursivamente.
   Excecao designador: em chamadas cuja posicao de variavel denota a variavel
-  (`solve(eq,x)`, `diff(f,x)`, `intg(f,x)`, `lim(f,x,a)`, `series(f,x,a,n)`,
+  (`solve(eq,x)`, `diff(f,x)`, `intg(f,x)`, `lim(f,x,a)`, `taylor(f,x,x0,n)`,
   `D(f,x[,n])`, `substitute(f,x,v)`, `grad(f,[x,y])`, ...), o designador vai
   verbatim e seus nomes sombreiam o binding nos demais argumentos — com `x=0`,
   `diff(x^2,x)` e `solve(x*x==0,x)` sao simbolicos (`2 * x`, `x=0`), nao

@@ -57,7 +57,7 @@ static const cmd_entry commands[] = {
    * 0 bilateral explícito, +1 direita; convenção Wolfram registrada em limit.hpp).
    * A sessao so transporta; quem valida/decide e o adaptador (lib pronta: Direction{}). */
   CMD("lim", SYM_OP_LIMIT, 3, 4),
-  CMD("series", SYM_OP_SERIES, 4, 4),
+  CMD("taylor", SYM_OP_TAYLOR, 4, 4),
   CMD("sum", SYM_OP_SUM, 4, 4),
   CMD("product", SYM_OP_PRODUCT, 4, 4),
   CMD("simplify", SYM_OP_SIMPLIFY, 1, 1),

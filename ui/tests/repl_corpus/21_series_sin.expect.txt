@@ -1,1 +1,1 @@
-series(sin(x),x,0,5)[exato] x - 1/6 * x^3 + O(x^5)
+taylor(sin(x),x,0,5)[exato] x - 1/6 * x^3 + O(x^5)
