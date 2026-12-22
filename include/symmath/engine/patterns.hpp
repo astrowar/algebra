@@ -24,6 +24,7 @@
 #include <string>
 #include <vector>
 
+#include "symmath/core/error.hpp"        // Result<T> (indice fora de alcance / All/Span)
 #include "symmath/core/expression.hpp"
 #include "symmath/core/identifier.hpp"
 #include "symmath/core/index.hpp"        // Index tipado da face D-index de replace_part [BUG-07]
@@ -202,7 +203,7 @@ SYMMATH_API Expression replace_all(const Expression& expression,
 // fora do alcance ou substituto nulo → entrada inválida (reject).
 // [A6-unificação] A face LEGADA crua `replace_part(expr, long long index, repl)` foi REMOVIDA
 // (zero chamadores na árvore na unificação; ver docs/MIGRATION.md — usar position(n)/from_end(n)).
-SYMMATH_API Expression replace_part(const Expression& expression, const Index& index,
+SYMMATH_API Result<Expression> replace_part(const Expression& expression, const Index& index,
                         const Expression& replacement);
 
 // Especificacao de niveis vem de engine/traversal.hpp (LevelSpec compartilhado).

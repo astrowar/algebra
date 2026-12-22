@@ -568,32 +568,38 @@ Expression replace_at_position(const Expression& expression, long long ord,
 // All/Span são seleção múltipla e replace_part é substituição única: recusa nomeada em vez de
 // interpretação calada. Guarda local <1||>size cobre também o POD direto fora-da-faixa (recusa
 // nomeada; nunca leitura-fora-de-faixa nem no-op silencioso).
-long long indexed_ord(const std::vector<const Node*>& order, const Index& index) {
+Result<long long> indexed_ord(const std::vector<const Node*>& order, const Index& index) {
   const auto size = static_cast<long long>(order.size());
   switch (index.kind) {
     case IndexKind::Position:
       if (index.start < 1 || index.start > size)
-        reject("replace_part[Index]: posicao fora do alcance da arvore");
+        return Error{FailureKind::InvalidArgument,
+                     "replace_part[Index]: posicao fora do alcance da arvore"};
       return index.start - 1;
     case IndexKind::FromEnd:
       if (index.start < 1 || index.start > size)
-        reject("replace_part[Index]: posicao a partir do fim fora do alcance");
+        return Error{FailureKind::InvalidArgument,
+                     "replace_part[Index]: posicao a partir do fim fora do alcance"};
       return size - index.start;
     case IndexKind::All:
-      reject("replace_part[Index]: All seleciona multiplas partes — use Position/FromEnd");
+      return Error{FailureKind::InvalidArgument,
+                   "replace_part[Index]: All seleciona multiplas partes — use Position/FromEnd"};
     case IndexKind::Span:
-      reject("replace_part[Index]: Span seleciona multiplas partes — use Position/FromEnd");
+      return Error{FailureKind::InvalidArgument,
+                   "replace_part[Index]: Span seleciona multiplas partes — use Position/FromEnd"};
   }
-  return -1;   // inalcançável: reject é [[noreturn]] nos dois perfis contratuais
+  return Error{FailureKind::NotSupported, "replace_part[Index]: especie de indice desconhecida"};
 }
 
 }  // namespace
 
-Expression replace_part(const Expression& expression, const Index& index,
+Result<Expression> replace_part(const Expression& expression, const Index& index,
                         const Expression& replacement) {
-  const long long ord = indexed_ord(linear_index(expression), index);   // coordenada primeiro
-  if (replacement.is_null()) reject("replace_part: substituto nulo");
-  return replace_at_position(expression, ord, replacement);
+  const auto ord = indexed_ord(linear_index(expression), index);   // coordenada primeiro
+  if (!ok(ord)) return error_of(ord);
+  if (replacement.is_null())
+    return Error{FailureKind::InvalidArgument, "replace_part: substituto nulo"};
+  return replace_at_position(expression, value_of(ord), replacement);
 }
 
 Expression replace_at_levels(const Expression& expression,
