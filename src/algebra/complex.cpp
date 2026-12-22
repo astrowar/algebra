@@ -1,9 +1,9 @@
 // Aritmetica complexa LITERAL em Q(i): fechamento de expressoes explicitamente construidas
-// via complex_number/constant("i"), conjugado e modulo absolutos.
+// via complex_number/constant("I"), conjugado e modulo absolutos.
 // Design completo e gaps justificados em docs/TODO.md §CPL (missao frente D).
 //
 // Politicas:
-//   * so fecha operandos LITERAIS com partes racionais (Constant "i" conta como (0,1));
+//   * so fecha operandos LITERAIS com partes racionais (Constant "I" conta como (0,1));
 //     distribuicao com simbolos ((x+i)(x-i)=x^2+1) exige poly_canon em Q(i) — GAP D-complex-6;
 //   * usa a aritmética canônica compartilhada (canon_rat_*, internal/poly_canon.hpp), sem segunda
 //     verdade aritmetica — mesmo precedente de core/equivalence.cpp;
@@ -61,7 +61,7 @@ LitC add_c(const LitC& a, const LitC& b) { return detail::gauss_add(a, b); }
 
 LitC mul_c(const LitC& a, const LitC& b) { return detail::gauss_mul(a, b); }
 
-// Reconhece pares literais em Q(i): Constant "i" = (0,1), racional, Complex achatável e
+// Reconhece pares literais em Q(i): Constant "I" = (0,1), racional, Complex achatável e
 // combinac¸o˜es PURAMENTE literais de Add/Mul (profundidade limitada: p.ex. −2·i vale (0,−2)).
 std::optional<LitC> lit_of_depth(const Expression& value, int depth);
 
@@ -88,7 +88,7 @@ std::optional<LitC> add_lit(const std::vector<Expression>& terms, int depth) {
 }
 
 std::optional<LitC> lit_of_depth(const Expression& value, int depth) {
-  if (is_constant_named(value, "i")) return LitC{Rational{}, Rational{1}};
+  if (is_constant_named(value, "I")) return LitC{Rational{}, Rational{1}};
   if (auto real = rat_atom(value)) return LitC{*real, Rational{}};
   if (depth >= 8) return std::nullopt;
   if (value.type() == NodeType::Mul) return mul_lit(value.args(), depth);
@@ -105,13 +105,13 @@ std::optional<LitC> lit_of(const Expression& value) { return lit_of_depth(value,
 // Inverso exato: z⁻¹ = conj(z)/|z|² (racionalização clássica; CA09: 1/i = -i) — na dona compartilhada.
 std::optional<LitC> inv_c(const LitC& z) { return detail::gauss_inv(z); }
 
-// Saída canônica: im==0 colapsa para o real (REP01); ±i puros valem constant("i") com sinal
+// Saída canônica: im==0 colapsa para o real (REP01); ±i puros valem constant("I") com sinal
 // (mesma convenção de solver/solve_detail.cpp:94-107); senão complex_number(re, im) na
 // convenção de partes (coeficiente antes do 'i' do formatador).
 Expression canonical_c(const LitC& value) {
   if (value.im.is_zero()) return canon_rat_expr(value.re);
-  if (value.re.is_zero() && value.im == Rational{1}) return constant("i");
-  if (value.re.is_zero() && value.im == Rational{-1}) return -constant("i");
+  if (value.re.is_zero() && value.im == Rational{1}) return constant("I");
+  if (value.re.is_zero() && value.im == Rational{-1}) return -constant("I");
   return complex_number(canon_rat_expr(value.re), canon_rat_expr(value.im));
 }
 

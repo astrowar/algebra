@@ -421,19 +421,19 @@ void tstress_complex() {
     const Expression sub_i =
         substitute(ex("x^2-3*x+2"), {{Xv, complex_number(number(1), number(2))}});
     const Expression dobrado = complex_expand(sub_i);
-    check(is_complex_number(dobrado) && format(dobrado) == "-4-2i",
+    check(is_complex_number(dobrado) && format(dobrado) == "-4-2I",
           "C-ok-02 transport x->1+2i: complex_expand dobra para -4-2i exato em Q(i)");
     // `equivalent` trata Complex como átomo opaco (não normaliza Complex×escalar):
     // a preservação de valor é provada via complex_expand contra o GT aritmético.
     const Expression dobrado_simp = complex_expand(simplify(sub_i));
-    check(is_complex_number(dobrado_simp) && format(dobrado_simp) == "-4-2i",
+    check(is_complex_number(dobrado_simp) && format(dobrado_simp) == "-4-2I",
           "C-ok-02b simplify preserva o valor complexo (folds Complex×escalar, sem perda)");
   }
   {
-    // Payload ~i DENTRO dos args de transformação: D[i·x²] = 2·i·x (constant("i") como coeficiente
+    // Payload ~i DENTRO dos args de transformação: D[i·x²] = 2·i·x (constant("I") como coeficiente
     // literal funciona na regra da cadeia — medido J3: mul(i,mul(2,x))).
-    check(provada_equivalente(differentiate(make_mul({constant("i"), make_pow(Xv, number(2))}), Xv),
-                              make_mul({number(2), constant("i"), Xv})),
+    check(provada_equivalente(differentiate(make_mul({constant("I"), make_pow(Xv, number(2))}), Xv),
+                              make_mul({number(2), constant("I"), Xv})),
           "C-ok-03 D[ix^2]==2ix (payload constante i atravessa differentiate)");
   }
   {
@@ -441,20 +441,20 @@ void tstress_complex() {
     // (imaginary_unit()): D[e^{ix}] = i·e^{ix} (medido M1/M3 probe_c6.cpp). Nota de construção:
     // make_mul NÃO ordena operandos (contrato do nó cru), então o GT vai na ordem que o
     // normalizador mantém após differentiate: mul(exp(..), i).
-    const Expression e_true = exp(make_mul({constant("i"), Xv}));
-    check(expr_equal(differentiate(e_true, Xv), make_mul({e_true, constant("i")})),
+    const Expression e_true = exp(make_mul({constant("I"), Xv}));
+    check(expr_equal(differentiate(e_true, Xv), make_mul({e_true, constant("I")})),
           "C-ok-04 D[exp(ix)]==i exp(ix) (constante i verdadeira, igualdade estrutural pós-normalização)");
   }
   {
     // Escalar por constante i dentro de simplify: i + 2i = 3i (medido G3: mul(3,i)).
-    check(provada_equivalente(simplify(make_add({constant("i"), make_mul({number(2), constant("i")})})),
-                              make_mul({number(3), constant("i")})),
+    check(provada_equivalente(simplify(make_add({constant("I"), make_mul({number(2), constant("I")})})),
+                              make_mul({number(3), constant("I")})),
           "C-ok-05 simplify(i+2i)==3i (escala global sobre constante imaginária)");
   }
   {
     // Fold i²=−1 PELO PORTÃO DONO: complex_expand(i·i) = −1 (medido J1). O rules engine de
     // simplify não aplica a identidade sozinha (deixa mul(i,i)); o caminho canônico existe e dobra.
-    check(format(complex_expand(make_mul({constant("i"), constant("i")}))) == "-1",
+    check(format(complex_expand(make_mul({constant("I"), constant("I")}))) == "-1",
           "C-ok-06 complex_expand(i*i)=='-1' — identidade i²=-1 disponível no portão canônico");
   }
   {
@@ -469,24 +469,23 @@ void tstress_complex() {
   {
     // Ausência honesta em função transcendental de argumento complexo: sin(i) permanece INERTE
     // (não inventa fold nem descartou a im — contrato de ausência != palpite).
-    const Expression si = substitute(ex("sin(x)"), {{Xv, constant("i")}});
-    check(format(si) == "sin(i)", "C-ok-08 subst x->i em sin(x): forma inerte 'sin(i)' preservada");
+    const Expression si = substitute(ex("sin(x)"), {{Xv, constant("I")}});
+    check(format(si) == "sin(I)", "C-ok-08 subst x->i em sin(x): forma inerte sin(I) preservada");
     check(!simplify(si).try_rational().has_value(),
-          "C-ok-08b sin(i) não colapsa silenciosamente (ausência honesta)");
+          "C-ok-08b sin(I) não colapsa silenciosamente (ausência honesta)");
   }
   {
-    // [C-pin-01] Hazard de REPRESENTAÇÃO pinado: symbol("i") e constant("i") IMPRIMEM iguais ('i')
-    // mas são nós distintos — expr_equal é FALSE entre eles (medido M3/M4). Quem escreve casos via
-    // DSL de teste ('i' vira SYMBOL) vs API pública (imaginary_unit() vira Constant) precisa saber:
-    // compararação estrutural atravessa as duas portas só se os lados usarem a MESMA origem.
-    check(!expr_equal(symbol("i"), constant("i")) && format(symbol("i")) == format(constant("i")),
-          "C-pin-01 symbol('i') vs constant('i'): impressão idêntica, structuralmente DISTINTOS — "
-          "hazard de representação documentado (casos de teste devem amarrar a origem do átomo)");
+    // [C-pin-01] symbol("i") (índice livre) e constant("I") (unidade imaginária) são nós
+    // distintos E agora imprimem distinto ('i' vs 'I') — a renomeação da identidade canônica
+    // da constante eliminou o hazard de impressão idêntica documentado no M3/M4.
+    check(!expr_equal(symbol("i"), constant("I")) && format(symbol("i")) == "i" &&
+              format(constant("I")) == "I",
+          "C-pin-01 symbol('i') vs constant('I'): impressão distinta, structuralmente DISTINTOS");
   }
   {
     // Números gaussianos nas bordas numéricas do transporte: n_value_complex publica par
     // RIGOROSO com erro ZERO (exato em Q(i), sem promoção silenciosa).
-    const ComplexApproximation ci = n_value_complex(constant("i"), 12);
+    const ComplexApproximation ci = n_value_complex(constant("I"), 12);
     check(ci.re.exact() && ci.im.exact() && ci.re.value.is_zero() && ci.im.value == Rational(1),
           "C-ok-09 n_value_complex(i): re=0/im=1 RIGOROSOS exactos (BoundKind Rigorous, error 0)");
     const ComplexApproximation c34 = n_value_complex(complex_number(number(3), number(4)), 12);
@@ -495,7 +494,7 @@ void tstress_complex() {
   }
   {
     // Bordas algébricas de transporte: conjugado e módulo de literais Q(i).
-    check(format(complex_conjugate(complex_number(number(1), number(2)))) == "1-2i",
+    check(format(complex_conjugate(complex_number(number(1), number(2)))) == "1-2I",
           "C-ok-10 complex_conjugate(1+2i)=='1-2i'");
     check(format(complex_abs(complex_number(number(3), number(4)))) == "5",
           "C-ok-10b complex_abs(3+4i)=='5' (quadrado perfeito exato)");
@@ -503,7 +502,7 @@ void tstress_complex() {
 
   // ---- BUG-STRESS (pins de caracterização VERDES): nó ComplexNumber envenena transformações ----
   // Achado mais interessante do eixo (assimetria medida): TUDO passa pela porta Constant Node
-  // (constant("i")) — D[i·x]=i, ∫2i·x= i·x²+C — e RECUSA pela porta ComplexNumber Node
+  // (constant("I")) — D[i·x]=i, ∫2i·x= i·x²+C — e RECUSA pela porta ComplexNumber Node
   // (complex_number(re,im)), mesmo quando im=0 e o nó imprime como racional simples.
   // Sites medidos: F7/G4 (diff), C5/F10/G6 (int), H4-H12 (veneno mesmo pré-colapsado via simplify).
   group("tstress_complex_bug");

@@ -104,7 +104,7 @@ static void c31_cmp_nao_encadeado(void) {
  * já pinada no HEAD; here os siblings i/e medidos-no-ciclo). */
 static void c31_constantes_aplicadas_sao_produto(void) {
   expect_ok("pi(2)", "pi*2");
-  expect_ok("i(2)", "i*2");
+  expect_ok("I(2)", "I*2");
   expect_ok("e(x)", "e*x");
 }
 

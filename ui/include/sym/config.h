@@ -36,9 +36,13 @@
 #define SYM_UI_MAX_TOKENS 192u
 #endif
 
-/* Texto de resultados vindos do motor (linha canonica de um resultado). */
+/* Texto de resultados vindos do motor (linha canonica de um resultado).
+ * 256→4096: series de ordem alta em base deslocada (ex.: series(1/j^3,j,1,30) ≈ 1.2 KB
+ * canonico) estouravam o teto e publicavam <text_capacity_exceeded> para um resultado
+ * que a lib já provava. Só host (sem perfil embarcado na UI); buffers derivados
+ * (4*MAX+64) seguem o teto automaticamente. */
 #ifndef SYM_UI_MAX_TEXT
-#define SYM_UI_MAX_TEXT 256u
+#define SYM_UI_MAX_TEXT 4096u
 #endif
 
 /* Rotulo de estado do resultado ("generic", "branch-limited", ...).

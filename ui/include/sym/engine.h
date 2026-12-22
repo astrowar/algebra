@@ -114,6 +114,11 @@ typedef enum {
    * enunciado disjuntivo único (mesma amostragem entre críticos do solve);
    * equação(s) -> reduce_equations da lib. Append-only antes do marcafim. */
   SYM_OP_REDUCE,        /* reduce(expr, x) -> enunciado lógico (Reduce) */
+  /* [SUM-PROD] Somatório/produtório SIMBÓLICO (evaluate_sum/evaluate_product da lib):
+   * limites podem ser simbólicos (HarmonicNumber) ou infinitos; fora das famílias
+   * prováveis o nó Sum/Product é PRESERVADO, nunca expandido. Append-only. */
+  SYM_OP_SUM,           /* sum(termo,idx,inf,sup)   — Somatório simbólico */
+  SYM_OP_PRODUCT,       /* product(fator,idx,inf,sup) — Produtório simbólico */
   SYM_OP_COUNT          /* marcafim (nao usar como operacao) */
 } sm_op;
 

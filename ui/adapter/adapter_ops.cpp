@@ -16,7 +16,7 @@ extern "C" void symmath_engine_init(sm_engine* eng) {
 extern "C" unsigned smu_expr_op_count(void);
 extern "C" const char* smu_expr_op_name(unsigned i);
 namespace {
-const char* const kExportedExprOps[] = {"diff", "intg", "lim", "series", "solve", "at",
+const char* const kExportedExprOps[] = {"diff", "intg", "lim", "series", "sum", "product", "solve", "at",
                                         "simplify", "expand", "factor", "together", "apart",
                                         "cancel", "texp", "treduce", "numv",
                                         /* [EXPAND-SIMPLIFY] família expand/simplify (faces da lib) */
@@ -243,6 +243,10 @@ sm_status op_diff(const char* const* argv, int argc, sm_result* out) {
     return SYM_OP_INVALID_ARG;
   }
   if (!text_to_expr(argv[0], &f, &cat) || !text_to_expr(argv[1], &x, &cat)) {
+    return SYM_OP_INVALID_ARG;
+  }
+  if (const char* var_refusal = unbound_variable_refusal(x)) {
+    copy_capped(var_refusal, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
     return SYM_OP_INVALID_ARG;
   }
   if (argc == 3) {
@@ -534,6 +538,10 @@ sm_status op_integrate(const char* const* argv, int argc, sm_result* out) {
   if (!text_to_expr(argv[0], &f, &cat) || !text_to_expr(argv[1], &x, &cat)) {
     return SYM_OP_INVALID_ARG;
   }
+  if (const char* var_refusal = unbound_variable_refusal(x)) {
+    copy_capped(var_refusal, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+    return SYM_OP_INVALID_ARG;
+  }
   try {
     if (argc == 2 || argc == 3) {
       /* [QUAD-PARAM/2a] DOMINIO declarado pelo chamador: a interface smu e uma interface REAL — as
@@ -620,6 +628,10 @@ sm_status op_limit(const char* const* argv, int argc, sm_result* out) {
       !text_to_expr(argv[2], &at, &cat)) {
     return SYM_OP_INVALID_ARG;
   }
+  if (const char* var_refusal = unbound_variable_refusal(x)) {
+    copy_capped(var_refusal, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+    return SYM_OP_INVALID_ARG;
+  }
   try {
     r = limit(f, limit_point(x, at, direction));
   } catch (...) {
@@ -659,15 +671,27 @@ sm_status op_series(const char* const* argv, int argc, sm_result* out) {
       !text_to_expr(argv[2], &at, &cat)) {
     return SYM_OP_INVALID_ARG;
   }
+  if (const char* var_refusal = unbound_variable_refusal(x)) {
+    copy_capped(var_refusal, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+    return SYM_OP_INVALID_ARG;
+  }
   {
     char* endp = NULL;
     long n = strtol(argv[3], &endp, 10);
     if (endp == argv[3] || *endp != '\0' || n < 1) {
+      /* Paridade CMD≡expressão: ordem simbólica ('n') ou <1 cai no MESMO literal da
+       * rota de expressão (series_order_not_positive_int) — a lib só aceita ordem
+       * inteira literal (long long); ordem simbólica é ausência nomeada, não palpite. */
+      copy_capped("series_order_not_positive_int", out->qualifier, sizeof(out->qualifier),
+                  NULL_BOOL());
       return SYM_OP_INVALID_ARG;
     }
     try {
       SeriesData data = series(f, x, n, at);
-      Expression poly = normal_series(data);
+      /* data.expression, NÃO normal_series: o resíduo O((x−x0)^n) é parte da série
+       * (sem ele a saída fingiria igualdade exata). normal_series é para consumo
+       * interno (integrate_series/series_coefficient). */
+      Expression poly = data.expression;
       out->n_entries = 1;
       out->exact = true;
       if (poly.is_null()) {
@@ -681,6 +705,48 @@ sm_status op_series(const char* const* argv, int argc, sm_result* out) {
     }
   }
   return SYM_OP_OK;
+}
+
+/* sum(termo,idx,inf,sup) / product(fator,idx,inf,sup): SIMBÓLICO (evaluate_sum /
+ * evaluate_product). Resolvido → forma fechada; preservado → o nó Sum/Product
+ * devolvido tal qual (ausência honesta, qualifier 'unevaluated'); divergente →
+ * recusa nomeada. Nunca expande milhares de termos. */
+static sm_status publish_symbolic_range(const Expression& value, bool preserved, sm_result* out) {
+  bool too_big = false;
+  out->n_entries = 1;
+  out->exact = true;
+  if (value.is_null()) return SYM_OP_ABSENT;
+  if (!expr_to_text(value, out, &too_big)) return SYM_OP_RESOURCE_LIMIT;
+  if (preserved) copy_capped("unevaluated", out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+  return SYM_OP_OK;
+}
+
+sm_status op_sum_product(const char* const* argv, int argc, sm_result* out, bool is_product) {
+  if (argc != 4) return SYM_OP_INVALID_ARG;
+  Expression term, index, first, last;
+  sm_err_cat cat = SYM_ERR_NONE;
+  if (!text_to_expr(argv[0], &term, &cat) || !text_to_expr(argv[1], &index, &cat) ||
+      !text_to_expr(argv[2], &first, &cat) || !text_to_expr(argv[3], &last, &cat))
+    return SYM_OP_INVALID_ARG;
+  if (const char* var_refusal = unbound_variable_refusal(index)) {
+    copy_capped(var_refusal, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+    return SYM_OP_INVALID_ARG;
+  }
+  try {
+    if (is_product) {
+      const ProductOutcome r = evaluate_product(term, index, first, last);
+      if (r.resolved()) return publish_symbolic_range(r.value, false, out);
+      if (r.preserved()) return publish_symbolic_range(r.value, true, out);
+      return SYM_OP_NOT_SUPPORTED;
+    }
+    const SumOutcome r = evaluate_sum(term, index, first, last);
+    if (r.resolved()) return publish_symbolic_range(r.value, false, out);
+    if (r.preserved()) return publish_symbolic_range(r.value, true, out);
+    copy_capped("sum_divergent", out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+    return SYM_OP_NOT_SUPPORTED;
+  } catch (...) {
+    return SYM_OP_INVALID_ARG;
+  }
 }
 
 static sm_status emit_frontier_report(const FrontierReport& rep, sm_result* out) {
@@ -1015,6 +1081,10 @@ sm_status op_roots(const char* const* argv, int argc, sm_result* out) {
   if (!text_to_expr(argv[0], &poly, &cat) || !text_to_expr(argv[1], &var, &cat)) {
     return SYM_OP_INVALID_ARG;
   }
+  if (const char* var_refusal = unbound_variable_refusal(var)) {
+    copy_capped(var_refusal, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+    return SYM_OP_INVALID_ARG;
+  }
   RootsResult r;
   try {
     r = n_roots(poly, var);
@@ -1079,6 +1149,10 @@ sm_status op_find_root(const char* const* argv, int argc, sm_result* out) {
       !text_to_expr(argv[2], &lo_e, &cat) || !text_to_expr(argv[3], &hi_e, &cat)) {
     return SYM_OP_INVALID_ARG;
   }
+  if (const char* var_refusal = unbound_variable_refusal(var)) {
+    copy_capped(var_refusal, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+    return SYM_OP_INVALID_ARG;
+  }
   const auto lo = expand(lo_e).try_rational();
   const auto hi = expand(hi_e).try_rational();
   if (!lo.has_value() || !hi.has_value()) {
@@ -1130,6 +1204,25 @@ sm_status op_n_series(const char* const* argv, int argc, sm_result* out, bool is
   }
   if (argc == 5 && !text_to_expr(argv[4], &step, &cat)) {
     return SYM_OP_INVALID_ARG;
+  }
+  if (const char* var_refusal = unbound_variable_refusal(index)) {
+    copy_capped(var_refusal, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+    return SYM_OP_INVALID_ARG;
+  }
+  /* Limite SIMBÓLICO (ex.: n_sum(1/k^3,k,1,n)) não é caso da ilha numérica:
+   * delega à rota simbólica sum/product (HarmonicNumber, zeta par, preservação).
+   * Concreto = inteiro racional ou ±∞; passo simbólico (argc==5) segue numérico. */
+  if (argc == 4) {
+    auto bound_concrete = [](const Expression& e) {
+      if (const auto r = e.try_rational()) return r->is_integer();
+      return is_extended(e) &&
+             (extended_kind_of(e) == ExtendedKind::PosInfinity ||
+              extended_kind_of(e) == ExtendedKind::NegInfinity);
+    };
+    if (!bound_concrete(first) || !bound_concrete(last) ||
+        (is_extended(last) && extended_kind_of(last) == ExtendedKind::PosInfinity) ||
+        (is_extended(first) && extended_kind_of(first) == ExtendedKind::NegInfinity))
+      return op_sum_product(argv, argc, out, is_product);
   }
   NSumResult r;
   try {
@@ -1196,6 +1289,10 @@ sm_status op_n_integrate(const char* const* argv, int argc, sm_result* out) {
           return SYM_OP_INVALID_ARG;
         }
         const std::vector<Expression> items = a.args(); /* cópia nomeada: lição FIX-UAF */
+        if (const char* var_refusal = unbound_variable_refusal(items[0])) {
+          copy_capped(var_refusal, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+          return SYM_OP_INVALID_ARG;
+        }
         /* [UIW/G3/BORDAS] mesma dobra de bordas da forma-expressão (paridade CMD≡expr): bordas
          * puramente numéricas viram racionais canônicos; dependentes/símbolos intactos. */
         ranges.push_back(IteratedRange{items[0], fold_if_pure_numeric(items[1]),
@@ -1210,6 +1307,10 @@ sm_status op_n_integrate(const char* const* argv, int argc, sm_result* out) {
     } else {
       if (!text_to_expr(argv[0], &f, &cat) || !text_to_expr(argv[1], &var, &cat) ||
           !text_to_expr(argv[2], &lo, &cat) || !text_to_expr(argv[3], &hi, &cat)) {
+        return SYM_OP_INVALID_ARG;
+      }
+      if (const char* var_refusal = unbound_variable_refusal(var)) {
+        copy_capped(var_refusal, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
         return SYM_OP_INVALID_ARG;
       }
       /* [UIW/G3/BORDAS] paridade com o modo ranges: bordas numéricas dobradas antes da porta
@@ -1270,6 +1371,10 @@ sm_status op_optimize(const char* const* argv, int argc, sm_result* out) {
   sm_err_cat cat = SYM_ERR_NONE;
   bool too_big = false;
   if (!text_to_expr(argv[0], &obj, &cat) || !text_to_expr(argv[1], &var, &cat)) {
+    return SYM_OP_INVALID_ARG;
+  }
+  if (const char* var_refusal = unbound_variable_refusal(var)) {
+    copy_capped(var_refusal, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
     return SYM_OP_INVALID_ARG;
   }
   OptimizationResult r;
@@ -1557,6 +1662,12 @@ sm_status op_solve(const char* const* argv, int argc, sm_result* out) {
   }
   if (unk.empty()) {
     return SYM_OP_INVALID_ARG;
+  }
+  for (const Expression& unknown : unk) {
+    if (const char* var_refusal = unbound_variable_refusal(unknown)) {
+      copy_capped(var_refusal, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+      return SYM_OP_INVALID_ARG;
+    }
   }
   /* [DESIG-REPL/INEQ-FACE] Gate da face de desigualdades (gap nº6 do audit — antes caía em
    * recusa CRUA do motor). Intercepta SOMENTE sistemas com relações PURAS (sem equação ==):
@@ -2093,6 +2204,8 @@ sm_status dispatch(void* user, sm_op op, const char* const* argv, int argc,
     case SYM_OP_INTEGRATE: return op_integrate(argv, argc, out);
     case SYM_OP_LIMIT: return op_limit(argv, argc, out);
     case SYM_OP_SERIES: return op_series(argv, argc, out);
+    case SYM_OP_SUM: return op_sum_product(argv, argc, out, false);
+    case SYM_OP_PRODUCT: return op_sum_product(argv, argc, out, true);
     case SYM_OP_SIMPLIFY:
       return run_frontier_report_hyps(
           [](const Expression& e, const Assumptions& hyps) { return simplify_report(e, hyps); },

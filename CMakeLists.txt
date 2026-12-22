@@ -144,6 +144,8 @@ add_library(symmath
   src/calculus/rational_shape.cpp   # [SPRINT-2/F2] analyze_rational: assintotas/buracos (S17 cap 11)
   src/calculus/limit_detail.cpp
   src/calculus/series.cpp
+  src/calculus/series_extensions.cpp   # [SUM-PROD] asymptotic_series/multivariate_series/order_term
+  src/calculus/sum_product.cpp         # [SUM-PROD] Sum/Product nós, evaluate_sum/product, convergência
   src/calculus/calc_detail.cpp
   src/calculus/integ_detail.cpp
   src/calculus/integ_radical.cpp
@@ -485,6 +487,8 @@ target_sources(symmath_math_calculus PRIVATE
   tests/calculus_vector_ops_test.cpp)          # [SPRINT-1] pins N1/N2/N10 (GT Wolfram medido + recusas nomeadas; append-only)
 target_sources(symmath_math_calculus PRIVATE
   tests/calculus_blocked_cause_test.cpp)       # [ONDA-1/LIB itens 1+3] motivo tipado ComponentBlockCause (OAD-103 intacta) + recusa nomeada diff_order_not_positive_int
+target_sources(symmath_math_calculus PRIVATE
+  tests/calculus_sum_product_test.cpp)         # [SUM-PROD] Sum/Product, evaluate_sum/product, convergência, séries no infinito/multivariável
 target_link_libraries(symmath_math_calculus PRIVATE symmath)
 add_test(NAME math_calculus COMMAND symmath_math_calculus calculus)
 set_tests_properties(math_calculus PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")

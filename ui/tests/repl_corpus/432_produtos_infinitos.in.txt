@@ -1,0 +1,3 @@
+product(1/(k*k),k,1,infinity)
+product(k/(k+2),k,1,infinity)
+product((k+1)/k,k,1,infinity)

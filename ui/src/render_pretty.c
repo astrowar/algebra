@@ -967,6 +967,163 @@ static void emit_node(const pk_arena* a, unsigned idx, unsigned req, sm_buf* out
   }
 }
 
+/* ---- racional solto: decimal de 2 casas (APRESENTAÇÃO) ----------------------
+ * Quando o resultado inteiro é UMA fração p/q e a expansão decimal tem MAIS de
+ * duas casas, exibe-se o arredondado a 2 casas (half-up, afastando de zero).
+ * O valor interno continua racional exato: isto é só apresentação na borda
+ * pretty — o dump canônico e coeficientes dentro de expressões NÃO mudam.
+ * Divisão longa sobre strings de dígitos: vale para numeradores de 24+ dígitos
+ * (ex.: fração do n_sum). Token maior que FRAC_DISP_MAX mantém p/q (seguro). */
+
+#define FRAC_DISP_MAX 400u
+
+static bool frac_digits_only(const char* s, size_t n) {
+  if (n == 0u) return false;
+  for (size_t i = 0; i < n; i++)
+    if (s[i] < '0' || s[i] > '9') return false;
+  return true;
+}
+
+/* dst = s sem zeros à esquerda (mantém "0"). */
+static void frac_norm(const char* s, size_t n, char* dst) {
+  size_t i = 0;
+  while (i + 1u < n && s[i] == '0') i++;
+  size_t j = 0;
+  for (; i < n; i++) dst[j++] = s[i];
+  dst[j] = '\0';
+}
+
+static int frac_cmp(const char* a, const char* b) {
+  size_t la = sm_strlen(a), lb = sm_strlen(b);
+  if (la != lb) return la < lb ? -1 : 1;
+  for (size_t i = 0; i < la; i++)
+    if (a[i] != b[i]) return a[i] < b[i] ? -1 : 1;
+  return 0;
+}
+
+/* dst = a - b, pré-condição a >= b (ambos normalizados). */
+static void frac_sub(const char* a, const char* b, char* dst) {
+  size_t la = sm_strlen(a), lb = sm_strlen(b);
+  char rev[FRAC_DISP_MAX + 4u];
+  int borrow = 0;
+  size_t k = 0;
+  for (size_t i = 0; i < la; i++) {
+    int da = a[la - 1u - i] - '0' - borrow;
+    int db = i < lb ? b[lb - 1u - i] - '0' : 0;
+    if (da < db) { da += 10; borrow = 1; } else borrow = 0;
+    rev[k++] = (char)('0' + (da - db));
+  }
+  while (k > 1u && rev[k - 1u] == '0') k--;
+  size_t j = 0;
+  for (size_t i = 0; i < k; i++) dst[j++] = rev[k - 1u - i];
+  dst[j] = '\0';
+}
+
+/* dst = a*10 + d (d em 0..9), a normalizado. */
+static void frac_mul10(const char* a, int d, char* dst) {
+  size_t la = sm_strlen(a);
+  size_t j = 0;
+  for (size_t i = 0; i < la; i++) dst[j++] = a[i];
+  dst[j++] = (char)('0' + d);
+  while (j > 1u && dst[0] == '0') { /* desloca (a era "0") */
+    size_t t = 0;
+    for (size_t i = 1; i < j; i++) dst[t++] = dst[i];
+    j = t;
+  }
+  dst[j] = '\0';
+}
+
+/* dst = a + 1 (normalizado). */
+static void frac_inc(const char* a, char* dst) {
+  size_t la = sm_strlen(a);
+  char rev[FRAC_DISP_MAX + 4u];
+  int carry = 1;
+  size_t k = 0;
+  for (size_t i = 0; i < la; i++) {
+    int v = a[la - 1u - i] - '0' + carry;
+    carry = v >= 10 ? 1 : 0;
+    rev[k++] = (char)('0' + (v % 10));
+  }
+  if (carry) rev[k++] = '1';
+  size_t j = 0;
+  for (size_t i = 0; i < k; i++) dst[j++] = rev[k - 1u - i];
+  dst[j] = '\0';
+}
+
+/* Tenta reescrever src (token único [-]p/q) como decimal de 2 casas.
+ * Retorna true e escreve em out SOMENTE se a expansão tem mais de 2 casas;
+ * nos demais casos (inteiro, ≤2 casas, token longo, den=0) retorna false e
+ * o chamador segue o caminho normal (mantém p/q). */
+static bool try_frac_decimal(const char* src, char* out, size_t cap) {
+  size_t len = sm_strlen(src);
+  if (len == 0u || len > FRAC_DISP_MAX || cap < 2u) return false;
+  size_t i = 0;
+  bool neg = false;
+  if (src[i] == '-') { neg = true; i++; }
+  size_t n0 = i;
+  while (i < len && src[i] >= '0' && src[i] <= '9') i++;
+  if (!frac_digits_only(src + n0, i - n0) || i >= len || src[i] != '/') return false;
+  size_t d0 = i + 1u, j = d0;
+  while (j < len && src[j] >= '0' && src[j] <= '9') j++;
+  if (j != len || !frac_digits_only(src + d0, j - d0)) return false;
+  char num[FRAC_DISP_MAX + 4u], den[FRAC_DISP_MAX + 4u];
+  frac_norm(src + n0, i - n0, num);
+  frac_norm(src + d0, j - d0, den);
+  if (sm_streq(den, "0") || sm_streq(num, "0")) return false;
+  char rem[FRAC_DISP_MAX + 4u], intpart[FRAC_DISP_MAX + 4u], tmp[FRAC_DISP_MAX + 4u];
+  rem[0] = '0'; rem[1] = '\0'; /* terminador obrigatório: rem[0] sozinho lia lixo da pilha */
+  intpart[0] = '\0';
+  for (size_t k = 0; num[k] != '\0'; k++) {
+    frac_mul10(rem, num[k] - '0', tmp);
+    sm_cpy(rem, sizeof(rem), tmp);
+    int qd = 0;
+    while (frac_cmp(rem, den) >= 0) {
+      frac_sub(rem, den, tmp);
+      sm_cpy(rem, sizeof(rem), tmp);
+      qd++;
+    }
+    if (intpart[0] == '\0' && qd == 0) continue; /* zeros à esquerda do inteiro */
+    size_t li = sm_strlen(intpart);
+    intpart[li] = (char)('0' + qd);
+    intpart[li + 1u] = '\0';
+  }
+  if (intpart[0] == '\0') sm_cpy(intpart, sizeof(intpart), "0");
+  int dec[3];
+  for (int t = 0; t < 3; t++) {
+    frac_mul10(rem, 0, tmp);
+    sm_cpy(rem, sizeof(rem), tmp);
+    int dv = 0;
+    while (frac_cmp(rem, den) >= 0) {
+      frac_sub(rem, den, tmp);
+      sm_cpy(rem, sizeof(rem), tmp);
+      dv++;
+    }
+    dec[t] = dv;
+    if (t == 1 && sm_streq(rem, "0")) return false; /* termina em ≤2 casas */
+  }
+  if (dec[2] >= 5) { /* half-up */
+    int v = dec[0] * 10 + dec[1] + 1;
+    if (v >= 100) {
+      frac_inc(intpart, tmp);
+      sm_cpy(intpart, sizeof(intpart), tmp);
+      dec[0] = 0; dec[1] = 0;
+    } else {
+      dec[0] = v / 10; dec[1] = v % 10;
+    }
+  }
+  char res[FRAC_DISP_MAX + 8u];
+  size_t w = 0;
+  if (neg) res[w++] = '-';
+  for (size_t k = 0; intpart[k] != '\0'; k++) res[w++] = intpart[k];
+  res[w++] = '.';
+  res[w++] = (char)('0' + dec[0]);
+  res[w++] = (char)('0' + dec[1]);
+  res[w] = '\0';
+  if (w + 1u > cap) return false;
+  sm_cpy(out, cap, res);
+  return true;
+}
+
 /* ---- API -------------------------------------------------------------------- */
 
 size_t sm_render_pretty(const char* src, char* buf, size_t cap) {
@@ -996,6 +1153,14 @@ size_t sm_render_pretty(const char* src, char* buf, size_t cap) {
       buf[needed0] = '\0';
     }
     return needed0;
+  }
+  /* Fração solta com expansão decimal de mais de 2 casas: decimal de 2
+   * casas (apresentação; interno segue racional). Demais casos seguem o
+   * caminho normal abaixo. */
+  if (buf != NULL && cap > 1u && try_frac_decimal(src, buf, cap)) {
+    size_t n = 0;
+    while (buf[n] != '\0') n++;
+    return n;
   }
   arena_init(&a, src);
   p = src;

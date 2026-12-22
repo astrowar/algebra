@@ -1,4 +1,4 @@
-numv((1+i)^2)[exato] 2 * i
+numv((1+I)^2)[exato] 2 * I
 condicoes:
 metodo:trajetoria_exata_qi
 q[exato] q

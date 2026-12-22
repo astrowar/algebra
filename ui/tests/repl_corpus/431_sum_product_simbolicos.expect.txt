@@ -1,0 +1,8 @@
+n_sum(1/(k*k*k),k,1,n)[exato] harmonic_number(n,3)
+sum(1/(k*k*k),k,1,n)[exato] harmonic_number(n,3)
+sum(1/k,k,1,n)[exato] harmonic_number(n)
+sum(1/(k*k*k),k,2,n)[exato] -1 + harmonic_number(n,3)
+sum(1/(k*k),k,1,infinity)[exato] 1/6 * pi^2
+sum(1/(k*k*k),k,1,infinity)[exato] zeta(3)
+sum(sin(k),k,1,n)[exato] <unevaluated> sum(sin(k),list(k,1,n))
+product(k,k,1,n)[exato] gamma(1 + n) * gamma(1)^(-1)

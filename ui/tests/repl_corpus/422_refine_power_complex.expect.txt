@@ -4,4 +4,4 @@ refine(abs(x))[exato] x
 refine(sqrt(x^2))[exato] x
 refine(sqrt(x*y))[exato] (x * y)^(1/2)
 power_expand((x*y)^(1/2))[exato] (x * y)^(2^(-1))
-complex_expand((1+2*i)^2)[exato] -3+4i
+complex_expand((1+2*I)^2)[exato] -3+4I

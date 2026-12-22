@@ -1,0 +1,5 @@
+n_sum(1/(i*i*i),i,1,10)[exato] <direct> 1.20
+condicoes:
+convergencia:verificada
+diff(x^2,i)[exato] 0
+eval(I*I)[exato] -1

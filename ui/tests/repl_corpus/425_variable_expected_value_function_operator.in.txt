@@ -1,0 +1,5 @@
+diff(x^2,2)
+diff(x^2,sin(x))
+diff(x^2,x+1)
+n_sum(k,1,1,10)
+n_sum(k,sin(k),1,10)

@@ -1,0 +1,20 @@
+# Confluent Hypergeometric Functions
+**838** ... **7.674**
+
+**7.674**
+
+1. $$\begin{aligned} \int_0^\infty x^{\rho-1} e^{-\frac{1}{2}\kappa}\, J_{\lambda+\nu}\left(ax^{1/2}\right) J_{\lambda-\nu}\left(ax^{1/2}\right) W_{k,\mu}(x)\, dx \\ &= \frac{\left(\frac{1}{2}a\right)^{2\lambda} \Gamma\left(\frac{1}{2}+\lambda+\mu+\rho\right) \Gamma\left(\frac{1}{2}+\lambda-\mu+\rho\right)}{\Gamma\left(1+\lambda+\nu\right)\Gamma\left(1+\lambda-\nu\right)\Gamma\left(1+\lambda-k+\rho\right)} \\ &\quad \times\, {}_4F_4\left(1+\lambda, \frac{1}{2}+\lambda, \frac{1}{2}+\lambda+\mu+\rho, \frac{1}{2}+\lambda-\mu+\rho;\, 1+\lambda+\nu,\right. \\ &\qquad \left. 1+\lambda-\nu,\, 1+2\lambda,\, 1+\lambda-k+\rho;\, -a^2\right) \\ &\quad \left[|\operatorname{Re}\mu| < \operatorname{Re}(\lambda+\rho)+\frac{1}{2}\right] \qquad \text{ET II 409(37)} \end{aligned}$$
+
+2. $$\begin{aligned} \int_0^\infty x^{\rho-1} e^{-\frac{1}{2}\kappa}\, I_{\lambda+\nu}\left(ax^{1/2}\right) K_{\lambda-\nu}\left(ax^{1/2}\right) W_{k,\mu}(x)\, dx \\ &= \frac{\pi^{-1/2}}{2}\, G^{24}_{45}\left(a^2 \,\middle|\, \begin{matrix} 0,\, \frac{1}{2},\, \frac{1}{2}+\mu-\rho,\, \frac{1}{2}-\mu-\rho \\ \lambda,\, \nu,\, -\lambda,\, -\nu,\, k-\rho \end{matrix}\right) \\ &\quad \left[|\operatorname{Re}\mu| < \operatorname{Re}(\lambda+\rho)+\frac{1}{2}, \quad |\operatorname{Re}\mu| < \operatorname{Re}(\nu+\rho)+\frac{1}{2}\right] \qquad \text{ET II 409(38)} \end{aligned}$$
+
+**Combinations of Struve functions and confluent hypergeometric functions**
+
+**7.675**
+
+1. $$\begin{aligned} \int_0^\infty x^{2\lambda+\frac{1}{2}} e^{-\frac{1}{4}x^2}\, M_{k,\mu}\left(\frac{1}{2}x^2\right) \mathbf{H}_\nu(xy)\, dx &= \frac{2^{-\lambda}\,\Gamma(2\mu+1)}{y^{1/2}\,\Gamma\left(\frac{1}{2}+k+\mu\right)}\, G^{22}_{34}\left(\frac{y^2}{2} \,\middle|\, \begin{matrix} l,\, -\mu-\lambda,\, \mathrm{mu}-\lambda \\ l,\, k-\lambda-\frac{1}{2},\, h,\, \kappa \end{matrix}\right) \\ h &= \frac{1}{4}+\frac{1}{2}\nu, \quad \kappa = \frac{1}{4}-\frac{1}{2}\nu, \quad l = \frac{3}{4}+\frac{1}{2}\nu \\ \left[\operatorname{Re}(2\lambda+2\mu+\nu) > -\frac{7}{2}, \quad \operatorname{Re}(k-\lambda) > 0, \quad y>0, \quad \operatorname{Re}(2\lambda-2k+\nu) < -\frac{1}{2}\right] &\qquad \text{ET II 171(42)} \end{aligned}$$
+
+2. $$\begin{aligned} \int_0^\infty x^{2\lambda+\frac{1}{2}} e^{-\frac{1}{4}x^2}\, W_{k,\mu}\left(\frac{1}{2}x^2\right) \mathbf{H}_\nu(xy)\, dx \\ &= 2^{\frac{1}{4}-\lambda-\frac{1}{2}\nu} \pi^{-1/2} y^{\nu+1} \frac{\Gamma\left(\frac{7}{4}+\frac{1}{2}\nu+\lambda+\mu\right) \Gamma\left(\frac{7}{4}+\frac{1}{2}\nu+\lambda-\mu\right)}{\Gamma\left(\nu+\frac{3}{2}\right) \Gamma\left(\frac{9}{4}+\lambda-k-\frac{1}{2}\nu\right)} \\ &\quad \times\, {}_3F_3\left(1, \frac{7}{4}+\frac{\nu}{2}+\lambda+\mu, \frac{7}{4}+\frac{\nu}{2}+\lambda-\mu;\, \frac{3}{2}, \nu+\frac{3}{2}, \frac{9}{4}+\lambda-k+\frac{\nu}{2};\, -\frac{y^2}{2}\right) \\ &\quad \left[\operatorname{Re}(2\lambda+\nu) > 2|\operatorname{Re}\mu| - \frac{7}{4}, \quad y>0\right] \qquad \text{ET II 171(43)} \end{aligned}$$
+
+3. $$\begin{aligned} \int_0^\infty x^{2\lambda+\frac{1}{2}} e^{\frac{1}{4}x^2}\, W_{k,\mu}\left(\frac{1}{2}x^2\right) \mathbf{H}_\nu(xy)\, dx \\ &= \left[2^\lambda\, \Gamma\left(\frac{1}{2}-k+\mu\right) \Gamma\left(\frac{1}{2}-k-\mu\right)\right]^{-1} y^{-1/2}\, G^{23}_{34}\left(\frac{y^2}{2} \,\middle|\, \begin{matrix} l,\, -\mu-\lambda,\, \mu-\lambda \\ l,\, -k-\lambda-\frac{1}{2},\, h,\, \kappa \end{matrix}\right) \\ h &= \frac{1}{4}+\frac{1}{2}\nu, \quad \kappa = \frac{1}{4}-\frac{1}{2}\nu, \quad l = \frac{3}{4}+\frac{1}{2}\nu \\ \left[y>0, \quad \operatorname{Re}(2\lambda+\nu) > 2|\operatorname{Re}\mu| - \frac{7}{2}, \quad \operatorname{Re}(2k+2\lambda+\nu) < -\frac{1}{2}, \quad \operatorname{Re}(k+\lambda) < 0\right] &\qquad \text{ET II 172(46)a} \end{aligned}$$
+
+4. $$\begin{aligned} \int_0^\infty e^{\frac{1}{2}x^2}\, W_{-\frac{1}{2}\nu-\frac{1}{2},\, \frac{1}{2}\nu}\left(x^2\right) \mathbf{H}_\nu(xy)\, dx &= 2^{-\nu-1} y^\nu \pi e^{\frac{1}{4}y^2} \left[1-\Phi\left(\frac{y}{2}\right)\right] \\ &\quad \left[y>0, \quad \operatorname{Re}\nu > -1\right] \qquad \text{ET II 171(44)} \end{aligned}$$

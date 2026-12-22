@@ -58,6 +58,8 @@ static const cmd_entry commands[] = {
    * A sessao so transporta; quem valida/decide e o adaptador (lib pronta: Direction{}). */
   CMD("lim", SYM_OP_LIMIT, 3, 4),
   CMD("series", SYM_OP_SERIES, 4, 4),
+  CMD("sum", SYM_OP_SUM, 4, 4),
+  CMD("product", SYM_OP_PRODUCT, 4, 4),
   CMD("simplify", SYM_OP_SIMPLIFY, 1, 1),
   CMD("expand", SYM_OP_EXPAND, 1, 1),
   CMD("factor", SYM_OP_FACTOR, 1, 1),
@@ -328,7 +330,10 @@ static void pretty_block(const char* src, char* dst, size_t cap) {
   }
   dst[0] = '\0';
   while (*p != '\0') {
-    char line[SYM_UI_MAX_LINE + 64u];
+    /* Linha de SAÍDA: teto é SYM_UI_MAX_TEXT, não SYM_UI_MAX_LINE (essa é de
+     * ENTRADA, 512). Com 256→4096 o pretty de series(1/j^3,j,1,30) caía em
+     * fallback verbatim por truncamento do buffer aqui. */
+    char line[SYM_UI_MAX_TEXT + 64u];
     size_t plen = 0;
     while (p[plen] != '\0' && p[plen] != '\n') {
       plen++;
@@ -346,7 +351,7 @@ static void pretty_block(const char* src, char* dst, size_t cap) {
        * com separador CORROMPIDO e ordem de termos oscilante entre execuções — UB de stack).
        * Latente desde antes: o fallback verbatim copiava bytes IDÊNTICOS e mascarava o defeito.
        * A cópia fiel da canônica vive em raw[]; a reescrita legível happens só em line[]. */
-      char raw[SYM_UI_MAX_LINE + 64u];
+      char raw[SYM_UI_MAX_TEXT + 64u];
       sm_cpy(raw, sizeof(raw), line);
       pretty_line(raw, line, sizeof(line));
       for (j = 0; line[j] != '\0'; j++) {

@@ -272,7 +272,7 @@ void test_simplificacao_com_identidades() {
 void test_dominio_recusas_simbolicas() {
   group("dominio_recusas");
   EXPECT_REJECT(rational(1, 0), "denominador zero é recusado na fábrica (A016)");
-  check(!equivalent(sqrt(number(-1)), constant("i")),
+  check(!equivalent(sqrt(number(-1)), constant("I")),
         "sqrt(-1)=i fora do alcance (Complex incompleto — gap documentado)");
   check(!equivalent(add({sin(X()), number(1)}), add({cos(X()), number(1)})),
         "ADVERSARIAL: somas distintas permanecem distintas");
@@ -622,7 +622,7 @@ void test_gap_s_recusas_honestas_escalado() {
   const Expression degenerada = trig_to_exp(sin(mul({number(0), X()})));
   check(exp_to_trig(degenerada) == degenerada,
         "SHC-GAP-S: escala zero degenerada ⇒ recusa (nunca colapso ad-hoc do coeficiente)");
-  const Expression expo = mul({constant("i"), number(2), X()});
+  const Expression expo = mul({constant("I"), number(2), X()});
   const Expression par_sem_coef =
       add({make_fn(FnKind::Exp, {expo}), make_fn(FnKind::Exp, {mul({number(-1), expo})})});
   check(exp_to_trig(par_sem_coef) == par_sem_coef,

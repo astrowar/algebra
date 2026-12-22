@@ -221,8 +221,10 @@ int main() {
    * measurement (evidence/exec-batch-microhard/textcap_probe.cpp against BASE); controls assert zero drift
    * on the adjacent named channels. ------------------------------------------------------------ */
   {
+    /* SYM_UI_MAX_TEXT 256→4096: factor(x^100-1) passou a CABER (fatoração real).
+     * O canal de overflow continua pinado com um expand_all que ainda estoura 4096. */
     sm_result out{};
-    HT_CHECK(invoke_list(SYM_OP_FACTOR, {"x^100-1"}, &out) == SYM_OP_RESOURCE_LIMIT);
+    HT_CHECK(invoke_list(SYM_OP_EXPAND_ALL, {"(x+1)^400"}, &out) == SYM_OP_RESOURCE_LIMIT);
     HT_CHECK(std::strlen(out.text) == 0);
     HT_CHECK_STR(out.qualifier, "text_capacity_exceeded");   /* fits SYM_UI_MAX_QUAL without truncation */
   }

@@ -1,5 +1,5 @@
-eval(i*i)[exato] -1
-numv(i*i)[aproximado] <machine-approximation> ~-1.000000+~0.000000i
+eval(I*I)[exato] -1
+numv(I*I)[aproximado] <machine-approximation> ~-1.000000+~0.000000I
 condicoes:
 metodo:produto_complexo
 precisao:solicitada=16;efetiva=15

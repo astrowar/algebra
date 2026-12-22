@@ -1,5 +1,5 @@
 lim(sin(theta)/theta,theta,0)[exato] <exists> 1
-series(sin(theta),theta,0,4)[exato] theta - 1/6 * theta^3
+series(sin(theta),theta,0,4)[exato] theta - 1/6 * theta^3 + O(theta^4)
 L=1[exato] 1
 g=4[exato] 4
 w=sqrt(g/L)[exato] 4^(1/2)

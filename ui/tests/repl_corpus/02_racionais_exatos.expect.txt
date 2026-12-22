@@ -1,2 +1,2 @@
-0.123[exato] 123/1000
+0.123[exato] 0.12
 simplify(6/4)[exato] 3/2

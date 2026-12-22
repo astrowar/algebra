@@ -43,6 +43,7 @@
 #include "symmath/numeric/roots.hpp"       /* [MISSÃO repl-expand item 2] n_roots/find_root_bracketed */
 #include "symmath/numeric/transcendent.hpp" /* [TRANSCENDENTES] passo 3: numv(pi)/numv(e) digitados c/ origem rotulada */
 #include "symmath/numeric/sum.hpp"         /* [MISSÃO repl-expand item 2] n_sum/n_product               */
+#include "symmath/calculus/sum_product.hpp" /* [SUM-PROD] sum/product simbólicos + fallback do n_sum */
 #include "symmath/inequalities/transformations.hpp" /* [DESIG] auto-redução afim no REPL ('2*k+1>0'→'k>-1/2') */
 #include "symmath/linalg/matrix.hpp"          /* [SPRINT-1/F1] Vector/ponte lista↔matriz */
 #include "symmath/linalg/solve.hpp"        /* [UI-FACEMAT] gap nº7 audit: determinant/inverse (DetResult/InverseResult) */
@@ -117,6 +118,11 @@ bool conv_ranges_from_call_args(const std::vector<Expression>& range_args,
 bool is_expression_op_name(const std::string& n);
 bool conv_matrix_arg(const Expression& e, Matrix* out, const char** refusal);
 bool conv_vars_arg(const Expression& vars_node, std::vector<DiffVar>* out_vars, const char** refusal);
+/* Slot de VARIÁVEL (símbolo não-ligado): devolve nullptr se `candidate` é Symbol;
+ * senão o literal nomeado da espécie recebida — constante reservada (pi/e/i), valor
+ * (racional/numérico/estendido), função (Fn) ou operador/composto. Antes, esses casos
+ * caíam em trap genérico da lib e a tela mostrava só 'entrada invalida' sem causa. */
+const char* unbound_variable_refusal(const Expression& candidate);
 Expression matrix_as_nested_list(const Matrix& m);
 bool carries_approximate(const Expression& e);
 bool eval_at_core(const Expression& target, const Expression& sol,
@@ -177,6 +183,7 @@ sm_status deq_equation_route(const char* const* argv, int argc, sm_result* out);
 sm_status op_deq(const char* const* argv, int argc, sm_result* out);
 sm_status op_limit(const char* const* argv, int argc, sm_result* out);
 sm_status op_series(const char* const* argv, int argc, sm_result* out);
+sm_status op_sum_product(const char* const* argv, int argc, sm_result* out, bool is_product);
 bool carries_symbolic_constant(const Expression& e);
 sm_status op_numeric(const char* const* argv, int argc, sm_result* out);
 Expression approx_to_expr(const Approximation& a);

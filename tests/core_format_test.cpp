@@ -22,7 +22,7 @@ void test_formas_canonicas() {
   check_dump(mul({X(), Y()}), "mul(x,y)", "produto impresso por identidade");
   check_dump(pow(X(), 3), "pow(x,3)", "potencia impressa com expoente");
   check_dump(rational(-1, 2), "-1/2", "fração negativa normalizada na impressão");
-  check_dump(complex_number(number(3), number(-4)), "3-4i", "complexo legível com sinal menos");
+  check_dump(complex_number(number(3), number(-4)), "3-4I", "complexo legível com sinal menos");
 }
 
 // format_into: o alvo embarçado chama EXATAMENTE esta forma — buffer de pilha, sem alocação.
@@ -72,7 +72,7 @@ void test_ponteiros_estaveis() {
 // perdido, forma lossy. Agora a magnitude sai exata em ℚ via o sink existente. Pins pinam o fix
 // E os caminhos vizinhos INTACTOS (drift-zero).
 void test_cpl07_denominador_preservado() {
-  check_dump(complex_number(rational(1, 2), rational(-3, 4)), "1/2-3/4i",
+  check_dump(complex_number(rational(1, 2), rational(-3, 4)), "1/2-3/4I",
              "CPL-07/fix: parte imaginária fracionária NEGATIVA preserva o denominador");
   // PROVA POR ROUND-TRIP em ℚ exato (não só string): as partes reconstruídas batem com os
   // literais de entrada — sem aproximação decimal (ilha Numeric intocada, D29).
@@ -82,10 +82,10 @@ void test_cpl07_denominador_preservado() {
   // Adversariais dos caminhos vizinhos (INTACTOS pelo fix), em tabela declarativa.
   struct Case { Expression value; const char* dumped; const char* why; };
   const std::vector<Case> vizinhos{
-      {complex_number(number(3), rational(3, 4)), "3+3/4i", "imaginária positiva fracionária segue exata"},
-      {complex_number(number(3), number(-4)), "3-4i", "imaginária inteira negativa mantém o caminho histórico"},
+      {complex_number(number(3), rational(3, 4)), "3+3/4I", "imaginária positiva fracionária segue exata"},
+      {complex_number(number(3), number(-4)), "3-4I", "imaginária inteira negativa mantém o caminho histórico"},
       {complex_number(number(3), number(0)), "3", "im=0 colapsa pela via im_literal_zero (intocado)"},
-      {complex_number(number(3), X()), "3+xi", "im NÃO-literal não colapsa nem inventa forma (D28)"},
+      {complex_number(number(3), X()), "3+xI", "im NÃO-literal não colapsa nem inventa forma (D28)"},
   };
   for (const Case& c : vizinhos)
     check_dump(c.value, c.dumped, std::string("CPL-07/adversarial: ") + c.why);
@@ -96,12 +96,12 @@ void test_cpl07_denominador_preservado() {
 void test_g5_complex_imaginaria_mul_negativa() {
   using namespace symmath;
   check_dump(complex_number(number(-1), make_mul({number(-1), pow(number(3), rational(1, 2))})),
-             "-1-pow(3,1/2)i", "G5: Mul(-1, sqrt(3)) vira -pow(3,1/2)i (antes: +mul(-1,...)i)");
+             "-1-pow(3,1/2)I", "G5: Mul(-1, sqrt(3)) vira -pow(3,1/2)i (antes: +mul(-1,...)i)");
   check_dump(complex_number(rational(-3, 2), make_mul({number(-1), mul({rational(3, 2), pow(number(3), rational(1, 2))})})),
-             "mul(add(-3,mul(-3,pow(3,1/2),i)),1/2)",
+             "mul(add(-3,mul(-3,pow(3,1/2),I)),1/2)",
              "G5: fração comum re/im (denominador 2) fatora em mul(add(...),1/2)");
   /* guarda D28: Mul(-1, símbolo) NÃO colapsa (sinal do resto desconhecido) */
-  check_dump(complex_number(number(3), make_mul({number(-1), symbol("x")})), "add(3,mul(-1,x,i))",
+  check_dump(complex_number(number(3), make_mul({number(-1), symbol("x")})), "add(3,mul(-1,x,I))",
              "G5/D28: Mul(-1,x) preserva a forma interna (resto não provado positivo), em chamada");
 }
 
@@ -119,7 +119,7 @@ void test_cpl07_borda_sem_leitor() {
   const Expression symbolic_z = complex_number(X(), Y());
   check(complex_real_part(symbolic_z) == X() && complex_imaginary_part(symbolic_z) == Y(),
         "CPL-07: x+yi com SÍMBOLOS não colapsa — partes exatas round-trip");
-  check_dump(complex_number(number(3), number(4)), "3+4i",
+  check_dump(complex_number(number(3), number(4)), "3+4I",
              "CPL-07: writer-side 3+4i (NÃO há reader-side na library — D-complex-9)");
 }
 
@@ -238,7 +238,7 @@ void test_dec52_wrappers_intactos() {
   check_dump(pow(X(), 3), "pow(x,3)", "DEC-52: wrapper bem-formado pow intacto");
   check_dump(root_of(pow(X(), 5), 2), "rootof(pow(x,5),2)", "DEC-52: wrapper bem-formado rootof intacto");
   check_dump(derivative_term(X(), {1}), "derivative(x,list(1))", "DEC-52: wrapper bem-formado derivative intacto");
-  check_dump(complex_number(number(3), number(-4)), "3-4i", "DEC-52: complexo bem-formado mantém notação legível");
+  check_dump(complex_number(number(3), number(-4)), "3-4I", "DEC-52: complexo bem-formado mantém notação legível");
   check_dump(sin(X()), "sin(x)", "DEC-52: Fn de catálogo intacto (tem cabeçalho tipado)");
   const Expression headless = rebuild(NodeType::Fn, {make_fn(FnKind::Sin, {}), X()});
   check(!node_invariants_hold(headless),

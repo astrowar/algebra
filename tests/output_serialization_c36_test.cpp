@@ -203,15 +203,15 @@ void test_c36_canonical_operator_dumps() {
 // Por quê: formas de emissão Complex ainda não pineadas (X01–X10 pares são duplicatas dos pins
 // CPL-07 em core_format_test.cpp — dedup registrado no guia).
 void test_c36_complex_emission_complements() {
-  check_dump_exact(complex_number(number(0), number(4)), "0+4i",
+  check_dump_exact(complex_number(number(0), number(4)), "0+4I",
                    "X03: zero real mantém o zero líder na notação complexa");
-  check_dump_exact(complex_number(number(-3), number(4)), "-3+4i",
+  check_dump_exact(complex_number(number(-3), number(4)), "-3+4I",
                    "X05: parte real negativa com imaginária positiva");
-  check_dump_exact(complex_number(number(3), rational(-3, 4)), "3-3/4i",
+  check_dump_exact(complex_number(number(3), rational(-3, 4)), "3-3/4I",
                    "X07: imaginária fracionária negativa preserva denominador (família CPL-07)");
   const Integer big30 = Integer::from_decimal("41152263004115226300411522630");
   check_dump_exact(complex_number(number(0), rational(big30, Integer::from_decimal("1"))),
-                   "0+41152263004115226300411522630i",
+                   "0+41152263004115226300411522630I",
                    "X11: bignum 30 dígitos sai verbatim em Complex (sem truncamento)");
 }
 
@@ -226,8 +226,8 @@ void test_c36_safe_names_constants() {
         "S05: nome de catálogo nus mantido como Symbol emite consistentemente (não vira Fn)");
   check(constant("pi").type() == NodeType::Constant && format(constant("pi")) == "pi",
         "C01: constante pi emite seu nome de identidade; nenhum valor numérico é fabricado");
-  check(constant("i").type() == NodeType::Constant && format(constant("i")) == "i",
-        "C02: constante i emite seu nome de identidade (distinção de tipo legível na API)");
+  check(constant("I").type() == NodeType::Constant && format(constant("I")) == "I",
+        "C02: constante I emite seu nome de identidade (distinção de tipo legível na API)");
 }
 
 }  // namespace

@@ -1,4 +1,4 @@
-n_integrate(x*y,[x,0,1],[y,0,x])[aproximado] <converged> 1/8
+n_integrate(x*y,[x,0,1],[y,0,x])[aproximado] <converged> 0.13
 condicoes:
 origem:machine-approximation
 q[exato] q

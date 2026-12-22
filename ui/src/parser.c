@@ -63,7 +63,7 @@ static const char* const catalog_fns[] = {
    * eval_expression_op chama a MESMA face C++ que o CMD usa) — aqui no parser só entra o NOME para
    * a tabela fechada admitir a chamada. Os CMDs de topo permanecem funcionais como açúcar de aridade
    * fixa; a paridade comando↔expressão é cobrada pelo guard test_universal_expr (anti-regressão). */
-  "diff", "intg", "lim", "series",
+  "diff", "intg", "lim", "series", "sum", "product",
   /* [REPL-UNIVERSAL/SOLVAL] prioridade máxima do dono: guardar a saída de um solve e aplicá-la a
    * uma função. solve vira FORMA-EXPRESSÃO (lista canônica de regras xi==valor reparseáveis) e 'at'
    * aplica uma expressão em cada regra — um valor por solução (cf. 'f /@ (x /. Solve[eq,x])'). */
@@ -144,7 +144,7 @@ static const char* const catalog_fns[] = {
    * grad/det; ausências da lib viram recusa nomeada na borda (nunca silêncio). */
   "conj", "abs_c"
 };
-static const char* const catalog_consts[] = { "pi", "e", "i" };
+static const char* const catalog_consts[] = { "pi", "e", "I" };  /* unidade imaginaria: I (WL); i eh simbolo livre (indice) */
 
 #define NFNS ((int)(sizeof(catalog_fns) / sizeof(catalog_fns[0])))
 #define NCONSTS ((int)(sizeof(catalog_consts) / sizeof(catalog_consts[0])))

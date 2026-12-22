@@ -418,10 +418,10 @@ void test_groebner_solve_system() {
                         }),
         "solve_system: x*y==1, x+y==1 tem 2 solucoes complexas conjugadas na ordem [x,y]");
   check(binding_formats(complex_roots) ==
-            std::vector<std::string>{"mul(add(1,mul(-1,pow(3,1/2),i)),1/2)",
-                                     "mul(add(1,mul(-1,pow(3,1/2),i)),1/2)",
-                                     "mul(add(1,mul(1,pow(3,1/2),i)),1/2)",
-                                     "mul(add(1,mul(1,pow(3,1/2),i)),1/2)"},
+            std::vector<std::string>{"mul(add(1,mul(-1,pow(3,1/2),I)),1/2)",
+                                     "mul(add(1,mul(-1,pow(3,1/2),I)),1/2)",
+                                     "mul(add(1,mul(1,pow(3,1/2),I)),1/2)",
+                                     "mul(add(1,mul(1,pow(3,1/2),I)),1/2)"},
         "solve_system: simplify de limpeza => (1 ± i*sqrt(3))/2");
   // Limites parametrizados (defaults 4096/100000): teto zero força recusa nomeada.
   GroebnerSolveLimits no_pairs;

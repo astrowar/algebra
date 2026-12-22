@@ -127,7 +127,7 @@ SYMMATH_API Approximation n_value(const Expression& expression, long long digits
                                   const Assumptions& assumptions = {});
 
 // [P1-a/§5.0] Face IRMÃ gaussiana: mesma política de n_value, porém a trajetória pode dobrar em
-// Q(i) EXATO (literal "i", complex_number e combinações Add/Mul/Pow-inteiro literais). Quando
+// Q(i) EXATO (literal "I", complex_number e combinações Add/Mul/Pow-inteiro literais). Quando
 // fecha, publica ComplexApproximation com re/im independentes RIGOROSAS e error zero; fora da
 // aritmética exata em Q(i) (branch semantics de pow(-1,1/2), pi, ilha double) permanece AUSÊNCIA
 // honesta — ausência != palpite. O n_value original NÃO muda: trajetórias reais seguem idênticas

@@ -3,4 +3,4 @@ full_simplify(sin(x)^2+cos(x)^2)[exato] 1
 trig_factor(sin(x)^2-cos(x)^2)[exato] (cos(x) + sin(x)) * (-cos(x) + sin(x))
 function_expand(sin(x+y))[exato] sin(y) * cos(x) + sin(x) * cos(y)
 power_expand((x*y)^2)[exato] x^2 * y^2
-complex_expand((1+2*i)*(3+4*i))[exato] -5+10i
+complex_expand((1+2*I)*(3+4*I))[exato] -5+10I

@@ -195,6 +195,10 @@ bool conv_ranges_from_call_args(const std::vector<Expression>& range_args,
     for (std::size_t k = 0u; k < range_args.size(); k++) {
       if (!is_list(range_args[k]) || range_args[k].args().size() != 3u) return false;
       const std::vector<Expression> items = range_args[k].args(); /* cópia nomeada: lição FIX-UAF */
+      if (const char* var_refusal = unbound_variable_refusal(items[0])) {
+        if (refusal != nullptr) *refusal = var_refusal;
+        return false;
+      }
       ranges->push_back(IteratedRange{items[0], items[1], items[2]});
     }
     return !ranges->empty();
@@ -207,6 +211,10 @@ bool conv_ranges_from_call_args(const std::vector<Expression>& range_args,
         range_args[k + 1u].args().size() != 2u) {
       return false;
     }
+    if (const char* var_refusal = unbound_variable_refusal(range_args[k])) {
+      if (refusal != nullptr) *refusal = var_refusal;
+      return false;
+    }
     const std::vector<Expression> bounds = range_args[k + 1u].args();
     ranges->push_back(IteratedRange{range_args[k], bounds[0], bounds[1]});
     k += 2u;
@@ -217,7 +225,7 @@ bool conv_ranges_from_call_args(const std::vector<Expression>& range_args,
 /* Tabela das ops-de-expressao registradas nesta fatia; espelha o catalogo do parser.
  * A ANTI-regressao (test_universal_expr) percorre comando×catalogo×tabela e cobra paridade. */
 bool is_expression_op_name(const std::string& n) {
-  static const char* const kExprOps[] = {"diff", "intg", "lim", "series", "solve", "at",
+  static const char* const kExprOps[] = {"diff", "intg", "lim", "series", "sum", "product", "solve", "at",
                                          "simplify", "expand", "factor", "together", "apart",
                                          "cancel", "texp", "treduce", "numv",
                                          /* [EXPAND-SIMPLIFY] família expand/simplify */
@@ -327,6 +335,18 @@ bool conv_vars_arg(const Expression& vars_node, std::vector<DiffVar>* out_vars, 
   return true;
 }
 
+const char* unbound_variable_refusal(const Expression& candidate) {
+  switch (candidate.type()) {
+    case NodeType::Symbol: return nullptr;
+    case NodeType::Constant: return "variable_expected_got_constant";
+    case NodeType::Rational:
+    case NodeType::Numeric:
+    case NodeType::Extended: return "variable_expected_got_value";
+    case NodeType::Fn: return "variable_expected_got_function";
+    default: return "variable_expected_got_operator";
+  }
+}
+
 /* FORMA DE PUBLICAÇÃO do resultado matricial: List-aninhada canônica list(list(..),list(..)) —
  * a MESMA apresentação das geometrias de vetor (cross devolve list(...)); o nó autodescritivo
  * Matrix(r,c,..) é detalhe interno da ponte lib↔AST, não é superfície REPL. */
@@ -368,8 +388,8 @@ bool convert_symbol(const sm_parse_ctx& pc, const sm_node& nd, Expression* out) 
     *out = euler();
     return true;
   }
-  if (name == "i") {
-    *out = imaginary_unit();
+  if (name == "I") {
+    *out = imaginary_unit();  /* identidade canônica da lib: constant("I") */
     return true;
   }
   if (name == "infinity") {

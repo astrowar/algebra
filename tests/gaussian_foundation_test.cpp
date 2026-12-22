@@ -137,7 +137,7 @@ int symmath_suite_gaussian_foundation() {
   {
     // P1-a (R5 da analise §2): n_value_complex fecha trajetórias que dobram em Q(i) com cota
     // RIGOROSA erro zero; fora da aritmética exata segue AUSÊNCIA honesta (Unknown).
-    const ComplexApproximation vi = n_value_complex(constant("i"), 6);
+    const ComplexApproximation vi = n_value_complex(constant("I"), 6);
     check(vi.re.bound == BoundKind::Rigorous && vi.re.error.is_zero(),
           "N[i]: re Rigorous erro 0 (trajetória gaussiana fechada)");
     check(vi.re.value.is_zero() && vi.im.value == Rational(1),

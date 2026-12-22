@@ -31,6 +31,7 @@
 #include "symmath/calculus/integrate.hpp"
 #include "symmath/calculus/limit.hpp"
 #include "symmath/calculus/series.hpp"
+#include "symmath/calculus/sum_product.hpp"   // [SUM-PROD] Sum/Product, evaluate_sum/product, convergência
 
 #include "symmath/algebra/complex.hpp"
 #include "symmath/algebra/expand.hpp"

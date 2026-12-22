@@ -1,0 +1,8 @@
+n_sum(1/(k*k*k),k,1,n)
+sum(1/(k*k*k),k,1,n)
+sum(1/k,k,1,n)
+sum(1/(k*k*k),k,2,n)
+sum(1/(k*k),k,1,infinity)
+sum(1/(k*k*k),k,1,infinity)
+sum(sin(k),k,1,n)
+product(k,k,1,n)

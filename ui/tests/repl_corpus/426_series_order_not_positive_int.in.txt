@@ -1,0 +1,2 @@
+series(1/(j*j*j),j,1,n)
+series(1/(j*j*j),j,1,0)

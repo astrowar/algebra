@@ -88,6 +88,12 @@ std::string_view fn_kind_name(FnKind kind) {
     case FnKind::EvOr: return "or";
     case FnKind::EvNot: return "not";
     case FnKind::BigO: return "O";
+    case FnKind::Sum: return "sum";
+    case FnKind::Product: return "product";
+    case FnKind::Binomial: return "binomial";
+    case FnKind::HarmonicNumber: return "harmonic_number";
+    case FnKind::Zeta: return "zeta";
+    case FnKind::PolyGamma: return "polygamma";
   }
   return "?";
 }
@@ -96,7 +102,7 @@ std::vector<std::string_view> catalog_fn_names() {
   // Lista derivada do mesmo switch que imprime: não há uma segunda verdade sobre nomes.
   std::vector<std::string_view> names;
   for (int k = static_cast<int>(FnKind::None) + 1;   // pula None (sem nome)
-       k <= static_cast<int>(FnKind::EvLessEq); ++k) {   // [DESIG-FASE1] ultimo do catalogo
+       k <= static_cast<int>(FnKind::PolyGamma); ++k) {   // [SUM-PROD/HARMONIC/ZETA/POLYGAMMA] ultimo do catalogo
     const std::string_view text = fn_kind_name(static_cast<FnKind>(k));
     if (!text.empty()) names.push_back(text);
   }
@@ -110,7 +116,7 @@ FnKind fn_kind_of(std::string_view name) {
   // sentidos contra tudo que format()/catalog_fn_names() emitem. Com a inversao, a bijecao
   // nome<->kind vale por construcao; nomes fora do catalogo seguem mapeando para None.
   for (int k = static_cast<int>(FnKind::None) + 1;   // pula None (sem nome)
-       k <= static_cast<int>(FnKind::EvLessEq); ++k) {   // [DESIG-FASE1] ate o fim do catalogo
+       k <= static_cast<int>(FnKind::PolyGamma); ++k) {   // [SUM-PROD/HARMONIC/ZETA/POLYGAMMA] ate o fim do catalogo
     const std::string_view text = fn_kind_name(static_cast<FnKind>(k));
     if (!text.empty() && text == name) return static_cast<FnKind>(k);
   }

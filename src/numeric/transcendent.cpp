@@ -646,7 +646,7 @@ NumvStep numv_leaf(const Expression& node, NumvContext& ctx) {
                              : numv_step_fail(NumvRefusal::MagnitudeOutsideDouble);
     }
     case NodeType::Constant: {
-      if (is_constant_named(node, "i")) {
+      if (is_constant_named(node, "I")) {
         NumvTrack unit = numv_complex_track(0.0, 1.0, 0.0, 0.0, "folha_imaginaria");
         return numv_step_ok(unit);
       }

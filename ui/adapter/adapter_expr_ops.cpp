@@ -242,6 +242,7 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
   try {
     if (name == "diff") {
       if (args.size() < 2u || args.size() > 3u) return conv_refuse("diff_arity");
+      if (const char* var_refusal = unbound_variable_refusal(args[1])) return conv_refuse(var_refusal);
       long order = 1;
       if (args.size() == 3u && !conv_int_arg(args[2], 1, &order)) {
         return conv_refuse("diff_order_not_positive_int");
@@ -368,12 +369,14 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
         return true;
       }
       if (args.size() == 2u) {
+        if (const char* var_refusal = unbound_variable_refusal(args[1])) return conv_refuse(var_refusal);
         IntegrationResult r = integrate(args[0], args[1], Assumptions(), opts);
         if (!r.resolved()) return conv_refuse("intg_no_closed_form");
         *out = r.value;
         return true;
       }
       if (args.size() == 4u) {
+        if (const char* var_refusal = unbound_variable_refusal(args[1])) return conv_refuse(var_refusal);
         IteratedRange range{args[1], args[2], args[3]};
         IntegrationResult r = integrate_definite(args[0], range, Assumptions(), opts);
         if (!r.resolved()) return conv_refuse("intg_definite_unresolved");
@@ -386,6 +389,7 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
       /* [DESIG-REPL/b2-audit] paridade CMD≡expressão: 4º slot OPCIONAL de direção lateral
        * (mesma convenção Wolfram -1/+1 e mesmas recusas nomeadas do op_limit). */
       if (args.size() != 3u && args.size() != 4u) return conv_refuse("lim_arity");
+      if (const char* var_refusal = unbound_variable_refusal(args[1])) return conv_refuse(var_refusal);
       Direction direction; /* TwoSided por default: forma histórica intacta */
       if (args.size() == 4u) {
         /* forma-dobra antes da leitura: '-1' chega como AST de sinal (não racional); o
@@ -412,10 +416,12 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
     }
     if (name == "series") {
       if (args.size() != 4u) return conv_refuse("series_arity");
+      if (const char* var_refusal = unbound_variable_refusal(args[1])) return conv_refuse(var_refusal);
       long n = 0;
       if (!conv_int_arg(args[3], 1, &n)) return conv_refuse("series_order_not_positive_int");
       SeriesData data = series(args[0], args[1], n, args[2]);
-      Expression poly = normal_series(data);
+      /* data.expression com resíduo O — ver op_series (normal_series descarta o O). */
+      Expression poly = data.expression;
       if (poly.is_null()) return conv_refuse("series_absent");
       *out = poly;
       return true;
@@ -426,13 +432,34 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
        * SeriesData/normal_series — idêntica à de series, nunca inventar outra). Recusas espelham
        * as de series com prefixo próprio (append-only). */
       if (args.size() != 3u) return conv_refuse("taylor_arity");
+      if (const char* var_refusal = unbound_variable_refusal(args[1])) return conv_refuse(var_refusal);
       long n = 0;
       if (!conv_int_arg(args[2], 1, &n)) return conv_refuse("taylor_order_not_positive_int");
       SeriesData data = series(args[0], args[1], n, number(0));
-      Expression poly = normal_series(data);
+      /* data.expression com resíduo O — ver op_series. */
+      Expression poly = data.expression;
       if (poly.is_null()) return conv_refuse("taylor_absent");
       *out = poly;
       return true;
+    }
+    if (name == "sum" || name == "product") {
+      /* [SUM-PROD] forma-expressão ≡ CMD (mesma porta evaluate_sum/evaluate_product):
+       * resolvido → forma fechada; preservado → nó Sum/Product (qualifier 'unevaluated'
+       * é só da porta CMD; aqui o nó fala por si). Divergência/recusa → ausência nomeada. */
+      if (args.size() != 4u) return conv_refuse(name == "sum" ? "sum_arity" : "product_arity");
+      if (const char* var_refusal = unbound_variable_refusal(args[1])) return conv_refuse(var_refusal);
+      try {
+        if (name == "sum") {
+          const SumOutcome r = evaluate_sum(args[0], args[1], args[2], args[3]);
+          if (r.resolved() || r.preserved()) { *out = r.value; return true; }
+          return conv_refuse("sum_divergent");
+        }
+        const ProductOutcome r = evaluate_product(args[0], args[1], args[2], args[3]);
+        if (r.resolved() || r.preserved()) { *out = r.value; return true; }
+        return conv_refuse("product_not_supported");
+      } catch (...) {
+        return conv_refuse(name == "sum" ? "sum_invalid" : "product_invalid");
+      }
     }
     if (name == "conj") {
       /* [AUDIT-a11/FACES-CX] conj(z): conjugado de z̄ em Q(i) — inverte o sinal da parte
@@ -471,6 +498,8 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
         unk.push_back(args[1]);
       }
       if (unk.empty()) return conv_refuse("solve_arity");
+      for (const Expression& unknown : unk)
+        if (const char* var_refusal = unbound_variable_refusal(unknown)) return conv_refuse(var_refusal);
       /* Desempacotamento de LISTA de equações MESMO padrão do op_solve (CMD): antes esta rota
        * passava o nó List INTEIRO como um único membro de {eqs} — medição pós-fiação:
        * 'eval(solve([x*y==1,...],[x,y]))' saía <solve_unsupported> enquanto o CMD nomeava
@@ -758,6 +787,7 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
      * (só o valor; a rota CMD publica o resto nomeado). */
     if (name == "roots") {
       if (args.size() != 2u) return conv_refuse("roots_arity");
+      if (const char* var_refusal = unbound_variable_refusal(args[1])) return conv_refuse(var_refusal);
       RootsResult r = n_roots(args[0], args[1]);
       const sm_status fs = map_failure(r.failure);
       if (fs != SYM_OP_OK) return conv_refuse(failure_kind_name(r.failure));
@@ -777,6 +807,7 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
       /* bordas PRECISAM ser racionais (mesma prova da bisseção da casa: mudança de sinal +
        * continuidade ⇒ cota rigorosa); borda simbólica cai em recusa nomeada idêntica ao CMD. */
       if (args.size() != 4u) return conv_refuse("find_root_arity");
+      if (const char* var_refusal = unbound_variable_refusal(args[1])) return conv_refuse(var_refusal);
       const auto lo = expand(args[2]).try_rational();
       const auto hi = expand(args[3]).try_rational();
       if (!lo.has_value() || !hi.has_value()) {
@@ -794,6 +825,7 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
                                                                                       : "n_product_arity");
       Expression step = number(1);
       if (args.size() == 5u) step = args[4];
+      if (const char* var_refusal = unbound_variable_refusal(args[1])) return conv_refuse(var_refusal);
       NSumResult r = (name == "n_product")
                          ? n_product(args[0], args[1], args[2], args[3], step)
                          : n_sum(args[0], args[1], args[2], args[3], step);
@@ -825,6 +857,7 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
             return conv_refuse("n_integrate_range_shape_invalid");
           }
           const std::vector<Expression> items = args[k].args(); /* cópia nomeada: lição FIX-UAF */
+          if (const char* var_refusal = unbound_variable_refusal(items[0])) return conv_refuse(var_refusal);
           ranges.push_back(
               IteratedRange{items[0], fold_if_pure_numeric(items[1]), fold_if_pure_numeric(items[2])});
         }
@@ -841,6 +874,7 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
         return true;
       }
       if (args.size() != 4u) return conv_refuse("n_integrate_arity");
+      if (const char* var_refusal = unbound_variable_refusal(args[1])) return conv_refuse(var_refusal);
       NIntegrationResult r = n_integrate(args[0], {IteratedRange{args[1], args[2], args[3]}});
       const sm_status fs = map_failure(r.failure);
       if (fs != SYM_OP_OK) return conv_refuse(failure_kind_name(r.failure));
@@ -852,6 +886,7 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
       /* SÓ o valor viaja na forma-expressão (otimalidade não se prova por amostragem: o contrato
        * da ilha jamais devolve Rigorous). minimo_em/escopo/avisos seguem na rota CMD nomeados. */
       if (args.size() != 2u) return conv_refuse("optimize_arity");
+      if (const char* var_refusal = unbound_variable_refusal(args[1])) return conv_refuse(var_refusal);
       OptimizationResult r = n_minimize(args[0], {args[1]});
       const sm_status fs = map_failure(r.failure);
       if (fs != SYM_OP_OK) return conv_refuse(failure_kind_name(r.failure));

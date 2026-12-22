@@ -181,7 +181,8 @@ typedef struct {
 } designator_entry;
 static const designator_entry kDesignators[] = {
   {"diff", 1, 2, 3, 0}, {"intg", 1, 2, 5, 0}, {"lim", 1, 3, 4, 0},
-  {"series", 1, 4, 4, 0}, {"taylor", 1, 3, 3, 0}, {"roots", 1, 2, 2, 0},
+  {"series", 1, 4, 4, 0}, {"taylor", 1, 3, 3, 0}, {"sum", 1, 4, 4, 0},
+  {"product", 1, 4, 4, 0}, {"roots", 1, 2, 2, 0},
   {"find_root", 1, 4, 4, 0}, {"n_sum", 1, 4, 5, 0}, {"n_product", 1, 4, 5, 0},
   {"n_integrate", 1, 2, 9, 0}, {"optimize", 1, 2, 2, 0},
   {"substitute", 1, 3, 3, 0}, {"analyze_rational", 1, 2, 2, 0},

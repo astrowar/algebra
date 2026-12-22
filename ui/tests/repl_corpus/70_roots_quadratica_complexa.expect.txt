@@ -1,5 +1,5 @@
 roots(x^2+1,x)[exato] <converged> resultados:
-1) i
-2) -i
+1) I
+2) -I
 condicoes:
 completude:completa

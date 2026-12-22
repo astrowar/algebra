@@ -1,0 +1,2 @@
+series(1/(j*j*j),j,1,n)recusado: entrada invalida para esta operacao <series_order_not_positive_int>
+series(1/(j*j*j),j,1,0)recusado: entrada invalida para esta operacao <series_order_not_positive_int>

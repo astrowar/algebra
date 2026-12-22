@@ -2189,3 +2189,48 @@ guard in_add refinado para forma de sinal -u apenas. 88/90 re-anchorados por spe
 ## Re-anchor 2: 255/256/332/389/393 (denominador constante como fator 1/d)
 Render de denominador constante passou de Pow(d,-1) para fator racional 1/d (custo menor,
 forma limpa); goldens re-anchorados por spelling apenas (valores identicos).
+
+## 424/425_variable_expected_*
+Slots de variável (diff/intg/lim/series/n_sum/...) recusam com literal nomeado pela espécie do
+nó recebido: `variable_expected_got_constant` (pi/e/i — caso do dono: índice `i` em n_sum),
+`_got_value` (literal/estendido), `_got_function` (Fn), `_got_operator` (composto). Helper
+compartilhado `unbound_variable_refusal` (adapter_convert.cpp), CMD e forma-expressão.
+
+## 426_series_order_not_positive_int
+Ordem simbólica (`n`) ou <1 em series(): recusa nomeada `series_order_not_positive_int`
+(paridade CMD≡expressão; a lib só aceita ordem inteira literal).
+
+## 427_series_deslocada_sem_expansao
+series(1/j^3, j, 1, 6): montagem sem fold_exact em series() preserva a base (j−1)^k
+(antes: fold distribuía em potências de j e a ordem 6 estourava SYM_UI_MAX_TEXT
+com <text_capacity_exceeded>).
+
+## 428_i_j_k_indices
+`i` é símbolo livre (índice): n_sum(1/i^3,i,1,10) soma finito e diff(x^2,i)=0;
+unidade imaginária é `I` (identidade canônica da lib; sufixo complexo `I`).
+
+## 429_series_ordem30_e_residuo
+series(1/j^3,j,1,30): cabe em SYM_UI_MAX_TEXT=4096 e exibe resíduo O((j−1)^30);
+ordem 2: `1 - 3*(-1+j) + O((-1+j)^2)` (rotas CMD e expressão usam data.expression).
+
+## 430_fracao_solta_duas_casas
+Fração solta com expansão decimal de mais de 2 casas exibe-se arredondada a
+2 casas (half-up) — APENAS apresentação no pretty (render_pretty.c,
+try_frac_decimal); o valor interno continua racional exato e coeficientes
+dentro de expressões não mudam. ≤2 casas mantém p/q.
+
+## 431_sum_product_simbolicos
+`sum`/`product` simbólicos (CMD + expressão) e fallback do `n_sum`: limite
+simbólico `n` fecha em harmonic_number (p-série: H(hi,p) − H(lo−1,p));
+`infinity` fecha em zeta(p)/π²/6; fora das famílias o nó é preservado
+(`<unevaluated>`).
+
+## 432_produtos_infinitos
+Produtos até `infinity`: 0 para constante |c|<1, c·k^-p (p>0) e razão
+telescópica (k+a)/(k+b) com b>a (produto parcial → 0); diverge-para-∞
+((k+1)/k, 2^k) preservado — sem status de infinito no ProductOutcome.
+
+## 433_somas_digamma
+Somas racionais fecham em digamma (PolyGamma[0,·]): polos simples via apart()
+(Σ 1/(k+1) = ψ(n+2) − ψ(2)) e quadráticas irredutíveis sobre ℚ via ℚ(i)
+(1/(1+k²), 1/(k²+2k+2)); infinito cancela o log no par de raízes.

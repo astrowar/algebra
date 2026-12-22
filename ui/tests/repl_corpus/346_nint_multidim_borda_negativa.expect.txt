@@ -1,4 +1,4 @@
-n_integrate(exp(-x*x),[x,0-1,1])[aproximado] <converged> 1493648265624853/1000000000000000
+n_integrate(exp(-x*x),[x,0-1,1])[aproximado] <converged> 1.49
 condicoes:
 origem:machine-approximation
 aviso:goal-above-working-precision

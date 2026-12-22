@@ -9,7 +9,7 @@
 #include "internal/ast_args.hpp"
 #include "internal/poly_canon.hpp"
 #include "internal/fn_catalog.hpp"
-#include "symmath/core/constants.hpp"   // [P1-a] is_constant_named(value, "i")
+#include "symmath/core/constants.hpp"   // [P1-a] is_constant_named(value, "I")
 
 namespace symmath {
 namespace num_detail {
@@ -385,7 +385,7 @@ std::optional<Rational> gauss_flat_real(const Expression& value) {
 // Reconhecimento recursivo de literais puros em Q(i), profundidade máxima 8 (espelha
 // lit_of_depth de complex.cpp: determinismo e orçamento estrutural idênticos).
 std::optional<GaussianValue> gauss_lit(const Expression& value, int depth) {
-  if (is_constant_named(value, "i")) return gaussian_value(Rational{}, Rational{1});
+  if (is_constant_named(value, "I")) return gaussian_value(Rational{}, Rational{1});
   if (value.type() == NodeType::Rational)
     return gaussian_value(value.rational_value(), Rational{});
   if (depth >= 8) return std::nullopt;

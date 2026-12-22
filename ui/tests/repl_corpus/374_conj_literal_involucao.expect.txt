@@ -1,3 +1,3 @@
-conj(3+4*i)[exato] 3-4i
+conj(3+4*I)[exato] 3-4I
 conj(2)[exato] 2
-conj(conj(3+4*i))[exato] 3+4i
+conj(conj(3+4*I))[exato] 3+4I

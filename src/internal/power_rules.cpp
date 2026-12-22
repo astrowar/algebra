@@ -30,7 +30,7 @@ std::optional<Expression> power_candidate(const Expression& base) {
   if (base.type() == NodeType::Pow && ast_arg_count(base) == 2) {
     const auto base_rat = ast_arg_at(base, 0).try_rational();
     if (base_rat && base_rat->is_one()) return number(1);
-    if (is_constant_named(ast_arg_at(base, 0), "i") && ast_arg_at(base, 1).try_rational()) {
+    if (is_constant_named(ast_arg_at(base, 0), "I") && ast_arg_at(base, 1).try_rational()) {
       const Rational exponent = ast_arg_at(base, 1).rational_value();
       if (exponent.is_integer() && exponent.numerator().fits_long_long())
         return power_of_i(exponent.numerator().to_long_long());
@@ -49,7 +49,7 @@ std::optional<Expression> power_candidate(const Expression& base) {
     std::vector<Expression> others;
     long long i_count = 0;
     for (const Expression& factor : factors) {
-      if (is_constant_named(factor, "i")) ++i_count;
+      if (is_constant_named(factor, "I")) ++i_count;
       else others.push_back(factor);
     }
     // i_count == 1 sem mudança: só vale a pena reconstruir se i_count >= 2.

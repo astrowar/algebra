@@ -1,4 +1,4 @@
-eval(i*i)
-numv(i*i)
+eval(I*I)
+numv(I*I)
 numv(-1)
 q

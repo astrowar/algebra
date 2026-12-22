@@ -1,0 +1,327 @@
+// calculus_sum_product — Sum/Product simbólicos, evaluate_sum/product e convergência.
+// Oráculo: fórmulas verificadas no Mathematica 12.3 (Faulhaber até k^7, ζ(2m), aritmético-
+// geométrica, telescópios G&R 0.133/0.125). Ausência honesta é pinada junto: o que não é
+// provado preserva o nó (never palpite, never aproximação).
+#include "harness.hpp"
+
+#include <symmath/calculus/series.hpp>
+#include <symmath/calculus/sum_product.hpp>
+#include <symmath/core/constants.hpp>
+
+#include <string>
+
+using namespace symmath;
+using namespace symmath::testing;
+
+namespace {
+
+Expression K() { return symbol("k"); }
+Expression N() { return symbol("n"); }
+Expression X() { return symbol("x"); }
+Expression Y() { return symbol("y"); }
+Expression R() { return symbol("r"); }
+Expression A() { return symbol("a"); }
+
+Expression fold_expr(const Expression& e) { return e; }  // identidade: equivalent() prova as identidades
+
+Expression shifted(const Expression& e, long long delta) {
+  if (const auto r = e.try_rational(); r && r->is_integer() && r->numerator().fits_long_long())
+    return number(r->numerator().to_long_long() + delta);
+  return make_add({e, number(delta)});
+}
+
+bool eq_val(const SumOutcome& outcome, const Expression& expected) {
+  return outcome.resolved() && equivalent(outcome.value, expected);
+}
+
+bool eq_prod(const ProductOutcome& outcome, const Expression& expected) {
+  return outcome.resolved() && equivalent(outcome.value, expected);
+}
+
+// Oráculo de instanciação: substitui os símbolos por inteiros e compara o racional exato
+// (equivalent() não prova identidades com expoentes simbólicos como 2^{n+1} vs 2·2^n).
+bool resolves_at(const SumOutcome& outcome, const Expression& from, long long to, long long expected) {
+  if (!outcome.resolved()) return false;
+  const auto value = simplify(substitute(outcome.value, from, number(to))).try_rational();
+  return value && *value == Rational(expected);
+}
+bool resolves_at_prod(const ProductOutcome& outcome, const Expression& from, long long to, long long expected) {
+  if (!outcome.resolved()) return false;
+  const auto value = simplify(substitute(outcome.value, from, number(to))).try_rational();
+  return value && *value == Rational(expected);
+}
+bool resolves_at_rational(const SumOutcome& outcome, const Expression& from, long long to,
+                          const Rational& expected) {
+  if (!outcome.resolved()) return false;
+  const auto value = simplify(substitute(outcome.value, from, number(to))).try_rational();
+  return value && *value == expected;
+}
+
+static int symmath_suite_calculus_sum_product() {
+  scenario("nos_sum_product_binomiais", [] {
+    const Expression node = make_sum(make_pow(K(), number(2)), K(), number(1), N());
+    check(is_sum_node(node) && sum_term(node) == make_pow(K(), number(2)) &&
+              sum_index(node) == K() && sum_lower(node) == number(1) && sum_upper(node) == N(),
+          "make_sum: acessores devolvem termo/índice/limites");
+    check(format(node).find("sum(") != std::string::npos, "make_sum: formato prefixado sum(...)");
+    check(is_binomial(binomial(N(), K())) && !is_binomial(make_pow(K(), number(2))),
+          "binomial: nó tipado FnKind::Binomial");
+    check(!is_sum_node(make_product(K(), K(), number(1), N())) &&
+              is_product_node(make_product(K(), K(), number(1), N())),
+          "make_product: discriminador distinto de Sum");
+    EXPECT_REJECT(make_sum(K(), K(), number(1), Expression()), "make_sum: limite nulo rejeitado");
+  });
+
+  scenario("somas_finitas_polinomiais", [] {
+    check(eq_val(evaluate_sum(K(), K(), number(1), N()),
+                 fold_expr(make_mul({N(), make_add({N(), number(1)}), rational(1, 2)}))),
+          "Σ_{k=1}^n k = n(n+1)/2");
+    check(eq_val(evaluate_sum(make_pow(K(), number(2)), K(), number(1), N()),
+                 fold_expr(make_mul({N(), make_add({N(), number(1)}),
+                                     make_add({make_mul({number(2), N()}), number(1)}), rational(1, 6)}))),
+          "Σ_{k=1}^n k² = n(n+1)(2n+1)/6");
+    check(eq_val(evaluate_sum(make_pow(K(), number(3)), K(), number(1), N()),
+                 make_pow(make_mul({N(), make_add({N(), number(1)}), rational(1, 2)}), number(2))),
+          "Σ_{k=1}^n k³ = (n(n+1)/2)²");
+    const SumOutcome hundred = evaluate_sum(K(), K(), number(1), number(100));
+    check(hundred.resolved() && hundred.value.try_rational() && hundred.value.rational_value() == Rational(5050),
+          "Σ_{k=1}^{100} k = 5050 (literal)");
+    check(eq_val(evaluate_sum(make_mul({A(), make_pow(K(), number(2))}), K(), number(1), N()),
+                 make_mul({A(), N(), make_add({N(), number(1)}),
+                           make_add({make_mul({number(2), N()}), number(1)}), rational(1, 6)})),
+          "Σ a·k² com coeficiente simbólico");
+    check(eq_val(evaluate_sum(number(5), K(), number(1), N()), make_mul({number(5), N()})),
+          "Σ 5 = 5n (constante)");
+    check(evaluate_sum(K(), K(), number(5), number(3)).resolved() &&
+              evaluate_sum(K(), K(), number(5), number(3)).value.rational_value() == Rational(0),
+          "Σ_{k=5}^3 = 0 (soma vazia)");
+  });
+
+  scenario("somas_geometricas_e_aritmetico_geometricas", [] {
+    // Razão simbólica: só publica com nonzero(r−1) declarado (mesma disciplina de DEC-32).
+    // equivalent() não prova identidades com expoente simbólico (limitação da casa): instanciação.
+    const Assumptions nonzero_r1 = Assumptions{nonzero(make_add({R(), number(-1)}))};
+    const SumOutcome r_geom = evaluate_sum(make_pow(R(), K()), K(), number(0), N(), nonzero_r1);
+    check(r_geom.resolved() &&
+              simplify(substitute(substitute(r_geom.value, R(), number(2)), N(), number(3)))
+                    .try_rational() == std::optional<Rational>(15),
+          "Σ_{k=0}^n r^k = (1−r^{n+1})/(1−r) sob nonzero(r−1) (r=2,n=3 ⇒ 15)");
+    check(evaluate_sum(make_pow(R(), K()), K(), number(0), N()).preserved(),
+          "Σ r^k sem nonzero(r−1) ⇒ preservada");
+    check(resolves_at(evaluate_sum(make_pow(number(2), K()), K(), number(1), N()), N(), 4, 30),
+          "Σ_{k=1}^n 2^k = 2^{n+1} − 2 (n=4 ⇒ 30)");
+    check(resolves_at(evaluate_sum(make_mul({K(), make_pow(number(2), K())}), K(), number(1), N()), N(), 3, 34),
+          "Σ_{k=1}^n k·2^k (aritmético-geométrica; n=3 ⇒ 34)");
+  });
+
+  scenario("somas_telescopicas_e_fatoriais", [] {
+    check(resolves_at_rational(evaluate_sum(make_pow(make_mul({K(), make_add({K(), number(1)})}), number(-1)), K(),
+                                            number(1), N()),
+                               N(), 3, Rational(3, 4)),
+          "Σ 1/(k(k+1)) = 1 − 1/(n+1) (n=3 ⇒ 3/4)");
+    check(resolves_at_rational(evaluate_sum(make_pow(make_add({make_pow(K(), number(2)), number(-1)}), number(-1)), K(),
+                                            number(2), N()),
+                               N(), 3, Rational(11, 24)),
+          "Σ_{k=2}^n 1/(k²−1) = 3/4 − (2n+1)/(2n(n+1)) (G&R 0.133; n=3 ⇒ 11/24)");
+    const SumOutcome fact_sum = evaluate_sum(make_mul({K(), gamma(make_add({K(), number(1)}))}), K(), number(1), N());
+    check(fact_sum.resolved() && format(fact_sum.value).find("gamma(add(2,n))") != std::string::npos &&
+              format(fact_sum.value).find("gamma(2)") != std::string::npos,
+          "Σ k·k! = Γ(n+2) − Γ(2) (G&R 0.125)");
+  });
+
+  scenario("somas_binomiais", [] {
+    check(eq_val(evaluate_sum(binomial(N(), K()), K(), number(0), N()), make_pow(number(2), N())),
+          "Σ_{k=0}^n C(n,k) = 2^n");
+    check(evaluate_sum(make_mul({make_pow(number(-1), K()), binomial(N(), K())}), K(), number(0), N())
+              .value.rational_value() == Rational(0),
+          "Σ_{k=0}^n (−1)^k C(n,k) = 0");
+    check(resolves_at(evaluate_sum(make_mul({K(), binomial(N(), K())}), K(), number(0), N()), N(), 5, 80),
+          "Σ k·C(n,k) = n·2^{n−1} (n=5 ⇒ 80)");
+    const SumOutcome hockey = evaluate_sum(binomial(K(), number(2)), K(), number(2), N());
+    check(hockey.resolved() && is_binomial(hockey.value) && format(hockey.value).find("binomial(add(1,n),3)") != std::string::npos,
+          "hockey-stick: Σ_{k=2}^n C(k,2) = C(n+1,3)");
+  });
+
+  scenario("somas_preservadas_e_split", [] {
+    check(resolves_at(evaluate_sum(make_add({K(), make_pow(number(2), K())}), K(), number(1), N()), N(), 3, 20),
+          "split: Σ (k + 2^k) soma as duas famílias (n=3 ⇒ 20)");
+    const SumOutcome preserved = evaluate_sum(sin(K()), K(), number(1), N());
+    check(preserved.preserved() && is_sum_node(preserved.value) && sum_upper(preserved.value) == N(),
+          "Σ sin(k): preservada como nó Sum, nunca expandida");
+    const SumOutcome degree_eight = evaluate_sum(make_pow(K(), number(8)), K(), number(1), N());
+    check(degree_eight.preserved(), "Σ k^8: além da tabela de Faulhaber ⇒ preservada");
+  });
+
+  scenario("somas_infinitas", [] {
+    check(eq_val(evaluate_sum(make_pow(rational(1, 2), K()), K(), number(0), positive_infinity()),
+                 number(2)),
+          "Σ_{k=0}^∞ (1/2)^k = 2");
+    const Assumptions band = Assumptions{less(X(), number(1)), greater(X(), number(-1))};
+    const SumOutcome geom = evaluate_sum(make_pow(X(), K()), K(), number(0), positive_infinity(), band);
+    check(geom.resolved() && equivalent(geom.value, make_pow(make_add({number(1), make_mul({number(-1), X()})}), number(-1))) &&
+              !geom.conditions.empty(),
+          "Σ_{k=0}^∞ x^k = 1/(1−x) sob |x|<1 declarado");
+    check(evaluate_sum(make_pow(X(), K()), K(), number(0), positive_infinity()).preserved(),
+          "Σ x^k sem hipótese |x|<1 ⇒ preservada (DEC-32)");
+    const SumOutcome divergent = evaluate_sum(make_pow(number(2), K()), K(), number(0), positive_infinity());
+    check(divergent.status == SumStatus::Divergent && divergent.value.is_null(),
+          "Σ 2^k divergente: valor nulo, nunca número");
+    check(eq_val(evaluate_sum(make_pow(K(), number(-2)), K(), number(1), positive_infinity()),
+                 make_mul({make_pow(pi(), number(2)), rational(1, 6)})),
+          "Σ 1/k² = π²/6");
+    check(eq_val(evaluate_sum(make_pow(K(), number(-4)), K(), number(1), positive_infinity()),
+                 make_mul({make_pow(pi(), number(4)), rational(1, 90)})),
+          "Σ 1/k⁴ = π⁴/90");
+    check(evaluate_sum(make_pow(K(), number(-1)), K(), number(1), positive_infinity()).status ==
+              SumStatus::Divergent,
+          "Σ 1/k diverge (harmônica)");
+    check(eq_val(evaluate_sum(make_mul({make_pow(number(-1), make_add({K(), number(-1)})), make_pow(K(), number(-1))}),
+                              K(), number(1), positive_infinity()),
+                 log(number(2))),
+          "Σ (−1)^{k−1}/k = ln 2");
+    check(eq_val(evaluate_sum(make_pow(gamma(make_add({K(), number(1)})), number(-1)), K(), number(0),
+                              positive_infinity()),
+                 euler()),
+          "Σ_{k=0}^∞ 1/k! = e");
+    check(eq_val(evaluate_sum(make_pow(K(), number(-3)), K(), number(1), positive_infinity()), zeta(number(3))),
+          "Σ 1/k³ = zeta(3) (ímpar: nó Zeta fechado, não π)");
+    check(eq_val(evaluate_sum(make_pow(K(), number(-3)), K(), number(2), positive_infinity()),
+                      make_add({zeta(number(3)), number(-1)})),
+          "Σ_{k≥2} 1/k³ = zeta(3) − 1 (soma parcial subtraída)");
+    check(eq_val(evaluate_sum(make_pow(K(), number(-3)), K(), number(1), N()), harmonic_number(N(), number(3))),
+          "Σ_{k=1}^{n} 1/k³ = HarmonicNumber[n, 3] (limite simbólico)");
+    check(evaluate_sum(K(), K(), number(1), positive_infinity()).status == SumStatus::Divergent,
+          "Σ k diverge (termos não → 0)");
+  });
+
+  scenario("produtos_infinitos", [] {
+    check(eq_prod(evaluate_product(make_pow(K(), number(-2)), K(), number(1), positive_infinity()),
+                  number(0)),
+          "Π 1/k² = 0 (magnitude → 0)");
+    check(eq_prod(evaluate_product(rational(1, 2), K(), number(1), positive_infinity()), number(0)),
+          "Π (1/2) = 0 (|c| < 1)");
+    check(eq_prod(evaluate_product(make_mul({K(), make_pow(make_add({K(), number(1)}), number(-1))}), K(),
+                                   number(1), positive_infinity()),
+                  number(0)),
+          "Π k/(k+1) = 0 (telescópio de passo 1)");
+    check(eq_prod(evaluate_product(make_mul({K(), make_pow(make_add({K(), number(2)}), number(-1))}), K(),
+                                   number(1), positive_infinity()),
+                  number(0)),
+          "Π k/(k+2) = 0 (telescópio de passo 2)");
+    check(evaluate_product(make_pow(number(2), K()), K(), number(1), positive_infinity()).preserved(),
+          "Π 2^k preservado (diverge para ∞, sem status de infinito)");
+  });
+
+  scenario("somas_digamma", [] {
+    {
+      const SumOutcome r = evaluate_sum(make_pow(make_add({K(), number(1)}), number(-1)), K(), number(1), N());
+      check(r.resolved() && format(r.value).find("polygamma(0,2") != std::string::npos &&
+                format(r.value).find("digamma") == std::string::npos,
+            "Σ 1/(k+1) = ψ(n+2) − ψ(2) (polo linear via apart)");
+    }
+    check(evaluate_sum(make_pow(make_add({make_pow(K(), number(2)), number(1)}), number(-1)), K(),
+                        number(1), N()).resolved(),
+          "Σ 1/(1+k²) fecha em digamma sobre ℚ(i)");
+    check(evaluate_sum(make_pow(make_add({make_pow(K(), number(2)), number(1)}), number(-1)), K(),
+                        number(1), positive_infinity()).resolved(),
+          "Σ_{k≥1} 1/(1+k²) fecha em digamma (hi→∞ cancela o log)");
+  });
+
+  scenario("somas_multiplas", [] {
+    const Expression inner = make_sum(make_pow(K(), number(2)), K(), number(1), N());
+    const std::vector<SumRange> ranges = {SumRange{K(), number(1), N()}, SumRange{Y(), number(1), number(4)}};
+    check(resolves_at(evaluate_sum_multi(make_pow(K(), number(2)), ranges), N(), 3, 4 * 14),
+          "Σ_{j=1}^4 Σ_{k=1}^n k² = 4·n(n+1)(2n+1)/6 (índice interno primeiro; n=3 ⇒ 56)");
+    (void)inner;
+  });
+
+  scenario("produtorios", [] {
+    check(eq_prod(evaluate_product(number(2), K(), number(1), N()), make_pow(number(2), N())),
+          "Π_{k=1}^n 2 = 2^n");
+    check(resolves_at_prod(evaluate_product(make_pow(number(2), K()), K(), number(1), N()), N(), 4, 1024),
+          "Π_{k=1}^n 2^k = 2^{n(n+1)/2} (n=4 ⇒ 1024)");
+    const ProductOutcome fact_prod = evaluate_product(K(), K(), number(1), N());
+    check(fact_prod.resolved() && format(fact_prod.value).find("gamma(add(1,n))") != std::string::npos,
+          "Π_{k=1}^n k = Γ(n+1)/Γ(1)");
+    const ProductOutcome ratio_prod = evaluate_product(
+        make_mul({make_pow(make_add({K(), number(1)}), number(1)), make_pow(make_add({K(), number(2)}), number(-1))}),
+        K(), number(1), N());
+    check(ratio_prod.resolved() && format(ratio_prod.value).find("pow(add(2,n),-1)") != std::string::npos,
+          "Π (k+1)/(k+2) = 2/(n+2) (razão telescópica)");
+    check(evaluate_product(make_add({K(), number(1)}), K(), number(1), number(3)).value.rational_value() ==
+              Rational(24),
+          "Π_{k=1}^3 (k+1) = 24 (direto)");
+    check(evaluate_product(K(), K(), number(5), number(3)).value.rational_value() == Rational(1),
+          "Π_{k=5}^3 = 1 (produto vazio)");
+    check(evaluate_product(gamma(make_add({K(), number(1)})), K(), number(1), N()).preserved(),
+          "Π k!: fora das famílias ⇒ preservado");
+  });
+
+  scenario("convergencia", [] {
+    const auto verdict_of = [](const Expression& term) {
+      return convergence_analysis(term, K(), number(1), positive_infinity());
+    };
+    check(verdict_of(make_pow(K(), number(-2))).verdict == ConvergenceVerdict::ConvergesAbsolutely &&
+              verdict_of(make_pow(K(), number(-2))).test == ConvergenceTest::IntegralTest,
+          "1/k²: converge absolutamente (integral)");
+    check(verdict_of(make_pow(K(), number(-1))).verdict == ConvergenceVerdict::Diverges,
+          "1/k: diverge");
+    check(verdict_of(make_pow(rational(1, 2), K())).verdict == ConvergenceVerdict::ConvergesAbsolutely &&
+              verdict_of(make_pow(rational(1, 2), K())).test == ConvergenceTest::RatioTest,
+          "(1/2)^k: razão");
+    check(verdict_of(make_pow(number(2), K())).verdict == ConvergenceVerdict::Diverges,
+          "2^k: diverge (razão)");
+    check(verdict_of(make_mul({make_pow(number(-1), make_add({K(), number(-1)})), make_pow(K(), number(-1))}))
+              .verdict == ConvergenceVerdict::Converges &&
+              verdict_of(make_mul({make_pow(number(-1), make_add({K(), number(-1)})), make_pow(K(), number(-1))}))
+                  .test == ConvergenceTest::LeibnizTest,
+          "alternada 1/k: condicional (Leibniz)");
+    check(verdict_of(make_mul({make_pow(number(-1), make_add({K(), number(-1)})), make_pow(K(), number(-2))}))
+              .verdict == ConvergenceVerdict::ConvergesAbsolutely,
+          "alternada 1/k²: absoluta");
+    check(verdict_of(K()).verdict == ConvergenceVerdict::Diverges &&
+              verdict_of(K()).test == ConvergenceTest::TermTest,
+          "Σ k: termo não → 0");
+    check(verdict_of(make_mul({make_pow(K(), number(2)), make_pow(rational(1, 2), K())}))
+              .test == ConvergenceTest::RootTest &&
+              verdict_of(make_mul({make_pow(K(), number(2)), make_pow(rational(1, 2), K())}))
+                  .verdict == ConvergenceVerdict::ConvergesAbsolutely,
+          "k²(1/2)^k: raiz");
+    check(verdict_of(sin(K())).verdict == ConvergenceVerdict::Unknown &&
+              verdict_of(sin(K())).failure == FailureKind::NotSupported,
+          "sin(k): sem prova ⇒ Unknown nomeado");
+    check(convergence_analysis(K(), K(), number(1), number(10)).verdict == ConvergenceVerdict::Converges,
+          "limite superior finito ⇒ converge (soma finita)");
+  });
+
+  scenario("series_extensoes", [] {
+    check(order_term(X(), 3) == big_o(X(), 3), "order_term: alias de big_o");
+    const SeriesData asym = asymptotic_series(make_pow(make_add({number(1), X()}), number(-1)), X(), 4);
+    check(asym.resolved() && asym.at_infinity() && has_residual_term(asym.expression),
+          "asymptotic_series(1/(1+x)): resolvida em +∞ com resíduo");
+    check(equivalent(normal_series(asym),
+                     make_add({make_pow(X(), number(-1)),
+                               make_mul({number(-1), make_pow(X(), number(-2))}), make_pow(X(), number(-3))})),
+          "asymptotic_series(1/(1+x),4) = 1/x − 1/x² + 1/x³ + O((1/x)⁴)");
+    const SeriesData asym_exp = asymptotic_series(exp(make_pow(X(), number(-1))), X(), 3);
+    check(equivalent(normal_series(asym_exp),
+                     make_add({number(1), make_pow(X(), number(-1)),
+                               make_mul({rational(1, 2), make_pow(X(), number(-2))})})),
+          "asymptotic_series(e^{1/x},3) = 1 + 1/x + 1/(2x²) + …");
+    const SeriesData multi = multivariate_series(
+        make_add({make_pow(X(), number(2)), make_mul({X(), Y()}), make_pow(Y(), number(2)),
+                  make_pow(X(), number(3))}),
+        {X(), Y()}, 3);
+    check(multi.resolved() &&
+              equivalent(multi.expression,
+                         make_add({make_pow(X(), number(2)), make_mul({X(), Y()}), make_pow(Y(), number(2))})),
+          "multivariate_series: truncamento por grau total < 3");
+    check(!multivariate_series(sin(X()), {X()}, 3).resolved(),
+          "multivariate_series(sin(x)): não-polino ⇒ ausência nomeada");
+  });
+  return report("calculus_sum_product");
+}
+
+}  // namespace
+
+SYM_MATH_REGISTER("calculus_sum_product", "calculus", symmath_suite_calculus_sum_product)

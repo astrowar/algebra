@@ -191,10 +191,10 @@ Expression exp_pair(const Expression& angle, bool alternating) {
                    : make_add({first, second});
 }
 
-Expression imaginary_inverse() { return pow(constant("i"), number(-1)); }
+Expression imaginary_inverse() { return pow(constant("I"), number(-1)); }
 
 std::optional<Expression> euler_form(FnKind kind, const Expression& angle) {
-  const Expression scaled = make_mul({constant("i"), angle});
+  const Expression scaled = make_mul({constant("I"), angle});
   if (kind == FnKind::Sin)
     return make_mul({make_mul({rational(1, 2), imaginary_inverse()}), exp_pair(scaled, true)});
   return make_mul({rational(1, 2), exp_pair(scaled, false)});   // Cos
@@ -280,7 +280,7 @@ std::vector<Expression> flatten_factors(const Expression& expr);   // fwd
 // Presença do token i no expoente (critério circular×hiperbólica).
 bool contains_imaginary(const Expression& exponent) {
   for (const Expression& factor : flatten_factors(exponent))
-    if (is_constant_named(factor, "i")) return true;
+    if (is_constant_named(factor, "I")) return true;
   return false;
 }
 
@@ -292,7 +292,7 @@ bool strip_imaginary(Expression& exponent, Rational& scale) {
   std::vector<Expression> rest;
   Rational multiplier(1);
   for (const Expression& factor : flatten_factors(exponent)) {
-    if (is_constant_named(factor, "i")) continue;
+    if (is_constant_named(factor, "I")) continue;
     const auto literal = factor.try_rational();
     if (literal) multiplier = canon_rat_mul(multiplier, *literal);
     else rest.push_back(factor);

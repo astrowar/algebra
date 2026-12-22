@@ -5,11 +5,11 @@ R3=1[exato] 1
 R4=6[exato] 6
 solve([(V1-Vs)/R1+V1/R2+(V1-V2)/R3==0, (V2-V1)/R3+V2/R4==0],[V1,V2])[exato] <complete> V1=252/41, V2=216/41
 clear
-V1=252/41[exato] 252/41
-V2=216/41[exato] 216/41
-I1=(12-V1)/2[exato] 120/41
-I2=V1/3[exato] 84/41
-I3=(V1-V2)/1[exato] 36/41
-I4=V2/6[exato] 36/41
-12*I1[exato] 1440/41
-I1^2*2+I2^2*3+I3^2*1+I4^2*6[exato] 1440/41
+V1=252/41[exato] 6.15
+V2=216/41[exato] 5.27
+I1=(12-V1)/2[exato] 2.93
+I2=V1/3[exato] 2.05
+I3=(V1-V2)/1[exato] 0.88
+I4=V2/6[exato] 0.88
+12*I1[exato] 35.12
+I1^2*2+I2^2*3+I3^2*1+I4^2*6[exato] 35.12

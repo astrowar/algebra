@@ -1,0 +1,5 @@
+diff(x^2,2)recusado: entrada invalida para esta operacao <variable_expected_got_value>
+diff(x^2,sin(x))recusado: entrada invalida para esta operacao <variable_expected_got_function>
+diff(x^2,x+1)recusado: entrada invalida para esta operacao <variable_expected_got_operator>
+n_sum(k,1,1,10)recusado: entrada invalida para esta operacao <variable_expected_got_value>
+n_sum(k,sin(k),1,10)recusado: entrada invalida para esta operacao <variable_expected_got_function>

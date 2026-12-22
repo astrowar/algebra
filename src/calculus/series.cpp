@@ -514,9 +514,11 @@ SeriesData series(const Expression& expression, const Expression& variable, long
   }
   std::vector<Expression> all = *terms;
   all.push_back(big_o(shift_term(variable, data.expansion_point), order));
-  // fold_exact: série de termo único (ex.: integrando zero) devolve o próprio residual em vez
-  // de um Add involatório de um filho; polinomiais mantêm a ordem determinística do fold.
-  data.expression = calc_detail::fold_exact(make_add(all));
+  // Montagem SEM fold_exact: a dobra distribuía (x−x0)^k em potências de x (medido:
+  // series(1/j^3, j, 1, 6) inchava para >256 chars e estourava a capacidade de texto da
+  // borda). A série vive na base deslocada (x−x0) — como SeriesData da Wolfram; os termos
+  // já nascem dobrados por scale_by. Série de termo único devolve o próprio residual.
+  data.expression = all.size() == 1 ? all.front() : make_add(all);
   TRACE_STEP("series/residual_order", expression, data.expression,
              "residuo O(termo)^ordem: expoentes >= ordem absorvidos (primeiro expoente OMITIDO)");
   return data;

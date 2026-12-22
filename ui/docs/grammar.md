@@ -27,7 +27,7 @@ primary := NUM | SIMBOLO | FUNCAO '(' args ')' | '(' expr ')' | '[' itens ']'
 ### Nomes suportados (catálogo CONFIRMADO na biblioteca — nada inventado)
 - Funções: `sin cos tan exp log gamma abs arcsin arccos arctan sinh cosh tanh erf
   floor sign` (FnKind de `core/expression.hpp`).
-- Constantes: `pi e i` (identidade SEM valor numérico na biblioteca — ver discovery).
+- Constantes: `pi e I` (identidade SEM valor numérico na biblioteca — ver discovery). `i`, `j`, `k` são símbolos livres (índices na matemática); a unidade imaginária é `I` maiúscula (convenção Wolfram — a lib guarda a identidade interna `"i"`).
 - Qualquer outro nome é símbolo válido (`x`, `foo`, `xy`...).
 
 ### Multiplicação implícita — regra EXPLÍCITA e testada
@@ -64,6 +64,7 @@ pelo MESMO parser antes de chegar ao motor.
 | `intg` RANGES-LISTA ([UIW/G2/E6]) | 2–5 | superfície E6 (`api_propostas_calculo.md` §2.E6): R1 `intg(f,[v,lo,hi],…)` (listas completas de 3, ≥1, convenção WL) ou R2 `intg(f,v,[lo,hi],…)` (pares); UMA faixa ≡ integrate_definite, MULTIFAIXAS → integrate_iterated (domínio Real; slot `@spec` NÃO existe no modo ranges); forma malformada/mista ⇒ `<intg_range_shape_invalid>` |
 | `lim(f,x,a)` / `lim(f,x,a,d)` | 3–4 | limit; `[DESIG-REPL/b2-audit]` slot OPCIONAL `d` = direção lateral na convenção Wolfram (`limit.hpp`): `-1` pela esquerda (x→a⁻), `+1` pela direita (x→a⁺), `0` bilateral explícito; fora de {-1,0,1} ⇒ `<limit_direction_invalid>` |
 | `series(f,x,a,n)` | 4 | series+taylor path |
+| `sum(termo,idx,inf,sup)` / `product(fator,idx,inf,sup)` | 4 | [SUM-PROD] somatório/produtório SIMBÓLICO (`evaluate_sum`/`evaluate_product`): limites simbólicos fecham em `harmonic_number`/`zeta`/Faulhaber/geométrico; fora das famílias prováveis o nó `sum`/`product` é PRESERVADO (`<unevaluated>`), nunca expandido. `n_sum`/`n_product` com limite simbólico ou `infinity` delegam a esta porta |
 | `simplify(e) expand(e) factor(e) together(e) cancel(e) texp(e) treduce(e) numv(e)` | 1 | fronteira algébrica |
 | `full_simplify(e) expand_all(e) trig_factor(e) function_expand(e) power_expand(e) complex_expand(e) refine(e) piecewise_expand(e)` | 1 | [EXPAND-SIMPLIFY] família expand/simplify (docs/expand_simplify_replica.md): faces da lib que o REPL não alcançava; `piecewise(cond, valor, ...)` constrói o nó `Piecewise` (condições infix, `otherwise` opcional no fim) |
 | `assume`-slot em `simplify`/`full_simplify`/`expand`/`expand_all`/`factor`/`refine`/`power_expand`/`complex_expand` | — | hipóteses da sessão (`assume x>0`, `assume x!=0`) viajam como slot extra de argv, como `intg`; forma-expressão aninhada usa `Assumptions{}` (sem hipótese declarada, nada é inventado) |

@@ -229,7 +229,17 @@ std::vector<std::pair<FnKind, Expression>> shc024_corpus() {
           {FnKind::EvLessEq, cond_leq(x, N(0))},
           {FnKind::EvAnd, cond_and({cond_equal(x, N(1)), cond_not(cond_less(x, N(0)))})},
           {FnKind::EvOr, cond_or({cond_equal(x, N(1)), cond_not(cond_less(x, N(0)))})},
-          {FnKind::EvNot, cond_not(cond_less(x, N(0)))}};
+          {FnKind::EvNot, cond_not(cond_less(x, N(0)))},
+          // [SUM-PROD] Sum/Product/Binomial append-only: amostras pelas fábricas novas.
+          {FnKind::Sum, make_sum(x, x, N(0), N(1))},
+          {FnKind::Product, make_product(x, x, N(0), N(1))},
+          {FnKind::Binomial, binomial(x, N(1))},
+          // [HARMONIC] append-only: fábrica de HarmonicNumber de dois argumentos.
+          {FnKind::HarmonicNumber, harmonic_number(x, N(2))},
+          // [ZETA] append-only: fábrica de Zeta(p).
+          {FnKind::Zeta, zeta(N(3))},
+          // [POLYGAMMA] append-only: fábrica de PolyGamma(n, z).
+          {FnKind::PolyGamma, polygamma(N(0), X())}};
 }
 
 // Cabeçalho impresso de um nó Fn: prefixo até o primeiro '(' (format emite "nome(args,...)").
@@ -247,7 +257,7 @@ void test_shc024_bijecao_nome_kind() {
   for (const auto name : emitted) {
     int hits = 0;
     FnKind found = FnKind::None;
-    for (int k = static_cast<int>(FnKind::None) + 1; k <= static_cast<int>(FnKind::EvLessEq); ++k) {   // [DESIG-FASE1] fim do catálogo cresceu (>=/<=)
+    for (int k = static_cast<int>(FnKind::None) + 1; k <= static_cast<int>(FnKind::PolyGamma); ++k) {   // [SUM-PROD/HARMONIC/ZETA/POLYGAMMA] fim do catálogo cresceu
       const std::string_view text = fn_kind_name(static_cast<FnKind>(k));
       if (!text.empty() && text == name) { ++hits; found = static_cast<FnKind>(k); }
     }

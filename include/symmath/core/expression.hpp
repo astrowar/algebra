@@ -76,7 +76,22 @@ enum class FnKind {
   // Arbitragem do dono (docs/spec_desigualdades.md commit 50f56e7): as seis relações da spec
   // precisam de portador em AST para round-trip de formatação/parser; Equal/NotEqual/Less/
   // Greater já existiam acima — faltavam somente os dois não-estritos.
-  EvGreaterEq, EvLessEq
+  EvGreaterEq, EvLessEq,
+  // [SUM-PROD] APPEND-ONLY no fim do enumerador (valores anteriores estáveis): Sum/Product são
+  // nós Fn que PRESERVAM a somatória/produtório simbólica sem expandi-la (ver
+  // calculus/sum_product.hpp); Binomial é o coeficiente binomial como átomo tipado, necessário
+  // para as famílias de somas binomiais (hockey-stick etc.). Formato: sum(termo, list(idx,inf,sup)).
+  Sum, Product, Binomial,
+  // [HARMONIC] APPEND-ONLY: HarmonicNumber(x) = Σ_{k=1}^{x} 1/k; HarmonicNumber(x, p) =
+  // Σ_{k=1}^{x} 1/k^p (generalizado) — forma fechada de p-séries de limites simbólicos.
+  HarmonicNumber,
+  // [ZETA] APPEND-ONLY: Zeta(p) = Σ_{k=1}^{∞} 1/k^p (p > 1) — forma fechada das
+  // p-séries ímpares (as pares já fecham em potências de π via zeta_even).
+  Zeta,
+  // [POLYGAMMA] APPEND-ONLY: PolyGamma(n, z) — função poligama; n == 0 é o digamma
+  // ψ(z). Forma fechada de somas racionais de polos simples (Σ c/(k+a) e
+  // quadráticas irredutíveis sobre ℚ, via ℚ(i)).
+  PolyGamma
 };
 
 /// Borda de parsing: converte um nome externo no enumerador do catálogo.

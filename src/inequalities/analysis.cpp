@@ -165,7 +165,7 @@ std::optional<double> eval_double(const Expression& expression) {
   if (expression.type() == NodeType::Numeric) return expression.numeric_payload();
   if (is_constant_named(expression, "pi")) return machin_pi();
   if (is_constant_named(expression, "e")) return series_e();
-  if (is_constant_named(expression, "i")) return std::nullopt;   // iota: fora da reta real
+  if (is_constant_named(expression, "I")) return std::nullopt;   // iota: fora da reta real
   if (const auto literal = expression.try_rational()) {
     if (!literal->numerator().fits_long_long() || !literal->denominator().fits_long_long())
       return std::nullopt;

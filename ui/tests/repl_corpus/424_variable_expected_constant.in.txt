@@ -1,0 +1,3 @@
+n_sum(1/(pi*pi*pi),pi,1,10)
+diff(x^2,pi)
+intg(x,e)

@@ -152,6 +152,7 @@ struct DesignatorExpect {
 };
 const DesignatorExpect kDesignators[] = {
     {"diff", 1}, {"intg", 1}, {"lim", 1}, {"series", 1}, {"taylor", 1},
+    {"sum", 1}, {"product", 1},
     {"roots", 1}, {"find_root", 1}, {"n_sum", 1}, {"n_product", 1},
     {"n_integrate", 1}, {"optimize", 1}, {"substitute", 1},
     {"analyze_rational", 1}, {"grad", 1}, {"jac", 1}, {"hess", 1},

@@ -1,0 +1,18 @@
+# Confluent Hypergeometric Functions
+**840** ... **7.682**
+
+**7.682**
+
+1. $$\begin{aligned} \int_0^\infty x^{-1/2} e^{-\frac{1}{2}x}\, P_\nu^{-2\mu} \left[\left(1+\frac{x}{a}\right)^{1/2}\right] M_{k,\mu}(x)\, dx \\ = \frac{\Gamma(2\mu+1)\,\Gamma\left(k+\frac{1}{2}\nu\right)\Gamma\left(k-\frac{1}{2}\nu-\frac{1}{2}\right)\, e^{\frac{1}{2}a}}{2^{2\mu} a^{1/4}\, \Gamma\left(k+\mu+\frac{1}{2}\right)\Gamma\left(\mu+\frac{1}{2}\nu+\frac{1}{2}\right)\Gamma\left(\mu-\frac{1}{2}\nu\right)}\; W_{\frac{3}{4}-k,\,\frac{1}{4}+\frac{1}{2}\nu}(a) \\ \left[|\arg a| < \pi,\quad \operatorname{Re} k > \frac{1}{2}\operatorname{Re}\nu - \frac{1}{2},\quad \operatorname{Re} k > -\frac{1}{2}\operatorname{Re}\nu\right] \quad \text{ET II 404(13)} \end{aligned}$$
+
+2. $$\begin{aligned} \int_0^\infty x^{\frac{1}{2}(k+\mu+\nu)-1} (a+x)^{-1/2} e^{-\frac{1}{2}x}\, Q_{k-\mu-\nu-1}^{1-k+\mu-\nu} \left[\left(1+\frac{x}{a}\right)^{1/2}\right] M_{k,\mu}(x)\, dx \\ = e^{(1-k+\mu-\nu)\pi i} 2^{\mu-k-\nu} a^{\frac{1}{2}(k+\mu-1)} \frac{\Gamma\left(\frac{1}{2}-\nu\right)\Gamma(1+2\mu)\,\Gamma(k+\mu+\nu)}{\Gamma\left(k+\mu+\frac{1}{2}\right)}\, e^{\frac{1}{2}a}\, W_{\rho,\sigma}(a), \\ \rho = \frac{1}{2} - k - \frac{1}{2}\nu, \qquad \sigma = \mu + \frac{1}{2}\nu \\ \left[|\arg a| < \pi,\quad \operatorname{Re}\mu > -\frac{1}{2},\quad \operatorname{Re}(k+\mu+\nu) > 0\right] \quad \text{ET II 404(15)} \end{aligned}$$
+
+3. $$\begin{aligned} \int_0^\infty x^{\nu-\frac{1}{2}} e^{-\frac{1}{2}x}\, Q_{2k-2\nu-3}^{2\mu-2\nu} \left[\left(1+\frac{x}{a}\right)^{1/2}\right] M_{k,\mu}(x)\, dx \\ = e^{2(\mu-\nu)\pi i} 2^{2\mu-2\nu-1} a^{\frac{1}{2}(k+\mu-1)} e^{\frac{1}{2}a} \frac{\Gamma(2\mu+1)\,\Gamma(\nu+1)\,\Gamma\left(k+\mu-2\nu-\frac{1}{2}\right)}{\Gamma\left(k+\mu+\frac{1}{2}\right)}\; W_{\rho,\sigma}(a), \\ 2\rho = 1 - k + \mu - 2\nu, \qquad 2\sigma = k - \mu - 2\nu - 2 \\ \left[|\arg a| < \pi,\quad \operatorname{Re}\mu > -\frac{1}{2},\quad \operatorname{Re}\nu > -1,\quad \operatorname{Re}(k+\mu-2\nu) > \frac{1}{2}\right] \quad \text{ET II 404(16)} \end{aligned}$$
+
+4. $$\begin{aligned} \int_0^\infty x^{-\frac{1}{2}-\frac{1}{2}\mu-\nu} e^{-\frac{1}{2}x}\, P_{2k+\mu+2\nu-3}^{\mu} \left[\left(1+\frac{x}{a}\right)^{\frac{1}{2}}\right] W_{k,\nu}(x)\, dx \\ = \frac{2^\mu\, \Gamma(1-\mu-2\nu)}{\Gamma\left(\frac{3}{2}-k-\mu-\nu\right)}\, a^{-\frac{1}{2}+\frac{1}{2}k-\frac{1}{2}\nu} e^{\frac{1}{2}a}\; W_{\rho,\sigma}(a), \\ 2\rho = 1 - k + \mu + \nu, \qquad 2\sigma = k + \mu + 3\nu - 2 \\ \left[|\arg a| < \pi,\quad \operatorname{Re}\mu < 1,\quad \operatorname{Re}(\mu+2\nu) < 1\right] \quad \text{ET II 408(34)} \end{aligned}$$
+
+5.$^8$ $$\begin{aligned} \int_0^\infty x^{-\frac{1}{2}-\frac{1}{2}\mu-\nu} (a+x)^{-1/2} e^{-\frac{1}{2}x}\, P_{2k+\mu+2\nu-2}^{\mu} \left[\left(1+\frac{x}{a}\right)^{1/2}\right] W_{k,\nu}(x)\, dx \\ = \frac{2^\mu\, \Gamma(1-\mu-2\nu)}{\Gamma\left(\frac{3}{2}-k-\mu-\nu\right)}\, a^{-\frac{1}{2}+\frac{1}{2}k-\frac{1}{2}\nu} e^{\frac{1}{2}a}\; W_{\rho,\sigma}(a), \qquad 2\rho = \mu+\nu-k, \qquad 2\sigma = k+\mu+3\nu-1 \\ \left[|\arg a| < \pi,\quad \operatorname{Re}\mu > 0,\quad \operatorname{Re}\nu > 0\right] \quad \text{ET II 408(35)} \end{aligned}$$
+
+**A combination of confluent hypergeometric functions and orthogonal polynomials**
+
+**7.683**$^8$ $$\begin{aligned} \int_0^1 e^{-\frac{1}{2}ax} x^\alpha (1-x)^{\frac{\mu-\alpha}{2}-1} L_n^\alpha(ax)\; M_{\alpha-\frac{1+\alpha}{2},\,\frac{\mu-\alpha-1}{1}}\left[a(1-x)\right]\, dx \\ = \frac{\Gamma(\mu-\alpha)\,\Gamma(1+n+\alpha)}{\Gamma(1+\mu)}\, \frac{1}{n!}\, a^{-\frac{1+\alpha}{2}}\; M_{\alpha+n,\,\frac{\mu}{2}}(a) \\ \left[\operatorname{Re} a > -1,\quad \operatorname{Re}(\mu-\alpha) > 0,\quad n = 0,1,2,\ldots\right] \quad \text{BU 129(14b)} \end{aligned}$$

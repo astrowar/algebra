@@ -126,4 +126,23 @@ SYMMATH_API SeriesSumOutcome series_sum(const Expression& term, const Expression
                                         const Expression& lower = number(0),
                                         const Assumptions& hypotheses = {});
 
+// --- Extensões aditivas: séries no infinito e multivariáveis --------------------
+/// Alias de big_o: o termo de ordem O(termo)^ordem como nó FnKind::BigO (OrderTerm).
+SYMMATH_API Expression order_term(const Expression& term, long long order);
+
+/// Expansão assintótica em torno de +∞ via substituição x = 1/u: expande em u em torno de 0
+/// com series() existente e traduz de volta (u^k → x^{-k}), resíduo O((1/x)^order).
+/// `expansion_point` sai positive_infinity(); fora da família que series() prova em u (ex.:
+/// função sem valor exato em 0) ⇒ failure nomeado, expression nula — nunca palpite.
+SYMMATH_API SeriesData asymptotic_series(const Expression& expression, const Expression& variable,
+                                         long long order);
+
+/// Série multivariável para POLINÔMIOS: truncamento por grau TOTAL < order via
+/// canon_polynomial (grau total é a noção de ordem multivariável). Não-polino ⇒ failure
+/// nomeado. A forma publicada é o polinômio truncado SEM resíduo BigO de variável única
+/// (não existe variável única para o resíduo); `order` e `variable` (= variables.front())
+/// viajam como metadados. Variáveis vazias ou ordem ≤ 0 ⇒ reject.
+SYMMATH_API SeriesData multivariate_series(const Expression& expression,
+                                           const std::vector<Expression>& variables, long long order);
+
 }  // namespace symmath

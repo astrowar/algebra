@@ -87,7 +87,7 @@ std::optional<Expression> equation_as_function(const Expression& entry);
 // sem duplicatas). Vazio = nenhuma variável livre visível (constantes não são Symbol).
 std::vector<Identifier> free_symbol_ids(const Expression& expression);
 
-// [P1-a] Trajetória GAUSSIANA EXATA: reconhece apenas LITERAIS puros em Q(i) — constant("i"),
+// [P1-a] Trajetória GAUSSIANA EXATA: reconhece apenas LITERAIS puros em Q(i) — constant("I"),
 // racionais, Complex com partes achatáveis e combinações Add/Mul/Pow-inteiro até profundidade 8
 // (mesma política de reconhecimento do lit_of_depth de algebra/complex.cpp; símbolos livres,
 // transcendententes e formas fora ficam FORA => nullopt, ausência honesta).

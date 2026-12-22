@@ -1,0 +1,133 @@
+// Somatórias e produtórios simbólicos — Sum/Product preservam a estrutura.
+//
+// CONTRATO CENTRAL (ausência sobre palpite, como no resto da casa): uma somatória que o
+// motor não prova em forma fechada NÃO vira aproximação nem erro — ela é PRESERVADA como
+// nó `FnKind::Sum` (evaluate_sum devolve status UnevaluatedPreserved com `value` = o nó).
+// Divergente provado nunca vira número: value nulo + status Divergent nomeado.
+// Famílias fechadas (prova elementar, verificadas contra o Mathematica):
+//   finitas: polinômios em k até grau 7 (Faulhaber, G&R 0.121), geométricas e
+//   aritmético-geométricas, telescópicas racionais (detecção por apart + verificação por
+//   forma racional canônica), fatorial k·k! , binomiais (ΣC(n,k), Σ(−1)^k C(n,k), Σk·C(n,k),
+//   hockey-stick), constantes; infinitas: geométrica via series_sum (DEC-32, hipóteses
+//   declaradas), p-séries com ζ(2m) m≤5, alternada 1/k → ln 2, 1/k! → e, telescópio com
+//   resíduo → 0. Fora dessas famílias ⇒ preservação, nunca valor plausível.
+// Nó: make_sum(termo, índice, inf, sup) = Fn(Sum, {termo, list{índice, inf, sup}});
+// limites simbólicos são aceitos (sup = símbolo n, sup = ∞ via positive_infinity()).
+#pragma once
+#include "symmath/core/api.hpp"
+
+#include <vector>
+
+#include "symmath/core/assumptions.hpp"
+#include "symmath/core/expression.hpp"
+#include "symmath/core/failure.hpp"
+
+namespace symmath {
+
+struct SumRange {
+  Expression index;
+  Expression lower;
+  Expression upper;
+};
+
+// Construtores de nó (sem avaliação): o termo fica intacto até evaluate_sum/evaluate_product.
+SYMMATH_API Expression make_sum(const Expression& term, const Expression& index,
+                                const Expression& lower, const Expression& upper);
+SYMMATH_API Expression make_product(const Expression& term, const Expression& index,
+                                    const Expression& lower, const Expression& upper);
+/// Coeficiente binomial C(n, k) como átomo tipado FnKind::Binomial (sem avaliação).
+SYMMATH_API Expression binomial(const Expression& n, const Expression& k);
+/// Número harmônico H(x) = Σ_{k=1}^{x} 1/k (um argumento) e generalizado
+/// H(x, p) = Σ_{k=1}^{x} 1/k^p (dois argumentos), como átomos FnKind::HarmonicNumber
+/// (sem avaliação; p inteiro positivo).
+SYMMATH_API Expression harmonic_number(const Expression& x);
+SYMMATH_API Expression harmonic_number(const Expression& x, const Expression& p);
+/// Função zeta de Riemann Zeta(p) = Σ_{k=1}^{∞} 1/k^p (p > 1), como átomo FnKind::Zeta
+/// (sem avaliação; as pares fecham em π na lib via zeta_even).
+SYMMATH_API Expression zeta(const Expression& p);
+/// Função poligama PolyGamma(n, z); `digamma(z)` é o caso n == 0, ψ(z) — forma
+/// fechada de Σ c/(k+a) e de quadráticas irredutíveis (sem avaliação).
+SYMMATH_API Expression polygamma(const Expression& n, const Expression& z);
+SYMMATH_API Expression digamma(const Expression& z);
+
+SYMMATH_API bool is_sum_node(const Expression& expression);
+SYMMATH_API bool is_product_node(const Expression& expression);
+SYMMATH_API bool is_binomial(const Expression& expression);
+// Acessores estruturais: Expression() nulo quando o nó está malformado (arity/lista).
+SYMMATH_API Expression sum_term(const Expression& node);
+SYMMATH_API Expression sum_index(const Expression& node);
+SYMMATH_API Expression sum_lower(const Expression& node);
+SYMMATH_API Expression sum_upper(const Expression& node);
+SYMMATH_API Expression product_term(const Expression& node);
+SYMMATH_API Expression product_index(const Expression& node);
+SYMMATH_API Expression product_lower(const Expression& node);
+SYMMATH_API Expression product_upper(const Expression& node);
+
+enum class SumStatus { Evaluated, UnevaluatedPreserved, Divergent, RefusedOutOfFamily };
+
+struct SumOutcome {
+  Expression value;        // Evaluated: forma fechada; UnevaluatedPreserved: nó Sum; senão nulo
+  SumStatus status = SumStatus::RefusedOutOfFamily;
+  FailureKind failure = FailureKind::NotSupported;
+  Assumptions conditions;  // hipóteses sob as quais a forma fechada vale (viajam do chamador)
+
+  SYMMATH_API bool resolved() const { return status == SumStatus::Evaluated && failure == FailureKind::None &&
+                                        !value.is_null(); }
+  SYMMATH_API bool preserved() const { return status == SumStatus::UnevaluatedPreserved && !value.is_null(); }
+};
+
+/// Avalia Σ_{index=lower}^{upper} term. `upper` pode ser positive_infinity().
+/// Índice não-símbolo ou limites nulos são entrada inválida (reject); limites fora das
+/// famílias prováveis preservam o nó em vez de expandir milhares de termos.
+SYMMATH_API SumOutcome evaluate_sum(const Expression& term, const Expression& index,
+                                    const Expression& lower, const Expression& upper,
+                                    const Assumptions& hypotheses = {});
+
+/// Múltiplos índices: ranges[0] é o MAIS INTERNO (avaliado primeiro); ranges.back() o mais
+/// externo. Cada nível substitui o índice avaliado antes de subir. Vazio ⇒ entrada inválida.
+SYMMATH_API SumOutcome evaluate_sum_multi(const Expression& term,
+                                          const std::vector<SumRange>& ranges,
+                                          const Assumptions& hypotheses = {});
+
+enum class ProductStatus { Evaluated, UnevaluatedPreserved, RefusedOutOfFamily };
+
+struct ProductOutcome {
+  Expression value;        // Evaluated: forma fechada; UnevaluatedPreserved: nó Product; senão nulo
+  ProductStatus status = ProductStatus::RefusedOutOfFamily;
+  FailureKind failure = FailureKind::NotSupported;
+
+  SYMMATH_API bool resolved() const { return status == ProductStatus::Evaluated && failure == FailureKind::None &&
+                                        !value.is_null(); }
+  SYMMATH_API bool preserved() const { return status == ProductStatus::UnevaluatedPreserved && !value.is_null(); }
+};
+
+/// Avalia Π_{index=lower}^{upper} term (finitas: constante, geométrica, razão telescópica
+/// (k+a)/(k+a+1), polinômio linear (k+a) via gamma, avaliação direta com teto local).
+/// Supera infinito ⇒ preservação (produtos infinitos fora desta fatia).
+SYMMATH_API ProductOutcome evaluate_product(const Expression& term, const Expression& index,
+                                            const Expression& lower, const Expression& upper);
+
+enum class ConvergenceVerdict { Converges, ConvergesAbsolutely, Diverges, Unknown };
+enum class ConvergenceTest { None, TermTest, RatioTest, RootTest, IntegralTest, ComparisonTest,
+                             LeibnizTest, CauchyCriterion };
+
+struct ConvergenceOutcome {
+  ConvergenceVerdict verdict = ConvergenceVerdict::Unknown;
+  ConvergenceTest test = ConvergenceTest::None;
+  FailureKind failure = FailureKind::NotSupported;   // None apenas com veredito provado
+  Assumptions conditions;                              // hipóteses que o veredito usa (ex.: |r|<1)
+
+  SYMMATH_API bool proven() const { return verdict != ConvergenceVerdict::Unknown && failure == FailureKind::None; }
+};
+
+/// Análise de convergência de Σ_{index=lower}^{upper} term (default 1..∞).
+/// Testes: termo nulo (necessidade), p-série (integral), razão, raiz, Leibniz (alternada),
+/// comparação (multiplicador literal de família conhecida). Sem prova ⇒ Unknown nomeado.
+SYMMATH_API ConvergenceOutcome convergence_analysis(const Expression& term, const Expression& index,
+                                                    const Expression& lower = number(1),
+                                                    const Expression& upper = positive_infinity(),
+                                                    const Assumptions& hypotheses = {});
+SYMMATH_API const char* convergence_verdict_name(ConvergenceVerdict verdict);
+SYMMATH_API const char* convergence_test_name(ConvergenceTest test);
+
+}  // namespace symmath

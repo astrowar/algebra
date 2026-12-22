@@ -148,7 +148,7 @@ void dump_complex_node(const Expression& expression, Buffer& out) {
         std::vector<Expression> imag_factors;
         imag_factors.push_back(rational(im_rat->numerator(), Integer{1}));
         imag_factors.insert(imag_factors.end(), rest0.begin(), rest0.end());
-        imag_factors.push_back(constant("i"));
+        imag_factors.push_back(constant("I"));
         std::vector<Expression> sum_terms;
         sum_terms.push_back(rational(re_rat->numerator(), Integer{1}));
         sum_terms.push_back(make_mul(imag_factors));
@@ -212,7 +212,7 @@ void dump_complex_node(const Expression& expression, Buffer& out) {
         if (!negative_factor.is_null()) signed_with_i.push_back(negative_factor);
         else signed_with_i.push_back(number(-1));
         signed_with_i.insert(signed_with_i.end(), others.begin(), others.end());
-        signed_with_i.push_back(constant("i"));
+        signed_with_i.push_back(constant("I"));
         dump(make_add({re, make_mul(signed_with_i)}), out);
       } else {
         // Achatamento: im já é Mul — embuti-lo como fator único gerava
@@ -227,7 +227,7 @@ void dump_complex_node(const Expression& expression, Buffer& out) {
             flat_with_i.push_back(f);
           }
         }
-        flat_with_i.push_back(constant("i"));
+        flat_with_i.push_back(constant("I"));
         dump(make_add({re, make_mul(flat_with_i)}), out);
       }
       return;
@@ -280,7 +280,7 @@ void dump_complex_node(const Expression& expression, Buffer& out) {
     out.character('+');
     dump_parenthesized_mul(im, out);
   }
-  out.character('i');
+  out.character('I');  /* unidade imaginaria: grafia canonica I (identidade da constante) */
 }
 
 void dump(const Expression& expression, Buffer& out) {

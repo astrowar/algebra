@@ -1,2 +1,2 @@
-taylor(exp(x),x,3)[exato] 1 + x + 1/2 * x^2
-series(exp(x),x,0,3)[exato] 1 + x + 1/2 * x^2
+taylor(exp(x),x,3)[exato] 1 + x + 1/2 * x^2 + O(x^3)
+series(exp(x),x,0,3)[exato] 1 + x + 1/2 * x^2 + O(x^3)

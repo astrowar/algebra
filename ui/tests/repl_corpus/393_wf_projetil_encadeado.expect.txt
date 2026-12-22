@@ -2,7 +2,7 @@ v0=20[exato] 20
 g=49/5[exato] 49/5
 vx=v0*2^(1/2)/2[exato] 10 * 2^(1/2)
 vy=v0*2^(1/2)/2[exato] 10 * 2^(1/2)
-R=2*vx*vy/g[exato] 2000/49
+R=2*vx*vy/g[exato] 40.82
 T=2*vy/g[exato] 20 * 2^(1/2) * 5/49
 H=vy^2/(2*g)[exato] (10 * 2^(1/2))^2 * 5/98
 numv(R)[aproximado] ~40.816327

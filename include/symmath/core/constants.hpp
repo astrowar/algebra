@@ -1,5 +1,5 @@
 // Constantes matematicas — ESQUELETO. Identidade tipada, sem valor numerico:
-// pi/e/i sao simbolos constantes cuja avaliacao pertence ao Numeric module.
+// pi/e/I sao simbolos constantes cuja avaliacao pertence ao Numeric module.
 #pragma once
 #include "symmath/core/api.hpp"
 
@@ -14,8 +14,9 @@ namespace symmath {
 SYMMATH_API inline Expression pi() { return constant("pi"); }
 /// e (base do logaritmo natural), mesma disciplina de pi().
 SYMMATH_API inline Expression euler() { return constant("e"); }
-/// i = √-1 como Constant; aritmética fechada em Q(i) vive em algebra/complex.hpp.
-SYMMATH_API inline Expression imaginary_unit() { return constant("i"); }
+/// I = √-1 como Constant (identidade canônica "I"; o símbolo livre "i" é índice comum);
+/// aritmética fechada em Q(i) vive em algebra/complex.hpp.
+SYMMATH_API inline Expression imaginary_unit() { return constant("I"); }
 
 /// True quando o nó é Constant com exatamente este nome textual.
 /// É consulta diagnóstica/estrutura: não compara por dump semântico — o nome é parte da identidade.

@@ -119,11 +119,11 @@ void test_complex_aritmetica_literal() {
   check(complex_expand(cz(3, 2) * cz(1, -4)) == cz(11, -10), "CA03: (3+2i)(1-4i)=11-10i");
   check(complex_expand(cz(3, 2) / cz(1, -4)) == complex_number(rational(-5, 17), rational(14, 17)),
         "CA04: (3+2i)/(1-4i)=-5/17+14i/17 (racionalização exata à mão)");
-  check(complex_expand(add({constant("i"), constant("i")})) == cz(0, 2), "CA07/REP05: i+i=2i");
-  check(complex_expand(pow(constant("i"), 2)) == number(-1), "CA08/REP07: i²=-1");
-  check(complex_expand(number(1) / constant("i")) == mul({number(-1), constant("i")}), "CA09: 1/i=-i");
+  check(complex_expand(add({constant("I"), constant("I")})) == cz(0, 2), "CA07/REP05: i+i=2i");
+  check(complex_expand(pow(constant("I"), 2)) == number(-1), "CA08/REP07: i²=-1");
+  check(complex_expand(number(1) / constant("I")) == mul({number(-1), constant("I")}), "CA09: 1/i=-i");
   check(complex_expand(cz(1, 1) * cz(1, -1)) == number(2), "CA10: (1+i)(1-i)=2");
-  check(complex_expand(cz(1, 1) / cz(1, -1)) == constant("i"), "CD03: (1+i)/(1-i)=i");
+  check(complex_expand(cz(1, 1) / cz(1, -1)) == constant("I"), "CD03: (1+i)/(1-i)=i");
   check(complex_expand(cz(3, 0)) == number(3), "REP01: coerção real→complex colapsa 3+0i para 3");
 }
 
@@ -134,12 +134,12 @@ void test_complex_potencias_e_simplificacao() {
   check(complex_expand(pow(cz(1, 1), 10)) == cz(0, 32), "CP05: (1+i)^10=32i (correção old)");
   check(complex_expand(pow(cz(1, 1), -10)) == complex_number(number(0), rational(-1, 32)),
         "CP07: (1+i)^-10=-i/32 (correção old)");
-  check(complex_expand(pow(constant("i"), 1000)) == number(1), "CP01: i^1000=1");
-  check(complex_expand(pow(constant("i"), 1001)) == constant("i"), "CP02: i^1001=i");
-  check(complex_expand(pow(constant("i"), 1002)) == number(-1), "CP03: i^1002=-1");
-  check(complex_expand(pow(constant("i"), 1003)) == mul({number(-1), constant("i")}), "CP04: i^1003=-i");
-  check(complex_expand(add({pow(constant("i"), 2), pow(constant("i"), 4),
-                            pow(constant("i"), 6), pow(constant("i"), 8)})) == number(0),
+  check(complex_expand(pow(constant("I"), 1000)) == number(1), "CP01: i^1000=1");
+  check(complex_expand(pow(constant("I"), 1001)) == constant("I"), "CP02: i^1001=i");
+  check(complex_expand(pow(constant("I"), 1002)) == number(-1), "CP03: i^1002=-1");
+  check(complex_expand(pow(constant("I"), 1003)) == mul({number(-1), constant("I")}), "CP04: i^1003=-i");
+  check(complex_expand(add({pow(constant("I"), 2), pow(constant("I"), 4),
+                            pow(constant("I"), 6), pow(constant("I"), 8)})) == number(0),
         "CS01: i²+i⁴+i⁶+i⁸=(-1)+1+(-1)+1=0 (correção old)");
   check(complex_expand(pow(cz(1, 1), 2) - cz(0, 2)) == number(0),
         "CS02: (1+i)²-2i=2i-2i=0 (correção old)");
@@ -163,14 +163,14 @@ void test_complex_conjugado() {
   check(complex_conjugate(number(5)) == number(5), "coerção: conj(5)=5 (parte imag nula)");
   check(complex_conjugate(cz(3, 0)) == number(3), "REP01/CMP07: conj(3+0i)=3");
   check(complex_expand(cz(3, 0)) == number(3), "REP01: 3+0i colapsa para 3");
-  check(complex_conjugate(constant("i")) == mul({number(-1), constant("i")}), "conj(i)=-i");
+  check(complex_conjugate(constant("I")) == mul({number(-1), constant("I")}), "conj(i)=-i");
   check(complex_conjugate(add({cz(1, 2), cz(3, -4)})) == cz(4, 2),
         "CM04: conj((1+2i)+(3-4i))=conj(4-2i)=4+2i");
-  check(complex_conjugate(add({pow(cz(1, 1), 2), constant("i")})) ==
-            add({pow(cz(1, -1), 2), mul({number(-1), constant("i")})}),
+  check(complex_conjugate(add({pow(cz(1, 1), 2), constant("I")})) ==
+            add({pow(cz(1, -1), 2), mul({number(-1), constant("I")})}),
         "CM04: conj((1+i)²+i)=(1-i)²-i (distribuição)");
-  check(complex_conjugate(mul({pow(cz(2, 1), 3), constant("i")})) ==
-            mul({pow(cz(2, -1), 3), mul({number(-1), constant("i")})}),
+  check(complex_conjugate(mul({pow(cz(2, 1), 3), constant("I")})) ==
+            mul({pow(cz(2, -1), 3), mul({number(-1), constant("I")})}),
         "CM05: conj((2+i)³·i)=(2-i)³·(-i) (distribuição)");
   check(complex_conjugate(X()).is_null(), "conj(x) fora do alcance = ausencia");
   check(complex_abs(X()).is_null(), "|x| fora do alcance = ausencia");
@@ -184,7 +184,7 @@ void test_complex_modulo() {
   check(complex_expand(mul({cz(3, 4), complex_conjugate(cz(3, 4))})) == number(25),
         "CM02: z·conj(z)=a²+b²=25");
   check(complex_abs(cz(1, 1)) == sqrt(number(2)), "|1+i|=sqrt(2) (forma simbólica exata)");
-  check(complex_abs(constant("i")) == number(1), "|i|=1");
+  check(complex_abs(constant("I")) == number(1), "|i|=1");
   check(complex_abs(complex_number(X(), Y())) ==
             sqrt(add({make_pow(X(), number(2)), make_pow(Y(), number(2))})),
         "|x+iy|=sqrt(x²+y²) (definição clássica, confiança D28)");
@@ -626,7 +626,7 @@ void test_trg04_function_expand_adversarial() {
 // Antes, acima do teto o percurso era interrompido e publicava a árvore com i² ainda não reduzido
 // (medido: 1 nó Pow por reduzir em profundidade 140 e 200); agora é AUSÊNCIA.
 Expression i_squared_under(int depth) {
-  Expression inner = pow(constant("i"), number(2));
+  Expression inner = pow(constant("I"), number(2));
   for (int level = 0; level < depth; ++level) inner = mul({inner, X()});
   return inner;
 }
@@ -641,7 +641,7 @@ Expression negative_product(int factors) {
 
 std::size_t count_unreduced_i_squares(const Expression& expression) {
   std::size_t found = expression.type() == NodeType::Pow && expression.args().size() == 2 &&
-                              expression.args()[0] == constant("i") ? 1 : 0;
+                              expression.args()[0] == constant("I") ? 1 : 0;
   for (const Expression& child : expression.args()) found += count_unreduced_i_squares(child);
   return found;
 }

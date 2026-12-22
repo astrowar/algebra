@@ -546,7 +546,7 @@ struct TemplateParser {
     if (is_alpha_c(c)) {
       const std::string ident = parse_ident();
       if (failed) return Expression();
-      if (ident == "pi" || ident == "e" || ident == "i") return constant(ident);
+      if (ident == "pi" || ident == "e" || ident == "I") return constant(ident);
       if (peek() == '(') {
         ++pos;
         std::vector<Expression> args;

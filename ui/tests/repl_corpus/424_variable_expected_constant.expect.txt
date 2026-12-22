@@ -1,0 +1,3 @@
+n_sum(1/(pi*pi*pi),pi,1,10)recusado: entrada invalida para esta operacao <variable_expected_got_constant>
+diff(x^2,pi)recusado: entrada invalida para esta operacao <variable_expected_got_constant>
+intg(x,e)recusado: entrada invalida para esta operacao <variable_expected_got_constant>

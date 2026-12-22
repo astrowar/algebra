@@ -389,10 +389,11 @@ static void test_banner(void) {
    * e em [EXPAND-SIMPLIFY] com a família expand/simplify + 'piecewise' (9 nomes);
    * atualização PROPOSITAIS deste lote: 71→80 funcs.
    * e em [REDUCE] com 'reduce' (1 nome); atualização PROPOSITAIS deste lote: 80→81 funcs.
+   * [SUM-PROD] sum/product (2 nomes): atualização PROPOSITAIS deste lote: 81→83 funcs.
    * O pin fixa o numero ATUAL;
    * qualquer outra adicao ao catalogo tem de atualiza-lo aqui de proposito,
    * nunca por regeneracao silenciosa. */
-  HT_CHECK(strstr(buf, "81 funcs") != NULL);
+  HT_CHECK(strstr(buf, "83 funcs") != NULL);
   HT_CHECK(strstr(buf, "3 consts") != NULL);
   HT_CHECK(strstr(buf, ":help") != NULL);
   /* overflow devolve apresentacao vazia, nunca truncamento/lixo */

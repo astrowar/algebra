@@ -1,3 +1,3 @@
-conj(3+4*i)
+conj(3+4*I)
 conj(2)
-conj(conj(3+4*i))
+conj(conj(3+4*I))
