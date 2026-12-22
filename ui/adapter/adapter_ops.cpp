@@ -1250,6 +1250,11 @@ sm_status op_n_series(const char* const* argv, int argc, sm_result* out, bool is
   if (argc == 5 && !text_to_expr(argv[4], &step, &cat)) {
     return SYM_OP_INVALID_ARG;
   }
+  /* '1/2' chega como Pow(2,-1), não Rational: dobra subárvores puramente numéricas
+   * para que try_rational() veja o passo/extremos (senão '1/2' vira reject). */
+  first = fold_if_pure_numeric(first);
+  last = fold_if_pure_numeric(last);
+  step = fold_if_pure_numeric(step);
   if (const char* var_refusal = unbound_variable_refusal(index)) {
     copy_capped(var_refusal, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
     return SYM_OP_INVALID_ARG;

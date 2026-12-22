@@ -1,1 +1,3 @@
-n_sum(sin(k),k,1,6)recusado: operacao nao suportada pelo motor <not-supported>
+n_sum(sin(k),k,1,6)[aproximado] <direct> -0.10
+condicoes:
+convergencia:verificada

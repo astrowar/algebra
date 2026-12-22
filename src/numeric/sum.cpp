@@ -21,6 +21,7 @@
 #include "symmath/numeric/sum.hpp"
 
 #include <array>
+#include <cmath>
 #include <optional>
 
 #include "internal/poly_canon.hpp"
@@ -43,6 +44,8 @@ const char* sum_method_name(SumMethod method) {
 namespace {
 
 using num_detail::eval_exact;
+using num_detail::rational_of_double;
+using num_detail::sample_double;
 
 struct Accumulator {
   Rational total;      // identidade aditiva/multiplicativa conforme o operador
@@ -225,12 +228,44 @@ std::optional<std::array<Rational, 3>> finite_operands(const Expression& index,
   return std::array<Rational, 3>{*first, *last, shape->second};
 }
 
+// Fallback DOUBLE quando eval_exact não cobre o termo (ex.: log(2)·2^k, exp(1), gamma(3)):
+// acumula em binary64 e publica Estimated com raio de arredondamento sequencial
+// (n·u·Σ|termos|, u = 2^-53; produto usa n·u·|total|). Parcela não amostrável ou
+// não-finita ⇒ ausência honesta. Intervalo finito esgotado É a prova de convergência.
+NSumResult double_accumulation(const Expression& term, const Expression& index,
+                               const std::array<Rational, 3>& operands, bool is_product) {
+  double total = is_product ? 1.0 : 0.0;
+  double sum_abs = 0.0;
+  long long count = 0;
+  for (Rational k = operands[0]; (operands[2].sign() > 0 ? k <= operands[1] : k >= operands[1]);
+       k = canon_rat_add(k, operands[2])) {
+    const auto value = sample_double(term, index, k);
+    if (!value || !std::isfinite(*value)) return absent_sum();
+    total = is_product ? total * *value : total + *value;
+    sum_abs += std::fabs(*value);
+    ++count;
+  }
+  const auto center = rational_of_double(total, 15);
+  const double radius = static_cast<double>(count) * std::pow(2.0, -53) *
+                        (is_product ? std::fabs(total) : sum_abs);
+  const auto err = rational_of_double(radius, 15);
+  if (!center || !err) return absent_sum();
+  NSumResult result;
+  result.value = Approximation{*center, *err, BoundKind::Estimated};
+  result.method_used = SumMethod::Direct;
+  result.convergence_verified = true;
+  result.status = NumericStatus::Converged;
+  result.failure = FailureKind::None;
+  return result;
+}
+
 NSumResult finite_accumulation(const Expression& term, const Expression& index,
                                const std::array<Rational, 3>& operands, Rational identity,
                                bool is_product) {
   const Accumulator acc = accumulate(term, index, operands[0], operands[1], operands[2], identity,
                                      is_product);
-  return acc.complete ? direct_result(acc) : absent_sum();
+  if (acc.complete) return direct_result(acc);
+  return double_accumulation(term, index, operands, is_product);
 }
 
 // Evidência mensurada de divergência: o último termo NÃO é menor que o primeiro => tendência de

@@ -174,6 +174,9 @@ std::optional<double> fn_double(FnKind kind, double arg) {
     case FnKind::Log: return arg > 0.0 ? std::optional<double>(std::log(arg)) : std::nullopt;
     case FnKind::Gamma: return std::tgamma(arg);
     case FnKind::Abs: return std::fabs(arg);
+    case FnKind::Sign: return arg > 0.0 ? std::optional<double>(1.0)
+                              : arg < 0.0 ? std::optional<double>(-1.0)
+                                          : std::optional<double>(0.0);
     case FnKind::Erf: return std::erf(arg);
     case FnKind::Floor: return std::floor(arg);
     default: return std::nullopt;
@@ -304,6 +307,11 @@ std::optional<double> sample_node(const Expression& expr, const Expression& var,
     case NodeType::Pow: return sample_pow(expr, var, point, bindings);
     case NodeType::Fn: return sample_fn(expr, var, point, bindings);
     case NodeType::Rational: return rational_double(expr.rational_value());
+    case NodeType::Constant:
+      /* pi/e como constantes numéricas (i é complexo: fora da amostragem double). */
+      if (is_constant_named(expr, "pi")) return std::optional<double>(std::acos(-1.0));
+      if (is_constant_named(expr, "e")) return std::optional<double>(std::exp(1.0));
+      return std::nullopt;
     case NodeType::Symbol:
       if (same_var(expr, var)) return std::optional<double>(rational_double(point));
       if (bindings) return bound_value_of(expr, *bindings);
