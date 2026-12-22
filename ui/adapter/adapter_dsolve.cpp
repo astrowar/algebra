@@ -280,11 +280,8 @@ sm_status deq_publish(const SymbolicOdeResult& r, sm_result* out, bool* too_big)
    * 'invalid-argument' espúrio porque a poda lançava dentro do mesmo try da porta — apresentação nunca
    * pode derrubar um resultado provado. */
   Expression cleaned = r.family;
-  try {
+
     cleaned = deq_drop_zero_terms(r.family);
-  } catch (...) {
-    cleaned = r.family;
-  }
   sm_result cleaned_out = *out;
   if (!expr_to_text(cleaned, &cleaned_out, too_big)) {
     return SYM_OP_RESOURCE_LIMIT;
@@ -695,7 +692,7 @@ sm_status deq_equation_route(const char* const* argv, int argc, sm_result* out) 
                 sizeof(out->qualifier), NULL_BOOL());
     return SYM_OP_NOT_SUPPORTED;
   }
-  try {
+
     bool too_big = false;
     SymbolicOdeResult result = ode_solve_exact(found.spec);
     /* [DSOLVE/D-COEF-SIMBOLICO] A condição nonzero(líder) declarada pela classificação entra no canal
@@ -734,9 +731,6 @@ sm_status deq_equation_route(const char* const* argv, int argc, sm_result* out) 
                   sizeof(out->qualifier), NULL_BOOL());
     }
     return fs;
-  } catch (...) {
-    return SYM_OP_INVALID_ARG;
-  }
 }
 
 sm_status op_deq(const char* const* argv, int argc, sm_result* out) {
@@ -770,7 +764,7 @@ sm_status op_deq(const char* const* argv, int argc, sm_result* out) {
     }
     return SYM_OP_INVALID_ARG;
   }
-  try {
+
     auto parse_arg = [&](int index, Expression* target) -> bool {
       sm_err_cat cat = SYM_ERR_NONE;
       return text_to_expr(argv[index], target, &cat);
@@ -879,8 +873,5 @@ sm_status op_deq(const char* const* argv, int argc, sm_result* out) {
       return SYM_OP_INVALID_ARG;
     }
     return deq_publish(ode_solve_exact(spec), out, &too_big);
-  } catch (...) {
-    return SYM_OP_INVALID_ARG;
-  }
 }
 

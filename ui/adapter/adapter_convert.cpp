@@ -557,14 +557,11 @@ bool convert_fn(const sm_parse_ctx& pc, const sm_node& nd, Expression* out) {
       args.push_back(a);
     }
     const std::size_t pair_count = args.size() % 2u == 1u ? args.size() - 1u : args.size();
-    try {
+
       *out = pair_count == args.size() ? piecewise(args, Expression())
                                        : piecewise(std::vector<Expression>(args.begin(),
                                                                             args.begin() + pair_count),
                                                    args.back());
-    } catch (...) {
-      return false;
-    }
     return true;
   }
   if (kind == FnKind::None) {

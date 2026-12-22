@@ -310,7 +310,7 @@ sm_status op_diff(const char* const* argv, int argc, sm_result* out) {
       }
     }
   }
-  try {
+
     /* [D-ZERO-BLINDAGEM] mesmo critério/literal do gate da forma-expressão (paridade):
      * derivar símbolo livre puro vira recusa acionável, nunca zero silencioso; símbolo
      * DECLARADO na sessão expõe o nó FORMAL derivative(f,{ordem}) (refinamento do dono —
@@ -369,9 +369,6 @@ sm_status op_diff(const char* const* argv, int argc, sm_result* out) {
       }
     }
     result = differentiate(f, x, order);
-  } catch (...) {
-    return SYM_OP_INVALID_ARG; /* trap/exception = entrada invalida, nunca palpite */
-  }
   out->n_entries = 1;
   out->exact = true;
   if (result.is_null()) {
@@ -551,7 +548,7 @@ sm_status op_integrate(const char* const* argv, int argc, sm_result* out) {
     }
     IntegrateOptions opts;
     opts.domain = AntiderivativeDomain::Real;   /* mesma política das faces irmãs ([QUAD-PARAM/2a]) */
-    try {
+
       /* UMA faixa ⇒ integrate_definite: mesma paridade da forma-expressão com a forma legacy
        * plana (gate de bordas simbólicas idêntico; ver nota na rota expressão). */
       IntegrationResult r =
@@ -565,9 +562,6 @@ sm_status op_integrate(const char* const* argv, int argc, sm_result* out) {
         return SYM_OP_NOT_SUPPORTED;
       }
       return integrate_one(r, out, &too_big);
-    } catch (...) {
-      return SYM_OP_INVALID_ARG;
-    }
   }
   if (argc < 2 || argc > 5) {
     return SYM_OP_INVALID_ARG;
@@ -588,7 +582,7 @@ sm_status op_integrate(const char* const* argv, int argc, sm_result* out) {
     copy_capped(var_refusal, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
     return SYM_OP_INVALID_ARG;
   }
-  try {
+
     if (argc == 2 || argc == 3) {
       /* [QUAD-PARAM/2a] DOMINIO declarado pelo chamador: a interface smu e uma interface REAL — as
        * mensagens falam de dominio real, e o canal Assumptions carrega os sinais. O default da
@@ -617,9 +611,6 @@ sm_status op_integrate(const char* const* argv, int argc, sm_result* out) {
     IntegrateOptions opts;
     opts.domain = AntiderivativeDomain::Real;
     return integrate_one(integrate_definite(f, range, assumed, opts), out, &too_big);
-  } catch (...) {
-    return SYM_OP_INVALID_ARG;
-  }
 }
 
 /* ======================= [DSOLVE/D] sintaxe D(f,x[,n]) e rota por equação =====================
@@ -678,11 +669,8 @@ sm_status op_limit(const char* const* argv, int argc, sm_result* out) {
     copy_capped(var_refusal, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
     return SYM_OP_INVALID_ARG;
   }
-  try {
+
     r = limit(f, limit_point(x, at, direction));
-  } catch (...) {
-    return SYM_OP_INVALID_ARG;
-  }
   out->n_entries = 1;
   copy_capped(std::string(limit_status_name(r.status)), out->qualifier,
               sizeof(out->qualifier), NULL_BOOL());
@@ -733,7 +721,7 @@ sm_status op_taylor(const char* const* argv, int argc, sm_result* out) {
       return SYM_OP_INVALID_ARG;
     }
     const long n = static_cast<long>(n_ll);
-    try {
+
       SeriesData data = series(f, x, n, at);
       /* data.expression, NÃO normal_series: o resíduo O((x−x0)^n) é parte da série
        * (sem ele a saída fingiria igualdade exata). normal_series é para consumo
@@ -747,9 +735,6 @@ sm_status op_taylor(const char* const* argv, int argc, sm_result* out) {
       if (!expr_to_text(poly, out, &too_big)) {
         return SYM_OP_RESOURCE_LIMIT;
       }
-    } catch (...) {
-      return SYM_OP_INVALID_ARG;
-    }
   }
   return SYM_OP_OK;
 }
@@ -779,7 +764,7 @@ sm_status op_sum_product(const char* const* argv, int argc, sm_result* out, bool
     copy_capped(var_refusal, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
     return SYM_OP_INVALID_ARG;
   }
-  try {
+
     if (is_product) {
       const ProductOutcome r = evaluate_product(term, index, first, last);
       if (r.resolved()) return publish_symbolic_range(r.value, false, out);
@@ -791,9 +776,6 @@ sm_status op_sum_product(const char* const* argv, int argc, sm_result* out, bool
     if (r.preserved()) return publish_symbolic_range(r.value, true, out);
     copy_capped("sum_divergent", out->qualifier, sizeof(out->qualifier), NULL_BOOL());
     return SYM_OP_NOT_SUPPORTED;
-  } catch (...) {
-    return SYM_OP_INVALID_ARG;
-  }
 }
 
 static sm_status emit_frontier_report(const FrontierReport& rep, sm_result* out) {
@@ -825,11 +807,8 @@ sm_status run_frontier_report(Fn fn, const char* text_arg, sm_result* out) {
   if (!text_to_expr(text_arg, &e, &cat)) {
     return SYM_OP_INVALID_ARG;
   }
-  try {
+
     rep = fn(e);
-  } catch (...) {
-    return SYM_OP_INVALID_ARG;
-  }
   return emit_frontier_report(rep, out);
 }
 
@@ -851,11 +830,8 @@ sm_status run_frontier_report_hyps(Fn fn, const char* const* argv, int argc, sm_
   if (!text_to_expr(argv[0], &e, &cat) || !optional_assumptions(argv, argc, &hyps)) {
     return SYM_OP_INVALID_ARG;
   }
-  try {
+
     return emit_frontier_report(fn(e, hyps), out);
-  } catch (...) {
-    return SYM_OP_INVALID_ARG;
-  }
 }
 
 template <typename Fn>
@@ -864,14 +840,11 @@ sm_status run_pure(Fn fn, const char* text_arg, sm_result* out) {
   sm_err_cat cat = SYM_ERR_NONE;
   bool too_big = false;
   if (!text_to_expr(text_arg, &e, &cat)) return SYM_OP_INVALID_ARG;
-  try {
+
     Expression r = fn(e);
     if (r.is_null()) return SYM_OP_ABSENT;
     out->exact = true;
     return expr_to_text(r, out, &too_big) ? SYM_OP_OK : SYM_OP_RESOURCE_LIMIT;
-  } catch (...) {
-    return SYM_OP_INVALID_ARG;
-  }
 }
 
 template <typename Fn>
@@ -883,14 +856,11 @@ sm_status run_pure_hyps(Fn fn, const char* const* argv, int argc, sm_result* out
     return SYM_OP_INVALID_ARG;
   }
   bool too_big = false;
-  try {
+
     Expression r = fn(e, hyps);
     if (r.is_null()) return SYM_OP_ABSENT;
     out->exact = true;
     return expr_to_text(r, out, &too_big) ? SYM_OP_OK : SYM_OP_RESOURCE_LIMIT;
-  } catch (...) {
-    return SYM_OP_INVALID_ARG;
-  }
 }
 
 /* [NUMV/NOME] A ausência de digitização ganha NOME quando a árvore carrega π/e como constantes
@@ -947,7 +917,7 @@ sm_status op_numeric(const char* const* argv, int argc, sm_result* out) {
   if (!text_to_expr(argv[0], &e, &cat)) {
     return SYM_OP_INVALID_ARG;
   }
-  try {
+
     Expression val = n_evaluate(e);
     out->n_entries = 1;
     /* [P1-a/Lote-2] Trajetória GAUSSIANA genuína: quando o motor real está ausente E a face irmã
@@ -1076,9 +1046,6 @@ sm_status op_numeric(const char* const* argv, int argc, sm_result* out) {
     if (!expr_to_text(val, out, &too_big)) {
       return SYM_OP_RESOURCE_LIMIT;
     }
-  } catch (...) {
-    return SYM_OP_INVALID_ARG;
-  }
   return SYM_OP_OK;
 }
 
@@ -1132,11 +1099,8 @@ sm_status op_roots(const char* const* argv, int argc, sm_result* out) {
     return SYM_OP_INVALID_ARG;
   }
   RootsResult r;
-  try {
+
     r = n_roots(poly, var);
-  } catch (...) {
-    return SYM_OP_INVALID_ARG;
-  }
   const sm_status fs = map_failure(r.failure);
   if (fs != SYM_OP_OK) {
     deq_refuse_qualifier(failure_kind_name(r.failure), out);
@@ -1205,11 +1169,8 @@ sm_status op_find_root(const char* const* argv, int argc, sm_result* out) {
     return SYM_OP_INVALID_ARG; /* borda nao-racional: fora do dominio da prova */
   }
   FindRootResult r;
-  try {
+
     r = find_root_bracketed(f, var, *lo, *hi);
-  } catch (...) {
-    return SYM_OP_INVALID_ARG;
-  }
   const sm_status fs = map_failure(r.failure);
   if (fs != SYM_OP_OK) {
     deq_refuse_qualifier(failure_kind_name(r.failure), out);
@@ -1295,12 +1256,9 @@ sm_status op_n_series(const char* const* argv, int argc, sm_result* out, bool is
     }
   }
   NSumResult r;
-  try {
+
     r = is_product ? n_product(term, index, first, last, step)
                    : n_sum(term, index, first, last, step);
-  } catch (...) {
-    return SYM_OP_INVALID_ARG;
-  }
   const sm_status fs = map_failure(r.failure);
   if (fs != SYM_OP_OK) {
     deq_refuse_qualifier(failure_kind_name(r.failure), out);
@@ -1349,7 +1307,7 @@ sm_status op_n_integrate(const char* const* argv, int argc, sm_result* out) {
   sm_err_cat cat = SYM_ERR_NONE;
   bool too_big = false;
   NIntegrationResult r;
-  try {
+
     if (list_mode) {
       std::vector<IteratedRange> ranges;
       for (int i = 1; i < argc; i++) {
@@ -1391,9 +1349,6 @@ sm_status op_n_integrate(const char* const* argv, int argc, sm_result* out) {
       hi = fold_if_pure_numeric(hi);
       r = n_integrate(f, {IteratedRange{var, lo, hi}});
     }
-  } catch (...) {
-    return SYM_OP_INVALID_ARG;
-  }
   const sm_status fs = map_failure(r.failure);
   if (fs != SYM_OP_OK) {
     deq_refuse_qualifier(failure_kind_name(r.failure), out);
@@ -1449,11 +1404,8 @@ sm_status op_optimize(const char* const* argv, int argc, sm_result* out) {
     return SYM_OP_INVALID_ARG;
   }
   OptimizationResult r;
-  try {
+
     r = n_minimize(obj, {var});
-  } catch (...) {
-    return SYM_OP_INVALID_ARG;
-  }
   const sm_status fs = map_failure(r.failure);
   if (fs != SYM_OP_OK) {
     deq_refuse_qualifier(failure_kind_name(r.failure), out);
@@ -1525,11 +1477,8 @@ sm_status op_equivalent(const char* const* argv, int argc, sm_result* out) {
       !text_to_expr(argv[1], &r, &cat)) {
     return SYM_OP_INVALID_ARG;
   }
-  try {
+
     decided = equivalent(l, r);
-  } catch (...) {
-    return SYM_OP_INVALID_ARG;
-  }
   out->n_entries = 1;
   out->exact = true;
   if (decided) {
@@ -1542,16 +1491,13 @@ sm_status op_equivalent(const char* const* argv, int argc, sm_result* out) {
    * 'x==0' / 'x*x==0' afirmava x != 0 para todo x: errado. So' decide falso quando a
    * diferenca canonicaliza para racional NAO nulo (1==2); caso contrario preserva a
    * equacao nao decidida, como as desigualdades ('1 < 2'). */
-  try {
+
     const Expression diff = simplify(expand(l - r));
     if (const auto rat = diff.try_rational(); rat.has_value() && !rat->is_zero()) {
       copy_capped("falso", out->text, sizeof(out->text), NULL_BOOL());
       copy_capped("decidido", out->qualifier, sizeof(out->qualifier), NULL_BOOL());
       return SYM_OP_OK;
     }
-  } catch (...) {
-    /* sem prova de diferenca: cai na forma nao decidida abaixo */
-  }
   if (!expr_to_text(cond_equal(l, r), out, &too_big)) {
     return SYM_OP_RESOURCE_LIMIT;
   }
@@ -1660,7 +1606,7 @@ sm_status op_reduce(const char* const* argv, int argc, sm_result* out) {
       return expr_to_text(full_line, out, &too_big) ? SYM_OP_OK : SYM_OP_RESOURCE_LIMIT;
     }
   }
-  try {
+
     const ReductionResult reduced = reduce_equations(eqs, unk, Assumptions(), SolveOptions());
     if (!reduced.resolved()) {
       copy_capped("reduce_statement_absent", out->qualifier, sizeof(out->qualifier),
@@ -1672,9 +1618,6 @@ sm_status op_reduce(const char* const* argv, int argc, sm_result* out) {
     copy_capped(solve_status_name(SolveStatus::Complete), out->qualifier, sizeof(out->qualifier),
                 NULL_BOOL());
     return expr_to_text(reduced.statement, out, &too_big) ? SYM_OP_OK : SYM_OP_RESOURCE_LIMIT;
-  } catch (...) {
-    return SYM_OP_INVALID_ARG;
-  }
 }
 
 sm_status op_solve(const char* const* argv, int argc, sm_result* out) {
@@ -1801,7 +1744,7 @@ sm_status op_solve(const char* const* argv, int argc, sm_result* out) {
   if (eqs.size() == 1u && unk.size() == 1u && unk[0].type() == NodeType::Symbol) {
     InequalityConstraint identity;
     if (constraint_from_expression(eqs[0], &identity) && identity.relation == Relation::Equal) {
-      try {
+
         if (equivalent(identity.lhs, identity.rhs)) {
           std::size_t need = format_into(unk[0], nullptr, 0);
           std::string var(need + 1u, '\0');
@@ -1813,17 +1756,11 @@ sm_status op_solve(const char* const* argv, int argc, sm_result* out) {
           copy_capped(var + ": qualquer valor", out->text, sizeof(out->text), NULL_BOOL());
           return SYM_OP_OK;
         }
-      } catch (...) {
-        /* sem prova de identidade: segue para o motor */
-      }
     }
   }
-  try {
+
     SolveOptions opts; /* Complete por padrao: conjunto completo com condicoes */
     set = solve(eqs, unk, Assumptions(), opts);
-  } catch (...) {
-    return SYM_OP_INVALID_ARG;
-  }
   out->n_entries = 1;
   {
     sm_status fs = map_failure(set.failure);
@@ -2012,7 +1949,7 @@ sm_status op_map(const char* const* argv, int argc, sm_result* out) {
   }
   std::vector<Expression> results;
   FrontierReport report;
-  try {
+
     ExprFunction f = [kind](const Expression& e) { return make_fn(kind, {e}); };
     if (!try_map_list(f, seq, results, report)) {
       if (report.reason != NULL) {
@@ -2020,9 +1957,6 @@ sm_status op_map(const char* const* argv, int argc, sm_result* out) {
       }
       return map_failure(report.failure);
     }
-  } catch (...) {
-    return SYM_OP_INVALID_ARG; /* aridade/etc. validado pelo nuclea: trap = entrada invalida */
-  }
   out->n_entries = 1;
   out->exact = true;
   if (!expr_to_text(list(results), out, &too_big)) {
@@ -2048,12 +1982,15 @@ sm_status op_apply(const char* const* argv, int argc, sm_result* out) {
     return SYM_OP_INVALID_ARG;
   }
   const std::vector<Expression> elems = args.args();
-  try {
+
     Expression applied;
     const FnKind kind = map_head_kind(argv[0]);
     if (kind != FnKind::None) {
       applied = make_fn(kind, elems); /* aridade POR ESPECIE validada pelo nuclea */
     } else {
+      /* Prevenção: nome reservado/catalogo é recusado AQUI — custom_function faria trap.
+       * (antigo catch de apply; corpus 132.) */
+      if (is_reserved_function_name(argv[0])) return SYM_OP_INVALID_ARG;
       applied = custom_function(Identifier(argv[0]), elems);
     }
     if (applied.is_null()) {
@@ -2064,9 +2001,6 @@ sm_status op_apply(const char* const* argv, int argc, sm_result* out) {
     if (!expr_to_text(applied, out, &too_big)) {
       return SYM_OP_RESOURCE_LIMIT;
     }
-  } catch (...) {
-    return SYM_OP_INVALID_ARG; /* colisão de nome / aridade: recusa nomeada da fabrica */
-  }
   return SYM_OP_OK;
 }
 
@@ -2251,7 +2185,7 @@ sm_status op_sample(const char* const* argv, int argc, sm_result* out) {
     }
     x_value = raw;
   }
-  try {
+
     if (!plot_form_check(expr, var)) {
       /* causa tipada por caso: simbolo livre vs forma fora da rota (mensagens distintas) */
       const char* why = "plot_form_unsupported";
@@ -2270,10 +2204,6 @@ sm_status op_sample(const char* const* argv, int argc, sm_result* out) {
     out->approximate = true;   /* rotulo honesto: a ilha dupla nunca diz 'exato' */
     (void)too_big;
     return SYM_OP_OK;
-  } catch (...) {
-    copy_capped(std::string("sample_trap"), out->qualifier, sizeof(out->qualifier), NULL_BOOL());
-    return SYM_OP_INVALID_ARG;
-  }
 }
 
 sm_status dispatch(void* user, sm_op op, const char* const* argv, int argc,
@@ -2333,7 +2263,7 @@ sm_status dispatch(void* user, sm_op op, const char* const* argv, int argc,
         return SYM_OP_INVALID_ARG;
       }
       FrontierReport apart_rep;
-      try {
+
         if (argc >= 2 && !text_to_expr(argv[1], &apart_v, &apart_cat)) {
           // [UIF-F1 / BATCH-ui-followups member 1] An UNPARSEABLE slot-2 is a documented refusal,
           // not a silent downgrade to the one-argument form: the verdict's faces (apart(e, 3+),
@@ -2342,9 +2272,6 @@ sm_status dispatch(void* user, sm_op op, const char* const* argv, int argc,
           return SYM_OP_INVALID_ARG;
         }
         apart_rep = argc >= 2 ? apart_report(apart_e, apart_v) : apart_report(apart_e);
-      } catch (...) {
-        return SYM_OP_INVALID_ARG;
-      }
       return emit_frontier_report(apart_rep, out);
     }
     case SYM_OP_CANCEL:
@@ -2370,7 +2297,7 @@ sm_status dispatch(void* user, sm_op op, const char* const* argv, int argc,
     case SYM_OP_CASES: return op_cases(argv, argc, out);
     case SYM_OP_REPLACE_PAT: return op_replace_pat(argv, argc, out);
     case SYM_OP_TRIG_EXPAND: {
-      try {
+
         Expression e;
         sm_err_cat cat = SYM_ERR_NONE;
         bool big = false;
@@ -2386,12 +2313,9 @@ sm_status dispatch(void* user, sm_op op, const char* const* argv, int argc,
           return SYM_OP_RESOURCE_LIMIT;
         }
         return SYM_OP_OK;
-      } catch (...) {
-        return SYM_OP_INVALID_ARG;
-      }
     }
     case SYM_OP_TRIG_REDUCE: {
-      try {
+
         Expression e;
         sm_err_cat cat = SYM_ERR_NONE;
         bool big = false;
@@ -2407,9 +2331,6 @@ sm_status dispatch(void* user, sm_op op, const char* const* argv, int argc,
           return SYM_OP_RESOURCE_LIMIT;
         }
         return SYM_OP_OK;
-      } catch (...) {
-        return SYM_OP_INVALID_ARG;
-      }
     }
     case SYM_OP_FULL_SIMPLIFY:
       return run_frontier_report_hyps(

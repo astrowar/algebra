@@ -272,7 +272,7 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
   if (!collect_call_args(pc, nd, args)) {
     return false; /* falha de conversao dos filhos: propaga (nao eh recusa-de-avaliacao) */
   }
-  try {
+  
     if (name == "diff") {
       if (args.size() < 2u || args.size() > 3u) return conv_refuse("diff_arity");
       if (const char* var_refusal = unbound_variable_refusal(args[1])) return conv_refuse(var_refusal);
@@ -470,7 +470,7 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
        * é só da porta CMD; aqui o nó fala por si). Divergência/recusa → ausência nomeada. */
       if (args.size() != 4u) return conv_refuse(name == "sum" ? "sum_arity" : "product_arity");
       if (const char* var_refusal = unbound_variable_refusal(args[1])) return conv_refuse(var_refusal);
-      try {
+      
         if (name == "sum") {
           const SumOutcome r = evaluate_sum(args[0], args[1], args[2], args[3]);
           if (r.resolved() || r.preserved()) { *out = r.value; return true; }
@@ -479,9 +479,7 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
         const ProductOutcome r = evaluate_product(args[0], args[1], args[2], args[3]);
         if (r.resolved() || r.preserved()) { *out = r.value; return true; }
         return conv_refuse("product_not_supported");
-      } catch (...) {
-        return conv_refuse(name == "sum" ? "sum_invalid" : "product_invalid");
-      }
+      
     }
     if (name == "conj") {
       /* [AUDIT-a11/FACES-CX] conj(z): conjugado de z̄ em Q(i) — inverte o sinal da parte
@@ -569,11 +567,9 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
        * diagnostico honesto e "faltou a relacao"). */
       if (!system_has_equation(eqs)) return conv_refuse("solve_requires_relation");
       SolutionSet set;
-      try {
+      
         set = solve(eqs, unk, Assumptions(), SolveOptions());
-      } catch (...) {
-        return conv_refuse("solve_trap");
-      }
+      
       const sm_status fs = map_failure(set.failure);
       /* [GROEBNER-REPL] paridade CMD≡expressão: sistemas polinomiais nao-lineares
        * tentam a rota Groebner antes da recusa (mesma core do op_solve). */
@@ -724,14 +720,12 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
           return true;
         }
       }
-      try {
+      
         const ReductionResult reduced = reduce_equations(eqs, unk, Assumptions(), SolveOptions());
         if (!reduced.resolved()) return conv_refuse("reduce_statement_absent");
         *out = reduced.statement;
         return true;
-      } catch (...) {
-        return conv_refuse("reduce_absent");
-      }
+      
     }
     if (name == "numv" || name == "numeric") {
       /* espelho fiel do op_numeric: só publica o que o motor AVALIOU numericamente; a ausência
@@ -884,11 +878,9 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
               IteratedRange{items[0], fold_if_pure_numeric(items[1]), fold_if_pure_numeric(items[2])});
         }
         NIntegrationResult r;
-        try {
+        
           r = n_integrate(args[0], ranges);
-        } catch (...) {
-          return conv_refuse("n_integrate_range_shape_invalid");
-        }
+        
         const sm_status fs = map_failure(r.failure);
         if (fs != SYM_OP_OK) return conv_refuse(failure_kind_name(r.failure));
         if (!r.value.trustworthy()) return conv_refuse(numeric_status_name(r.status));
@@ -1402,9 +1394,7 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
       }
       return true;
     }
-  } catch (...) {
-    return conv_refuse("expression_op_trap"); /* trap = ausencia honesta, nunca palpite */
-  }
+  
   return conv_refuse("expression_op_unknown"); /* inalcancável enquanto a tabela e a despacha casam */
 }
 

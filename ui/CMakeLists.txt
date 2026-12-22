@@ -146,6 +146,14 @@ if(SMU_BUILD_ADAPTER)
     adapter/adapter_patterns.cpp)  # [PATTERNS-REPL] parser de padrões em texto + matchq/match/cases/replace
   target_include_directories(symmath_adapter_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include PRIVATE ${SYMMATH_INCLUDE})
   set_target_properties(symmath_adapter_lib PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
+  # Exception-free em todo perfil: o adaptador compila contra headers SYMMATH_NO_EXCEPTIONS
+  # (lib pré-compilada não propaga as flags PUBLIC do alvo symmath).
+  target_compile_definitions(symmath_adapter_lib PRIVATE SYMMATH_NO_EXCEPTIONS)
+  if(MSVC)
+    target_compile_options(symmath_adapter_lib PRIVATE /GR-)
+  else()
+    target_compile_options(symmath_adapter_lib PRIVATE -fno-exceptions -fno-rtti)
+  endif()
   add_executable(smu_adapter
     adapter/adapter_main.c)
   target_include_directories(smu_adapter PRIVATE ${SYMMATH_INCLUDE})
