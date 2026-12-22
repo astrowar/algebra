@@ -168,12 +168,8 @@ namespace {
 
 // ===== Primitivas locais de prova (mesma disciplina do nucleo, sem tocar os arquivos dele) =====
 
-bool residual_zero(const Expression& candidate) {
-  if (candidate.is_null()) return false;
-  if (expr_equal(full_simplify(candidate), number(0))) return true;
-  // Segunda chance: produtos sobre somas ficam inertes em full_simplify sozinho (medido no nucleo).
-  return expr_equal(full_simplify(expand(candidate)), number(0));
-}
+// residual_zero: prefixo comum residual_zero_basic() em solver/ode_common.hpp.
+bool residual_zero(const Expression& candidate) { return residual_zero_basic(candidate); }
 
 // integrable_step: versão única em solver/ode_common.hpp.
 

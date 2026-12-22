@@ -11,6 +11,8 @@
 #include <vector>
 
 #include "internal/ast_args.hpp"
+#include "symmath/algebra/expand.hpp"
+#include "symmath/algebra/simplify.hpp"
 #include "symmath/calculus/differentiate.hpp"
 #include "symmath/calculus/integrate.hpp"
 #include "symmath/core/identifier_generator.hpp"
@@ -29,6 +31,17 @@ inline Expression nth_derivative(const Expression& expression, const Expression&
 inline bool integrable_step(const IntegrationResult& step) {
   return step.resolved() &&
          (step.status == IntegrationStatus::Closed || step.status == IntegrationStatus::Conditional);
+}
+
+// Prefixo comum das provas de resíduo zero das famílias de EDO: full_simplify, depois
+// full_simplify(expand(...)) (produtos sobre somas ficam inertes em full_simplify sozinho).
+// Tiers acima deste prefixo permanecem locais (families: só isto; special: + rodadas com
+// domínio; exact: + normalize_powers/complex_expand/oráculo — fortalecer families é decisão
+// de dono, não refatoração).
+inline bool residual_zero_basic(const Expression& candidate) {
+  if (candidate.is_null()) return false;
+  if (expr_equal(full_simplify(candidate), number(0))) return true;
+  return expr_equal(full_simplify(expand(candidate)), number(0));
 }
 
 // Coleta determinística dos identificadores de símbolo presentes na árvore

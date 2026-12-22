@@ -21,6 +21,8 @@
 // DETERMINISMO C1: tabela de regras é dado POD constexpr; zero avaliação numérica (opt-in
 // desligada por decisão do dono — F10); sem estado global mutável; funções puras.
 #include "internal/ast_args.hpp"
+#include "internal/poly_canon.hpp"   // canon_rat_neg/add (aritmética canônica única)
+#include "internal/sqrt_detail.hpp"  // detail::exact_sqrt (raiz exata única)
 #include "solver/ode_common.hpp"   // collect_ids/fresh_constants (versões únicas)
 #include "solver/ode_special.hpp"
 
@@ -153,40 +155,20 @@ constexpr long long ORDER_OFFSET_CAP = 48;
 constexpr unsigned AUDIT_BUDGET = 8192;
 constexpr unsigned LAURENT_BUDGET = 512;
 
-// Raiz racional EXATA de g>0 (quadrado perfeito em Q): aproxima em double e VERIFICA ao quadrado
-// em aritmética Integer exata; qualquer hesitação ⇒ fracasso honesto (nunca palpite).
-std::optional<Integer> integer_square_root(const Integer& value) {
-  if (!value.fits_long_long()) return std::nullopt;
-  const long long magnitude = value.to_long_long();
-  if (magnitude < 0) return std::nullopt;
-  long long candidate = static_cast<long long>(static_cast<double>(magnitude) + 0.5);
-  while (candidate > 0 && candidate * candidate > magnitude) --candidate;
-  while ((candidate + 1) * (candidate + 1) <= magnitude) ++candidate;
-  if (candidate * candidate != magnitude) return std::nullopt;
-  return Integer(candidate);
-}
-
+// Raiz racional EXATA de g>0 (quadrado perfeito em Q): delega a detail::exact_sqrt
+// (dono único, sem aproximação em double). Contrato local preservado: zero NÃO é
+// "quadrado perfeito" nesta classe (o chamador exige g≠0 para a forma de Euler).
 std::optional<Rational> rational_square_root(const Rational& value) {
-  if (value.is_zero() || value.is_negative()) return std::nullopt;
-  const auto root_numerator = integer_square_root(value.numerator());
-  const auto root_denominator = integer_square_root(value.denominator());
-  if (!root_numerator || !root_denominator) return std::nullopt;
-  return Rational(*root_numerator, *root_denominator);
+  if (value.is_zero()) return std::nullopt;
+  return detail::exact_sqrt(value);
 }
 
-Rational rational_negate(const Rational& value) {
-  return Rational(-value.numerator(), value.denominator());
-}
-
+// rational_quotient: FICA local de propósito — denominador zero faz trap no construtor de
+// Rational (o chamador power==0 depende desse modo de falha); canon_rat_div devolveria
+// nullopt e mudaria o canal. rational_negate/rational_plus: versões únicas canon_rat_*.
 Rational rational_quotient(const Rational& left, const Rational& right) {
   return Rational(left.numerator() * right.denominator(),
                   left.denominator() * right.numerator());
-}
-
-Rational rational_plus(const Rational& left, const Rational& right) {
-  const Integer cross = left.numerator() * right.denominator() +
-                        right.numerator() * left.denominator();
-  return Rational(cross, left.denominator() * right.denominator());
 }
 
 Expression number_of_rational(const Rational& value) {
@@ -200,7 +182,7 @@ Expression number_of_rational(const Rational& value) {
 Expression shifted_exponent(const Expression& exponent, long long delta) {
   if (const auto value = exponent.try_rational())
     return number_of_rational(
-        rational_plus(*value, Rational(delta)));
+        canon_rat_add(*value, Rational(delta)));
   return full_simplify(make_add({exponent, number(delta)}));
 }
 
@@ -514,14 +496,14 @@ MatchProposal match_parametric(const LaurentMap& p_map, const LaurentMap& q_map)
     if (!alpha_value) return proposal;
     alpha = *alpha_value;
   }
-  proposal.weight = rational_quotient(rational_plus(Rational{1}, rational_negate(alpha)),
+  proposal.weight = rational_quotient(canon_rat_add(Rational{1}, canon_rat_neg(alpha)),
                                       Rational{2});
   const auto square = square_term_of(q_map);
   if (!square) return proposal;                 // Q sem quadrático: fora da classe
   const auto square_value = rational_coefficient(square->second);
   if (!square_value || square_value->is_zero()) return proposal;
   const auto root = rational_square_root(
-      square_value->is_negative() ? rational_negate(*square_value) : *square_value);
+      square_value->is_negative() ? canon_rat_neg(*square_value) : *square_value);
   if (!root) return proposal;                        // |g| não é quadrado perfeito em Q
   proposal.first = square_value->is_negative() ? 2 : 0;   // pares {I,K}={2,3}, {J,Y}={0,1}
   proposal.power = Rational(square->first + 2, 2);        // c = (2c−2+2)/2 — UMA divisão
@@ -799,6 +781,8 @@ constexpr int PROOF_ZERO_EXTRA_ROUNDS = 3;
 bool proof_zero(const Expression& coefficient, const Assumptions& domain) {
   const Expression simplified = full_simplify(coefficient);
   if (expr_equal(simplified, number(0))) return true;
+  // Segunda rodada sobre o SIMPLIFICADO (expand(simplified), não expand(coefficient) como em
+  // residual_zero_basic — força de prova deliberadamente distinta; não fundir sem goldens).
   if (expr_equal(full_simplify(expand(simplified)), number(0))) return true;
   Expression assumed = full_simplify(coefficient, domain);
   for (int round = 0; round <= PROOF_ZERO_EXTRA_ROUNDS && !assumed.is_null(); ++round) {
@@ -987,7 +971,7 @@ Expression fold_power_expression(const Expression& expression, unsigned& budget)
       if (!expr_equal(base, ast_arg_at(factors[j], 0))) continue;
       const auto exponent_j = ast_arg_at(factors[j], 1).try_rational();
       if (!exponent_j) continue;
-      sum = rational_plus(sum, *exponent_j);
+      sum = canon_rat_add(sum, *exponent_j);
       fractional = fractional || exponent_j->denominator() != Integer{1};
       consumed[j] = true;
       ++members;
