@@ -205,13 +205,13 @@ NSumResult absent_sum() {
   return result;   // status NotConverged + failure NotSupported por padrão: ausência declarada
 }
 
-// Validação estrutURAL compartilhada (índice símbolo, step racional != 0) — única fonte dos
-// rejects deste arquivo; extremos continuam sendo domain logic do chamador.
+// Validação estrutURAL compartilhada (índice símbolo, step racional != 0) — nullopt em
+// entrada inválida (ausência declarada no chamador); extremos seguem sendo domain logic.
 std::optional<std::pair<Expression, Rational>> validated_index_step(
     const Expression& index, const Expression& step_expr) {
-  require_symbol(index, "n_sum/n_product: índice deve ser símbolo");
+  if (index.type() != NodeType::Symbol) return std::nullopt;
   const auto step = step_expr.try_rational();
-  if (!step || step->is_zero()) reject("n_sum/n_product: step deve ser racional != 0");
+  if (!step || step->is_zero()) return std::nullopt;
   return std::make_pair(index, *step);
 }
 
@@ -342,10 +342,7 @@ NSumResult sum_or_accelerated(const Expression& term, const Expression& index,
                               const Expression& step_expr, const NSumOptions& options) {
   const auto operands = finite_operands(index, first_expr, last_expr, step_expr);
   if (operands) return finite_accumulation(term, index, *operands, Rational(0), false);
-  if (index.type() != NodeType::Symbol) {                  // unreachable via finite path
-    validated_index_step(index, step_expr);                // dispara o mesmo reject canônico
-    return absent_sum();
-  }
+  if (index.type() != NodeType::Symbol) return absent_sum();  // unreachable via finite path
   const auto step = step_expr.try_rational();
   const auto first = first_expr.try_rational();
   if (!step || !first || last_expr.try_rational()) return absent_sum();

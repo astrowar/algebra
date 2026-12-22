@@ -789,7 +789,11 @@ std::optional<EigenResult> attempt_higher_degree(long long degree, const RatGrid
 }  // namespace
 
 EigenResult eigensystem(const Matrix& matrix, ClosedFormPolicy) {
-  if (matrix.rows() != matrix.cols()) reject("eigensystem: exige matriz quadrada");
+  if (matrix.rows() != matrix.cols()) {
+    EigenResult refused;
+    refused.failure = FailureKind::InvalidArgument;
+    return refused;
+  }
   /* [SPRINT-2/F1]chokepoint local: pares publicados com failure==None saíram de charpoly+Bareiss
    * /Cardano/Ruffini (aritmética exata em Q, sem segunda verdade) => ExactComputation; recusas
    * tipadas (unsupported/parametric fallback sem prova) ficam no default Unverified. */

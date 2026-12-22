@@ -148,8 +148,12 @@ BoundedValue bracketed_root(const Expression& equation, const Expression& unknow
                             const Expression& initial_estimate) {
   const auto func = equation_as_function(equation);
   const auto estimate = initial_estimate.try_rational();
-  if (!func || !estimate)
-    reject("bracketed_root: exige equação amostrável e estimativa racional");
+  if (!func || !estimate) {
+    BoundedValue absent;
+    absent.status = NumericStatus::GoalNotReached;
+    absent.failure = FailureKind::InvalidArgument;
+    return absent;
+  }
   const SeedResult seeded = seed_bracket(*func, unknown, *estimate);
   if (seeded.status == SeedStatus::NotSampleable) {
     BoundedValue absent;

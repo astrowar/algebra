@@ -382,10 +382,14 @@ CriticalPointReport classify_critical_point_impl(const Expression& f, const Vect
   CriticalPointReport report;
   const auto entries = normalized_vars(vars);
   if (entries.empty()) {
-    reject("classify_critical_point: vars vazias — use vector_ops_empty_vars na face que reporta");
+    report.failure = FailureKind::InvalidArgument;
+    report.reason = "classify_critical_point: vars vazias";
+    return report;
   }
   if (point.size() != entries.size()) {
-    reject("classify_critical_point: dimensao do ponto != numero de variaveis");
+    report.failure = FailureKind::InvalidArgument;
+    report.reason = "classify_critical_point: dimensao do ponto != numero de variaveis";
+    return report;
   }
   // Substituicao SIMULTÂNEA (finding F8): x->px e y->py de uma vez, sem reação em corrente.
   std::vector<Replacement> replacements;

@@ -710,7 +710,8 @@ FindRootResult find_root(const std::vector<Expression>& equations_or_functions,
 FindRootResult find_root_bracketed(const Expression& function, const Expression& variable,
                                    const Rational& lower, const Rational& upper,
                                    const NumericOptions& options) {
-  if (!(lower < upper)) reject("find_root_bracketed: exige lower < upper");
+  if (!(lower < upper))
+    return absent_root(FailureKind::InvalidArgument, NumericStatus::NotConverged, 0);
   const auto flo = eval_exact(function, variable, lower);
   const auto fup = eval_exact(function, variable, upper);
   if (!flo || !fup) return absent_root(FailureKind::NotSupported, NumericStatus::NotConverged, 2);

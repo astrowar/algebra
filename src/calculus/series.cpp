@@ -1017,11 +1017,10 @@ SeriesSumOutcome named_refusal(SeriesSumStatus status, FailureKind failure) {
 
 constexpr long long kSumIndexCap = 64;   // teto local do índice inicial (espelho de kMaxOrder)
 
-long long validated_start(const Expression& lower) {
+std::optional<long long> validated_start(const Expression& lower) {
   const auto value = int_literal(lower);
-  if (!value) reject("series_sum: limite inferior deve ser um inteiro");
-  if (*value < -kSumIndexCap || *value > kSumIndexCap)
-    reject_overflow("series_sum: limite inferior acima do teto local ±64");
+  if (!value) return std::nullopt;
+  if (*value < -kSumIndexCap || *value > kSumIndexCap) return std::nullopt;
   return *value;
 }
 
@@ -1193,8 +1192,10 @@ std::optional<SeriesSumOutcome> geometric_split(const Expression& folded, const 
 SeriesSumOutcome series_sum(const Expression& term, const Expression& index,
                             const Expression& lower, const Assumptions& hypotheses) {
   if (index.type() != NodeType::Symbol)
-    reject("series_sum: o índice do somatório deve ser um símbolo");
-  const long long start = validated_start(lower.is_null() ? number(0) : lower);
+    return named_refusal(SeriesSumStatus::RefusedOutOfFamily, FailureKind::InvalidArgument);
+  const auto start = validated_start(lower.is_null() ? number(0) : lower);
+  if (!start)
+    return named_refusal(SeriesSumStatus::RefusedOutOfFamily, FailureKind::InvalidArgument);
   const Expression folded = calc_detail::fold_exact(term);   // wrappers triviais ((e)*1, e+0) morrem aqui
   if (const auto zero = folded.try_rational(); zero && zero->is_zero()) {
     // TODOS os termos são identicamente nulos: Σ 0 = 0 convergido não importa a razão (prova direta).
@@ -1206,13 +1207,13 @@ SeriesSumOutcome series_sum(const Expression& term, const Expression& index,
   }
   // [DEC-36 A1] split-linearidade: o fold acima já achatou o Add; soma de somandos só publica se
   // CADA parte passa os mesmos gates DEC-32 do termo único (composição pura, zero API nova).
-  if (const auto split = geometric_split(folded, index, start, hypotheses)) return *split;
+  if (const auto split = geometric_split(folded, index, *start, hypotheses)) return *split;
   const auto reading = read_geometric(folded, index);
   if (!reading)
     return named_refusal(SeriesSumStatus::RefusedOutOfFamily, FailureKind::NotSupported);
   TRACE_STEP("series/sum", term, Expression(),
              "fatia GEOMETRICA: leitor estrutural a*r^k; divergente/recusa nunca publicam numero");
-  return classify_reading(*reading, start, hypotheses);
+  return classify_reading(*reading, *start, hypotheses);
 }
 
 }  // namespace symmath
