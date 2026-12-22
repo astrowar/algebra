@@ -537,6 +537,76 @@ Expression scale_by(const Expression& coeff, const Expression& body) {
   return fold_exact(make_mul({coeff, body}));
 }
 
+// Normalizador de PROVA (não-canônico): combina potências da MESMA base somando os
+// expoentes — b^e1·b^e2 → b^(e1+e2) e (b^e)^m → b^(e·m) para m inteiro. Sob a convenção
+// log-principal da casa (pow(b,z) = exp(z·ln b)) a soma de expoentes vale sem restrição de
+// ramo (soma de exponenciais); a torre só colapsa com expoente externo inteiro (produto
+// iterado). expand()/fold_exact só combinam expoentes INTEIROS (medido: x^(I+1)·x^(-1) ficava
+// sem dobrar e o oráculo rejeitava primitivas corretas de x^p). Prova-side apenas: o
+// contrato público de expand permanece intacto.
+Expression combine_same_base_powers(const Expression& expression) {
+  if (expression.is_null()) return expression;
+  if (expression.type() == NodeType::Add || expression.type() == NodeType::Fn) {
+    std::vector<Expression> arguments;
+    for (std::size_t i = 0; i < ast_arg_count(expression); ++i)
+      arguments.push_back(combine_same_base_powers(ast_arg_at(expression, i)));
+    // rebuild_node preserva o payload do nó-fonte (fn_kind de Fn etc.) — rebuild() o perderia.
+    return Expression(rebuild_node(expression, arguments, "combine_same_base_powers"));
+  }
+  if (expression.type() == NodeType::Pow && ast_arg_count(expression) == 2) {
+    // Torre (b^e)^m com m inteiro: colapsa antes da varredura de fatores.
+    const Expression base = combine_same_base_powers(ast_arg_at(expression, 0));
+    const Expression exponent = combine_same_base_powers(ast_arg_at(expression, 1));
+    if (base.type() == NodeType::Pow && ast_arg_count(base) == 2) {
+      if (const auto m = exponent.try_rational(); m && m->is_integer()) {
+        const Expression merged = fold_exact(
+            make_mul({ast_arg_at(base, 1), number(m->numerator().to_long_long())}));
+        if (!merged.is_null())
+          return combine_same_base_powers(make_pow(ast_arg_at(base, 0), merged));
+      }
+    }
+    return make_pow(base, exponent);
+  }
+  if (expression.type() != NodeType::Mul) return expression;
+  std::vector<Expression> factors;
+  canon_flatten(expression, NodeType::Mul, factors);
+  std::vector<Expression> bases;
+  std::vector<Expression> exponents;
+  std::vector<Expression> plain;
+  for (const Expression& factor : factors) {
+    const Expression normalized = combine_same_base_powers(factor);
+    Expression base;
+    Expression exponent;
+    if (normalized.type() == NodeType::Pow && ast_arg_count(normalized) == 2) {
+      base = ast_arg_at(normalized, 0);
+      exponent = ast_arg_at(normalized, 1);
+    } else {
+      // Fator nu vale como expoente 1 (b·b^e → b^(e+1)); o fold_exact final simplifica
+      // b^1 → b quando o grupo não funde com nada.
+      base = normalized;
+      exponent = number(1);
+    }
+    std::size_t slot = 0;
+    while (slot < bases.size() && !expr_equal(bases[slot], base)) ++slot;
+    if (slot == bases.size()) {
+      bases.push_back(base);
+      exponents.push_back(exponent);
+    } else {
+      const Expression merged = fold_exact(make_add({exponents[slot], exponent}));
+      if (!merged.is_null()) exponents[slot] = merged;
+      else plain.push_back(normalized);
+    }
+  }
+  std::vector<Expression> result = plain;
+  for (std::size_t i = 0; i < bases.size(); ++i) {
+    if (expr_equal(exponents[i], number(0))) continue;   // b^0 = 1: some do produto
+    result.push_back(make_pow(bases[i], exponents[i]));
+  }
+  if (result.empty()) return number(1);
+  if (result.size() == 1) return result.front();
+  return fold_exact(make_mul(result));
+}
+
 bool confirms_antiderivative(const Expression& integrand, const Expression& primitive,
                              const Expression& var) {
   if (integrand.is_null() || primitive.is_null()) return false;
@@ -545,8 +615,10 @@ bool confirms_antiderivative(const Expression& integrand, const Expression& prim
   // Dobra os DOIS lados após expand: funde associações e números exatos, tornando
   // identidades com divisão (f'/f, potências racionais) prováveis por igualdade
   // estrutural sem segundo normalizador — fold/poly_canon são a camada compartilhada.
-  const Expression left = fold_exact(expand(derived));
-  const Expression right = fold_exact(expand(integrand));
+  // combine_same_base_powers fecha a lacuna de expoentes não-inteiros (x^(I+1)·x^(-1) →
+  // x^I) que expand() não cobre; prova-side, sem tocar o contrato público.
+  const Expression left = combine_same_base_powers(fold_exact(expand(derived)));
+  const Expression right = combine_same_base_powers(fold_exact(expand(integrand)));
   if (expr_equal(left, right)) return true;
   if (equivalent(left, right)) return true;
   // [L1] Terceira perna: cancelamento RACIONAL canônico (produto cruzado num/den da camada

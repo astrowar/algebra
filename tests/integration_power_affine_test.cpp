@@ -67,9 +67,65 @@ void nao_afim_recusa() {
 
 }  // namespace
 
+// Potências de expoente GERAL (simbólico/complexo, livre de x): ∫u^p dx = u^(p+1)/(jac·(p+1)).
+// Antes, toda linha de potência exigia expoente racional — intg(x^I,x) recusava. A derivada
+// de potência com expoente constante usa a regra direta (diff_power), não a forma logarítmica.
+void potencias_expoente_geral() {
+  group("potencias_expoente_geral");
+  // Expoentes simbólicos entre parênteses: o parser DSL de testes só aceita dígito ou
+  // expressão parentizada no expoente (x^a cru cai em parse_error → trap).
+  for (const char* dsl : {"x^(I)", "x^(2*I)", "x^(a)", "(2*x+1)^(a)", "x^(-1*I)", "x^(I+1)",
+                          "2*x^(I)", "x^(I) + x^(2*I)"}) {
+    const Expression x = symbol("x");
+    const Expression f = net::parse_expression(dsl);
+    const IntegrationResult r = integrate(f, x);
+    if (!r.resolved()) {
+      check(false, std::string("intg(") + dsl + ",x): expoente geral deveria fechar mas RECUSOU");
+      continue;
+    }
+    check(calc_detail::confirms_antiderivative(f, r.value, x),
+          std::string("intg(") + dsl + ",x): resíduo PROVADO d/dx(F)-f==0");
+  }
+  // Guarda negativa: expoente dependente de x (x^x) continua ausência — a regra direta é
+  // só para expoente constante; a forma logarítmica geral segue sem dobrar no oráculo.
+  check(!integrate(net::parse_expression("x^(x)"), symbol("x")).resolved(),
+        "intg(x^(x),x): expoente dependente de x recusa (ausência, não palpite)");
+}
+
+// Potências de SOMA com expoentes simbólicos/complexos: expansão binomial local
+// ((x^I + x^(2I))^4 = x^(4I) + 4x^(5I) + 6x^(6I) + 4x^(7I) + x^(8I)); expand() só dobra
+// expoentes inteiros, logo a prova de resíduo corre contra a forma expandida declarada
+// aqui (coeficientes binomiais — expectativa matemática independente do motor).
+void potencias_de_somas() {
+  group("potencias_de_somas");
+  struct CasoSoma {
+    const char* dsl;
+    const char* expandido;
+  };
+  // Expoentes simbólicos parentizados (mesma restrição do parser DSL acima).
+  static const CasoSoma casos[] = {
+      {"(x^(I) + x^(2*I))^2", "x^(2*I) + 2*x^(3*I) + x^(4*I)"},
+      {"(x^(I) + x^(2*I))^4", "x^(4*I) + 4*x^(5*I) + 6*x^(6*I) + 4*x^(7*I) + x^(8*I)"},
+      {"(x^(a) + x^(2*a))^4", "x^(4*a) + 4*x^(5*a) + 6*x^(6*a) + 4*x^(7*a) + x^(8*a)"},
+      {"(x^(I) + 1)^2", "x^(2*I) + 2*x^(I) + 1"},
+  };
+  for (const auto& c : casos) {
+    const Expression x = symbol("x");
+    const IntegrationResult r = integrate(net::parse_expression(c.dsl), x);
+    if (!r.resolved()) {
+      check(false, std::string("intg(") + c.dsl + ",x): expansão binomial deveria fechar mas RECUSOU");
+      continue;
+    }
+    check(calc_detail::confirms_antiderivative(net::parse_expression(c.expandido), r.value, x),
+          std::string("intg(") + c.dsl + ",x): resíduo PROVADO contra a forma expandida");
+  }
+}
+
 int symmath_suite_integration_power_affine() {
   potencias_afins();
   nao_afim_recusa();
+  potencias_expoente_geral();
+  potencias_de_somas();
   return 0;
 }
 

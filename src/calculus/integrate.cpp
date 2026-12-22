@@ -1051,16 +1051,113 @@ std::optional<Expression> row_derivative_pair(const Expression& e, const Express
   return std::nullopt;
 }
 
+// Multiplica dois fatores combinando potências da MESMA base com expoente simbólico/complexo:
+// b^e1 · b^e2 → b^(e1+e2), b · b^e → b^(e+1), (b^e)^m → b^(m·e) (m inteiro). A álgebra de
+// potências da camada canônica só cobre expoentes INTEIROS (medido: expand não dobra
+// x^a·x^(2a) nem (x^a)^2); aqui a combinação é local à integração e o oráculo confirma.
+std::optional<Expression> multiply_powers_combined(const Expression& left,
+                                                   const Expression& right) {
+  auto tower_collapse = [](const Expression& node) -> std::optional<Expression> {
+    if (node.type() != NodeType::Pow || ast_arg_count(node) != 2) return std::nullopt;
+    const Expression inner = ast_arg_at(node, 0);
+    if (inner.type() != NodeType::Pow || ast_arg_count(inner) != 2) return std::nullopt;
+    const auto m = ast_arg_at(node, 1).try_rational();
+    if (!m || !m->is_integer()) return std::nullopt;
+    const Expression shifted =
+        calc_detail::fold_exact(make_mul({ast_arg_at(inner, 1), number(m->numerator().to_long_long())}));
+    if (shifted.is_null()) return std::nullopt;
+    return make_pow(ast_arg_at(inner, 0), shifted);
+  };
+  if (const auto collapsed = tower_collapse(left)) return multiply_powers_combined(*collapsed, right);
+  if (const auto collapsed = tower_collapse(right)) return multiply_powers_combined(left, *collapsed);
+  if (left.type() == NodeType::Pow && ast_arg_count(left) == 2 &&
+      right.type() == NodeType::Pow && ast_arg_count(right) == 2 &&
+      expr_equal(ast_arg_at(left, 0), ast_arg_at(right, 0))) {
+    const Expression shifted =
+        calc_detail::fold_exact(make_add({ast_arg_at(left, 1), ast_arg_at(right, 1)}));
+    if (shifted.is_null()) return std::nullopt;
+    return make_pow(ast_arg_at(left, 0), shifted);
+  }
+  if (left.type() == NodeType::Pow && ast_arg_count(left) == 2 &&
+      expr_equal(ast_arg_at(left, 0), right)) {
+    const Expression shifted = calc_detail::fold_exact(make_add({ast_arg_at(left, 1), number(1)}));
+    if (shifted.is_null()) return std::nullopt;
+    return make_pow(ast_arg_at(left, 0), shifted);
+  }
+  if (right.type() == NodeType::Pow && ast_arg_count(right) == 2 &&
+      expr_equal(ast_arg_at(right, 0), left)) {
+    const Expression shifted = calc_detail::fold_exact(make_add({ast_arg_at(right, 1), number(1)}));
+    if (shifted.is_null()) return std::nullopt;
+    return make_pow(ast_arg_at(right, 0), shifted);
+  }
+  const Expression product = calc_detail::fold_exact(make_mul({left, right}));
+  return product.is_null() ? std::nullopt : std::optional<Expression>{product};
+}
+
+// Expansão binomial/multinomial de Pow(Add, inteiro não-negativo) quando expand() não dobra
+// (expoentes simbólicos/complexos nas parcelas, ex.: (x^I + x^(2I))^4). Multiplicação
+// repetida com combinação de potências da mesma base e coleta de termos iguais por
+// igualdade estrutural; teto anti-explosão combinatória. O oráculo confirma no topo.
+std::optional<Expression> expand_power_of_sum(const Expression& e) {
+  if (e.type() != NodeType::Pow || ast_arg_count(e) != 2) return std::nullopt;
+  const Expression base = ast_arg_at(e, 0);
+  if (base.type() != NodeType::Add) return std::nullopt;
+  const auto exponent = ast_arg_at(e, 1).try_rational();
+  if (!exponent || !exponent->is_integer()) return std::nullopt;
+  const long long n = exponent->numerator().to_long_long();
+  if (n < 0 || n > 8) return std::nullopt;
+  std::vector<Expression> terms{number(1)};
+  for (long long step = 0; step < n; ++step) {
+    std::vector<Expression> next;
+    for (const Expression& term : terms)
+      for (std::size_t i = 0; i < ast_arg_count(base); ++i) {
+        const auto combined = multiply_powers_combined(term, ast_arg_at(base, i));
+        if (!combined) return std::nullopt;
+        next.push_back(*combined);
+      }
+    terms = std::move(next);
+  }
+  // Coleta de termos iguais (mesma forma estrutural) com coeficiente inteiro.
+  std::vector<Expression> distinct;
+  std::vector<long long> counts;
+  for (const Expression& term : terms) {
+    std::size_t slot = 0;
+    while (slot < distinct.size() && !expr_equal(distinct[slot], term)) ++slot;
+    if (slot == distinct.size()) {
+      distinct.push_back(term);
+      counts.push_back(1);
+    } else {
+      ++counts[slot];
+    }
+  }
+  std::vector<Expression> sum_terms;
+  for (std::size_t i = 0; i < distinct.size(); ++i)
+    sum_terms.push_back(counts[i] == 1 ? distinct[i] : make_mul({number(counts[i]), distinct[i]}));
+  const Expression expanded =
+      sum_terms.size() == 1 ? sum_terms.front() : calc_detail::fold_exact(make_add(sum_terms));
+  return expanded.is_null() ? std::nullopt : std::optional<Expression>{expanded};
+}
+
 // Fallback de DISTRIBUTIVIDADE/binômio: expand() expõe estrutura somática escondida em produtos
 // (x²·(1+x²)² = x²+2x⁴+x⁶ ⇒ linearidade + regra de potência fecham). Técnica algébrica genérica:
 // nenhuma forma específica é casada. Ciclos evitados pela trilha (integrandos já vistos abortam).
 std::optional<Expression> row_expand_fallback(const Expression& e, const Expression& x, int depth,
                                               const calc_integ::IntegrationTrail& trail, const IntegRun& options) {
   const Expression expanded = expand(e);
-  if (expanded.is_null() || expr_equal(expanded, e)) return std::nullopt;
-  calc_integ::IntegrationTrail deeper = trail;
-  deeper.push_back(e);
-  return integrate_node(expanded, x, depth + 1, deeper, options);
+  if (!expanded.is_null() && !expr_equal(expanded, e)) {
+    calc_integ::IntegrationTrail deeper = trail;
+    deeper.push_back(e);
+    return integrate_node(expanded, x, depth + 1, deeper, options);
+  }
+  // expand() só dobra expoentes inteiros: Pow(Add, inteiro) com parcelas de expoente
+  // simbólico/complexo (x^I + x^(2I))^4 entra pela expansão binomial local acima.
+  if (const auto symbolic = expand_power_of_sum(e)) {
+    if (expr_equal(*symbolic, e)) return std::nullopt;
+    calc_integ::IntegrationTrail deeper = trail;
+    deeper.push_back(e);
+    return integrate_node(*symbolic, x, depth + 1, deeper, options);
+  }
+  return std::nullopt;
 }
 
 // --- NÍVEL L9/L8: pipeline de quociente racional -----------------------------------------------
@@ -1358,20 +1455,35 @@ std::optional<Expression> row_pow_base_a(const Expression& e, const Expression& 
 std::optional<Expression> row_pow_param_affine(const Expression& e, const Expression& x) {
   if (e.type() != NodeType::Pow || ast_arg_count(e) != 2) return std::nullopt;
   const Expression u = ast_arg_at(e, 0);
-  const auto n = ast_arg_at(e, 1).try_rational();
-  if (!n || *n == Rational{-1}) return std::nullopt;             // n=-1: família log (outra linha)
-  if (calc_detail::free_of(u, x)) return std::nullopt;           // u constante: regra de potência pura
+  const Expression p = ast_arg_at(e, 1);
+  if (const auto n = p.try_rational()) {
+    if (*n == Rational{-1}) return std::nullopt;             // n=-1: família log (outra linha)
+    if (calc_detail::free_of(u, x)) return std::nullopt;     // u constante: regra de potência pura
+    const auto jac = differentiate(u, x);
+    if (jac.is_null() || !calc_detail::free_of(jac, x)) return std::nullopt;   // jacobiana constante
+    const Rational raised_power = canon_rat_add(*n, Rational{1});
+    const Expression raised = make_pow(u, canon_rat_expr(raised_power));
+    const Expression denominator = calc_detail::fold_exact(
+        make_mul({canon_rat_expr(raised_power), jac}));
+    const Expression primitive =
+        calc_detail::fold_exact(make_mul({raised, make_pow(denominator, rational(-1, 1))}));
+    TRACE_STEP("integrate/row_pow_param_affine", e, primitive,
+               "BUG-INT grupo 6: (m·x+b)^n → (m·x+b)^(n+1)/((n+1)·m) sob jacobiana paramétrica");
+    return primitive;
+  }
+  // Expoente GERAL (simbólico/complexo, ex. I): ∫u^p dx = u^(p+1)/(jac·(p+1)) vale para
+  // qualquer p com jacobiana constante (medido: x^I, (2x+1)^a recusavam — toda linha de
+  // potência exigia expoente racional). Pré-condições fail-closed: p livre de x (x^x NÃO
+  // entra) e p+1 ≠ 0 (p == -1 é a família log); o oráculo confirma toda proposta.
+  if (calc_detail::free_of(u, x) || !calc_detail::free_of(p, x)) return std::nullopt;
   const auto jac = differentiate(u, x);
-  if (jac.is_null() || !calc_detail::free_of(jac, x)) return std::nullopt;   // jacobiana constante
-  const Rational raised_power = canon_rat_add(*n, Rational{1});
-  const Expression raised = make_pow(u, canon_rat_expr(raised_power));
-  const Expression denominator = calc_detail::fold_exact(
-      make_mul({canon_rat_expr(raised_power), jac}));
-  const Expression primitive =
-      calc_detail::fold_exact(make_mul({raised, make_pow(denominator, rational(-1, 1))}));
-  TRACE_STEP("integrate/row_pow_param_affine", e, primitive,
-             "BUG-INT grupo 6: (m·x+b)^n → (m·x+b)^(n+1)/((n+1)·m) sob jacobiana paramétrica");
-  return primitive;
+  if (jac.is_null() || !calc_detail::free_of(jac, x)) return std::nullopt;
+  const Expression shifted = calc_detail::fold_exact(make_add({p, number(1)}));
+  if (shifted.is_null() || expr_equal(shifted, number(0))) return std::nullopt;   // p == -1
+  const Expression denominator = calc_detail::fold_exact(make_mul({shifted, jac}));
+  if (denominator.is_null()) return std::nullopt;
+  return calc_detail::fold_exact(
+      make_mul({make_pow(u, shifted), make_pow(denominator, rational(-1, 1))}));
 }
 
 /* [BUG-INT/campanha grupo 6] Recíprocas de radicais lineares (G&R 2.2xx), duas fatias MÔNICAS
@@ -1906,15 +2018,27 @@ std::optional<Expression> verified_primitive(const Expression& e, const Expressi
   // Segunda perna: confirmação contra a forma COLAPSADA do integrando (identidade matemática
   // sob expoente externo inteiro — mesma regra de soundness da fusão canônica).
   const auto collapsed = collapse_tower(e);
-  if (expr_equal(collapsed, e)) return std::nullopt;
-  if (!confirms_antiderivative(collapsed, *candidate, x)) {
-    TRACE_STEP("integrate/oracle_confirm", e, Expression(),
-               "proposta REJEITADA: derivacao nao confirma nem na forma colapsada");
-    return std::nullopt;
+  if (!expr_equal(collapsed, e)) {
+    if (confirms_antiderivative(collapsed, *candidate, x)) {
+      TRACE_STEP("integrate/oracle_confirm", e, *candidate,
+                 "oraculo confirmou contra a forma colapsada do integrando");
+      return candidate;
+    }
   }
-  TRACE_STEP("integrate/oracle_confirm", e, *candidate,
-             "oraculo confirmou contra a forma colapsada do integrando");
-  return candidate;
+  // Terceira perna: expansão binomial local de Pow(Add, inteiro) com expoentes
+  // simbólicos/complexos (mesma identidade que row_expand_fallback propõe — a álgebra de
+  // expand() só cobre expoentes inteiros, logo a comparação direta não dobra
+  // (x^I + x^(2I))^2; a forma expandida é provável termo a termo).
+  if (const auto symbolic = expand_power_of_sum(e)) {
+    if (!expr_equal(*symbolic, e) && confirms_antiderivative(*symbolic, *candidate, x)) {
+      TRACE_STEP("integrate/oracle_confirm", e, *candidate,
+                 "oraculo confirmou contra a forma expandida (binomial simbólico)");
+      return candidate;
+    }
+  }
+  TRACE_STEP("integrate/oracle_confirm", e, Expression(),
+             "proposta REJEITADA: derivacao nao confirma em nenhuma forma equivalente");
+  return std::nullopt;
 }
 
 /* [QUAD-PARAM] Diagnostico estrutural: o integrando é RECÍPROCO de um denominador QUADRATICO que
