@@ -8,6 +8,9 @@
 
 #include "calc_detail.hpp"
 #include "symmath/algebra/rational.hpp"   // together(): forma racional do candidato
+#include "symmath/algebra/simplify.hpp"   // [SER-RAD] simplifica a razão a_{k+1}/a_k
+#include "symmath/algebra/structural.hpp"  // [SER-RAD] substitute(k → k+1)
+#include "symmath/calculus/limit.hpp"      // [SER-RAD] lim da razão em k → ∞
 #include "symmath/core/identifier_generator.hpp"
 #include "symmath/core/trap.hpp"
 
@@ -110,6 +113,136 @@ SeriesData multivariate_series(const Expression& expression,
   }
   data.expression = *rendered;
   return data;
+}
+
+// --- Raio de convergência (SER-RAD) -------------------------------------------
+namespace {
+
+bool radius_mentions(const Expression& e, const Expression& var) {
+  if (expr_equal(e, var)) return true;
+  const std::size_t n = ast_arg_count(e);
+  for (std::size_t i = 0; i < n; ++i)
+    if (radius_mentions(ast_arg_at(e, i), var)) return true;
+  return false;
+}
+
+// Polinômio em `index` puro: canon_polynomial aceita, e nenhum átomo Fn (gamma etc.)
+// — espelha o gate de multivariate_series.
+bool is_polynomial_in(const Expression& e) {
+  CanonBudget budget{4096};
+  CanonAtoms registry;
+  const auto poly = canon_polynomial(e, Assumptions{}, budget, &registry);
+  if (!poly) return false;
+  for (const auto& atom_entry : registry)
+    if (atom_entry.second.type() == NodeType::Fn) return false;
+  return true;
+}
+
+bool is_gamma_of_index(const Expression& e, const Expression& index, long long shift) {
+  if (e.type() != NodeType::Fn || e.fn_kind() != FnKind::Gamma || ast_arg_count(e) != 1) return false;
+  const Expression arg = ast_arg_at(e, 0);
+  if (shift == 0) return expr_equal(arg, index);
+  // index + 1 — fold_exact pode publicar add(1, index) ou add(index, 1).
+  if (arg.type() != NodeType::Add || ast_arg_count(arg) != 2) return false;
+  const auto is_one = [](const Expression& e) {
+    const auto r = e.try_rational();
+    return r && r->is_integer() && r->numerator().to_long_long() == 1;
+  };
+  return (expr_equal(ast_arg_at(arg, 0), index) && is_one(ast_arg_at(arg, 1))) ||
+         (expr_equal(ast_arg_at(arg, 1), index) && is_one(ast_arg_at(arg, 0)));
+}
+
+RadiusOfConvergenceResult radius_unknown() {
+  RadiusOfConvergenceResult result;
+  result.failure = FailureKind::NotSupported;
+  return result;
+}
+
+RadiusOfConvergenceResult radius_decided(Expression radius, RadiusDecision decision) {
+  RadiusOfConvergenceResult result;
+  result.radius = std::move(radius);
+  result.decided_by = decision;
+  result.failure = FailureKind::None;
+  return result;
+}
+
+// 1/|L| como Expression; nulo se L == 0 (chamador decide ∞) ou divisão indisponível.
+Expression inv_abs_rational(const Rational& value) {
+  const Rational mag = value.is_negative() ? canon_rat_neg(value) : value;
+  const auto inv = canon_rat_div(Rational{1}, mag);
+  return inv ? canon_rat_expr(*inv) : Expression{};
+}
+
+}  // namespace
+
+RadiusOfConvergenceResult radius_of_convergence(const Expression& coefficient, const Expression& index,
+                                                const Assumptions& hypotheses) {
+  (void)hypotheses;  // c simbólico hoje ⇒ unknown (ver header)
+  if (coefficient.is_null() || index.type() != NodeType::Symbol)
+    reject("radius_of_convergence: coeficiente e índice símbolo exigidos");
+  const Expression folded = calc_detail::fold_exact(coefficient);
+  if (folded.is_null()) return radius_unknown();
+  if (const auto r = folded.try_rational(); r && r->is_zero())
+    return radius_decided(positive_infinity(), RadiusDecision::None);  // série identicamente nula
+  if (!radius_mentions(folded, index))
+    return radius_decided(number(1), RadiusDecision::RatioTest);  // a_k constante ≠ 0: razão → 1
+
+  std::vector<Expression> factors;
+  canon_flatten(folded, NodeType::Mul, factors);
+
+  // Fatorial: gamma(k) = (k−1)!, gamma(k+1) = k! ⇒ razão → ∞ (R = 0); inverso ⇒ R = ∞.
+  bool has_factorial = false, has_inv_factorial = false;
+  for (const Expression& factor : factors) {
+    if (factor.type() == NodeType::Pow && ast_arg_count(factor) == 2) {
+      if (const auto expo = ast_arg_at(factor, 1).try_rational();
+          expo && expo->is_integer() && expo->numerator().fits_long_long() &&
+          expo->numerator().to_long_long() == -1 &&
+          (is_gamma_of_index(ast_arg_at(factor, 0), index, 0) ||
+           is_gamma_of_index(ast_arg_at(factor, 0), index, 1)))
+        has_inv_factorial = true;
+    } else if (is_gamma_of_index(factor, index, 0) || is_gamma_of_index(factor, index, 1)) {
+      has_factorial = true;
+    }
+  }
+  if (has_factorial != has_inv_factorial)
+    return radius_decided(has_factorial ? number(0) : positive_infinity(), RadiusDecision::RatioTest);
+
+  // c^k · polinômio(k), c racional literal ⇒ R = 1/|c|.
+  for (const Expression& factor : factors) {
+    if (factor.type() != NodeType::Pow || ast_arg_count(factor) != 2 ||
+        !expr_equal(ast_arg_at(factor, 1), index))
+      continue;
+    const auto c = ast_arg_at(factor, 0).try_rational();
+    if (!c) continue;
+    std::vector<Expression> rest;
+    for (const Expression& other : factors)
+      if (!expr_equal(other, factor)) rest.push_back(other);
+    const Expression remainder = rest.empty() ? number(1) : calc_detail::fold_exact(make_mul(rest));
+    if (remainder.is_null() || !is_polynomial_in(remainder)) continue;
+    if (c->is_zero())  // 0^k: série finita (só k = 0)
+      return radius_decided(positive_infinity(), RadiusDecision::RatioTest);
+    const Expression inv = inv_abs_rational(*c);
+    return inv.is_null() ? radius_unknown() : radius_decided(inv, RadiusDecision::RatioTest);
+  }
+
+  // Teste da razão genérico: L = lim_{k→∞} |a_{k+1}/a_k|.
+  const Expression shifted =
+      substitute(folded, {Replacement{index, make_add({index, number(1)})}});
+  if (shifted.is_null()) return radius_unknown();
+  Expression ratio = calc_detail::fold_exact(make_mul({shifted, make_pow(folded, number(-1))}));
+  if (ratio.is_null()) return radius_unknown();
+  const Expression simplified = simplify(ratio);
+  if (!simplified.is_null()) ratio = simplified;
+  const LimitResult lr = limit(ratio, limit_point(index, positive_infinity()));
+  if (!lr.resolved()) return radius_unknown();
+  if (is_extended(lr.value) && extended_kind_of(lr.value) == ExtendedKind::PosInfinity)
+    return radius_decided(number(0), RadiusDecision::RatioTest);
+  if (const auto L = lr.value.try_rational()) {
+    if (L->is_zero()) return radius_decided(positive_infinity(), RadiusDecision::RatioTest);
+    const Expression inv = inv_abs_rational(*L);
+    return inv.is_null() ? radius_unknown() : radius_decided(inv, RadiusDecision::RatioTest);
+  }
+  return radius_unknown();
 }
 
 }  // namespace symmath

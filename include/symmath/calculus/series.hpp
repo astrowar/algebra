@@ -145,4 +145,29 @@ SYMMATH_API SeriesData asymptotic_series(const Expression& expression, const Exp
 SYMMATH_API SeriesData multivariate_series(const Expression& expression,
                                            const std::vector<Expression>& variables, long long order);
 
+// --- Raio de convergência (P-C / SER-RAD, S20 caps 10-11) -------------------
+/// Como o raio foi decidido. Append-only.
+enum class RadiusDecision { None, RatioTest };
+
+struct RadiusOfConvergenceResult {
+  Expression radius;  // R; positive_infinity() = ∞; nulo = indeterminado (ausência nomeada)
+  RadiusDecision decided_by = RadiusDecision::None;
+  FailureKind failure = FailureKind::NotSupported;
+  Assumptions conditions;
+
+  SYMMATH_API bool resolved() const { return !radius.is_null() && failure == FailureKind::None; }
+};
+
+/// Raio R de Σ_{k≥0} a_k·(x−a)^k dado o COEFICIENTE a_k como expressão em `index`
+/// (ex.: 1/k!, k!, 2^k, 1/k^p, constante). Decisão pelo teste da razão:
+/// L = lim_{k→∞} |a_{k+1}/a_k| ⇒ R = 1/L (L = 0 ⇒ ∞; L = ∞ ⇒ 0).
+/// Famílias estruturais decididas sem o motor de limites: a_k constante ≠ 0 (R = 1),
+/// c^k·polinômio(k) com c racional literal (R = 1/|c|), 1/k! (∞) e k! (0).
+/// A fronteira |x−a| = R NÃO é decidida aqui — só o raio (ausência honesta).
+/// `index` não-símbolo ou coeficiente nulo ⇒ reject. Sem prova ⇒ radius nulo +
+/// failure nomeado, nunca palpite. `hypotheses` reservado: c simbólico hoje ⇒ unknown.
+SYMMATH_API RadiusOfConvergenceResult radius_of_convergence(const Expression& coefficient,
+                                                            const Expression& index,
+                                                            const Assumptions& hypotheses = {});
+
 }  // namespace symmath

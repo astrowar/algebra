@@ -319,6 +319,37 @@ static int symmath_suite_calculus_sum_product() {
     check(!multivariate_series(sin(X()), {X()}, 3).resolved(),
           "multivariate_series(sin(x)): não-polino ⇒ ausência nomeada");
   });
+  scenario("raio_de_convergencia_SER_RAD", [] {
+    // GT Mathematica 12.3 (teste da razão sobre a_k; RadiusOfConvergence da 12.3
+    // não avalia sobre a forma fechada — verificado por lim |a_{k+1}/a_k|).
+    const auto is_inf = [](const RadiusOfConvergenceResult& r) {
+      return r.resolved() && is_extended(r.radius) &&
+             extended_kind_of(r.radius) == ExtendedKind::PosInfinity;
+    };
+    const RadiusOfConvergenceResult r1 = radius_of_convergence(number(1), K());
+    check(r1.resolved() && r1.decided_by == RadiusDecision::RatioTest &&
+              equivalent(r1.radius, number(1)),
+          "R1 Σx^k (a_k=1): R=1");
+    check(is_inf(radius_of_convergence(make_pow(gamma(make_add({K(), number(1)})), number(-1)), K())),
+          "R2 Σx^k/k! (a_k=1/k!): R=∞");
+    check(equivalent(radius_of_convergence(gamma(make_add({K(), number(1)})), K()).radius, number(0)),
+          "R3 Σk!x^k (a_k=k!): R=0");
+    check(equivalent(radius_of_convergence(make_pow(K(), number(-1)), K()).radius, number(1)),
+          "R4 Σx^k/k (a_k=1/k): R=1");
+    check(equivalent(radius_of_convergence(make_pow(K(), number(-2)), K()).radius, number(1)),
+          "R5 Σx^k/k² (a_k=1/k²): R=1");
+    check(equivalent(radius_of_convergence(make_pow(number(2), K()), K()).radius, rational(1, 2)),
+          "R6 Σ(2x)^k (a_k=2^k): R=1/2");
+    check(equivalent(radius_of_convergence(
+              make_mul({make_pow(rational(1, 2), K()), K()}), K())
+                  .radius,
+              number(2)),
+          "c^k·polinômio(k): a_k=(1/2)^k·k ⇒ R=2");
+    check(is_inf(radius_of_convergence(number(0), K())),
+          "coeficiente identicamente zero ⇒ R=∞ (série nula)");
+    check(!radius_of_convergence(sin(K()), K()).resolved(),
+          "a_k=sin(k): razão sem limite ⇒ ausência nomeada");
+  });
   return report("calculus_sum_product");
 }
 
