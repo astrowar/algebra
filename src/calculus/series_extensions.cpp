@@ -3,6 +3,7 @@
 // multivariate_series delega a canon_polynomial e filtra por grau total.
 #include "internal/ast_args.hpp"
 #include "internal/atom_intern.hpp"
+#include "internal/input_guards.hpp"
 #include "internal/poly_canon.hpp"
 #include "symmath/calculus/series.hpp"
 
@@ -145,8 +146,8 @@ bool is_gamma_of_index(const Expression& e, const Expression& index, long long s
   // index + 1 — fold_exact pode publicar add(1, index) ou add(index, 1).
   if (arg.type() != NodeType::Add || ast_arg_count(arg) != 2) return false;
   const auto is_one = [](const Expression& e) {
-    const auto r = e.try_rational();
-    return r && r->is_integer() && r->numerator().to_long_long() == 1;
+    const auto v = int_literal(e);
+    return v && *v == 1;
   };
   return (expr_equal(ast_arg_at(arg, 0), index) && is_one(ast_arg_at(arg, 1))) ||
          (expr_equal(ast_arg_at(arg, 1), index) && is_one(ast_arg_at(arg, 0)));
@@ -194,9 +195,8 @@ RadiusOfConvergenceResult radius_of_convergence(const Expression& coefficient, c
   bool has_factorial = false, has_inv_factorial = false;
   for (const Expression& factor : factors) {
     if (factor.type() == NodeType::Pow && ast_arg_count(factor) == 2) {
-      if (const auto expo = ast_arg_at(factor, 1).try_rational();
-          expo && expo->is_integer() && expo->numerator().fits_long_long() &&
-          expo->numerator().to_long_long() == -1 &&
+      const auto expo = int_literal(ast_arg_at(factor, 1));
+      if (expo && *expo == -1 &&
           (is_gamma_of_index(ast_arg_at(factor, 0), index, 0) ||
            is_gamma_of_index(ast_arg_at(factor, 0), index, 1)))
         has_inv_factorial = true;

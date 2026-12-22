@@ -15,6 +15,7 @@
 //   * ponto no infinito (positive_infinity()): expansões assintóticas pertencem ao engine de
 //     limites — aqui a expressão fica ausente e os metadados permanecem coerentes (gap).
 #include "internal/ast_args.hpp"
+#include "internal/input_guards.hpp"
 #include "symmath/calculus/series.hpp"
 
 #include "calc_detail.hpp"
@@ -542,9 +543,8 @@ std::optional<ResidualInfo> find_residual(const Expression& expression) {
     if (ast_arg_count(expression) == 1) {
       const Expression first = ast_arg_at(expression, 0);
       if (first.type() == NodeType::Pow) {
-        const auto power = ast_arg_at(first, 1).try_rational();
-        if (power && power->is_integer() && power->numerator().fits_long_long())
-          return ResidualInfo{ast_arg_at(first, 0), power->numerator().to_long_long()};
+        if (const auto power = int_literal(ast_arg_at(first, 1)))
+          return ResidualInfo{ast_arg_at(first, 0), *power};
       }
     }
     return std::nullopt;
@@ -606,9 +606,9 @@ std::optional<MonoTerm> monomial_on_base(const Expression& child, const Expressi
     if (factor == base) { exponent += 1; seen = true; continue; }
     if (const auto q = factor.try_rational()) { acc = canon_rat_mul(acc, *q); seen = true; continue; }
     if (factor.type() == NodeType::Pow && ast_arg_count(factor) == 2 && ast_arg_at(factor, 0) == base) {
-      const auto power = ast_arg_at(factor, 1).try_rational();
-      if (!power || !power->is_integer() || !power->numerator().fits_long_long()) return std::nullopt;
-      exponent += power->numerator().to_long_long();
+      const auto power = int_literal(ast_arg_at(factor, 1));
+      if (!power) return std::nullopt;
+      exponent += *power;
       seen = true;
       continue;
     }
@@ -1025,13 +1025,11 @@ SeriesSumOutcome named_refusal(SeriesSumStatus status, FailureKind failure) {
 constexpr long long kSumIndexCap = 64;   // teto local do índice inicial (espelho de kMaxOrder)
 
 long long validated_start(const Expression& lower) {
-  const auto start = lower.try_rational();
-  if (!start || !start->is_integer() || !start->numerator().fits_long_long())
-    reject("series_sum: limite inferior deve ser um inteiro");
-  const long long value = start->numerator().to_long_long();
-  if (value < -kSumIndexCap || value > kSumIndexCap)
+  const auto value = int_literal(lower);
+  if (!value) reject("series_sum: limite inferior deve ser um inteiro");
+  if (*value < -kSumIndexCap || *value > kSumIndexCap)
     reject_overflow("series_sum: limite inferior acima do teto local ±64");
-  return value;
+  return *value;
 }
 
 // Caminho RACIONAL (DEC-32(i)): a e r LITERAIS decidem por aritmética exata — |r|<1 publica

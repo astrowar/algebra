@@ -4,6 +4,7 @@
 // ordem negativa continua sendo entrada invalida (reject), e as regras do usuario sao aplicadas
 // ANTES da derivacao interna via rewrite() do engine (semantica registrada no relatorio).
 #include "internal/ast_args.hpp"
+#include "internal/input_guards.hpp"
 #include "symmath/core/trap.hpp"
 #include "symmath/calculus/differentiate.hpp"
 
@@ -20,11 +21,7 @@ Expression or_null(const std::optional<Expression>& value) {
 
 // Ordem precisa ser inteiro nao negativo; fracionaria/simbolica exigiria prova de integralidade.
 std::optional<long long> integral_order(const Expression& order) {
-  const auto value = order.try_rational();
-  if (!value || !value->is_integer()) return std::nullopt;
-  const Integer integer_value = value->numerator();
-  if (!integer_value.fits_long_long()) return std::nullopt;
-  return integer_value.to_long_long();
+  return int_literal(order);
 }
 
 Expression apply_order(const Expression& expression, const Expression& variable, long long order,

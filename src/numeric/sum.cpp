@@ -24,6 +24,7 @@
 #include <cmath>
 #include <optional>
 
+#include "internal/input_guards.hpp"
 #include "internal/poly_canon.hpp"
 #include "num_detail.hpp"
 #include "symmath/core/trap.hpp"
@@ -209,7 +210,7 @@ NSumResult absent_sum() {
 // rejects deste arquivo; extremos continuam sendo domain logic do chamador.
 std::optional<std::pair<Expression, Rational>> validated_index_step(
     const Expression& index, const Expression& step_expr) {
-  if (index.type() != NodeType::Symbol) reject("n_sum/n_product: índice deve ser símbolo");
+  require_symbol(index, "n_sum/n_product: índice deve ser símbolo");
   const auto step = step_expr.try_rational();
   if (!step || step->is_zero()) reject("n_sum/n_product: step deve ser racional != 0");
   return std::make_pair(index, *step);

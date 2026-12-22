@@ -7,6 +7,7 @@
 // local (64 somas / 32 produtos) só com limites literais inteiros.
 #include "internal/ast_args.hpp"
 #include "internal/atom_intern.hpp"
+#include "internal/input_guards.hpp"
 #include "symmath/calculus/sum_product.hpp"
 
 #include "calc_detail.hpp"
@@ -270,9 +271,7 @@ bool nonzero_minus_one_declared(const Expression& ratio, const Assumptions& hypo
     bool has_ratio = false, has_minus_one = false;
     for (const Expression& part : parts) {
       if (expr_equal(part, ratio)) has_ratio = true;
-      if (const auto lit = part.try_rational(); lit && lit->is_integer() &&
-          lit->numerator().to_long_long() == -1)
-        has_minus_one = true;
+      if (const auto v = int_literal(part); v && *v == -1) has_minus_one = true;
     }
     if (has_ratio && has_minus_one && parts.size() == 2) return true;
   }
