@@ -208,16 +208,16 @@ void suite_quantico_airy() {
     // Comparação por EQUIVALÊNCIA PROVADA (oráculo da casa): associações/ordem de produto são
     // spelling, não matemática — structural-equality aqui pinaria ortografia alheia ao objeto.
     const Expression ai = airy_function(SpecialFunction::AiryAi, X());
-    const Expression second_at_x = special_derivative(special_derivative(ai, X()), X());
+    const Expression second_at_x = special_derivative(special_derivative(ai, X()).value(), X()).value();
     check(equivalent(second_at_x, make_mul({X(), ai})),
           "[CONTRACT] D²(AiryAi(x)) ≡ x·AiryAi(x) — identidade das funções Airy (prova)");
     const Expression neg_x = make_mul({number(-1), X()});
     const Expression ai_neg = airy_function(SpecialFunction::AiryAi, neg_x);
-    const Expression second_at_neg = special_derivative(special_derivative(ai_neg, X()), X());
+    const Expression second_at_neg = special_derivative(special_derivative(ai_neg, X()).value(), X()).value();
     check(equivalent(second_at_neg, make_mul({neg_x, ai_neg})),
           "[CONTRACT] D²(AiryAi(-x)) ≡ -x·AiryAi(-x) — cadeia com argumento negativo (prova)");
     const Expression bi = airy_function(SpecialFunction::AiryBi, X());
-    check(equivalent(special_derivative(special_derivative(bi, X()), X()), make_mul({X(), bi})),
+    check(equivalent(special_derivative(special_derivative(bi, X()).value(), X()).value(), make_mul({X(), bi})),
           "[CONTRACT] D²(AiryBi(x)) ≡ x·AiryBi(x) — mesma identidade para a parceira Bi");
   });
 
@@ -367,13 +367,13 @@ void suite_quantico_airy_parametric() {
     // D[Ai(u)] = u'·AiP(u) com u' = −k^(1/3) — estrutura medida e pinada como CHARACTERIZATION.
     const Expression arg = make_mul({number(-1), make_pow(K(), rational(1, 3)), X()});
     const Expression ai = airy_function(SpecialFunction::AiryAi, arg);
-    const Expression d1 = special_derivative(ai, X());
-    check(!d1.is_null(), "[CONTRACT] primeira derivada existe (regras declaradas do descritor)");
-    check_dump(d1, "mul(-1,pow(k,1/3),AiryAiPrime(mul(-1,pow(k,1/3),x)))",
+    const auto d1 = special_derivative(ai, X());
+    check(d1.has_value(), "[CONTRACT] primeira derivada existe (regras declaradas do descritor)");
+    check_dump(*d1, "mul(-1,pow(k,1/3),AiryAiPrime(mul(-1,pow(k,1/3),x)))",
                "[CHARACTERIZATION] spelling da primeira derivada da cadeia escalada");
-    const Expression d2 = special_derivative(d1, X());
-    check(!d2.is_null(), "[CONTRACT] derivação dupla existe (composição D²Ai=u·Ai)");
-    check_dump(d2, "add(mul(-1,pow(k,1/3),mul(pow(k,2/3),"
+    const auto d2 = special_derivative(*d1, X());
+    check(d2.has_value(), "[CONTRACT] derivação dupla existe (composição D²Ai=u·Ai)");
+    check_dump(*d2, "add(mul(-1,pow(k,1/3),mul(pow(k,2/3),"
                    "AiryAi(mul(-1,pow(k,1/3),x)),x)))",
                "[FIXED] derivação dupla com torre fundida pow(k,2/3) (simplify recursivo)");
   });

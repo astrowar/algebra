@@ -189,12 +189,13 @@ Expression shifted_exponent(const Expression& exponent, long long delta) {
 // ===== Derivação com regra de derivada do descritor =====
 
 // d/dx Z_ν(u) = u'·[s₁·Z_{ν−1}(u) + s₂·(ν/u)·Z_ν(u)] — regra da cadeia sobre o argumento.
-Expression atom_chain_rule(const Expression& atom, int index, const Expression& variable) {
+std::optional<Expression> atom_chain_rule(const Expression& atom, int index,
+                                          const Expression& variable) {
   const SpecialRule& rule = RULE_TABLE[index];
   const Expression order = ast_arg_at(atom, 0);
   const Expression argument = ast_arg_at(atom, 1);
-  const Expression inner_derivative = special_derivative(argument, variable);
-  if (inner_derivative.is_null()) return Expression();
+  const auto inner_derivative = special_derivative(argument, variable);
+  if (!inner_derivative) return std::nullopt;
   const Expression shifted =
       special_function(kind_at(index), make_add({order, number(-1)}), argument);
   std::vector<Expression> ratio_factors;
@@ -206,8 +207,8 @@ Expression atom_chain_rule(const Expression& atom, int index, const Expression& 
   rule_terms.push_back(make_mul(ratio_factors));
   const Expression rule_value = make_add(rule_terms);
   // Coeficiente unitário podado na cadeia: d/dx Z(u) com u'=1 não carrega mul(1,·).
-  if (auto unit = inner_derivative.try_rational(); unit && unit->is_one()) return rule_value;
-  return make_mul({inner_derivative, rule_value});
+  if (auto unit = inner_derivative->try_rational(); unit && unit->is_one()) return rule_value;
+  return make_mul({*inner_derivative, rule_value});
 }
 
 // Derivada PROVADAMENTE nula (racional zero): permite podar termos do produto/potência.
@@ -217,39 +218,41 @@ bool derivative_is_zero(const Expression& derived) {
 }
 
 // Regra do produto n-ária: (f₁…f_n)' = Σᵢ fᵢ'·Πⱼ≠ᵢ fⱼ. Qualquer filho sem derivada ⇒ ausência.
-Expression product_rule(const std::vector<Expression>& factors, const Expression& variable) {
+std::optional<Expression> product_rule(const std::vector<Expression>& factors,
+                                       const Expression& variable) {
   std::vector<Expression> terms;
   for (std::size_t i = 0; i < factors.size(); ++i) {
-    const Expression own = special_derivative(factors[i], variable);
-    if (own.is_null()) return Expression();
-    if (derivative_is_zero(own)) continue;   // fᵢ constante: termo nulo não contamina a árvore
+    const auto own = special_derivative(factors[i], variable);
+    if (!own) return std::nullopt;
+    if (derivative_is_zero(*own)) continue;   // fᵢ constante: termo nulo não contamina a árvore
     std::vector<Expression> product;
     for (std::size_t j = 0; j < factors.size(); ++j)
       if (j != i) product.push_back(factors[j]);
-    product.push_back(own);
+    product.push_back(*own);
     terms.push_back(make_mul(product));
   }
   return terms.empty() ? number(0) : make_add(terms);
 }
 
 // Regra da potência geral: (b^e)' = e·b^{e−1}·b' + b^e·ln(b)·e'; ambos sem derivada ⇒ ausência.
-Expression power_rule(const Expression& base, const Expression& exponent,
-                      const Expression& variable) {
-  const Expression base_derivative = special_derivative(base, variable);
-  const Expression exponent_derivative = special_derivative(exponent, variable);
-  if (base_derivative.is_null() && exponent_derivative.is_null()) return Expression();
+std::optional<Expression> power_rule(const Expression& base, const Expression& exponent,
+                                     const Expression& variable) {
+  const auto base_derivative = special_derivative(base, variable);
+  const auto exponent_derivative = special_derivative(exponent, variable);
+  if (!base_derivative && !exponent_derivative) return std::nullopt;
   std::vector<Expression> terms;
-  if (!base_derivative.is_null() && !derivative_is_zero(base_derivative))
+  if (base_derivative && !derivative_is_zero(*base_derivative))
     terms.push_back(make_mul({exponent, pow(base, shifted_exponent(exponent, -1)),
-                              base_derivative}));
-  if (!exponent_derivative.is_null() && !derivative_is_zero(exponent_derivative))
-    terms.push_back(make_mul({pow(base, exponent), log(base), exponent_derivative}));
+                              *base_derivative}));
+  if (exponent_derivative && !derivative_is_zero(*exponent_derivative))
+    terms.push_back(make_mul({pow(base, exponent), log(base), *exponent_derivative}));
   return terms.empty() ? number(0) : make_add(terms);
 }
 
 // Nó Fn: átomos registrados usam a regra do descritor; demais formas delegam ao differentiate da
 // casa (que devolve ausência honesta para o que não conhece — inclusive specials aninhadas).
-Expression fn_derivative(const Expression& expression, const Expression& variable) {
+std::optional<Expression> fn_derivative(const Expression& expression,
+                                        const Expression& variable) {
   // quântico-1d (ITEM-2a): regras Airy declaradas (cadeia no argumento; unidade podada como na
   // regra de Bessel — d/dx Ai(u) com u'=1 não carrega mul(1,·)).
   const int airy = airy_node_index(expression);
@@ -259,19 +262,19 @@ Expression fn_derivative(const Expression& expression, const Expression& variabl
      * é canonicalizado por full_simplify — identidade PROVADA pela casa; nulo ⇒ mantém cru
      * (conservador). Nenhuma matemática nova: só spelling limpo para o auditório. */
     const Expression argument = ast_arg_at(expression, 0);
-    Expression inner_derivative = special_derivative(argument, variable);
-    if (inner_derivative.is_null()) return Expression();
-    const Expression inner_cleaned = full_simplify(inner_derivative);
+    auto inner_derivative = special_derivative(argument, variable);
+    if (!inner_derivative) return std::nullopt;
+    const Expression inner_cleaned = full_simplify(*inner_derivative);
     if (!inner_cleaned.is_null()) inner_derivative = inner_cleaned;
     const bool unit_inner = [&] {
-      const auto value = inner_derivative.try_rational();
+      const auto value = inner_derivative->try_rational();
       return value && value->is_one();
     }();
     if (airy <= 1) {
       // d/dt Ai(t) = AiP(t)  (declaração do PRIMEIRO passo de D²Ai = t·Ai)
       const Expression derived = custom_function(
           Identifier(airy_prime_token(airy_base_kind(airy)), Identifier::Origin::User), {argument});
-      const Expression rule_value = unit_inner ? derived : make_mul({inner_derivative, derived});
+      const Expression rule_value = unit_inner ? derived : make_mul({*inner_derivative, derived});
       const Expression cleaned = full_simplify(rule_value);
       return cleaned.is_null() ? rule_value : cleaned;
     }
@@ -280,13 +283,14 @@ Expression fn_derivative(const Expression& expression, const Expression& variabl
         Identifier(airy_token(airy_base_kind(airy - 2)), Identifier::Origin::User), {argument});
     const Expression identity_term = make_mul({argument, base});
     const Expression rule_value = unit_inner ? identity_term
-                                             : make_mul({inner_derivative, identity_term});
+                                             : make_mul({*inner_derivative, identity_term});
     const Expression cleaned = full_simplify(rule_value);
     return cleaned.is_null() ? rule_value : cleaned;
   }
   const int index = atom_family_index(expression);
   if (index >= 0) return atom_chain_rule(expression, index, variable);
-  return differentiate(expression, variable);
+  const Expression fallback = differentiate(expression, variable);
+  return fallback.is_null() ? std::nullopt : std::optional<Expression>{fallback};
 }
 
 // ===== Casamento: leitura Laurent dos coeficientes c_k(x) =====
@@ -549,8 +553,9 @@ SpecialFunction special_function_kind(const Expression& expression) {
   return kind_at(atom_family_index(expression));
 }
 
-Expression special_derivative(const Expression& expression, const Expression& variable) {
-  if (expression.is_null() || variable.is_null()) return Expression();
+std::optional<Expression> special_derivative(const Expression& expression,
+                                             const Expression& variable) {
+  if (expression.is_null() || variable.is_null()) return std::nullopt;
   switch (expression.type()) {
     case NodeType::Rational:
     case NodeType::Constant:
@@ -564,9 +569,9 @@ Expression special_derivative(const Expression& expression, const Expression& va
       std::vector<Expression> terms;
       for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
         const Expression term = ast_arg_at(expression, ast_arg_i);
-        const Expression derived = special_derivative(term, variable);
-        if (derived.is_null()) return Expression();
-        terms.push_back(derived);
+        const auto derived = special_derivative(term, variable);
+        if (!derived) return std::nullopt;
+        terms.push_back(*derived);
       }
       return make_add(terms);
     }
@@ -577,7 +582,7 @@ Expression special_derivative(const Expression& expression, const Expression& va
     case NodeType::Fn:
       return fn_derivative(expression, variable);
     default:
-      return Expression();   // Lambda/Derivative/...: ausência tipada
+      return std::nullopt;   // Lambda/Derivative/...: ausência tipada
   }
 }
 
@@ -819,15 +824,14 @@ bool residual_audit_proven(const Expression& family, const OdeSpec& spec,
   AuditState state;
   state.parameter = spec.parameter;
   state.domain = Assumptions().with(greater(variable, number(0)));
-  const Expression first = special_derivative(family, variable);
-  const Expression second = special_derivative(first, variable);
-  if (first.is_null() || second.is_null()) {
-    return false;
-  }
+  const auto first = special_derivative(family, variable);
+  if (!first) return false;
+  const auto second = special_derivative(*first, variable);
+  if (!second) return false;
   std::vector<Expression> residual_terms;
   residual_terms.push_back(make_mul({spec.coeffs[0], family}));
-  residual_terms.push_back(make_mul({spec.coeffs[1], first}));
-  residual_terms.push_back(make_mul({spec.coeffs[2], second}));
+  residual_terms.push_back(make_mul({spec.coeffs[1], *first}));
+  residual_terms.push_back(make_mul({spec.coeffs[2], *second}));
   DistributeCtx ctx;
   std::vector<Expression> terms;
   distribute_sum(make_add(residual_terms), terms, ctx);
@@ -895,8 +899,9 @@ Expression nth_special_power(const Expression& family, const Expression& variabl
                             long long order) {
   Expression current = family;
   for (long long k = 0; k < order; ++k) {
-    current = special_derivative(current, variable);
-    if (current.is_null()) return current;
+    const auto next = special_derivative(current, variable);
+    if (!next) return Expression();   // ausência tipada no canal Expression do chamador
+    current = *next;
   }
   return current;
 }
@@ -992,9 +997,10 @@ Expression fold_power_expression(const Expression& expression, unsigned& budget)
 
 bool airy_residual_proven(const Expression& family, const OdeSpec& spec,
                           const Expression& variable) {
-  const Expression first = special_derivative(family, variable);
-  const Expression second = special_derivative(first, variable);
-  if (first.is_null() || second.is_null()) return false;
+  const auto first = special_derivative(family, variable);
+  if (!first) return false;
+  const auto second = special_derivative(*first, variable);
+  if (!second) return false;
   // Resíduo da equação ORIGINAL: Σ coeffs[k]·y^(k). Coeficientes PROVADAMENTE nulos são podados
   // na construção (medido em y''+xy: o termo mul(0,y') vazava como stray com átomos internos e
   // travava o auditório; poda é identidade do anel, não decisão nova).

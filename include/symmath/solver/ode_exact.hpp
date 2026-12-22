@@ -193,9 +193,9 @@ SYMMATH_API SpecialFunction special_function_kind(const Expression& expression);
 
 // Derivação RECURSIVA aplicando a regra de derivada do descritor (regra da cadeia no argumento;
 // produtos/sumos/potências padrão). Nós nativos caem no `differentiate` da casa; qualquer forma
-// fora do descritor devolve Expression nula (ausência tipada, nunca palpite).
-SYMMATH_API Expression special_derivative(const Expression& expression,
-                                          const Expression& variable);
+// fora do descritor devolve std::nullopt (ausência tipada, nunca palpite).
+SYMMATH_API std::optional<Expression> special_derivative(const Expression& expression,
+                                                          const Expression& variable);
 
 // Núcleo exato: resolve a classe pedida (ou detecta sob Unspecified) e publica a família
 // SOMENTE com residuo provadamente zero. Toda outra saída é ausência nomeada.

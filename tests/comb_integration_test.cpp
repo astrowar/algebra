@@ -440,8 +440,8 @@ void suite_comb_c1_airy() {
           "especiais (D(D[Ai])=null medido) — a cadeia completa vive no canal declarado "
           "special_derivative (descritor da função definida pela própria EDO)");
     Expression acc = r.family;
-    acc = special_derivative(acc, xv);
-    acc = special_derivative(acc, xv);
+    acc = special_derivative(acc, xv).value();
+    acc = special_derivative(acc, xv).value();
     const Expression resid = make_add({acc, make_mul({make_mul({number(-1), xv}), r.family})});
     check(is_zero(simplify(resid)),
           "[OK-C1] D² via canal declarado + substituição em y''−x·y ≡ 0 (simp) — GT WL linha 5");
@@ -455,7 +455,7 @@ void suite_comb_c1_airy() {
     spec.coeffs = {xv, number(0), number(1)};
     const SymbolicOdeResult r = ode_solve_exact(spec);
     check(r.failure == FailureKind::None && r.residual_verified, "[CONTRACT] y''+xy publica base Ai(−x)");
-    Expression acc = special_derivative(special_derivative(r.family, xv), xv);
+    Expression acc = special_derivative(special_derivative(r.family, xv).value(), xv).value();
     const Expression resid = make_add({acc, make_mul({xv, r.family})});
     check(is_zero(simplify(resid)),
           "[OK-C1] scaling b=−1: D²(fam)−(−x)·fam ≡ 0 (simp) — D×Airy via canal declarado");
@@ -472,7 +472,7 @@ void suite_comb_c1_airy() {
     const SymbolicOdeResult r = ode_solve_exact(spec);
     check(r.failure == FailureKind::None && r.residual_verified,
           "[CONTRACT] scaling b=8 publica (prova estrutural interna do descritor)");
-    Expression acc = special_derivative(special_derivative(r.family, xv), xv);
+    Expression acc = special_derivative(special_derivative(r.family, xv).value(), xv).value();
     const Expression resid = make_add({acc, make_mul({make_mul({make_mul({number(-1), number(8)}), xv}),
                                                       r.family})});
     const GateVerdict g = gate_residual(resid);
