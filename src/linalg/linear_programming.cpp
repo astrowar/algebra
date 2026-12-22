@@ -184,7 +184,7 @@ std::optional<BoundSet> resolve_bounds(const LinearProgram& program, ParsedProgr
   };
   for (const VariableBounds& bound : program.bounds) {
     if (bound.variable_index < 1 || bound.variable_index > n)
-      reject("linear_programming: bound fora do alcance das variaveis");
+      return std::nullopt;   // índice fora de alcance: ausência (chamador marca failure)
     const auto index = static_cast<std::size_t>(bound.variable_index - 1);
     if (!absorb(bound.lower, resolved.lower[index]) || !absorb(bound.upper, resolved.upper[index]))
       return std::nullopt;
@@ -192,7 +192,7 @@ std::optional<BoundSet> resolve_bounds(const LinearProgram& program, ParsedProgr
   for (std::size_t index = 0; index < count; ++index)
     if (resolved.lower[index] && resolved.upper[index] &&
         *resolved.upper[index] < *resolved.lower[index])
-      reject("linear_programming: limite inferior maior que o superior (bound inconsistency)");
+      return std::nullopt;   // bound inconsistency: ausência (chamador marca failure)
   return resolved;
 }
 
@@ -519,11 +519,13 @@ const char* lp_status_name(LpStatus status) {
 
 LpResult linear_programming(const LinearProgram& program, const LinalgOptions&) {
   const long long n = static_cast<long long>(program.cost.size());
-  if (!program.constraints.empty() && program.constraints.cols() != n)
-    reject("linear_programming: custo e restricoes precisam descrever o mesmo numero de variaveis");
-  if (static_cast<long long>(program.rhs.size()) != program.constraints.rows() ||
-      static_cast<long long>(program.senses.size()) != program.constraints.rows())
-    reject("linear_programming: rhs e senses precisam ter uma entrada por restricao");
+  if ((!program.constraints.empty() && program.constraints.cols() != n) ||
+      static_cast<long long>(program.rhs.size()) != program.constraints.rows() ||
+      static_cast<long long>(program.senses.size()) != program.constraints.rows()) {
+    LpResult refused;
+    refused.failure = FailureKind::InvalidArgument;
+    return refused;
+  }
   auto parsed = parse_program(program);
   if (!parsed) return unsupported("entrada não polynomializável ou símbolo-livre: fronteira MAT-02");
   const auto bounds = resolve_bounds(program, *parsed, n);

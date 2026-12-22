@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "symmath/core/api.hpp"
+#include "symmath/core/error.hpp"        // Result<T> (componente/ponto fora do domínio)
 #include "symmath/core/expression.hpp"
 #include "symmath/core/failure.hpp"
 #include "symmath/core/numeric_facade.hpp"   // [NDSOLVE-PARITY] NumericOrigin — rótulo canônico append-only
@@ -110,7 +111,7 @@ SYMMATH_API OdeSolution n_ode_solve(const OdeSystem& system, const OdeRange& ran
 
 // Fora do domínio dos nós é ENTRADA INVÁLIDA: extrapolar em silêncio é o tipo de resposta plausível
 // que este projeto recusa.
-SYMMATH_API Approximation interpolate(const Interpolant& solution, long long component,
+SYMMATH_API Result<Approximation> interpolate(const Interpolant& solution, long long component,
                                       const Rational& point);
 
 }  // namespace symmath

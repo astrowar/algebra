@@ -737,7 +737,7 @@ void sec_numeric_ode() {
   const OdeSolution solucao = n_ode_solve(sistema, OdeRange{number(0), number(1)}, opcoes);
   say("  y'=y y(0)=1    => st=" + std::string(numeric_status_name(solucao.status)) + " passos=" + std::to_string(solucao.steps) +
       " alcancou=" + rat(solucao.reached) + " nos=" + std::to_string(solucao.branches[0].nodes.size()));
-  const Approximation em_um = interpolate(solucao.branches[0], 0, Rational{1});
+  const Approximation em_um = value_of(interpolate(solucao.branches[0], 0, Rational{1}));
   say("  y(1)           => " + rat(em_um.value) + " (≈ e=2.718281828... dentro de 1e-9) cota=" + std::string(bound_kind_name(em_um.bound)));
   say("  metodo         => " + std::string(ode_method_name(OdeMethod::ExplicitRungeKutta)));
 }

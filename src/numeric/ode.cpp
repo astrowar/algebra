@@ -1029,18 +1029,22 @@ Approximation hermite_segment(const Interpolant& solution, long long component,
                        canon_rat_add(y[index].error, y[index + 1].error), BoundKind::Unknown};
 }
 
-Approximation interpolate(const Interpolant& solution, long long component, const Rational& point) {
-  if (solution.nodes.empty()) reject("interpolate: interpolante sem nós");
+Result<Approximation> interpolate(const Interpolant& solution, long long component,
+                                  const Rational& point) {
+  if (solution.nodes.empty())
+    return Error{FailureKind::InvalidArgument, "interpolate: interpolante sem nós"};
   if (component < 0 || static_cast<std::size_t>(component) >= solution.values.size())
-    reject("interpolate: componente fora do alcance");
+    return Error{FailureKind::InvalidArgument, "interpolate: componente fora do alcance"};
   const Rational lower = solution.nodes.front() < solution.nodes.back() ? solution.nodes.front()
                                                                         : solution.nodes.back();
   const Rational upper = solution.nodes.front() < solution.nodes.back() ? solution.nodes.back()
                                                                         : solution.nodes.front();
   if (point < lower || point > upper)
-    reject("interpolate: ponto fora do domínio dos nós (sem extrapolação silenciosa)");
+    return Error{FailureKind::InvalidArgument,
+                 "interpolate: ponto fora do domínio dos nós (sem extrapolação silenciosa)"};
   if (!monotone_nodes(solution.nodes))
-    reject("interpolate: nós não-monotônicos (direção de marcha ambígua)");
+    return Error{FailureKind::InvalidArgument,
+                 "interpolate: nós não-monotônicos (direção de marcha ambígua)"};
   if (dense_available(solution, component)) {
     const std::size_t index = bracket_index(solution.nodes, point);
     if (point != solution.nodes[index] && index + 1 < solution.nodes.size())

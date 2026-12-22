@@ -76,14 +76,18 @@ SeriesData asymptotic_series(const Expression& expression, const Expression& var
 SeriesData multivariate_series(const Expression& expression,
                                const std::vector<Expression>& variables, long long order) {
   SeriesData data;
-  if (variables.empty()) reject("multivariate_series: ao menos uma variável é exigida");
-  if (order <= 0) reject("multivariate_series: ordem deve ser positiva");
+  if (variables.empty() || order <= 0) {
+    data.failure = FailureKind::InvalidArgument;
+    return data;
+  }
   data.variable = variables.front();
   data.expansion_point = number(0);
   data.order = order;
   for (const Expression& var : variables)
-    if (var.type() != NodeType::Symbol)
-      reject("multivariate_series: variáveis devem ser símbolos");
+    if (var.type() != NodeType::Symbol) {
+      data.failure = FailureKind::InvalidArgument;
+      return data;
+    }
   CanonBudget budget{4096};
   CanonAtoms registry;
   const auto poly = canon_polynomial(expression, Assumptions{}, budget, &registry);
@@ -172,8 +176,11 @@ Expression inv_abs_rational(const Rational& value) {
 RadiusOfConvergenceResult radius_of_convergence(const Expression& coefficient, const Expression& index,
                                                 const Assumptions& hypotheses) {
   (void)hypotheses;  // c simbólico hoje ⇒ unknown (ver header)
-  if (coefficient.is_null() || index.type() != NodeType::Symbol)
-    reject("radius_of_convergence: coeficiente e índice símbolo exigidos");
+  if (coefficient.is_null() || index.type() != NodeType::Symbol) {
+    RadiusOfConvergenceResult refused;
+    refused.failure = FailureKind::InvalidArgument;
+    return refused;
+  }
   const Expression folded = calc_detail::fold_exact(coefficient);
   if (folded.is_null()) return radius_unknown();
   if (const auto r = folded.try_rational(); r && r->is_zero())

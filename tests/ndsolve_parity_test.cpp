@@ -74,7 +74,7 @@ void test_golden_defaults_preservados() {
   check(solution.steps == 10 && solution.evaluations == 40,
         "[CONTRACT] golden estrutural: steps=10 evals=40 inalterados pela frente NDSolve-parity");
   check(solution.reached == Rational(1), "[CONTRACT] reached=1 exato na borda do intervalo");
-  const Approximation endpoint = interpolate(solution.branches[0], 0, Rational(1));
+  const Approximation endpoint = value_of(interpolate(solution.branches[0], 0, Rational(1)));
   check(endpoint.bound == BoundKind::Unknown,
         "[CONTRACT] nós continuam BoundKind::Unknown — integração amostral não é prova");
   check(within_band(endpoint.value, GT_EXP_M2, pow10(5)),
@@ -94,8 +94,8 @@ void test_gt_bands_com_tolerancias_explicitas() {
   check(solution.status == NumericStatus::Converged, "[CONTRACT] rotação convergida com tol 1e-8");
   check(solution.steps == 41,
         "[CHARACTERIZATION] golden estrutural do adaptativo explícito: steps=41 preservados");
-  const Approximation x_end = interpolate(solution.branches[0], 0, Rational(1));
-  const Approximation y_end = interpolate(solution.branches[0], 1, Rational(1));
+  const Approximation x_end = value_of(interpolate(solution.branches[0], 0, Rational(1)));
+  const Approximation y_end = value_of(interpolate(solution.branches[0], 1, Rational(1)));
   check(within_band(x_end.value, GT_COS_1, pow10(8)),
         "[CONTRACT] x(1)=cos(1) dentro de 1e-8 do GT independente (mpmath)");
   check(within_band(y_end.value, GT_NEG_SIN_1, pow10(8)),
@@ -115,7 +115,7 @@ void test_accuracy_goal_named_parity() {
       n_ode_solve(decay_system(), OdeRange{number(0), number(1)}, options);
   check(solution.status == NumericStatus::Converged,
         "[CONTRACT] goals nomeados (acc=prec=6) produzem solução convergida");
-  const Approximation endpoint = interpolate(solution.branches[0], 0, Rational(1));
+  const Approximation endpoint = value_of(interpolate(solution.branches[0], 0, Rational(1)));
   check(within_band(endpoint.value, GT_EXP_M2, pow10(5)),
         "[CONTRACT] y(1) dentro de 1e-5 do GT e^-2 com AccuracyGoal=6 (dígitos ABSOLUTOS)");
 }

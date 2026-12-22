@@ -363,13 +363,13 @@ void test_denso_output_e_marcha_para_tras() {
       break;
     }
   check(interno_a_passo, "pre-condicao: existe um passo cuja abertura estrita contém x = 3/20");
-  const Approximation dentro = interpolate(linha, 0, ponto);
+  const Approximation dentro = value_of(interpolate(linha, 0, ponto));
   // CONTROLE interno da mesma porta: a MESMA trajetoria com `derivs` limpo cai no fallback historico
   // (corda linear). Comparar as duas rotas prova qual delas de fato rodou — sem tocar em aritmetica
   // interna nem inventar tolerancia: e comparacao EXATA entre dois racionais.
   Interpolant so_corda = linha;
   so_corda.derivs.clear();
-  const Approximation corda = interpolate(so_corda, 0, ponto);
+  const Approximation corda = value_of(interpolate(so_corda, 0, ponto));
   check(dentro.bound == BoundKind::Unknown && dentro.error.is_negative() == false,
         "denso output devolve valor com rastreio Unknown e erro nao-negativo (sem modelo proprio de resto)");
   check(dentro.value != corda.value,
