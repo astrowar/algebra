@@ -29,15 +29,32 @@ struct Error {
 template <typename T>
 using Result = std::variant<T, Error>;
 
+// Três desfechos — valor, ausência (verificação: std::nullopt) ou erro previsível:
+// quando uma face tem os três, usa-se a variante, nunca Expression() nulo nem
+// colapso de dois desfechos em um canal só.
+template <typename T>
+using MaybeResult = std::variant<std::optional<T>, Error>;
+
 template <typename T>
 [[nodiscard]] inline bool ok(const Result<T>& r) {
   return std::holds_alternative<T>(r);
 }
 
 template <typename T>
+[[nodiscard]] inline bool ok(const MaybeResult<T>& r) {
+  return std::holds_alternative<std::optional<T>>(r);
+}
+
+template <typename T>
 [[nodiscard]] inline const Error& error_of(const Result<T>& r) {
   // Pré-condição de PROGRAMAÇÃO: só chamar quando !ok(r). Violação é invariante quebrada
   // do chamador, não erro de usuário — trap (core/trap.hpp).
+  if (ok(r)) reject("error_of: chamada sobre resultado ok — invariante do chamador");
+  return std::get<Error>(r);
+}
+
+template <typename T>
+[[nodiscard]] inline const Error& error_of(const MaybeResult<T>& r) {
   if (ok(r)) reject("error_of: chamada sobre resultado ok — invariante do chamador");
   return std::get<Error>(r);
 }

@@ -622,11 +622,14 @@ std::optional<MonoTerm> monomial_on_base(const Expression& child, const Expressi
 
 // Integra um monômio: c/(e+1)·base^(e+1). Valor nulo dentro do optional = coeficiente zero
 // (omitido da árvore); nullopt do optional = fora da família (polo simples: ∫du/u=log).
-std::optional<Expression> integrate_monomial(const MonoTerm& term, const Expression& base) {
-  if (term.exponent == -1) return std::nullopt;
+MaybeResult<Expression> integrate_monomial(const MonoTerm& term, const Expression& base) {
+  // Três desfechos: valor (engaged), termo some (nullopt: coeff zero / divisão não-exata)
+  // ou erro (exponente -1: polo simples ∫du/u = log, fora da família).
+  if (term.exponent == -1)
+    return Error{FailureKind::NotSupported, "integrate_monomial: polo simples fora da família"};
   const long long next = term.exponent + 1;
   const auto coeff = canon_rat_div(term.coeff, Rational(next));
-  if (!coeff || coeff->is_zero()) return Expression();
+  if (!coeff || coeff->is_zero()) return std::nullopt;
   const Expression power = next == 1 ? base : make_pow(base, number(next));
   return calc_detail::scale_by(canon_rat_expr(*coeff), power);
 }
@@ -634,9 +637,9 @@ std::optional<Expression> integrate_monomial(const MonoTerm& term, const Express
 // Deriva um monômio: k·c·base^{k−1}. Valor nulo dentro do optional = coeficiente zero
 // (exponente 0: termo constante some); nullopt do optional = fora da família (nunca).
 std::optional<Expression> differentiate_monomial(const MonoTerm& term, const Expression& base) {
-  if (term.exponent == 0) return Expression();
+  if (term.exponent == 0) return std::nullopt;
   const auto coeff = canon_rat_mul(term.coeff, Rational(term.exponent));
-  if (coeff.is_zero()) return Expression();
+  if (coeff.is_zero()) return std::nullopt;
   const long long next = term.exponent - 1;
   const Expression power = next == 1 ? base : make_pow(base, number(next));
   return calc_detail::scale_by(canon_rat_expr(coeff), power);
@@ -734,11 +737,12 @@ SeriesData integrate_series(const SeriesData& data) {
       return result;
     }
     const auto integrated = integrate_monomial(*mono, residual->term);
-    if (!integrated.has_value()) {
-      result.failure = FailureKind::NotSupported;   // polo simples: log fora da família
+    if (!ok(integrated)) {
+      result.failure = error_of(integrated).kind;   // polo simples: log fora da família
       return result;
     }
-    if (!integrated->is_null()) terms.push_back(*integrated);
+    if (const auto value = std::get<std::optional<Expression>>(integrated))
+      terms.push_back(*value);   // nullopt = termo some: pular
   }
   const auto residuum_term = big_o(residual->term, data.order + 1);
   if (!ok(residuum_term)) { result.failure = error_of(residuum_term).kind; return result; }
@@ -782,11 +786,8 @@ SeriesData differentiate_series(const SeriesData& data) {
       return result;
     }
     const auto differentiated = differentiate_monomial(*mono, residual->term);
-    if (!differentiated.has_value()) {
-      result.failure = FailureKind::NotSupported;   // fora da família: ausência honrada
-      return result;
-    }
-    if (!differentiated->is_null()) terms.push_back(*differentiated);
+    // nullopt = termo some (exponente 0 ou coeff zero: derivada é zero).
+    if (differentiated) terms.push_back(*differentiated);
   }
   const auto residuum_term = big_o(residual->term, data.order - 1);
   if (!ok(residuum_term)) { result.failure = error_of(residuum_term).kind; return result; }
