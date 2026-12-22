@@ -25,7 +25,8 @@
 //   * Ciclo de vida = PROCESSO: ids são monotônicos e NUNCA reutilizados; sem eviction (o conjunto
 //     de átomos distintos por processo é limitado peloCanonBudget das operações, medido em dezenas
 //     por workload — evidence/mem_bench_report.md). Referências às chaves permanecem válidas para sempre
-//     (nós do unordered_map não se movem; vector<const string*> é append-only sob lock exclusivo).
+//     (deque append-only: push_back não move elementos já guardados; a tabela de índice é um
+//     flat_hash_map — slots podem se mover no rehash, mas as chaves moram no deque, fora dela).
 //     PROPOSTA registrada (não implementada — docs/politica_strings.md §F1): chave estrutural
 //     derivada direto p/ id (o registry key→expr já mapeia cada átomo), mantendo a ordem canônica
 //     byte-a-byte via atom_less; implementação somente após a memoização R5 commitar.
@@ -36,12 +37,12 @@
 #pragma once
 
 #include <cstdint>
+#include <deque>
 #include <optional>
 #include <string>
 #include <string_view>
-#include <unordered_map>
-#include <vector>
 
+#include "internal/flat_hash_map.hpp"
 #include "symmath/core/trap.hpp"
 
 namespace symmath {
@@ -66,8 +67,8 @@ class AtomInterner {
   bool atom_less(AtomId left, AtomId right) const;
 
  private:
-  std::unordered_map<std::string, AtomId> index_;
-  std::vector<const std::string*> keys_;               // estável: nós do map não se movem
+  flat_hash_map<AtomId> index_;
+  std::deque<std::string> keys_;                       // append-only: referências estáveis
 };
 
 // Helpers livres (ergonomia nos consumidores internos; mesma política do singleton).

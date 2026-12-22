@@ -1092,30 +1092,28 @@ AtomInterner& AtomInterner::global() {
 
 AtomId AtomInterner::intern(std::string_view key) {
   // [DONO] sem lock: engine single-thread, ESP32 não paga sincronização (contrato em atom_intern.hpp).
-  const auto found = index_.find(std::string(key));
-  if (found != index_.end()) return found->second;
-  // ids monotônicos NUNCA reutilizados; o ponteiro para a chave mora num nó do unordered_map,
-  // que nunca se move (rehash invalida iteradores, não referências a elementos) — estável.
+  // Lookup por string_view, sem cópia: hit é o caminho quente das operações canônicas.
+  if (const auto found = index_.find(key)) return *found;
+  // ids monotônicos NUNCA reutilizados; a chave mora no deque append-only — push_back nunca
+  // move elementos guardados, logo as referências de key_of() são estáveis para sempre.
   const AtomId id = static_cast<AtomId>(keys_.size());
-  const auto inserted = index_.emplace(std::string(key), id);
-  keys_.push_back(&inserted.first->first);
+  keys_.push_back(std::string(key));
+  index_.insert(key, id);   // ausência já provada pelo find acima: insere sempre
   return id;
 }
 
 std::optional<AtomId> AtomInterner::find(std::string_view key) const {
-  const auto found = index_.find(std::string(key));
-  if (found == index_.end()) return std::nullopt;
-  return found->second;
+  return index_.find(key);
 }
 
 const std::string& AtomInterner::key_of(AtomId id) const {
   if (id >= keys_.size()) reject("internal/atom_intern: AtomId fora do domínio da tabela");
-  return *keys_[id];
+  return keys_[id];
 }
 
 bool AtomInterner::atom_less(AtomId left, AtomId right) const {
   // MESMA ordem léxica histórica: operador< de std::string sobre as chaves internadas.
-  return *keys_[left] < *keys_[right];
+  return keys_[left] < keys_[right];
 }
 
 AtomId atom_intern(std::string_view key) { return AtomInterner::global().intern(key); }
