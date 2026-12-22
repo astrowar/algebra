@@ -112,6 +112,10 @@ sm_status op_declare_fn(const char* const* argv, int argc, sm_result* out);
 bool collect_call_args(const sm_parse_ctx& pc, const sm_node& nd,
                        std::vector<Expression>& args);
 bool conv_int_arg(const Expression& e, long lo, long* out);
+/* Ponto único de parse de slots inteiros TEXTUAIS (ordem de diff/taylor, direção de lim,
+ * dígitos de numv/precision): texto → expressão → dobra puramente numérica → Rational
+ * inteiro. Aceita '2', '2/2', '1+1', '2.0'; recusa simbólico/não-inteiro/< lo. */
+bool parse_int_slot(const char* text, long long lo, long long* out);
 bool conv_ranges_from_call_args(const std::vector<Expression>& range_args,
                                 std::vector<IteratedRange>* ranges,
                                 const char** refusal);

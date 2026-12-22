@@ -163,9 +163,12 @@ bool collect_call_args(const sm_parse_ctx& pc, const sm_node& nd,
   return true;
 }
 
-/* Slot inteiro >= lo a partir de um no convertido (ordem de diff, grau de series). */
+/* Slot inteiro >= lo a partir de um no convertido (ordem de diff, grau de series).
+ * Dobra subárvores puramente numéricas primeiro: '2/2', '1+1' e '2.0' são inteiros
+ * (try_rational só reconhece nó Rational; '1/2' chega como Pow(2,-1)). */
 bool conv_int_arg(const Expression& e, long lo, long* out) {
-  const auto rat = e.try_rational();
+  const Expression folded = fold_if_pure_numeric(e);
+  const auto rat = folded.try_rational();
   if (!rat || !rat->is_integer() || !rat->numerator().fits_long_long()) {
     return false;
   }
@@ -174,6 +177,19 @@ bool conv_int_arg(const Expression& e, long lo, long* out) {
     return false;
   }
   *out = static_cast<long>(v);
+  return true;
+}
+
+bool parse_int_slot(const char* text, long long lo, long long* out) {
+  Expression e;
+  sm_err_cat cat = SYM_ERR_NONE;
+  if (!text_to_expr(text, &e, &cat)) return false;
+  const Expression folded = fold_if_pure_numeric(e);
+  const auto rat = folded.try_rational();
+  if (!rat || !rat->is_integer() || !rat->numerator().fits_long_long()) return false;
+  const long long v = rat->numerator().to_long_long();
+  if (v < lo) return false;
+  *out = v;
   return true;
 }
 

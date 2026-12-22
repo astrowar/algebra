@@ -250,9 +250,9 @@ sm_status op_diff(const char* const* argv, int argc, sm_result* out) {
     return SYM_OP_INVALID_ARG;
   }
   if (argc == 3) {
-    char* endp = NULL;
-    order = strtol(argv[2], &endp, 10);
-    if (endp == argv[2] || *endp != '\0' || order < 1) {
+    /* Ordem via parse_int_slot (ponto único de slots inteiros textuais). */
+    long long order_ll = 0;
+    if (!parse_int_slot(argv[2], 1, &order_ll)) {
       /* [UIW/G1] PARIDADE CMD≡expressão do literal já público da forma-expressão
        * (diff_order_not_positive_int): 'diff(x,x,x)' caía CRU aqui (recusa SEM qualifier —
        * audit §6 mediu esta classe; pin characterize 330_pin_sprint0_diff_xxx), enquanto
@@ -263,6 +263,7 @@ sm_status op_diff(const char* const* argv, int argc, sm_result* out) {
                   NULL_BOOL());
       return SYM_OP_INVALID_ARG;
     }
+    order = static_cast<long>(order_ll);
   }
   /* [SER-CROSS-D] diff(taylor(f,x,x0,n), x, ordem): a
    * série é SeriesData, não Expression — derivada termo-a-termo via differentiate_series
@@ -657,12 +658,12 @@ sm_status op_limit(const char* const* argv, int argc, sm_result* out) {
   }
   Direction direction; /* default TwoSided: rota histórica byte-idêntica */
   if (argc == 4) {
-    char* endp = NULL;
-    long dir = strtol(argv[3], &endp, 10);
-    if (endp == argv[3] || *endp != '\0' || dir < -1 || dir > 1) {
+    long long dir_ll = 0;
+    if (!parse_int_slot(argv[3], -1, &dir_ll) || dir_ll > 1) {
       copy_capped("limit_direction_invalid", out->qualifier, sizeof(out->qualifier), NULL_BOOL());
       return SYM_OP_INVALID_ARG;
     }
+    const long dir = static_cast<long>(dir_ll);
     if (dir < 0) {
       direction.kind = DirectionKind::FromBelow;
     } else if (dir > 0) {
@@ -721,9 +722,9 @@ sm_status op_taylor(const char* const* argv, int argc, sm_result* out) {
     return SYM_OP_INVALID_ARG;
   }
   {
-    char* endp = NULL;
-    long n = strtol(argv[3], &endp, 10);
-    if (endp == argv[3] || *endp != '\0' || n < 1) {
+    /* Ordem via parse_int_slot (ponto único de slots inteiros textuais). */
+    long long n_ll = 0;
+    if (!parse_int_slot(argv[3], 1, &n_ll)) {
       /* Paridade CMD≡expressão: ordem simbólica ('n') ou <1 cai no MESMO literal da
        * rota de expressão (taylor_order_not_positive_int) — a lib só aceita ordem
        * inteira literal (long long); ordem simbólica é ausência nomeada, não palpite. */
@@ -731,6 +732,7 @@ sm_status op_taylor(const char* const* argv, int argc, sm_result* out) {
                   NULL_BOOL());
       return SYM_OP_INVALID_ARG;
     }
+    const long n = static_cast<long>(n_ll);
     try {
       SeriesData data = series(f, x, n, at);
       /* data.expression, NÃO normal_series: o resíduo O((x−x0)^n) é parte da série
@@ -934,9 +936,8 @@ sm_status op_numeric(const char* const* argv, int argc, sm_result* out) {
     digits_fonte = "session";
   }
   if (argc == 2) {
-    char* endp = NULL;
-    long long digits = strtoll(argv[1], &endp, 10);
-    if (endp == argv[1] || *endp != '\0' || digits < 1) {
+    long long digits = 0;
+    if (!parse_int_slot(argv[1], 1, &digits)) {
       copy_capped("numv_digits_invalid", out->qualifier, sizeof(out->qualifier), NULL_BOOL());
       return SYM_OP_INVALID_ARG;
     }
@@ -2219,11 +2220,36 @@ sm_status op_sample(const char* const* argv, int argc, sm_result* out) {
     return SYM_OP_INVALID_ARG;
   }
   const Identifier var(argv[1]);
-  char* endp = nullptr;
-  const double x_value = std::strtod(argv[2], &endp);
-  if (endp == argv[2] || *endp != '\0' || !std::isfinite(x_value)) {
-    copy_capped(std::string("sample_point_invalid"), out->qualifier, sizeof(out->qualifier), NULL_BOOL());
-    return SYM_OP_INVALID_ARG;
+  /* Ponto via expressão dobrada ('1/2', '2.0', '1+1'): mesmo ponto único de entrada
+   * numérica, não strtod cru. */
+  Expression point_expr;
+  double x_value = 0.0;
+  bool point_ok = text_to_expr(argv[2], &point_expr, &cat);
+  if (point_ok) {
+    const Expression folded = fold_if_pure_numeric(point_expr);
+    if (const auto rat = folded.try_rational()) {
+      if (!rat->numerator().fits_long_long() || !rat->denominator().fits_long_long()) {
+        point_ok = false;
+      } else {
+        x_value = static_cast<double>(rat->numerator().to_long_long()) /
+                  static_cast<double>(rat->denominator().to_long_long());
+      }
+    } else if (folded.type() == NodeType::Numeric) {
+      x_value = folded.numeric_payload();
+    } else {
+      point_ok = false;
+    }
+  }
+  if (!point_ok || !std::isfinite(x_value)) {
+    /* Fallback decimal cru: number_from_text usa `long` (32-bit no Windows) e
+     * recusa dígitos > LONG_MAX — o plot formata pontos com 9 casas. */
+    char* endp = nullptr;
+    const double raw = std::strtod(argv[2], &endp);
+    if (endp == argv[2] || *endp != '\0' || !std::isfinite(raw)) {
+      copy_capped(std::string("sample_point_invalid"), out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+      return SYM_OP_INVALID_ARG;
+    }
+    x_value = raw;
   }
   try {
     if (!plot_form_check(expr, var)) {
@@ -2417,9 +2443,8 @@ sm_status dispatch(void* user, sm_op op, const char* const* argv, int argc,
         g_precision_setting_digits = 0;
         return SYM_OP_OK;
       }
-      char* endp = NULL;
-      const long long digits = strtoll(argv[0], &endp, 10);
-      if (endp == argv[0] || *endp != '\0' || digits < 1) {
+      long long digits = 0;
+      if (!parse_int_slot(argv[0], 1, &digits)) {
         return SYM_OP_INVALID_ARG;
       }
       g_precision_setting_digits = digits;
