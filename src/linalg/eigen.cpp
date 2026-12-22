@@ -886,10 +886,12 @@ bool shc097_binder_collides(const Matrix& matrix, const Expression& variable) {
   return false;
 }
 
-Expression characteristic_polynomial(const Matrix& matrix, const Expression& variable) {
-  if (matrix.rows() != matrix.cols()) reject("characteristic_polynomial: exige matriz quadrada");
+Result<Expression> characteristic_polynomial(const Matrix& matrix, const Expression& variable) {
+  if (matrix.rows() != matrix.cols())
+    return Error{FailureKind::InvalidArgument, "characteristic_polynomial: exige matriz quadrada"};
   if (variable.is_null() || variable.type() != NodeType::Symbol)
-    reject("characteristic_polynomial: a variavel precisa ser um Symbol");
+    return Error{FailureKind::InvalidArgument,
+                 "characteristic_polynomial: a variavel precisa ser um Symbol"};
   // [SHC-097] Colisao de binder: charpoly(A;t) pressupoem entradas CONSTANTES relativas a t.
   // Um token Symbol com o MESMO nome de t colapsa var-var -> 0 dentro de det(tI-A) e publicava
   // literalmente 0 (S1 false-silent medido PRE-fix; o proprio sympy tambem publica 0 para
@@ -897,17 +899,20 @@ Expression characteristic_polynomial(const Matrix& matrix, const Expression& var
   // de alfa-renome para a variavel do chamador (renomear mudaria o objeto devolvido), a colisao
   // vira RECUSA NOMEADA: ausencia sobre suposicao (DEC-04/DEC-10).
   if (shc097_binder_collides(matrix, variable))
-    reject("characteristic_polynomial: variavel colide com simbolo da matriz");
+    return Error{FailureKind::InvalidArgument,
+                 "characteristic_polynomial: variavel colide com simbolo da matriz"};
   const auto grid = detail::try_rational_grid(matrix);
   if (!grid) {
     // [SHC-056/DEC-51] rota Q(atomos-livres): det(tI-A) via machinery canonico; fora do dominio
     // (irracionais puramente numericos / teto MAT-03) segue a ausencia honesta anterior.
     if (const auto symbolic = symbolic_charpoly(matrix, variable)) return *symbolic;
-    return Expression();
+    return Error{FailureKind::NotSupported,
+                 "characteristic_polynomial: fora do dominio racional/simbolico"};
   }
   // Interpolação densa via charpoly_dense (dono único): aqui só resta a renderização.
   const auto coeffs = charpoly_dense(*grid);
-  return coeffs ? horner_tree(*coeffs, variable) : Expression();
+  if (coeffs) return horner_tree(*coeffs, variable);
+  return Error{FailureKind::NotSupported, "characteristic_polynomial: charpoly fora do teto"};
 }
 
 }  // namespace symmath

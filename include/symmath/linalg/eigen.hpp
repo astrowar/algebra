@@ -10,6 +10,7 @@
 
 #include "symmath/core/api.hpp"
 #include "symmath/core/expression.hpp"
+#include "symmath/core/error.hpp"        // Result<T> (erro previsível: matriz não-quadrada)
 #include "symmath/core/failure.hpp"
 #include "symmath/core/proof_origin.hpp"   // [SPRINT-2/F1] ProofOrigin append-only
 #include "symmath/linalg/matrix.hpp"
@@ -43,6 +44,6 @@ SYMMATH_API EigenResult eigensystem(const Matrix& matrix,
 /// quando a matriz é racional (Bareiss/canon_rat — sem segunda verdade aritmética).
 /// Para A = diag(2, 3) os coeficientes saem RACIONAIS exatos; para entradas simbólicas,
 /// a forma permanece como árvore composicional (equivalência a jusante via equivalent()).
-SYMMATH_API Expression characteristic_polynomial(const Matrix& matrix, const Expression& variable);
+SYMMATH_API Result<Expression> characteristic_polynomial(const Matrix& matrix, const Expression& variable);
 
 }  // namespace symmath

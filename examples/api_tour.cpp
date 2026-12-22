@@ -640,7 +640,7 @@ void sec_espectro_lp() {
   for (const Eigenpair& par : simetrica.pairs)
     linha += " [val=" + simp(par.value) + " mult=" + std::to_string(par.algebraic_multiplicity) + "]";
   say(linha);
-  say("  charpoly num   => " + simp(characteristic_polynomial(Matrix::from_rows({{number(2), number(1)}, {number(1), number(2)}}), symbol("lambda"))));
+  say("  charpoly num   => " + simp(value_of(characteristic_polynomial(Matrix::from_rows({{number(2), number(1)}, {number(1), number(2)}}), symbol("lambda")))));
   // rotacao 90°: autovalores ±i exigem radicals/RootOf — SLD em aksiomas reais; aqui sai i exato.
   const EigenResult rotacao = eigensystem(Matrix::from_rows({{number(0), number(-1)}, {number(1), number(0)}}));
   std::string rotulos = "  eigen rotacao  => ";
