@@ -6,6 +6,8 @@
 #include "internal/notable_angles.hpp"
 #include "internal/poly_canon.hpp"
 
+#include <climits>
+
 #include "symmath/core/constants.hpp"
 
 namespace symmath {

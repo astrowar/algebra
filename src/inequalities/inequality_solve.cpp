@@ -151,6 +151,7 @@ bool collect_critical_boundaries(const Expression& poly,
   std::vector<Expression> algebraic_irrational;   // valores radiciais reais (na ordem do solver)
   {
     SolutionSet roots;
+#ifndef SYMMATH_NO_EXCEPTIONS
     try {
       roots = solve({cond_equal(poly, number(0))}, std::vector<Expression>{variable},
                     Assumptions(), SolveOptions());
@@ -158,6 +159,10 @@ bool collect_critical_boundaries(const Expression& poly,
       *refusal = "roots_solver_trap";
       return false;
     }
+#else
+    roots = solve({cond_equal(poly, number(0))}, std::vector<Expression>{variable},
+                  Assumptions(), SolveOptions());
+#endif
     if (roots.failure != FailureKind::None) {
       *refusal = "inequality_roots_absent";
       return false;
@@ -229,6 +234,7 @@ bool collect_critical_boundaries(const Expression& poly,
         SolveOptions radical_policy;
         radical_policy.closed_form = ClosedFormPolicy::Radicals;
         SolutionSet radicals;
+#ifndef SYMMATH_NO_EXCEPTIONS
         try {
           radicals = solve({cond_equal(poly, number(0))}, std::vector<Expression>{variable},
                            Assumptions(), radical_policy);
@@ -236,6 +242,10 @@ bool collect_critical_boundaries(const Expression& poly,
           *refusal = "roots_solver_trap";
           return false;
         }
+#else
+        radicals = solve({cond_equal(poly, number(0))}, std::vector<Expression>{variable},
+                         Assumptions(), radical_policy);
+#endif
         if (radicals.failure != FailureKind::None ||
             (!radicals.proven_empty() && radicals.status != SolveStatus::Complete)) {
           *refusal = "critical_points_not_complete";
