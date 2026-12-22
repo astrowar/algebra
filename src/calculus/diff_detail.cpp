@@ -173,7 +173,6 @@ Expression square_of(const Expression& u) { return make_pow(u, number(2)); }
 Expression one_minus(const Expression& u) {
   return make_add({number(1), make_mul({number(-1), square_of(u)})});
 }
-Expression negated(const Expression& expression) { return make_mul({number(-1), expression}); }
 Expression inv_sqrt(const Expression& u) { return pow(sqrt(one_minus(u)), number(-1)); }
 Expression reciprocal_of(const Expression& expression) { return pow(expression, number(-1)); }
 

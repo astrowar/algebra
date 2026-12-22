@@ -11,6 +11,7 @@
 #include "algebra/simplify_detail.hpp"
 
 #include "internal/node_build.hpp"
+#include "internal/nonzero_canon.hpp"   // detail::nonzero_item (versão única)
 #include "internal/poly_canon.hpp"
 
 #include <cmath>
@@ -118,12 +119,7 @@ std::optional<Assumptions> pushed_conditions(const Assumptions& conditions,
   return out;
 }
 
-Assumption nonzero_item(const Expression& subject) {
-  Assumption item;
-  item.kind = PredicateKind::Nonzero;
-  item.subject = subject;
-  return item;
-}
+// nonzero_item: versão única em internal/nonzero_canon.hpp (detail::nonzero_item).
 
 // Denominadores NOVOS introduzidos pela substituicao (x -> 1/y obriga y != 0) sao registrados.
 Assumptions cover_result_denominators(const Assumptions& conditions, const Expression& result) {
@@ -132,7 +128,7 @@ Assumptions cover_result_denominators(const Assumptions& conditions, const Expre
   Assumptions out = conditions;
   for (const Expression& denominator : denominators)
     if (!out.has_nonzero(denominator) && !out.has_positive(denominator))
-      out = out.with(nonzero_item(denominator));
+      out = out.with(detail::nonzero_item(denominator));
   return out;
 }
 

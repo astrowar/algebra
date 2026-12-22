@@ -14,6 +14,7 @@
 #include "symmath/algebra/rational.hpp"
 #include "symmath/core/equivalence.hpp"
 #include "internal/ast_args.hpp"
+#include "internal/nonzero_canon.hpp"   // detail::nonzero_item (versão única)
 #include "algebra/simplify_detail.hpp"
 #include "internal/node_build.hpp"
 #include "internal/trig_identities.hpp"
@@ -642,12 +643,7 @@ Expression simplify(const Expression& expression) {
 
 namespace {
 
-Assumption nonzero_item(const Expression& subject) {
-  Assumption item;
-  item.kind = PredicateKind::Nonzero;
-  item.subject = subject;
-  return item;
-}
+// nonzero_item: versão única em internal/nonzero_canon.hpp (detail::nonzero_item).
 
 }  // namespace
 
@@ -663,7 +659,7 @@ GuardedExpression simplify(const GuardedExpression& guarded, const Assumptions& 
   Assumptions conditions = combined;
   for (const Expression& denominator : denominators)
     if (!conditions.has_nonzero(denominator) && !conditions.has_positive(denominator))
-      conditions = conditions.with(nonzero_item(denominator));
+      conditions = conditions.with(detail::nonzero_item(denominator));
   return GuardedExpression{result, conditions};
 }
 
