@@ -94,7 +94,7 @@ using namespace symmath;
 
 const Expression xv = symbol("x");
 const Expression yv = symbol("y");
-const Assumptions hyp_y_x = assumptions({function_of(yv, xv)});   // canal FunctionOf(y,x)
+const Assumptions hyp_y_x = assumptions({value_of(function_of(yv, xv))});   // canal FunctionOf(y,x)
 
 bool is_zero(const Expression& e) { return !e.is_null() && expr_equal(e, number(0)); }
 

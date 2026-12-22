@@ -14,6 +14,7 @@
 #include <string>
 #include <vector>
 
+#include "symmath/core/error.hpp"        // Result<T> (sujeito/escopo inválidos = erro previsível)
 #include "symmath/core/expression.hpp"
 
 namespace symmath {
@@ -112,25 +113,25 @@ SYMMATH_API Assumption nonzero(const Expression& x);
 // T racional precisa ser positivo (P2); T simbólico (pi etc.) passa sem prova aqui.
 // Consumidor: regra de paridade/periodicidade em algebra/simplify (canal refine/hypothesis);
 // contradição even+odd fica NAMED em simplify_report (FrontierReport InvalidArgument).
-SYMMATH_API Assumption even(const Expression& f);
-SYMMATH_API Assumption odd(const Expression& f);
-SYMMATH_API Assumption periodic(const Expression& f, const Expression& period);
+SYMMATH_API Result<Assumption> even(const Expression& f);
+SYMMATH_API Result<Assumption> odd(const Expression& f);
+SYMMATH_API Result<Assumption> periodic(const Expression& f, const Expression& period);
 // [DEC-33 O1] Propriedades de função com escopo OBRIGATÓRIO VALIDADO NA FÁBRICA:
 // injective(f, domain) exige domínio explícito (não-nulo); increasing_on/decreasing_on(f, lo, hi)
 // exigem os dois limites não-nulos. Escopo nulo => reject() nomeado, nunca valor silencioso:
 // sin NÃO é injetora em R e exp NÃO é injetora em C — claim global sem escopo é S1 esperando
 // acontecer, e por isso nem existe overload sem escopo. O sujeito pode ser função nativa DESDE
 // QUE o escopo seja declarado (axioma do usuário, ao contrário da paridade de catálogo conhecida).
-SYMMATH_API Assumption injective(const Expression& f, const Expression& domain);
-SYMMATH_API Assumption increasing_on(const Expression& f, const Expression& lo,
+SYMMATH_API Result<Assumption> injective(const Expression& f, const Expression& domain);
+SYMMATH_API Result<Assumption> increasing_on(const Expression& f, const Expression& lo,
                                     const Expression& hi);
-SYMMATH_API Assumption decreasing_on(const Expression& f, const Expression& lo,
+SYMMATH_API Result<Assumption> decreasing_on(const Expression& f, const Expression& lo,
                                     const Expression& hi);
 /// [DIFF-OP] `f` é função DA variável `var` (canal da ponte sessão→lib: 'y=function(x)' declara
 /// exatamente isto). Escopo OBRIGATÓRIO validado na fábrica — sujeito E variável não-nulos,
 /// nulo => reject() nomeado (nunca claim silencioso). Sem inferência: quem declara assume
 /// a dependência (axioma do usuário, mesma disciplina de injective com escopo declarado).
-SYMMATH_API Assumption function_of(const Expression& f, const Expression& variable);
+SYMMATH_API Result<Assumption> function_of(const Expression& f, const Expression& variable);
 /// Desigualdade estrita como hipótese (`lhs > rhs`); os campos viajam em Assumption::lhs/rhs.
 /// Distinta dos relacionais NÍVEL EXPRESSION cond_greater()/... (equações que solve devolve).
 SYMMATH_API Assumption greater(const Expression& lhs, const Expression& rhs);

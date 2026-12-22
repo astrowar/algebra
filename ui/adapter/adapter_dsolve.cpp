@@ -391,7 +391,7 @@ bool declared_hypothesized_diff(const Expression& e, const Expression& variable,
     any_declared = true;
     if (g_declared_vars[k] != nullptr) {
       covered = true;
-      hyps = hyps.with(function_of(symbol(g_declared_functions[k]), symbol(g_declared_vars[k])));
+      hyps = hyps.with(value_of(function_of(symbol(g_declared_functions[k]), symbol(g_declared_vars[k]))));
     }
   }
   if (var_covered != nullptr) *var_covered = covered;

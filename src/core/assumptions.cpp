@@ -155,33 +155,34 @@ SYMMATH_PREDICATE(real, PredicateKind::Real)
 SYMMATH_PREDICATE(integer, PredicateKind::Integer)
 SYMMATH_PREDICATE(positive, PredicateKind::Positive)
 SYMMATH_PREDICATE(nonzero, PredicateKind::Nonzero)
-Assumption make_function_parity(PredicateKind kind, const Expression& f) {
+Result<Assumption> make_function_parity(PredicateKind kind, const Expression& f) {
   // [ABSTRACT-S2F P1/P4] Só função ABSTRATA é sujeito legítimo de paridade: fn_identity
   // presente. Símbolo comum fica FORA ("n par" de INTEIRO é outra propriedade — sem canal
   // próprio hoje, recusado com motivo nomeado em vez deAmbiguidade silenciosa); função do
   // catálogo tem identidade CONHECIDA pelo motor (sin ímpar etc.) e um predicado que a
   // contradiz nunca entra calado — mesma classe do bug collapse_hit, barrada na entrada.
   if (!is_custom_function(f))
-    reject("even/odd: sujeito precisa ser funcao abstrata (Fn com identidade); "
-           "paridade de INTEIRO nao tem canal proprio e funcoes do catalogo ja tem paridade conhecida");
+    return Error{FailureKind::InvalidArgument,
+                 "even/odd: sujeito precisa ser funcao abstrata (Fn com identidade)"};
   Assumption a;
   a.kind = kind;
   a.subject = f;
   return a;
 }
 
-Assumption even(const Expression& f) { return make_function_parity(PredicateKind::Even, f); }
-Assumption odd(const Expression& f) { return make_function_parity(PredicateKind::Odd, f); }
+Result<Assumption> even(const Expression& f) { return make_function_parity(PredicateKind::Even, f); }
+Result<Assumption> odd(const Expression& f) { return make_function_parity(PredicateKind::Odd, f); }
 
 // [DEC-33 O1] Escopo OBRIGATÓRIO validado na fábrica: sujeito e escopo nulos => reject() nomeado
 // (canal da casa; nunca exceção, nunca valor silencioso). Claim global sem escopo é S1 esperando
 // acontecer — sin não é injetora em R, exp não é injetora em C — logo o escopo é condição de
 // existência do item. Sujeito NATIVO é permitido AQUI (ao contrário da paridade): propriedade com
 // escopo declarado é axioma legítimo do usuário (sin é injetora em qualquer intervalo monótono).
-Assumption injective(const Expression& f, const Expression& domain) {
-  if (f.is_null()) reject("injective: sujeito nulo");
+Result<Assumption> injective(const Expression& f, const Expression& domain) {
+  if (f.is_null()) return Error{FailureKind::InvalidArgument, "injective: sujeito nulo"};
   if (domain.is_null())
-    reject("injective: dominio explicito obrigatorio (claim global sem escopo recusada)");
+    return Error{FailureKind::InvalidArgument,
+                 "injective: dominio explicito obrigatorio (claim global sem escopo recusada)"};
   Assumption a;
   a.kind = PredicateKind::Injective;
   a.subject = f;
@@ -191,11 +192,17 @@ Assumption injective(const Expression& f, const Expression& domain) {
 
 // Núcleo compartilhado das duas fábricas de monotonicidade: exige os DOIS limites não-nulos.
 // Ordem/validez do intervalo NÃO são julgadas aqui (consumidor futuro valida — este lote declara).
-Assumption make_monotone(PredicateKind kind, const char* nome, const Expression& f,
+Result<Assumption> make_monotone(PredicateKind kind, const char* /*nome*/, const Expression& f,
                          const Expression& lo, const Expression& hi) {
-  if (f.is_null()) reject(std::string(nome) + ": sujeito nulo");
+  // reason é literal estático (Error.reason é const char*): distingue as duas fábricas.
+  const bool increasing = kind == PredicateKind::Increasing;
+  if (f.is_null())
+    return Error{FailureKind::InvalidArgument,
+                 increasing ? "increasing_on: sujeito nulo" : "decreasing_on: sujeito nulo"};
   if (lo.is_null() || hi.is_null())
-    reject(std::string(nome) + ": intervalo exige os dois limites nao-nulos (escopo obrigatorio)");
+    return Error{FailureKind::InvalidArgument,
+                 increasing ? "increasing_on: intervalo exige os dois limites nao-nulos"
+                            : "decreasing_on: intervalo exige os dois limites nao-nulos"};
   Assumption a;
   a.kind = kind;
   a.subject = f;
@@ -204,20 +211,21 @@ Assumption make_monotone(PredicateKind kind, const char* nome, const Expression&
   return a;
 }
 
-Assumption increasing_on(const Expression& f, const Expression& lo, const Expression& hi) {
+Result<Assumption> increasing_on(const Expression& f, const Expression& lo, const Expression& hi) {
   return make_monotone(PredicateKind::Increasing, "increasing", f, lo, hi);
 }
-Assumption decreasing_on(const Expression& f, const Expression& lo, const Expression& hi) {
+Result<Assumption> decreasing_on(const Expression& f, const Expression& lo, const Expression& hi) {
   return make_monotone(PredicateKind::Decreasing, "decreasing", f, lo, hi);
 }
 
 // [DIFF-OP] Fábrica da dependência declarada: escopo OBRIGATÓRIO validado na fábrica (mesma
 // disciplina de injective — claim de dependência sem sujeito/variável é recusa NOMEADA,
 // jamais item silencioso). Variável viaja em lhs (campo existente; padrão periodic/injective).
-Assumption function_of(const Expression& f, const Expression& variable) {
-  if (f.is_null()) reject("function_of: sujeito nulo");
+Result<Assumption> function_of(const Expression& f, const Expression& variable) {
+  if (f.is_null()) return Error{FailureKind::InvalidArgument, "function_of: sujeito nulo"};
   if (variable.is_null())
-    reject("function_of: variavel obrigatoria (dependencia sem alvo eh claim vazio)");
+    return Error{FailureKind::InvalidArgument,
+                 "function_of: variavel obrigatoria (dependencia sem alvo eh claim vazio)"};
   Assumption a;
   a.kind = PredicateKind::FunctionOf;
   a.subject = f;
@@ -230,12 +238,13 @@ Assumption function_of(const Expression& f, const Expression& variable) {
 // [ABSTRACT] QV2-8: período no campo lhs existente — zero mudança na struct pública.
 // [ABSTRACT-S2F P2] T racional precisa ser POSITIVO (período <=0 não é período; T=0 colapsaria
 // todo argumento). T Simbólico (pi etc.) é permitido sem prova aqui — o consumidor futuro valida.
-Assumption periodic(const Expression& f, const Expression& period) {
+Result<Assumption> periodic(const Expression& f, const Expression& period) {
   if (!is_custom_function(f))
-    reject("periodic: sujeito precisa ser funcao abstrata (Fn com identidade)");
+    return Error{FailureKind::InvalidArgument,
+                 "periodic: sujeito precisa ser funcao abstrata (Fn com identidade)"};
   if (const auto t = period.try_rational())
     if (t->is_negative() || t->is_zero())
-      reject("periodic: periodo racional precisa ser positivo");
+      return Error{FailureKind::InvalidArgument, "periodic: periodo racional precisa ser positivo"};
   Assumption a;
   a.kind = PredicateKind::Periodic;
   a.subject = f;

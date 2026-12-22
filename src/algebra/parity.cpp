@@ -117,8 +117,8 @@ std::optional<Assumption> parity_assumption(const ParityReport& report, const Ex
   const bool abstract_fn = subject.type() == NodeType::Fn &&
                            !subject.node()->fn_payload.identity.empty();
   if (!abstract_fn) return std::nullopt;
-  if (report.kind == Parity::Even) return even(subject);
-  if (report.kind == Parity::Odd) return odd(subject);
+  if (report.kind == Parity::Even) return value_of(even(subject));
+  if (report.kind == Parity::Odd) return value_of(odd(subject));
   return std::nullopt;
 }
 

@@ -1069,11 +1069,11 @@ void test_dec12_apart_propria_inalterada() {
 void test_parity_even_fase1() {
   const Identifier f{"f"};
   const Expression fx_neg = custom_function(f, {mul({number(-1), X()})});   // f(-x) medido
-  check(refine(fx_neg, Assumptions{even(abstract_function(f))}) == custom_function(f, {X()}),
+  check(refine(fx_neg, Assumptions{value_of(even(abstract_function(f)))}) == custom_function(f, {X()}),
         "[ABSTRACT] even(f): refine f(-x) → f(x) via regra de paridade");
   // [ABSTRACT-S2F P4] odd AGORA FLIPEA EXATO: a transformação sancionada pela hypothesis vence
   // empate de custo (decisão humana do revisor sobre c19c8ff; preferência é LOCAL ao refine).
-  check(refine(fx_neg, Assumptions{odd(abstract_function(f))}) ==
+  check(refine(fx_neg, Assumptions{value_of(odd(abstract_function(f)))}) ==
             mul({number(-1), custom_function(f, {X()})}),
         "[ABSTRACT] odd(f): refine f(-x) → -f(x) EXATO (hypothesis-sancionada vence empate)");
 }
@@ -1087,15 +1087,15 @@ void test_parity_inercia_fase1() {
   check(refine(make_fn(FnKind::Sin, {mul({number(-1), X()})}),
                Assumptions{real(X())}) == make_fn(FnKind::Sin, {mul({number(-1), X()})}),
         "[ABSTRACT] regra de paridade NÃO vaza para funções nativas (sin(-x) intocado)");
-  check(format(even(abstract_function(f))) == "even(f())" &&
-            format(odd(custom_function(f, {X()}))) == "odd(f(x))" &&
-            format(periodic(abstract_function(f), number(2))) == "periodic(f(),2)",
+  check(format(value_of(even(abstract_function(f)))) == "even(f())" &&
+            format(value_of(odd(custom_function(f, {X()})))) == "odd(f(x))" &&
+            format(value_of(periodic(abstract_function(f), number(2)))) == "periodic(f(),2)",
         "[ABSTRACT] dump determinístico dos predicados QV2-8 (canal de reparse futuro fiel)");
 }
 
 void test_periodic_fold_s2f() {
   const Identifier f{"f"};
-  const Assumptions per{periodic(abstract_function(f), number(2))};
+  const Assumptions per{value_of(periodic(abstract_function(f), number(2)))};
   check(refine(custom_function(f, {add({X(), number(2)})}), per) == custom_function(f, {X()}),
         "[ABSTRACT-S2F] periodic(f,2): refine f(x+2) → f(x) (T exato declarado)");
   check(refine(custom_function(f, {add({number(2), X()})}), per) == custom_function(f, {X()}),
@@ -1112,7 +1112,7 @@ void test_periodic_fold_s2f() {
 void test_parity_conflict_s2f() {
   const Identifier f{"f"};
   const Expression fx_neg = custom_function(f, {mul({number(-1), X()})});
-  const Assumptions both{even(abstract_function(f)), odd(abstract_function(f))};
+  const Assumptions both{value_of(even(abstract_function(f))), value_of(odd(abstract_function(f)))};
   check(refine(fx_neg, both) == fx_neg,
         "[ABSTRACT-S2F] even+odd juntos: paridade fica INERTE — nenhum fold escolhido em silêncio");
   const FrontierReport report = simplify_report(fx_neg, both);

@@ -28,7 +28,7 @@ namespace {
 
 int suite() {
   const Expression x = symbol("x"), y = symbol("y"), k = symbol("k"), t = symbol("t");
-  const Assumptions hyp = assumptions({function_of(y, x)});
+  const Assumptions hyp = assumptions({value_of(function_of(y, x))});
   const Expression dy = derivative_term(y, {1});          // D(y,x) forma só-de-ordens
   const Expression ddy = derivative_term(dy, {1});        // D(D(y,x),x) aninhado (2ª ordem)
 

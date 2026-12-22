@@ -84,7 +84,7 @@ namespace {
 
 const Expression xv = symbol("x");
 const Expression yv = symbol("y");
-const Assumptions hyp_y_x = assumptions({function_of(yv, xv)});   // 'y=function(x)' → FunctionOf(y,x)
+const Assumptions hyp_y_x = assumptions({value_of(function_of(yv, xv))});   // 'y=function(x)' → FunctionOf(y,x)
 const Expression dy = derivative_term(yv, {1});                   // y′
 const Expression ddy = derivative_term(yv, {2});                  // y″
 

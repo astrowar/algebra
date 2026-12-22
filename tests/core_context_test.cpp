@@ -65,29 +65,29 @@ void test_dec33_escopo_recusa_nomeada() {
 // inferência ("não há inferência neste estágio"). Consultas ausentes respondem false, não lixo.
 void test_dec33_consultas_puras() {
   const Expression f = abstract_function(Identifier{"F"});
-  const Assumptions base = assumptions({injective(f, X())});
+  const Assumptions base = assumptions({value_of(injective(f, X()))});
   // Espelha has_even/has_odd: casa entre forma aplicada (fn_identity) e abstrata.
   check(base.has_injective(custom_function(Identifier{"F"}, {X()})),
         "[DEC-33] has_injective casa entre forma aplicada e forma abstrata (padrão has_even)");
   check(!base.has_injective(X()) && !base.has_increasing(custom_function(Identifier{"F"}, {})),
         "consultas ausentes respondem false, não lixo");
-  const Assumptions extended = base.with(increasing_on(f, N(0), X()));
+  const Assumptions extended = base.with(value_of(increasing_on(f, N(0), X())));
   check(extended.has_increasing(custom_function(Identifier{"F"}, {})) &&
         !base.has_increasing(custom_function(Identifier{"F"}, {})),
         "imutável: with() ativa a consulta só no NOVO valor (original intacto)");
-  const Assumptions joined = base && assumptions({decreasing_on(f, N(0), X())});
+  const Assumptions joined = base && assumptions({value_of(decreasing_on(f, N(0), X()))});
   check(joined.has_decreasing(custom_function(Identifier{"F"}, {})) &&
         joined.has_injective(custom_function(Identifier{"F"}, {})),
         "conjunção compõe coleções: só o declarado existe, sem inference extra");
   // Par contraditório increasing+decreasing no MESMO intervalo: sem consumidor, a dupla fica
   // declarada e INERTE — limite residual documentado; nada colapsa nem recalcula.
   const Assumptions contradicted =
-      assumptions({increasing_on(f, N(0), X()), decreasing_on(f, N(0), X())});
+      assumptions({value_of(increasing_on(f, N(0), X())), value_of(decreasing_on(f, N(0), X()))});
   check(contradicted.has_increasing(custom_function(Identifier{"F"}, {})) &&
         contradicted.has_decreasing(custom_function(Identifier{"F"}, {})),
         "[DEC-33] par contraditório convive como declaração pura (zero consumidores = inerte)");
   // Função nativa COM escopo declarado entra como axioma do usuário (só com escopo).
-  check(assumptions({injective(sin(X()), X())}).has_injective(sin(X())),
+  check(assumptions({value_of(injective(sin(X()), X()))}).has_injective(sin(X())),
         "[DEC-33] sin injetora SOB domínio declarado entra como axioma (só com escopo)");
 }
 
@@ -96,13 +96,13 @@ void test_dec33_consultas_puras() {
 // existentes (escopo visível em lhs). Subject abstrato F imprime "F()" (contrato api_shape).
 void test_dec33_nomes_impressos() {
   const Expression f = abstract_function(Identifier{"F"});
-  check(format(injective(f, X())) == "injective(F(),x)",
+  check(format(value_of(injective(f, X()))) == "injective(F(),x)",
         "[DEC-33] dump de injective(f, dominio): escopo no campo lhs visível");
-  check(format(increasing_on(f, N(0), X())) == "increasing(F(),0,x)",
+  check(format(value_of(increasing_on(f, N(0), X()))) == "increasing(F(),0,x)",
         "[DEC-33] dump de increasing_on(f, lo, hi)");
-  check(format(decreasing_on(f, N(1), X())) == "decreasing(F(),1,x)",
+  check(format(value_of(decreasing_on(f, N(1), X()))) == "decreasing(F(),1,x)",
         "[DEC-33] dump de decreasing_on(f, lo, hi)");
-  check(format(injective(f, add({X(), N(1)}))) == "injective(F(),add(x,1))",
+  check(format(value_of(injective(f, add({X(), N(1)})))) == "injective(F(),add(x,1))",
         "domínio simbólico (qualquer expressão não-nula) imprime sem perda");
 }
 
