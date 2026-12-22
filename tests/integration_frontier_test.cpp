@@ -75,6 +75,18 @@ void fronteira_passa() {
       {"fc1003", "1/(x^2*(x-2))"},               // parciais fatoradas grau>=3
       {"tg1_lin", "sin(2*x+1)"},                 // sen/cos afim simples (potência 1)
       {"hy1_lin", "sinh(2*x+1)"},                // sinh/cosh afim simples
+      // [BUG-COB-36/42/10/13 INVERTIDOS] potências² de sen/cos/sinh/cosh afins: a redução de
+      // recorrência agora divide a cabeça por u' (1/u' via proporcionalidade monomial).
+      {"tg1002", "sin(2*x+1)^2"},
+      {"tg1014", "cos(2*x+1)^2"},
+      {"hy1002", "sinh(2*x+1)^2"},
+      {"hy1008", "cosh(2*x+1)^2"},
+      // Argumento imaginário afim (relato do REPL: intg(sin(x*I)^4,x) recusava): mesmo 1/u'
+      // com u' = I (escala monomial pow(I,-1)); gabaritos conferidos no oráculo Wolfram.
+      {"im1002", "sin(x*I)^2"},
+      {"im1003", "sin(x*I)^3"},
+      {"im1004", "sin(x*I)^4"},
+      {"im2002", "cos(x*I)^2"},
       {"rl1_lin", "sqrt(2*x+1)"},                // radical linear
       {"mx1001", "exp(2*x+0)*cos(3*x+1)"},       // exp×trig com escalas independentes
       {"ex4002", "exp(x)*exp(3*x)"},             // fold de produto de exponenciais
@@ -106,12 +118,8 @@ void fronteira_cob_bugs() {
   checa_recusa_atual({"tg2005", "1/sin(2*x+1)"}, "[BUG-COB-51] csc composto");
   checa_recusa_atual({"tg2006", "1/cos(2*x+1)^2"}, "[BUG-COB-52] sec²afim");
   checa_recusa_atual({"tg2007", "1/sin(2*x+1)^2"}, "[BUG-COB-53] csc²afim");
-  // Causa TG1 — identidade de ângulo-dobro não aplicada ANTES de integrar na composição:
-  checa_recusa_atual({"tg1002", "sin(2*x+1)^2"}, "[BUG-COB-36] sen²afim");
-  checa_recusa_atual({"tg1014", "cos(2*x+1)^2"}, "[BUG-COB-42] cos²afim");
-  // Causa HY — análogo hiperbólico (^2/^3 e recíprocas compostas):
-  checa_recusa_atual({"hy1002", "sinh(2*x+1)^2"}, "[BUG-COB-10] sinh²afim");
-  checa_recusa_atual({"hy1008", "cosh(2*x+1)^2"}, "[BUG-COB-13] cosh²afim");
+  // Causa TG1/HY (^2 de sen/cos/sinh/cosh afins): CORRIGIDA — pins invertidos para
+  // fronteira_passa (resíduo provado). Restam ^3+ e recíprocas compostas abaixo.
   checa_recusa_atual({"hy1014", "tanh(2*x+1)^2"}, "[BUG-COB-16] tanh²afim");
   checa_recusa_atual({"hy1015", "tanh(2*x+1)^3"}, "[BUG-COB-17] tanh³afim");
   checa_recusa_atual({"hy2001", "1/cosh(2*x+1)"}, "[BUG-COB-19] sech composto");

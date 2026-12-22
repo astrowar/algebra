@@ -1735,13 +1735,22 @@ std::optional<Expression> row_power_reduction(const Expression& e, const Express
   if (!frame) return std::nullopt;
   const Rational n(frame->power);
   const Rational one{1};
-  // termo 1: sinal/n · f^{n−1}·partner
+  // termo 1: sinal/n · f^{n−1}·partner — primitiva em u (argumento); em x divide por u'.
   const auto head_coeff = canon_rat_div(canon_rat_mul(frame->first_sign, one), n);
   if (!head_coeff) return std::nullopt;
   const Expression head = scale_by(
       canon_rat_expr(*head_coeff),
       make_mul({make_pow(frame->f, number(frame->power - 1)), frame->partner}));
+  // [AFFINE] u afim (u' constante, inclusive simbólica/imaginária): o mesmo 1/u' do caso Fn
+  // (proporcionalidade monomial); u' não constante ⇒ nullopt — a proposta sem o fator era
+  // rejeitada pelo oráculo de qualquer forma (medido: sin(2x)², sin(I·x)² recusavam).
+  const Expression jacobian = differentiate(ast_arg_at(frame->f, 0), x);
+  if (jacobian.is_null()) return std::nullopt;
+  const auto scale = proportional_scale_expr(number(1), jacobian, x);
+  if (!scale) return std::nullopt;
+  const Expression scaled_head = scale_by(*scale, head);
   // cauda: ((n−1)/n)·∫f^{n−2} — recursão sobre potência estritamente menor (termina em n≤1).
+  // A recursão já integra em x (carrega seu próprio 1/u'), logo a cauda NÃO é reescalada.
   calc_integ::IntegrationTrail deeper = trail;
   deeper.push_back(e);
   const auto inner = integrate_node(
@@ -1752,7 +1761,7 @@ std::optional<Expression> row_power_reduction(const Expression& e, const Express
   const auto tail = canon_rat_div(
       canon_rat_mul(frame->tail_sign, canon_rat_add(n, canon_rat_neg(one))), n);
   if (!tail) return std::nullopt;
-  return calc_detail::fold_exact(make_add({head, scale_by(canon_rat_expr(*tail), *inner)}));
+  return calc_detail::fold_exact(make_add({scaled_head, scale_by(canon_rat_expr(*tail), *inner)}));
 }
 
 // --- UNIDADE 6: LINHA √-QUADRÁTICA (G&R 2.2xx — formas √(a+bx+cx²)) --------------------------
