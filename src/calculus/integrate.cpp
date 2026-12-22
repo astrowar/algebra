@@ -1064,7 +1064,7 @@ std::optional<Expression> multiply_powers_combined(const Expression& left,
     const auto m = ast_arg_at(node, 1).try_rational();
     if (!m || !m->is_integer()) return std::nullopt;
     const Expression shifted =
-        calc_detail::fold_exact(make_mul({ast_arg_at(inner, 1), number(m->numerator().to_long_long())}));
+        calc_detail::fold_product({ast_arg_at(inner, 1), number(m->numerator().to_long_long())});
     if (shifted.is_null()) return std::nullopt;
     return make_pow(ast_arg_at(inner, 0), shifted);
   };
@@ -1074,19 +1074,19 @@ std::optional<Expression> multiply_powers_combined(const Expression& left,
       right.type() == NodeType::Pow && ast_arg_count(right) == 2 &&
       expr_equal(ast_arg_at(left, 0), ast_arg_at(right, 0))) {
     const Expression shifted =
-        calc_detail::fold_exact(make_add({ast_arg_at(left, 1), ast_arg_at(right, 1)}));
+        calc_detail::fold_sum({ast_arg_at(left, 1), ast_arg_at(right, 1)});
     if (shifted.is_null()) return std::nullopt;
     return make_pow(ast_arg_at(left, 0), shifted);
   }
   if (left.type() == NodeType::Pow && ast_arg_count(left) == 2 &&
       expr_equal(ast_arg_at(left, 0), right)) {
-    const Expression shifted = calc_detail::fold_exact(make_add({ast_arg_at(left, 1), number(1)}));
+    const Expression shifted = calc_detail::fold_sum({ast_arg_at(left, 1), number(1)});
     if (shifted.is_null()) return std::nullopt;
     return make_pow(ast_arg_at(left, 0), shifted);
   }
   if (right.type() == NodeType::Pow && ast_arg_count(right) == 2 &&
       expr_equal(ast_arg_at(right, 0), left)) {
-    const Expression shifted = calc_detail::fold_exact(make_add({ast_arg_at(right, 1), number(1)}));
+    const Expression shifted = calc_detail::fold_sum({ast_arg_at(right, 1), number(1)});
     if (shifted.is_null()) return std::nullopt;
     return make_pow(ast_arg_at(right, 0), shifted);
   }
@@ -1134,7 +1134,7 @@ std::optional<Expression> expand_power_of_sum(const Expression& e) {
   for (std::size_t i = 0; i < distinct.size(); ++i)
     sum_terms.push_back(counts[i] == 1 ? distinct[i] : make_mul({number(counts[i]), distinct[i]}));
   const Expression expanded =
-      sum_terms.size() == 1 ? sum_terms.front() : calc_detail::fold_exact(make_add(sum_terms));
+      sum_terms.size() == 1 ? sum_terms.front() : calc_detail::fold_sum(sum_terms);
   return expanded.is_null() ? std::nullopt : std::optional<Expression>{expanded};
 }
 

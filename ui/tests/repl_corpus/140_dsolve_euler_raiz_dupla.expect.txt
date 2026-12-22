@@ -1,4 +1,4 @@
-dsolve(x^2*D(y,x,2)+x*D(y,x)==0,y)[exato] <cauchy-euler> C1 * x^0 + C2 * x^0 * log(x)
+dsolve(x^2*D(y,x,2)+x*D(y,x)==0,y)[exato] <cauchy-euler> C1 + C2 * log(x)
 condicoes:
 positive(x)
 q[exato] q

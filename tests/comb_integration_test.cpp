@@ -476,10 +476,9 @@ void suite_comb_c1_airy() {
     const Expression resid = make_add({acc, make_mul({make_mul({make_mul({number(-1), number(8)}), xv}),
                                                       r.family})});
     const GateVerdict g = gate_residual(resid);
-    check(!g.simp && !g.full,
-          "[BUG-COMB-01][CHARACTERIZATION] dobra de raiz cúbica ausente: pow(pow(-8,1/3),…) não colapsa "
-          "em b=8 (medido) — veredicto via GT+álgebra: WM linha 22 Simplify[D²Ai[c·x]−8x·Ai[c·x]]=0 "
-          "com c=−(−8)^{1/3}; e (−(−8)^{1/3})³=8 à mão");
+    check(g.simp || g.full,
+          "[FIXED-BUG-COMB-01] dobra de raiz cúbica colapsa ((−(−8)^{1/3})³=8, torre com expoente "
+          "externo inteiro é produto iterado) — resíduo D²Ai[c·x]−8x·Ai[c·x] fecha (WM linha 22)");
     // Witness algébrico independente do ramo: c³=8 na aritmética complexa do host.
     const std::complex<double> c = -std::pow(std::complex<double>(-8.0, 0.0), 1.0 / 3.0);
     check(std::abs(std::pow(c, 3) - std::complex<double>(8.0, 0.0)) <= 1e-12,

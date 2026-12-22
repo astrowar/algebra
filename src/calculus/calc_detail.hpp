@@ -12,6 +12,12 @@
 // Dobra numérica: proibida. fold_exact/eval_at só produzem formas quando o resultado é EXATO
 // (aritmética racional, potências inteiras exatas, pontos notáveis {sin 0, cos 0, exp 0, log 1});
 // o que não reduz exatamente permanece como estrutura — ausência honesta, nunca palpite.
+//
+// Os folds por cabeça (Add/Mul/Pow) são funções de USO GERAL do calculus — declaradas aqui
+// (antes viviam no namespace anônimo de calc_detail.cpp, só alcançáveis via fold_exact):
+// fold_sum funde termos semelhantes (x+x → 2x); fold_product funde potências da mesma base e
+// fatores e^t; fold_pow dobra potências de base literal. fold_fn permanece local (identidades
+// trigonométricas do calculus).
 #pragma once
 
 #include <functional>
@@ -43,6 +49,12 @@ Expression subst_var(const Expression& expr, const Expression& var, const Expres
 // deduplicados estruturalmente (a absorção assintótica O(x²)+O(x²) = O(x²) é contrato —
 // docs/TODO.md §INT-PAR / docs/trace_design.md §4).
 Expression fold_exact(const Expression& expr);
+
+// Folds por cabeça (chamados por fold_exact; uso geral do calculus quando só a cabeça Add/Mul/
+// Pow é necessária — ex.: soma de expoentes em integrate.cpp usa fold_sum direto, sem montar Add).
+Expression fold_sum(const std::vector<Expression>& terms);
+Expression fold_product(const std::vector<Expression>& factors);
+Expression fold_pow(const Expression& expr);
 
 // Expoente RACIONAL de um nó Pot (u^e com e racional exato); nullopt para não-Pot. Única leitura
 // de expoente do módulo — consumida pela dobra de produto e pelas linhas de integração.

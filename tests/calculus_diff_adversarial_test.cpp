@@ -500,10 +500,10 @@ void suite_das_simplification() {
   check(format(dx(parse_expression("x^0"))) == "0",
         "§7c OK: D(x^0,x)=0 (regra de potência zera expoente 0 dentro de D)");
   check(format(dx(parse_expression("5"))) == "0", "§7d OK: D(5,x)=0");
-  // [BUG-DAS-01] opacidade de potências degeneradas NA CAMADA CANÔNICA PÚBLICA (medição pinada):
-  // make_pow(x,0) não dobra na construção; simplify(equivalent) recusam x^0~1; o canal racional PROVA.
-  check(format(simplify(parse_expression("x^0"))) == "pow(x,0)",
-        "[BUG-DAS-01] characterization: simplify(x^0) NÃO dobra para 1 (átomo opaco na canon)");
+  // [FIXED-BUG-DAS-01] potências degeneradas dobram na dobra exata: simplify(x^0) = 1
+  // (fusão de potências da mesma base com expoente geral em fold_product/expand).
+  check(format(simplify(parse_expression("x^0"))) == "1",
+        "[FIXED-BUG-DAS-01] simplify(x^0) dobra para 1 (expoente 0 some do produto)");
   check(!equivalent(make_pow(xv, number(0)), number(1)) &&
             rational_equivalent(make_mul({number(5), make_pow(xv, number(0))}), number(5)).has_value(),
         "[BUG-DAS-01] medição: equivalent(x^0,1)=false MAS rational_equivalent(5x^0,5)=true");
@@ -606,12 +606,12 @@ void suite_das_hyperbolic() {
   // (GT Wolfram linha 13 publica exatamente essa forma bruta antes de.expandir).
   const Expression dasinh = dx(parse_expression("log(x+sqrt(x^2+1))"));
   const Expression inv_sqrt_form = pow(add({make_pow(xv, number(2)), number(1)}), rational(-1, 2));
-  // [TODO-DAS-03] medição COMPLETA: simplify, expand, full_simplify E rational_equivalent TODOS
-  // recusam a igualdade da composta com 1/√(x²+1) (identidade transcendental fora do canon);
-  // GT Wolfram linha 13 publica a forma bruta idêntica; o veredito matemático fica no witness.
-  check(!simp_zero(dasinh - inv_sqrt_form) &&
-            !rational_equivalent(dasinh, inv_sqrt_form).has_value(),
-        "[TODO-DAS-03] medição: nenhuma rota simbólica fecha D(asinh-composta)~1/√(x²+1) (gap)");
+  // [FIXED-TODO-DAS-03] simplify fecha D(asinh-composta) ~ 1/√(x²+1) (fusão de potências da
+  // mesma base na dobra exata: (x²+1)^{1/2}·(x²+1)^{−1/2} colapsa); GT Wolfram linha 13.
+  check(simp_zero(dasinh - inv_sqrt_form),
+        "[FIXED-TODO-DAS-03] simplify fecha D(asinh-composta)~1/√(x²+1)");
+  check(!rational_equivalent(dasinh, inv_sqrt_form).has_value(),
+        "[TODO-DAS-03] medição: rational_equivalent segue recusando (canal racional, não a dobra)");
   numeric_witness("D(asinh via log∘sqrt)", dasinh,
                  [](double t) { return 1.0 / std::sqrt(t * t + 1.0); },
                  [](double) { return true; });

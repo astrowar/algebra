@@ -239,9 +239,11 @@ void suite_ode_families_power_series() {
     check(expr_equal(normalized(solution.derivative_values[4]), normalized(a)),
           "[CONTRACT] D₄ = y(0) fecha o ciclo");
     if (!solution.series.is_null())
+      // x^0 dobra para 1 na fusão de potências (expoente 0 some); ordem descendente
+      // (polinômio canônico). Mesma matemática do dump anterior (A·x^0 ≡ A).
       check_dump(solution.series,
-                 "add(add(add(add(add(add(mul(A,pow(x,0))),mul(B,x)),mul(-1/2,A,pow(x,2))),"
-                 "mul(-1/6,B,pow(x,3))),mul(1/24,A,pow(x,4))),mul(1/120,B,pow(x,5)))",
+                 "add(mul(1/120,B,pow(x,5)),mul(1/24,A,pow(x,4)),mul(-1/6,B,pow(x,3)),"
+                 "mul(-1/2,A,pow(x,2)),mul(B,x),A)",
                  "[CHARACTERIZATION] corpo de Taylor de A·cos(x)+B·sin(x) até grau 5");
     check(!solution.series.is_null(), "[CONTRACT] corpo truncado presente na saida");
   });

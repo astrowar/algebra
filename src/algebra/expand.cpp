@@ -14,6 +14,7 @@
 #include "algebra/expand_factor_detail.hpp"
 #include "internal/ast_args.hpp"
 #include "internal/node_build.hpp"
+#include "internal/poly_canon.hpp"  // canon_flatten (post-pass de fusão de potências)
 
 namespace symmath {
 
@@ -74,13 +75,109 @@ Expression expand_node(const Expression& expression, const Assumptions& assumpti
 
 }  // namespace
 
+// Fusão de potências da MESMA base (expoentes GERAIS): b^e1·b^e2 → b^(e1+e2) e
+// (b^e)^m → b^(e·m) para m inteiro — identidade incondicional sob log principal
+// (soma de exponenciais; torre só com expoente externo inteiro, produto iterado).
+// A camada polinomial (MonoKey com expoentes uint32) trata x^e não-inteiro como átomo
+// opaco e devolve x^I·x^(2I) sem dobrar (medido: divergia do oráculo Wolfram, x^(3I));
+// o post-pass cobre o restante sem tocar a canonicalização polinomial. Somas de expoentes
+// via expand() (terminação: expoentes são subtermos estritamente menores).
+Expression combine_powers(const Expression& expression, const Assumptions& assumptions) {
+  if (expression.is_null()) return expression;
+  switch (expression.type()) {
+    case NodeType::Add:
+    case NodeType::Fn: {
+      std::vector<Expression> arguments;
+      for (std::size_t i = 0; i < ast_arg_count(expression); ++i)
+        arguments.push_back(combine_powers(ast_arg_at(expression, i), assumptions));
+      return Expression(rebuild_node(expression, arguments, "expand/combine_powers"));
+    }
+    case NodeType::Pow: {
+      if (ast_arg_count(expression) != 2) return expression;
+      const Expression base = combine_powers(ast_arg_at(expression, 0), assumptions);
+      const Expression exponent = combine_powers(ast_arg_at(expression, 1), assumptions);
+      if (expr_equal(exponent, number(0))) return number(1);
+      if (expr_equal(exponent, number(1))) return base;
+      // Torre só com base interna NÃO-Mul: colapsar (w^e)^m → w^(e·m) com w produto muda a
+      // forma que o provador de resíduo (ode_exact::expand_monomials) indexa por base
+      // estrutural — medido: Riccati yp=1 perdia a prova (w^(-1)·w^(-1) → w^(-2) distribuído).
+      if (base.type() == NodeType::Pow && ast_arg_count(base) == 2 &&
+          ast_arg_at(base, 0).type() != NodeType::Mul) {
+        if (const auto m = exponent.try_rational(); m && m->is_integer()) {
+          const Expression merged = expand(
+              make_mul({ast_arg_at(base, 1), number(m->numerator().to_long_long())}), assumptions);
+          if (!merged.is_null())
+            return combine_powers(make_pow(ast_arg_at(base, 0), merged), assumptions);
+        }
+      }
+      return make_pow(base, exponent);
+    }
+    case NodeType::Mul: {
+      std::vector<Expression> factors;
+      canon_flatten(expression, NodeType::Mul, factors);
+      std::vector<Expression> bases;
+      std::vector<Expression> exponents;
+      std::vector<Expression> preserved;   // Pow com base Mul: preservados sem fusão
+      bool merged_any = false;
+      for (const Expression& factor : factors) {
+        const Expression normalized = combine_powers(factor, assumptions);
+        Expression base;
+        Expression exponent;
+        if (normalized.type() == NodeType::Pow && ast_arg_count(normalized) == 2 &&
+            ast_arg_at(normalized, 0).type() != NodeType::Mul) {
+          base = ast_arg_at(normalized, 0);
+          exponent = ast_arg_at(normalized, 1);
+        } else if (normalized.type() == NodeType::Pow && ast_arg_count(normalized) == 2) {
+          // Base Mul: não funde (mesma razão da torre acima) — fator preservado.
+          preserved.push_back(normalized);
+          continue;
+        } else {
+          // Fator nu: funde como expoente 1 SOMENTE se já há grupo Pow daquela base
+          // (b·b^e → b^(e+1)). Dois fatores nu idênticos (fam·fam) ficam como produto:
+          // reescrevê-los como pow(fam,2) muda a forma que o provador de resíduo do ODE
+          // indexa (medido: Riccati yp=1 perdia a prova).
+          std::size_t slot = 0;
+          while (slot < bases.size() && !expr_equal(bases[slot], normalized)) ++slot;
+          if (slot == bases.size()) {
+            preserved.push_back(normalized);
+            continue;
+          }
+          base = normalized;
+          exponent = number(1);
+        }
+        std::size_t slot = 0;
+        while (slot < bases.size() && !expr_equal(bases[slot], base)) ++slot;
+        if (slot == bases.size()) {
+          bases.push_back(base);
+          exponents.push_back(exponent);
+        } else {
+          const Expression merged = expand(make_add({exponents[slot], exponent}), assumptions);
+          if (merged.is_null()) continue;
+          exponents[slot] = merged;
+          merged_any = true;
+        }
+      }
+      if (!merged_any) return expression;
+      std::vector<Expression> result = preserved;
+      for (std::size_t i = 0; i < bases.size(); ++i) {
+        if (expr_equal(exponents[i], number(0))) continue;   // b^0 = 1: some do produto
+        result.push_back(expr_equal(exponents[i], number(1)) ? bases[i]
+                                                            : make_pow(bases[i], exponents[i]));
+      }
+      if (result.empty()) return number(1);
+      return result.size() == 1 ? result.front() : make_mul(result);
+    }
+    default: return expression;
+  }
+}
+
 Expression expand(const Expression& expression, const Assumptions& assumptions) {
   const auto normalized = ef::normalize(expression, assumptions);
   if (normalized) {
     const Expression rebuilt = ef::rebuild(normalized->poly, normalized->atoms);
-    if (!rebuilt.is_null()) return rebuilt;
+    if (!rebuilt.is_null()) return combine_powers(rebuilt, assumptions);
   }
-  return expand_children(expression, assumptions);
+  return combine_powers(expand_children(expression, assumptions), assumptions);
 }
 
 Expression expand(const Expression& expression) { return expand(expression, Assumptions{}); }

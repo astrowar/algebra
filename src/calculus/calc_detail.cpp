@@ -151,30 +151,6 @@ std::vector<Expression> assemble_fold(const std::vector<FoldPiece>& pieces, cons
   return rest;
 }
 
-// Dobra de uma soma achatada com fusão de termos semelhantes [INT-04]: racionais fundem no
-// coeficiente constante; termos polynomial-like (grau definido, sem resíduo O(...)) fundem por
-// monômio canônico na ordem de primeira aparição (x+x -> 2x, x²+x² -> 2x², 2x+3x -> 5x,
-// x+(x+1) -> 2x+1, x+(-x) -> 0). A fronteira assintótica está documentada em LikeFold acima:
-// resíduos O(...) e formas não-canonicalizáveis permanecem deduplicados estruturalmente.
-Expression fold_sum(const std::vector<Expression>& terms) {   // [CONSTREF] só lê os termos
-  Rational sum;
-  std::vector<FoldPiece> pieces;
-  LikeFold fold;
-  for (const Expression& term : terms) {
-    const Expression folded = fold_exact(term);
-    if (const auto literal = folded.try_rational()) {
-      sum = canon_rat_add(sum, *literal);
-      continue;
-    }
-    route_fold_term(folded, pieces, fold);
-  }
-  std::vector<Expression> rest = assemble_fold(pieces, fold);
-  if (!sum.is_zero()) rest.insert(rest.begin(), canon_rat_expr(sum));
-  if (rest.empty()) return number(0);
-  return rest.size() == 1 ? rest.front() : make_add(rest);
-}
-
-
 // Nó exponencial normalizado do fator: e^t como está; Pow(e^t, k racional) → e^{k·t}
 // ((e^z)^k = e^{kz} incondicional sob log principal — e^z nunca cruza o corte).
 std::optional<Expression> exponential_node_of(const Expression& factor) {
@@ -249,25 +225,6 @@ std::vector<Expression> merge_exp_factors(const std::vector<Expression>& rest) {
   return changed ? out : rest;
 }
 
-Expression fold_product(const std::vector<Expression>& factors) {   // [CONSTREF] só lê os fatores
-  Rational product(1);
-  std::vector<Expression> rest;
-  for (const Expression& factor : factors) {
-    const Expression folded = fold_exact(factor);
-    if (const auto literal = folded.try_rational()) {
-      if (literal->is_zero()) return number(0);
-      product = canon_rat_mul(product, *literal);
-      continue;
-    }
-    rest.push_back(folded);
-  }
-  rest = merge_same_base_powers(rest);
-  rest = merge_exp_factors(rest);
-  if (!product.is_one()) rest.insert(rest.begin(), canon_rat_expr(product));
-  if (rest.empty()) return number(1);
-  return rest.size() == 1 ? rest.front() : make_mul(rest);
-}
-
 // Potência exata de base racional: expoente INTEIRO usa num_detail::exact_power (sinal
 // preservado por Integer::pow — flip de sinal LOCAL seria flip duplo, BUG histórico); expoente
 // RACIONAL usa exact_rational_power (raiz n-ésima exata + auto-conferência), o que faz dobrar
@@ -280,19 +237,6 @@ std::optional<Expression> exact_power(const Rational& base, const Rational& expo
           : num_detail::exact_rational_power(base, exponent);
   if (!value) return std::nullopt;
   return canon_rat_expr(*value);
-}
-
-Expression fold_pow(const Expression& expr) {
-  if (ast_arg_count(expr) != 2) return expr;
-  const Expression base = fold_exact(ast_arg_at(expr, 0));
-  const Expression exponent = fold_exact(ast_arg_at(expr, 1));
-  const auto power = exponent.try_rational();
-  if (power && power->is_zero()) return number(1);
-  if (power && power->is_one()) return base;
-  const auto literal_base = base.try_rational();
-  if (power && literal_base)
-    if (const auto folded = exact_power(*literal_base, *power)) return *folded;
-  return make_pow(base, exponent);
 }
 
 // Pontos notáveis com valor RACIONAL exato: TABELA ÚNICA vive em numeric/num_detail
@@ -412,6 +356,61 @@ Expression fold_fn(const Expression& expr) {
 }
 
 }  // namespace
+
+// Dobra de uma soma achatada com fusão de termos semelhantes [INT-04]: racionais fundem no
+// coeficiente constante; termos polynomial-like (grau definido, sem resíduo O(...)) fundem por
+// monômio canônico na ordem de primeira aparição (x+x -> 2x, x²+x² -> 2x², 2x+3x -> 5x,
+// x+(x+1) -> 2x+1, x+(-x) -> 0). A fronteira assintótica está documentada em LikeFold acima:
+// resíduos O(...) e formas não-canonicalizáveis permanecem deduplicados estruturalmente.
+Expression fold_sum(const std::vector<Expression>& terms) {   // [CONSTREF] só lê os termos
+  Rational sum;
+  std::vector<FoldPiece> pieces;
+  LikeFold fold;
+  for (const Expression& term : terms) {
+    const Expression folded = fold_exact(term);
+    if (const auto literal = folded.try_rational()) {
+      sum = canon_rat_add(sum, *literal);
+      continue;
+    }
+    route_fold_term(folded, pieces, fold);
+  }
+  std::vector<Expression> rest = assemble_fold(pieces, fold);
+  if (!sum.is_zero()) rest.insert(rest.begin(), canon_rat_expr(sum));
+  if (rest.empty()) return number(0);
+  return rest.size() == 1 ? rest.front() : make_add(rest);
+}
+
+Expression fold_product(const std::vector<Expression>& factors) {   // [CONSTREF] só lê os fatores
+  Rational product(1);
+  std::vector<Expression> rest;
+  for (const Expression& factor : factors) {
+    const Expression folded = fold_exact(factor);
+    if (const auto literal = folded.try_rational()) {
+      if (literal->is_zero()) return number(0);
+      product = canon_rat_mul(product, *literal);
+      continue;
+    }
+    rest.push_back(folded);
+  }
+  rest = merge_same_base_powers(rest);
+  rest = merge_exp_factors(rest);
+  if (!product.is_one()) rest.insert(rest.begin(), canon_rat_expr(product));
+  if (rest.empty()) return number(1);
+  return rest.size() == 1 ? rest.front() : make_mul(rest);
+}
+
+Expression fold_pow(const Expression& expr) {
+  if (ast_arg_count(expr) != 2) return expr;
+  const Expression base = fold_exact(ast_arg_at(expr, 0));
+  const Expression exponent = fold_exact(ast_arg_at(expr, 1));
+  const auto power = exponent.try_rational();
+  if (power && power->is_zero()) return number(1);
+  if (power && power->is_one()) return base;
+  const auto literal_base = base.try_rational();
+  if (power && literal_base)
+    if (const auto folded = exact_power(*literal_base, *power)) return *folded;
+  return make_pow(base, exponent);
+}
 
 // Lei de expoentes a^m·a^n = a^{m+n}: INCONDICIONAL para potências principais (mesmo log:
 // e^{mL}·e^{nL} = e^{(m+n)L}, sem crossing de ramo dentro do MESMO produto). Funde potências
