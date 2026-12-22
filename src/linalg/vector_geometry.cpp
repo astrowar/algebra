@@ -4,7 +4,6 @@
 // reescreve formas — normalizacao polinomial continua sendo papel do poly_canon/expand.
 #include "symmath/linalg/vector_geometry.hpp"
 
-#include <functional>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -119,6 +118,17 @@ std::optional<Rational> rational_tree_value(const Expression& expr) {
 // Troca de sinal de um racional (molde de rat_neg em src/core/equivalence.cpp).
 Rational rat_neg(const Rational& a) { return Rational(-a.numerator(), a.denominator()); }
 
+/* Base de potencia com sinal positivo PROVADO: racional > 0, ou torre Pow de base
+ * positiva (potencias de base positiva sao positivas). Funcao comum recursiva:
+ * a versao anterior era um std::function recursivo, cujo corpo de type-erasure
+ * custava instanciacao propria neste TU sem ganho semantico. */
+bool base_positive(const Expression& b) {
+  if (b.type() == NodeType::Rational) return b.rational_value().sign() > 0;
+  if (b.type() == NodeType::Pow && ast_arg_count(b) == 2u)
+    return base_positive(ast_arg_at(b, 0));
+  return false;
+}
+
 // Produto binário com fold: lado zero anula, lado um desaparece, dois racionais combinam EXATOS
 // (mesmo molde de fold_product em matrix.cpp).
 Expression fold_product(const Expression& left_factor, const Expression& right_factor) {
@@ -132,15 +142,6 @@ Expression fold_product(const Expression& left_factor, const Expression& right_f
    * text_capacity. Combinacao so quando a base e racional > 0 (potencias
    * racionais de base negativa sao ramos complexos — fora do escopo real). */
   {
-    /* base de potencia com sinal positivo PROVADO: racional > 0, ou torre
-     * Pow de base positiva (potencias de base positiva sao positivas). */
-    const std::function<bool(const Expression&)> base_positive =
-        [&](const Expression& b) -> bool {
-          if (b.type() == NodeType::Rational) return b.rational_value().sign() > 0;
-          if (b.type() == NodeType::Pow && ast_arg_count(b) == 2u)
-            return base_positive(ast_arg_at(b, 0));
-          return false;
-        };
     // Copias no stack: ponteiros para args() (temporario) morreriam ao fim do for
     // (UAF medido sob ASan em math_linalg).
     std::vector<Expression> flat;
