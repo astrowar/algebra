@@ -836,6 +836,20 @@ add_test(NAME integration_frontier COMMAND symmath_integration_frontier)
 set_tests_properties(integration_frontier PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
 add_dependencies(check symmath_integration_frontier)
 
+# --- Regressão dura das potências afins (intg(sin(x*I)^4,x) recusava) ------------------------
+# MESMA receita append-only: runner LOCAL + TU autorregistrado (SYM_MATH_REGISTER
+# "integration_power_affine", família calculus) + add_test próprio. Produto cruzado
+# {sin,cos,sinh,cosh} × potências 2..5 × argumentos afins (racionais, I, simbólicos) com
+# resíduo d/dx(F)-f PROVADO — asserções duras (não pins verdes de recusa): qualquer
+# regressão em row_power_reduction falha o ctest.
+add_executable(symmath_integration_power_affine
+  tests/runner_integration_power_affine.cpp
+  tests/integration_power_affine_test.cpp)
+target_link_libraries(symmath_integration_power_affine PRIVATE symmath)
+add_test(NAME integration_power_affine COMMAND symmath_integration_power_affine)
+set_tests_properties(integration_power_affine PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
+add_dependencies(check symmath_integration_power_affine)
+
 # --- SPRINT-2 remainder da LIB: E6 ranges-lista + n_integrate multidimensional ---------------
 # MESMA receita append-only dos blocos acima: runner LOCAL + TU autorregistrado (SYM_MATH_REGISTER
 # "noint_multidim", família calculus) + add_test próprio. Pins RED-first medidos antes do fix
@@ -870,7 +884,7 @@ if(SYMMATH_LTO AND SYMMATH_EMBEDDED_PROFILE AND NOT MINGW
               symmath_math_ode_advanced symmath_math_ode_families symmath_math_ode_target_families
               symmath_math_ode_classify symmath_math_ode_adversarial symmath_math_ndsolve_parity
               symmath_math_quantico symmath_integration_campaign symmath_transformation_stress
-              symmath_integration_frontier symmath_noint_multidim symmath_math_sturm)
+              symmath_integration_frontier symmath_integration_power_affine symmath_noint_multidim symmath_math_sturm)
     if(TARGET ${lto_target})
       target_compile_options(${lto_target} PRIVATE -flto)
       target_link_options(${lto_target} PRIVATE -flto)
