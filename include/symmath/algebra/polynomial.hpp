@@ -44,9 +44,9 @@ SYMMATH_API FrontierReport collect_report(const Expression& expression,
 /// Ausência tipada: coeficiente ZERO OMITIDO da árvore devolve Expression() nulo
 /// ("não achei" ≠ "achei zero") — mesma semântica usada por series_coefficient().
 /// Ex.: `coefficient(3*x^2 + 2, x)` carrega 0 explícito apenas quando escrito na árvore.
-SYMMATH_API Expression coefficient(const Expression& expression, const Expression& variable);
+SYMMATH_API std::optional<Expression> coefficient(const Expression& expression, const Expression& variable);
 /// Coeficiente da ordem `n` exata; mesma ausência tipada quando o monômio não existe.
-SYMMATH_API Expression coefficient(const Expression& expression, const Expression& variable, long long n);
+SYMMATH_API std::optional<Expression> coefficient(const Expression& expression, const Expression& variable, long long n);
 
 /// Coeficientes em ordem crescente de expoente (análogo de CoefficientList).
 /// Ausência: lista vazia quando não há leitura polinomial.
@@ -78,7 +78,7 @@ struct DegreeResult {
 /// Expoente máximo de `variable` na expressão (análogo de Exponent).
 /// Ausência tipada: fora do alcance devolve Expression() nulo.
 /// Ex.: `exponent(pow(x, 3), x)` carrega 3.
-SYMMATH_API Expression exponent(const Expression& expression, const Expression& variable);
+SYMMATH_API std::optional<Expression> exponent(const Expression& expression, const Expression& variable);
 /// Grau como resultado TRIESTADO explícito: um inteiro simples não carregaria bem
 /// "não-polinomial" vs "polinômio zero" vs "grau n" — os campos decidem.
 /// Ex.: grau de 5 em `degree(x^5 + 1, x)` com is_polynomial && !is_zero.
@@ -119,7 +119,7 @@ SYMMATH_API FrontierReport polynomial_gcd_report(const Expression& a, const Expr
 // matriz de Sylvester + Bareiss racional (internal/rat_detail — sem segunda verdade aritmética).
 // Contrato honesto: ambos os lados com grau >= 1 e coeficientes em Q; fora do domínio
 // (outro átomo livre, variável não atômica, grau zero) devolve AUSENÇA (null), nunca palpite.
-SYMMATH_API Expression polynomial_resultant(const Expression& a, const Expression& b,
+SYMMATH_API std::optional<Expression> polynomial_resultant(const Expression& a, const Expression& b,
                                             const Expression& variable);
 // Canal adjunto: entrada nula = InvalidArgument ("null_expression", literal da matriz);
 // face pura nula = NotSupported sem literal novo (reason nullptr). Sucesso: failure None.
@@ -129,7 +129,7 @@ SYMMATH_API FrontierReport polynomial_resultant_report(const Expression& a, cons
 // [ROAD-009] Discriminante de um polinômio sobre Q[v]: disc(f) = (-1)^{n(n-1)/2}·Res(f,f')/lc(f),
 // exatamente como a definição clássica (raiz dupla ⇒ 0). Exige grau >= 2 e coeficientes em Q;
 // fora do domínio devolve ausência (null) — sem inventar convenção para grau < 2.
-SYMMATH_API Expression polynomial_discriminant(const Expression& poly, const Expression& variable);
+SYMMATH_API std::optional<Expression> polynomial_discriminant(const Expression& poly, const Expression& variable);
 SYMMATH_API FrontierReport polynomial_discriminant_report(const Expression& poly,
                                                           const Expression& variable);
 

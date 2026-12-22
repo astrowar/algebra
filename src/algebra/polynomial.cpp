@@ -465,18 +465,18 @@ FrontierReport collect_report(const Expression& expression,
   return frontier_collect(collect_internal(expression, variables), expression);
 }
 
-Expression coefficient(const Expression& expression, const Expression& variable) {
+std::optional<Expression> coefficient(const Expression& expression, const Expression& variable) {
   return coefficient(expression, variable, 1);
 }
 
-Expression coefficient(const Expression& expression, const Expression& variable, long long n) {
+std::optional<Expression> coefficient(const Expression& expression, const Expression& variable,
+                                      long long n) {
   const auto key = atom_of(variable);
   const auto context = canonicalize(expression);
-  if (!key || !context || n < 0) return Expression();
+  if (!key || !context || n < 0) return std::nullopt;
   const auto acc = accumulate_coefficient(context->poly, *key, n);
-  if (!acc) return Expression();                   // coeficiente ausente é NULL, não zero mágico
-  const auto rendered = render_poly(*acc, context->atoms);
-  return rendered ? *rendered : Expression();
+  if (!acc) return std::nullopt;                   // coeficiente ausente, não zero mágico
+  return render_poly(*acc, context->atoms);
 }
 
 std::vector<Expression> coefficient_list(const Expression& expression, const Expression& variable) {
@@ -532,12 +532,12 @@ std::vector<Expression> terms_list(const Expression& expression) {
   return terms;
 }
 
-Expression exponent(const Expression& expression, const Expression& variable) {
+std::optional<Expression> exponent(const Expression& expression, const Expression& variable) {
   const auto key = atom_of(variable);
   const auto context = canonicalize(expression);
-  if (!key || !context) return Expression();
+  if (!key || !context) return std::nullopt;
   const long long found = poly_degree_in(context->poly, *key);
-  return found < 0 ? Expression() : number(found);
+  return found < 0 ? std::nullopt : std::optional<Expression>{number(found)};
 }
 
 DegreeResult degree(const Expression& expression, const Expression& variable) {
@@ -898,26 +898,28 @@ std::optional<Rational> rational_resultant_value(const std::vector<Rational>& f,
 
 }  // namespace
 
-Expression polynomial_resultant(const Expression& a, const Expression& b, const Expression& variable) {
+std::optional<Expression> polynomial_resultant(const Expression& a, const Expression& b,
+                                               const Expression& variable) {
   const auto left = rational_slice(a, variable);
   const auto right = rational_slice(b, variable);
-  if (!left || !right) return Expression();               // fora de Q[v]: ausência honesta
+  if (!left || !right) return std::nullopt;               // fora de Q[v]: ausência honesta
   const auto value = rational_resultant_value(left->coeffs, right->coeffs);
-  return value ? canon_rat_expr(*value) : Expression();
+  return value ? std::optional<Expression>{canon_rat_expr(*value)} : std::nullopt;
 }
 
 FrontierReport polynomial_resultant_report(const Expression& a, const Expression& b,
                                            const Expression& variable) {
   if (a.is_null() || b.is_null() || variable.is_null())
     return FrontierReport{Expression(), FailureKind::InvalidArgument, "null_expression"};
-  const Expression value = polynomial_resultant(a, b, variable);
-  if (value.is_null()) return FrontierReport{a, FailureKind::NotSupported, nullptr};
-  return FrontierReport{value, FailureKind::None, nullptr};
+  const auto value = polynomial_resultant(a, b, variable);
+  if (!value) return FrontierReport{a, FailureKind::NotSupported, nullptr};
+  return FrontierReport{*value, FailureKind::None, nullptr};
 }
 
-Expression polynomial_discriminant(const Expression& poly, const Expression& variable) {
+std::optional<Expression> polynomial_discriminant(const Expression& poly,
+                                                  const Expression& variable) {
   const auto slice = rational_slice(poly, variable);
-  if (!slice || rat_deg(slice->coeffs) < 1) return Expression();   // exige grau >= 2 real
+  if (!slice || rat_deg(slice->coeffs) < 1) return std::nullopt;   // exige grau >= 2 real
   const auto& coeffs = slice->coeffs;
   const long long n = rat_deg(coeffs);
   std::vector<Rational> derivative;
@@ -929,15 +931,15 @@ Expression polynomial_discriminant(const Expression& poly, const Expression& var
   Rational disc = *resultant;
   if ((n * (n - 1) / 2) % 2 == 1) disc = canon_rat_neg(disc);
   const auto scaled = canon_rat_div(disc, coeffs[static_cast<std::size_t>(n)]);
-  return scaled ? canon_rat_expr(*scaled) : Expression();
+  return scaled ? std::optional<Expression>{canon_rat_expr(*scaled)} : std::nullopt;
 }
 
 FrontierReport polynomial_discriminant_report(const Expression& poly, const Expression& variable) {
   if (poly.is_null() || variable.is_null())
     return FrontierReport{Expression(), FailureKind::InvalidArgument, "null_expression"};
-  const Expression value = polynomial_discriminant(poly, variable);
-  if (value.is_null()) return FrontierReport{poly, FailureKind::NotSupported, nullptr};
-  return FrontierReport{value, FailureKind::None, nullptr};
+  const auto value = polynomial_discriminant(poly, variable);
+  if (!value) return FrontierReport{poly, FailureKind::NotSupported, nullptr};
+  return FrontierReport{*value, FailureKind::None, nullptr};
 }
 
 namespace {

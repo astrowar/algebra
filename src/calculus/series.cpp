@@ -804,7 +804,10 @@ Result<Expression> series_coefficient(const SeriesData& data, long long k) {
     return Error{FailureKind::InvalidArgument, "series_coefficient: índice negativo é entrada inválida"};
   if (data.expression.is_null())
     return Error{FailureKind::NotSupported, "series_coefficient: série inexistente (ausência)"};
-  return coefficient(normal_series(data), data.variable, k);
+  const auto value = coefficient(normal_series(data), data.variable, k);
+  if (!value)
+    return Error{FailureKind::NotSupported, "series_coefficient: coeficiente ausente"};
+  return *value;
 }
 
 // --- [SER-SUM-slice] fatia geométrica de somas infinitas (DEC-32 @8d5e073) -------------------------
