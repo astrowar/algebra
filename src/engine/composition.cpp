@@ -291,11 +291,11 @@ CompositionOutcome apply_term_report(const Expression& function_term,
   return outcome;
 }
 
-Expression map_terms(const Expression& expression, ExprFunction function) {
+std::optional<Expression> map_terms(const Expression& expression, ExprFunction function) {
   return map_at_levels(expression, std::move(function), first_level());
 }
 
-Expression map_at_levels(const Expression& expression, ExprFunction function, LevelSpec levels) {
+std::optional<Expression> map_at_levels(const Expression& expression, ExprFunction function, LevelSpec levels) {
   if (expression.is_null()) return expression;
   // [SHC-234] Honest absence must not be reinterpreted as corrupt construction. Measured red state
   // before this fix (probe evidence/probe_s234.*): the beta-ceiling absence of SHC-205 (a faithful null from
@@ -316,13 +316,16 @@ Expression map_at_levels(const Expression& expression, ExprFunction function, Le
         }
         return std::optional<Expression>(applied);
       });
-  if (element_absent) return Expression();
+  if (element_absent) return std::nullopt;
   return rebuilt;
 }
 
-Expression compose(const Expression& expression, const std::initializer_list<ExprFunction>& steps) {
+std::optional<Expression> compose(const Expression& expression, const std::initializer_list<ExprFunction>& steps) {
   Expression current = expression;
-  for (const ExprFunction& step : steps) current = step(current);
+  for (const ExprFunction& step : steps) {
+    current = step(current);
+    if (current.is_null()) return std::nullopt;   // ausência de um passo interrompe a rota
+  }
   return current;
 }
 
@@ -488,13 +491,12 @@ bool try_select_subexpressions(const Expression& expression, const Pattern& patt
   return true;
 }
 
-Expression map_thread(ExprMultiFunction function,
+std::optional<Expression> map_thread(ExprMultiFunction function,
                       const std::initializer_list<Expression>& operand_lists) {
-  const char* refusal = nullptr;
-  if (!map_thread_classify(operand_lists, refusal)) return Expression();
-  std::size_t length = 0;
-  for (const Expression& operand : operand_lists) { length = list_size(operand); break; }
-  return zip_positions(function, operand_lists, length);
+  std::vector<Expression> results;
+  FrontierReport report;
+  if (!try_map_thread(std::move(function), operand_lists, results, report)) return std::nullopt;
+  return report.expression;
 }
 
 bool try_map_thread(ExprMultiFunction function, const std::initializer_list<Expression>& operand_lists,
@@ -541,10 +543,10 @@ bool map_list_core(const ExprFunction& fn, const Expression& seq,
 
 }  // namespace
 
-Expression map_list(ExprFunction fn, const Expression& seq) {
+std::optional<Expression> map_list(ExprFunction fn, const Expression& seq) {
   std::vector<Expression> results;
-  const char* refusal = nullptr;
-  if (!map_list_core(std::move(fn), seq, results, refusal)) return Expression();
+  FrontierReport report;
+  if (!try_map_list(std::move(fn), seq, results, report)) return std::nullopt;
   return list(results);
 }
 
@@ -560,20 +562,20 @@ bool try_map_list(ExprFunction fn, const Expression& seq,
   return true;
 }
 
-Expression map_term(const Expression& function_term, const Expression& seq) {
-  if (function_term.is_null()) return Expression();  // porta: "map_term_null_function_term"
+std::optional<Expression> map_term(const Expression& function_term, const Expression& seq) {
+  if (function_term.is_null()) return std::nullopt;  // porta: "map_term_null_function_term"
   // Redução beta delegada à MESMA unidade da casa (apply_term/term_apply): nenhuma segunda
   // implementacao de substituicao nasce aqui. As recusas do alvo (nao-List, elemento ausente)
   // atravessam pelo núcleo nomeado do mapa puro — mesmo vocabulário canônico, sem alias.
   std::vector<Expression> results;
   FrontierReport report;
-  if (!try_map_list(apply_term(function_term), seq, results, report)) return Expression();
+  if (!try_map_list(apply_term(function_term), seq, results, report)) return std::nullopt;
   return list(results);
 }
 
-Expression apply_fn(const Expression& function_term, const Expression& args) {
+std::optional<Expression> apply_fn(const Expression& function_term, const Expression& args) {
   FrontierReport report;
-  if (!try_apply_fn(function_term, args, report)) return Expression();
+  if (!try_apply_fn(function_term, args, report)) return std::nullopt;
   return report.expression;
 }
 

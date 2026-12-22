@@ -40,7 +40,7 @@ void test_map_list_sobre_elementos() {
   group("map_list_elementos");
   const ExprFunction f = [](const Expression& e) { return make_fn(FnKind::Sin, {e}); };
   const Expression seq = list({A(), B(), X()});
-  const Expression mapped = map_list(f, seq);
+  const Expression mapped = map_list(f, seq).value();
   // Ordem LITERAL preservada (determinismo de ordem é contrato da casa): a[i] segue a entrada.
   check(mapped == list({make_fn(FnKind::Sin, {A()}), make_fn(FnKind::Sin, {B()}),
                         make_fn(FnKind::Sin, {X()})}),
@@ -49,7 +49,7 @@ void test_map_list_sobre_elementos() {
              "forma canonica conferida a mao (M1 traduzido para o dump da casa)");
   // Lista vazia = caso DETERMINISTICAMENTE definido (precedente derive_vector/limit_vector):
   // sucesso completo com zero componentes — M7={} medido no oráculo.
-  const Expression empty = map_list(f, list({}));
+  const Expression empty = map_list(f, list({})).value();
   check(is_list(empty) && empty.args().empty(),
         "map_list de lista vazia devolve list() (sucesso classe-L, paridade M7)");
   // Pureza construtiva: a origem permanece byte-idêntica após a operação.
@@ -96,9 +96,9 @@ void test_map_list_recusas_nomeadas() {
   check(results.empty(), "results nao publica vizinhos mapas como se completos");
 
   // Paridade da face pura: cada recusa acima devolve Expression nula.
-  check(map_list(ExprFunction(), list({A()})).is_null(), "face pura: functor vazio => ausencia");
-  check(map_list(f, add({X(), Y()})).is_null(), "face pura: nao-lista => ausencia");
-  check(map_list(ausente, list({A()})).is_null(), "face pura: elemento ausente => ausencia");
+  check(!map_list(ExprFunction(), list({A()})).has_value(), "face pura: functor vazio => ausencia");
+  check(!map_list(f, add({X(), Y()})).has_value(), "face pura: nao-lista => ausencia");
+  check(!map_list(ausente, list({A()})).has_value(), "face pura: elemento ausente => ausencia");
 }
 
 // --- map_term: Lambda dentro de map (beta por elemento via term_apply) --------------
@@ -106,14 +106,14 @@ void test_map_term_lambda_por_elemento() {
   group("map_term_lambda");
   const Expression lam = lambda({Identifier{"t"}}, add({symbol(Identifier{"t"}), N(1)}));
   const Expression seq = list({X(), Y()});
-  const Expression mapped = map_term(lam, seq);
+  const Expression mapped = map_term(lam, seq).value();
   // Beta local: t|x => x+1; t|y => y+1 (regra unica da casa — engine/term_apply).
   check_dump(mapped, "list(add(x,1),add(y,1))",
              "lambda reduzida elemento a elemento na ordem literal");
   // Termo nulo => ausencia honesta (porta nomeada espelha a do mapa puro).
-  check(map_term(Expression(), seq).is_null(), "map_term com termo nulo devolve ausencia");
+  check(!map_term(Expression(), seq).has_value(), "map_term com termo nulo devolve ausencia");
   // Alvo nao-lista => ausencia (mesmo literal canonico do mapa: sem alias redundante, DEC-35).
-  check(map_term(lam, mul({X(), Y()})).is_null(), "map_term com alvo nao-lista devolve ausencia");
+  check(!map_term(lam, mul({X(), Y()})).has_value(), "map_term com alvo nao-lista devolve ausencia");
 }
 
 // --- apply_fn: troca de cabeca com porta nomeada (M3 medido no oráculo) -------------
@@ -122,7 +122,7 @@ void test_apply_fn_troca_de_cabeca() {
   const Identifier f{Identifier{"f"}};
   const Expression head = abstract_function(f);
   const Expression args = list({A(), B(), X()});
-  const Expression applied = apply_fn(head, args);
+  const Expression applied = apply_fn(head, args).value();
   check(!applied.is_null() && applied.type() == NodeType::Apply,
         "apply_fn produz no Apply com a lista como ARGUMENTOS (M3: f[a,b,c])");
   check(applied.args().size() == 4u && applied.args()[0] == head,
@@ -147,13 +147,13 @@ void test_apply_fn_troca_de_cabeca() {
   check(std::string(report.reason ? report.reason : "") == "apply_fn_target_not_a_list",
         "literal canonico do alvo nao-lista");
   // Face pura espelha: ausencia em ambas as recusas.
-  check(apply_fn(Expression(), args).is_null(), "face pura: termo nulo => ausencia");
-  check(apply_fn(head, add({X(), Y()})).is_null(), "face pura: nao-lista => ausencia");
+  check(!apply_fn(Expression(), args).has_value(), "face pura: termo nulo => ausencia");
+  check(!apply_fn(head, add({X(), Y()})).has_value(), "face pura: nao-lista => ausencia");
 
   // Composicao de alto valor pinada: custom_function aplicada aos argumentos de uma lista
   // (cabeça identificada pelo usuário; identidade viaja no no, nunca texto solto).
   const Expression custom = custom_function(f, {A()});
-  const Expression via_custom = apply_fn(custom, list({X(), Y()}));
+  const Expression via_custom = apply_fn(custom, list({X(), Y()})).value();
   check(via_custom.type() == NodeType::Apply,
         "custom_function como cabeca de apply_fn funciona (composicao lambda/custom)");
 }

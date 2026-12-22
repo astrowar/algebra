@@ -154,7 +154,7 @@ void recipe_spherical_one_liner() {
       [](const Expression& value) { return together(value); },
       [](const Expression& value) { return factor(value); }};
 
-  const Expression transformed = compose(harmonic, {pipeline[0], pipeline[1], pipeline[2], pipeline[3]});
+  const Expression transformed = *compose(harmonic, {pipeline[0], pipeline[1], pipeline[2], pipeline[3]});
   say("  pipeline aplicada: " + format(transformed) +
     (transformed == harmonic ? "   [inerte: etapa por etapa devolvem a entrada]" : "") +
     "\n");

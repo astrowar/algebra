@@ -54,15 +54,15 @@ SYMMATH_API ExprFunction apply_term(const Expression& function_term);
 /// Ausência propaga: se um passo devolve nulo, o canal não inventa substituto — o resultado
 /// segue o comportamento documentado da rota; para motivo nomeado use as irmãs _report.
 /// Ex.: `map_terms(add({x,y}), [](e){ return e; })` preserva a árvore.
-SYMMATH_API Expression map_terms(const Expression& expression, ExprFunction function);
+SYMMATH_API std::optional<Expression> map_terms(const Expression& expression, ExprFunction function);
 
 /// Map[f, expr, levelspec]: aplica somente nos níveis endereçados (LevelSpec de traversal.hpp;
 /// use at_depth/every_level/including_root como fábricas legíveis).
-SYMMATH_API Expression map_at_levels(const Expression& expression, ExprFunction function, LevelSpec levels);
+SYMMATH_API std::optional<Expression> map_at_levels(const Expression& expression, ExprFunction function, LevelSpec levels);
 
 /// Encadeia passos à esquerda: compose(e, {f1, f2, f3}) == f3(f2(f1(e))).
 /// Casos-limite (lista de passos vazia) têm motivo NOMEADO em `compose_report()`.
-SYMMATH_API Expression compose(const Expression& expression,
+SYMMATH_API std::optional<Expression> compose(const Expression& expression,
                    const std::initializer_list<ExprFunction>& steps);
 
 // Composicao de funcoes como valor: compose_functions(outer, inner)(e).
@@ -102,7 +102,7 @@ SYMMATH_API std::vector<Expression> select_subexpressions(const Expression& expr
 
 // MapThread[f, {l1, l2, ...}]: aplica f as posicoes correspondentes das listas
 // (listas desiguais sao tratada por aligned_lengths em composition.cpp).
-SYMMATH_API Expression map_thread(ExprMultiFunction function,
+SYMMATH_API std::optional<Expression> map_thread(ExprMultiFunction function,
                       const std::initializer_list<Expression>& operand_lists);
 
 // [BUG-11 (=F13)/DEC-24(5)] Canal de falha NOMEADO para as rotas ITERATIVAS — adicao pura:
@@ -154,7 +154,7 @@ SYMMATH_API bool try_select_subexpressions(const Expression& expression,
 // Semântica de ausencia HONESTA (DIR-8/[SHC-234]): se um passo devolve nulo, a rota inteira
 // devolve ausencia — vizinhos mapas nunca sao publicados como se completos.
 // Ex.: map_list(sink, list({x,y})) where sink(e)=make_fn(FnKind::Sin,{e}) -> list(sin(x),sin(y)).
-SYMMATH_API Expression map_list(ExprFunction fn, const Expression& seq);
+SYMMATH_API std::optional<Expression> map_list(ExprFunction fn, const Expression& seq);
 
 // Canal NOMEADO do mapa por elementos: functor vazio -> "map_list_null_functor";
 // alvo que nao é List -> "map_list_operand_not_a_list" (a pure face devolve ausencia calada,
@@ -168,7 +168,7 @@ SYMMATH_API bool try_map_list(ExprFunction fn, const Expression& seq,
 // Termo nulo -> "map_term_null_function_term"; alvo nao-List reusando o literal canonico do
 // mapa puro (DEC-35: sem alias redundante). Ex.:
 //   map_term(lambda({t}, add({symbol(t), number(1)})), list({x,y})) -> list(add(x,1),add(y,1)).
-SYMMATH_API Expression map_term(const Expression& function_term, const Expression& seq);
+SYMMATH_API std::optional<Expression> map_term(const Expression& function_term, const Expression& seq);
 
 // Apply[f, {a,b,c}] -> f[a,b,c] (M3 medido): TROCA DE CABECA — a lista fornece os ARGUMENTOS
 // da aplicacao, ao contrario de Map (que atua nos elementos). Forma estrutural IDÊNTICA à de
@@ -176,7 +176,7 @@ SYMMATH_API Expression map_term(const Expression& function_term, const Expressio
 // Lambda a forma residual e publicada (a reducao beta pertence ao Algebra Engine, D10);
 // para beta por elemento use map_term. Escopo desta fatia: ALVOS List — Apply sobre forma
 // qualquer troca a propria cabeca (M8 medido) e segue fora do escopo com porta nomeada.
-SYMMATH_API Expression apply_fn(const Expression& function_term, const Expression& args);
+SYMMATH_API std::optional<Expression> apply_fn(const Expression& function_term, const Expression& args);
 
 // Canal NOMEADO do apply: termo nulo -> "apply_fn_null_term"; alvo que nao é List ->
 // "apply_fn_target_not_a_list" (ausencia declarada, nunca palpite sobre a forma certa).

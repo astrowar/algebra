@@ -532,12 +532,12 @@ void sec_motor_combinatorio() {
   say("  nest_while    => " + format(nest_while(number(1), [](const Expression& e) {
         return e.type() == NodeType::Rational && e.rational_value() < Rational{8}; }, mais_um)) +
       " (predicado para em nao-racional: parada honesta, nao loop)");
-  say("  map_terms     => " + format(map_terms(add({number(1), number(2)}), [](const Expression& e) { return e * number(10); })));
+  say("  map_terms     => " + format(*map_terms(add({number(1), number(2)}), [](const Expression& e) { return e * number(10); })));
   // map_thread sobre operandos de ARIDADES diferentes: ausencia null antes de fan-out real.
-  say("  map_thread    => " + format(map_thread([](const std::vector<Expression>& v) { return make_add(v); }, {list({number(1)}), list({number(2), number(3)})})) + " (null = ausencia declarada)");
+  say("  map_thread    => " + format(map_thread([](const std::vector<Expression>& v) { return make_add(v); }, {list({number(1)}), list({number(2), number(3)})}).value_or(Expression())) + " (null = ausencia declarada)");
   say("  select/niveis => subexpr(Mul)=" + std::to_string(select_subexpressions(add({mul({number(2), x}), y}), [](const Expression& e) { return e.type() == NodeType::Mul; }).size()) +
       " level_eq=" + yes_no(level_spec_equal(including_root(), including_root())));
-  say("  compose_fn    => " + format(compose(x, {mais_um, [](const Expression& e) { return e * number(2); }})));
+  say("  compose_fn    => " + format(*compose(x, {mais_um, [](const Expression& e) { return e * number(2); }})));
 }
 
 void sec_motor_niveis() {
