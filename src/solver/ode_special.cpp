@@ -21,6 +21,7 @@
 // DETERMINISMO C1: tabela de regras é dado POD constexpr; zero avaliação numérica (opt-in
 // desligada por decisão do dono — F10); sem estado global mutável; funções puras.
 #include "internal/ast_args.hpp"
+#include "solver/ode_common.hpp"   // collect_ids/fresh_constants (versões únicas)
 #include "solver/ode_special.hpp"
 
 #include <algorithm>
@@ -855,16 +856,7 @@ bool residual_audit_proven(const Expression& family, const OdeSpec& spec,
 
 // ===== Constantes frescas C#k (mesmo gerador da casa; escopo livre de colisões) =====
 
-void collect_special_ids(const Expression& expression, std::vector<Identifier>& out) {
-  if (!expression) return;
-  if (auto identity = expression.try_symbol_identity()) {
-    if (std::find(out.begin(), out.end(), *identity) == out.end()) out.push_back(*identity);
-  }
-  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
-    const Expression argument = ast_arg_at(expression, ast_arg_i);
-    collect_special_ids(argument, out);
-  }
-}
+// collect_special_ids: versão única collect_ids() em solver/ode_common.hpp.
 
 // O nó menciona a identidade-símbolo alvo em qualquer profundidade? Guard da classe paramétrica:
 // K dependente de x está FORA (a cadeia do resíduo deriva potências de K como constantes).
@@ -880,23 +872,7 @@ bool mentions_identity(const Expression& node, const Expression& target) {
   return false;
 }
 
-std::vector<std::pair<Identifier, Expression>> special_constants(
-    const std::vector<Expression>& scope, unsigned long long count) {
-  std::vector<Identifier> taken;
-  for (const Expression& item : scope) collect_special_ids(item, taken);
-  IdentifierGenerator generator(Identifier("C", Identifier::Origin::Generated), 1);
-  std::vector<std::pair<Identifier, Expression>> constants;
-  for (unsigned long long i = 0; i < count; ++i) {
-    Identifier candidate = generator.generate();
-    while (std::find(taken.begin(), taken.end(), candidate) != taken.end()) {
-      generator = generator.advance();
-      candidate = generator.generate();
-    }
-    taken.push_back(candidate);
-    constants.emplace_back(candidate, symbol(candidate));
-  }
-  return constants;
-}
+// special_constants: versão única fresh_constants() em solver/ode_common.hpp.
 
 }  // namespace
 
@@ -1174,7 +1150,7 @@ Expression weight_factor(const Expression& variable, const Rational& weight) {
 Expression assemble_family(const MatchProposal& proposal, const OdeSpec& spec,
                            const Expression& variable, std::vector<Identifier>& names) {
   const Expression weight = weight_factor(variable, proposal.weight);
-  const auto constants = special_constants({spec.coeffs[0], spec.coeffs[1], spec.coeffs[2],
+  const auto constants = fresh_constants({spec.coeffs[0], spec.coeffs[1], spec.coeffs[2],
                                             spec.parameter},
                                            2);
   names.push_back(constants[0].first);
@@ -1233,7 +1209,7 @@ SymbolicOdeResult solve_airy_layer(const OdeSpec& spec, bool* shape_matched) {
         {number(-1), pow(slope_used, number_of_rational(Rational(1, 3))), variable});
   }
   *shape_matched = true;
-  const auto constants = special_constants(spec.coeffs, 2);
+  const auto constants = fresh_constants(spec.coeffs, 2);
   std::vector<Expression> terms{
       make_mul({constants[0].second, airy_function(SpecialFunction::AiryAi, argument)}),
       make_mul({constants[1].second, airy_function(SpecialFunction::AiryBi, argument)})};

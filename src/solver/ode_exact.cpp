@@ -62,37 +62,7 @@ const char* ode_class_name(OdeClass kind) {
 
 namespace {
 
-// Coleta deterministica dos identificadores de símbolo presentes na arvore (colisoes de nomes).
-void collect_ids(const Expression& expression, std::vector<Identifier>& out) {
-  if (!expression) return;
-  if (auto identity = expression.try_symbol_identity()) {
-    if (std::find(out.begin(), out.end(), *identity) == out.end()) out.push_back(*identity);
-  }
-  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
-    const Expression argument = ast_arg_at(expression, ast_arg_i);
-    collect_ids(argument, out);
-  }
-}
-
-// `count` constantes frescas C#k via o gerador da casa, garantidamente livres dos simbolos do
-// escopo (puro/deterministico: sem contador global; duas chamadas iguais => mesmas familias).
-std::vector<std::pair<Identifier, Expression>> fresh_constants(
-    const std::vector<Expression>& scope, unsigned long long count) {
-  std::vector<Identifier> taken;
-  for (const Expression& item : scope) collect_ids(item, taken);
-  IdentifierGenerator generator(Identifier("C", Identifier::Origin::Generated), 1);
-  std::vector<std::pair<Identifier, Expression>> constants;
-  for (unsigned long long i = 0; i < count; ++i) {
-    Identifier candidate = generator.generate();
-    while (std::find(taken.begin(), taken.end(), candidate) != taken.end()) {
-      generator = generator.advance();
-      candidate = generator.generate();
-    }
-    taken.push_back(candidate);
-    constants.emplace_back(candidate, symbol(candidate));
-  }
-  return constants;
-}
+// collect_ids/fresh_constants: versões únicas em solver/ode_common.hpp.
 
 // ===== Combinador local de termos semelhantes (prova de resíduo) =====
 // Normalização polinomial LOCAL e conservadora: expande produtos sobre somas (axiomas do anel),
@@ -1106,6 +1076,22 @@ HomogeneousBasis build_homogeneous_basis(const OdeSpec& spec, const Expression& 
   return built;
 }
 
+// Publica a família montada SOMENTE se o resíduo prova zero (mesma prova nos dois caminhos);
+// sem prova, nada é publicado (result.family limpo). A completude conservadora da classe
+// (.4) e a origem VerificationBySubstitution são as mesmas nos dois ramos.
+bool publish_basis(const OdeSpec& spec, const Expression& family, const Expression& variable,
+                   SymbolicOdeResult& result) {
+  if (!constant_coeffs_residual_proven(spec, family, variable)) {
+    result.family = Expression();             /* sem prova: nada publicado */
+    return false;
+  }
+  result.family = family;
+  result.residual_verified = true;
+  result.origin = ProofOrigin::VerificationBySubstitution;   // [SPRINT-2/F1] resíduo exato substituído na regra fecha VerificationBySubstitution
+  result.status = SolveStatus::Generic;   // independência da base não-provada máquina (backlog)
+  return true;
+}
+
 SymbolicOdeResult solve_constant_coefficients(const OdeSpec& spec, const Expression& variable) {
   SymbolicOdeResult result;
   const FailureKind input_failure = constant_coeffs_input_failure(spec);
@@ -1125,15 +1111,11 @@ SymbolicOdeResult solve_constant_coefficients(const OdeSpec& spec, const Express
      * com 4 constantes em vez de 2 — contrato SOLV-006.4 quebrado por efeito colateral, não por matemática).
      * Só as constantes da família PUBLICADA chegam ao resultado. */
     std::vector<Identifier> direct_names;
-    result.family = assemble_constant_family(spec, direct_basis, direct_names);
-    if (constant_coeffs_residual_proven(spec, result.family, variable)) {
+    if (publish_basis(spec, assemble_constant_family(spec, direct_basis, direct_names), variable,
+                      result)) {
       result.constants.swap(direct_names);
-      result.residual_verified = true;
-      result.origin = ProofOrigin::VerificationBySubstitution;   // [SPRINT-2/F1] resíduo exato substituído na regra fecha VerificationBySubstitution
-      result.status = SolveStatus::Generic;   /* mesma completude conservadora da classe (.4) */
       return result;
     }
-    result.family = Expression();             /* sem prova: nada publicado */
   }
   const HomogeneousBasis homogeneous = build_homogeneous_basis(spec, variable);
   if (!homogeneous.ok) {
@@ -1141,15 +1123,11 @@ SymbolicOdeResult solve_constant_coefficients(const OdeSpec& spec, const Express
     return result;
   }
   const std::vector<Expression>& basis = homogeneous.basis;
-  result.family = assemble_constant_family(spec, basis, result.constants);
-  if (!constant_coeffs_residual_proven(spec, result.family, variable)) {
-    result.family = Expression();
+  if (!publish_basis(spec, assemble_constant_family(spec, basis, result.constants), variable,
+                     result)) {
     result.failure = FailureKind::ResourceLimit;
     return result;
   }
-  result.residual_verified = true;
-  result.origin = ProofOrigin::VerificationBySubstitution;   // [SPRINT-2/F1] resíduo exato substituído na regra fecha VerificationBySubstitution
-  result.status = SolveStatus::Generic;   // independência da base não-provada máquina (backlog)
   return result;
 }
 

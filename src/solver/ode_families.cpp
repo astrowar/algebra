@@ -185,14 +185,7 @@ IntegrationResult primitive_without_constants(const Expression& expression, cons
   return integrate(expression, variable, Assumptions{}, options);
 }
 
-void collect_ids(const Expression& expression, std::vector<Identifier>& out) {
-  if (!expression) return;
-  if (auto identity = expression.try_symbol_identity()) {
-    if (std::find(out.begin(), out.end(), *identity) == out.end()) out.push_back(*identity);
-  }
-  for (std::size_t i = 0; i < ast_arg_count(expression); ++i)
-    collect_ids(ast_arg_at(expression, i), out);
-}
+// collect_ids: versão única em solver/ode_common.hpp.
 
 // Par (identificador, Expressao) da constante fresca C#k — deterministico: duas chamadas iguais
 // produzem a mesma familia (sem contador global, igual ao nucleo).

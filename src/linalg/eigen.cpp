@@ -905,14 +905,9 @@ Expression characteristic_polynomial(const Matrix& matrix, const Expression& var
     if (const auto symbolic = symbolic_charpoly(matrix, variable)) return *symbolic;
     return Expression();
   }
-  const long long degree = matrix.rows();
-  detail::RatVec xs;
-  detail::RatVec ys;
-  for (long long point = 0; point <= degree; ++point) {
-    xs.push_back(Rational{point});
-    ys.push_back(charpoly_at(*grid, point));
-  }
-  return horner_tree(detail::lagrange_coefficients(xs, ys), variable);
+  // Interpolação densa via charpoly_dense (dono único): aqui só resta a renderização.
+  const auto coeffs = charpoly_dense(*grid);
+  return coeffs ? horner_tree(*coeffs, variable) : Expression();
 }
 
 }  // namespace symmath

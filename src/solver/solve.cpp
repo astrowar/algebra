@@ -1040,26 +1040,38 @@ std::optional<SolutionSet> injectivity_route(const Expression& equation, const E
   return solved;
 }
 
+// Rota lateral de exp/log: se o RHS é o próprio Fn, injeta (injectivity_route); senão exige
+// RHS livre da incógnita e delega à rota de valor. Só diferem o kind, o flag log_injection e
+// a rota de valor (pré-condições distintas — mantidas separadas). Único esqueleto.
+using ValueRoute = std::optional<SolutionSet> (*)(const Expression&, const Expression&,
+                                                  const Expression&, const Expression&,
+                                                  const Assumptions&);
+std::optional<SolutionSet> outer_fn_side_route(const Expression& equation, const Expression& var,
+                                               const Expression& lhs, const Expression& rhs,
+                                               const Assumptions& assumptions,
+                                               const SolveOptions& options, FnKind kind,
+                                               bool log_injection, ValueRoute value_route) {
+  if (is_outer_fn(rhs, kind))
+    return injectivity_route(equation, var, ast_arg_at(lhs, 0), ast_arg_at(rhs, 0), assumptions, options,
+                             log_injection);
+  if (mentions(rhs, var)) return std::nullopt;   // RHS com a incógnita: fora da fatia
+  return value_route(equation, var, ast_arg_at(lhs, 0), rhs, assumptions);
+}
+
 std::optional<SolutionSet> exp_side_route(const Expression& equation, const Expression& var,
                                           const Expression& lhs, const Expression& rhs,
                                           const Assumptions& assumptions,
                                           const SolveOptions& options) {
-  if (is_outer_fn(rhs, FnKind::Exp))
-    return injectivity_route(equation, var, ast_arg_at(lhs, 0), ast_arg_at(rhs, 0), assumptions, options,
-                             false);
-  if (mentions(rhs, var)) return std::nullopt;   // RHS com a incógnita: fora da fatia
-  return exp_value_route(equation, var, ast_arg_at(lhs, 0), rhs, assumptions);
+  return outer_fn_side_route(equation, var, lhs, rhs, assumptions, options, FnKind::Exp, false,
+                             &exp_value_route);
 }
 
 std::optional<SolutionSet> log_side_route(const Expression& equation, const Expression& var,
                                           const Expression& lhs, const Expression& rhs,
                                           const Assumptions& assumptions,
                                           const SolveOptions& options) {
-  if (is_outer_fn(rhs, FnKind::Log))
-    return injectivity_route(equation, var, ast_arg_at(lhs, 0), ast_arg_at(rhs, 0), assumptions, options,
-                             true);
-  if (mentions(rhs, var)) return std::nullopt;
-  return log_value_route(equation, var, ast_arg_at(lhs, 0), rhs, assumptions);
+  return outer_fn_side_route(equation, var, lhs, rhs, assumptions, options, FnKind::Log, true,
+                             &log_value_route);
 }
 
 // R5: pow(a,n)=c — rota exponencial com CASUÍSTICA DE BASE (SOLV-F3 fatia-2 / DEC-28):
