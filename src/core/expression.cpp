@@ -233,24 +233,22 @@ NodeType Expression::type() const {
   return node_->type;
 }
 
+// Acessores defensivos delegam aos try_* (portão por tipo único): Rational{} / Identifier{} /
+// FnKind::None são os defaults documentados de cada face. [F6] nó Rational SEMPRE carrega a
+// alternativa Rational do variant — o portão por tipo é o que garante isso.
 Rational Expression::rational_value() const {
-  if (node_ == nullptr || node_->type != NodeType::Rational) return Rational();
-  /* [F6] nó Rational SEMPRE carrega a alternativa Rational do variant — value_or nunca dispara;
-   * o portão por tipo acima continua sendo o que garante isso. */
-  auto exact = node_->value.to_rational();
+  const auto exact = try_rational();
   return exact ? *exact : Rational();
 }
 
 Identifier Expression::symbol_identity() const {
-  if (node_ == nullptr) return Identifier();
-  if (node_->type != NodeType::Symbol && node_->type != NodeType::Constant)
-    return Identifier();
-  return node_->symbol_id;
+  const auto identity = try_symbol_identity();
+  return identity ? *identity : Identifier();
 }
 
 FnKind Expression::fn_kind() const {
-  if (node_ == nullptr || node_->type != NodeType::Fn) return FnKind::None;
-  return node_->fn_payload.kind;
+  const auto kind = try_fn_kind();
+  return kind ? *kind : FnKind::None;
 }
 
 std::optional<Rational> Expression::try_rational() const {

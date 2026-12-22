@@ -130,7 +130,7 @@ std::optional<NumericValue> numeric_sub(const NumericValue& left, const NumericV
   const auto left_exact = left.to_rational();
   const auto right_exact = right.to_rational();
   if (!left_exact || !right_exact) return std::nullopt;
-  return NumericValue(canon_rat_add(*left_exact, canon_rat_neg(*right_exact)));
+  return NumericValue(canon_rat_sub(*left_exact, *right_exact));
 }
 
 std::optional<NumericValue> numeric_mul(const NumericValue& left, const NumericValue& right) {

@@ -12,7 +12,7 @@ namespace densepoly {
 
 void trim_high(Dense& poly) { while (!poly.empty() && poly.back().is_zero()) poly.pop_back(); }
 
-Rational rat_sub(const Rational& a, const Rational& b) { return canon_rat_add(a, canon_rat_neg(b)); }
+Rational rat_sub(const Rational& a, const Rational& b) { return canon_rat_sub(a, b); }
 
 Rational horner(const Dense& coeffs, const Rational& point) {
   if (coeffs.empty()) return Rational(0LL);

@@ -662,6 +662,10 @@ Rational rat_div(const Rational& a, const Rational& b) {
 
 Rational canon_rat_add(const Rational& a, const Rational& b) { return rat_add(a, b); }
 
+Rational canon_rat_sub(const Rational& a, const Rational& b) {
+  return canon_rat_add(a, canon_rat_neg(b));
+}
+
 Rational canon_rat_neg(const Rational& a) { return rat_neg(a); }
 
 Rational canon_rat_mul(const Rational& a, const Rational& b) { return rat_mul(a, b); }

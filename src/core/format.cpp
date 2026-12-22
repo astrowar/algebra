@@ -451,21 +451,27 @@ std::string format(const Expression& expression) {
   return out.str();
 }
 
-std::size_t format_into(const Expression& expression, char* buffer, std::size_t capacity) {
-  // Mede primeiro num buffer próprio; a alocação acontece AQUI, fora do caminho embarcado — o alvo usa
-  // esta função justamente para não pagar por ela. Capacidade insuficiente devolve o tamanho exigido
-  // sem escrever parcial: saída truncada passaria por sucesso num visor de calculadora.
-  Buffer measured;
-  dump(expression, measured);
-  const std::string& text = measured.str();
-  const std::size_t required = text.size();
+namespace {
 
+// Cauda única das faces format_into: capacidade insuficiente (ou buffer nulo) devolve o
+// tamanho exigido sem escrever parcial — saída truncada passaria por sucesso num visor.
+std::size_t copy_if_fits(const std::string& text, char* buffer, std::size_t capacity) {
+  const std::size_t required = text.size();
   if (buffer == nullptr || capacity == 0) return required;
   if (capacity < required + 1) return required;   // espaço para o terminator incluído
-
   for (std::size_t index = 0; index < required; ++index) buffer[index] = text[index];
   buffer[required] = '\0';
   return required;
+}
+
+}  // namespace
+
+std::size_t format_into(const Expression& expression, char* buffer, std::size_t capacity) {
+  // Mede primeiro num buffer próprio; a alocação acontece AQUI, fora do caminho embarcado — o alvo usa
+  // esta função justamente para não pagar por ela.
+  Buffer measured;
+  dump(expression, measured);
+  return copy_if_fits(measured.str(), buffer, capacity);
 }
 
 std::string format(const Assumption& assumption) {
@@ -488,14 +494,8 @@ std::string format(const Assumptions& assumptions) {
 }
 
 std::size_t format_into(const Assumptions& assumptions, char* buffer, std::size_t capacity) {
-  // Mesmo contrato de format_into(Expression): mede primeiro, escreve só quando cabe inteiro.
-  const std::string text = format(assumptions);
-  const std::size_t required = text.size();
-  if (buffer == nullptr || capacity == 0) return required;
-  if (capacity < required + 1) return required;
-  for (std::size_t index = 0; index < required; ++index) buffer[index] = text[index];
-  buffer[required] = '\0';
-  return required;
+  // Mesmo contrato de format_into(Expression): escreve só quando cabe inteiro.
+  return copy_if_fits(format(assumptions), buffer, capacity);
 }
 
 std::string join(const std::initializer_list<Expression>& expressions, const std::string& separator) {
