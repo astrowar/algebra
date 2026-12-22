@@ -22,11 +22,7 @@ bool covered_kind(FnKind kind) {
   return internal::fn_in_family(kind, internal::kIdentitySurface);
 }
 
-std::vector<Expression> flatten_add(const Expression& expr) {
-  std::vector<Expression> terms;
-  canon_flatten(expr, NodeType::Add, terms);
-  return terms;
-}
+// flatten_add: versão única em poly_canon.hpp (via exp_rules.hpp).
 
 std::optional<Expression> candidate_impl(const Expression& expr, CanonBudget& budget) {
   if (expr.is_null() || !canon_budget_spend(budget, 1)) return std::nullopt;

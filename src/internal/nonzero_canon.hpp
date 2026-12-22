@@ -73,5 +73,15 @@ inline Assumption nonzero_canonical(const Expression& subject) {
   return nonzero(peel_nonzero_subject(subject));
 }
 
+// Fábrica crua de item Nonzero (sem canonicalização do sujeito): o chamador já decidiu
+// que o sujeito é a forma da casa. Antes vivia como cópia idêntica em algebra/
+// {simplify,structural}.cpp.
+inline Assumption nonzero_item(const Expression& subject) {
+  Assumption item;
+  item.kind = PredicateKind::Nonzero;
+  item.subject = subject;
+  return item;
+}
+
 }  // namespace detail
 }  // namespace symmath

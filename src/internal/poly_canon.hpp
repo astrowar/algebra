@@ -147,6 +147,7 @@ CanonPoly poly_div_by_constant(const CanonPoly& poly, const Rational& divisor);
 // Aritmética de Rational compartilhada: evita que os módulos construídos SOBRE esta camada
 // duplichem o par pré-redução/normalização. Compatibilidade: nenhuma assinatura existente muda.
 Rational canon_rat_add(const Rational& a, const Rational& b);
+Rational canon_rat_sub(const Rational& a, const Rational& b);   // add(a, neg(b)): única verdade
 Rational canon_rat_neg(const Rational& a);
 Rational canon_rat_mul(const Rational& a, const Rational& b);
 // Expressão exata de um Rational: inteiro vira number(Integer), fração vira rational(num, den).
@@ -169,6 +170,20 @@ canon_tower_read(const Expression& expr, const Rational& outer_exponent);
 // (fatores). Única definição do achatamento; consumido pela normalização abaixo e por
 // quem monta somas/produtos a partir de árvores (sem segunda verdade sobre a forma).
 void canon_flatten(const Expression& expr, NodeType flatten_head, std::vector<Expression>& out);
+
+// Atalhos de achatamento sobre canon_flatten (única verdade do achatamento):
+// achata SOMENTE nós Add (termos) / Mul (fatores). Antes viviam como cópias
+// idênticas em exp_rules/special_values/square_collapse/trig_identities.
+inline std::vector<Expression> flatten_add(const Expression& expr) {
+  std::vector<Expression> terms;
+  canon_flatten(expr, NodeType::Add, terms);
+  return terms;
+}
+inline std::vector<Expression> flatten_mul(const Expression& expr) {
+  std::vector<Expression> factors;
+  canon_flatten(expr, NodeType::Mul, factors);
+  return factors;
+}
 
 // Renderização DETERMINÍSTICA de um CanonPoly concreto: uma única implementação compartilhada
 // por expand/factor e pela camada racional (antes havia duas cópias com ordens distintas).

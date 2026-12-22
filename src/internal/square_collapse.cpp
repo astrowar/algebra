@@ -9,17 +9,7 @@
 namespace symmath {
 namespace {
 
-bool is_number(const Expression& expr, long long value) {
-  return expr_equal(expr, number(value));
-}
-
-Expression negated(const Expression& expr) { return mul({number(-1), expr}); }
-
-std::vector<Expression> flatten_mul(const Expression& expr) {
-  std::vector<Expression> factors;
-  canon_flatten(expr, NodeType::Mul, factors);
-  return factors;
-}
+// is_number/negated/flatten_mul: versões únicas em ast_args.hpp/poly_canon.hpp.
 
 
 struct SquareHit {

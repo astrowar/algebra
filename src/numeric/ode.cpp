@@ -77,11 +77,7 @@ namespace {
 using num_detail::rational_of_double;
 using num_detail::sample_double;
 
-Rational decimal_unit(long long digits) {
-  const Integer scale = Integer(10).pow(static_cast<unsigned>(digits));
-  return Rational(Integer(1), scale);
-}
-
+// decimal_unit: versão única em num_detail.hpp (num_detail::decimal_unit).
 long long node_digits(const OdeOptions& options) {
   long long digits = options.goals.accuracy_digits.value_or(options.working_digits);
   if (digits < 1) digits = 1;
@@ -272,7 +268,7 @@ void append_node(Interpolant& interpolant, const Rational& t, const std::vector<
   interpolant.nodes.push_back(t);
   for (std::size_t component = 0; component < state.size(); ++component) {
     const auto value = rational_of_double(state[component], digits);
-    const Approximation tracked{value.value_or(Rational()), value ? decimal_unit(digits) : Rational(0),
+    const Approximation tracked{value.value_or(Rational()), value ? num_detail::decimal_unit(digits) : Rational(0),
                                 BoundKind::Unknown};
     interpolant.values[component].push_back(tracked);
   }
@@ -285,16 +281,13 @@ void append_slope(Interpolant& interpolant, const std::vector<double>& slopes, l
   for (std::size_t component = 0;
        component < slopes.size() && component < interpolant.derivs.size(); ++component) {
     const auto value = rational_of_double(slopes[component], digits);
-    const Approximation tracked{value.value_or(Rational()), value ? decimal_unit(digits) : Rational(0),
+    const Approximation tracked{value.value_or(Rational()), value ? num_detail::decimal_unit(digits) : Rational(0),
                                 BoundKind::Unknown};
     interpolant.derivs[component].push_back(tracked);
   }
 }
 
-Rational rat_abs(const Rational& value) { return value.is_negative() ? canon_rat_neg(value) : value; }
-
-
-
+// rat_abs: versão única em internal/rat_detail.hpp (detail::rat_abs).
 double double_of(const Rational& value) {
   const auto converted = num_detail::rational_to_double(value);
   return converted.value_or(0.0);
@@ -400,12 +393,12 @@ bool prepare_walk(WalkState& walk, const InitialValues& initial, const OdeRange&
   walk.target = walk.direction > 0 ? *hi : *lo;
   Rational magnitude = options.starting_step.value_or(options.max_step.value_or(Rational(1, 10)));
   if (magnitude.is_negative()) magnitude = canon_rat_neg(magnitude);
-  if (options.max_step && rat_abs(*options.max_step) < magnitude) magnitude = rat_abs(*options.max_step);
+  if (options.max_step && detail::rat_abs(*options.max_step) < magnitude) magnitude = detail::rat_abs(*options.max_step);
   walk.current = initial.anchor;
   walk.step = canon_rat_mul(magnitude, Rational(walk.direction));
   walk.step_ceiling = magnitude;
   const long long digits = node_digits(options);
-  walk.min_step = decimal_unit(digits < 12 ? digits : 12);
+  walk.min_step = num_detail::decimal_unit(digits < 12 ? digits : 12);
   walk.digits = digits;
   walk.state.clear();
   for (const Rational& value : initial.values) walk.state.push_back(double_of(value));
@@ -663,8 +656,8 @@ Rational dp_resized_step(const Rational& step, double factor) {
 // própria borda. nullopt marca o piso de conversão (parada honesta, nunca passo 0 silencioso).
 std::optional<double> dp_effective_step(const WalkState& walk, Rational& step_out) {
   const Rational remaining = detail::rat_sub(walk.target, walk.current);
-  step_out = rat_abs(remaining) < rat_abs(walk.step)
-               ? canon_rat_mul(rat_abs(remaining), Rational(sign_of(walk.step)))
+  step_out = detail::rat_abs(remaining) < detail::rat_abs(walk.step)
+               ? canon_rat_mul(detail::rat_abs(remaining), Rational(sign_of(walk.step)))
                : walk.step;
   return num_detail::rational_to_double(step_out);
 }
@@ -675,7 +668,7 @@ std::optional<double> dp_effective_step(const WalkState& walk, Rational& step_ou
 Advance shrink_after_pole(WalkState& walk, const Rational& step) {
   walk.step = detail::rat_half(step);
   walk.shrinks++;
-  if (rat_abs(walk.step) < walk.min_step || walk.shrinks > 512) return Advance::Stalled;
+  if (detail::rat_abs(walk.step) < walk.min_step || walk.shrinks > 512) return Advance::Stalled;
   return Advance::Shrink;
 }
 
@@ -692,7 +685,7 @@ Advance advance_stepper(WalkState& walk, const CoupledShape& shape, const RkFami
   walk.attempts++;
   if (attempt->error_ratio > 1.0) {                   // REJEITA: erro>1 ⇒ fator do controlador < 1
     walk.step = dp_resized_step(step, dp_control_factor(attempt->error_ratio));
-    if (rat_abs(walk.step) < walk.min_step) return Advance::Stalled;
+    if (detail::rat_abs(walk.step) < walk.min_step) return Advance::Stalled;
     return Advance::Shrink;
   }
   dp_commit(walk, step, attempt->next, *right);
@@ -721,9 +714,9 @@ bool read_tolerance(const OdeOptions& options, WalkState& walk) {
     std::optional<Rational> value = declared;
     if (!value && goal) {
       if (*goal <= 0) return std::nullopt;          // goal ≤ 0 não é "ignorar": é entrada inválida
-      value = decimal_unit(static_cast<unsigned>(*goal));
+      value = num_detail::decimal_unit(static_cast<unsigned>(*goal));
     }
-    if (!value) value = decimal_unit(certified);    // caminho histórico inalterado
+    if (!value) value = num_detail::decimal_unit(certified);    // caminho histórico inalterado
     if (value->sign() <= 0) return std::nullopt;    // zero/negativo => ausência tipada
     const auto converted = num_detail::rational_to_double(*value);
     if (!converted || !std::isfinite(*converted)) return std::nullopt;
@@ -902,8 +895,8 @@ bool adams_pece_step(WalkState& walk, const CoupledShape& shape, AdamsRun& run) 
 // quociente fora dela (ou conversão impossível) torna a grade INDECLARÁVEL: ausência estruturada,
 // jamais truncamento silencioso em overflow.
 std::optional<long long> adams_grid_size(const WalkState& walk) {
-  const auto span = num_detail::rational_to_double(rat_abs(detail::rat_sub(walk.target, walk.current)));
-  const auto magnitude = num_detail::rational_to_double(rat_abs(walk.step));
+  const auto span = num_detail::rational_to_double(detail::rat_abs(detail::rat_sub(walk.target, walk.current)));
+  const auto magnitude = num_detail::rational_to_double(detail::rat_abs(walk.step));
   if (!span || !magnitude || *magnitude <= 0.0 || *span / *magnitude > 1e12) return std::nullopt;
   return std::max<long long>(1, static_cast<long long>(std::ceil(*span / *magnitude)));
 }

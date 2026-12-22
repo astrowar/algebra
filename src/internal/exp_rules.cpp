@@ -8,25 +8,7 @@
 #include "symmath/core/equivalence.hpp"
 
 namespace symmath {
-namespace {
-
-std::vector<Expression> flatten_mul(const Expression& expr) {
-  std::vector<Expression> factors;
-  canon_flatten(expr, NodeType::Mul, factors);
-  return factors;
-}
-
-std::vector<Expression> flatten_add(const Expression& expr) {
-  std::vector<Expression> terms;
-  canon_flatten(expr, NodeType::Add, terms);
-  return terms;
-}
-
-bool is_number(const Expression& expr, long long value) {
-  return expr_equal(expr, number(value));
-}
-
-}  // namespace
+// flatten_add/flatten_mul/is_number: versões únicas em poly_canon.hpp/ast_args.hpp.
 
 // Soma canônica de expoentes e fusão de exponenciais: e^u·e^v = e^(u+v) vale em todo C,
 // logo é incondicional. Combina termos estruturalmente iguais (com sinal e coeficiente

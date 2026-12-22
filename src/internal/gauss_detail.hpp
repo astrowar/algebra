@@ -85,10 +85,5 @@ inline std::optional<Gauss> gauss_pow(const Gauss& base, unsigned long long expo
   return result;
 }
 
-inline std::optional<Gauss> gauss_pow_negative(const Gauss& base, unsigned long long exponent) {
-  const auto powered = gauss_pow(base, exponent);
-  if (!powered) return std::nullopt;
-  return gauss_inv(*powered);
-}
-
+// (gauss_pow_negative removido: sem chamador — gaussian_pow só expõe expoente unsigned.)
 }  // namespace symmath::detail

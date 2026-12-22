@@ -21,6 +21,8 @@
 #include <utility>
 #include <vector>
 
+#include "internal/poly_canon.hpp"   // canon_rat_neg (única verdade da negação racional)
+
 #include "symmath/core/expression.hpp"
 #include "symmath/core/integer.hpp"
 #include "symmath/core/rational_value.hpp"
@@ -49,6 +51,12 @@ struct RrefResult {
   std::vector<long long> pivots;      // colunas-pivô, 0-based, em ordem crescente
   long long rank = 0;
 };
+
+// Valor absoluto exato de um racional. Antes vivia como cópia idêntica em
+// linalg/solve.cpp e numeric/{ode,roots}.cpp.
+inline Rational rat_abs(const Rational& value) {
+  return value.is_negative() ? canon_rat_neg(value) : value;
+}
 
 // Subtração racional canônica única (unifica rsub replicado em solve/lp_detail/linear_programming).
 Rational rat_sub(const Rational& a, const Rational& b);

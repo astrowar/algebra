@@ -36,4 +36,15 @@ inline Expression ast_arg_at(const Expression& expression, std::size_t index) {
   return Expression(node->args[index]);
 }
 
+// Literal numérico inteiro: igualdade estrutural contra number(value).
+// Antes vivia como cópia idêntica em cinco TUs de internal/ (conditional_rules,
+// exp_rules, special_values, square_collapse, trig_identities).
+inline bool is_number(const Expression& expr, long long value) {
+  return expr_equal(expr, number(value));
+}
+
+// Negação estrutural (-1·expr): atalho sobre o operador unário único de Expression.
+// Antes vivia como cópia idêntica em conditional_rules/square_collapse/trig_identities.
+inline Expression negated(const Expression& expr) { return -expr; }
+
 }  // namespace symmath

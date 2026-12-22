@@ -17,6 +17,8 @@
 #include <string>
 #include <vector>
 
+#include "internal/poly_canon.hpp"   // canon_rat_expr (forma canônica de Rational)
+
 #include "symmath/core/api.hpp"
 #include "symmath/core/expression.hpp"
 #include "symmath/core/rational_value.hpp"
@@ -41,7 +43,7 @@ namespace internal {
 // Rational -> Expression para os campos input/output do TraceStep (somente modo diagnostico;
 // no caminho shipped esta funcao nem existe — ver docs/trace_design.md).
 inline Expression trace_expression(const Rational& value) {
-  return rational(value.numerator(), value.denominator());
+  return canon_rat_expr(value);   // forma canônica única (inteiro vira number(Integer))
 }
 
 // Faceta identidade: Expression ja preenche o campo input/output de TraceStep como esta.

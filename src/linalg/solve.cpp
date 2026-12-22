@@ -33,8 +33,7 @@ using detail::RatGrid;
 using detail::RatVec;
 
 
-Rational rat_abs(const Rational& value) { return value.is_negative() ? canon_rat_neg(value) : value; }
-
+// rat_abs: versão única em internal/rat_detail.hpp (detail::rat_abs).
 bool require_square(const Matrix& matrix, const char* context) {
   if (matrix.rows() != matrix.cols()) reject(std::string(context) + ": exige matriz quadrada");
   return true;
@@ -82,7 +81,7 @@ bool eliminate_lu_column(RatGrid& grid, std::vector<long long>& permutation, std
   const std::size_t n = grid.size();
   std::size_t best = column;
   for (std::size_t row = column; row < n; ++row)
-    if (rat_abs(grid[row][column]) > rat_abs(grid[best][column])) best = row;
+    if (detail::rat_abs(grid[row][column]) > detail::rat_abs(grid[best][column])) best = row;
   if (grid[best][column].is_zero()) return false;
   if (best != column) swap_rows(grid, permutation, column, best);
   for (std::size_t row = column + 1; row < n; ++row) {

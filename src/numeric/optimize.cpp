@@ -4,7 +4,7 @@
 // gulosa de melhoras e semi-passos até resolução minima. Encontra mínimos LOCAIS; o escopo vem no
 // resultado (OptimizationScope::Local). ROTULAÇÃO [follow-up medido]: o valor sai com
 // BoundKind::ESTIMATED — a semântica de Approximation.error é RAIO EM TORNO DO VALOR
-// (|verdadeiro−value|≤error) e decimal_unit(digits) É esse raio de resolução, igual aos witness de
+// (|verdadeiro−value|≤error) e num_detail::decimal_unit(digits) É esse raio de resolução, igual aos witness de
 // roots.cpp; junto viaja o aviso ConvergenceNotVerified como DADO. NUNCA há BoundKind::Rigorous
 // aqui (otimalidade/global não se provam por amostragem — mantém-se vetado); o rotulamento anterior
 // Unknown era excessivo e deixava o contrato NumericalResult tratar tout como ausência.
@@ -19,6 +19,7 @@
 
 #include "internal/ast_args.hpp"
 #include "internal/node_build.hpp"
+#include "symmath/algebra/structural.hpp"   // substitute (versão única de substituição profunda)
 #include "internal/poly_canon.hpp"
 #include "internal/rat_detail.hpp"
 #include "num_detail.hpp"
@@ -39,11 +40,7 @@ using num_detail::rational_of_double;
 using num_detail::sample_double;
 using num_detail::rational_to_double;
 
-Rational decimal_unit(long long digits) {
-  const Integer scale = Integer(10).pow(static_cast<unsigned>(digits));
-  return Rational(Integer(1), scale);
-}
-
+// decimal_unit: versão única em num_detail.hpp (num_detail::decimal_unit).
 long long value_digits(const NumericOptions& options) {
   long long digits = options.working_digits;
   if (digits < 1) digits = 1;
@@ -53,23 +50,16 @@ long long value_digits(const NumericOptions& options) {
 }
 
 // Substituição estrutural multi-variável: cada símbolo de partida vira literal racional exato.
+// DELEGA a substitute() (substituição profunda única da casa); a guarda de símbolo preserva o
+// comportamento anterior para entradas vars não-símbolo (ignoradas, nunca substituídas).
 Expression subst_points(const Expression& expression, const std::vector<Expression>& vars,
                         const std::vector<Rational>& point) {
-  if (expression.is_null()) return expression;
-  for (std::size_t i = 0; i < vars.size(); ++i) {
-    if (vars[i].type() == NodeType::Symbol && expression.type() == NodeType::Symbol &&
-        expression.symbol_identity() == vars[i].symbol_identity())
-      return canon_rat_expr(point[i]);
-  }
-  std::vector<Expression> children;
-  bool changed = false;
-  for (std::size_t i = 0; i < ast_arg_count(expression); ++i) {
-    const Expression argument = ast_arg_at(expression, i);
-    const Expression folded = subst_points(argument, vars, point);
-    changed = changed || folded != argument;
-    children.push_back(folded);
-  }
-  return changed ? Expression(rebuild_node(expression, children, "opt_subst")) : expression;
+  std::vector<Replacement> replacements;
+  replacements.reserve(vars.size());
+  for (std::size_t i = 0; i < vars.size(); ++i)
+    if (vars[i].type() == NodeType::Symbol)
+      replacements.push_back(Replacement{vars[i], canon_rat_expr(point[i])});
+  return substitute(expression, replacements);
 }
 
 // Amostra da função objetivo no ponto dado (trajetória de amostragem compartilhada; sem símbolo
@@ -94,9 +84,9 @@ struct SearchState {
 };
 
 
-// Resolução mínima da busca: METADE dos dígitos de trabalho da config (binary64 → decimal_unit(7),
+// Resolução mínima da busca: METADE dos dígitos de trabalho da config (binary64 → num_detail::decimal_unit(7),
 // idêntico ao literal histórico). A busca navega mais grosso que o dígito publicado.
-Rational resolution_floor() { return decimal_unit(machine_working_digits() / 2); }
+Rational resolution_floor() { return num_detail::decimal_unit(machine_working_digits() / 2); }
 
 // Um varredura coordenada completa: tenta ±passo em cada coordenada, aceita melhora estrita.
 bool sweep(SearchState& state) {
@@ -119,7 +109,7 @@ bool sweep(SearchState& state) {
       if (value) {
         const double magnitude = std::max(std::fabs(state.best), std::fabs(*value));
         const std::optional<double> unit =
-            rational_to_double(decimal_unit(value_digits(state.options)));
+            rational_to_double(num_detail::decimal_unit(value_digits(state.options)));
         const double acceptance_floor = unit ? *unit * magnitude : 0.0;
         if (*value < state.best - acceptance_floor) {
           state.point[i] = candidate[i];
@@ -164,7 +154,7 @@ std::optional<SearchState> run_pattern_search(const Expression& objective,
 }
 
 ComplexApproximation coordinate_witness(const Rational& value, long long digits) {
-  const Approximation re{value, decimal_unit(digits), BoundKind::Estimated};   // raio de resolução, dado declarado
+  const Approximation re{value, num_detail::decimal_unit(digits), BoundKind::Estimated};   // raio de resolução, dado declarado
   const Approximation im{Rational(0), Rational(0), BoundKind::Rigorous};
   return ComplexApproximation{re, im};
 }
@@ -173,7 +163,7 @@ OptimizationResult assemble_result(const SearchState& state, bool converged) {
   OptimizationResult result;
   const long long digits = value_digits(state.options);
   const auto value = rational_of_double(state.best, digits);
-  result.value = value ? Approximation{*value, decimal_unit(digits), BoundKind::Estimated}
+  result.value = value ? Approximation{*value, num_detail::decimal_unit(digits), BoundKind::Estimated}
                        : Approximation{};
   // Estimativa SEM prova: o aviso viaja como DADO (§princípio 4), nunca silêncio nem impressão.
   for (std::size_t i = 0; i < state.point.size(); ++i)
@@ -197,12 +187,17 @@ OptimizationResult find_minimum(const Expression& objective, const std::vector<S
   return assemble_result(*state, below_resolution(*state));
 }
 
+// Partidas default de n_minimize/n_maximize: 0 em cada eixo (única construção do default).
+std::vector<StartPoint> default_starts(const std::vector<Expression>& variables) {
+  std::vector<StartPoint> starts;
+  for (const Expression& variable : variables) starts.push_back(StartPoint{variable, number(0)});
+  return starts;
+}
+
 OptimizationResult n_minimize(const Expression& objective, const std::vector<Expression>& variables,
                               const std::vector<Expression>& constraints,
                               const NumericOptions& options) {
-  std::vector<StartPoint> starts;
-  for (const Expression& variable : variables) starts.push_back(StartPoint{variable, number(0)});
-  return find_minimum(objective, starts, constraints, options);   // partidas default: 0 em cada eixo
+  return find_minimum(objective, default_starts(variables), constraints, options);
 }
 
 namespace {
@@ -238,9 +233,7 @@ OptimizationResult find_maximum(const Expression& objective, const std::vector<S
 OptimizationResult n_maximize(const Expression& objective, const std::vector<Expression>& variables,
                               const std::vector<Expression>& constraints,
                               const NumericOptions& options) {
-  std::vector<StartPoint> starts;
-  for (const Expression& variable : variables) starts.push_back(StartPoint{variable, number(0)});
-  return extremum_via_negation(objective, starts, constraints, options);
+  return extremum_via_negation(objective, default_starts(variables), constraints, options);
 }
 
 }  // namespace symmath

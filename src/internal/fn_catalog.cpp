@@ -14,9 +14,7 @@ namespace internal {
 
 namespace {
 
-constexpr FnSpec kNone = {FnKind::None, kFamilyNone, DerivShape::None, 1, FnKind::None, false,
-                          FnKind::None, PrimitiveOuter::None, 1, false, FnKind::None, 1, 1,
-                          NotableAtZero::Absent, false};
+// (kNone removido: sem uso — o catálogo só indexa FnKinds reais.)
 
 const FnSpec kTable[] = {
     // kind            family              deriv             sign partner   primitiva/target/outer/sign  redução/partner/first/tail      at_zero log@1

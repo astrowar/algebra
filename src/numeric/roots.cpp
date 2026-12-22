@@ -43,9 +43,7 @@ using num_detail::eval_exact;
 using num_detail::equation_as_function;
 using num_detail::free_symbol_ids;
 
-Rational rat_abs(const Rational& value) { return value.is_negative() ? canon_rat_neg(value) : value; }
-
-
+// rat_abs: versão única em internal/rat_detail.hpp (detail::rat_abs).
 long long effective_digits(const NumericOptions& options) {
   long long digits = options.working_digits;
   if (digits < 1) digits = 1;
@@ -54,12 +52,7 @@ long long effective_digits(const NumericOptions& options) {
   return digits;
 }
 
-Rational decimal_unit(long long digits) {
-  const Integer scale = Integer(10).pow(static_cast<unsigned>(digits));
-  return Rational(Integer(1), scale);
-}
-
-
+// decimal_unit: versão única em num_detail.hpp (num_detail::decimal_unit).
 ComplexApproximation real_witness(const Rational& value, const Rational& error, BoundKind kind) {
   const Approximation re{value, error, kind};
   const Approximation im{Rational(0), Rational(0), BoundKind::Rigorous};
@@ -190,7 +183,7 @@ std::optional<Rational> cauchy_bound(long long degree, const flat_ordered_map<lo
     if (entry.first == degree) continue;
     const auto ratio = canon_rat_div(entry.second, lead->second);
     if (!ratio) continue;
-    const Rational magnitude = rat_abs(*ratio);
+    const Rational magnitude = detail::rat_abs(*ratio);
     if (magnitude > spread) spread = magnitude;
   }
   return canon_rat_add(Rational(1), spread);
@@ -489,7 +482,7 @@ NewtonStep newton_once(NewtonState& state, const Expression& func, const Express
   state.last_step = *step;
   state.start = detail::rat_sub(state.start, *step);
   state.iterations++;
-  return rat_abs(*step) <= tol ? NewtonStep::Converged : NewtonStep::Advance;
+  return detail::rat_abs(*step) <= tol ? NewtonStep::Converged : NewtonStep::Advance;
 }
 
 }  // namespace
@@ -504,7 +497,7 @@ RootsResult n_roots(const Expression& polynomial, const Expression& variable,
   const Expression deflated_poly = multiple_root_deflation(polynomial, variable);
   const ScanOutcome scanned =
       run_scan(deflated_poly, variable, *bound,
-               decimal_unit(effective_digits(options)), budget, options.record_trace);
+               num_detail::decimal_unit(effective_digits(options)), budget, options.record_trace);
   RootsResult result;
   result.roots = scanned.roots;
   if (view->first == 2) append_quadratic_pair(result, view->second);   // D-complex-2: grau 2
@@ -556,7 +549,7 @@ CoordinateSweep sweep_coordinate(const Expression& poly, const Expression& var,
   if (!bound) return {{}, false, true};
   const ScanOutcome scanned =
       run_scan(multiple_root_deflation(poly, var), var, *bound,
-               decimal_unit(effective_digits(options)), budget, options.record_trace);
+               num_detail::decimal_unit(effective_digits(options)), budget, options.record_trace);
   CoordinateSweep coord;
   coord.witnesses = scanned.roots;
   coord.proved_complete = !scanned.roots.empty() &&
@@ -645,7 +638,7 @@ ComponentNewton newton_component(const Expression& func, const Expression& var, 
   outcome.iterations = state.iterations;
   outcome.evaluations = state.evaluations;
   if (!outcome.exact && !outcome.stalled)
-    outcome.witness = real_witness(state.start, rat_abs(state.last_step), BoundKind::Unknown);
+    outcome.witness = real_witness(state.start, detail::rat_abs(state.last_step), BoundKind::Unknown);
   return outcome;
 }
 
@@ -687,7 +680,7 @@ FindRootResult find_root(const std::vector<Expression>& equations_or_functions,
   std::vector<Expression> funcs;
   if (!diagonal_plan(equations_or_functions, used_starts, funcs)) return FindRootResult{};
   long long budget = options.limits.max_evaluations;
-  const Rational tol = decimal_unit(effective_digits(options));
+  const Rational tol = num_detail::decimal_unit(effective_digits(options));
   FindRootResult result;
   bool all_converged = true;
   for (std::size_t i = 0; i < funcs.size(); ++i) {
@@ -728,7 +721,7 @@ FindRootResult find_root_bracketed(const Expression& function, const Expression&
     return absent_root(FailureKind::InvalidArgument, NumericStatus::GoalNotReached, 2);
   long long budget = options.limits.max_evaluations;
   const BracketWitness witness =
-      bisect(function, variable, lower, upper, *flo, decimal_unit(effective_digits(options)), budget,
+      bisect(function, variable, lower, upper, *flo, num_detail::decimal_unit(effective_digits(options)), budget,
              options.record_trace);
   // SHC-177: Bolzano exige CONTINUIDADE — a premissa nunca-verificada do caminho ('pressuposta e
   // documentada', cabeçalho deste TU) falha em POLOS internos: o flip-de-sinal de 1/(x-c) rotulava
@@ -745,11 +738,11 @@ FindRootResult find_root_bracketed(const Expression& function, const Expression&
   // membro-existing-mais-próximo; nota-ao-dono-registrada-no-package.
   FindRootResult result;
   const auto residual = eval_exact(function, variable, witness.value);
-  Rational ponta_cap = rat_abs(*flo);
-  if (rat_abs(*fup) > ponta_cap) ponta_cap = rat_abs(*fup);
+  Rational ponta_cap = detail::rat_abs(*flo);
+  if (detail::rat_abs(*fup) > ponta_cap) ponta_cap = detail::rat_abs(*fup);
   ponta_cap = canon_rat_mul(ponta_cap, Rational{4});   // margem-de-política documentada (×4)
   const bool residue_verificado =
-      residual && (residual->is_zero() || rat_abs(*residual) <= ponta_cap);
+      residual && (residual->is_zero() || detail::rat_abs(*residual) <= ponta_cap);
   if (!residue_verificado) {
     result.point.push_back(real_witness(witness.value, witness.error, BoundKind::Unknown));
     result.iterations = witness.evaluations;

@@ -11,25 +11,7 @@
 #include "symmath/core/constants.hpp"
 
 namespace symmath {
-namespace {
-
-bool is_number(const Expression& expr, long long value) {
-  return expr_equal(expr, number(value));
-}
-
-std::vector<Expression> flatten_mul(const Expression& expr) {
-  std::vector<Expression> factors;
-  canon_flatten(expr, NodeType::Mul, factors);
-  return factors;
-}
-
-std::vector<Expression> flatten_add(const Expression& expr) {
-  std::vector<Expression> terms;
-  canon_flatten(expr, NodeType::Add, terms);
-  return terms;
-}
-
-}  // namespace
+// is_number/flatten_*: versões únicas em ast_args.hpp/poly_canon.hpp.
 
 bool canonically_is(const Expression& expr, long long value) {
   CanonBudget budget{256};
@@ -147,13 +129,7 @@ std::optional<Expression> pi_special_value_rule(const Expression& node) {
   return internal::pi_special_at(kind, *residue);            // [GAP-AX/SHC-088] marcas/valores: dona única
 }
 
-// (num/den)·π na forma canônica da casa (zero vira numeral; num==den vira pi() nu).
-Expression pi_scaled(long long num, long long den) {
-  if (num == 0) return number(0);
-  if (num == den) return pi();
-  const Expression coeff = den == 1 ? number(num) : rational(num, den);
-  return make_mul({coeff, pi()});
-}
+// pi_scaled: versão única em special_values.hpp.
 
 // Inversas trigonométricas em pontos notáveis: DADOS dona-única em
 // internal/notable_angles (kMagRows/kRawRows); aqui só a política de ramo — flip de sinal

@@ -23,6 +23,7 @@
 #include "symmath/solver/solve.hpp"            // solve(): zeros de F(v)−v para as singularidades
 #include "internal/ast_args.hpp"
 #include "internal/nonzero_canon.hpp"          // [CANON-NONZERO] forma canônica do sujeito nonzero(...)
+#include "solver/ode_common.hpp"               // nth_derivative/integrable_step (versões únicas)
 
 namespace symmath {
 
@@ -174,10 +175,7 @@ bool residual_zero(const Expression& candidate) {
   return expr_equal(full_simplify(expand(candidate)), number(0));
 }
 
-bool integrable_step(const IntegrationResult& step) {
-  return step.resolved() &&
-         (step.status == IntegrationStatus::Closed || step.status == IntegrationStatus::Conditional);
-}
+// integrable_step: versão única em solver/ode_common.hpp.
 
 // Primitiva SEM constante enterrada na arvore: a constante arbitraria da casa e sempre fresca e
 // explicita (C#1), nunca o simbolo global "C" que o integrador devolve por padrao.
@@ -213,11 +211,7 @@ Expression fresh_constant_pair(const std::vector<Expression>& scope, unsigned lo
   return symbol(candidate);
 }
 
-Expression nth_derivative(const Expression& expression, const Expression& variable, long long order) {
-  Expression current = expression;
-  for (long long k = 0; k < order; ++k) current = differentiate(current, variable);
-  return current;
-}
+// nth_derivative: versão única em solver/ode_common.hpp.
 
 bool mentions(const Expression& haystack, const Expression& needle) {
   if (haystack.is_null() || needle.is_null()) return false;

@@ -95,5 +95,12 @@ std::vector<Identifier> free_symbol_ids(const Expression& expression);
 // canon_rat_*): nada de segunda verdade aqui. Consumido por numeric/value.cpp (n_value_complex).
 std::optional<GaussianValue> eval_gauss(const Expression& expression);
 
+// 10^-digits como Rational exato (unidade decimal de digitalização de bordas).
+// Antes vivia como cópia idêntica em numeric/{integrate,ode,optimize,roots}.cpp.
+inline Rational decimal_unit(long long digits) {
+  const Integer scale = Integer(10).pow(static_cast<unsigned>(digits));
+  return Rational(Integer(1), scale);
+}
+
 }  // namespace num_detail
 }  // namespace symmath

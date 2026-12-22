@@ -7,6 +7,7 @@
 // include deste header — nenhuma duplicacao de walker entre os dois modulos.
 #pragma once
 
+#include <algorithm>
 #include <functional>
 #include <optional>
 
@@ -36,5 +37,12 @@ Expression rewrite_postorder(const Expression& root, const LevelSpec& spec,
 
 //Indices lineares dos nos na ordem de percorrido (pre-order) — base de ReplacePart.
 std::vector<const Node*> linear_index(const Expression& root);
+
+// Pertinência estrutural numa lista de formas (igualdade de Expression).
+// Antes vivia como cópia idêntica em engine/{definitions,rules}.cpp.
+inline bool form_seen(const std::vector<Expression>& seen, const Expression& form) {
+  return std::any_of(seen.begin(), seen.end(),
+                     [&](const Expression& known) { return known == form; });
+}
 
 }  // namespace symmath

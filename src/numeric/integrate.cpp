@@ -85,11 +85,7 @@ constexpr double EDGE_CERT_TRIGGER = 1e-6; // gatilho: |incremento| <= trigger·
 constexpr double EXTRAP_SAFETY = 4.0;      // folga da cota sobre a cauda geométrica prevista
 constexpr int STALL_LIMIT = 2;             // incrementos Sem progresso duas vezes => Diverged
 
-Rational decimal_unit(long long digits) {
-  const Integer scale = Integer(10).pow(static_cast<unsigned>(digits));
-  return Rational(Integer(1), scale);
-}
-
+// decimal_unit: versão única em num_detail.hpp (num_detail::decimal_unit).
 long long effective_digits(const NumericOptions& options) {
   long long digits = options.goals.accuracy_digits.value_or(options.working_digits);
   if (digits < 1) digits = 1;
@@ -218,7 +214,7 @@ Approximation assemble_value(double acc, double err_sum, long long digits) {
   const auto value = rational_of_double(acc, digits);
   const auto err = rational_of_double(std::fabs(err_sum), digits);
   if (!value || !err) return Approximation{};   // magnitude fora da ilha: ausência honesta
-  return Approximation{*value, canon_rat_add(*err, decimal_unit(digits)), BoundKind::Estimated};
+  return Approximation{*value, canon_rat_add(*err, num_detail::decimal_unit(digits)), BoundKind::Estimated};
 }
 
 void classify(NIntegrationResult& result, const QuadKernel& kernel, const NumericOptions& options) {

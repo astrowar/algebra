@@ -28,11 +28,8 @@ namespace symmath {
 
 namespace {
 
-bool is_number(const Expression& expr, long long value) {
-  return expr_equal(expr, number(value));
-}
+// is_number: versão única em ast_args.hpp.
 
-Expression negated(const Expression& expr) { return mul({number(-1), expr}); }
 
 bool covered_kind(FnKind kind) {
   // [CAT-C] conjunto identities via CATÁLOGO (TRA-10): kIdentitySurface = os MESMOS kinds do
@@ -40,17 +37,7 @@ bool covered_kind(FnKind kind) {
   return internal::fn_in_family(kind, internal::kIdentitySurface);
 }
 
-std::vector<Expression> flatten_mul(const Expression& expr) {
-  std::vector<Expression> factors;
-  canon_flatten(expr, NodeType::Mul, factors);
-  return factors;
-}
-
-std::vector<Expression> flatten_add(const Expression& expr) {
-  std::vector<Expression> terms;
-  canon_flatten(expr, NodeType::Add, terms);
-  return terms;
-}
+// flatten_add/flatten_mul: versões únicas em poly_canon.hpp.
 
 // --- regras incondicionais -----------------------------------------------------
 

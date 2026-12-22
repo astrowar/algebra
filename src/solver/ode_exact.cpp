@@ -15,6 +15,7 @@
 #include "internal/poly_canon.hpp"    /* [REUSE] canon_rat_* — aritmética canônica ÚNICA */
 #include "internal/sqrt_detail.hpp"   /* [REUSE] detail::exact_sqrt — raiz exata compartilhada */
 #include "internal/nonzero_canon.hpp"  /* [CANON-NONZERO] forma canônica do sujeito nonzero(...) */
+#include "solver/ode_common.hpp"       // nth_derivative/integrable_step (versões únicas)
 #include "symmath/solver/ode_exact.hpp"
 
 #include <algorithm>
@@ -541,16 +542,7 @@ bool residual_is_zero(const Expression& residual) {
   return residual_oracle_zero(simplified);
 }
 
-Expression nth_derivative(const Expression& expression, const Expression& variable, long long order) {
-  Expression current = expression;
-  for (long long k = 0; k < order; ++k) current = differentiate(current, variable);
-  return current;
-}
-
-bool integrable_step(const IntegrationResult& step) {
-  return step.resolved() &&
-         (step.status == IntegrationStatus::Closed || step.status == IntegrationStatus::Conditional);
-}
+// nth_derivative/integrable_step: versões únicas em solver/ode_common.hpp.
 
 // y^(n) = f(x): n primitivas + kernel polynomial de grau < n com uma constante por monomio.
 SymbolicOdeResult solve_direct_integrate(const OdeSpec& spec, const Expression& variable) {
