@@ -20,6 +20,7 @@
 
 #include "symmath/core/assumptions.hpp"
 #include "symmath/core/expression.hpp"
+#include "symmath/core/error.hpp"        // ErrorInfo (parâmetro err das faces de retorno nu)
 #include "symmath/core/failure.hpp"
 
 namespace symmath {
@@ -36,12 +37,12 @@ SYMMATH_API Expression make_sum(const Expression& term, const Expression& index,
 SYMMATH_API Expression make_product(const Expression& term, const Expression& index,
                                     const Expression& lower, const Expression& upper);
 /// Coeficiente binomial C(n, k) como átomo tipado FnKind::Binomial (sem avaliação).
-SYMMATH_API Expression binomial(const Expression& n, const Expression& k);
+SYMMATH_API Expression binomial(const Expression& n, const Expression& k, ErrorInfo* err = nullptr);
 /// Número harmônico H(x) = Σ_{k=1}^{x} 1/k (um argumento) e generalizado
 /// H(x, p) = Σ_{k=1}^{x} 1/k^p (dois argumentos), como átomos FnKind::HarmonicNumber
 /// (sem avaliação; p inteiro positivo).
-SYMMATH_API Expression harmonic_number(const Expression& x);
-SYMMATH_API Expression harmonic_number(const Expression& x, const Expression& p);
+SYMMATH_API Expression harmonic_number(const Expression& x, ErrorInfo* err = nullptr);
+SYMMATH_API Expression harmonic_number(const Expression& x, const Expression& p, ErrorInfo* err = nullptr);
 /// Função zeta de Riemann Zeta(p) = Σ_{k=1}^{∞} 1/k^p (p > 1), como átomo FnKind::Zeta
 /// (sem avaliação; as pares fecham em π na lib via zeta_even).
 SYMMATH_API Expression zeta(const Expression& p);

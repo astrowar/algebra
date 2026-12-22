@@ -930,18 +930,27 @@ Expression make_product(const Expression& term, const Expression& index, const E
   return make_fn(FnKind::Product, {term, list({index, lower, upper})});
 }
 
-Expression binomial(const Expression& n, const Expression& k) {
-  if (n.is_null() || k.is_null()) reject("binomial: argumentos não-nulos exigidos");
+Expression binomial(const Expression& n, const Expression& k, ErrorInfo* err) {
+  if (n.is_null() || k.is_null()) {
+    fail(err, FailureKind::InvalidArgument, "binomial: argumentos não-nulos exigidos");
+    return Expression();
+  }
   return make_fn(FnKind::Binomial, {n, k});
 }
 
-Expression harmonic_number(const Expression& x) {
-  if (x.is_null()) reject("harmonic_number: argumento não-nulo exigido");
+Expression harmonic_number(const Expression& x, ErrorInfo* err) {
+  if (x.is_null()) {
+    fail(err, FailureKind::InvalidArgument, "harmonic_number: argumento não-nulo exigido");
+    return Expression();
+  }
   return make_fn(FnKind::HarmonicNumber, {x});
 }
 
-Expression harmonic_number(const Expression& x, const Expression& p) {
-  if (x.is_null() || p.is_null()) reject("harmonic_number: argumentos não-nulos exigidos");
+Expression harmonic_number(const Expression& x, const Expression& p, ErrorInfo* err) {
+  if (x.is_null() || p.is_null()) {
+    fail(err, FailureKind::InvalidArgument, "harmonic_number: argumentos não-nulos exigidos");
+    return Expression();
+  }
   return make_fn(FnKind::HarmonicNumber, {x, p});
 }
 

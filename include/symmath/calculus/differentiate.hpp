@@ -34,6 +34,7 @@
 #include <vector>
 
 #include "symmath/core/assumptions.hpp"
+#include "symmath/core/error.hpp"        // ErrorInfo (parâmetro err da face de ordem)
 #include "symmath/core/expression.hpp"
 #include "symmath/core/failure.hpp"       // FailureKind no resultado estruturado (N4=A)
 #include "symmath/engine/composition.hpp"    // ExprFunction
@@ -74,9 +75,11 @@ SYMMATH_API Expression differentiate_with_reason(const Expression& expression,
                          const Expression& variable, const Assumptions& assumptions = {},
                          const char** reason = nullptr);
 
-// Ordem explícita: 0 devolve a entrada (identidade); negativo lança std::domain_error
-// (sob SYMMATH_NO_EXCEPTIONS vira trap de plataforma — ver core/trap.hpp).
-SYMMATH_API Expression differentiate(const Expression& expression, const Expression& variable, long long order);
+// Ordem explícita: 0 devolve a entrada (identidade); negativa é entrada inválida —
+// ausência honesta (Expression()), uniforme com ordem fracionária/simbólica; com `err`,
+// a recusa é coletada (FailureKind::InvalidArgument + reason) em vez de trap.
+SYMMATH_API Expression differentiate(const Expression& expression, const Expression& variable,
+                         long long order, ErrorInfo* err = nullptr);
 
 // Parciais mistas: cada DiffVar entra com sua ordem.
 SYMMATH_API Expression differentiate(const Expression& expression, std::initializer_list<DiffVar> variables);

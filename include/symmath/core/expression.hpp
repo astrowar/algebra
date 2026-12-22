@@ -445,6 +445,9 @@ SYMMATH_API ExtendedKind extended_kind_of(const Expression& expression);
 // --- Funcoes indefinidas -----------------------------------------------------
 // f[x] onde f nao esta no catalogo do nucleo: identidade vem de Identifier, nunca de texto.
 SYMMATH_API Expression custom_function(Identifier name, const std::vector<Expression>& arguments);
+// Predicado do gate de nomes de custom_function: reservado ou do catálogo nativo. Chamadores
+// consultam ANTES de chamar (exception-free: prevenção em vez de catch).
+SYMMATH_API bool is_reserved_function_name(std::string_view text);
 SYMMATH_API bool is_custom_function(const Expression& expression);
 SYMMATH_API Identifier custom_function_name(const Expression& expression);
 

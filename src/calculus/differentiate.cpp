@@ -5,6 +5,7 @@
 // ANTES da derivacao interna via rewrite() do engine (semantica registrada no relatorio).
 #include "internal/ast_args.hpp"
 #include "internal/input_guards.hpp"
+#include "symmath/core/error.hpp"
 #include "symmath/core/trap.hpp"
 #include "symmath/calculus/differentiate.hpp"
 
@@ -139,9 +140,12 @@ const char* component_block_cause_name(ComponentBlockCause cause) {
   return "unknown";
 }
 
-Expression differentiate(const Expression& expression, const Expression& variable, long long order) {
-  if (order < 0)
-    reject("differentiate: ordem negativa — use integrate(); ordem zero eh identidade");
+Expression differentiate(const Expression& expression, const Expression& variable, long long order,
+                         ErrorInfo* err) {
+  if (order < 0) {
+    fail(err, FailureKind::InvalidArgument, "differentiate: ordem negativa — use integrate()");
+    return Expression();
+  }
   return apply_order(expression, variable, order, Assumptions{});
 }
 
@@ -151,8 +155,7 @@ Expression differentiate(const Expression& expression, std::initializer_list<Dif
   Expression current = expression;
   for (const DiffVar& entry : variables) {
     const auto order = integral_order(entry.order);
-    if (!order) return Expression();
-    if (*order < 0) reject("differentiate: ordem negativa — use integrate()");
+    if (!order || *order < 0) return Expression();  // fracionária/simbólica/negativa: ausência
     auto next = apply_order(current, entry.variable, *order, Assumptions{});
     if (next.is_null()) return Expression();
     current = next;
@@ -171,8 +174,7 @@ Expression differentiate(const Expression& expression, const Expression& variabl
 
 Expression derivative_of(const Expression& function_term, const std::vector<long long>& orders) {
   for (const long long order : orders)
-    if (order < 0)
-      reject("derivative_of: ordem negativa nao significa integral neste projeto");
+    if (order < 0) return Expression();  // ordem negativa: ausência (uniforme com fracionária)
   return derivative_term(function_term, orders);
 }
 
@@ -255,8 +257,7 @@ Expression mixed_partial_of(const Expression& function_term, const std::vector<D
     const auto order = integral_order(entry.order);
     if (!order)
       return Expression();   // fracionária/simbólica/fora-do-intervalo: ausência honesta (irmãs)
-    if (*order < 0)
-      reject("mixed_partial_of: ordem negativa — use integrate(); ordem zero eh identidade");
+    if (*order < 0) return Expression();  // ordem negativa: ausência
     auto pair = mixed_pair(entry);
     if (!pair) return Expression();
     if (*order != 0) all_zero = false;

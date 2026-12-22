@@ -26,10 +26,11 @@ SeriesData asymptotic_series(const Expression& expression, const Expression& var
   data.variable = variable;
   data.expansion_point = positive_infinity();
   data.order = order;
-  if (order < 0) reject("asymptotic_series: ordem negativa é entrada inválida");
-  if (order > 64) reject_overflow("asymptotic_series: ordem acima do teto local");
-  if (expression.is_null() || variable.type() != NodeType::Symbol)
-    reject("asymptotic_series: expressão e variável símbolo exigidos");
+  if (order < 0) { data.failure = FailureKind::InvalidArgument; return data; }
+  if (order > 64) { data.failure = FailureKind::ResourceLimit; return data; }
+  if (expression.is_null() || variable.type() != NodeType::Symbol) {
+    data.failure = FailureKind::InvalidArgument; return data;
+  }
   if (order == 0) return data;
   // Símbolo fresco para u (nunca colide com símbolo do usuário).
   const Identifier fresh_id = IdentifierGenerator{Identifier{"u"}}.generate();

@@ -2191,7 +2191,11 @@ const char* integration_status_name(IntegrationStatus status) {
 
 IntegrationResult integrate(const Expression& expression, const Expression& variable,
                             const Assumptions& assumptions, const IntegrateOptions& options) {
-  if (expression.is_null() || variable.is_null()) reject("integrate: operando nulo");
+  if (expression.is_null() || variable.is_null()) {
+    IntegrationResult refused;
+    refused.failure = FailureKind::InvalidArgument;
+    return refused;
+  }
   const IntegRun run{options, assumptions};
   const auto primitive = verified_primitive(expression, variable, run);
   if (!primitive) {
@@ -2746,7 +2750,11 @@ IntegrationResult integrate_definite(const Expression& expression, const Iterate
   (void)run.opts.constants;   // a constante cancela em F(b)−F(a); políticas não alteram o valor;
                              // principal_value é intenção registrada — pela política C o status
                              // declarativo sai igual com ou sem o flag (QV2 item 6).
-  if (expression.is_null() || range.variable.is_null()) reject("integrate_definite: operando nulo");
+  if (expression.is_null() || range.variable.is_null()) {
+    IntegrationResult refused;
+    refused.failure = FailureKind::InvalidArgument;
+    return refused;
+  }
   // [ABSTRACT-S2B] SIMETRIA ESTRUTURAL antes de qualquer primitiva: ∫₋ₐᵃ f = 0 sob odd(f)
   // DECLARADA (integrabilidade delegada à hypothesis, publicada em conditions). Par NÃO fecha:
   // gap formal even→2∫₀ᵃ segue ausência-com-motivo (sem nó de integral incomputada no AST).

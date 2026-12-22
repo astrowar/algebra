@@ -14,6 +14,7 @@
 #include "symmath/core/api.hpp"
 
 #include "symmath/core/assumptions.hpp"   // [SER-SUM] Assumptions viaja como conditions do outcome
+#include "symmath/core/error.hpp"        // ErrorInfo (parâmetro err das faces de retorno nu)
 #include "symmath/core/expression.hpp"
 #include "symmath/core/failure.hpp"       // [SER-SUM] FailureKind nomeia a recusa
 
@@ -54,13 +55,14 @@ SYMMATH_API Expression normal_series(const SeriesData& data);
 SYMMATH_API Expression compose_series(const Expression& outer_series, const Expression& inner_series);
 
 // Trunca numa ordem dada, acrescentando o residual tipado O(x^n).
-// Pré-condição: `order >= 0` — negativa é entrada inválida (reject(), core/trap.hpp).
+// Ordem negativa é entrada inválida: ausência honesta (Expression()); com `err`, a recusa é
+// coletada (FailureKind::InvalidArgument + reason) em vez de trap.
 SYMMATH_API Expression truncate_to_order(const Expression& expression, const Expression& variable,
-                            long long order);
+                            long long order, ErrorInfo* err = nullptr);
 
 // Termo residual O(termo)^ordem como nó Fn (FnKind::BigO) — truncamento visível na árvore.
-// Pré-condição: `order >= 0`; negativa é entrada inválida (reject()).
-SYMMATH_API Expression big_o(const Expression& term, long long order);
+// Ordem negativa: ausência honesta; com `err`, recusa coletada.
+SYMMATH_API Expression big_o(const Expression& term, long long order, ErrorInfo* err = nullptr);
 
 SYMMATH_API bool has_residual_term(const Expression& expression);   // presença de O(...) na árvore
 
@@ -88,7 +90,7 @@ SYMMATH_API SeriesData differentiate_series(const SeriesData& data);
 // c₀ lido da árvore crua devolve O(x^n)). Coeficiente zero omitido da árvore devolve AUSÊNCIA
 // (nulo), mesma semântica de coefficient(); índice negativo é recusa nomeada. Em centro ≠ 0 o
 // corpo é publicado já expandido na variável — leitura por potências da variável (pass-through).
-SYMMATH_API Expression series_coefficient(const SeriesData& data, long long k);
+SYMMATH_API Expression series_coefficient(const SeriesData& data, long long k, ErrorInfo* err = nullptr);
 
 // [SER-SUM-slice] Fatia geométrica de somas infinitas: Σ_{k≥lower} a·r^k → forma fechada EXATA
 // a/(1−r) CONDITIONALMENTE (|r|<1). CONTRATO DE HONESTIDADE (DEC-32): divergentes NUNCA viram

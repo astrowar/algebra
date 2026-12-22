@@ -106,11 +106,10 @@ ExtendedKind extended_kind_of(const Expression& expression) {
   return expression.node()->extended;
 }
 
-namespace {
-
 // Colisões de nome são recusadas: `custom_function("sin", {x})` impressa é indistinguível
-// da função nativa, e o dump alimenta testes e ferramentas.
-void reject_reserved_name(std::string_view text) {
+// da função nativa, e o dump alimenta testes e ferramentas. Predicado público para que
+// chamadores recusem ANTES da chamada (exception-free: sem catch, a prevenção é o canal).
+bool is_reserved_function_name(std::string_view text) {
   // [POLÍTICA-STRINGS docs/politica_strings.md] tabela de literais estáticos: nomes reservados
   // são identidades CANÔNICAS — vivem como views, sem texto nem heap em init/lookup.
   static constexpr std::array<std::string_view, 14> reserved{
@@ -118,11 +117,17 @@ void reject_reserved_name(std::string_view text) {
       "hold",     "lambda",    "apply",     "piecewise",
       "derivative", "rootof",  "inactive",  "fn",
       "complex",  "numeric"};
-  if (std::find(reserved.begin(), reserved.end(), text) != reserved.end())
-    reject("custom_function: nome reservado — ambiguo com construção nativa");
+  if (std::find(reserved.begin(), reserved.end(), text) != reserved.end()) return true;
   for (const auto& catalog : catalog_fn_names())
-    if (catalog == text)
-      reject("custom_function: nome do catálogo nativo já existe");
+    if (catalog == text) return true;
+  return false;
+}
+
+namespace {
+
+void reject_reserved_name(std::string_view text) {
+  if (is_reserved_function_name(text))
+    reject("custom_function: nome reservado ou do catálogo — ambiguo com construção nativa");
 }
 
 }  // namespace

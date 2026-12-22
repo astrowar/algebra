@@ -485,8 +485,8 @@ SeriesData series(const Expression& expression, const Expression& variable, long
   data.variable = variable;
   data.expansion_point = expansion_point.is_null() ? number(0) : expansion_point;
   data.order = order;                       // metadado da consulta: primeiro expoente OMITIDO
-  if (order < 0) reject("series: ordem negativa é entrada inválida");
-  if (order > kMaxOrder) reject_overflow("series: ordem acima do teto local");
+  if (order < 0) { data.failure = FailureKind::InvalidArgument; return data; }
+  if (order > kMaxOrder) { data.failure = FailureKind::ResourceLimit; return data; }
   if (data.at_infinity() || is_extended(data.expansion_point)) {
     data.failure = FailureKind::NotSupported;   // gap documentado: expansão em ponto estendido
     return data;
@@ -653,8 +653,11 @@ Expression normal_series(const SeriesData& data) {
 // x − x³/6 + O(x⁵)); quando a série não fecha, o caminho polinomial canônico devolve formas
 // não canonicalizáveis intactas (não se alega truncamento onde não se prova o que caiu).
 Expression truncate_to_order(const Expression& expression, const Expression& variable,
-                            long long order) {
-  if (order < 0) reject("truncate_to_order: ordem negativa é entrada inválida");
+                            long long order, ErrorInfo* err) {
+  if (order < 0) {
+    fail(err, FailureKind::InvalidArgument, "truncate_to_order: ordem negativa é entrada inválida");
+    return Expression();
+  }
   const SeriesData expanded = series(expression, variable, order, number(0));
   if (!expanded.expression.is_null()) return expanded.expression;
   CanonBudget budget{kCanonBudget};
@@ -688,8 +691,11 @@ Expression compose_series(const Expression& outer_series, const Expression& inne
   return make_add({substituted, big_o(residuum, order)});
 }
 
-Expression big_o(const Expression& term, long long order) {
-  if (order < 0) reject("big_o: ordem negativa é entrada inválida");
+Expression big_o(const Expression& term, long long order, ErrorInfo* err) {
+  if (order < 0) {
+    fail(err, FailureKind::InvalidArgument, "big_o: ordem negativa é entrada inválida");
+    return Expression();
+  }
   return make_fn(FnKind::BigO, {make_pow(term, number(order))});
 }
 
@@ -711,9 +717,8 @@ SeriesData integrate_series(const SeriesData& data) {
     result.failure = FailureKind::NotSupported;   // gap do infinito
     return result;
   }
-  if (data.order < 0) reject("integrate_series: ordem negativa é entrada inválida");
-  if (data.order >= kMaxOrder)
-    reject_overflow("integrate_series: ordem acima do teto local após integrar (+1)");
+  if (data.order < 0) { result.failure = FailureKind::InvalidArgument; return result; }
+  if (data.order >= kMaxOrder) { result.failure = FailureKind::ResourceLimit; return result; }
   const auto residual = find_residual(data.expression);
   if (!residual) {
     result.failure = FailureKind::NotSupported;   // sem série/sem residual: ausência preservada
@@ -752,7 +757,7 @@ SeriesData differentiate_series(const SeriesData& data) {
     result.failure = FailureKind::NotSupported;   // gap do infinito
     return result;
   }
-  if (data.order < 0) reject("differentiate_series: ordem negativa é entrada inválida");
+  if (data.order < 0) { result.failure = FailureKind::InvalidArgument; return result; }
   const auto residual = find_residual(data.expression);
   if (!residual) {
     result.failure = FailureKind::NotSupported;   // sem série/sem residual: ausência preservada
@@ -789,8 +794,11 @@ SeriesData differentiate_series(const SeriesData& data) {
   return result;
 }
 
-Expression series_coefficient(const SeriesData& data, long long k) {
-  if (k < 0) reject("series_coefficient: índice negativo é entrada inválida");
+Expression series_coefficient(const SeriesData& data, long long k, ErrorInfo* err) {
+  if (k < 0) {
+    fail(err, FailureKind::InvalidArgument, "series_coefficient: índice negativo é entrada inválida");
+    return Expression();
+  }
   if (data.expression.is_null()) return Expression();   // série inexistente: ausência preservada
   return coefficient(normal_series(data), data.variable, k);
 }
