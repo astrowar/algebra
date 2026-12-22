@@ -26,6 +26,7 @@
 
 #include "internal/input_guards.hpp"
 #include "internal/poly_canon.hpp"
+#include "internal/rat_detail.hpp"   // detail::rat_abs (versão única)
 #include "num_detail.hpp"
 #include "symmath/core/trap.hpp"
 
@@ -72,9 +73,7 @@ Accumulator accumulate(const Expression& term, const Expression& index, const Ra
 
 constexpr long long kWindowSamples = 24;   // janela de medição da cauda (determinística, C1)
 
-Rational abs_rational(const Rational& value) {
-  return value.is_negative() ? Rational(-value.numerator(), value.denominator()) : value;
-}
+// abs_rational: versão única em internal/rat_detail.hpp (detail::rat_abs).
 
 Rational ratio(const Rational& a, const Rational& b) {   // a/b com sinal preservado
   return canon_rat_div(a, b).value_or(Rational(0));
@@ -113,7 +112,7 @@ bool window_alternating_decreasing(const std::vector<Rational>& terms) {
   int last_sign = 0;
   bool seen_previous = false;
   for (const auto& term : terms) {
-    const auto magnitude = abs_rational(term);
+    const auto magnitude = detail::rat_abs(term);
     const int sign = term.sign();
     // Falha quando o sinal REPETE (nao alterna) ou o módulo deixa de ser estritamente menor.
     if (seen_previous && (sign == last_sign || !(magnitude < previous_magnitude))) return false;
@@ -130,7 +129,7 @@ std::optional<Rational> measured_ratio_bound(const std::vector<Rational>& terms)
   Rational last_ratio{0};
   bool have_first = false;
   for (std::size_t i = 1; i < terms.size(); ++i) {
-    const auto step_ratio = ratio(abs_rational(terms[i]), abs_rational(terms[i - 1]));
+    const auto step_ratio = ratio(detail::rat_abs(terms[i]), detail::rat_abs(terms[i - 1]));
     if (have_first && step_ratio > last_ratio) return std::nullopt;   // razões crescentes
     last_ratio = step_ratio;
     have_first = true;
@@ -272,7 +271,7 @@ NSumResult finite_accumulation(const Expression& term, const Expression& index,
 // Evidência mensurada de divergência: o último termo NÃO é menor que o primeiro => tendência de
 // crescimento dentro da janela; somar assim não converge a zero (caso adversarial nomeado).
 bool shows_growth(const std::vector<Rational>& terms) {
-  return !(abs_rational(terms.back()) < abs_rational(terms.front()));
+  return !(detail::rat_abs(terms.back()) < detail::rat_abs(terms.front()));
 }
 
 // Publicação AlternatingSigns: centro = parcial direta; raio = 2·|último termo| (Leibniz medido com
@@ -282,7 +281,7 @@ bool shows_growth(const std::vector<Rational>& terms) {
 NSumResult alternating_publication(const std::vector<Rational>& terms,
                                    const std::vector<Rational>& partials,
                                    const std::optional<Rational>& wynn, bool verified) {
-  const auto radius = canon_rat_mul(abs_rational(terms.back()), Rational(2));
+  const auto radius = canon_rat_mul(detail::rat_abs(terms.back()), Rational(2));
   // Selo descansando NA MEDIÇÃO de Leibniz da janela (margem ×2 cobre monotonicidade não provada
   // além dela). O ε de Wynn só entra como GATE onde sua própria rota é verificável (ratio publica-
   // tion) — em séries alternantes de convergência lenta a extrapolação é numericamente instável e
@@ -301,11 +300,11 @@ NSumResult ratio_publication(const std::vector<Rational>& terms,
                              bool verified) {
   const Rational one_minus_q = canon_rat_add(Rational(1), canon_rat_neg(q));
   if (one_minus_q.is_zero()) return absent_sum();
-  const auto radius = canon_rat_div(canon_rat_mul(abs_rational(terms.back()), q), one_minus_q);
+  const auto radius = canon_rat_div(canon_rat_mul(detail::rat_abs(terms.back()), q), one_minus_q);
   if (!radius) return absent_sum();
   if (!wynn)
     return estimated_result(SumMethod::Direct, partials.back(), *radius, verified);
-  const auto deviation = abs_rational(canon_rat_add(*wynn, canon_rat_neg(partials.back())));
+  const auto deviation = detail::rat_abs(canon_rat_add(*wynn, canon_rat_neg(partials.back())));
   if (deviation > canon_rat_mul(*radius, Rational(2)))
     return uncalled_sum(NumericStatus::NotConverged);      // extrapolação fora da cota: ausência
   return estimated_result(SumMethod::WynnEpsilon, *wynn, *radius, verified);

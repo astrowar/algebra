@@ -71,10 +71,7 @@ Expression run_pass(const Expression& root, const RewriteTable& table,
   });
 }
 
-bool form_seen(const std::vector<Expression>& seen, const Expression& form) {
-  return std::any_of(seen.begin(), seen.end(),
-                     [&](const Expression& known) { return known == form; });
-}
+// form_seen: versão única em internal/walk.hpp.
 
 // Toda saida carrega a auditoria: applied eh parte do CONTRATO do outcome (D14), nao um detalhe
 // do caminho feliz — estabilizacao/ciclo/teto tambem devem reportar o que foi aplicado.
@@ -91,8 +88,7 @@ RewriteOutcome run_rewrites(const Expression& expression, const RewriteTable& ta
   // [MEM-BUDGET/R4(1)(3)] Cobrança PRÉ-alocação POR OPERAÇÃO: mesma receita do motor de
   // transformacao — footprint × fator de segurança; teto de nós mantém precedência.
   auto over_memory = [&options](const Expression& form) {
-    return options.memory_budget_bytes != 0 &&
-           estimate_footprint(form) * kFootprintSafetyFactor > options.memory_budget_bytes;
+    return over_memory_estimate(form, options.memory_budget_bytes);
   };
   RewriteOutcome out;
   out.expression = expression;

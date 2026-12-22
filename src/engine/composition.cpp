@@ -37,9 +37,7 @@ bool positive_count(long long times) {
 // pesado) contra o orcamento de default_limits(). A recusa e NOMEADA (FailureKind::ResourceLimit
 // + reason ASCII por operacao) — forma parcial jamais publicada como sucesso; `expression` do
 // outcome conserva a ultima forma observavel, como ja faz o teto de nos.
-bool over_memory_budget(const ResourceLimits& limits, const Expression& form) {
-  return limits.exceeds_memory_estimate(estimate_footprint(form));
-}
+// over_memory_budget: versão única over_memory_estimate() em engine/limits.hpp.
 
 void collect_matching(const Expression& expression, const ExpressionPredicate& predicate,
                       std::vector<Expression>& out) {
@@ -51,12 +49,12 @@ void collect_matching(const Expression& expression, const ExpressionPredicate& p
 
 // [DEC-FUT-03] Mesma coleta pre-order da irma acima com o casamento do motor de padroes no lugar
 // do predicado tipado: ordem canonica documentada no header (no corrente antes dos filhos).
+// DELEGA a collect_matching com o predicado de casamento (sem segunda varredura).
 void collect_pattern_matches(const Expression& expression, const Pattern& pattern,
                              std::vector<Expression>& out) {
-  if (expression.is_null()) return;
-  if (match(expression, pattern)) out.push_back(expression);
-  for (std::size_t i = 0; i < ast_arg_count(expression); ++i)
-    collect_pattern_matches(ast_arg_at(expression, i), pattern, out);
+  collect_matching(expression,
+                   [&pattern](const Expression& candidate) { return match(candidate, pattern); },
+                   out);
 }
 
 bool all_lists(const std::initializer_list<Expression>& operands) {
@@ -96,7 +94,7 @@ CompositionOutcome fixed_point_core(const Expression& expression, const ExprFunc
   Expression current = expression;
   CompositionOutcome outcome;
   for (long long step = 0; step < limits.iterations; ++step) {
-    if (over_memory_budget(limits, current)) {  // ANTES de alocar dentro do functor (R4(1))
+    if (over_memory_estimate(current, limits.memory_budget_bytes)) {  // ANTES de alocar dentro do functor (R4(1))
       outcome.failure = FailureKind::ResourceLimit;
       outcome.reason = "fixed_point_memory_budget_exceeded";
       return outcome;
@@ -117,7 +115,7 @@ CompositionOutcome fixed_point_core(const Expression& expression, const ExprFunc
     }
     // Cobranca tambem na ADOCAO: um unico passo pode explodir alem do orcamento mesmo partindo
     // de uma forma dentro dele — adotar sem cobrar publicaria resultado estourado como sucesso.
-    if (over_memory_budget(limits, next)) {
+    if (over_memory_estimate(next, limits.memory_budget_bytes)) {
       outcome.failure = FailureKind::ResourceLimit;
       outcome.reason = "fixed_point_memory_budget_exceeded";
       return outcome;
@@ -142,7 +140,7 @@ CompositionOutcome nest_while_core(const Expression& expression, const Expressio
   outcome.expression = expression;
   long long step = 0;
   for (; step < limits.iterations && keep_going(current); ++step) {
-    if (over_memory_budget(limits, current)) {  // ANTES do predicado e do functor alocarem
+    if (over_memory_estimate(current, limits.memory_budget_bytes)) {  // ANTES do predicado e do functor alocarem
       outcome.failure = FailureKind::ResourceLimit;
       outcome.reason = "nest_while_memory_budget_exceeded";
       return outcome;
@@ -150,7 +148,7 @@ CompositionOutcome nest_while_core(const Expression& expression, const Expressio
     current = function(current);
     outcome.expression = current;
     outcome.steps_used = step + 1;
-    if (over_memory_budget(limits, current)) {  // cobranca na adocao do passo
+    if (over_memory_estimate(current, limits.memory_budget_bytes)) {  // cobranca na adocao do passo
       outcome.failure = FailureKind::ResourceLimit;
       outcome.reason = "nest_while_memory_budget_exceeded";
       return outcome;
@@ -236,7 +234,7 @@ CompositionOutcome nest_list_core(const Expression& expression, long long times,
     return outcome;
   }
   for (long long step = 0; step < times; ++step) {
-    if (over_memory_budget(limits, history.back())) {  // ANTES de alocar dentro do functor
+    if (over_memory_estimate(history.back(), limits.memory_budget_bytes)) {  // ANTES de alocar dentro do functor
       outcome.steps_used = static_cast<long long>(history.size() - 1);  // etapas validas executadas
       outcome.failure = FailureKind::ResourceLimit;
       outcome.reason = "nest_list_memory_budget_exceeded";
@@ -249,7 +247,7 @@ CompositionOutcome nest_list_core(const Expression& expression, long long times,
       outcome.reason = "nest_list_functor_returns_absence";
       return outcome;  // history nunca recebe a ausencia: so etapas validas executadas
     }
-    if (over_memory_budget(limits, next)) {  // cobranca antes de history crescer
+    if (over_memory_estimate(next, limits.memory_budget_bytes)) {  // cobranca antes de history crescer
       outcome.steps_used = static_cast<long long>(history.size() - 1);  // etapas validas executadas
       outcome.failure = FailureKind::ResourceLimit;
       outcome.reason = "nest_list_memory_budget_exceeded";
@@ -395,7 +393,7 @@ CompositionOutcome fold_left_core(const Expression& initial,
       outcome.reason = "fold_left_null_element";
       return outcome;
     }
-    if (over_memory_budget(limits, accumulator)) {  // ANTES de alocar dentro da operacao
+    if (over_memory_estimate(accumulator, limits.memory_budget_bytes)) {  // ANTES de alocar dentro da operacao
       outcome.steps_used = applied;
       outcome.failure = FailureKind::ResourceLimit;
       outcome.reason = "fold_left_memory_budget_exceeded";
@@ -408,7 +406,7 @@ CompositionOutcome fold_left_core(const Expression& initial,
       outcome.reason = "fold_left_operation_returns_absence";
       return outcome;
     }
-    if (over_memory_budget(limits, next)) {  // cobranca antes de adotar o acumulado
+    if (over_memory_estimate(next, limits.memory_budget_bytes)) {  // cobranca antes de adotar o acumulado
       outcome.steps_used = applied;
       outcome.failure = FailureKind::ResourceLimit;
       outcome.reason = "fold_left_memory_budget_exceeded";

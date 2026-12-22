@@ -283,13 +283,25 @@ Rule reciprocal_cancel_rule() {
   return make_rule(kReciprocalCancel, std::move(fn));
 }
 
-Rule trig_zero_rule(FnKind kind, long long result, RuleId id) {
-  RuleFunction fn = [kind, result](const Expression& e, const TransformContext&) -> RuleResult {
-    if (e.type() != NodeType::Fn || e.fn_kind() != kind) return RuleResult::not_applicable();
-    if (ast_arg_count(e) == 0 || !is_zero(ast_arg_at(e, 0))) return RuleResult::not_applicable();
-    return RuleResult::produced(number(result));
+// Regra de valor-âncora para Fn: dispara quando o primeiro argumento é a âncora do kind
+// (0 para trig/exp/abs; 1 para Log). `exact_arity` preserva a diferença histórica entre os dois
+// chamadores: trig_zero_rule aceita Fn com mais de um argumento (lê só o primeiro); special_zero_rule
+// exige exatamente um.
+Rule zero_anchor_rule(FnKind kind, long long result, RuleId id, bool exact_arity) {
+  RuleFunction fn = [kind, result, exact_arity](const Expression& e,
+                                                const TransformContext&) -> RuleResult {
+    if (e.type() != NodeType::Fn || e.fn_kind() != kind || ast_arg_count(e) == 0 ||
+        (exact_arity && ast_arg_count(e) != 1))
+      return RuleResult::not_applicable();
+    const bool anchor = kind == FnKind::Log ? integer_literal(ast_arg_at(e, 0), 1)
+                                            : is_zero(ast_arg_at(e, 0));
+    return anchor ? RuleResult::produced(number(result)) : RuleResult::not_applicable();
   };
   return make_rule(id, std::move(fn));
+}
+
+Rule trig_zero_rule(FnKind kind, long long result, RuleId id) {
+  return zero_anchor_rule(kind, result, id, /*exact_arity=*/false);
 }
 
 Rule complex_real_rule() {
@@ -302,14 +314,7 @@ Rule complex_real_rule() {
 }
 
 Rule special_zero_rule(FnKind kind, long long result, RuleId id) {
-  RuleFunction fn = [kind, result](const Expression& e, const TransformContext&) -> RuleResult {
-    if (e.type() != NodeType::Fn || e.fn_kind() != kind || ast_arg_count(e) != 1)
-      return RuleResult::not_applicable();
-    const bool anchor = kind == FnKind::Log ? integer_literal(ast_arg_at(e, 0), 1)
-                                            : is_zero(ast_arg_at(e, 0));
-    return anchor ? RuleResult::produced(number(result)) : RuleResult::not_applicable();
-  };
-  return make_rule(id, std::move(fn));
+  return zero_anchor_rule(kind, result, id, /*exact_arity=*/true);
 }
 
 // --- Mecanica do ponto fixo ---------------------------------------------------
@@ -319,10 +324,7 @@ struct PassState {
   std::vector<Expression> seen;  // formas ja visitadas (deteccao de ciclos)
 };
 
-bool form_seen(const std::vector<Expression>& seen, const Expression& form) {
-  return std::any_of(seen.begin(), seen.end(),
-                     [&](const Expression& known) { return known == form; });
-}
+// form_seen: versão única em internal/walk.hpp.
 
 // Aplica a primeira regra que-produz em um no; registra o id vencedor na auditoria.
 std::optional<Expression> step_node(const Expression& node, const RuleSet& rules,
@@ -427,10 +429,7 @@ const char* stop_reason_name(StopReason reason) {
 // options.memory_budget_bytes (0 = ilimitado). O teto de nós mantém precedência (compatibilidade:
 // NodeLimit continua sendo quem recusa primeiro quando ambos estouram) — o orçamento de memória
 // pega O QUE max_nodes não pega (payloads largos: limbs/identificadores/buffers temporários).
-bool over_memory_budget(const TransformOptions& options, const Expression& form) {
-  return options.memory_budget_bytes != 0 &&
-         estimate_footprint(form) * kFootprintSafetyFactor > options.memory_budget_bytes;
-}
+// over_memory_budget: versão única over_memory_estimate() em engine/limits.hpp.
 
 TransformResult transform(const Expression& expression, const RuleSet& rules) {
   TransformOptions options;
@@ -460,7 +459,7 @@ TransformResult transform(const Expression& expression, const RuleSet& rules,
   Expression current = expression;
   for (long long iteration = 1;; ++iteration) {
     out.iterations = iteration;
-    if (over_memory_budget(options, current)) {  // ANTES de alocar dentro da passada
+    if (over_memory_estimate(current, options.memory_budget_bytes)) {  // ANTES de alocar dentro da passada
       finish(out, StopReason::MemoryBudget, FailureKind::ResourceLimit);
       break;
     }
@@ -470,7 +469,7 @@ TransformResult transform(const Expression& expression, const RuleSet& rules,
       finish(out, StopReason::NodeLimit, FailureKind::ResourceLimit);
       break;
     }
-    if (over_memory_budget(options, current)) {  // cobrança na adoção da passada
+    if (over_memory_estimate(current, options.memory_budget_bytes)) {  // cobrança na adoção da passada
       finish(out, StopReason::MemoryBudget, FailureKind::ResourceLimit);
       break;
     }

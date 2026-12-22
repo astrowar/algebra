@@ -5,6 +5,7 @@
 // proprio par de contadores, e mantem a diagnostica enumerada.
 #pragma once
 #include "symmath/core/api.hpp"
+#include "symmath/core/complexity.hpp"   // estimate_footprint (cobrança pré-alocação R4(1))
 
 #include <chrono>
 #include <cstddef>
@@ -23,6 +24,14 @@ inline constexpr std::size_t kDefaultMemoryBudgetBytes = 256 * 1024;
 // subestimação e contabiliza de forma consistente tanto buffers temporários quanto nós
 // permanentes dentro da mesma cobrança pré-alocação. A sonda de medição NÃO entra na lib.
 inline constexpr std::size_t kFootprintSafetyFactor = 2;
+
+// Cobrança PRÉ-ALOCAÇÃO única por Expression: footprint × fator de segurança contra o
+// orçamento em bytes (0 = desligado). Antes vivia como três cópias (engine/composition,
+// engine/rules, engine/definitions) com as mesmas constantes.
+inline bool over_memory_estimate(const Expression& form, std::size_t memory_budget_bytes) {
+  return memory_budget_bytes != 0 &&
+         estimate_footprint(form) * kFootprintSafetyFactor > memory_budget_bytes;
+}
 
 struct ResourceLimits {
   long long recursion_depth = 256;   // analogous a $RecursionLimit
