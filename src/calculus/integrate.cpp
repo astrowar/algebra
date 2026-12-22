@@ -1674,9 +1674,16 @@ std::optional<Expression> tower_self_rule(const Expression& node) {
   if (node.type() != NodeType::Pow || ast_arg_count(node) != 2) return std::nullopt;
   const auto outer = ast_arg_at(node, 1).try_rational();
   if (!outer || !outer->is_integer()) return std::nullopt;
-  const auto tower = canon_tower_read(node, *outer);
-  if (!tower) return std::nullopt;
-  return make_pow(tower->first, canon_rat_expr(tower->second));
+  if (const auto tower = canon_tower_read(node, *outer))  // expoente interno racional
+    return make_pow(tower->first, canon_rat_expr(tower->second));
+  // Expoente interno GERAL (simbólico/complexo, ex. (x^I)^2): (b^e)^m = b^(e·m) para m
+  // inteiro vale por produto iterado; canon_tower_read só lê o caso racional.
+  const Expression inner = ast_arg_at(node, 0);
+  if (inner.type() != NodeType::Pow || ast_arg_count(inner) != 2) return std::nullopt;
+  const Expression merged = calc_detail::fold_exact(
+      make_mul({ast_arg_at(inner, 1), number(outer->numerator().to_long_long())}));
+  if (merged.is_null()) return std::nullopt;
+  return make_pow(ast_arg_at(inner, 0), merged);
 }
 
 /* [arquitetura-int/arbitragem-do-dono §3] AÇÚCAR DEFINICIONAL de recíprocos — MECANISMO GERAL,
@@ -1722,46 +1729,24 @@ Expression collapse_tower(const Expression& node) {
 
 // Lei de expoentes em produto de potências DA MESMA base: os expoentes somam (vale em todo domínio
 // comum; o oráculo confirma). x·√x = x^{3/2}; (1+x)·(1+x)^{1/2} = (1+x)^{3/2} ⇒ linha de potência.
+// Delegação ao dono único calc_detail::merge_same_base_powers (expoentes GERAIS: x^I·x^(2I) →
+// x^(3I) ⇒ linha de potência geral; antes só racionais e o produto recusava).
 std::optional<Expression> row_exponent_combine(const Expression& e, const Expression& x, int depth,
                                                const calc_integ::IntegrationTrail& trail, const IntegRun& options) {
   std::vector<Expression> factors;
   canon_flatten(e, NodeType::Mul, factors);
-  std::vector<std::pair<Expression, Rational>> groups;   // (base, soma dos expoentes)
-  std::vector<bool> consumed(factors.size(), false);
-  for (std::size_t i = 0; i < factors.size(); ++i) {
-    const auto power = calc_detail::rational_exponent_of(factors[i]);
-    if (!power || consumed[i]) continue;
-    const Expression factor_base = ast_arg_at(factors[i], 0);
-    bool placed = false;
-    for (std::size_t g = 0; g < groups.size(); ++g) {
-      if (!expr_equal(groups[g].first, factor_base)) continue;
-      groups[g].second = canon_rat_add(groups[g].second, *power);
-      consumed[i] = true;
-      placed = true;
-      break;
-    }
-    if (!placed) groups.emplace_back(factor_base, *power);
+  const std::vector<Expression> merged = calc_detail::merge_same_base_powers(factors);
+  if (merged.size() == factors.size()) {
+    bool unchanged = true;
+    for (std::size_t i = 0; i < factors.size(); ++i)
+      unchanged = unchanged && expr_equal(merged[i], factors[i]);
+    if (unchanged) return std::nullopt;
   }
-  std::vector<Expression> merged;
-  std::size_t anchor = 0;
-  bool combined = false;
-  for (std::size_t i = 0; i < factors.size(); ++i) {
-    if (consumed[i]) { combined = true; continue; }
-    const auto power = calc_detail::rational_exponent_of(factors[i]);
-    if (power) {
-      const Expression factor_base = ast_arg_at(factors[i], 0);
-      while (anchor < groups.size() && !expr_equal(groups[anchor].first, factor_base))
-        ++anchor;
-      if (groups[anchor].second != *power) combined = true;
-      merged.push_back(make_pow(factor_base, canon_rat_expr(groups[anchor].second)));
-    } else {
-      merged.push_back(factors[i]);
-    }
-  }
-  if (!combined) return std::nullopt;
+  const Expression combined = calc_detail::fold_exact(make_mul(merged));
+  if (combined.is_null() || expr_equal(combined, e)) return std::nullopt;
   calc_integ::IntegrationTrail deeper = trail;
   deeper.push_back(e);
-  return integrate_node(calc_detail::fold_exact(make_mul(merged)), x, depth + 1, deeper, options);
+  return integrate_node(combined, x, depth + 1, deeper, options);
 }
 
 // Redução afim N·Q^p (Q = a·x+b, p racional): divisão euclidiana exata N = q·Q + r separa em

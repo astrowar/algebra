@@ -76,6 +76,11 @@ Expression eval_at(const Expression& expr, const Expression& var, const Expressi
 // Multiplica `body` pelo multiplicador exato `coeff`, dobrando números num único nó Mul.
 Expression scale_by(const Expression& coeff, const Expression& body);
 
+// Fusão de potências da MESMA base num produto (chamado por fold_product): b^e1·b^e2 →
+// b^(e1+e2), com expoentes GERAIS (simbólicos/complexos). Retorna os fatores inalterados
+// quando nenhuma fusão acontece. Soma de expoentes que não dobra mantém os fatores separados.
+std::vector<Expression> merge_same_base_powers(const std::vector<Expression>& factors);
+
 // Normalizador de PROVA (não-canônico): combina potências da MESMA base somando os expoentes
 // — b^e1·b^e2 → b^(e1+e2) e (b^e)^m → b^(e·m) para m inteiro. Sob a convenção log-principal da
 // casa (pow(b,z) = exp(z·ln b)) a soma de expoentes vale sem restrição de ramo; a torre só

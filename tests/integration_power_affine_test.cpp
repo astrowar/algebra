@@ -74,8 +74,11 @@ void potencias_expoente_geral() {
   group("potencias_expoente_geral");
   // Expoentes simbólicos entre parênteses: o parser DSL de testes só aceita dígito ou
   // expressão parentizada no expoente (x^a cru cai em parse_error → trap).
+  // Produtos de potências da mesma base e torres (vizinhos da mesma lacuna: merge de
+  // expoentes gerais em fold_product/tower_self_rule — antes recusavam).
   for (const char* dsl : {"x^(I)", "x^(2*I)", "x^(a)", "(2*x+1)^(a)", "x^(-1*I)", "x^(I+1)",
-                          "2*x^(I)", "x^(I) + x^(2*I)"}) {
+                          "2*x^(I)", "x^(I) + x^(2*I)", "x^(I) * x^(2*I)", "x^(a) * x^(b)",
+                          "(x^(I))^2"}) {
     const Expression x = symbol("x");
     const Expression f = net::parse_expression(dsl);
     const IntegrationResult r = integrate(f, x);

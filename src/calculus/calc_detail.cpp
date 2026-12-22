@@ -174,45 +174,6 @@ Expression fold_sum(const std::vector<Expression>& terms) {   // [CONSTREF] só 
   return rest.size() == 1 ? rest.front() : make_add(rest);
 }
 
-// Lei de expoentes a^m·a^n = a^{m+n}: INCONDICIONAL para potências principais (mesmo log:
-// e^{mL}·e^{nL} = e^{(m+n)L}, sem crossing de ramo dentro do MESMO produto). Funde potências
-// de base estruturalmente igual com expoente racional: x^{1/2}·x^{-1} → x^{-1/2};
-// (1+x)·(1+x)^{1/2} → (1+x)^{3/2} — dá ao oráculo uma forma única nos dois lados.
-// Fator como par (base, expoente racional): nó Pow usa seu expoente; QUALQUER outro fator é
-// a base elevada a 1 — assim x·x⁻¹ funde (x⁰ desaparece do produto) sem exigir que o símbolo
-// chegue already-wrapped em Pow. Bases distintas permanecem grupos singletons (inócuos).
-struct BasePower {
-  Expression base;
-  Rational exponent;
-};
-
-std::optional<BasePower> as_powered_factor(const Expression& factor) {
-  if (const auto power = rational_exponent_of(factor))
-    return BasePower{ast_arg_at(factor, 0), *power};
-  return BasePower{factor, Rational{1}};
-}
-
-std::vector<Expression> merge_same_base_powers(const std::vector<Expression>& factors) {
-  std::vector<Expression> out;
-  std::vector<bool> consumed(factors.size(), false);
-  bool merged_any = false;
-  for (std::size_t i = 0; i < factors.size(); ++i) {
-    if (consumed[i]) continue;
-    const auto mine = as_powered_factor(factors[i]);
-    Rational sum = mine->exponent;
-    for (std::size_t j = i + 1; j < factors.size(); ++j) {
-      if (consumed[j]) continue;
-      const auto other = as_powered_factor(factors[j]);
-      if (!expr_equal(other->base, mine->base)) continue;
-      sum = canon_rat_add(sum, other->exponent);
-      consumed[j] = true;
-      merged_any = true;
-    }
-    if (sum.is_zero()) continue;                       // x·x⁻¹ = x⁰: fator sai do produto
-    out.push_back(make_pow(mine->base, canon_rat_expr(sum)));
-  }
-  return merged_any ? out : factors;
-}
 
 // Nó exponencial normalizado do fator: e^t como está; Pow(e^t, k racional) → e^{k·t}
 // ((e^z)^k = e^{kz} incondicional sob log principal — e^z nunca cruza o corte).
@@ -451,6 +412,52 @@ Expression fold_fn(const Expression& expr) {
 }
 
 }  // namespace
+
+// Lei de expoentes a^m·a^n = a^{m+n}: INCONDICIONAL para potências principais (mesmo log:
+// e^{mL}·e^{nL} = e^{(m+n)L}, sem crossing de ramo dentro do MESMO produto). Funde potências
+// de base estruturalmente igual com expoente GERAL (simbólico/complexo incluídos — medido:
+// x^(I+1)·x^(-1) e x^a·x^b ficavam sem dobrar, o que recusava intg(x^I·x^(2I),x) e deixava
+// simplify/expand sem dobrar): x^{1/2}·x^{-1} → x^{-1/2}; (1+x)·(1+x)^{1/2} → (1+x)^{3/2};
+// x^I·x^(2I) → x^(3I) — dá ao oráculo uma forma única nos dois lados.
+// Fator como par (base, expoente): nó Pow usa seu expoente; QUALQUER outro fator é a base
+// elevada a 1 — assim x·x⁻¹ funde (x⁰ desaparece do produto) sem exigir que o símbolo chegue
+// already-wrapped em Pow. Bases distintas permanecem grupos singletons (inócuos). Soma de
+// expoentes que não dobra (fold_exact nulo) mantém os fatores separados (nunca chute).
+struct BasePower {
+  Expression base;
+  Expression exponent;
+};
+
+BasePower as_powered_factor(const Expression& factor) {
+  if (factor.type() == NodeType::Pow && ast_arg_count(factor) == 2)
+    return BasePower{ast_arg_at(factor, 0), ast_arg_at(factor, 1)};
+  return BasePower{factor, number(1)};
+}
+
+std::vector<Expression> merge_same_base_powers(const std::vector<Expression>& factors) {
+  std::vector<Expression> out;
+  std::vector<bool> consumed(factors.size(), false);
+  bool merged_any = false;
+  for (std::size_t i = 0; i < factors.size(); ++i) {
+    if (consumed[i]) continue;
+    const BasePower mine = as_powered_factor(factors[i]);
+    Expression sum = mine.exponent;
+    for (std::size_t j = i + 1; j < factors.size(); ++j) {
+      if (consumed[j]) continue;
+      const BasePower other = as_powered_factor(factors[j]);
+      if (!expr_equal(other.base, mine.base)) continue;
+      const Expression merged = fold_exact(make_add({sum, other.exponent}));
+      if (merged.is_null()) continue;   // soma de expoentes não dobra: fatores separados
+      sum = merged;
+      consumed[j] = true;
+      merged_any = true;
+    }
+    if (expr_equal(sum, number(0))) continue;   // b^0 = 1: fator sai do produto
+    out.push_back(make_pow(mine.base, sum));
+  }
+  return merged_any ? out : factors;
+}
+
 
 bool free_of(const Expression& expr, const Expression& var) {
   // Negação de mentions_symbol(): var não-símbolo nunca casa (symbol_identity() vazio),
