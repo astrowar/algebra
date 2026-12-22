@@ -24,11 +24,26 @@
         "CMAKE_BUILD_TYPE": "MinSizeRel",
         "SYMMATH_EMBEDDED_PROFILE": "ON"
       }
+    },
+    {
+      "name": "wsl-embed",
+      "displayName": "Perfil flash WSL/ELF: -Oz + gc-sections + LTO + mold (medido §22)",
+      "description": "Receita de tamanho no Linux/ELF onde LTO e mold funcionam (MinGW/COFF quebrava LTO por ICE e lld não faz gc-sections). Exige ld.mold no PATH; sem ele o configure avisa e usa o GNU ld. alloc_stress fica fora (diagnóstico host, exceptions ON).",
+      "generator": "Unix Makefiles",
+      "binaryDir": "${sourceDir}/build-wsl-embed",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "MinSizeRel",
+        "SYMMATH_EMBEDDED_FLAGS": "ON",
+        "SYMMATH_EMBEDDED_PROFILE": "ON",
+        "SYMMATH_LTO": "ON",
+        "SYMMATH_MOLD_LINKER": "ON"
+      }
     }
   ],
   "buildPresets": [
     { "name": "host-dev", "configurePreset": "host-dev" },
-    { "name": "host-embed", "configurePreset": "host-embed" }
+    { "name": "host-embed", "configurePreset": "host-embed" },
+    { "name": "wsl-embed", "configurePreset": "wsl-embed" }
   ],
   "testPresets": [
     {

@@ -264,9 +264,14 @@ add_test(NAME demo_ode_adaptive COMMAND demo_ode_adaptive)
 # substitui operator new/delete para contar alocações (a contaminação do contador fica neste
 # executável, nunca nos alvos de contrato das famílias). Pins RED-first calibrados em
 # evidence/probe_r3_calib3.cpp; tetos e números medidos em evidence/alloc_progress.md.
-add_executable(symmath_alloc_stress tests/alloc_stress_test.cpp)
-target_link_libraries(symmath_alloc_stress PRIVATE symmath)
-add_test(NAME alloc_stress COMMAND symmath_alloc_stress)
+# Diagnóstico HOST: usa try/catch, logo só existe com SYMMATH_ALLOW_EXCEPTIONS (perfil embed
+# é -fno-exceptions por construção; sem o gate o build embed quebrava neste alvo em qualquer
+# toolchain — medido no WSL/GCC 15, docs/size_ledger.md §22).
+if(SYMMATH_ALLOW_EXCEPTIONS)
+  add_executable(symmath_alloc_stress tests/alloc_stress_test.cpp)
+  target_link_libraries(symmath_alloc_stress PRIVATE symmath)
+  add_test(NAME alloc_stress COMMAND symmath_alloc_stress)
+endif()
 
 enable_testing()
 # [INFRA-TEST-SPEED] Alvos de teste POR FAMÍLIA/MÓDULO: cada família SYM_MATH_REGISTER linka em seu
@@ -643,13 +648,32 @@ option(SYMMATH_LTO "LTO incremental no perfil embarcado (GNU não-MinGW)" OFF)
 if(SYMMATH_LTO AND SYMMATH_EMBEDDED_PROFILE AND NOT MINGW
    AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
   target_compile_options(symmath PRIVATE -flto)
-  foreach(lto_target IN ITEMS symmath_api_tour physics_throw embedded_min
-                              wolfram_recipes quartic_oscillator ${SYMMATH_MODULE_TEST_TARGETS})
+  # Cobertura completa dos alvos JÁ declarados aqui (demo_* incluídos — antes só a lista curta
+  # recebia -flto no link; medido no WSL que consumidores de fat-object ainda encolhem, mas o
+  # link com -flto é o caminho pleno). Alvos declarados DEPOIS deste bloco ganham -flto no
+  # bloco de fechamento no fim do arquivo.
+  foreach(lto_target IN ITEMS ${SYMMATH_ALL_EXE_TARGETS} ${SYMMATH_MODULE_TEST_TARGETS})
     if(TARGET ${lto_target})
       target_compile_options(${lto_target} PRIVATE -flto)
       target_link_options(${lto_target} PRIVATE -flto)
     endif()
   endforeach()
+endif()
+
+# Linker mold (GNU/Clang, não-MinGW): medido no WSL (GCC 15, ELF) −0,6…−9,9% sobre o GNU ld
+# com -flto já ligado (ICF --icf=all medido no-op: tamanhos idênticos com/sem — docs/size_ledger.md
+# §22). Exige `ld.mold` no PATH (binário mold standalone + symlink ld.mold → mold); sem ele,
+# degrada silenciosamente para o linker padrão com aviso. PUBLIC via symmath: cobre todos os
+# executáveis, inclusive os declarados depois deste bloco.
+option(SYMMATH_MOLD_LINKER "Usa ld.mold (mold) como linker no perfil embarcado (GNU não-MinGW)" OFF)
+if(SYMMATH_MOLD_LINKER AND SYMMATH_EMBEDDED_PROFILE AND NOT MINGW
+   AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+  find_program(SYMMATH_MOLD_LD NAMES ld.mold)
+  if(SYMMATH_MOLD_LD)
+    target_link_options(symmath PUBLIC -fuse-ld=mold)
+  else()
+    message(WARNING "SYMMATH_MOLD_LINKER=ON mas ld.mold nao encontrado no PATH — linkando com o linker padrao")
+  endif()
 endif()
 
 # --- Face avancada de EDO: alvo PROPRIO da familia "numeric" -----------------------------------
@@ -848,3 +872,20 @@ target_link_libraries(symmath_math_sturm PRIVATE symmath)
 add_test(NAME math_sturm COMMAND symmath_math_sturm)
 set_tests_properties(math_sturm PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
 add_dependencies(check symmath_math_sturm)
+
+# --- LTO de fechamento: alvos declarados DEPOIS do bloco SYMMATH_LTO acima ---------------------
+# Append-only: mesmo guarda e mesmas flags do bloco principal; só fecha a lacuna dos alvos
+# tardios (famílias ODE, campaign, frontier, noint_multidim, sturm). Sem SYMMATH_LTO, no-op.
+if(SYMMATH_LTO AND SYMMATH_EMBEDDED_PROFILE AND NOT MINGW
+   AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+  foreach(lto_target IN ITEMS
+              symmath_math_ode_advanced symmath_math_ode_families symmath_math_ode_target_families
+              symmath_math_ode_classify symmath_math_ode_adversarial symmath_math_ndsolve_parity
+              symmath_math_quantico symmath_integration_campaign symmath_transformation_stress
+              symmath_integration_frontier symmath_noint_multidim symmath_math_sturm)
+    if(TARGET ${lto_target})
+      target_compile_options(${lto_target} PRIVATE -flto)
+      target_link_options(${lto_target} PRIVATE -flto)
+    endif()
+  endforeach()
+endif()
