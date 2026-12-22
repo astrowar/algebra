@@ -1870,3 +1870,99 @@ tamanhos crus 487/477/477/527 B da hessiana Ex6.7 INTACTOS). Leituras honestas n
 gc-sections (§19: tour Δ0 B), tendem a não carregar o código; (b) o ganho medido é presentation-layer:
 componentes 477–527 B → 135–167 B (< SYM_UI_MAX_TEXT=256 da borda), enabling do pin Ex6.7 na UI sem
 tocar hessian() nem subir o corte. ctest raiz 30/30 verde pós-suíte (baseline 29/29 pré-mudança).
+
+## 22. WSL/ELF: LTO + mold e portabilidade do perfil embed — dez/2026
+
+Diretiva do dono: otimizar o tamanho do código gerado; hipótese: funções intermediárias se
+especializando cedo demais; prioridade tamanho do executável > RAM > CPU. O WSL (Ubuntu,
+GCC 15.2.0, CMake 4.3.3, GNU Make; sem sudo, sem ninja/clang/mold pré-instalados — mold 3.0.0
+baixado como binário standalone + symlink `ld.mold`) destrava o que o MinGW/COFF bloqueava:
+o guard do `SYMMATH_LTO` já era `NOT MINGW` (INT-SZ-2: ICE no lto1 do GCC 16.2 r3) e o lld
+não faz `--gc-sections` em COFF (§9.3 item 1). Em ELF, os dois funcionam.
+
+### 22.1 Portabilidade: o perfil embed nem compilia no GCC 15 (fix prévio a qualquer medição)
+
+`cmake -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=MinSizeRel -DSYMMATH_EMBEDDED_FLAGS=ON
+-DSYMMATH_EMBEDDED_PROFILE=ON` falhava com apenas 2 erros, ambos mascarados pelo MinGW:
+
+| Erro | Correção | Comportamento |
+|---|---|---|
+| `LLONG_MAX` não declarado em `src/internal/special_values.cpp:124` | `#include <climits>` | nenhuma |
+| `catch (...)` sob `-fno-exceptions` em `src/algebra/groebner.cpp` (3 sítios) e `src/inequalities/inequality_solve.cpp` (2) | `#ifndef SYMMATH_NO_EXCEPTIONS` preserva o try/catch (rede de diagnóstico host); `#else` chama direto — em embed o callee faz trap, canal documentado | nenhuma no host (exceções ON); embed passa a compilar |
+
+`tests/alloc_stress_test.cpp:47` também usa try/catch: o alvo é diagnóstico host
+(`host-dev` preset já define `SYMMATH_ALLOW_EXCEPTIONS=ON`), logo o `add_executable`/`add_test`
+foi gateado por `SYMMATH_ALLOW_EXCEPTIONS`. Antes disso o build embed quebrava neste alvo em
+qualquer toolchain.
+
+### 22.2 LTO + mold (medido; stripped = número de flash; mesmo código-fonte nos dois lados)
+
+Baseline embed WSL (sem LTO/mold) → preset `wsl-embed` (LTO + mold, `-flto` no link de TODOS
+os executáveis — o bloco original só cobria uma lista curta + famílias; demos linkavam
+fat-objects e ainda assim encolhiam, mas o link pleno é o caminho registrado):
+
+| Executável | embed | wsl-embed (LTO+mold) | Δ |
+|---|---:|---:|---:|
+| embedded_min | 47,360 | 35,296 | **−25.5%** |
+| demo_ode_adaptive | 80,128 | 66,240 | −17.4% |
+| symmath_math_ode_advanced | 96,544 | 84,576 | −12.4% |
+| symmath_math_linalg | 149,792 | 123,648 | −17.5% |
+| wolfram_recipes | 174,376 | 147,264 | −15.5% |
+| demo_limit_two_routes | 215,296 | 181,216 | −15.8% |
+| physics_throw | 293,120 | 250,336 | −14.6% |
+| demo_solve_verify | 297,216 | 252,896 | −14.9% |
+| quartic_oscillator | 325,928 | 280,160 | −14.0% |
+| demo_integral_quadrature | 416,000 | 370,432 | −11.0% |
+| symmath_math_ode_families | 592,160 | 525,760 | −11.2% |
+| symmath_api_tour | 887,080 | 784,320 | −11.6% |
+| symmath_contract_core | 944,456 | 846,016 | −10.4% |
+| symmath_math_calculus | 1,149,280 | 1,045,408 | −9.0% |
+
+Isolamento (5 alvos, mesmo fonte): GNU ld + LTO → api_tour 788,736 / demo_integral 379,136 /
+demo_solve_verify 264,448 / embedded_min 39,168 / math_calculus 1,055,072; mold + LTO →
+784,320 / 372,064 / 254,624 / 35,296 / 1,045,408 (extra −0.6…−9.9%). `--icf=all` com mold é
+**no-op medido** (tamanhos idênticos com/sem) — nenhuma função idêntica sobrevive ao LTO;
+flag omitida da receita. O LTO é a confirmação empírica da hipótese do dono: a
+especialização prematura existe, mas mora em fronteiras de TU — o IPA de link dobra helpers
+de chamada única, propaga constantes e remove cópias que gc-sections sozinho não alcança.
+
+Suítes: WSL `wsl-embed` **36/36** (alloc_stress fora por gate, não por falha); WSL embed sem
+LTO também 36/36 (`-E alloc_stress`); Windows host-dev (exceções ON) `math_linalg`,
+`alloc_stress`, `api_tour` verdes.
+
+Build: nova opção `SYMMATH_MOLD_LINKER` (find `ld.mold`; sem ele, aviso + GNU ld) aplicada
+`PUBLIC` via `symmath` (cobre alvos tardios); bloco de LTO de fechamento no fim do
+`CMakeLists.txt` para os alvos declarados após o bloco principal; preset `wsl-embed`
+(`Unix Makefiles`, MinSizeRel, EMBEDDED_FLAGS+PROFILE, LTO ON, MOLD ON).
+
+### 22.3 Fonte: censo de duplicatas no estado atual + uma desespecialização segura
+
+Censo de símbolos ≥128 B definidos em >1 TU (objetos embed WSL): a massa é instanciação
+COMDAT de `std::vector` (dedup no link, já centralizada por extern-template ROM-02). Duplicatas
+genuínas de namespace anônimo: `read_geometric` (series × sum_product, ~2.2 KB) e `fold_product`
+(vector_geometry × matrix, ~2.4 KB) — inspeção mostrou que NÃO são cópias: os dois
+`read_geometric` têm structs e leitura de expoente diferentes; o `fold_product` da geometria é
+superconjunto intencional do de matrix (POW-COMBINE de potencias de mesma base; substituí-lo
+regressaria dot/norm de vetores normalizados). Unificar seria redesign, não dedup.
+
+Adotado (único ganho de fonte desta rodada): `src/linalg/vector_geometry.cpp` — `base_positive`
+era um `std::function` recursivo; virou função comum recursiva. Objeto `vector_geometry.cpp.o`
+35,312 → 33,760 B (−1,552 B); `symmath_math_linalg.stripped` LTO+mold 123,776 → 123,648 B
+(−128 B pós-link; o LTO já dobrava parte do custo). Semântica idêntica.
+
+Recusado com dado: `n_integrate_ndim` é retido até por consumidor 1D-only (sonda
+`n1d.cpp`: 63,744 B embed → 49,592 B LTO+mold, símbolo presente nos dois links) porque
+`n_integrate` o referencia. Fundir 1D no motor aninhado exigiria portar a semântica de
+edge-scan/ladder (impróprios/singularidades) — risco de comportamento, não especialização.
+Separar a porta pública para `ranges.size() >= 2` devolveria os bytes por gc-sections a quem
+integra só 1D (precedente §20.1, item 2) — é decisão de API do dono, não executada aqui.
+
+### 22.4 RAM (segunda prioridade): layout medido, nenhum ganho seguro
+
+Sonda de layout (WSL, lib embed): `sizeof(Expression)=8`, `NodePtr=8`, `Node=88`
+(`type` 8 B + união 56 B @8 + `std::vector<NodePtr> args` 24 B @64), `Rational=48`,
+`Integer=24`, `NumericValue=56`; alocação por nó = 96 B (sidecar de rc 8 B + Node 88 B,
+§16.1). Não há padding desperdiçado no Node. Restam 31 sítios `.args()` (cópia de vetor) na
+fonte — os quentes já foram migrados para `ast_arg_count`/`ast_arg_at` (rodadas perf(args)).
+Reduzir o `args` de folhas exigiria small-buffer/valor-pequeno-em-handle (folly_vec: decisão
+do dono NENHUM, §16.7; ROM-12/13 recusados em §11.4) — não reaberto nesta rodada.
