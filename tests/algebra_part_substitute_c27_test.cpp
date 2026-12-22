@@ -185,12 +185,12 @@ void cases_c27_guarded_positive() {
 void cases_c27_bordas_part() {
   group("cases_c27_bordas_part");
   const Expression tres = X() + Y() + symmath::symbol("z");   // forma-MEDIDA-no-probe
-  check(part(tres, position(9)).is_null(),
+  check(!ok(part(tres, position(9))),
         "[cases-c27/V1_P5a] posição-fora-alcance ⇒ ausência estruturada (contrato index.hpp)");
-  check(format(part(tres, span(2, 1))) == "list()",
+  check(format(value_of(part(tres, span(2, 1)))) == "list()",
         "[cases-c27/V1_P5b] span com stop<start ⇒ lista-VAZIA estruturada (guard local start<1/"
         "stop>size pega negativos também — face part SONORO onde o POD-literal aborta)");
-  check(format(part(tres, span(1, 2))) == "list(add(x,y),z)",
+  check(format(value_of(part(tres, span(1, 2)))) == "list(add(x,y),z)",
         "[cases-c27/V1_P5c] span válido devuelve os nós ENDEREÇADOS compartilhados (leitura pura;"
         " forma-medida-na-mesma-árvore-aninhada-do-probe)");
 }

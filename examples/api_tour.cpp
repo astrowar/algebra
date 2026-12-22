@@ -243,9 +243,9 @@ void sec_guarded_pipeline() {
 void sec_estrutura() {
   section("structural — partes, caminho, substituição, n_evaluate sob hipótese");
   const Expression raiz_quadrado = sin(pow(x, number(2)) + number(1));
-  say("  part/path      => " + format(part(raiz_quadrado, span(1, 1))) + " | " +
-      format(part_path(raiz_quadrado, {position(1), position(1)})));
-  say("  first/last/len => " + format(first(add({x, y}))) + " " + format(last(add({x, y}))) +
+  say("  part/path      => " + format(value_of(part(raiz_quadrado, span(1, 1)))) + " | " +
+      format(value_of(part_path(raiz_quadrado, {position(1), position(1)}))));
+  say("  first/last/len => " + format(value_of(first(add({x, y})))) + " " + format(value_of(last(add({x, y})))) +
       " len=" + std::to_string(length(add({x, y, symbol("z")}))));
   say("  substitute     => " + simp(substitute(pow(x, number(2)) + number(1), {{x, y}})));
   RewriteRule zera_pow = rule_immediate(7u, of_type(NodeType::Pow), number(42));

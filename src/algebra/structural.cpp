@@ -24,30 +24,36 @@ namespace symmath {
 
 namespace {
 
-// Span inclusivo: a > b eh selecao VAZIA (nao erro); limites fora do alvo sao ausencia.
-Expression span_part(const std::vector<Expression>& parts, const Index& index) {
+// Span inclusivo: a > b eh selecao VAZIA (nao erro); limites fora do alvo sao Error.
+Result<Expression> span_part(const std::vector<Expression>& parts, const Index& index) {
   const long long size = static_cast<long long>(parts.size());
   if (index.start > index.stop) return list({});
-  if (index.start < 1 || index.stop > size) return Expression();
+  if (index.start < 1 || index.stop > size)
+    return Error{FailureKind::InvalidArgument, "part: span fora de alcance"};
   return list(std::vector<Expression>(parts.begin() + index.start - 1,
                                       parts.begin() + index.stop));
 }
 
-Expression select_part(const Expression& expression, const Index& index) {
+Result<Expression> select_part(const Expression& expression, const Index& index) {
   const auto parts = expression.args();
   const long long size = static_cast<long long>(parts.size());
   switch (index.kind) {
     case IndexKind::Position:
-      return index.start <= size ? parts[static_cast<std::size_t>(index.start - 1)] : Expression();
+      if (index.start < 1 || index.start > size)
+        return Error{FailureKind::InvalidArgument, "part: posicao fora de alcance"};
+      return parts[static_cast<std::size_t>(index.start - 1)];
     case IndexKind::FromEnd:
-      return index.start <= size ? parts[static_cast<std::size_t>(size - index.start)]
-                                 : Expression();
+      if (index.start < 1 || index.start > size)
+        return Error{FailureKind::InvalidArgument, "part: posicao a partir do fim fora de alcance"};
+      return parts[static_cast<std::size_t>(size - index.start)];
     case IndexKind::All:
-      return parts.empty() ? Expression() : list(parts);
+      if (parts.empty())
+        return Error{FailureKind::NotSupported, "part All: raiz atomica sem partes"};
+      return list(parts);
     case IndexKind::Span:
       return span_part(parts, index);
   }
-  return Expression();
+  return Error{FailureKind::NotSupported, "part: especie de indice desconhecida"};
 }
 
 // Substituicao profunda SEM avaliacao: no igual a algum `from` vira `to`; nos restantes
@@ -192,21 +198,22 @@ Expression denominator(const Expression& expression) {
   return parts ? parts->second : Expression();
 }
 
-Expression part(const Expression& expression, const Index& index) {
+Result<Expression> part(const Expression& expression, const Index& index) {
   return select_part(expression, index);
 }
 
-Expression first(const Expression& expression) { return part(expression, position(1)); }
+Result<Expression> first(const Expression& expression) { return part(expression, position(1)); }
 
-Expression last(const Expression& expression) {
+Result<Expression> last(const Expression& expression) {
   return part(expression, from_end(1));
 }
 
-Expression part_path(const Expression& expression, std::initializer_list<Index> indices) {
+Result<Expression> part_path(const Expression& expression, std::initializer_list<Index> indices) {
   Expression current = expression;
   for (const Index& index : indices) {
-    current = part(current, index);
-    if (current.is_null()) return current;   // caminho intermediario ausente -> ausencia
+    const auto next = part(current, index);
+    if (!ok(next)) return error_of(next);   // propaga o Error do passo — nunca descarta
+    current = value_of(next);
   }
   return current;
 }

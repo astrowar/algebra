@@ -10,6 +10,7 @@
 
 #include "symmath/algebra/rational.hpp"
 #include "symmath/core/assumptions.hpp"
+#include "symmath/core/error.hpp"        // Result<T> (indice fora de alcance)
 #include "symmath/core/expression.hpp"
 #include "symmath/core/index.hpp"
 
@@ -24,15 +25,15 @@ SYMMATH_API Expression numerator(const Expression& expression);
 SYMMATH_API Expression denominator(const Expression& expression);
 
 // Extracao de partes. O endereco diz a especie de selecao (posicao, a partir do
-// fim, All, intervalo); fora de alcance devolve Expression nula.
-SYMMATH_API Expression part(const Expression& expression, const Index& index);
+// fim, All, intervalo); fora de alcance é Error{InvalidArgument} (Result<Expression>).
+SYMMATH_API Result<Expression> part(const Expression& expression, const Index& index);
 /// Atalho de `part(e, position(1))` — primeira parte, base 1.
-SYMMATH_API Expression first(const Expression& expression);
+SYMMATH_API Result<Expression> first(const Expression& expression);
 /// Atalho de `part(e, from_end(1))` — última parte.
-SYMMATH_API Expression last(const Expression& expression);
+SYMMATH_API Result<Expression> last(const Expression& expression);
 
 // Extração aninhada por caminho: part_path(e, {position(2), position(3)}).
-SYMMATH_API Expression part_path(const Expression& expression, std::initializer_list<Index> indices);
+SYMMATH_API Result<Expression> part_path(const Expression& expression, std::initializer_list<Index> indices);
 /// Número de partes diretas da raiz (aridade do nó). Raiz atômica tem length 0;
 /// Expressão nula é entrada inválida (sem número de partes a reportar).
 /// Ex.: `length(add({x, y})) == 2`.

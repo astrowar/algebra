@@ -238,14 +238,14 @@ void test_partes_estruturais() {
 // estruturada; índice inválido lança na FÁBRICA (EXPECT_REJECT, A2); part_path aninha.
 void test_partes_contrato_index() {
   const Expression expression = add({X(), Y()});
-  check(part(expression, position(1)) == X() && part(expression, position(2)) == Y(),
+  check(is_equal(part(expression, position(1)), X()) && is_equal(part(expression, position(2)), Y()),
         "gr-F3: part extrai operandos dentro do alcance");
-  check(first(expression) == X() && last(expression) == Y(), "first/last extraem extremos reais");
-  check(part(expression, position(9)).is_null(), "fora do alcance = ausencia estruturada");
+  check(is_equal(first(expression), X()) && is_equal(last(expression), Y()), "first/last extraem extremos reais");
+  check(!ok(part(expression, position(9))), "fora do alcance = ausencia estruturada");
   EXPECT_REJECT(part(expression, position(0)), "índice inválido lança na fábrica, não no uso");
   const Expression nested = list({list({X(), Y()}), symbol("z")});
-  check(part_path(nested, {position(1), position(2)}) == Y(), "caminho aninhado extrai em profundidade");
-  check(part_path(expression, {position(1), position(1)}).is_null(),
+  check(is_equal(part_path(nested, {position(1), position(2)}), Y()), "caminho aninhado extrai em profundidade");
+  check(!ok(part_path(expression, {position(1), position(1)})),
         "caminho que atinge nó atômico termina em ausência");
 }
 
@@ -257,11 +257,11 @@ void test_comprimento_e_span() {
   const Expression triple = list({symbol("a"), symbol("b"), symbol("c")});
   bool roundtrip = length(triple) == 3;
   for (long long i = 1; i <= length(triple); ++i)
-    roundtrip = roundtrip && !part(triple, position(i)).is_null();
+    roundtrip = roundtrip && ok(part(triple, position(i)));
   check(roundtrip, "gr-F3: todo índice 1..length devolve parte não-nula");
-  check(part(triple, span(2, 3)) == list({symbol("b"), symbol("c")}) &&
-            part(triple, from_end(1)) == symbol("c"), "span inclusivo e from_end reais");
-  check(part(triple, span(3, 2)) == list({}), "span invertido = seleção vazia tipada");
+  check(is_equal(part(triple, span(2, 3)), list({symbol("b"), symbol("c")})) &&
+            is_equal(part(triple, from_end(1)), symbol("c")), "span inclusivo e from_end reais");
+  check(is_equal(part(triple, span(3, 2)), list({})), "span invertido = seleção vazia tipada");
 }
 
 // gr-F8: substitute REAL sem avaliação implícita (pureza); múltiplas substituições aplicam
