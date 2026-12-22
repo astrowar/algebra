@@ -821,14 +821,7 @@ std::optional<SolutionSet> parametric_refusal_set(const std::vector<Expression>&
 // e da periodicidade (ex.: sin x = c admite arcsin(c)+2kπ e π−arcsin(c)+2kπ): família infinita
 // que a enumeração polinomial NÃO fecha. O solver publica só o diagnóstico, nunca palpite:
 // status BranchLimited com conjunto VAZIO (proven_empty() segue false — ausência ≠ vazio).
-bool mentions_unknown(const Expression& node, const Expression& unknown) {
-  if (node == unknown) return true;
-  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i) {
-    const Expression child = ast_arg_at(node, ast_arg_i);
-    if (mentions_unknown(child, unknown)) return true;
-  }
-  return false;
-}
+// mentions_unknown: versão única mentions() em internal/ast_args.hpp.
 
 bool principal_trig_of(const Expression& term, const Expression& unknown) {
   if (term.type() != NodeType::Fn || ast_arg_count(term) != 1 || ast_arg_at(term, 0) != unknown)
@@ -844,7 +837,7 @@ bool branch_ambiguous_equation(const Expression& difference, const Expression& u
   bool trig_found = false;
   for (const Expression& term : terms) {
     if (principal_trig_of(term, unknown)) { trig_found = true; continue; }
-    if (mentions_unknown(term, unknown)) return false;   // forma não-reconhecida: NotSupported
+    if (mentions(term, unknown)) return false;   // forma não-reconhecida: NotSupported
   }
   return trig_found;
 }
@@ -1054,7 +1047,7 @@ std::optional<SolutionSet> exp_side_route(const Expression& equation, const Expr
   if (is_outer_fn(rhs, FnKind::Exp))
     return injectivity_route(equation, var, ast_arg_at(lhs, 0), ast_arg_at(rhs, 0), assumptions, options,
                              false);
-  if (mentions_unknown(rhs, var)) return std::nullopt;   // RHS com a incógnita: fora da fatia
+  if (mentions(rhs, var)) return std::nullopt;   // RHS com a incógnita: fora da fatia
   return exp_value_route(equation, var, ast_arg_at(lhs, 0), rhs, assumptions);
 }
 
@@ -1065,7 +1058,7 @@ std::optional<SolutionSet> log_side_route(const Expression& equation, const Expr
   if (is_outer_fn(rhs, FnKind::Log))
     return injectivity_route(equation, var, ast_arg_at(lhs, 0), ast_arg_at(rhs, 0), assumptions, options,
                              true);
-  if (mentions_unknown(rhs, var)) return std::nullopt;
+  if (mentions(rhs, var)) return std::nullopt;
   return log_value_route(equation, var, ast_arg_at(lhs, 0), rhs, assumptions);
 }
 
@@ -1134,7 +1127,7 @@ std::optional<SolutionSet> power_value_route(const Expression& equation, const E
   const Expression base = ast_arg_at(lhs, 0);
   const Expression exponent = ast_arg_at(lhs, 1);
   // Fora da fatia: RHS com a incógnita ou expoente constante (igualdade numérica, não exponencial).
-  if (mentions_unknown(rhs, var) || !mentions_unknown(exponent, var)) return std::nullopt;
+  if (mentions(rhs, var) || !mentions(exponent, var)) return std::nullopt;
   const auto base_literal = base.try_rational();
   if (base_literal) {
     if (base_literal->is_zero())
@@ -1646,15 +1639,24 @@ void fill_provenance(SolveProvenance& out, const SolutionSet& solved) {
     out.status = ProjectionStatus::Partial;
 }
 
-std::vector<std::vector<Expression>> solve_values(const std::vector<Expression>& equations,
-                                                  const std::vector<Expression>& unknowns,
-                                                  const Assumptions& assumptions,
-                                                  const SolveOptions& options) {
-  const SolutionSet solved = solve(equations, unknowns, assumptions, options);
+// Projeções sobre um SolutionSet já resolvido (únicas): as faces *_report só acrescentam
+// fill_provenance() antes de projetar — sem segunda passada sobre as soluções.
+std::vector<std::vector<Expression>> project_values(const SolutionSet& solved) {
   std::vector<std::vector<Expression>> values;
   for (const std::vector<Replacement>& bindings : solved.solutions)
     if (!bindings.empty()) values.push_back({bindings.front().to});
   return values;
+}
+std::optional<std::vector<Replacement>> project_instance(const SolutionSet& solved) {
+  if (solved.solutions.empty()) return std::nullopt;
+  return solved.solutions.front();
+}
+
+std::vector<std::vector<Expression>> solve_values(const std::vector<Expression>& equations,
+                                                  const std::vector<Expression>& unknowns,
+                                                  const Assumptions& assumptions,
+                                                  const SolveOptions& options) {
+  return project_values(solve(equations, unknowns, assumptions, options));
 }
 
 ReductionResult reduce_equations(const std::vector<Expression>& equations,
@@ -1683,9 +1685,7 @@ ReductionResult reduce_equations(const std::vector<Expression>& equations,
 std::optional<std::vector<Replacement>> find_instance(
     const std::vector<Expression>& equations, const std::vector<Expression>& unknowns,
     const Assumptions& assumptions, const SolveOptions& options) {
-  const SolutionSet solved = solve(equations, unknowns, assumptions, options);
-  if (solved.solutions.empty()) return std::nullopt;
-  return solved.solutions.front();
+  return project_instance(solve(equations, unknowns, assumptions, options));
 }
 
 std::vector<std::vector<Expression>> solve_values_report(
@@ -1693,10 +1693,7 @@ std::vector<std::vector<Expression>> solve_values_report(
     const Assumptions& assumptions, const SolveOptions& options, SolveProvenance& provenance) {
   const SolutionSet solved = solve(equations, unknowns, assumptions, options);
   fill_provenance(provenance, solved);
-  std::vector<std::vector<Expression>> values;
-  for (const std::vector<Replacement>& bindings : solved.solutions)
-    if (!bindings.empty()) values.push_back({bindings.front().to});
-  return values;
+  return project_values(solved);
 }
 
 std::optional<std::vector<Replacement>> find_instance_report(
@@ -1704,8 +1701,7 @@ std::optional<std::vector<Replacement>> find_instance_report(
     const Assumptions& assumptions, const SolveOptions& options, SolveProvenance& provenance) {
   const SolutionSet solved = solve(equations, unknowns, assumptions, options);
   fill_provenance(provenance, solved);
-  if (solved.solutions.empty()) return std::nullopt;
-  return solved.solutions.front();
+  return project_instance(solved);
 }
 
 

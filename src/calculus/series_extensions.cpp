@@ -119,14 +119,6 @@ SeriesData multivariate_series(const Expression& expression,
 // --- Raio de convergência (SER-RAD) -------------------------------------------
 namespace {
 
-bool radius_mentions(const Expression& e, const Expression& var) {
-  if (expr_equal(e, var)) return true;
-  const std::size_t n = ast_arg_count(e);
-  for (std::size_t i = 0; i < n; ++i)
-    if (radius_mentions(ast_arg_at(e, i), var)) return true;
-  return false;
-}
-
 // Polinômio em `index` puro: canon_polynomial aceita, e nenhum átomo Fn (gamma etc.)
 // — espelha o gate de multivariate_series.
 bool is_polynomial_in(const Expression& e) {
@@ -185,7 +177,7 @@ RadiusOfConvergenceResult radius_of_convergence(const Expression& coefficient, c
   if (folded.is_null()) return radius_unknown();
   if (const auto r = folded.try_rational(); r && r->is_zero())
     return radius_decided(positive_infinity(), RadiusDecision::None);  // série identicamente nula
-  if (!radius_mentions(folded, index))
+  if (!mentions(folded, index))
     return radius_decided(number(1), RadiusDecision::RatioTest);  // a_k constante ≠ 0: razão → 1
 
   std::vector<Expression> factors;

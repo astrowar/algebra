@@ -57,17 +57,7 @@ struct OdeClassifyTerm {
   Expression coefficient;
 };
 
-bool ode_classify_contains_symbol(const Expression& expr, const Expression& target) {
-  if (expr.is_null() || target.is_null()) return false;
-  if (expr.type() == NodeType::Symbol && target.type() == NodeType::Symbol &&
-      expr.symbol_identity() == target.symbol_identity()) {
-    return true;
-  }
-  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expr); ++ast_arg_i) {
-    if (ode_classify_contains_symbol(ast_arg_at(expr, ast_arg_i), target)) return true;
-  }
-  return false;
-}
+// ode_classify_contains_symbol: versão única mentions_symbol() em internal/ast_args.hpp.
 
 // Ex-free_side_of: lado direito tal como as classes o consomem — negativo da parcela
 // livre de eq (eq = parte-com-dependente + free_part = 0).
@@ -128,8 +118,8 @@ void ode_classify_collect_factors(const Expression& node, std::vector<Expression
 bool ode_classify_monomial(const Expression& node, const Expression& dependent, const Expression& variable,
                   bool constants_only, Expression* coeff, long long* order) {
   if (node.is_null()) return false;
-  if (!ode_classify_contains_symbol(node, dependent)) {
-    if (constants_only && ode_classify_contains_symbol(node, variable)) return false;
+  if (!mentions_symbol(node, dependent)) {
+    if (constants_only && mentions_symbol(node, variable)) return false;
     *coeff = node;
     *order = 0;
     return true;
@@ -224,7 +214,7 @@ bool ode_classify_expand_from_base(const Expression& base, long long k, const Ex
   Expression core;
   std::vector<Expression> smooth;
   for (const Expression& f : factors) {
-    if (ode_classify_contains_symbol(f, dependent)) {
+    if (mentions_symbol(f, dependent)) {
       if (!core.is_null()) return false; /* dois núcleos: fora do desenho */
       core = f;
     } else {
@@ -450,7 +440,7 @@ OdeClassificationResult classify_ode_equation(const Expression& eq, const Expres
           kind_set = true; factor_order = -1; factor_is_y = true;
           continue;
         }
-        if (ode_classify_contains_symbol(factor, dependent)) { factor_ok = false; break; }
+        if (mentions_symbol(factor, dependent)) { factor_ok = false; break; }
         coefficient = coefficient.is_null() ? factor : ode_classify_fold(make_mul({coefficient, factor}));
       }
       if (factor_ok && kind_set) {
@@ -478,7 +468,7 @@ OdeClassificationResult classify_ode_equation(const Expression& eq, const Expres
       unrecognized = true;
       continue;
     }
-    if (ode_classify_contains_symbol(term, dependent)) {
+    if (mentions_symbol(term, dependent)) {
       /* [DSOLVE/D-COEF/RECUSA] distinguindo a CAUSA: um termo derivado que SERIA monômio solto
        * (reconhecido no modo permissivo) mas falha no modo estrito carrega fator NÃO-constante sob D —
        * a regra do produto não está expandida; dizer 'nonlinear' ali seria FALSO (é linear!). */

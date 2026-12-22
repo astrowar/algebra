@@ -75,15 +75,7 @@ constexpr int kMaxDepth = 16;
 /* [FORMAL] Verdadeiro quando a árvore contém ao menos um símbolo livre. Vive no namespace anônimo ao
  * lado de missing(): é detalhe de implementação da face definida, não superfície pública. Percorre como
  * free_of()/is_closed_form() já fazem (args()), sem estado e sem alocação própria. */
-bool contains_free_symbol(const Expression& expr) {
-  if (expr.is_null()) return false;
-  if (expr.type() == NodeType::Symbol) return true;
-  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expr); ++ast_arg_i) {
-    const Expression arg = ast_arg_at(expr, ast_arg_i);
-    if (contains_free_symbol(arg)) return true;
-  }
-  return false;
-}
+// contains_free_symbol: versão única has_free_symbol() em internal/ast_args.hpp.
 
 /* [FTC-PARAM] Gate ESTRUTURAL de continuidade em toda R para o rótulo forte Closed da classe
  * paramétrica. Acceptance: integrando construído SOMENTE de aritmética (+,−,×, potência inteira
@@ -2858,7 +2850,7 @@ IntegrationResult integrate_definite(const Expression& expression, const Iterate
   const auto bound_is_parametric = [&](const Expression& bound) {
     if (bound.is_null() || is_extended(bound)) return false;
     if (bound.try_rational().has_value() || known_real_constant(bound)) return false;
-    if (!contains_free_symbol(bound)) return false;   // numeral não-racional comum cai adiante
+    if (!has_free_symbol(bound)) return false;   // numeral não-racional comum cai adiante
     return !expr_equal(bound, range.variable);
   };
   if (bound_is_parametric(lower_bound) || bound_is_parametric(upper_bound)) {
@@ -2998,7 +2990,7 @@ IntegrationResult integrate_definite(const Expression& expression, const Iterate
    * ln|g| exatamente como Integrate[] do WL (testemunhas: -Log[2], -ArcTanh[1/2], -(1/6)Log[5/2]).
    * Integrando precisa ser RECÍPROCO REAL: log(x²-9) em [0,2] tem valor COMPLEXO no WL (medido)
    * e permanece recusa nomeada. Falha em qualquer gate => comportamento anterior intacto. */
-  if (!contains_free_symbol(closed_value) && split_reciprocal(expression, &run.assumptions)) {
+  if (!has_free_symbol(closed_value) && split_reciprocal(expression, &run.assumptions)) {
     bool rewritten = false;
     const Expression abs_value = abs_wrapped_log_args(closed_value, rewritten);
     if (rewritten && calc_detail::is_closed_form(abs_value)) {
@@ -3014,7 +3006,7 @@ IntegrationResult integrate_definite(const Expression& expression, const Iterate
       return result;
     }
   }
-  if (!contains_free_symbol(closed_value)) {
+  if (!has_free_symbol(closed_value)) {
     TRACE_STEP("integration/def_eval_refused", expression, Expression(),
                "DEFNAMED: F(b)-F(a) numerico nao certificavel em R (integrando fora do dominio real)");
     return missing(FailureKind::NotSupported, IntegrationRefusal::ClosedFormNotCertified);

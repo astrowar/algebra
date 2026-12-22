@@ -88,60 +88,60 @@ RuleOutcome add_both_sides(const InequalityConstraint& constraint, const Express
   return accepted(result, "add_both_sides");
 }
 
-RuleOutcome multiply_both_sides(const InequalityConstraint& constraint, const Expression& multiplier,
-                                const Assumptions& hypotheses) {
+// Multiplicar/dividir os dois lados é a mesma regra §4 de sinal estrito: só mudam o fator
+// aplicado (multiplier vs pow(divisor,-1)) e os motivos nomeados. `condition_source` é o
+// operando cujo sinal decide (o divisor, no caso da divisão — não o inverso).
+enum class ScaleKind { Multiply, Divide };
+RuleOutcome scale_both_sides(const InequalityConstraint& constraint, const Expression& factor,
+                             const Expression& condition_source, const Assumptions& hypotheses,
+                             ScaleKind kind) {
   if (!is_valid_constraint(constraint))
     return refused(FailureKind::InvalidArgument, "constraint_invalid", constraint);
-  if (multiplier.is_null())
-    return refused(FailureKind::InvalidArgument, "multiplier_absent", constraint);
-  const Sign sign = sign_of(multiplier, hypotheses);
+  if (factor.is_null())
+    return refused(FailureKind::InvalidArgument,
+                   kind == ScaleKind::Multiply ? "multiplier_absent" : "divisor_absent", constraint);
+  const Sign sign = sign_of(condition_source, hypotheses);
   Relation relation = constraint.relation;
   Assumptions conditions;
   if (sign == Sign::Positive) {
-    conditions = assumptions({positive(multiplier)});          // condição suficiente PUBLICADA
+    conditions = assumptions({positive(condition_source)});  // condição suficiente PUBLICADA
+    // positive implica nonzero (domínio da divisão)
   } else if (sign == Sign::Negative) {
     // §4: c<0 INVERTE o sentido — inversão legitimada pela condição de sinal estabelecida.
     relation = relation_reverse(relation);
-    conditions = assumptions({less(multiplier, number(0))});
+    conditions = assumptions({less(condition_source, number(0))});
   } else if (sign == Sign::Zero) {
     // §4 tabela: c=0 colapsa a estrita (ac=bc) e invalida divisão.
-    return refused(FailureKind::InvalidArgument, "zero_multiplier_collapse", constraint);
+    return refused(FailureKind::InvalidArgument,
+                   kind == ScaleKind::Multiply ? "zero_multiplier_collapse" : "zero_divisor",
+                   constraint);
   } else {
     // Unknown/NonNegative/NonPositive/NonZero: >=0 ainda ADMITE zero (colapso) e <=0 idem;
     // !=0 não dá direção. Sem sinal ESTRITO estabelecido não há regra sonora (§4).
-    return refused(FailureKind::NotSupported, "multiplier_sign_unknown", constraint);
+    return refused(FailureKind::NotSupported,
+                   kind == ScaleKind::Multiply ? "multiplier_sign_unknown" : "divisor_sign_unknown",
+                   constraint);
   }
   const InequalityConstraint result =
-      make_constraint(make_mul({constraint.lhs, multiplier}), relation,
-                      make_mul({constraint.rhs, multiplier}));
-  return accepted(result, "multiply_both_sides", std::move(conditions));
+      make_constraint(make_mul({constraint.lhs, factor}), relation,
+                      make_mul({constraint.rhs, factor}));
+  return accepted(result,
+                  kind == ScaleKind::Multiply ? "multiply_both_sides" : "divide_both_sides",
+                  std::move(conditions));
+}
+
+RuleOutcome multiply_both_sides(const InequalityConstraint& constraint, const Expression& multiplier,
+                                const Assumptions& hypotheses) {
+  return scale_both_sides(constraint, multiplier, multiplier, hypotheses, ScaleKind::Multiply);
 }
 
 RuleOutcome divide_both_sides(const InequalityConstraint& constraint, const Expression& divisor,
                               const Assumptions& hypotheses) {
-  if (!is_valid_constraint(constraint))
-    return refused(FailureKind::InvalidArgument, "constraint_invalid", constraint);
+  // Ausência do divisor é recusada ANTES de construir o inverso (pow(null,-1) não é nulo).
   if (divisor.is_null())
     return refused(FailureKind::InvalidArgument, "divisor_absent", constraint);
-  const Sign sign = sign_of(divisor, hypotheses);
-  Relation relation = constraint.relation;
-  Assumptions conditions;
-  if (sign == Sign::Positive) {
-    conditions = assumptions({positive(divisor)});   // positive implica nonzero (domínio da divisão)
-  } else if (sign == Sign::Negative) {
-    relation = relation_reverse(relation);
-    conditions = assumptions({less(divisor, number(0))});
-  } else if (sign == Sign::Zero) {
-    return refused(FailureKind::InvalidArgument, "zero_divisor", constraint);
-  } else {
-    return refused(FailureKind::NotSupported, "divisor_sign_unknown", constraint);
-  }
   // Quociente como pow(divisor,-1): a mesma aritmética que operator/ já usa na casa.
-  const Expression inverse = pow(divisor, -1LL);
-  const InequalityConstraint result =
-      make_constraint(make_mul({constraint.lhs, inverse}), relation,
-                      make_mul({constraint.rhs, inverse}));
-  return accepted(result, "divide_both_sides", std::move(conditions));
+  return scale_both_sides(constraint, pow(divisor, -1LL), divisor, hypotheses, ScaleKind::Divide);
 }
 
 RuleOutcome combine_additive(const InequalityConstraint& first, const InequalityConstraint& second) {
@@ -204,13 +204,6 @@ namespace {
 
 // Ocorrência estrutural da variável na árvore (percorreção trivial, não é aritmética):
 // sem ocorrência a regra não se aplica (decisão constante-vs-constante é papel da verificação).
-bool occurs(const Expression& expression, const Expression& var) {
-  if (expression == var) return true;
-  for (std::size_t i = 0; i < ast_arg_count(expression); ++i)
-    if (occurs(ast_arg_at(expression, i), var)) return true;
-  return false;
-}
-
 }  // namespace
 
 RuleOutcome normalize_linear(const InequalityConstraint& constraint, const Expression& var,
@@ -219,7 +212,7 @@ RuleOutcome normalize_linear(const InequalityConstraint& constraint, const Expre
     return refused(FailureKind::InvalidArgument, "constraint_invalid", constraint);
   if (var.is_null() || var.type() != NodeType::Symbol)
     return refused(FailureKind::InvalidArgument, "variable_not_present", constraint);
-  if (!occurs(constraint.lhs, var) && !occurs(constraint.rhs, var))
+  if (!mentions(constraint.lhs, var) && !mentions(constraint.rhs, var))
     return refused(FailureKind::InvalidArgument, "variable_not_present", constraint);
   // Leitor afim canônico (dono único): D = L − Rr = A·v + B com A,B Expressões (nulo = zero).
   const auto left = internal::linear_form(constraint.lhs, var);

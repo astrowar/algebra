@@ -384,19 +384,12 @@ PointResult pole_route(const CanonPoly& numerator, const CanonPoly& denominator,
 // Detector SINTATICO de oscilacao: sin/cos cujo argumento contem a variavel E um fator de
 // expoente negativo (nao limitado no alvo). Estreito de proposito: so afirma Bounded quando
 // a expressao INTEIRA eh esse sin/cos; qualquer outra forma segue para Unknown.
-bool contains_var(const Expression& expression, const Expression& var) {
-  if (same_var(expression, var)) return true;
-  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
-    const Expression kid = ast_arg_at(expression, ast_arg_i);
-    if (contains_var(kid, var)) return true;
-  }
-  return false;
-}
+// contains_var: versão única mentions() em internal/ast_args.hpp (folha por expr_equal).
 
 bool has_unbounded_factor(const Expression& expression, const Expression& var) {
   if (expression.type() == NodeType::Pow && ast_arg_count(expression) == 2) {
     const auto exponent = ast_arg_at(expression, 1).try_rational();
-    if (exponent && exponent->is_negative() && contains_var(ast_arg_at(expression, 0), var))
+    if (exponent && exponent->is_negative() && mentions(ast_arg_at(expression, 0), var))
       return true;
   }
   for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
@@ -464,7 +457,7 @@ bool absorb_factor(const Expression& factor, const Expression& var, FactorMono* 
     return true;
   }
   if (take_var_power(factor, var, &mono->power)) return true;
-  if (contains_var(factor, var)) return false;   // gate de variavel livre
+  if (mentions(factor, var)) return false;   // gate de variavel livre
   mono->coeff.push_back(factor);
   return true;
 }
@@ -654,7 +647,7 @@ std::optional<Expression> squeeze_exp_principal(const Expression& expression, co
       exp_term = extracted;
       continue;
     }
-    if (contains_var(term, var)) return std::nullopt;   // guarda de ordem: termo vivo cai fora
+    if (mentions(term, var)) return std::nullopt;   // guarda de ordem: termo vivo cai fora
     const EvVal constant = eval_at(term, var, target);  // resíduo livre-da-var avaliado EXATO
     if (!status_is(constant, EvStatus::Value)) return std::nullopt;
     offset = canon_rat_add(offset, constant.value);
@@ -1230,7 +1223,7 @@ bool oscillatory(const Expression& expression, const Expression& variable) {
   if (expression.fn_kind() != FnKind::Sin && expression.fn_kind() != FnKind::Cos)
     return false;
   if (ast_arg_count(expression) != 1) return false;
-  return contains_var(ast_arg_at(expression, 0), variable) &&
+  return mentions(ast_arg_at(expression, 0), variable) &&
          has_unbounded_factor(ast_arg_at(expression, 0), variable);
 }
 

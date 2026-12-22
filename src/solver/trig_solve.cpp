@@ -26,13 +26,7 @@ namespace solver_detail {
 namespace {
 
 // Travessia rasa da AST (size_ledger §8 @7c424ce): sem pilha acumulada por frames de solve.
-bool references_unknown(const Expression& node, const Expression& unknown) {
-  if (node == unknown) return true;
-  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i) {
-    if (references_unknown(ast_arg_at(node, ast_arg_i), unknown)) return true;
-  }
-  return false;
-}
+// references_unknown: versão única mentions() em internal/ast_args.hpp.
 
 // Divide a diferença normalizada em f(arg) + termos restantes livres de x. linear_argument
 // falso exige arg == INCÓGNITA NUA (dobra mono-termo do sub-lote B); verdadeiro registra o
@@ -52,7 +46,7 @@ bool split_trig_difference(const Expression& difference, FnKind kind,
       argument = ast_arg_at(term, 0);
       continue;
     }
-    if (references_unknown(term, unknown)) return false;   // forma não-reconhecida
+    if (mentions(term, unknown)) return false;   // forma não-reconhecida
     rest.push_back(term);
   }
   return fn_seen;
@@ -129,7 +123,7 @@ std::optional<Expression> family_parameter(const Expression& unknown,
     if (candidate == unknown) continue;
     bool clash = false;
     for (const Expression& item : data)
-      if (!item.is_null() && references_unknown(item, candidate)) { clash = true; break; }
+      if (!item.is_null() && mentions(item, candidate)) { clash = true; break; }
     if (!clash) return candidate;
   }
   return std::nullopt;
@@ -226,7 +220,7 @@ std::optional<AffineArgument> read_affine(const Expression& argument,
   AffineArgument affine{};
   bool slope_seen = false;
   for (const Expression& part : parts) {
-    if (!references_unknown(part, unknown)) {
+    if (!mentions(part, unknown)) {
       if (!constant_leaf_allowed(part)) return std::nullopt;   // b símbolo: sub-lote D
       affine.offset = affine.offset.is_null() ? part : affine.offset + part;
       continue;
@@ -529,12 +523,12 @@ std::optional<SymbolicLinear> read_symbolic_linear(const Expression& argument,
   SymbolicLinear slot{};
   int slope_terms = 0;
   for (const Expression& part : parts) {
-    if (!references_unknown(part, unknown)) {
+    if (!mentions(part, unknown)) {
       slot.offset = slot.offset.is_null() ? part : slot.offset + part;
       continue;
     }
     const auto slope = symbolic_slope_of(part, unknown);
-    if (++slope_terms > 1 || !slope || references_unknown(*slope, unknown)) return std::nullopt;
+    if (++slope_terms > 1 || !slope || mentions(*slope, unknown)) return std::nullopt;
     slot.slope = *slope;
   }
   return slope_terms == 1 ? std::optional<SymbolicLinear>(slot) : std::nullopt;
@@ -548,20 +542,14 @@ std::optional<Expression> fresh_parameter(const Expression& unknown,
   for (const char* name : {"k", "n"}) {
     const Expression candidate = symbol(name);
     if (candidate == unknown) continue;
-    if (references_unknown(linear.slope, candidate)) continue;
-    if (!linear.offset.is_null() && references_unknown(linear.offset, candidate)) continue;
+    if (mentions(linear.slope, candidate)) continue;
+    if (!linear.offset.is_null() && mentions(linear.offset, candidate)) continue;
     return candidate;
   }
   return std::nullopt;
 }
 
-bool mentions_symbol(const Expression& node) {
-  if (node.type() == NodeType::Symbol) return true;
-  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i) {
-    if (mentions_symbol(ast_arg_at(node, ast_arg_i))) return true;
-  }
-  return false;
-}
+// mentions_symbol (sem alvo): versão única has_free_symbol() em internal/ast_args.hpp.
 
 bool negative_power_of(const Expression& node) {
   if (node.type() != NodeType::Pow || ast_arg_count(node) != 2) return false;
@@ -592,7 +580,7 @@ void collect_factors(const Expression& node, std::vector<Expression>& out) {
 
 // Travessia rasa da AST (size_ledger §8 @7c424ce — mesma diretriz do resto desta unidade).
 void collect_denominators(const Expression& node, std::vector<Expression>& out) {
-  if (negative_power_of(node) && mentions_symbol(ast_arg_at(node, 0))) {
+  if (negative_power_of(node) && has_free_symbol(ast_arg_at(node, 0))) {
     push_unique(out, ast_arg_at(node, 0));
     return;
   }

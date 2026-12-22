@@ -5,6 +5,7 @@
 
 #include <algorithm>
 
+#include "internal/dense_rat_poly.hpp"   // densepoly::horner/ruffini_deflate (donos únicos)
 #include "internal/poly_canon.hpp"
 #include "internal/rat_detail.hpp"
 #include "internal/small_sort.hpp"
@@ -133,13 +134,7 @@ std::vector<Expression> quadratic_roots(const Rational& a, const Rational& b, co
 namespace {
 
 // SLD-02: verdadeiro quando a subarvore CONTEM o atom structurally igual a var.
-bool mentions(const Expression& node, const Expression& var) {
-  if (node == var) return true;
-  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i) {
-    if (mentions(ast_arg_at(node, ast_arg_i), var)) return true;
-  }
-  return false;
-}
+// mentions: versão única em internal/ast_args.hpp.
 
 // Le UM somaendo como coeff*x^k com k ∈ {0,1,2}: fatores iguais a var acumulam grau; o resto
 // vira coeficiente. Nullopt quando o fator foge do polinomio (expoente nao-inteiro/negativo,
@@ -734,27 +729,14 @@ std::optional<RationalEquationForm> rational_equation_form(const Expression& dif
   return result;
 }
 
-Rational poly_value(const DensePoly& poly, const Rational& x) {
-  Rational accumulator;
-  for (long long index = static_cast<long long>(poly.size()) - 1; index >= 0; --index) {
-    accumulator = canon_rat_add(canon_rat_mul(accumulator, x), poly[static_cast<std::size_t>(index)]);
-  }
-  return accumulator;
-}
+// Horner e deflação por raiz delegam a densepoly (dono único das duas recorrências);
+// deflate_by_root preserva o contrato local: nullopt quando o resto não é EXATAMENTE zero
+// e aparagem de coeficientes líderes nulos no quociente.
+Rational poly_value(const DensePoly& poly, const Rational& x) { return densepoly::horner(poly, x); }
 
 std::optional<DensePoly> deflate_by_root(DensePoly poly, const Rational& root) {
-  if (poly.size() < 2) return std::nullopt;
-  const std::size_t n = poly.size();
-  // Sintetico de Ruffini em ordem DECRESCENTE (a unica direção estável da recorrência),
-  // depois convertido de volta para grau crescente.
-  std::vector<Rational> quotient(n - 1);
-  quotient[0] = poly[n - 1];
-  for (std::size_t step = 1; step < n - 1; ++step)
-    quotient[step] = canon_rat_add(poly[n - 1 - step], canon_rat_mul(root, quotient[step - 1]));
-  if (!poly_value(poly, root).is_zero()) return std::nullopt;   // resto deve ser EXATAMENTE zero
-  DensePoly result(n - 1);
-  for (std::size_t index = 0; index < n - 1; ++index)
-    result[index] = quotient[n - 2 - index];
+  if (poly.size() < 2 || !poly_value(poly, root).is_zero()) return std::nullopt;
+  DensePoly result = densepoly::ruffini_deflate(poly, root);
   while (!result.empty() && result.back().is_zero()) result.pop_back();
   return result;
 }

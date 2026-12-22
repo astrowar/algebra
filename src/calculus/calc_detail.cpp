@@ -453,14 +453,9 @@ Expression fold_fn(const Expression& expr) {
 }  // namespace
 
 bool free_of(const Expression& expr, const Expression& var) {
-  if (expr.is_null()) return true;
-  const bool var_is_symbol = var.type() == NodeType::Symbol;
-  if (expr.type() == NodeType::Symbol)
-    return !(var_is_symbol && expr.symbol_identity() == var.symbol_identity());
-  const std::size_t arg_count = ast_arg_count(expr);
-  for (std::size_t i = 0; i < arg_count; ++i)
-    if (!free_of(ast_arg_at(expr, i), var)) return false;
-  return true;
+  // Negação de mentions_symbol(): var não-símbolo nunca casa (symbol_identity() vazio),
+  // exatamente como a guarda var_is_symbol da versão anterior.
+  return !mentions_symbol(expr, var);
 }
 
 bool band_declared(const Expression& ratio, const Assumptions& hypotheses) {

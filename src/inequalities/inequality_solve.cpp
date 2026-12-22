@@ -16,6 +16,7 @@
 // adaptador virou `roots.failure != FailureKind::None`, equivalente para os
 // quatro valores de FailureKind.
 #include "internal/ast_args.hpp"
+#include "internal/poly_canon.hpp"   // canon_rat_* (aritmética canônica única)
 #include "symmath/inequalities/inequality_solve.hpp"
 
 #include <algorithm>
@@ -108,15 +109,17 @@ double rat_to_double_checked(const Rational& value,
          static_cast<double>(value.denominator().to_long_long());
 }
 
-/* Rational(a,b) − c e (hi+lo)/2 fechado em Q (mesma disciplina das amostras racionais). */
+/* Rational(a,b) − c e (hi+lo)/2 fechado em Q (mesma disciplina das amostras racionais).
+ * Delegam a canon_rat_* (aritmética canônica única) — a forma cruzada anterior era a mesma
+ * conta sem normalização explícita (o construtor de Rational já reduz). */
 Rational rat_shift(const Rational& value, long long delta) {
-  return Rational(value.numerator() + Integer(delta) * value.denominator(), value.denominator());
+  return canon_rat_add(value, Rational(Integer(delta)));
 }
 
 Rational rat_midpoint(const Rational& left, const Rational& right) {
-  const Rational sum(left.numerator() * right.denominator() + right.numerator() * left.denominator(),
-                     left.denominator() * right.denominator());
-  return Rational(sum.numerator(), sum.denominator() * Integer(2LL));
+  // Divisor 2 nunca é zero: value_or é só o canal de ausência (inalcançável aqui).
+  return canon_rat_div(canon_rat_add(left, right), Rational(Integer(2LL)))
+      .value_or(Rational{});
 }
 
 /* Fronteira crítica certificada: intervalo racional [sort_lo, sort_hi] que

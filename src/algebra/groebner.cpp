@@ -1200,14 +1200,7 @@ GroebnerVerificationResult groebner_verify(const std::vector<Expression>& genera
 // toda raiz publicada zera a base inteira (e as equacoes originais). Sem float/epsilon.
 namespace {
 
-bool mentions_var(const Expression& expr, const Expression& var) {
-  if (expr.is_null()) return false;
-  if (expr.type() == NodeType::Symbol) return expr.symbol_identity() == var.symbol_identity();
-  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expr); ++ast_arg_i) {
-    if (mentions_var(ast_arg_at(expr, ast_arg_i), var)) return true;
-  }
-  return false;
-}
+// mentions_var: versão única mentions_symbol() em internal/ast_args.hpp.
 
 int var_position(const std::vector<Expression>& unknowns, const Expression& expr) {
   if (expr.type() != NodeType::Symbol) return -1;
@@ -1275,7 +1268,7 @@ bool extract_level(int idx, const std::vector<Replacement>& partial,
       *refusal = "groebner_not_zero_dimensional";
       return false;
     }
-    if (!mentions_var(substituted, var)) {
+    if (!mentions_symbol(substituted, var)) {
       *refusal = "groebner_not_zero_dimensional";
       return false;
     }

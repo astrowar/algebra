@@ -59,6 +59,12 @@ std::optional<Rational> exact_trajectory(const Expression& expression) {
   return num_detail::eval_exact(expression, Expression(), Rational(0));
 }
 
+// Trajetória real exata compartilhada por n_value e n_value_complex: expressão nula é
+// ausência (sem chamar eval_exact sobre nada).
+std::optional<Rational> exact_real_trajectory(const Expression& expression) {
+  return expression.is_null() ? std::nullopt : exact_trajectory(expression);
+}
+
 }  // namespace
 
 std::optional<Rational> trusted_value(const Approximation& approximation) {
@@ -68,7 +74,7 @@ std::optional<Rational> trusted_value(const Approximation& approximation) {
 
 Approximation n_value(const Expression& expression, long long digits, const Assumptions&) {
   if (digits <= 0) reject("n_value: dígitos deve ser positivo");
-  const auto exact = expression.is_null() ? std::nullopt : exact_trajectory(expression);
+  const auto exact = exact_real_trajectory(expression);
   // Canal de tracing (toggle de build): a trajetória exata vira passo auditável por valor.
   TRACE_STEP("numeric/exact_evaluation", expression,
              exact ? Expression(internal::trace_expression(*exact)) : Expression(),
@@ -81,7 +87,7 @@ ComplexApproximation n_value_complex(const Expression& expression, long long dig
                                      const Assumptions&) {
   if (digits <= 0) reject("n_value_complex: dígitos deve ser positivo");
   // Caminho REAL primeiro: idêntico ao n_value (goldens bit-a-bit para trajetórias em Q).
-  const auto real = expression.is_null() ? std::nullopt : exact_trajectory(expression);
+  const auto real = exact_real_trajectory(expression);
   if (real)
     return ComplexApproximation{Approximation{*real, Rational(0), BoundKind::Rigorous},
                                 Approximation{Rational(0), Rational(0), BoundKind::Rigorous}};

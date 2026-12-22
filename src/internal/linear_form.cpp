@@ -16,13 +16,6 @@ namespace internal {
 namespace {
 
 // Menção estrutural à variável (espelho do `mentions` do solver).
-bool mentions_var(const Expression& node, const Expression& var) {
-  if (node == var) return true;
-  for (std::size_t i = 0; i < ast_arg_count(node); ++i)
-    if (mentions_var(ast_arg_at(node, i), var)) return true;
-  return false;
-}
-
 // Termo estruturalmente nulo (0 puro ou produto com fator literal zero em profundidade 1 —
 // espelho do `is_zero_term` do solver). Guardas de higiene de ENTRADA, não aritmética.
 bool is_zero_term_local(const Expression& term) {
@@ -110,7 +103,7 @@ std::optional<LinearForm> linear_form(const Expression& expr, const Expression& 
       Expression coeff = m.materials.empty()   ? number(1)
                         : m.materials.size() == 1 ? m.materials.front()
                                                   : make_mul(m.materials);
-      if (mentions_var(coeff, var)) return std::nullopt;   // material menciona a variável
+      if (mentions(coeff, var)) return std::nullopt;   // material menciona a variável
       Expression& slot = m.degree == 1 ? coeff_slot : rest_slot;
       slot = slot.is_null() ? coeff : make_add({slot, coeff});
     }

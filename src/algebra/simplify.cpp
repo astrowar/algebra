@@ -67,14 +67,6 @@ bool unit_denominator(const CanonRatForm& form) {
 }
 
 // Símbolo livre na subárvore (espelho do critério DEC-09 da camada polinomial).
-bool has_free_identifier(const Expression& expression) {
-  if (expression.is_null()) return false;
-  if (expression.type() == NodeType::Symbol) return true;
-  for (std::size_t i = 0; i < ast_arg_count(expression); ++i)
-    if (has_free_identifier(ast_arg_at(expression, i))) return true;
-  return false;
-}
-
 // pow(u, 0) com símbolo livre em u: zero indeterminado quando u pode ser 0 (DEC-09/EQU-002).
 bool contains_undetermined_zero_power(const Expression& expression,
                                       const Assumptions& assumptions) {
@@ -85,7 +77,7 @@ bool contains_undetermined_zero_power(const Expression& expression,
     // [BUG-21] Sob positive(u) DECLARADA a tela NÃO recusa: x>0 prova x≠0 e o domínio positivo
     // é exatamente onde u^0=1 é incondicional. O canal nonzero(u) SEGUUE recusado — pin
     // DEC-09=A intacto (reabrir só por DEC dedicado; assimetria honesta documentada).
-    if (exponent && exponent->is_zero() && has_free_identifier(ast_arg_at(expression, 0)) &&
+    if (exponent && exponent->is_zero() && has_free_symbol(ast_arg_at(expression, 0)) &&
         !assumptions.has_positive(ast_arg_at(expression, 0)))
       return true;
   }

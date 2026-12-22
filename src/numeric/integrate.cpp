@@ -830,6 +830,9 @@ std::optional<double> run_dimension(MultiState& state, std::size_t depth) {
   const long long remaining = state.options->limits.max_evaluations - state.spent;
   if (remaining <= 0) { state.halt = worse_halt(state.halt, Halt::Budget); return std::nullopt; }
   const LevelArg arg{&state, depth};
+  // SHC-176 NÃO se aplica aqui (recusa medida, docs/lib_generic_review.md): numa fatia
+  // interna o integrando pode ser legitimamente idêntico a zero (ex.: x·sin(y) em x=0) sem
+  // subflow — o guard de massa só é válido quando a trajetória é a função inteira (1D).
   NIntegrationResult inner =
       integrate_kernel(Sampler{&level_sample, &arg}, lo_slot->first, hi_slot->first,
                        *state.options, /*expr_face=*/false, lo_slot->second, hi_slot->second);

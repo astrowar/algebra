@@ -186,7 +186,10 @@ Expression fold_product(const Expression& left_factor, const Expression& right_f
   if (lv) coeff = *lv;
   if (rv) coeff = canon_rat_mul(coeff, *rv);
   const bool folded_unit = coeff.is_one();
-  if (!lv) return folded_unit ? right_factor : make_mul({left_factor, canon_rat_expr(coeff)});
+  /* [fold_product] coeficiente 1 some e fica o fator NÃO-racional: neste ramo é o
+   * ESQUERDO (antes devolvia right_factor — fold_product(1/sqrt(2), 1) saía 1, o que
+   * corrompia project_onto com pivô normalizado; correção simétrica do ramo abaixo). */
+  if (!lv) return folded_unit ? left_factor : make_mul({left_factor, canon_rat_expr(coeff)});
   /* [fold_product] simétrico ao ramo acima: coeficiente 1 some e fica o fator
    * NÃO-racional (antes devolvia left_factor — fold_product(1, 1/sqrt(2)) saía
    * 1, o que corrompia project_onto com pivô normalizado). */

@@ -41,14 +41,6 @@ bool int_literal(const Expression& e, long long& out) {
   return true;
 }
 
-bool mentions(const Expression& e, const Expression& var) {
-  if (expr_equal(e, var)) return true;
-  const std::size_t n = ast_arg_count(e);
-  for (std::size_t i = 0; i < n; ++i)
-    if (mentions(ast_arg_at(e, i), var)) return true;
-  return false;
-}
-
 Expression shift_expr(const Expression& e, long long delta) {
   long long v;
   if (int_literal(e, v)) return number(v + delta);

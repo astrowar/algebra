@@ -47,4 +47,33 @@ inline bool is_number(const Expression& expr, long long value) {
 // Antes vivia como cópia idêntica em conditional_rules/square_collapse/trig_identities.
 inline Expression negated(const Expression& expr) { return -expr; }
 
+// Varreduras estruturais sobre a AST (única recursão de "ocorrência"): antes viviam como
+// 11+ cópias com nomes distintos (mentions/mentions_index/mentions_unknown/occurs/...),
+// diferindo só no teste de folha. Três políticas, uma por função:
+//   * mentions: folha casa por IGUALDADE ESTRUTURAL contra o alvo (qualquer nó);
+//   * mentions_symbol: folha casa só em nós Symbol, por identidade (Constant NÃO casa);
+//   * has_free_symbol: qualquer nó Symbol, sem alvo.
+// Nenhuma das três trata null de forma especial: ast_arg_count(null)==0 e os testes de
+// folha falham naturalmente (mentions(null, null) casa por igualdade estrutural, como as
+// cópias anteriores). ode_special::mentions_identity é exceção deliberada (casa também
+// Constant via try_symbol_identity) e permanece local.
+inline bool mentions(const Expression& expr, const Expression& needle) {
+  if (expr_equal(expr, needle)) return true;
+  for (std::size_t i = 0; i < ast_arg_count(expr); ++i)
+    if (mentions(ast_arg_at(expr, i), needle)) return true;
+  return false;
+}
+inline bool mentions_symbol(const Expression& expr, const Expression& symbol) {
+  if (expr.type() == NodeType::Symbol) return expr.symbol_identity() == symbol.symbol_identity();
+  for (std::size_t i = 0; i < ast_arg_count(expr); ++i)
+    if (mentions_symbol(ast_arg_at(expr, i), symbol)) return true;
+  return false;
+}
+inline bool has_free_symbol(const Expression& expr) {
+  if (expr.type() == NodeType::Symbol) return true;
+  for (std::size_t i = 0; i < ast_arg_count(expr); ++i)
+    if (has_free_symbol(ast_arg_at(expr, i))) return true;
+  return false;
+}
+
 }  // namespace symmath

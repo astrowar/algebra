@@ -320,13 +320,6 @@ DoubleView as_double(const Expression& value) {
 }
 
 // Símbolo livre em qualquer profundidade torna a árvore NÃO pura (identidade garantida).
-bool has_free_symbol(const Expression& expression) {
-  if (expression.type() == NodeType::Symbol) return true;
-  for (std::size_t i = 0; i < ast_arg_count(expression); ++i)
-    if (has_free_symbol(ast_arg_at(expression, i))) return true;
-  return false;
-}
-
 // Um passo de acumulação soma/produto; false = "não dobra" (operandos não-numéricos ou
 // racional grande demais para double).
 bool linear_step(bool is_add, bool& approx_mode, Rational& exact_acc,

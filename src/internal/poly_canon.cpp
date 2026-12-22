@@ -414,14 +414,6 @@ std::optional<CanonPoly> constant_pow(const Expression& expr, CanonBudget& budge
 
 // [DEC-09=A docs/TODO.md §DEC] Recursão pura sobre args() (AST imutável e acíclica): há símbolo
 // livre na base? Sem cache e sem estado global — contrato C1 preservado.
-bool has_free_symbol(const Expression& expr) {
-  if (expr.is_null()) return false;
-  if (expr.type() == NodeType::Symbol) return true;
-  for (std::size_t i = 0; i < ast_arg_count(expr); ++i)
-    if (has_free_symbol(ast_arg_at(expr, i))) return true;
-  return false;
-}
-
 std::optional<CanonPoly> poly_pow(const Expression& expr, const Assumptions& assumptions,
                                   CanonBudget& budget, CanonAtoms* registry) {
   if (const auto constant = constant_pow(expr, budget)) return constant;   // base literal + expoente

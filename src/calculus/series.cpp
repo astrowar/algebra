@@ -803,14 +803,6 @@ Expression series_coefficient(const SeriesData& data, long long k) {
 namespace {
 
 // O nó menciona estruturalmente o símbolo do somatório?
-bool mentions_index(const Expression& node, const Expression& index) {
-  if (expr_equal(node, index)) return true;
-  const std::size_t arg_count = ast_arg_count(node);
-  for (std::size_t i = 0; i < arg_count; ++i)
-    if (mentions_index(ast_arg_at(node, i), index)) return true;
-  return false;
-}
-
 // Leitura a·r^{c·k}: achatada a soma (multi-child sai fora da fatia) e o produto, exatamente UM
 // fator potência-do-índice com base livre do index é a razão; os demais fatores formam o
 // coeficiente `a`. Falha => nullopt (fora da família). Wrappers triviais ((e)*1, e+0) morrem no
@@ -905,7 +897,7 @@ std::optional<GeometricReading> read_geometric(const Expression& folded_term,
     const bool is_power_of_index = is_pow && expr_equal(ast_arg_at(factor, 1), index);
     Rational scale(1);
     bool scaled_hit = false;
-    if (is_pow && !is_power_of_index && mentions_index(ast_arg_at(factor, 1), index)) {
+    if (is_pow && !is_power_of_index && mentions(ast_arg_at(factor, 1), index)) {
       const ScaleRead scaled = read_scaled_exponent(ast_arg_at(factor, 1), index, scale);
       if (scaled == ScaleRead::NonStructural) {   // c·index, c não-inteiro: ausência nomeada
         reading.scale_unproven = true;
@@ -914,13 +906,13 @@ std::optional<GeometricReading> read_geometric(const Expression& folded_term,
       scaled_hit = scaled == ScaleRead::Structural;
     }
     if (is_power_of_index || scaled_hit) {
-      if (ratio_seen || mentions_index(ast_arg_at(factor, 0), index)) return std::nullopt;
+      if (ratio_seen || mentions(ast_arg_at(factor, 0), index)) return std::nullopt;
       reading.ratio = ast_arg_at(factor, 0);
       if (scaled_hit) reading.scale = scale.numerator().to_long_long();
       ratio_seen = true;
       continue;
     }
-    if (mentions_index(factor, index)) return std::nullopt;  // index fora de expoente único
+    if (mentions(factor, index)) return std::nullopt;  // index fora de expoente único
     rest.push_back(factor);
   }
   if (!ratio_seen) return std::nullopt;                      // termo constante: sem razão legível

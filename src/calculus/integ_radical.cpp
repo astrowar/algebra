@@ -80,15 +80,7 @@ std::optional<long long> lcms_denominators(const Hits& left_hits, const Hits& ri
 
 // true quando `sym` aparece em qualquer posição da árvore (colisão com o símbolo da extensão
 // contaminaria a prova — recusa honesta).
-bool mentions_symbol(const Expression& expr, const Expression& sym) {
-  if (expr.is_null()) return false;
-  if (expr.type() == NodeType::Symbol) return expr.symbol_identity() == sym.symbol_identity();
-  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expr); ++ast_arg_i) {
-    const Expression arg = ast_arg_at(expr, ast_arg_i);
-    if (mentions_symbol(arg, sym)) return true;
-  }
-  return false;
-}
+// mentions_symbol: versão única em internal/ast_args.hpp.
 
 // Expoente INTEIRO novo do radical substituído: m = pᵢ·(q/qᵢ), exato via canon_rat_* (única
 // aritmética racional da biblioteca). nulo quando o produto não é inteiro (improvável dado q =

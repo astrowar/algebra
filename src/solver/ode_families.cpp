@@ -213,14 +213,7 @@ Expression fresh_constant_pair(const std::vector<Expression>& scope, unsigned lo
 
 // nth_derivative: versão única em solver/ode_common.hpp.
 
-bool mentions(const Expression& haystack, const Expression& needle) {
-  if (haystack.is_null() || needle.is_null()) return false;
-  auto wanted = needle.try_symbol_identity();
-  if (!wanted) return false;
-  std::vector<Identifier> ids;
-  collect_ids(haystack, ids);
-  return std::find(ids.begin(), ids.end(), *wanted) != ids.end();
-}
+// mentions: versão única mentions_symbol() em internal/ast_args.hpp.
 
 // =================================================================================================
 // OAF-001 — EQUACAO EXATA M dx + N dy = 0
@@ -324,7 +317,7 @@ SymbolicOdeResult solve_homogeneous(const OdeHomogeneousSpec& spec) {
   }
   // F TEM DE SER FUNCAO DE v: qualquer ocorrencia de x/y deixa a forma ambigua (nao e "y'=F(y/x)"
   // declarado, e sim outra coisa — adivinhar seria palpite).
-  if (mentions(spec.ratio_function, x_variable) || mentions(spec.ratio_function, y_variable)) {
+  if (mentions_symbol(spec.ratio_function, x_variable) || mentions_symbol(spec.ratio_function, y_variable)) {
     result.failure = FailureKind::InvalidArgument;
     return result;
   }
