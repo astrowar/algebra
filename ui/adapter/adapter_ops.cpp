@@ -1274,6 +1274,25 @@ sm_status op_n_series(const char* const* argv, int argc, sm_result* out, bool is
         (is_extended(first) && extended_kind_of(first) == ExtendedKind::NegInfinity))
       return op_sum_product(argv, argc, out, is_product);
   }
+  /* [NSUM-C-CONV] integral indefinida dentro de n_sum/n_product: o +C do intg é
+   * placeholder de primitiva — na ilha numérica ele vale 0 (mesma convenção do
+   * NSum do Wolfram: NSum[Integrate[Log[x],x],{x,1,4}] = 0.2273...). Descarta-se
+   * o termo aditivo C; a convenção viaja em `condicoes` (nunca silenciosa). */
+  bool dropped_c = false;
+  if (expr_equal(term, symbol("C"))) {
+    term = number(0);
+    dropped_c = true;
+  } else if (term.type() == NodeType::Add) {
+    std::vector<Expression> kept;
+    for (const Expression& child : term.args()) {
+      if (expr_equal(child, symbol("C"))) { dropped_c = true; continue; }
+      kept.push_back(child);
+    }
+    if (dropped_c) {
+      term = kept.empty() ? number(0)
+                          : kept.size() == 1 ? kept.front() : make_add(kept);
+    }
+  }
   NSumResult r;
   try {
     r = is_product ? n_product(term, index, first, last, step)
@@ -1302,6 +1321,7 @@ sm_status op_n_series(const char* const* argv, int argc, sm_result* out, bool is
   copy_capped(sum_method_name(r.method_used), out->qualifier, sizeof(out->qualifier), NULL_BOOL());
   std::string conds = std::string("convergencia:") +
                       (r.convergence_verified ? "verificada" : "assumida");
+  if (dropped_c) conds += "\nindefinida:C=0";
   for (const NumericWarning w : r.warnings) {
     conds += "\naviso:";
     conds += numeric_warning_name(w);

@@ -449,6 +449,10 @@ std::optional<Expression> fold_fn_trans(FnKind kind, const Expression& arg) {
     case FnKind::Log: result = std::log(v.value); break;
     case FnKind::Gamma: result = std::tgamma(v.value); break;  // polo em inteiros <= 0 -> inf -> ausencia
     case FnKind::Erf: result = std::erf(v.value); break;
+    case FnKind::Floor: result = std::floor(v.value); break;
+    case FnKind::Sign:
+      result = v.value > 0.0 ? 1.0 : v.value < 0.0 ? -1.0 : 0.0;
+      break;
     default: return std::nullopt;   // relacionais/BigO/PolyGamma: GAP adiado (documentado)
   }
   if (!std::isfinite(result)) return Expression();
