@@ -264,6 +264,55 @@ sm_status op_diff(const char* const* argv, int argc, sm_result* out) {
       return SYM_OP_INVALID_ARG;
     }
   }
+  /* [SER-CROSS-D] diff(series(f,x,a,n), x, ordem) / diff(taylor(f,x,n), x, ordem): a
+   * série é SeriesData, não Expression — derivada termo-a-termo via differentiate_series
+   * (lib). Detectado no AST de argv[0]; série em outra variável segue a rota genérica. */
+  {
+    sm_parse_ctx sctx;
+    memset(&sctx, 0, sizeof(sctx));
+    const sm_u16 sroot = sm_parse(&sctx, argv[0]);
+    if (sroot != (sm_u16)-1 && sctx.nodes[sroot].kind == SYM_N_FN) {
+      const sm_node& call = sctx.nodes[sroot];
+      const std::string fn_name(sctx.src + call.text_off, call.text_len);
+      if (fn_name == "series" || fn_name == "taylor") {
+        const bool is_series = fn_name == "series";
+        if (call.n_kids == (is_series ? 4u : 3u)) {
+          std::vector<Expression> parts;
+          bool ok = true;
+          for (unsigned i = 0; i < call.n_kids; ++i) {
+            Expression e;
+            if (!convert(sctx, sctx.kids[call.kids_off + i], &e)) { ok = false; break; }
+            parts.push_back(e);
+          }
+          if (ok && expr_equal(parts[1], x)) {
+            long n = 0;
+            const bool order_ok = is_series ? conv_int_arg(parts[3], 1, &n)
+                                            : conv_int_arg(parts[2], 1, &n);
+            if (!order_ok) {
+              copy_capped(is_series ? "series_order_not_positive_int"
+                                    : "taylor_order_not_positive_int",
+                          out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+              return SYM_OP_INVALID_ARG;
+            }
+            SeriesData data = is_series ? series(parts[0], parts[1], n, parts[2])
+                                        : taylor(parts[0], parts[1], n);
+            for (long step = 0; step < order; ++step) {
+              data = differentiate_series(data);
+              if (data.failure != FailureKind::None || data.expression.is_null()) {
+                copy_capped("series_differentiate_absent", out->qualifier,
+                            sizeof(out->qualifier), NULL_BOOL());
+                return SYM_OP_NOT_SUPPORTED;
+              }
+            }
+            out->n_entries = 1;
+            out->exact = true;
+            if (!expr_to_text(data.expression, out, &too_big)) return SYM_OP_RESOURCE_LIMIT;
+            return SYM_OP_OK;
+          }
+        }
+      }
+    }
+  }
   try {
     /* [D-ZERO-BLINDAGEM] mesmo critério/literal do gate da forma-expressão (paridade):
      * derivar símbolo livre puro vira recusa acionável, nunca zero silencioso; símbolo

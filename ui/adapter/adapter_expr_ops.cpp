@@ -233,6 +233,47 @@ bool system_has_equation(const std::vector<Expression>& equations) {
   return false;
 }
 
+/* [SER-CROSS-D] diff(series(f,x,a,n), x, ordem) / diff(taylor(f,x,n), x, ordem): a
+ * série é SeriesData, não Expression simples — a derivada termo-a-termo passa por
+ * differentiate_series (lib). Detectado no AST (o filho já convertido é só o
+ * polinômio+O); variável da série tem que ser a variável da derivada. Retorna true
+ * quando roteado (sucesso ou recusa nomeada); false quando o filho não é série. */
+static bool try_series_diff(const sm_parse_ctx& pc, const sm_node& nd, const Expression& var,
+                            long order, Expression* out) {
+  if (nd.n_kids < 1u) return false;
+  const sm_node& call = pc.nodes[pc.kids[nd.kids_off]];
+  if (call.kind != SYM_N_FN) return false;
+  const std::string fn_name(pc.src + call.text_off, call.text_len);
+  const bool is_series = fn_name == "series";
+  const bool is_taylor = fn_name == "taylor";
+  if (!is_series && !is_taylor) return false;
+  if (call.n_kids != (is_series ? 4u : 3u)) return conv_refuse(is_series ? "series_arity" : "taylor_arity");
+  std::vector<Expression> parts;
+  for (unsigned i = 0; i < call.n_kids; ++i) {
+    Expression e;
+    if (!convert(pc, pc.kids[call.kids_off + i], &e)) return false;
+    parts.push_back(e);
+  }
+  if (!expr_equal(parts[1], var)) return false;  // série em outra variável: rota genérica
+  long n = 0;
+  const Expression* at = nullptr;
+  if (is_series) {
+    if (!conv_int_arg(parts[3], 1, &n)) return conv_refuse("series_order_not_positive_int");
+    at = &parts[2];
+  } else {
+    if (!conv_int_arg(parts[2], 1, &n)) return conv_refuse("taylor_order_not_positive_int");
+  }
+  SeriesData data = is_series ? series(parts[0], parts[1], n, *at) : taylor(parts[0], parts[1], n);
+  for (long step = 0; step < order; ++step) {
+    data = differentiate_series(data);
+    if (data.failure != FailureKind::None || data.expression.is_null()) {
+      return conv_refuse("series_differentiate_absent");
+    }
+  }
+  *out = data.expression;
+  return true;
+}
+
 bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
                         const sm_node& nd, Expression* out) {
   std::vector<Expression> args;
@@ -246,6 +287,9 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
       long order = 1;
       if (args.size() == 3u && !conv_int_arg(args[2], 1, &order)) {
         return conv_refuse("diff_order_not_positive_int");
+      }
+      if (try_series_diff(pc, nd, args[1], order, out)) {
+        return true;
       }
       /* [D-ZERO-BLINDAGEM] arbitragem do dono: derivar SÍMBOLO LIVRE dobraria a zero por
        * presunção silenciosa (d[y,x]=0 — y tratado como constante). Recusa NOMEADA acionável;

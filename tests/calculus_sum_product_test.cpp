@@ -319,6 +319,28 @@ static int symmath_suite_calculus_sum_product() {
     check(!multivariate_series(sin(X()), {X()}, 3).resolved(),
           "multivariate_series(sin(x)): não-polino ⇒ ausência nomeada");
   });
+  scenario("derivada_de_serie_SER_CROSS_D", [] {
+    // GT Mathematica 12.3: D[Series[f, {x, 0, n}], x] = Series[f', {x, 0, n-1}].
+    const SeriesData d_exp = differentiate_series(taylor(exp(X()), X(), 5));
+    check(d_exp.resolved() && d_exp.order == 4 &&
+              equivalent(d_exp.expression, taylor(exp(X()), X(), 4).expression),
+          "D[Series[e^x,5]] = Series[e^x,4] (ordem cai 1)");
+    const SeriesData d_sin = differentiate_series(taylor(sin(X()), X(), 6));
+    check(d_sin.resolved() && d_sin.order == 5 &&
+              equivalent(d_sin.expression, taylor(cos(X()), X(), 5).expression),
+          "D[Series[sin x,6]] = Series[cos x,5]");
+    const SeriesData d_ord1 = differentiate_series(taylor(exp(X()), X(), 1));
+    check(d_ord1.order == 0 && d_ord1.expression.is_null() &&
+              d_ord1.failure == FailureKind::None,
+          "ordem 1: só resíduo O(x) ⇒ derivada é série vazia de ordem 0");
+    const SeriesData d_center = differentiate_series(series(exp(X()), X(), 4, number(1)));
+    check(!d_center.resolved() && d_center.failure == FailureKind::NotSupported,
+          "centro ≠ 0: coeficiente e (não-racional) fora da família ⇒ ausência nomeada");
+    const SeriesData d_inf = differentiate_series(
+        asymptotic_series(make_pow(make_add({number(1), X()}), number(-1)), X(), 4));
+    check(!d_inf.resolved() && d_inf.failure == FailureKind::NotSupported,
+          "expansão no infinito ⇒ ausência nomeada (gap do infinito)");
+  });
   scenario("raio_de_convergencia_SER_RAD", [] {
     // GT Mathematica 12.3 (teste da razão sobre a_k; RadiusOfConvergence da 12.3
     // não avalia sobre a forma fechada — verificado por lim |a_{k+1}/a_k|).

@@ -629,6 +629,17 @@ std::optional<Expression> integrate_monomial(const MonoTerm& term, const Express
   return calc_detail::scale_by(canon_rat_expr(*coeff), power);
 }
 
+// Deriva um monômio: k·c·base^{k−1}. Valor nulo dentro do optional = coeficiente zero
+// (exponente 0: termo constante some); nullopt do optional = fora da família (nunca).
+std::optional<Expression> differentiate_monomial(const MonoTerm& term, const Expression& base) {
+  if (term.exponent == 0) return Expression();
+  const auto coeff = canon_rat_mul(term.coeff, Rational(term.exponent));
+  if (coeff.is_zero()) return Expression();
+  const long long next = term.exponent - 1;
+  const Expression power = next == 1 ? base : make_pow(base, number(next));
+  return calc_detail::scale_by(canon_rat_expr(coeff), power);
+}
+
 }  // namespace
 
 Expression normal_series(const SeriesData& data) {
@@ -729,6 +740,52 @@ SeriesData integrate_series(const SeriesData& data) {
   result.expression = calc_detail::fold_exact(make_add(terms));
   TRACE_STEP("series/integrated", data.expression, result.expression,
              "integracao termo-a-termo: c_k -> c_k/(k+1) sobre a base do residual; ordem +1");
+  return result;
+}
+
+SeriesData differentiate_series(const SeriesData& data) {
+  SeriesData result;
+  result.variable = data.variable;
+  result.expansion_point = data.expansion_point;
+  result.failure = data.failure;   // entrada já recusada propaga o motivo tipado
+  if (data.at_infinity() || is_extended(data.expansion_point)) {
+    result.failure = FailureKind::NotSupported;   // gap do infinito
+    return result;
+  }
+  if (data.order < 0) reject("differentiate_series: ordem negativa é entrada inválida");
+  const auto residual = find_residual(data.expression);
+  if (!residual) {
+    result.failure = FailureKind::NotSupported;   // sem série/sem residual: ausência preservada
+    return result;
+  }
+  if (data.order == 1) {
+    // Só o resíduo O(u) era retido: a derivada é O(1), sem termo retido — série vazia
+    // de ordem 0 (convenção do header: order == 0 é vazio LEGÍTIMO, sem residual).
+    result.order = 0;
+    result.failure = FailureKind::None;
+    return result;
+  }
+  std::vector<Expression> children;
+  canon_flatten(known_body(data.expression), NodeType::Add, children);
+  std::vector<Expression> terms;
+  for (const Expression& child : children) {
+    const auto mono = monomial_on_base(child, residual->term);
+    if (!mono) {
+      result.failure = FailureKind::NotSupported;   // forma fora de monômios em Q: ausência honrada
+      return result;
+    }
+    const auto differentiated = differentiate_monomial(*mono, residual->term);
+    if (!differentiated.has_value()) {
+      result.failure = FailureKind::NotSupported;   // fora da família: ausência honrada
+      return result;
+    }
+    if (!differentiated->is_null()) terms.push_back(*differentiated);
+  }
+  terms.push_back(big_o(residual->term, data.order - 1));
+  result.order = data.order - 1;                    // derivar baixa TODO expoente em 1
+  result.expression = calc_detail::fold_exact(make_add(terms));
+  TRACE_STEP("series/differentiated", data.expression, result.expression,
+             "derivacao termo-a-termo: c_k*u^k -> k*c_k*u^{k-1} sobre a base do residual; ordem -1");
   return result;
 }
 

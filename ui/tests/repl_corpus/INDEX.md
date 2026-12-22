@@ -2234,3 +2234,17 @@ telescópica (k+a)/(k+b) com b>a (produto parcial → 0); diverge-para-∞
 Somas racionais fecham em digamma (PolyGamma[0,·]): polos simples via apart()
 (Σ 1/(k+1) = ψ(n+2) − ψ(2)) e quadráticas irredutíveis sobre ℚ via ℚ(i)
 (1/(1+k²), 1/(k²+2k+2)); infinito cancela o log no par de raízes.
+
+## 434_fatorial_postfix
+Postfix `!` (fatorial) na gramática: inteiro literal ≥ 0 vira o valor exato
+(5! = 120, 0! = 1, teto local 100); operando simbólico/fracionário vira
+gamma(·+1) (x! = gamma(x+1)); postfix liga mais forte que `^` (3!^2 = 36,
+2^3! = 64); inteiro negativo é polo de gamma ⇒ recusa nomeada
+`factorial_negative_integer`; acima do teto (101!) segue simbólico.
+
+## 435_derivada_de_serie
+`diff(series(f,x,a,n),x,ordem)` / `diff(taylor(f,x,n),x,ordem)` derivam
+TERMO-A-TERMO (differentiate_series da lib): c·u^k → k·c·u^{k−1}, resíduo
+O(u^n) → O(u^{n−1}); ordem 1 (só resíduo) ⇒ recusa nomeada
+`series_differentiate_absent`. Família ℚ sobre a base do residual, como
+integrate_series; centro ≠ 0 / infinito ⇒ ausência nomeada.

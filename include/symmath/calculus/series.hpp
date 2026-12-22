@@ -74,6 +74,14 @@ SYMMATH_API bool has_residual_term(const Expression& expression);   // presença
 // Ordem no teto local (64) estoura ao somar +1 → reject_overflow nomeado.
 SYMMATH_API SeriesData integrate_series(const SeriesData& data);
 
+/// [SER-CROSS-D] Derivada termo-a-termo de série (espelho de integrate_series): monômio
+/// c·u^k vira k·c·u^{k−1} sobre a base u do próprio residual O(u^n), e o resíduo cai
+/// UMA ordem (O(u^n) → O(u^{n−1})); ordem 1 ⇒ série vazia de ordem 0 (só o resíduo
+/// O(u) era retido). Família: coeficientes RACIONAIS exatos sobre a base do residual
+/// (mesma de integrate_series, incl. polos Laurent inteiros). Fora da família ⇒
+/// AUSÊNCIA honesta (expression nula + failure nomeado), nunca palpite.
+SYMMATH_API SeriesData differentiate_series(const SeriesData& data);
+
 // [SER-COEFF] Acessor nomeado do coeficiente c_k (M7 de docs/reference/
 // gap_series_limites_wolfram.md): delega para coefficient() da álgebra sobre normal_series(data)
 // — normalizar ANTES é necessário porque um nó BigO contamina coefficient() direto (medido:

@@ -1,0 +1,4 @@
+diff(series(exp(x),x,0,4),x)[exato] 1 + x + 1/2 * x^2 + O(x^3)
+diff(taylor(sin(x),x,6),x)[exato] 1 - 1/2 * x^2 + 1/24 * x^4 + O(x^5)
+diff(series(exp(x),x,0,4),x,2)[exato] 1 + x + O(x^2)
+diff(series(exp(x),x,0,1),x)recusado: operacao nao suportada pelo motor <series_differentiate_absent>
