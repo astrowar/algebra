@@ -505,7 +505,13 @@ RelationWitness verify_relation(const Expression& relation,
 
 RelationWitness verify_constraint(const InequalityConstraint& constraint,
                                   const std::vector<Replacement>& bindings) {
-  return verify_relation(constraint_to_expression(constraint), bindings);
+  const auto node = constraint_to_expression(constraint);
+  if (!node) {
+    RelationWitness witness;
+    witness.reason = "relation_expected";
+    return witness;
+  }
+  return verify_relation(*node, bindings);
 }
 
 }  // namespace symmath

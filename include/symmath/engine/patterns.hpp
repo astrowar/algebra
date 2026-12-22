@@ -149,7 +149,7 @@ class MatchResult {
   SYMMATH_API bool matched() const { return matched_; }
   // Ligacoes imutaveis: consultavel, nunca editavel por fora.
   SYMMATH_API bool has(const Identifier& name) const;
-  SYMMATH_API Expression bound(const Identifier& name) const;
+  SYMMATH_API std::optional<Expression> bound(const Identifier& name) const;
   SYMMATH_API const std::vector<std::pair<Identifier, Expression>>& bindings() const { return bindings_; }
 
  private:

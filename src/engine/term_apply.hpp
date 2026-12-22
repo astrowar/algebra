@@ -21,7 +21,7 @@ namespace symmath {
 Expression beta_reduce(const Expression& application);
 
 // apply_term materializado: aplica `function_term` ao argumento e reduz o que for reduzivel.
-Expression term_apply(const Expression& function_term, const Expression& argument);
+std::optional<Expression> term_apply(const Expression& function_term, const Expression& argument);
 
 // [BATCH-engine-diag / SHC-205] Outcome channel with a NAMED exceedance signal. Measured defect class:
 // the private round ceiling used to leak silent partial residuals through the public functor — callers

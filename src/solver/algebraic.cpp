@@ -114,8 +114,8 @@ const char* algebraic_refusal_name(AlgebraicRefusal refusal) {
   return "?";
 }
 
-Expression AlgebraicNumber::to_expression() const {
-  if (polynomial_.size() < 2) return Expression();
+std::optional<Expression> AlgebraicNumber::to_expression() const {
+  if (polynomial_.size() < 2) return std::nullopt;
   const long long exponent = static_cast<long long>(polynomial_.size()) - 1;
   // x^n − q com líder +1 e termo constante −q ⇒ q = −constant/líder… aqui líder==1 sempre
   // (normalize mantém líder positivo; para x^n−q o líder é o coeficiente de x^n == 1).

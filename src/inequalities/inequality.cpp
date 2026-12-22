@@ -18,9 +18,9 @@ std::string_view relation_symbol(Relation relation) {
   return "?";   // fora do enumerador: ausência tipada de diagnostico (nunca palpite)
 }
 
-Expression relation_to_expression(Relation relation, const Expression& lhs,
-                                 const Expression& rhs) {
-  if (lhs.is_null() || rhs.is_null()) return Expression();   // entrada invalida => ausencia
+std::optional<Expression> relation_to_expression(Relation relation, const Expression& lhs,
+                                                 const Expression& rhs) {
+  if (lhs.is_null() || rhs.is_null()) return std::nullopt;   // entrada invalida => ausencia
   switch (relation) {
     case Relation::Equal: return cond_equal(lhs, rhs);
     case Relation::NotEqual: return cond_not_equal(lhs, rhs);
@@ -29,7 +29,7 @@ Expression relation_to_expression(Relation relation, const Expression& lhs,
     case Relation::Greater: return cond_greater(lhs, rhs);
     case Relation::GreaterEqual: return cond_geq(lhs, rhs);
   }
-  return Expression();
+  return std::nullopt;
 }
 
 bool relation_from_expression(const Expression& expression, Relation* out) {
@@ -89,7 +89,7 @@ InequalityConstraint make_constraint(const Expression& lhs, Relation relation,
   return constraint;
 }
 
-Expression constraint_to_expression(const InequalityConstraint& constraint) {
+std::optional<Expression> constraint_to_expression(const InequalityConstraint& constraint) {
   return relation_to_expression(constraint.relation, constraint.lhs, constraint.rhs);
 }
 
@@ -136,16 +136,16 @@ bool system_from_expression(const Expression& expression, InequalitySystem* out)
   return true;
 }
 
-Expression system_to_expression(const InequalitySystem& system) {
+std::optional<Expression> system_to_expression(const InequalitySystem& system) {
   std::vector<Expression> nodes;
   nodes.reserve(system.constraints.size());
   for (const InequalityConstraint& constraint : system.constraints) {
-    Expression node = constraint_to_expression(constraint);
-    if (node.is_null()) return Expression();   // constraint inválido => ausência tipada
-    nodes.push_back(std::move(node));
+    const auto node = constraint_to_expression(constraint);
+    if (!node) return std::nullopt;   // constraint inválido => ausência tipada
+    nodes.push_back(*node);
   }
   if (nodes.size() == 1) return nodes.front();
-  if (nodes.empty()) return Expression();
+  if (nodes.empty()) return std::nullopt;
   // make_fn direto: cond_and/cond_or aceitam apenas initializer_list (aridade literal);
   // a vetor aqui é o MESMO caminho interno das fábricas (make_relation => make_fn).
   return make_fn(system.op == LogicalOperator::Or ? FnKind::EvOr : FnKind::EvAnd,

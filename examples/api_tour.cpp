@@ -482,7 +482,7 @@ void sec_series() {
 void sec_motor_regras() {
   section("motor de regras — tabela por IDENTIDADE de token, outcome com auditoria completa");
   const Identifier u{"u"};
-  RewriteRule atrasada = rule_delayed(1u, variable(u), [u](const MatchResult& m) { return make_pow(m.bound(u), number(2)); });
+  RewriteRule atrasada = rule_delayed(1u, variable(u), [u](const MatchResult& m) { return make_pow(m.bound(u).value(), number(2)); });
   const RewriteTable tabela = RewriteTable().with_rule(Identifier{"f"}, atrasada);
   const RewriteOutcome fins = rewrite(custom_function(Identifier{"f"}, {add({x, y})}), tabela, RewriteOptions{});
   say("  rewrite f(x+y) => applied=" + std::to_string(fins.applied.size()) + " iter=" + std::to_string(fins.iterations) +

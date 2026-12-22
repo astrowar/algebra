@@ -68,7 +68,7 @@ void scenario_ida_e_volta_ast() {
   const auto witness = algebraic_from_expression(cbrt5()).value;
   check(witness.has_value(), "[F4] premissa: ∛5 reconhecido");
   if (!witness) return;
-  const Expression back = witness->to_expression();
+  const Expression back = witness->to_expression().value();
   check(back.type() == NodeType::Pow && expr_equal(full_simplify(back), full_simplify(cbrt5())),
         "[F4] to_expression() volta à AST na forma radical canônica idêntica à entrada");
 }

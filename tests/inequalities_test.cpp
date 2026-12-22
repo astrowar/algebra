@@ -112,7 +112,7 @@ void test_sistemas_pontes() {
   check(system_from_expression(sys_or, &out) && out.op == LogicalOperator::Or &&
             out.constraints.size() == 2,
         "cond_or vira sistema OR");
-  check(system_to_expression(out) == sys_or, "ponte volta ao AST idêntico (roundtrip sistêmico)");
+  check(is_equal(system_to_expression(out), sys_or), "ponte volta ao AST idêntico (roundtrip sistêmico)");
   check(!system_from_expression(cond_and({cond_less(X(), N(0)), sin_of(X())}), &out),
         "filho NÃO-constraint (sin(x) solto) invalida o sistema inteiro (tudo-ou-nada)");
   //_constraint único solto: sistema unitário legítimo.
@@ -357,8 +357,8 @@ void test_equivalencia_por_instanciacao_das_regras() {
       make_constraint(make_mul({N(2), x}), Relation::Less, N(6));                 // 2x < 6
   RuleOutcome divisao = divide_both_sides(original, N(2));                          // (2x)·2⁻¹ < 6·2⁻¹
   check(divisao.ok(), "divideBothSides aplica sobre 2x<6");
-  const Expression antes = constraint_to_expression(original);
-  const Expression depois = constraint_to_expression(divisao.result.constraints[0]);
+  const Expression antes = constraint_to_expression(original).value();
+  const Expression depois = constraint_to_expression(divisao.result.constraints[0]).value();
   for (const long long candidato : {-7LL, 0LL, 2LL, 3LL, 5LL, -4LL}) {
     const auto ligacao = bind(x, N(candidato));
     check(verify_relation(antes, ligacao).verdict == verify_relation(depois, ligacao).verdict,
@@ -388,8 +388,8 @@ void test_normalize_linear_ancora_reduce() {
         "sign_basis='divisor_positivo' (literal canônico de apresentação da prova)");
   // Equivalência witness-a-witness ao redor da fronteira -1/2 (verificação da fase 1 decide
   // as duas formas com o MESMO veredicto — prova operacional da equivalência).
-  const Expression antes = constraint_to_expression(original);
-  const Expression depois = constraint_to_expression(r.result.constraints[0]);
+  const Expression antes = constraint_to_expression(original).value();
+  const Expression depois = constraint_to_expression(r.result.constraints[0]).value();
   for (const long long num : {-3LL, -1LL, 0LL}) {
     const auto ligacao = bind(k, rational(num, 2));   // -3/2, -1/2, 0 em torno da fronteira
     check(verify_relation(antes, ligacao).verdict == verify_relation(depois, ligacao).verdict,
@@ -527,9 +527,9 @@ void test_valor_absoluto_expansoes() {
         "lado sem Fn(Abs,...) => recusa 'abs_pattern_expected' (porta fechada)");
   // Equivalência witness-a-witness da expansão estrita em torno das fronteiras ±3.
   const Expression antes =
-      constraint_to_expression(make_constraint(symmath::abs(x), Relation::Less, N(3)));
-  const Expression janela_esq = constraint_to_expression(menos_que.result.constraints[0]);
-  const Expression janela_dir = constraint_to_expression(menos_que.result.constraints[1]);
+      constraint_to_expression(make_constraint(symmath::abs(x), Relation::Less, N(3))).value();
+  const Expression janela_esq = constraint_to_expression(menos_que.result.constraints[0]).value();
+  const Expression janela_dir = constraint_to_expression(menos_que.result.constraints[1]).value();
   for (const long long candidato : {-4LL, -3LL, 0LL, 3LL, 4LL}) {
     const auto ligacao = bind(x, N(candidato));
     const bool esquerda = verify_relation(janela_esq, ligacao).verdict == RelationVerdict::True_;

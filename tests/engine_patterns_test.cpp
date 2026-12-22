@@ -29,7 +29,7 @@ Expression F(const std::vector<Expression>& args) { return custom_function(Ident
 Expression H(const Expression& arg) { return custom_function(Identifier{"h"}, {arg}); }
 
 bool bound_eq(const MatchResult& result, const char* name, const Expression& expected) {
-  return result.has(Identifier{name}) && expr_equal(result.bound(Identifier{name}), expected);
+  return result.has(Identifier{name}) && is_equal(result.bound(Identifier{name}), expected);
 }
 
 void test_headed_and_literal() {
@@ -154,7 +154,7 @@ void test_replace_all_named() {
   const RewriteRule rule{1,
                          headed(X("f"), {variable(X()), variable(X())}),
                          [](const MatchResult& m) {
-                           return custom_function(Identifier{"p"}, {m.bound(X())});
+                           return custom_function(Identifier{"p"}, {*m.bound(X())});
                          }};
   const Expression input = list({F({A(), A()}), F({A(), B()})});
   const Expression out = replace_all(input, {rule});

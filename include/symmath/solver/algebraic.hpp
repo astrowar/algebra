@@ -43,7 +43,7 @@ class AlgebraicNumber {
   SYMMATH_API const Rational& lower() const { return lower_; }
   SYMMATH_API const Rational& upper() const { return upper_; }
   // Volta à AST na forma radical canonical reduzida: pow(rational(p,d), 1/n).
-  SYMMATH_API Expression to_expression() const;
+  SYMMATH_API std::optional<Expression> to_expression() const;
   // Igualdade EXATA estrutural: mesmo polinômio mínimo E mesmo testemunho de isolamento.
   // Válida porque o mínimo é único por número algébrico (unicidade clássica) e a construção do
   // testemunho é determinística — nunca compara aproximações.

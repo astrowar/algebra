@@ -265,7 +265,10 @@ CompositionOutcome nest_list_core(const Expression& expression, long long times,
 
 ExprFunction apply_term(const Expression& function_term) {
   return [function_term](const Expression& argument) {
-    return term_apply(function_term, argument);
+    // ExprFunction devolve Expression: ausência (nullopt) vira Expression() nulo neste
+    // canal interno (o chamador apply_fn distingue ausência por is_null()).
+    const auto applied = term_apply(function_term, argument);
+    return applied ? *applied : Expression();
   };
 }
 

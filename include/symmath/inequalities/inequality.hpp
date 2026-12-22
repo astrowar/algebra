@@ -33,7 +33,7 @@ enum class Relation { Equal, NotEqual, Less, LessEqual, Greater, GreaterEqual };
 /// Nome ASCII canônico da relação (borda diagnóstica/impressão): "=", "!=", "<", "<=", ">", ">=".
 SYMMATH_API std::string_view relation_symbol(Relation relation);
 /// Nó AST portador da relação (cond_* correspondente). Lados nulos => Expression() nula.
-SYMMATH_API Expression relation_to_expression(Relation relation, const Expression& lhs,
+SYMMATH_API std::optional<Expression> relation_to_expression(Relation relation, const Expression& lhs,
                                               const Expression& rhs);
 /// Inverso de relation_to_expression: reconhece os SEIS nós relacionais binários;
 /// falso para qualquer outro nó (logicos EvAnd/EvOr/EvNot ficam fora — ver InequalitySystem).
@@ -71,7 +71,7 @@ inline bool operator!=(const InequalityConstraint& a, const InequalityConstraint
 SYMMATH_API InequalityConstraint make_constraint(const Expression& lhs, Relation relation,
                                                 const Expression& rhs);
 /// Projeção para AST (o portador único de verdade — ver topo do arquivo).
-SYMMATH_API Expression constraint_to_expression(const InequalityConstraint& constraint);
+SYMMATH_API std::optional<Expression> constraint_to_expression(const InequalityConstraint& constraint);
 /// Reconstrução a partir de um nó relacional binário; falso se o nó não é desigualdade atômica.
 SYMMATH_API bool constraint_from_expression(const Expression& expression,
                                             InequalityConstraint* out);
@@ -92,6 +92,6 @@ struct InequalitySystem {
 /// Falso para qualquer outra forma (ausência tipada, jamais palpite).
 SYMMATH_API bool system_from_expression(const Expression& expression, InequalitySystem* out);
 /// Ponte sistema -> AST: um único constraint vira seu nó direto; n>1 vira cond_and/cond_or.
-SYMMATH_API Expression system_to_expression(const InequalitySystem& system);
+SYMMATH_API std::optional<Expression> system_to_expression(const InequalitySystem& system);
 
 }  // namespace symmath

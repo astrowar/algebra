@@ -194,7 +194,9 @@ sm_status op_eval(const char* const* argv, int argc, sm_result* out) {
           }
         }
         if (any_success && !ambiguous) {
-          e = constraint_to_expression(chosen.result.constraints[0]);
+          const auto converted = constraint_to_expression(chosen.result.constraints[0]);
+          if (!converted) return SYM_OP_NOT_SUPPORTED;
+          e = *converted;
           if (chosen.rule != nullptr && chosen.sign_basis != nullptr) {
             /* [DESIG-PROVA/arbitragem final do dono] A trilha da prova sai NO CANAL CONDITIONS,
              * em português legível (nomes de regra em literal canônico; base do sinal escrita):

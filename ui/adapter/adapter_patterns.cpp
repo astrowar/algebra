@@ -586,7 +586,7 @@ Expression instantiate_template(const Expression& templ, const MatchResult& m, b
         *unbound = true;
         return Expression();
       }
-      return m.bound(name);
+      return m.bound(name).value_or(Expression());
     }
     return templ;
   }

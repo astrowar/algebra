@@ -435,10 +435,10 @@ bool MatchResult::has(const Identifier& name) const {
                      });
 }
 
-Expression MatchResult::bound(const Identifier& name) const {
+std::optional<Expression> MatchResult::bound(const Identifier& name) const {
   for (const auto& entry : bindings_)
     if (entry.first == name) return entry.second;
-  return Expression();
+  return std::nullopt;
 }
 
 // Construção do MatchResult casado: fábrica pública feita sob medida para o motor de

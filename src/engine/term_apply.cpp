@@ -185,15 +185,15 @@ Expression beta_reduce(const Expression& application) {
   return beta_run(application).form;
 }
 
-Expression term_apply(const Expression& function_term, const Expression& argument) {
-  if (function_term.is_null()) return Expression();
+std::optional<Expression> term_apply(const Expression& function_term, const Expression& argument) {
+  if (function_term.is_null()) return std::nullopt;
   const Expression applied = apply_function(function_term, {argument});
   if (is_held(function_term) || is_inactive(function_term)) return applied;
   // [SHC-205 / DIR-8] Refusal beats publication: on ceiling exceedance the pure face answers with
   // honest absence instead of leaking a partial residual as a successful value. Below the ceiling the
   // behaviour is byte-identical to the previous contract (drift zero measured on the corpus).
   const BetaRun run = beta_run(applied);
-  if (run.capped) return Expression();
+  if (run.capped) return std::nullopt;
   return run.form;
 }
 
