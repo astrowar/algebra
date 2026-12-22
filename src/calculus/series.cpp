@@ -801,7 +801,8 @@ SeriesData differentiate_series(const SeriesData& data) {
 Result<Expression> series_coefficient(const SeriesData& data, long long k) {
   if (k < 0)
     return Error{FailureKind::InvalidArgument, "series_coefficient: índice negativo é entrada inválida"};
-  if (data.expression.is_null()) return Expression();   // série inexistente: ausência preservada
+  if (data.expression.is_null())
+    return Error{FailureKind::NotSupported, "series_coefficient: série inexistente (ausência)"};
   return coefficient(normal_series(data), data.variable, k);
 }
 

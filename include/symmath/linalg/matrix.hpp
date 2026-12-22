@@ -54,7 +54,8 @@ class Matrix {
   // estruturada e coisa de RETORNO de extracao, nao de coordenada inexistente.
   SYMMATH_API Expression at(long long row, long long column) const;
 
-  // Variante defensiva: devolve nulo em vez de reportar erro. Use quando a coordenada vem de fora.
+  // Variante defensiva: devolve std::nullopt em vez de reportar erro. Use quando a
+  // coordenada vem de fora. Ausência é optional — Expression() nulo não existe.
   SYMMATH_API std::optional<Expression> try_at(long long row, long long column) const;
 
   SYMMATH_API Matrix with_entry(long long row, long long column, const Expression& value) const;

@@ -25,12 +25,12 @@ std::optional<long long> integral_order(const Expression& order) {
   return int_literal(order);
 }
 
-Expression apply_order(const Expression& expression, const Expression& variable, long long order,
-                       const Assumptions& assumptions) {
+std::optional<Expression> apply_order(const Expression& expression, const Expression& variable,
+                                      long long order, const Assumptions& assumptions) {
   Expression current = expression;
   for (long long step = 0; step < order; ++step) {
     auto next = diff_core(current, variable, assumptions);
-    if (!next) return Expression();
+    if (!next) return std::nullopt;   // verificação: fora das regras — ausência, não erro
     current = *next;
   }
   return current;
@@ -144,7 +144,10 @@ Result<Expression> differentiate(const Expression& expression, const Expression&
                                  long long order) {
   if (order < 0)
     return Error{FailureKind::InvalidArgument, "differentiate: ordem negativa — use integrate()"};
-  return apply_order(expression, variable, order, Assumptions{});
+  const auto result = apply_order(expression, variable, order, Assumptions{});
+  if (!result)
+    return Error{FailureKind::NotSupported, "differentiate: fora das regras de derivação"};
+  return *result;
 }
 
 Result<Expression> differentiate(const Expression& expression, std::initializer_list<DiffVar> variables) {
@@ -153,12 +156,15 @@ Result<Expression> differentiate(const Expression& expression, std::initializer_
   Expression current = expression;
   for (const DiffVar& entry : variables) {
     const auto order = integral_order(entry.order);
-    if (!order) return Expression();  // fracionária/simbólica/fora-do-intervalo: ausência
+    if (!order)
+      return Error{FailureKind::NotSupported,
+                   "differentiate: ordem fracionária/simbólica/fora-do-intervalo"};
     if (*order < 0)
       return Error{FailureKind::InvalidArgument, "differentiate: ordem negativa — use integrate()"};
     auto next = apply_order(current, entry.variable, *order, Assumptions{});
-    if (next.is_null()) return Expression();
-    current = next;
+    if (!next)
+      return Error{FailureKind::NotSupported, "differentiate: fora das regras de derivação"};
+    current = *next;
   }
   return current;
 }
@@ -258,12 +264,14 @@ Result<Expression> mixed_partial_of(const Expression& function_term, const std::
   for (const DiffVar& entry : entries) {
     const auto order = integral_order(entry.order);
     if (!order)
-      return Expression();   // fracionária/simbólica/fora-do-intervalo: ausência honesta (irmãs)
+      return Error{FailureKind::NotSupported,
+                   "mixed_partial_of: ordem fracionária/simbólica/fora-do-intervalo"};
     if (*order < 0)
       return Error{FailureKind::InvalidArgument,
                    "mixed_partial_of: ordem negativa — use integrate()"};
     auto pair = mixed_pair(entry);
-    if (!pair) return Expression();
+    if (!pair)
+      return Error{FailureKind::NotSupported, "mixed_partial_of: par (variável, ordem) ilegível"};
     if (*order != 0) all_zero = false;
     pairs.push_back(*pair);
   }

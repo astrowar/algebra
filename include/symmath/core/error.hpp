@@ -1,10 +1,13 @@
 // Erro tipado + retorno inteligente por variante — o canal de recusa das faces de
 // entrada do usuário (decisão do dono, dez/2026).
 //
-// Regra da casa: quem chama uma face que devolve Result<T> discrimina o caso — não há
-// null object circulando como se fosse valor e não há parâmetro `err` para esquecer.
-// `Error` carrega FailureKind tipado + reason estático (literal, sem alocação).
-// Faces com result struct próprio (SeriesData, IntegrationResult, SolutionSet, …) já
+// Modelo da casa (três canais, sem Expression() nulo):
+//   * std::optional<T> — VERIFICAÇÃO/teste (try_rational, lookups): ausência não é erro;
+//   * Result<T>        — valor OU erro previsível de entrada (Result<T> = variant<T, Error>);
+//   * Expression() nulo — PROIBIDO como sentinela: ausência em face Result vira
+//     Error{FailureKind::NotSupported, reason}; em face de verificação, std::nullopt.
+// Quem chama uma face Result discrimina o caso — não há null object circulando como se
+// fosse valor. Faces com result struct próprio (SeriesData, IntegrationResult, …) já
 // coletam em `failure`/`refusal` e não migram para cá. reject() (core/trap.hpp) reserva-se
 // a invariantes de PROGRAMAÇÃO — nunca a entrada do usuário.
 #pragma once

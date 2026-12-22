@@ -31,8 +31,8 @@ struct NumericFromExpression {
 
 SYMMATH_API NumericFromExpression numeric_from_expression(const Expression& expression);
 
-// Direção inversa: nullopt somente quando o mundo exato não cabe no contrato da facade
-// (MachineReal sempre volta, rotulado ~).
+// Direção inversa: std::nullopt somente quando o mundo exato não cabe no contrato da
+// facade (MachineReal sempre volta, rotulado ~). Ausência é optional — nunca Expression() nulo.
 SYMMATH_API std::optional<Expression> expression_from_numeric(const NumericValue& value);
 
 }  // namespace symmath

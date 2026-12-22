@@ -126,7 +126,8 @@ Expression Matrix::at(long long row, long long column) const {
 
 std::optional<Expression> Matrix::try_at(long long row, long long column) const {
   if (row < 1 || column < 1 || row > rows_ || column > cols_) return std::nullopt;
-  return entry_or_null(data_, row, column);
+  const Expression entry = entry_or_null(data_, row, column);
+  return entry.is_null() ? std::nullopt : std::optional<Expression>{entry};
 }
 
 Matrix Matrix::with_entry(long long row, long long column, const Expression& value) const {
