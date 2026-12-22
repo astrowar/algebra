@@ -44,7 +44,7 @@ void* operator new(std::size_t n) {
   ++g_allocs;
   g_bytes += n;
   char* raw = static_cast<char*>(std::malloc(n + kPrefix));
-  if (!raw) throw std::bad_alloc();
+  if (!raw) std::abort();  // exception-free: operator new sem unwind encerra em vez de lançar
   auto* prefix = reinterpret_cast<BlockPrefix*>(raw);
   prefix->size = n;
   g_live += n;

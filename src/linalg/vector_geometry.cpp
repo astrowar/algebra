@@ -5,7 +5,6 @@
 #include "symmath/linalg/vector_geometry.hpp"
 
 #include <optional>
-#include <stdexcept>
 #include <string>
 
 #include "internal/ast_args.hpp"

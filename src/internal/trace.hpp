@@ -7,7 +7,7 @@
 // orcamento por modulo (build-embed nunca define o flag). See docs/trace_design.md.
 //
 // Contrato C1: no caminho shipped nada aqui existe, logo nada viola pureza. Em build de diagnostico
-// (opt-in, como SYMMATH_ALLOW_EXCEPTIONS trata excecoes fora do embarcado) o coletor usa um vetor
+// (opt-in via SYMMATH_TRACE) o coletor usa um vetor
 // estatico sem sincronizacao: aceitável apenas nesse modo — builds de investigacao sao single-thread
 // por convencao e o dreno (trace_drain) zera a colecao.
 #pragma once

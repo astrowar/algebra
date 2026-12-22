@@ -1247,17 +1247,8 @@ bool extract_level(int idx, const std::vector<Replacement>& partial,
   std::vector<Expression> univariates;
   for (const Expression& poly : basis) {
     Expression substituted;
-#ifndef SYMMATH_NO_EXCEPTIONS
-    try {
-      substituted = expand(substitute(poly, partial));
-    } catch (...) {
-      *refusal = "groebner_substitution_failed";
-      return false;
-    }
-#else
     /* Sem excecoes o callee faz trap (canal documentado do perfil); o catch e' rede de host. */
     substituted = expand(substitute(poly, partial));
-#endif
     if (min_var_position(substituted, unknowns) < 0) {
       /* constante apos substituicao: nao nula mata o ramo; nula e trivial. */
       if (const auto rat = substituted.try_rational(); rat.has_value() && !rat->is_zero()) return true;
@@ -1280,15 +1271,7 @@ bool extract_level(int idx, const std::vector<Replacement>& partial,
   }
   Expression gcd_poly = univariates.front();
   for (std::size_t k = 1; k < univariates.size(); ++k) {
-#ifndef SYMMATH_NO_EXCEPTIONS
-    try {
-      gcd_poly = polynomial_gcd(gcd_poly, univariates[k]);
-    } catch (...) {
-      gcd_poly = Expression();
-    }
-#else
     gcd_poly = polynomial_gcd(gcd_poly, univariates[k]);
-#endif
     if (gcd_poly.is_null()) {
       *refusal = "groebner_univariate_unsolved";
       return false;
@@ -1299,16 +1282,7 @@ bool extract_level(int idx, const std::vector<Replacement>& partial,
     return true;
   }
   SolutionSet roots;
-#ifndef SYMMATH_NO_EXCEPTIONS
-  try {
-    roots = solve_one({cond_equal(gcd_poly, number(0))}, var, Assumptions(), SolveOptions());
-  } catch (...) {
-    *refusal = "groebner_univariate_unsolved";
-    return false;
-  }
-#else
   roots = solve_one({cond_equal(gcd_poly, number(0))}, var, Assumptions(), SolveOptions());
-#endif
   if (roots.failure != FailureKind::None || (roots.solutions.empty() && !roots.proven_empty())) {
     *refusal = "groebner_univariate_unsolved";
     return false;

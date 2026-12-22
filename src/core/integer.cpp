@@ -8,7 +8,6 @@
 
 #include <algorithm>
 #include <ostream>
-#include <stdexcept>
 #include <string>
 
 namespace symmath {
@@ -140,32 +139,21 @@ Limbs& Limbs::operator=(Limbs&& other) noexcept {
 }
 
 std::uint32_t& Limbs::at(std::size_t index) {
-#ifndef SYMMATH_NO_EXCEPTIONS
-  if (index >= size()) throw std::out_of_range("integer/Limbs::at: índice fora do intervalo");
-#else
-  // Perfil embarcado (-fno-exceptions): contrato idêntico via canal único de trap (core/trap.hpp).
+  // Exception-free: índice fora do bound é invariante quebrada — trap via canal único
+  // (core/trap.hpp). Chamadores validam o bound ANTES de chamar (prevenção, não captura).
   if (index >= size()) reject("integer/Limbs::at: índice fora do intervalo");
-#endif
   return data()[index];
 }
 
 const std::uint32_t& Limbs::at(std::size_t index) const {
-#ifndef SYMMATH_NO_EXCEPTIONS
-  if (index >= size()) throw std::out_of_range("integer/Limbs::at: índice fora do intervalo");
-#else
   if (index >= size()) reject("integer/Limbs::at: índice fora do intervalo");
-#endif
   return data()[index];
 }
 
 std::uint32_t Limbs::back() const { return at(size() - 1); }
 
 void Limbs::pop_back() {
-#ifndef SYMMATH_NO_EXCEPTIONS
-  if (empty()) throw std::out_of_range("integer/Limbs::pop_back: armazenamento vazio");
-#else
   if (empty()) reject("integer/Limbs::pop_back: armazenamento vazio");
-#endif
   meta_ = (meta_ & ~kSizeMask) | static_cast<std::uint32_t>(size() - 1);
 }
 

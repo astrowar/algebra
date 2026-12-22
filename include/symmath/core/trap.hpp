@@ -4,10 +4,10 @@
 // Isso custa ~15% do binário (.eh_frame + .gcc_except_table medidos com bloaty), caro num MCU. Em
 // vez de espalhar `#ifdef` pelos sítios de validação, todos passam por AQUI.
 //
-// Dois comportamentos, escolhidos em tempo de COMPILAÇÃO e nunca em execução:
-//   * padrão                     — lança exceção derivada de std::logic_error/overflow_error;
-//   * SYMMATH_NO_EXCEPTIONS      — chama o gancho de plataforma (padrão: abort) sem desempilhar.
-//     Em alvo embarcado entrada inválida é erro de PROGRAMAÇÃO, não condição recuperável.
+// Comportamento único, em todo perfil (exception-free desde dez/2026): chama o gancho de
+// plataforma (padrão: abort) sem desempilhar. Entrada inválida que é condição de USUÁRIO
+// nunca chega aqui — é coletada por parâmetro `err` (core/error.hpp) antes da chamada;
+// reject() reserva-se a invariantes de programação quebradas.
 //
 // Recuperabilidade não se perde: quem precisa validar sem romper usa os acessores defensivos
 // (`try_rational()`, `try_symbol_identity()`, `try_fn_kind()`) antes de construir.

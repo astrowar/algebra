@@ -20,16 +20,14 @@
 //   span(a, b)              intervalo INCLUSIVO; a > b produz selecao VAZIA (nao erro)
 //   qualquer indice fora dos limites                 -> Expression() (ausencia)
 //
-// Politicas adotadas: indice invalido por construcao = excecao na fabrica (InvalidArgument);
-// sob SYMMATH_NO_EXCEPTIONS esse mesmo ponto vira trap de plataforma (abort, sem unwinding) —
-// ver core/trap.hpp; o contrato dos dois perfis é um só, escolhido em tempo de compilação.
+// Politicas adotadas: indice invalido por construcao = trap de plataforma (abort, sem
+// unwinding) via reject() — ver core/trap.hpp; exception-free em todo perfil.
 // indice valido porem fora do alvo = ausencia estruturada (Expression()), nunca zero,
 // lista vazia nem silencio. A escolha fica registrada aqui antes da implementacao.
 #pragma once
 #include "symmath/core/api.hpp"
 
 #include "symmath/core/trap.hpp"
-#include <stdexcept>
 
 namespace symmath {
 

@@ -4,13 +4,12 @@
   "configurePresets": [
     {
       "name": "host-dev",
-      "displayName": "Host dev/test — exceptions ON (alloc_stress) + lib -O2 (DEV_OPT)",
-      "description": "Configuração canônica de desenvolvimento/testes em host. Exceções são diagnóstico: o caminho embarcado permanece exception-free por padrão.",
+      "displayName": "Host dev/test — exception-free + lib -O2 (DEV_OPT)",
+      "description": "Configuração canônica de desenvolvimento/testes em host. Exception-free em todo perfil; erros de usuário coletados por parâmetro err.",
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
-        "SYMMATH_ALLOW_EXCEPTIONS": "ON",
         "SYMMATH_DEV_OPT": "ON"
       }
     },

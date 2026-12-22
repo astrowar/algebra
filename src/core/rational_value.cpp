@@ -4,7 +4,6 @@
 #include "symmath/core/trap.hpp"
 
 #include <ostream>
-#include <stdexcept>
 
 namespace symmath {
 

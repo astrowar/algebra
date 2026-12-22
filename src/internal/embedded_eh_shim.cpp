@@ -8,9 +8,7 @@
 // demangler nunca entra no link. Medição do ganho vive em docs/size_ledger.md §9.
 //
 // Semântica: quem chamar recebe ausência honesta (nullptr + status=-1 inválido), nunca palpite.
-// Fora do perfil embarcado (exceções LIGADAS) este arquivo compila VAZIO — nada muda no host.
-#if defined(SYMMATH_NO_EXCEPTIONS)
-
+// Exception-free em todo perfil (desde dez/2026): o shim é incondicional — nada lança.
 #include <cstddef>
 
 // A symbolagem da ABI Itanium é C-LINKAGE (nm do vterminate mostra __cxa_demangle sem mangling);
@@ -19,5 +17,3 @@ extern "C" char *__cxa_demangle(const char *, char *, size_t *, int *status) {
   if (status != nullptr) *status = -1;
   return nullptr;
 }
-
-#endif  // SYMMATH_NO_EXCEPTIONS

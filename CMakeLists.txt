@@ -6,19 +6,11 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 # --- Opções de build ---------------------------------------------------------
-# O modo embarcado troca o mecanismo de erro (exceção -> trap) e compacta o link; nenhum dos dois
-# muda a API pública, apenas como entrada inválida se manifesta em tempo de execução.
-# Requisito do projeto: exception-free por OBRIGATÓRIO. Exceções existem apenas como opção de
-# diagnóstico em host (SYMMATH_ALLOW_EXCEPTIONS); no caminho embarcado a entrada inválida vira trap
-# (abort ou gancho SYMMATH_TRAP da plataforma).
-option(SYMMATH_ALLOW_EXCEPTIONS
-       "Habilita lançamentos para diagnóstico em host (NÃO é o caminho embarcado)" OFF)
-
-if(NOT SYMMATH_ALLOW_EXCEPTIONS)
-  set(SYMMATH_NO_EXCEPTIONS ON)
-else()
-  set(SYMMATH_NO_EXCEPTIONS OFF)
-endif()
+# Exception-free por OBRIGATÓRIO em TODO perfil (decisão do dono, dez/2026): nenhum código
+# lança exceção. Entrada inválida vira trap (abort ou gancho SYMMATH_TRAP da plataforma) via
+# reject() — erros de usuário são coletados por parâmetro `err` (core/error.hpp) ANTES de
+# qualquer chamada que poderia dispará-lo; o trap reserva-se a invariantes de programação.
+set(SYMMATH_NO_EXCEPTIONS ON)
 option(SYMMATH_EMBEDDED_FLAGS
        "-ffunction-sections/-fdata-sections + --gc-sections (~40%% menos binário)" OFF)
 option(SYMMATH_NO_IO
@@ -193,16 +185,16 @@ target_compile_features(symmath PUBLIC cxx_std_23)
 
 # A definição viaja com o alvo: quem inclui os headers precisa saber qual modo está compilado.
 target_compile_definitions(symmath PUBLIC
-  $<$<BOOL:${SYMMATH_NO_EXCEPTIONS}>:SYMMATH_NO_EXCEPTIONS>
+  SYMMATH_NO_EXCEPTIONS
   # Perfil embarcado: nem o header declara stream, então nenhum TU puxa iostream por engano.
   $<$<BOOL:${SYMMATH_NO_IO}>:SYMMATH_NO_IO>
   # Toggle de tracing: viaja com o alvo para que testes/consumidores vejam os mesmos modo compilado.
   $<$<BOOL:${SYMMATH_TRACE}>:SYMMATH_TRACE=1>)
 
-if(SYMMATH_NO_EXCEPTIONS AND NOT MSVC)
+if(NOT MSVC)
   # Sem unwind tables nem typeinfo: são os ~15% de .eh_frame/.gcc_except_table medidos com bloaty.
   target_compile_options(symmath PUBLIC -fno-exceptions -fno-rtti)
-elseif(SYMMATH_NO_EXCEPTIONS AND MSVC)
+else()
   target_compile_options(symmath PUBLIC /GR-)
 endif()
 
@@ -264,14 +256,10 @@ add_test(NAME demo_ode_adaptive COMMAND demo_ode_adaptive)
 # substitui operator new/delete para contar alocações (a contaminação do contador fica neste
 # executável, nunca nos alvos de contrato das famílias). Pins RED-first calibrados em
 # evidence/probe_r3_calib3.cpp; tetos e números medidos em evidence/alloc_progress.md.
-# Diagnóstico HOST: usa try/catch, logo só existe com SYMMATH_ALLOW_EXCEPTIONS (perfil embed
-# é -fno-exceptions por construção; sem o gate o build embed quebrava neste alvo em qualquer
-# toolchain — medido no WSL/GCC 15, docs/size_ledger.md §22).
-if(SYMMATH_ALLOW_EXCEPTIONS)
-  add_executable(symmath_alloc_stress tests/alloc_stress_test.cpp)
-  target_link_libraries(symmath_alloc_stress PRIVATE symmath)
-  add_test(NAME alloc_stress COMMAND symmath_alloc_stress)
-endif()
+# Exception-free em todo perfil: o operator new de contagem aborta em vez de lançar bad_alloc.
+add_executable(symmath_alloc_stress tests/alloc_stress_test.cpp)
+target_link_libraries(symmath_alloc_stress PRIVATE symmath)
+add_test(NAME alloc_stress COMMAND symmath_alloc_stress)
 
 enable_testing()
 # [INFRA-TEST-SPEED] Alvos de teste POR FAMÍLIA/MÓDULO: cada família SYM_MATH_REGISTER linka em seu

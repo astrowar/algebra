@@ -3,7 +3,6 @@
 #include "symmath/linalg/matrix.hpp"
 
 #include <limits>
-#include <stdexcept>
 #include <string>
 
 #include "symmath/core/trap.hpp"
