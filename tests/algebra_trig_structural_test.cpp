@@ -158,35 +158,35 @@ void test_complex_conjugado() {
   check(complex_conjugate_report(Expression()).failure == FailureKind::InvalidArgument,
         "conjugate_report: entrada nula é InvalidArgument");
   check(!complex_abs_report(cz(3, 4)).failed(), "abs_report: |3+4i| = 5 fecha failure None");
-  check(complex_conjugate(cz(3, 4)) == cz(3, -4), "CM01: conj(3+4i)=3-4i");
-  check(complex_conjugate(complex_conjugate(cz(3, 4))) == cz(3, 4), "CM01: conj(conj(z))=z");
-  check(complex_conjugate(number(5)) == number(5), "coerção: conj(5)=5 (parte imag nula)");
-  check(complex_conjugate(cz(3, 0)) == number(3), "REP01/CMP07: conj(3+0i)=3");
+  check(is_equal(complex_conjugate(cz(3, 4)), cz(3, -4)), "CM01: conj(3+4i)=3-4i");
+  check(is_equal(complex_conjugate(*complex_conjugate(cz(3, 4))), cz(3, 4)), "CM01: conj(conj(z))=z");
+  check(is_equal(complex_conjugate(number(5)), number(5)), "coerção: conj(5)=5 (parte imag nula)");
+  check(is_equal(complex_conjugate(cz(3, 0)), number(3)), "REP01/CMP07: conj(3+0i)=3");
   check(complex_expand(cz(3, 0)) == number(3), "REP01: 3+0i colapsa para 3");
-  check(complex_conjugate(constant("I")) == mul({number(-1), constant("I")}), "conj(i)=-i");
-  check(complex_conjugate(add({cz(1, 2), cz(3, -4)})) == cz(4, 2),
+  check(is_equal(complex_conjugate(constant("I")), mul({number(-1), constant("I")})), "conj(i)=-i");
+  check(is_equal(complex_conjugate(add({cz(1, 2), cz(3, -4)})), cz(4, 2)),
         "CM04: conj((1+2i)+(3-4i))=conj(4-2i)=4+2i");
-  check(complex_conjugate(add({pow(cz(1, 1), 2), constant("I")})) ==
-            add({pow(cz(1, -1), 2), mul({number(-1), constant("I")})}),
+  check(is_equal(complex_conjugate(add({pow(cz(1, 1), 2), constant("I")})),
+            add({pow(cz(1, -1), 2), mul({number(-1), constant("I")})})),
         "CM04: conj((1+i)²+i)=(1-i)²-i (distribuição)");
-  check(complex_conjugate(mul({pow(cz(2, 1), 3), constant("I")})) ==
-            mul({pow(cz(2, -1), 3), mul({number(-1), constant("I")})}),
+  check(is_equal(complex_conjugate(mul({pow(cz(2, 1), 3), constant("I")})),
+            mul({pow(cz(2, -1), 3), mul({number(-1), constant("I")})})),
         "CM05: conj((2+i)³·i)=(2-i)³·(-i) (distribuição)");
-  check(complex_conjugate(X()).is_null(), "conj(x) fora do alcance = ausencia");
-  check(complex_abs(X()).is_null(), "|x| fora do alcance = ausencia");
+  check(!complex_conjugate(X()).has_value(), "conj(x) fora do alcance = ausencia");
+  check(!complex_abs(X()).has_value(), "|x| fora do alcance = ausencia");
 }
 
 // Módulo exato quando quadrado perfeito e simbólico (definição clássica) quando não; D28: par
 // declarado real pelo chamador dá |x+iy| = sqrt(x²+y²).
 void test_complex_modulo() {
-  check(complex_abs(number(-5)) == number(5), "|−5|=5 exato (módulo de real)");
-  check(complex_abs(cz(3, 4)) == number(5), "CX-14: |3+4i|=5 EXATO (quadrado perfeito)");
-  check(complex_expand(mul({cz(3, 4), complex_conjugate(cz(3, 4))})) == number(25),
+  check(is_equal(complex_abs(number(-5)), number(5)), "|−5|=5 exato (módulo de real)");
+  check(is_equal(complex_abs(cz(3, 4)), number(5)), "CX-14: |3+4i|=5 EXATO (quadrado perfeito)");
+  check(complex_expand(mul({cz(3, 4), *complex_conjugate(cz(3, 4))})) == number(25),
         "CM02: z·conj(z)=a²+b²=25");
-  check(complex_abs(cz(1, 1)) == sqrt(number(2)), "|1+i|=sqrt(2) (forma simbólica exata)");
-  check(complex_abs(constant("I")) == number(1), "|i|=1");
-  check(complex_abs(complex_number(X(), Y())) ==
-            sqrt(add({make_pow(X(), number(2)), make_pow(Y(), number(2))})),
+  check(is_equal(complex_abs(cz(1, 1)), sqrt(number(2))), "|1+i|=sqrt(2) (forma simbólica exata)");
+  check(is_equal(complex_abs(constant("I")), number(1)), "|i|=1");
+  check(is_equal(complex_abs(complex_number(X(), Y())),
+            sqrt(add({make_pow(X(), number(2)), make_pow(Y(), number(2))}))),
         "|x+iy|=sqrt(x²+y²) (definição clássica, confiança D28)");
 }
 
@@ -715,7 +715,7 @@ void shc093a_prep_fecho_aditivo_e_norma() {
   for (const ComplexCase& c : corpus) {
     const Expression z =
         complex_number(number(c.real), make_mul({number(c.coef), sqrt(number(c.rad))}));
-    const Expression conj_z = complex_conjugate(z);
+    const Expression conj_z = complex_conjugate(z).value();
     // (i) FECHO-aditivo: z+c̄z = 2a EXATO (esperado independente por linha).
     pending_collapse_check(equivalent(full_simplify(make_add({z, conj_z})), number(2 * c.real)),
         "[SHC-093A-prep (i)] fecho-aditivo z+c̄z = " + std::to_string(2 * c.real) + " para re=" +
@@ -734,8 +734,8 @@ void shc093a_prep_fecho_aditivo_e_norma() {
 void shc093a_prep_honestidade_enquanto_opaco() {
   group("shc093a_prep_honestidade");
   const Expression z = complex_number(number(1), sqrt(number(2)));
-  const Expression sum = full_simplify(make_add({z, complex_conjugate(z)}));
-  const Expression prod = make_mul({z, complex_conjugate(z)});
+  const Expression sum = full_simplify(make_add({z, complex_conjugate(z).value()}));
+  const Expression prod = make_mul({z, complex_conjugate(z).value()});
   check(!equivalent(sum, number(3)) && !equivalent(prod, number(4)),
         "[SHC-093A-prep (iii)] HONESTIDADE: nenhuma publicação afirma valor-FALSO enquanto não "
         "colapsa (claim-correto ≠ claim-errado em qualquer estado)");
@@ -747,8 +747,8 @@ void shc093a_prep_determinismo() {
   group("shc093a_prep_determinismo");
   const Expression z = complex_number(number(2), sqrt(number(3)));
   const auto formas = [](const Expression& w) {
-    return format(full_simplify(make_add({w, complex_conjugate(w)}))) + "|" +
-           format(expand(make_mul({w, complex_conjugate(w)})));
+    return format(full_simplify(make_add({w, complex_conjugate(w).value()}))) + "|" +
+           format(expand(make_mul({w, complex_conjugate(w).value()})));
   };
   const std::string primeira = formas(z);
   bool igual = true;

@@ -140,9 +140,9 @@ void sec_inteiros_racionais() {
 void sec_complexos() {
   section("complexos Q(i) — nos Complex tipados, nao double disfarçado");
   const Expression um_mais_i = complex_number(number(1), imaginary_unit());
-  say("  1+i            => " + format(um_mais_i) + " re=" + format(complex_real_part(um_mais_i)) +
-      " im=" + format(complex_imaginary_part(um_mais_i)));
-  say("  conjugado/mod  => " + simp(complex_conjugate(um_mais_i)) + " | " + simp(complex_abs(um_mais_i)));
+  say("  1+i            => " + format(um_mais_i) + " re=" + format(complex_real_part(um_mais_i).value()) +
+      " im=" + format(complex_imaginary_part(um_mais_i).value()));
+  say("  conjugado/mod  => " + simp(complex_conjugate(um_mais_i).value()) + " | " + simp(complex_abs(um_mais_i).value()));
   // NAO colapsa para -1: a checagem de identidade pi-transcendente ainda nao existe (gap declarado).
   say("  e^(i*pi)       => " + format(exp(pi() * imaginary_unit())) + " (NAO colapsa: ver gap acima)");
   say("  ilha numerica  => " + format(approximate(Numeric{2.5})) + " approx?=" +

@@ -494,9 +494,9 @@ void tstress_complex() {
   }
   {
     // Bordas algébricas de transporte: conjugado e módulo de literais Q(i).
-    check(format(complex_conjugate(complex_number(number(1), number(2)))) == "1-2I",
+    check(format(complex_conjugate(complex_number(number(1), number(2))).value()) == "1-2I",
           "C-ok-10 complex_conjugate(1+2i)=='1-2i'");
-    check(format(complex_abs(complex_number(number(3), number(4)))) == "5",
+    check(format(complex_abs(complex_number(number(3), number(4))).value()) == "5",
           "C-ok-10b complex_abs(3+4i)=='5' (quadrado perfeito exato)");
   }
 

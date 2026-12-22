@@ -368,8 +368,8 @@ SYMMATH_API Expression approximate(Numeric value);
 SYMMATH_API bool is_approximate(const Expression& value);
 SYMMATH_API Numeric numeric_value_of(const Expression& value);   // Numeric() se não for aproximado
 
-SYMMATH_API Expression complex_real_part(const Expression& value);      // Expression() se não for Complex
-SYMMATH_API Expression complex_imaginary_part(const Expression& value); // Expression() se não for Complex
+SYMMATH_API std::optional<Expression> complex_real_part(const Expression& value);      // std::nullopt se não for Complex
+SYMMATH_API std::optional<Expression> complex_imaginary_part(const Expression& value); // std::nullopt se não for Complex
 SYMMATH_API bool is_complex_number(const Expression& value);
 
 /// Inteiro como Expressão (nó Rational com denominador 1). Ex.: `number(3) + x` constrói add.
@@ -602,6 +602,13 @@ SYMMATH_API Expression coth(const Expression& x);
 /// NÃO executa simplificação: `expr_equal(x + y, y + x)` é false até haver canonicalização —
 /// equivalência matemática vive em equivalent() (core/equivalence.hpp).
 SYMMATH_API bool expr_equal(const Expression& a, const Expression& b);   // igualdade estrutural
+// Igualdade estrutural com overloads de std::optional: chamadores de faces de verificação
+// (std::optional<Expression>) comparam direto, sem envolver o esperado em optional nem
+// desempacotar com .value(). Dois optionals ausentes contam como iguais; ausente vs valor, não.
+SYMMATH_API bool is_equal(const Expression& a, const Expression& b);
+SYMMATH_API bool is_equal(const std::optional<Expression>& a, const Expression& b);
+SYMMATH_API bool is_equal(const Expression& a, const std::optional<Expression>& b);
+SYMMATH_API bool is_equal(const std::optional<Expression>& a, const std::optional<Expression>& b);
 /// Número total de nós da floresta (raiz incluída). Expressão nula conta 0.
 SYMMATH_API std::size_t count_nodes(const Expression& e);
 

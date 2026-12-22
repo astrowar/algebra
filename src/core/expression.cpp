@@ -407,13 +407,13 @@ bool is_complex_number(const Expression& value) {
   return !value.is_null() && value.type() == NodeType::Complex;
 }
 
-Expression complex_real_part(const Expression& value) {
-  if (!is_complex_number(value) || ast_arg_count(value) == 0) return Expression();
+std::optional<Expression> complex_real_part(const Expression& value) {
+  if (!is_complex_number(value) || ast_arg_count(value) == 0) return std::nullopt;
   return ast_arg_at(value, 0);
 }
 
-Expression complex_imaginary_part(const Expression& value) {
-  if (!is_complex_number(value) || ast_arg_count(value) < 2) return Expression();
+std::optional<Expression> complex_imaginary_part(const Expression& value) {
+  if (!is_complex_number(value) || ast_arg_count(value) < 2) return std::nullopt;
   return ast_arg_at(value, 1);
 }
 
@@ -556,6 +556,20 @@ Expression coth(const Expression& x) {
 // Igualdade estrutural COMPLETA: além de tipo e operandos, le os payloads discriminantes que
 // structural_order já usa (extended_kind, numeric_payload bit-exato, fn_payload.identity) — F1:
 // +inf nunca pode ser igual a Indeterminate, approx(0.5) != approx(0.25), f != g.
+bool is_equal(const Expression& a, const Expression& b) { return expr_equal(a, b); }
+
+bool is_equal(const std::optional<Expression>& a, const Expression& b) {
+  return a.has_value() && expr_equal(*a, b);
+}
+
+bool is_equal(const Expression& a, const std::optional<Expression>& b) {
+  return b.has_value() && expr_equal(a, *b);
+}
+
+bool is_equal(const std::optional<Expression>& a, const std::optional<Expression>& b) {
+  return a.has_value() == b.has_value() && (!a || expr_equal(*a, *b));
+}
+
 bool expr_equal(const Expression& a, const Expression& b) {
   if (a.is_null() || b.is_null()) return a.is_null() && b.is_null();
   if (a.type() != b.type()) return false;

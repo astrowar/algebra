@@ -487,9 +487,9 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
        * (CM01–CM05 do contrato da lib). Fora do alcance a lib devolve AUSÊNCIA e a borda a
        * publica como recusa nomeada — jamais z mudo fingindo conjugação (contrato DES-12). */
       if (args.size() != 1u) return conv_refuse("conj_arity");
-      const Expression c = symmath::complex_conjugate(args[0]);
-      if (c.is_null()) return conv_refuse("conjugate_out_of_scope");
-      *out = c;
+      const auto c = symmath::complex_conjugate(args[0]);
+      if (!c) return conv_refuse("conjugate_out_of_scope");
+      *out = *c;
       return true;
     }
     if (name == "abs_c") {
@@ -497,7 +497,7 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
        * quadrado perfeito (|3+4i|=5, par 3-4-5 clássico); caso contrário a forma simbólica
        * sqrt(re²+im²) exata (|1+i|=√2) — aproximação nunca promovida a exato em silencio. */
       if (args.size() != 1u) return conv_refuse("abs_c_arity");
-      const Expression m = symmath::complex_abs(args[0]);
+      const Expression m = symmath::complex_abs(args[0]).value();
       if (m.is_null()) return conv_refuse("complex_abs_out_of_scope");
       *out = m;
       return true;

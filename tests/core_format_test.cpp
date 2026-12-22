@@ -77,7 +77,7 @@ void test_cpl07_denominador_preservado() {
   // PROVA POR ROUND-TRIP em ℚ exato (não só string): as partes reconstruídas batem com os
   // literais de entrada — sem aproximação decimal (ilha Numeric intocada, D29).
   const Expression z = complex_number(rational(1, 2), rational(-3, 4));
-  check(complex_real_part(z) == rational(1, 2) && complex_imaginary_part(z) == rational(-3, 4),
+  check(is_equal(complex_real_part(z), rational(1, 2)) && is_equal(complex_imaginary_part(z), rational(-3, 4)),
         "CPL-07/fix: round-trip de partes ℚ (1/2, −3/4) bate com os literais de entrada");
   // Adversariais dos caminhos vizinhos (INTACTOS pelo fix), em tabela declarativa.
   struct Case { Expression value; const char* dumped; const char* why; };
@@ -117,7 +117,7 @@ void test_cpl07_borda_sem_leitor() {
   check(symbol("3+4 i").type() == NodeType::Symbol,
         "CPL-07/adversarial: literal malformado \"3+4 i\" permanece opaco");
   const Expression symbolic_z = complex_number(X(), Y());
-  check(complex_real_part(symbolic_z) == X() && complex_imaginary_part(symbolic_z) == Y(),
+  check(is_equal(complex_real_part(symbolic_z), X()) && is_equal(complex_imaginary_part(symbolic_z), Y()),
         "CPL-07: x+yi com SÍMBOLOS não colapsa — partes exatas round-trip");
   check_dump(complex_number(number(3), number(4)), "3+4I",
              "CPL-07: writer-side 3+4i (NÃO há reader-side na library — D-complex-9)");

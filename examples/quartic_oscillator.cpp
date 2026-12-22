@@ -152,8 +152,8 @@ void step_pt_term() {
   const Expression potential = add({pow(symbol_z(), 4), imaginary_alpha * symbol_z()});
   say("  potencial: " + simp(potential) + "\n");
   say(std::string("    eh complexo? ") + (is_complex_number(imaginary_alpha) ? "sim" : "nao") +
-      "; parte real=" + format(complex_real_part(imaginary_alpha)) +
-      ", imaginaria=" + format(complex_imaginary_part(imaginary_alpha)) + "\n");
+      "; parte real=" + format(complex_real_part(imaginary_alpha).value()) +
+      ", imaginaria=" + format(complex_imaginary_part(imaginary_alpha).value()) + "\n");
   // Complexos NÃO têm ordem total: comparar autovalores aqui seria mentira silenciosa.
   const OrderResult order = compare_values(imaginary_alpha, symbol_z());
   say(std::string("  compare_values(i*alpha, z) -> ") + order_result_name(order) +

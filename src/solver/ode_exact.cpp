@@ -990,17 +990,18 @@ bool characteristic_basis(const Expression& polynomial, const SolutionSet& roots
       if (consumed[j]) continue;
       // Parceiro = mesmo real e imaginário oposto PROVADO (conj() canônico nem sempre volta a Complex).
       const Expression candidate = roots.solutions[j][0].to;
+      const auto re_c = complex_real_part(candidate);
+      const auto im_c = complex_imaginary_part(candidate);
+      const auto re_r = complex_real_part(root);
+      const auto im_r = complex_imaginary_part(root);
       const bool conjugates =
-          is_complex_number(candidate) &&
-          expr_equal(full_simplify(complex_real_part(candidate)),
-                     full_simplify(complex_real_part(root))) &&
-          residual_is_zero(full_simplify(complex_imaginary_part(candidate) +
-                                         complex_imaginary_part(root)));
+          is_complex_number(candidate) && re_c && re_r && im_c && im_r &&
+          expr_equal(full_simplify(*re_c), full_simplify(*re_r)) &&
+          residual_is_zero(full_simplify(*im_c + *im_r));
       if (conjugates) {
         consumed[j] = true;
         paired = true;
-        push_pair_chain(basis, complex_real_part(root), complex_imaginary_part(root),
-                        multiplicity, variable);
+        push_pair_chain(basis, *re_r, *im_r, multiplicity, variable);
         break;
       }
     }
@@ -1610,17 +1611,18 @@ bool euler_characteristic_basis(const Expression& polynomial, const SolutionSet&
     for (std::size_t j = i + 1; j < roots.solutions.size(); ++j) {
       if (consumed[j]) continue;
       const Expression candidate = roots.solutions[j][0].to;
+      const auto re_c = complex_real_part(candidate);
+      const auto im_c = complex_imaginary_part(candidate);
+      const auto re_r = complex_real_part(root);
+      const auto im_r = complex_imaginary_part(root);
       const bool conjugates =
-          is_complex_number(candidate) &&
-          expr_equal(full_simplify(complex_real_part(candidate)),
-                     full_simplify(complex_real_part(root))) &&
-          residual_is_zero(full_simplify(complex_imaginary_part(candidate) +
-                                         complex_imaginary_part(root)));
+          is_complex_number(candidate) && re_c && re_r && im_c && im_r &&
+          expr_equal(full_simplify(*re_c), full_simplify(*re_r)) &&
+          residual_is_zero(full_simplify(*im_c + *im_r));
       if (conjugates) {
         consumed[j] = true;
         paired = true;
-        push_euler_pair_chain(basis, complex_real_part(root), complex_imaginary_part(root),
-                              multiplicity, variable);
+        push_euler_pair_chain(basis, *re_r, *im_r, multiplicity, variable);
         break;
       }
     }

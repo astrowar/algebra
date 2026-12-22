@@ -698,8 +698,8 @@ void suite_comb_c2_reticulado_qi() {
     bool par_encontrado = false;
     for (const auto& sol : ss.solutions) {
       const Expression root = substitute(xv, sol);
-      const Expression re = complex_real_part(root);
-      const Expression im = complex_imaginary_part(root);
+      const Expression re = complex_real_part(root).value();
+      const Expression im = complex_imaginary_part(root).value();
       if (expr_equal(re, rational(1, 2)) && expr_equal(im, rational(1, 2))) par_encontrado = true;
     }
     check(par_encontrado,
@@ -959,9 +959,9 @@ void suite_comb_c3_gt_polimios() {
     bool par_gauss = false;
     for (const auto& sol : qs.solutions) {
       const Expression root = substitute(xv, sol);
-      if (expr_equal(complex_real_part(root), rational(1, 2)) &&
-          (expr_equal(complex_imaginary_part(root), rational(1, 2)) ||
-           expr_equal(complex_imaginary_part(root), rational(-1, 2))))
+      if (expr_equal(complex_real_part(root).value(), rational(1, 2)) &&
+          (expr_equal(complex_imaginary_part(root).value(), rational(1, 2)) ||
+           expr_equal(complex_imaginary_part(root).value(), rational(-1, 2))))
         par_gauss = true;
     }
     check(par_gauss,

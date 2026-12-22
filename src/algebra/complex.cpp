@@ -266,13 +266,12 @@ bool integer_exponent(const Expression& exponent) {
 // Distribuição do conjugado sobre contêiner n-ário: exige TODOS os operandos redutíveis; qualquer
 // ausência contamina o todo (ausência honesta em vez de forma parcial enganosa).
 template <typename Rebuild>
-Expression distribute_conjugate(const Expression& value, Rebuild rebuild) {
+std::optional<Expression> distribute_conjugate(const Expression& value, Rebuild rebuild) {
   std::vector<Expression> operands;
   for (std::size_t i = 0; i < ast_arg_count(value); ++i) {
-    const Expression operand = ast_arg_at(value, i);
-    const auto conj = complex_conjugate(operand);
-    if (conj.is_null()) return Expression();
-    operands.push_back(conj);
+    const auto conj = complex_conjugate(ast_arg_at(value, i));
+    if (!conj) return std::nullopt;   // ausência contamina o todo (honesta, sem forma parcial)
+    operands.push_back(*conj);
   }
   return rebuild(operands);
 }
@@ -293,12 +292,12 @@ Expression complex_expand(const Expression& expression, const Assumptions&) {
   return ctx.truncated ? Expression() : expanded;
 }
 
-Expression complex_conjugate(const Expression& value) {
-  if (value.is_null()) return Expression();
+std::optional<Expression> complex_conjugate(const Expression& value) {
+  if (value.is_null()) return std::nullopt;
   if (auto literal = lit_of(value))
     return canonical_c(LitC{literal->re, canon_rat_neg(literal->im)});
   if (is_complex_number(value)) {
-    if (ast_arg_count(value) != 2) return Expression();
+    if (ast_arg_count(value) != 2) return std::nullopt;
     return complex_number(ast_arg_at(value, 0), negated_part(ast_arg_at(value, 1)));
   }
   if (value.type() == NodeType::Add)
@@ -311,22 +310,22 @@ Expression complex_conjugate(const Expression& value) {
     });
   if (value.type() == NodeType::Pow && integer_exponent(ast_arg_at(value, 1))) {
     const auto base = complex_conjugate(ast_arg_at(value, 0));
-    if (base.is_null()) return Expression();
-    return make_pow(base, ast_arg_at(value, 1));
+    if (!base) return std::nullopt;
+    return make_pow(*base, ast_arg_at(value, 1));
   }
-  return Expression();   // ausência honesta: sem representação de conj inerte na AST
+  return std::nullopt;   // ausência honesta: sem representação de conj inerte na AST
 }
 
 FrontierReport complex_conjugate_report(const Expression& value) {
   if (value.is_null())
     return FrontierReport{Expression(), FailureKind::InvalidArgument, "null_expression"};
-  const Expression result = complex_conjugate(value);
-  if (result.is_null()) return FrontierReport{value, FailureKind::NotSupported, nullptr};
-  return FrontierReport{result, FailureKind::None, nullptr};
+  const auto result = complex_conjugate(value);
+  if (!result) return FrontierReport{value, FailureKind::NotSupported, nullptr};
+  return FrontierReport{*result, FailureKind::None, nullptr};
 }
 
-Expression complex_abs(const Expression& value) {
-  if (value.is_null()) return Expression();
+std::optional<Expression> complex_abs(const Expression& value) {
+  if (value.is_null()) return std::nullopt;
   if (auto literal = lit_of(value)) {
     const Rational norm_sq =
         canon_rat_add(canon_rat_mul(literal->re, literal->re),
@@ -335,21 +334,21 @@ Expression complex_abs(const Expression& value) {
     return sqrt(canon_rat_expr(norm_sq));   // |1+i| = sqrt(2): exato, sem aproximação (D29)
   }
   if (is_complex_number(value)) {
-    if (ast_arg_count(value) != 2) return Expression();
+    if (ast_arg_count(value) != 2) return std::nullopt;
     return sqrt(make_add({make_pow(ast_arg_at(value, 0), number(2)),
                           make_pow(ast_arg_at(value, 1), number(2))}));
   }
   if (auto real = rat_atom(value))
     return canon_rat_expr(real->is_negative() ? canon_rat_neg(*real) : *real);
-  return Expression();   // fora do alcance reconhecido: ausencia, nunca palpite
+  return std::nullopt;   // fora do alcance reconhecido: ausencia, nunca palpite
 }
 
 FrontierReport complex_abs_report(const Expression& value) {
   if (value.is_null())
     return FrontierReport{Expression(), FailureKind::InvalidArgument, "null_expression"};
-  const Expression result = complex_abs(value);
-  if (result.is_null()) return FrontierReport{value, FailureKind::NotSupported, nullptr};
-  return FrontierReport{result, FailureKind::None, nullptr};
+  const auto result = complex_abs(value);
+  if (!result) return FrontierReport{value, FailureKind::NotSupported, nullptr};
+  return FrontierReport{*result, FailureKind::None, nullptr};
 }
 
 }  // namespace symmath
