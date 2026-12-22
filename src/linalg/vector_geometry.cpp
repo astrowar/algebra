@@ -246,17 +246,16 @@ Expression folded_dot(const Vector& a, const Vector& b) {
   return acc;
 }
 
-void require_square_dim(const Vector& a, const Vector& b) {
-  if (a.empty() || b.empty() || a.size() != b.size()) {
-    reject("vector geometry: vetores precisam ter a mesma dimensao positiva");
-  }
+bool require_square_dim(const Vector& a, const Vector& b) {
+  return !a.empty() && !b.empty() && a.size() == b.size();
 }
 
 }  // namespace
 
-Vector cross(const Vector& a, const Vector& b) {
+Result<Vector> cross(const Vector& a, const Vector& b) {
   if (a.size() != 3u || b.size() != 3u) {
-    reject("cross: exige exatamente 3 entradas em cada vetor (dimensao errada e entrada invalida)");
+    return Error{FailureKind::InvalidArgument,
+                 "cross: exige exatamente 3 entradas em cada vetor"};
   }
   // (a2*b3 - a3*b2, a3*b1 - a1*b3, a1*b2 - a2*b1) — ordem determinística fixa, fold Q-exato.
   Vector value;
@@ -267,43 +266,55 @@ Vector cross(const Vector& a, const Vector& b) {
   return value;
 }
 
-Expression norm_sq(const Vector& v) {
-  if (v.empty()) reject("norm_sq: exige ao menos uma coordenada");
+Result<Expression> norm_sq(const Vector& v) {
+  if (v.empty())
+    return Error{FailureKind::InvalidArgument, "norm_sq: exige ao menos uma coordenada"};
   return folded_dot(v, v);
 }
 
-Expression norm(const Vector& v) {
-  const Expression squared = norm_sq(v);
-  const auto sq = rational_tree_value(squared);
+Result<Expression> norm(const Vector& v) {
+  const auto squared = norm_sq(v);
+  if (!ok(squared)) return error_of(squared);
+  const Expression squared_value = value_of(squared);
+  const auto sq = rational_tree_value(squared_value);
   if (sq) {
     if (sq->is_zero()) return number(0);
     if (const std::optional<Rational> root = detail::exact_sqrt(*sq)) {
       return canon_rat_expr(*root);   // quadrada perfeita: DOBRA como prova exata
     }
   }
-  return pow(squared, rational(1, 2));   // forma fechada exata; decimal jamais
+  return pow(squared_value, rational(1, 2));   // forma fechada exata; decimal jamais
 }
 
 AngleCosResult angle_cos(const Vector& a, const Vector& b) {
   AngleCosResult result;
-  require_square_dim(a, b);
+  if (!require_square_dim(a, b)) {
+    result.failure = FailureKind::InvalidArgument;
+    result.reason = "angle_cos_dimension_mismatch";
+    return result;
+  }
   // Norma zero PROVADA impede o cosseno: recusa nomeada, jamais divisão muda. Símbolos seguem
   // a forma genérica dot/(‖a‖‖b‖) — identidade válida onde as normas não anulam.
-  const ZeroKind za = default_zero_test(norm_sq(a));
-  const ZeroKind zb = default_zero_test(norm_sq(b));
+  const ZeroKind za = default_zero_test(value_of(norm_sq(a)));
+  const ZeroKind zb = default_zero_test(value_of(norm_sq(b)));
   if (za == ZeroKind::Zero || zb == ZeroKind::Zero) {
     result.failure = FailureKind::InvalidArgument;
     result.reason = "angle_cos_zero_norm";
     return result;
   }
-  result.cos_theta = fold_quotient(folded_dot(a, b), fold_product(norm(a), norm(b)));
+  result.cos_theta =
+      fold_quotient(folded_dot(a, b), fold_product(value_of(norm(a)), value_of(norm(b))));
   return result;
 }
 
 ProjectionResult project_onto(const Vector& v, const Vector& axis, const LinalgOptions& options) {
   ProjectionResult result;
-  require_square_dim(v, axis);
-  const Expression pivot = norm_sq(axis);   // e·e — o divisor cuja decisão é CONTRATO, não palpite
+  if (!require_square_dim(v, axis)) {
+    result.failure = FailureKind::InvalidArgument;
+    result.reason = "project_onto_dimension_mismatch";
+    return result;
+  }
+  const Expression pivot = value_of(norm_sq(axis));   // e·e — o divisor cuja decisão é CONTRATO, não palpite
   const ZeroKind pz = options.zero_test(pivot);
   if (pz == ZeroKind::Zero) {
     result.failure = FailureKind::InvalidArgument;
@@ -324,8 +335,10 @@ ProjectionResult project_onto(const Vector& v, const Vector& axis, const LinalgO
   return result;
 }
 
-Vector vector_add(const Vector& a, const Vector& b) {
-  require_square_dim(a, b);
+Result<Vector> vector_add(const Vector& a, const Vector& b) {
+  if (!require_square_dim(a, b))
+    return Error{FailureKind::InvalidArgument,
+                 "vector geometry: vetores precisam ter a mesma dimensao positiva"};
   Vector value;
   value.reserve(a.size());
   for (std::size_t i = 0; i < a.size(); ++i) {
@@ -334,8 +347,10 @@ Vector vector_add(const Vector& a, const Vector& b) {
   return value;
 }
 
-Vector vector_sub(const Vector& a, const Vector& b) {
-  require_square_dim(a, b);
+Result<Vector> vector_sub(const Vector& a, const Vector& b) {
+  if (!require_square_dim(a, b))
+    return Error{FailureKind::InvalidArgument,
+                 "vector geometry: vetores precisam ter a mesma dimensao positiva"};
   Vector value;
   value.reserve(a.size());
   for (std::size_t i = 0; i < a.size(); ++i) {

@@ -927,7 +927,7 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
       const std::vector<Expression> v_items = args[1].args();
       const Vector u(u_items.begin(), u_items.end());
       const Vector v(v_items.begin(), v_items.end());
-      const symmath::Vector result = symmath::cross(u, v);
+      const symmath::Vector result = symmath::value_of(cross(u, v));
       *out = list(std::vector<Expression>(result.begin(), result.end()));
       return true;
     }
@@ -936,7 +936,7 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
       if (!is_list(args[0]) || args[0].args().empty()) return conv_refuse("vector_required");
       const std::vector<Expression> items = args[0].args();
       const Vector vec(items.begin(), items.end());
-      *out = (name == "norm_sq") ? symmath::norm_sq(vec) : symmath::norm(vec);
+      *out = (name == "norm_sq") ? symmath::value_of(norm_sq(vec)) : symmath::value_of(norm(vec));
       return true;
     }
     if (name == "angle_cos") {
@@ -998,7 +998,7 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
       const std::vector<Expression> b_items = args[1].args();
       const Vector a(a_items.begin(), a_items.end());
       const Vector b(b_items.begin(), b_items.end());
-      const Vector r = (name == "vadd") ? symmath::vector_add(a, b) : symmath::vector_sub(a, b);
+      const Vector r = (name == "vadd") ? symmath::value_of(vector_add(a, b)) : symmath::value_of(vector_sub(a, b));
       *out = list(std::vector<Expression>(r.begin(), r.end()));
       return true;
     }

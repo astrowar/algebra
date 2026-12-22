@@ -155,7 +155,7 @@ void test_td08_promocao_aprox_para_exato_proibida() {
   check(back.has_value() && is_approximate(*back),
         "[TRANSCENDENTES R3] volta à AST somente rotulado ~ (aproximate()); jamais exato");
   // A trajetória EXATA de n_value(pi) continua ausente: digitalizar NÃO reescreve n_value.
-  check(!n_value(pi(), 16).trustworthy(),
+  check(!ok(n_value(pi(), 16)),
         "[TRANSCENDENTES R3] n_value(pi) segue Unknown — sem segunda verdade na rota exata");
 }
 

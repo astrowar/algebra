@@ -39,19 +39,19 @@ static int symmath_suite_linalg_vector_geometry() {
   // ---- PIN Ex 1.29: u×v=(0,0,3) exato ----
   const Vector u{number(2), number(0), number(0)};
   const Vector v{number(1), rational(3, 2), number(0)};
-  const Vector uv = cross(u, v);
+  const Vector uv = value_of(cross(u, v));
   check(vec_eq(uv, {0, 0, 3}), "Ex 1.29: (2,0,0)x(1,3/2,0) == (0,0,3) EXATO (area 3)");
   check(format(uv[2]) == "3", "Ex 1.29: terceira coordenada forma '3' (measure-before-claim)");
 
   // ---- identidade mensurada: u×v ortogonal a ambos via dot==0 EXATO ----
-  check(equivalent(dot(cross(u, v), u), number(0)),
+  check(equivalent(dot(value_of(cross(u, v)), u), number(0)),
         "u x v . u == 0 PROVADO (identidade de ortogonalidade por canonizacao)");
-  check(equivalent(dot(cross(u, v), v), number(0)),
+  check(equivalent(dot(value_of(cross(u, v)), v), number(0)),
         "u x v . v == 0 PROVADO (identidade de ortogonalidade por canonizacao)");
   const Vector w{number(1), number(2), number(3)};
-  check(equivalent(dot(cross(v, w), v), number(0)),
+  check(equivalent(dot(value_of(cross(v, w)), v), number(0)),
         "(u x w) . u == 0 PROVADO com entradas mistas rationais");
-  check(equivalent(dot(cross(v, w), w), number(0)),
+  check(equivalent(dot(value_of(cross(v, w)), w), number(0)),
         "(u x w) . w == 0 PROVADO com entradas mistas rationais");
 
   // ---- PIN Ex 11.17: concordancia √det(AᵀA) = ‖u×v‖ = √3 (dois canais, quadrados exatos) ----
@@ -61,12 +61,12 @@ static int symmath_suite_linalg_vector_geometry() {
         "Ex 11.17: det(A^T A) resolvido sem falha");
   const Vector p{number(1), number(1), number(0)};
   const Vector q{number(0), number(1), number(1)};
-  const Vector pq = cross(p, q);
+  const Vector pq = value_of(cross(p, q));
   check(vec_eq(pq, {1, -1, 1}), "Ex 11.17: (1,1,0)x(0,1,1) == (1,-1,1)");
-  check(det_ata.value == norm_sq(pq),
+  check(det_ata.value == value_of(norm_sq(pq)),
         "Ex 11.17 CONCORDANCIA: det(A^T A) == norm_sq(u x v) (=> √det == ‖u×v‖ = √3)");
   check(det_ata.value == number(3), "Ex 11.17: valor comum medido == 3 exato");
-  check(format(norm(pq)) == "pow(3,1/2)", "‖u×v‖ publica a forma fechada pow(3,1/2) (=√3)");
+  check(format(value_of(norm(pq))) == "pow(3,1/2)", "‖u×v‖ publica a forma fechada pow(3,1/2) (=√3)");
 
   });
 
@@ -74,17 +74,17 @@ static int symmath_suite_linalg_vector_geometry() {
   const Vector u{number(2), number(0), number(0)};
   const Vector v{number(1), rational(3, 2), number(0)};
   // ---- norm_sq/norm com dobradiça Q-exata ----
-  check(norm_sq(Vector{number(3), number(4)}) == number(25), "norm_sq((3,4)) == 25 exato");
-  check(norm(Vector{number(3), number(4)}) == number(5),
+  check(value_of(norm_sq(Vector{number(3), number(4)})) == number(25), "norm_sq((3,4)) == 25 exato");
+  check(value_of(norm(Vector{number(3), number(4)})) == number(5),
         "norm((3,4)) == 5: raiz QUADRADA PERFITA dobra (detail::exact_sqrt)");
-  check(norm(Vector{number(1), number(0)}) == number(1), "norm((1,0)) == 1");
+  check(value_of(norm(Vector{number(1), number(0)})) == number(1), "norm((1,0)) == 1");
 
   // ---- anticomutatividade medida em racionais: v×u == -(u×v) ----
-  check(vec_eq(cross(v, u), {0, 0, -3}), "Ex 1.29 espelhado: v x u == (0,0,-3)");
+  check(vec_eq(value_of(cross(v, u)), {0, 0, -3}), "Ex 1.29 espelhado: v x u == (0,0,-3)");
 
   // ---- recusa de dimensão: entrada invalida, nunca resultado silencioso ----
   const Vector two_dim{number(1), number(2)};
-  EXPECT_REJECT(cross(two_dim, v),
+  EXPECT_REJECT(value_of(cross(two_dim, v)),
                 "cross exige 3 entradas (reject nomeado, padrão dot/matmul)");
 
   // ---- angle_cos: valor EXATO quando as normas fecham ----

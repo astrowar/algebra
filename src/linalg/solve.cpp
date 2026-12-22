@@ -34,9 +34,8 @@ using detail::RatVec;
 
 
 // rat_abs: versão única em internal/rat_detail.hpp (detail::rat_abs).
-bool require_square(const Matrix& matrix, const char* context) {
-  if (matrix.rows() != matrix.cols()) reject(std::string(context) + ": exige matriz quadrada");
-  return true;
+bool require_square(const Matrix& matrix) {
+  return matrix.rows() == matrix.cols();
 }
 
 LinearSolution inconsistent_solution(long long rank) {
@@ -882,8 +881,11 @@ const char* consistency_name(Consistency consistency) {
 }
 
 LinearSolution linear_solve(const Matrix& matrix, const Vector& rhs, const LinalgOptions&) {
-  if (static_cast<long long>(rhs.size()) != matrix.cols())
-    reject("linear_solve: tamanho do lado direito precisa igualar o numero de colunas");
+  if (static_cast<long long>(rhs.size()) != matrix.cols()) {
+    LinearSolution refused;
+    refused.failure = FailureKind::InvalidArgument;
+    return refused;
+  }
   const auto coefficients = detail::try_rational_grid(matrix);
   const auto values = detail::try_rational_vector(rhs);
   if (!coefficients || !values)
@@ -892,7 +894,11 @@ LinearSolution linear_solve(const Matrix& matrix, const Vector& rhs, const Linal
   // m≠n rhs[row] indexaria fora de bounds. Portão no mesmo padrão de require_square de lu_factor;
   // retangular SIMBÓLICO segue a ausência anterior de parametric_linear_system (não-regressão).
   // A variante ACCEPT (rhs tamanho m com gate) permanece decisão humana registrada em §TODO.
-  require_square(matrix, "linear_solve");
+  if (!require_square(matrix)) {
+    LinearSolution refused;
+    refused.failure = FailureKind::InvalidArgument;
+    return refused;
+  }
   const detail::ExactGauss gauss = detail::rat_gauss_solve(*coefficients, *values);
   TRACE_STEP("linalg/gauss_verdict", to_expression(matrix),
              gauss.consistent ? rational_list(gauss.particular) : Expression(),
@@ -926,8 +932,11 @@ RowReduceResult row_reduce(const Matrix& matrix, const LinalgOptions&) {
 }
 
 LUFactors lu_factor(const Matrix& matrix, const LinalgOptions&) {
-  require_square(matrix, "lu_factor");
   LUFactors factors;
+  if (!require_square(matrix)) {
+    factors.failure = FailureKind::InvalidArgument;
+    return factors;
+  }
   const auto grid = detail::try_rational_grid(matrix);
   if (!grid) {
     // MAT-04: Doolittle condicional quando o pivô diagonal é decidível; troca de linhas exigiria
@@ -953,8 +962,11 @@ LinearSolution lu_solve(const LUFactors& factors, const Vector& rhs) {
   if (factors.failure != FailureKind::None || factors.upper.empty())
     return LinearSolution{};   // propaga a ausencia da fatoracao, sem reprocessar
   const auto values = detail::try_rational_vector(rhs);
-  if (!values || static_cast<long long>(values->size()) != factors.upper.rows())
-    reject("lu_solve: lado direito incompativel com a dimensao da fatoracao");
+  if (!values || static_cast<long long>(values->size()) != factors.upper.rows()) {
+    LinearSolution refused;
+    refused.failure = FailureKind::InvalidArgument;
+    return refused;
+  }
   RatVec permuted(values->size());
   for (std::size_t index = 0; index < values->size(); ++index)
     permuted[index] = (*values)[static_cast<std::size_t>(factors.permutation[index] - 1)];
@@ -992,7 +1004,11 @@ const char* matrix_status_name(MatrixStatus status) {
 }
 
 InverseResult inverse(const Matrix& matrix, const LinalgOptions&) {
-  require_square(matrix, "inverse");
+  if (!require_square(matrix)) {
+    InverseResult refused;
+    refused.failure = FailureKind::InvalidArgument;
+    return refused;
+  }
   const auto grid = detail::try_rational_grid(matrix);
   if (grid) return rational_inverse(*grid);
   // MAT-03 [DEC-05/OPCAO_C fase 2]: entradas Racional|Symbol podem publicar a inversao
@@ -1027,7 +1043,11 @@ std::optional<Expression> symbolic_determinant(const Matrix& matrix) {
 }
 
 DetResult determinant(const Matrix& matrix, const LinalgOptions&) {
-  require_square(matrix, "determinant");
+  if (!require_square(matrix)) {
+    DetResult refused;
+    refused.failure = FailureKind::InvalidArgument;
+    return refused;
+  }
   DetResult result;
   const auto grid = detail::try_rational_grid(matrix);
   if (!grid) {

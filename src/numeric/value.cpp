@@ -72,20 +72,24 @@ std::optional<Rational> trusted_value(const Approximation& approximation) {
   return std::optional<Rational>{approximation.value};
 }
 
-Approximation n_value(const Expression& expression, long long digits, const Assumptions&) {
-  if (digits <= 0) reject("n_value: dígitos deve ser positivo");
+Result<Approximation> n_value(const Expression& expression, long long digits,
+                              const Assumptions&) {
+  if (digits <= 0)
+    return Error{FailureKind::InvalidArgument, "n_value: dígitos deve ser positivo"};
   const auto exact = exact_real_trajectory(expression);
   // Canal de tracing (toggle de build): a trajetória exata vira passo auditável por valor.
   TRACE_STEP("numeric/exact_evaluation", expression,
              exact ? Expression(internal::trace_expression(*exact)) : Expression(),
              exact ? "trajetoria exata em Q (Rigorous)" : "ausencia honesta: fora da aritmetica exata");
-  if (!exact) return absent();   // pi, sqrt(2), transcendentes em pontos racionais: ausência honesta
+  if (!exact)
+    return Error{FailureKind::NotSupported, "n_value: fora da aritmetica exata"};
   return Approximation{*exact, Rational(0), BoundKind::Rigorous};
 }
 
-ComplexApproximation n_value_complex(const Expression& expression, long long digits,
+Result<ComplexApproximation> n_value_complex(const Expression& expression, long long digits,
                                      const Assumptions&) {
-  if (digits <= 0) reject("n_value_complex: dígitos deve ser positivo");
+  if (digits <= 0)
+    return Error{FailureKind::InvalidArgument, "n_value_complex: dígitos deve ser positivo"};
   // Caminho REAL primeiro: idêntico ao n_value (goldens bit-a-bit para trajetórias em Q).
   const auto real = exact_real_trajectory(expression);
   if (real)
@@ -101,7 +105,8 @@ ComplexApproximation n_value_complex(const Expression& expression, long long dig
                    : Expression(),
              gauss ? "trajetoria exata em Q(i) (Rigorous erro 0)"
                    : "ausencia honesta: fora da aritmetica exata em Q(i)");
-  if (!gauss) return ComplexApproximation{};   // ausência estruturada: Unknown por construção
+  if (!gauss)
+    return Error{FailureKind::NotSupported, "n_value_complex: fora da aritmetica exata em Q(i)"};
   return ComplexApproximation{Approximation{gauss->real_part(), Rational(0), BoundKind::Rigorous},
                               Approximation{gauss->imaginary_part(), Rational(0), BoundKind::Rigorous}};
 }

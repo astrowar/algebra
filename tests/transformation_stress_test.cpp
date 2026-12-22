@@ -485,10 +485,10 @@ void tstress_complex() {
   {
     // Números gaussianos nas bordas numéricas do transporte: n_value_complex publica par
     // RIGOROSO com erro ZERO (exato em Q(i), sem promoção silenciosa).
-    const ComplexApproximation ci = n_value_complex(constant("I"), 12);
+    const ComplexApproximation ci = value_of(n_value_complex(constant("I"), 12));
     check(ci.re.exact() && ci.im.exact() && ci.re.value.is_zero() && ci.im.value == Rational(1),
           "C-ok-09 n_value_complex(i): re=0/im=1 RIGOROSOS exactos (BoundKind Rigorous, error 0)");
-    const ComplexApproximation c34 = n_value_complex(complex_number(number(3), number(4)), 12);
+    const ComplexApproximation c34 = value_of(n_value_complex(complex_number(number(3), number(4)), 12));
     check(c34.re.exact() && c34.im.exact() && c34.re.value == Rational(3) && c34.im.value == Rational(4),
           "C-ok-09b n_value_complex(3+4i): par exato sem aproximação");
   }

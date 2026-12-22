@@ -669,10 +669,15 @@ void sec_lp_simplex() {
 
 void sec_numeric_valores() {
   section("eixo numerico — o TIPO diz quanto se sabe (DEC-07=B: ausencia antes de precisao fingida)");
-  const Approximation irracional = n_value(sqrt(number(2)), 20);
-  say("  n_value sqrt2   => exato=" + yes_no(irracional.exact()) + " confiavel=" + yes_no(irracional.trustworthy()) +
-      " cota=" + std::string(bound_kind_name(irracional.bound)) + " (sem politica double: AUSENCIA declarada)");
-  const Approximation racional = n_value(add({number(1), rational(1, 3)}), 16);
+  const auto irracional = n_value(sqrt(number(2)), 20);
+  say("  n_value sqrt2   => " +
+      (ok(irracional)
+           ? "exato=" + yes_no(value_of(irracional).exact()) +
+                 " confiavel=" + yes_no(value_of(irracional).trustworthy()) +
+                 " cota=" + std::string(bound_kind_name(value_of(irracional).bound))
+           : std::string("AUSENCIA declarada: ") + error_of(irracional).reason) +
+      " (sem politica double)");
+  const Approximation racional = value_of(n_value(add({number(1), rational(1, 3)}), 16));
   say("  n_value 1+1/3   => " + rat(racional.value) + " exato=" + yes_no(racional.exact()) + " cota=" + std::string(bound_kind_name(racional.bound)));
   const FindRootResult bissecao = find_root_bracketed(pow(x, number(2)) - number(2), x, Rational{1}, Rational{2});
   say("  bissecao sqrt2  => st=" + std::string(numeric_status_name(bissecao.status)) + " iters=" + std::to_string(bissecao.iterations) +

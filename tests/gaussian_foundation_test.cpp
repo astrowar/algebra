@@ -137,7 +137,7 @@ int symmath_suite_gaussian_foundation() {
   {
     // P1-a (R5 da analise §2): n_value_complex fecha trajetórias que dobram em Q(i) com cota
     // RIGOROSA erro zero; fora da aritmética exata segue AUSÊNCIA honesta (Unknown).
-    const ComplexApproximation vi = n_value_complex(constant("I"), 6);
+    const ComplexApproximation vi = value_of(n_value_complex(constant("I"), 6));
     check(vi.re.bound == BoundKind::Rigorous && vi.re.error.is_zero(),
           "N[i]: re Rigorous erro 0 (trajetória gaussiana fechada)");
     check(vi.re.value.is_zero() && vi.im.value == Rational(1),
@@ -145,29 +145,26 @@ int symmath_suite_gaussian_foundation() {
     check(vi.im.bound == BoundKind::Rigorous && vi.im.error.is_zero(),
           "N[i]: im também Provada (rastramento re/im independentes)");
 
-    const ComplexApproximation v34i = n_value_complex(complex_number(number(3), number(4)), 6);
+    const ComplexApproximation v34i = value_of(n_value_complex(complex_number(number(3), number(4)), 6));
     check(v34i.re.value == Rational(3) && v34i.im.value == Rational(4) &&
               v34i.re.trustworthy() && v34i.im.trustworthy(),
           "N[3+4i] = 3+4i exatos (probe R5 media unknown/not-trustworthy antes desta linha)");
 
     // Controle real: trajetória racional continua idêntica à do n_value (bit-a-bit).
-    const ComplexApproximation vr = n_value_complex(rational(1, 2), 6);
+    const ComplexApproximation vr = value_of(n_value_complex(rational(1, 2), 6));
     check(vr.re.value == Rational(1, 2) && vr.re.exact() && vr.im.value.is_zero() &&
               vr.im.bound == BoundKind::Rigorous,
           "N[1/2] permanece Rational exato com im==0 PROVADA (goldens intactos)");
 
     // Ausências honestas: ramos de pow(-1,1/2) ficam FORA (sem política de ramos declarada);
     // transcendentes e ilha double também — ausência != palpite.
-    const ComplexApproximation vp = n_value_complex(make_pow(number(-1), rational(1, 2)), 6);
-    check(!vp.re.trustworthy() || !vp.im.trustworthy(),
+    check(!ok(n_value_complex(make_pow(number(-1), rational(1, 2)), 6)),
           "((-1)^(1/2)): SEM publicação (branch semantics fora deste lote)");
-    const ComplexApproximation vpi = n_value_complex(pi(), 6);
-    check(!vpi.re.trustworthy(), "N[pi]: ausência honesta (transcendente fora da trajetória exata)");
-    const ComplexApproximation vd = n_value_complex(approximate(Numeric{0.5}), 6);
-    check(!vd.re.trustworthy(), "N[ilha double]: ausência honesta (D29: approx não entra na prova)");
+    check(!ok(n_value_complex(pi(), 6)), "N[pi]: ausência honesta (transcendente fora da trajetória exata)");
+    check(!ok(n_value_complex(approximate(Numeric{0.5}), 6)), "N[ilha double]: ausência honesta (D29: approx não entra na prova)");
 
     // n_value REAL segue intocado: digits<=0 recusa; trajetória racional Rigorous erro 0.
-    const Approximation classic = n_value(number(3), 6);
+    const Approximation classic = value_of(n_value(number(3), 6));
     check(classic.exact(), "n_value(3) permanece Rigorous/exato (contrato antigo inalterado)");
   }
 

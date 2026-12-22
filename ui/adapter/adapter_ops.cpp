@@ -925,10 +925,12 @@ sm_status op_numeric(const char* const* argv, int argc, sm_result* out) {
      * Rigorous erro zero). Racionais puros seguem pela rota ANTIGA (goldens bit-a-bit: o caso do
      * corpus 33 continua recusando); sem prova segue a ausência tipada de antes — nunca aproximação
      * silenciosa (ausência != palpite). */
-    auto gauss = n_value_complex(e, 16);
+    const auto gauss_result = n_value_complex(e, 16);
     const bool gauss_genuino =
-        gauss.re.trustworthy() && gauss.im.trustworthy() && !gauss.im.value.is_zero();
+        ok(gauss_result) && value_of(gauss_result).re.trustworthy() &&
+        value_of(gauss_result).im.trustworthy() && !value_of(gauss_result).im.value.is_zero();
     if (gauss_genuino) {
+      const ComplexApproximation& gauss = value_of(gauss_result);
       Expression pub = complex_point_expr(gauss);
       if (!expr_to_text(pub, out, &too_big)) return SYM_OP_RESOURCE_LIMIT;
       out->exact = gauss.re.exact() && gauss.im.exact();   // rótulo honesto: Rigorous+erro zero em ambos

@@ -19,6 +19,7 @@
 
 #include "symmath/core/api.hpp"
 #include "symmath/core/expression.hpp"
+#include "symmath/core/error.hpp"        // Result<T> (dimensao errada = erro previsível)
 #include "symmath/core/failure.hpp"
 #include "symmath/linalg/matrix.hpp"   // Vector
 #include "symmath/linalg/solve.hpp"    // LinalgOptions/ZeroTest — o pivô é decidido, nunca adivinhado
@@ -29,14 +30,14 @@ namespace symmath {
 // coerente com dot/matmul). Coordenadas racionais combinam EXATOS via canon_rat_*; simbólicas
 // permanecem composição estrutural honesta (mat-NOTA: equivalência exige expand+equivalent a jusante).
 // Pin: Ex 1.29 (2,0,0)×(1,3/2,0)=(0,0,3); identidade mensurada: cross(a,b)⟂a e ⟂b via dot==0.
-SYMMATH_API Vector cross(const Vector& a, const Vector& b);
+SYMMATH_API Result<Vector> cross(const Vector& a, const Vector& b);
 
 // Norma ao quadrado v·v com fold Q-exato (pin: norm_sq((3,4))==25). Composition pura para símbolos.
-SYMMATH_API Expression norm_sq(const Vector& v);
+SYMMATH_API Result<Expression> norm_sq(const Vector& v);
 
 // Norma ‖v‖ = √(v·v) em forma FECHADA exata: quadrada perfeita dobra para o inteiro/racional
 // exato (norm((3,4))==5); caso contrário permanece pow(v·v,1/2) — decimal jamais (D29/T02).
-SYMMATH_API Expression norm(const Vector& v);
+SYMMATH_API Result<Expression> norm(const Vector& v);
 
 // cosseno do ângulo, publicado na forma fechada EXATA dot(a,b)/(‖a‖‖b‖) com dobradiça Q quando
 // as normas fecham (pin: cos((3,4),(1,0))==3/5). θ=acos só quando o motor CERTIFICA — fora deste
@@ -69,7 +70,7 @@ SYMMATH_API ProjectionResult project_onto(const Vector& v, const Vector& axis,
 // Soma e diferença COMPONENTE A COMPONENTE de vetores (entidade matemática
 // Vector, não aritmética de List). Dimensões incompatíveis/vazias: reject.
 // Componentes combinam com fold Q-exato (mesmo molde de cross).
-SYMMATH_API Vector vector_add(const Vector& a, const Vector& b);
-SYMMATH_API Vector vector_sub(const Vector& a, const Vector& b);
+SYMMATH_API Result<Vector> vector_add(const Vector& a, const Vector& b);
+SYMMATH_API Result<Vector> vector_sub(const Vector& a, const Vector& b);
 
 }  // namespace symmath

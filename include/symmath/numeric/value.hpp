@@ -22,6 +22,7 @@
 #include "symmath/core/api.hpp"
 #include "symmath/core/assumptions.hpp"
 #include "symmath/core/expression.hpp"
+#include "symmath/core/error.hpp"        // Result<T> (digits <= 0 = erro previsível)
 #include "symmath/core/failure.hpp"
 #include "symmath/core/rational_value.hpp"
 #include "symmath/engine/limits.hpp"
@@ -123,7 +124,7 @@ struct NumericOptions {
 // trace); fora da aritmética exata (pi, sqrt(2), transcendentes em pontos racionais) devolve
 // ausência honesta (absent/Unknown) em vez de fabricar valor. digits <= 0 é rejeitado.
 // Implementação: src/numeric/value.cpp (n_value).
-SYMMATH_API Approximation n_value(const Expression& expression, long long digits,
+SYMMATH_API Result<Approximation> n_value(const Expression& expression, long long digits,
                                   const Assumptions& assumptions = {});
 
 // [P1-a/§5.0] Face IRMÃ gaussiana: mesma política de n_value, porém a trajetória pode dobrar em
@@ -132,7 +133,7 @@ SYMMATH_API Approximation n_value(const Expression& expression, long long digits
 // aritmética exata em Q(i) (branch semantics de pow(-1,1/2), pi, ilha double) permanece AUSÊNCIA
 // honesta — ausência != palpite. O n_value original NÃO muda: trajetórias reais seguem idênticas
 // bit-a-bit (goldens preservados). Implementação: src/numeric/value.cpp.
-SYMMATH_API ComplexApproximation n_value_complex(const Expression& expression, long long digits,
+SYMMATH_API Result<ComplexApproximation> n_value_complex(const Expression& expression, long long digits,
                                                 const Assumptions& assumptions = {});
 
 }  // namespace symmath
