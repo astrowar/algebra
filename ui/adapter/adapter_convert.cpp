@@ -699,6 +699,33 @@ bool convert(const sm_parse_ctx& pc, sm_u16 idx, Expression* out) {
       }
       *out = cond_geq(a, b);
       return true;
+    case SYM_N_FACT: {
+      /* [FACT] postfix '!': fatorial de inteiro literal ≥ 0 vira o VALOR exato
+       * (5! = 120) — Integer de precisão arbitrária, teto local 100 (100! tem
+       * 158 dígitos; acima disso segue simbólico). Negativo inteiro é polo de
+       * gamma ⇒ recusa nomeada. Operando simbólico/fracionário: gamma(x+1)
+       * (mesma fábrica do catálogo; gamma(x) ≡ (x−1)!). */
+      if (!convert(pc, pc.kids[nd.kids_off], &a)) {
+        return false;
+      }
+      if (const auto rat = a.try_rational(); rat && rat->is_integer() &&
+          rat->numerator().fits_long_long()) {
+        const long long n = rat->numerator().to_long_long();
+        if (n < 0) {
+          return conv_refuse("factorial_negative_integer");
+        }
+        if (n <= 100) {
+          Integer fact(1);
+          for (long long k = 2; k <= n; ++k) {
+            fact = fact * Integer(k);
+          }
+          *out = number(fact);
+          return true;
+        }
+      }
+      *out = gamma(make_add({a, number(1)}));
+      return true;
+    }
     case SYM_N_LIST: {
       std::vector<Expression> items;
       unsigned j;

@@ -1,0 +1,8 @@
+5![exato] 120
+0![exato] 1
+x![exato] gamma(x + 1)
+(n+1)![exato] gamma(n + 1 + 1)
+3!^2[exato] 36
+2^3![exato] 64
+(-1)!recusado: entrada invalida para esta operacao <factorial_negative_integer>
+101![exato] gamma(102)

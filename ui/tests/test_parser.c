@@ -47,6 +47,16 @@ static void test_precedence(void) {
   expect_linear("x^-2", "x^(-2)");
 }
 
+static void test_factorial_postfix(void) {
+  expect_linear("5!", "5!");
+  expect_linear("(x+1)!", "(x+1)!");
+  expect_linear("3!^2", "3!^2");      /* postfix mais forte que '^': (3!)^2 */
+  expect_linear("2^3!", "2^3!");      /* expoente recebe o postfix: 2^(3!) */
+  expect_linear("(x^2)!", "(x^2)!");  /* parênteses preservam a base composta */
+  expect_linear("3!!", "3!!");        /* (3!)! — postfix encadeável */
+  expect_linear("2*3!", "2*3!");
+}
+
 static void test_implicit_mul(void) {
   expect_linear("2x", "2*x");
   expect_linear("2(x+1)", "2*(x+1)");
@@ -290,6 +300,7 @@ static void test_capacity_diagnosis(void) {
 
 int main(void) {
   HT_RUN(test_precedence);
+  HT_RUN(test_factorial_postfix);
   HT_RUN(test_implicit_mul);
   HT_RUN(test_numbers);
   HT_RUN(test_names);

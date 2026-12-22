@@ -132,6 +132,10 @@ static void render_node(const sm_parse_ctx* ctx, sm_u16 idx, unsigned req, sm_bu
       sm_buf_ch(out, '-');
       render_node(ctx, kid(ctx, idx, 0), PR_POW, out); /* operando req4 */
       break;
+    case SYM_N_FACT: /* [FACT] postfix: operando atômico + '!' (3!^2, (x^2)! via parênteses) */
+      render_node(ctx, kid(ctx, idx, 0), PR_ATOM, out);
+      sm_buf_ch(out, '!');
+      break;
     default:
       break;
   }

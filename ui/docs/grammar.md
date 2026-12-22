@@ -7,7 +7,9 @@ cmp     := addeq [('=='|'<'|'>'|'<='|'>=') addeq]   UM único operador relaciona
 addeq   := muleq (('+'|'-') muleq)*        binária, associativa à ESQUERDA
 muleq   := unary (('*'|'/') unary | IMPLICIT)*   binária, à ESQUERDA; '/' gera DIV
 unary   := '-' unary | power               '-x^2' = -(x^2)  ('+' unário ignorado)
-power   := primary ['^' unary]             DIREITA; expoente aceita sinal (x^-2)
+power   := primary ('!' )* ['^' unary]     DIREITA; expoente aceita sinal (x^-2);
+                                               postfix '!' liga MAIS forte que '^': 3!^2=(3!)^2, 2^3!=2^(3!);
+                                               '!' ≡ gamma(·+1) (5! = gamma(6))
 primary := NUM | SIMBOLO | FUNCAO '(' args ')' | '(' expr ')' | '[' itens ']'
 ```
 
@@ -16,8 +18,8 @@ primary := NUM | SIMBOLO | FUNCAO '(' args ')' | '(' expr ')' | '[' itens ']'
   relacionais da lib (`cond_less/cond_greater/cond_leq/cond_geq`) — a AST da biblioteca é a
   ÚNICA verdade; o formatador emite `>(a,b)`, `>=(a,b)` etc. pelo MESMO switch que lê.
 - Um único operador por expressão: encadeamento `a<b<c` continua recusado (trailing input).
-- `!=` NÃO é gramática infix (token `!` inexistente); `assume a != 0` segue pelo comando
-  `assume`, que tem léxico próprio de hipóteses.
+- `!=` continua NÃO sendo gramática infix: `!` é o postfix de fatorial (acima); `!=` recusa
+  por `'=' alone`. `assume a != 0` segue pelo comando `assume`, com léxico próprio de hipóteses.
 
 ### Números (texto cru; valor decidido pelo MOTOR, nunca pelo núcleo)
 - inteiro `42`, decimal `1.5` (dígito antes do ponto obrigatório), expoente `1e3`,

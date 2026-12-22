@@ -34,6 +34,9 @@ typedef enum {
   ,SYM_N_GT        /* a > b  (n==2) */
   ,SYM_N_LE        /* a <= b (n==2) */
   ,SYM_N_GE        /* a >= b (n==2) */
+  /* [FACT] Postfix '!' (fatorial): filho único = operando; o adapter traduz para
+   * gamma(operando + 1) — sem nó novo na lib. Append-only após SYM_N_GE. */
+  ,SYM_N_FACT      /* fatorial postfix (n==1) */
 } sm_node_kind;
 
 typedef struct {

@@ -31,6 +31,7 @@ typedef enum {
    * arbitragem é do dono (docs/spec_desigualdades.md + missão ordenada): a porta antiga
    * recusava '<'/'>' por ausência de binding publicado — agora existe (infix no nível cmp). */
   TK_LT, TK_GT, TK_LE, TK_GE,
+  TK_BANG,   /* [FACT] postfix '!' (fatorial) */
   TK_BAD
 } tk_type;
 
@@ -304,6 +305,7 @@ static void tokenize(sm_parse_ctx* ctx) {
         case '*': t = TK_STAR; break;
         case '/': t = TK_SLASH; break;
         case '^': t = TK_CARET; break;
+        case '!': t = TK_BANG; break;   /* [FACT] postfix: 5! ≡ gamma(6) */
         case '(': t = TK_LP; break;
         case ')': t = TK_RP; break;
         case '[': t = TK_LB; break;
@@ -621,6 +623,16 @@ static sm_u16 parse_power(P* p, unsigned d) {
   sm_u16 base = parse_primary(p, d);
   if (p->failed) {
     return (sm_u16)-1;
+  }
+  /* [FACT] postfix '!' liga MAIS forte que '^': 3!^2 = (3!)^2 e 2^3! = 2^(3!)
+   * (o expoente passa por parse_unary → parse_power, que aplica o postfix). */
+  while (cur(p) == TK_BANG) {
+    unsigned off = tok_off(p);
+    advance(p);
+    base = mk_node(p, SYM_N_FACT, off, 1u, base, (sm_u16)-1);
+    if (p->failed) {
+      return (sm_u16)-1;
+    }
   }
   if (cur(p) == TK_CARET) {
     unsigned off = tok_off(p);

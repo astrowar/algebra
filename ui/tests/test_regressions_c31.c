@@ -92,7 +92,9 @@ static void c31_relacionais_ilogiveis_por_texto(void) {
   expect_ok("a>b", "a>b");
   expect_ok("a<=b", "a<=b");
   expect_ok("a>=b", "a>=b");
-  expect_err("a!=b", SYM_ERR_SYNTAX, 2, "unexpected character");
+  /* '!' é postfix de fatorial: '!=' tokeniza como '!' + '=' sozinho (mesma
+   * categoria/coluna; mensagem do '=' — `!=` segue NÃO sendo gramática infix). */
+  expect_err("a!=b", SYM_ERR_SYNTAX, 3, "'=' alone: use '==' for equations");
 }
 
 /* grammar.md declara UM '==' por expressão: comparação-encadeada = trailing-nomeado (col real). */
@@ -115,7 +117,9 @@ static void c31_lista_comma_inicial_proibida(void) {
 
 /* Tokens-que-na-existem: cada um recusa-NOMEADO com coluna (nada-de-extra-tokens-existe). */
 static void c31_tokens_inexistentes_recusados(void) {
-  expect_err("2!(3)", SYM_ERR_SYNTAX, 2, "unexpected character");
+  /* '!' deixou de ser token inexistente: postfix de fatorial (2!(3) = (2!)·(3)
+   * por multiplicação implícita) — cobertura em test_parser.c (test_factorial_postfix). */
+  expect_ok("2!(3)", "2!*3");
   expect_err("5%2", SYM_ERR_SYNTAX, 2, "unexpected character");
   expect_err("x@y", SYM_ERR_SYNTAX, 2, "unexpected character");
   expect_err("'q'", SYM_ERR_SYNTAX, 1, "unexpected character");
