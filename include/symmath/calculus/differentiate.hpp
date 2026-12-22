@@ -76,13 +76,13 @@ SYMMATH_API Expression differentiate_with_reason(const Expression& expression,
                          const char** reason = nullptr);
 
 // Ordem explícita: 0 devolve a entrada (identidade); negativa é entrada inválida —
-// ausência honesta (Expression()), uniforme com ordem fracionária/simbólica; com `err`,
-// a recusa é coletada (FailureKind::InvalidArgument + reason) em vez de trap.
-SYMMATH_API Expression differentiate(const Expression& expression, const Expression& variable,
-                         long long order, ErrorInfo* err = nullptr);
+// Result<Expression>: Error{InvalidArgument, reason} em vez de trap (uniforme com a
+// ausência das ordens fracionárias/simbólicas, que devolvem Expression()).
+SYMMATH_API Result<Expression> differentiate(const Expression& expression, const Expression& variable,
+                         long long order);
 
 // Parciais mistas: cada DiffVar entra com sua ordem.
-SYMMATH_API Expression differentiate(const Expression& expression, std::initializer_list<DiffVar> variables);
+SYMMATH_API Result<Expression> differentiate(const Expression& expression, std::initializer_list<DiffVar> variables);
 
 // Regras do usuário (ex.: f'[x_] := ...) como valor explícito, sem estado global.
 SYMMATH_API Expression differentiate(const Expression& expression, const Expression& variable,
@@ -140,7 +140,7 @@ SYMMATH_API const char* component_block_cause_name(ComponentBlockCause cause);
 /// Constrói o nó operador Derivative[ordens][f] SEM aplicar regra nenhuma:
 /// é representação, não avaliação. Ordens zero em tudo devolvem f por construção.
 /// Ex.: `derivative_of(abstract_function(fid), {2})` é o assento de f''(x).
-SYMMATH_API Expression derivative_of(const Expression& function_term, const std::vector<long long>& orders);
+SYMMATH_API Result<Expression> derivative_of(const Expression& function_term, const std::vector<long long>& orders);
 
 /// True quando o nó é o operador de derivação (Derivative). Predicado puro.
 SYMMATH_API bool is_derivative_operator(const Expression& expression);
@@ -174,11 +174,11 @@ SYMMATH_API ExprFunction operator_form(const Expression& operator_expression);  
 //     Derivative[f, list(list(x, 2), list(y, 1))]   (= ∂³f/∂x²∂y)
 // pares (variável, ordem) na lista canônica; ZERO mudança de representação de nó (DES-01/LONG-03
 // intocados; precedente da fábrica dedicada: BUG-07 `989d2fe`). Política de ordens espelha as
-// sobrecargas irmãs de differentiate(expr, initializer_list<DiffVar>): negativa = reject() trap;
-// fracionária/simbólica/fora-do-intervalo = AUSÊNCIA honesta (Expression()); todas zero ou lista
-// vazia = identidade por construção. Variável repetida é legítima (parciais iteradas);
-// domínio sintático não se verifica aqui — operador é syntático.
-SYMMATH_API Expression mixed_partial_of(const Expression& function_term,
+// sobrecargas irmãs de differentiate(expr, initializer_list<DiffVar>): negativa = Error
+// {InvalidArgument}; fracionária/simbólica/fora-do-intervalo = AUSÊNCIA honesta (Expression());
+// todas zero ou lista vazia = identidade por construção. Variável repetida é legítima (parciais
+// iteradas); domínio sintático não se verifica aqui — operador é syntático.
+SYMMATH_API Result<Expression> mixed_partial_of(const Expression& function_term,
                                         const std::vector<DiffVar>& entries);
 
 // Leitor NOMEADO da forma acima: true + entries preenchidas + failure None quando o nó é

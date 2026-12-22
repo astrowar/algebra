@@ -32,24 +32,24 @@ struct SumRange {
 };
 
 // Construtores de nó (sem avaliação): o termo fica intacto até evaluate_sum/evaluate_product.
-SYMMATH_API Expression make_sum(const Expression& term, const Expression& index,
+SYMMATH_API Result<Expression> make_sum(const Expression& term, const Expression& index,
                                 const Expression& lower, const Expression& upper);
-SYMMATH_API Expression make_product(const Expression& term, const Expression& index,
+SYMMATH_API Result<Expression> make_product(const Expression& term, const Expression& index,
                                     const Expression& lower, const Expression& upper);
 /// Coeficiente binomial C(n, k) como átomo tipado FnKind::Binomial (sem avaliação).
-SYMMATH_API Expression binomial(const Expression& n, const Expression& k, ErrorInfo* err = nullptr);
+SYMMATH_API Result<Expression> binomial(const Expression& n, const Expression& k);
 /// Número harmônico H(x) = Σ_{k=1}^{x} 1/k (um argumento) e generalizado
 /// H(x, p) = Σ_{k=1}^{x} 1/k^p (dois argumentos), como átomos FnKind::HarmonicNumber
 /// (sem avaliação; p inteiro positivo).
-SYMMATH_API Expression harmonic_number(const Expression& x, ErrorInfo* err = nullptr);
-SYMMATH_API Expression harmonic_number(const Expression& x, const Expression& p, ErrorInfo* err = nullptr);
+SYMMATH_API Result<Expression> harmonic_number(const Expression& x);
+SYMMATH_API Result<Expression> harmonic_number(const Expression& x, const Expression& p);
 /// Função zeta de Riemann Zeta(p) = Σ_{k=1}^{∞} 1/k^p (p > 1), como átomo FnKind::Zeta
 /// (sem avaliação; as pares fecham em π na lib via zeta_even).
-SYMMATH_API Expression zeta(const Expression& p);
+SYMMATH_API Result<Expression> zeta(const Expression& p);
 /// Função poligama PolyGamma(n, z); `digamma(z)` é o caso n == 0, ψ(z) — forma
 /// fechada de Σ c/(k+a) e de quadráticas irredutíveis (sem avaliação).
-SYMMATH_API Expression polygamma(const Expression& n, const Expression& z);
-SYMMATH_API Expression digamma(const Expression& z);
+SYMMATH_API Result<Expression> polygamma(const Expression& n, const Expression& z);
+SYMMATH_API Result<Expression> digamma(const Expression& z);
 
 SYMMATH_API bool is_sum_node(const Expression& expression);
 SYMMATH_API bool is_product_node(const Expression& expression);

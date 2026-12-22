@@ -1,34 +1,48 @@
-// Canal de erro por parâmetro `err` — a forma de reportar entrada inválida de USUÁRIO
-// sem exceção e sem trap (decisão do dono, dez/2026).
+// Erro tipado + retorno inteligente por variante — o canal de recusa das faces de
+// entrada do usuário (decisão do dono, dez/2026).
 //
-// Regra da casa: quem chama uma face com `ErrorInfo* err` valida ANTES de chamar quando
-// sabe o motivo; a face, ao recusar, preenche `*err` (kind tipado + reason estático) e
-// devolve o valor de ausência da sua assinatura (Expression() / result com failure / false).
-// `err == nullptr` é permitido: a recusa segue honesta, só não é coletada.
-// reject() (core/trap.hpp) reserva-se a invariantes de PROGRAMAÇÃO — nunca a entrada do
-// usuário. Faces com result struct próprio (SeriesData, IntegrationResult, SolutionSet)
-// já coletam em `failure`/`refusal`; ErrorInfo é o canal das faces de retorno nu.
+// Regra da casa: quem chama uma face que devolve Result<T> discrimina o caso — não há
+// null object circulando como se fosse valor e não há parâmetro `err` para esquecer.
+// `Error` carrega FailureKind tipado + reason estático (literal, sem alocação).
+// Faces com result struct próprio (SeriesData, IntegrationResult, SolutionSet, …) já
+// coletam em `failure`/`refusal` e não migram para cá. reject() (core/trap.hpp) reserva-se
+// a invariantes de PROGRAMAÇÃO — nunca a entrada do usuário.
 #pragma once
 #include "symmath/core/api.hpp"
 #include "symmath/core/failure.hpp"
+#include "symmath/core/trap.hpp"  // reject() nos helpers de pré-condição
+
+#include <variant>
 
 namespace symmath {
 
-struct ErrorInfo {
-  FailureKind kind = FailureKind::None;  // None = sem erro coletado
-  const char* reason = nullptr;           // literal estático nomeando a recusa (diagnóstico)
-
-  [[nodiscard]] bool ok() const { return kind == FailureKind::None; }
+struct Error {
+  FailureKind kind = FailureKind::InvalidArgument;  // causa tipada da recusa
+  const char* reason = nullptr;                     // literal estático nomeando a recusa
 };
 
-// Preenche *err e devolve false (para `if (!fail(err, ...)) return ...;`). Com err==nullptr
-// apenas devolve false — a recusa continua honesta, sem coleta.
-inline bool fail(ErrorInfo* err, FailureKind kind, const char* reason) {
-  if (err != nullptr) {
-    err->kind = kind;
-    err->reason = reason;
-  }
-  return false;
+// Retorno inteligente: valor OU erro, discriminado pelo tipo. Convenção da casa
+// (failure.hpp): `Result` para todo resultado estruturado novo.
+template <typename T>
+using Result = std::variant<T, Error>;
+
+template <typename T>
+[[nodiscard]] inline bool ok(const Result<T>& r) {
+  return std::holds_alternative<T>(r);
+}
+
+template <typename T>
+[[nodiscard]] inline const Error& error_of(const Result<T>& r) {
+  // Pré-condição de PROGRAMAÇÃO: só chamar quando !ok(r). Violação é invariante quebrada
+  // do chamador, não erro de usuário — trap (core/trap.hpp).
+  if (ok(r)) reject("error_of: chamada sobre resultado ok — invariante do chamador");
+  return std::get<Error>(r);
+}
+
+template <typename T>
+[[nodiscard]] inline const T& value_of(const Result<T>& r) {
+  if (!ok(r)) reject("value_of: chamada sobre resultado de erro — invariante do chamador");
+  return std::get<T>(r);
 }
 
 }  // namespace symmath

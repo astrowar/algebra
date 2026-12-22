@@ -514,7 +514,9 @@ SeriesData series(const Expression& expression, const Expression& variable, long
     return data;
   }
   std::vector<Expression> all = *terms;
-  all.push_back(big_o(shift_term(variable, data.expansion_point), order));
+  const auto residuum = big_o(shift_term(variable, data.expansion_point), order);
+  if (!ok(residuum)) { data.failure = error_of(residuum).kind; return data; }
+  all.push_back(value_of(residuum));
   // Montagem SEM fold_exact: a dobra distribuía (x−x0)^k em potências de x (medido:
   // series(1/j^3, j, 1, 6) inchava para >256 chars e estourava a capacidade de texto da
   // borda). A série vive na base deslocada (x−x0) — como SeriesData da Wolfram; os termos
@@ -652,12 +654,10 @@ Expression normal_series(const SeriesData& data) {
 // acrescenta O(x)^order. A expansão de Taylor REAL é o caminho principal (sin vira
 // x − x³/6 + O(x⁵)); quando a série não fecha, o caminho polinomial canônico devolve formas
 // não canonicalizáveis intactas (não se alega truncamento onde não se prova o que caiu).
-Expression truncate_to_order(const Expression& expression, const Expression& variable,
-                            long long order, ErrorInfo* err) {
-  if (order < 0) {
-    fail(err, FailureKind::InvalidArgument, "truncate_to_order: ordem negativa é entrada inválida");
-    return Expression();
-  }
+Result<Expression> truncate_to_order(const Expression& expression, const Expression& variable,
+                            long long order) {
+  if (order < 0)
+    return Error{FailureKind::InvalidArgument, "truncate_to_order: ordem negativa é entrada inválida"};
   const SeriesData expanded = series(expression, variable, order, number(0));
   if (!expanded.expression.is_null()) return expanded.expression;
   CanonBudget budget{kCanonBudget};
@@ -671,13 +671,13 @@ Expression truncate_to_order(const Expression& expression, const Expression& var
   for (const auto& entry : *poly)
     if (degree_of_x(entry.first, x_atom) < order) kept[entry.first] = entry.second;
   const Expression body = canon_render(kept, atoms, CanonRenderOrder::DegreeDesc).value_or(number(0));
-  return calc_detail::fold_exact(make_add({body, big_o(variable, order)}));
+  return calc_detail::fold_exact(make_add({body, value_of(big_o(variable, order))}));
 }
 
 // ComposeSeries (propagação aproximada documentada): substitui a variável da série externa pela
 // interna e registra residual de ordem MÍNIMA entre externa e interna, sobre o termo da interna.
 // Álgebra completa de séries (reindexação de potências) segue fora desta fase — gap relatado.
-Expression compose_series(const Expression& outer_series, const Expression& inner_series) {
+Result<Expression> compose_series(const Expression& outer_series, const Expression& inner_series) {
   const auto outer = find_residual(outer_series);
   const auto inner = find_residual(inner_series);
   if (!outer) return outer_series;                      // sem residual: variável indeterminável
@@ -688,14 +688,14 @@ Expression compose_series(const Expression& outer_series, const Expression& inne
   // viver na ESCALA COMPOSTA O(g^order) — usar outer->term produzia árvore inconsistente com o
   // contrato do header (grau retido ≥ ordem; bug gr-X05 da auditoria cross-domain).
   const Expression residuum = inner ? inner->term : known_body(inner_series);
-  return make_add({substituted, big_o(residuum, order)});
+  const auto residuum_term = big_o(residuum, order);
+  if (!ok(residuum_term)) return residuum_term;  // propaga o Error — nunca descarta
+  return make_add({substituted, value_of(residuum_term)});
 }
 
-Expression big_o(const Expression& term, long long order, ErrorInfo* err) {
-  if (order < 0) {
-    fail(err, FailureKind::InvalidArgument, "big_o: ordem negativa é entrada inválida");
-    return Expression();
-  }
+Result<Expression> big_o(const Expression& term, long long order) {
+  if (order < 0)
+    return Error{FailureKind::InvalidArgument, "big_o: ordem negativa é entrada inválida"};
   return make_fn(FnKind::BigO, {make_pow(term, number(order))});
 }
 
@@ -740,7 +740,9 @@ SeriesData integrate_series(const SeriesData& data) {
     }
     if (!integrated->is_null()) terms.push_back(*integrated);
   }
-  terms.push_back(big_o(residual->term, data.order + 1));
+  const auto residuum_term = big_o(residual->term, data.order + 1);
+  if (!ok(residuum_term)) { result.failure = error_of(residuum_term).kind; return result; }
+  terms.push_back(value_of(residuum_term));
   result.order = data.order + 1;                    // integrar eleva TODO expoente em 1
   result.expression = calc_detail::fold_exact(make_add(terms));
   TRACE_STEP("series/integrated", data.expression, result.expression,
@@ -786,7 +788,9 @@ SeriesData differentiate_series(const SeriesData& data) {
     }
     if (!differentiated->is_null()) terms.push_back(*differentiated);
   }
-  terms.push_back(big_o(residual->term, data.order - 1));
+  const auto residuum_term = big_o(residual->term, data.order - 1);
+  if (!ok(residuum_term)) { result.failure = error_of(residuum_term).kind; return result; }
+  terms.push_back(value_of(residuum_term));
   result.order = data.order - 1;                    // derivar baixa TODO expoente em 1
   result.expression = calc_detail::fold_exact(make_add(terms));
   TRACE_STEP("series/differentiated", data.expression, result.expression,
@@ -794,11 +798,9 @@ SeriesData differentiate_series(const SeriesData& data) {
   return result;
 }
 
-Expression series_coefficient(const SeriesData& data, long long k, ErrorInfo* err) {
-  if (k < 0) {
-    fail(err, FailureKind::InvalidArgument, "series_coefficient: índice negativo é entrada inválida");
-    return Expression();
-  }
+Result<Expression> series_coefficient(const SeriesData& data, long long k) {
+  if (k < 0)
+    return Error{FailureKind::InvalidArgument, "series_coefficient: índice negativo é entrada inválida"};
   if (data.expression.is_null()) return Expression();   // série inexistente: ausência preservada
   return coefficient(normal_series(data), data.variable, k);
 }

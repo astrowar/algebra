@@ -66,7 +66,7 @@ int suite() {
             "add(mul(derivative(y,list(2)),x),derivative(y,list(1)))",
         "par simétrico D(y,x)*x fecha os MESMOS termos Leibniz (ordem de contribuição preservada)");
   // Triplo aninhamento via operador de ordem (apply_order sobre a cadeia declarada).
-  check(format(differentiate(y, x, 3LL)) == "0",
+  check(format(value_of(differentiate(y, x, 3LL))) == "0",
         "ordem múltipla SEM hyp: y continua constante em todos os passos (default intacto)");
 
   group("diff_op_par_misto_explicito");

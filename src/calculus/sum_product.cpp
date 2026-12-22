@@ -474,7 +474,7 @@ std::optional<Expression> binomial_sum(const Expression& folded, const Expressio
   }
   if (has_nk && has_sign && has_index && full_range) return Expression(number(0));
   if (has_kn && !has_nk && !has_sign && !has_index && int_literal(lo, lo_v))
-    return binomial(shift_expr(hi, 1), shift_expr(m_expr, 1));
+    return std::optional<Expression>{value_of(binomial(shift_expr(hi, 1), shift_expr(m_expr, 1)))};
   return std::nullopt;
 }
 
@@ -570,7 +570,8 @@ bool is_factorial_inverse(const Expression& term, const Expression& index) {
 
 // H(x, p) como nó: p == 1 usa a forma de um argumento (H(x)), como a Wolfram.
 Expression harmonic_number_expr(const Expression& x, long long p) {
-  return p == 1 ? harmonic_number(x) : harmonic_number(x, number(p));
+  // x é literal/validado pelo chamador: Error aqui é invariante quebrada (trap via value_of).
+  return value_of(p == 1 ? harmonic_number(x) : harmonic_number(x, number(p)));
 }
 
 // H(m, p) exato em ℚ por soma direta (m ≤ 64, mesmo teto do fallback direto).
@@ -697,7 +698,8 @@ std::optional<Expression> digamma_linear_sum(const Expression& folded, const Exp
     const Expression hi_arg = fold_exact(make_add({upper, number(1), shift_e}));
     const Expression lo_arg = fold_exact(make_add({lower, shift_e}));
     terms.push_back(fold_exact(make_mul(
-        {canon_rat_expr(coeff), make_add({digamma(hi_arg), make_mul({number(-1), digamma(lo_arg)})})} )));
+        {canon_rat_expr(coeff),
+         make_add({value_of(digamma(hi_arg)), make_mul({number(-1), value_of(digamma(lo_arg))})})} )));
   }
   return terms.size() == 1 ? terms.front() : fold_exact(make_add(terms));
 }
@@ -794,13 +796,14 @@ std::optional<Expression> quadratic_digamma_sum(const Expression& folded,
   Expression total;
   if (infinite) {
     total = fold_exact(make_mul(
-        {amp, make_add({make_mul({number(-1), digamma(lo_plus)}), digamma(lo_minus)})}));
+        {amp, make_add({make_mul({number(-1), value_of(digamma(lo_plus))}), value_of(digamma(lo_minus))})}));
   } else {
     const Expression hi_plus = fold_exact(make_add({upper, number(1), shift_plus}));
     const Expression hi_minus = fold_exact(make_add({upper, number(1), shift_minus}));
-    const Expression diff_plus = make_add({digamma(hi_plus), make_mul({number(-1), digamma(lo_plus)})});
+    const Expression diff_plus =
+        make_add({value_of(digamma(hi_plus)), make_mul({number(-1), value_of(digamma(lo_plus))})});
     const Expression diff_minus =
-        make_add({digamma(hi_minus), make_mul({number(-1), digamma(lo_minus)})});
+        make_add({value_of(digamma(hi_minus)), make_mul({number(-1), value_of(digamma(lo_minus))})});
     total = fold_exact(make_mul({amp, make_add({diff_plus, make_mul({number(-1), diff_minus})})}));
   }
   return fold_exact(make_mul({coeff_expr, total}));
@@ -813,7 +816,7 @@ SumOutcome infinite_sum(const Expression& folded, const Expression& index, const
       if (!r->is_zero()) return divergent();
       return evaluated(number(0));
     }
-    return preserved(make_sum(folded, index, lo, positive_infinity()));
+    return preserved(value_of(make_sum(folded, index, lo, positive_infinity())));
   }
   // Polinômio de grau ≥ 1: termos não tendem a 0 ⇒ diverge.
   if (const auto degree = polynomial_degree(folded, index); degree && *degree >= 1) return divergent();
@@ -845,7 +848,7 @@ SumOutcome infinite_sum(const Expression& folded, const Expression& index, const
           total = *zeta_even_value;
         } else {
           // Ímpar (3, 5, 7, ...): sem forma elementar em π — nó Zeta(p) fechado.
-          total = zeta(number(p));
+          total = value_of(zeta(number(p)));
         }
         // lo ≠ 1: subtrai a soma parcial Σ_{k<lo} (exata ≤ 64; acima, H(lo−1, p)).
         long long lo_v;
@@ -856,13 +859,13 @@ SumOutcome infinite_sum(const Expression& folded, const Expression& index, const
             total = fold_exact(make_add({total, make_mul({number(-1), harmonic_number_expr(number(lo_v - 1), p)})}));
           }
         } else if (!int_literal(lo, lo_v) || lo_v < 1) {
-          return preserved(make_sum(folded, index, lo, positive_infinity()));
+          return preserved(value_of(make_sum(folded, index, lo, positive_infinity())));
         }
         return evaluated(fold_exact(make_mul({ps->coeff, total})));
       }
       if (!ps->p.is_integer() || ps->p.numerator().to_long_long() <= 1)
         return divergent();
-      return preserved(make_sum(folded, index, lo, positive_infinity()));
+      return preserved(value_of(make_sum(folded, index, lo, positive_infinity())));
     }
   }
   // Alternada com magnitude 1/k a partir de 1: Σ(-1)^{k+c}/k = -(-1)^c · ln 2.
@@ -902,7 +905,7 @@ SumOutcome infinite_sum(const Expression& folded, const Expression& index, const
   }
   if (const auto d = quadratic_digamma_sum(folded, index, lo, positive_infinity(), true))
     return evaluated(*d);
-  return preserved(make_sum(folded, index, lo, positive_infinity()));
+  return preserved(value_of(make_sum(folded, index, lo, positive_infinity())));
 }
 
 SumOutcome evaluate_sum_node(const Expression& node) {
@@ -916,55 +919,50 @@ SumOutcome evaluate_sum_node(const Expression& node) {
 }  // namespace
 
 // --- Nós Sum/Product/Binomial ---------------------------------------------------
-Expression make_sum(const Expression& term, const Expression& index, const Expression& lower,
+Result<Expression> make_sum(const Expression& term, const Expression& index, const Expression& lower,
                     const Expression& upper) {
   if (term.is_null() || index.is_null() || lower.is_null() || upper.is_null())
-    reject("make_sum: termo e limites devem ser expressões não-nulas");
+    return Error{FailureKind::InvalidArgument, "make_sum: termo e limites devem ser expressões não-nulas"};
   return make_fn(FnKind::Sum, {term, list({index, lower, upper})});
 }
 
-Expression make_product(const Expression& term, const Expression& index, const Expression& lower,
+Result<Expression> make_product(const Expression& term, const Expression& index, const Expression& lower,
                         const Expression& upper) {
   if (term.is_null() || index.is_null() || lower.is_null() || upper.is_null())
-    reject("make_product: termo e limites devem ser expressões não-nulas");
+    return Error{FailureKind::InvalidArgument, "make_product: termo e limites devem ser expressões não-nulas"};
   return make_fn(FnKind::Product, {term, list({index, lower, upper})});
 }
 
-Expression binomial(const Expression& n, const Expression& k, ErrorInfo* err) {
-  if (n.is_null() || k.is_null()) {
-    fail(err, FailureKind::InvalidArgument, "binomial: argumentos não-nulos exigidos");
-    return Expression();
-  }
+Result<Expression> binomial(const Expression& n, const Expression& k) {
+  if (n.is_null() || k.is_null())
+    return Error{FailureKind::InvalidArgument, "binomial: argumentos não-nulos exigidos"};
   return make_fn(FnKind::Binomial, {n, k});
 }
 
-Expression harmonic_number(const Expression& x, ErrorInfo* err) {
-  if (x.is_null()) {
-    fail(err, FailureKind::InvalidArgument, "harmonic_number: argumento não-nulo exigido");
-    return Expression();
-  }
+Result<Expression> harmonic_number(const Expression& x) {
+  if (x.is_null())
+    return Error{FailureKind::InvalidArgument, "harmonic_number: argumento não-nulo exigido"};
   return make_fn(FnKind::HarmonicNumber, {x});
 }
 
-Expression harmonic_number(const Expression& x, const Expression& p, ErrorInfo* err) {
-  if (x.is_null() || p.is_null()) {
-    fail(err, FailureKind::InvalidArgument, "harmonic_number: argumentos não-nulos exigidos");
-    return Expression();
-  }
+Result<Expression> harmonic_number(const Expression& x, const Expression& p) {
+  if (x.is_null() || p.is_null())
+    return Error{FailureKind::InvalidArgument, "harmonic_number: argumentos não-nulos exigidos"};
   return make_fn(FnKind::HarmonicNumber, {x, p});
 }
 
-Expression zeta(const Expression& p) {
-  if (p.is_null()) reject("zeta: argumento não-nulo exigido");
+Result<Expression> zeta(const Expression& p) {
+  if (p.is_null()) return Error{FailureKind::InvalidArgument, "zeta: argumento não-nulo exigido"};
   return make_fn(FnKind::Zeta, {p});
 }
 
-Expression polygamma(const Expression& n, const Expression& z) {
-  if (n.is_null() || z.is_null()) reject("polygamma: argumentos não-nulos exigidos");
+Result<Expression> polygamma(const Expression& n, const Expression& z) {
+  if (n.is_null() || z.is_null())
+    return Error{FailureKind::InvalidArgument, "polygamma: argumentos não-nulos exigidos"};
   return make_fn(FnKind::PolyGamma, {n, z});
 }
 
-Expression digamma(const Expression& z) { return polygamma(number(0), z); }
+Result<Expression> digamma(const Expression& z) { return polygamma(number(0), z); }
 
 namespace {
 
@@ -998,10 +996,11 @@ Expression product_upper(const Expression& node) { return range_part(node, FnKin
 // --- evaluate_sum ---------------------------------------------------------------
 SumOutcome evaluate_sum(const Expression& term, const Expression& index, const Expression& lower,
                         const Expression& upper, const Assumptions& hypotheses) {
-  if (index.type() != NodeType::Symbol)
-    reject("evaluate_sum: o índice do somatório deve ser um símbolo");
-  if (term.is_null() || lower.is_null() || upper.is_null())
-    reject("evaluate_sum: termo e limites devem ser expressões não-nulas");
+  if (index.type() != NodeType::Symbol || term.is_null() || lower.is_null() || upper.is_null()) {
+    SumOutcome refused;
+    refused.failure = FailureKind::InvalidArgument;
+    return refused;
+  }
   const Expression folded = fold_exact(term);
   if (const auto r = folded.try_rational(); r && r->is_zero()) return evaluated(number(0));
   if (is_extended(upper) && extended_kind_of(upper) == ExtendedKind::PosInfinity)
@@ -1027,7 +1026,7 @@ SumOutcome evaluate_sum(const Expression& term, const Expression& index, const E
       }
       if (all)
         return evaluated(values.size() == 1 ? values.front() : fold_exact(make_add(values)));
-      return preserved(make_sum(term, index, lower, upper));
+      return preserved(value_of(make_sum(term, index, lower, upper)));
     }
   }
   if (const auto poly = polynomial_sum(folded, index, lower, upper)) return evaluated(*poly);
@@ -1062,21 +1061,25 @@ SumOutcome evaluate_sum(const Expression& term, const Expression& index, const E
         Expression v = calc_detail::subst_var(term, index, number(k));
         if (is_sum_node(v)) {
           SumOutcome inner = evaluate_sum_node(v);
-          if (!inner.resolved()) return preserved(make_sum(term, index, lower, upper));
+          if (!inner.resolved()) return preserved(value_of(make_sum(term, index, lower, upper)));
           v = inner.value;
         }
-        if (mentions(v, index)) return preserved(make_sum(term, index, lower, upper));
+        if (mentions(v, index)) return preserved(value_of(make_sum(term, index, lower, upper)));
         values.push_back(fold_exact(v));
       }
       return evaluated(values.size() == 1 ? values.front() : fold_exact(make_add(values)));
     }
   }
-  return preserved(make_sum(term, index, lower, upper));
+  return preserved(value_of(make_sum(term, index, lower, upper)));
 }
 
 SumOutcome evaluate_sum_multi(const Expression& term, const std::vector<SumRange>& ranges,
                               const Assumptions& hypotheses) {
-  if (ranges.empty()) reject("evaluate_sum_multi: ao menos um intervalo é exigido");
+  if (ranges.empty()) {
+    SumOutcome refused;
+    refused.failure = FailureKind::InvalidArgument;
+    return refused;
+  }
   Expression current = term;
   for (std::size_t level = 0; level < ranges.size(); ++level) {
     SumOutcome outcome = evaluate_sum(current, ranges[level].index, ranges[level].lower,
@@ -1084,10 +1087,10 @@ SumOutcome evaluate_sum_multi(const Expression& term, const std::vector<SumRange
     if (outcome.status == SumStatus::Divergent) return outcome;
     if (!outcome.resolved()) {
       // Preserva do nível que falhou para fora, envolvendo os intervalos restantes.
-      Expression node = make_sum(current, ranges[level].index, ranges[level].lower,
-                                 ranges[level].upper);
+      Expression node = value_of(make_sum(current, ranges[level].index, ranges[level].lower,
+                                 ranges[level].upper));
       for (std::size_t outer = level + 1; outer < ranges.size(); ++outer)
-        node = make_sum(node, ranges[outer].index, ranges[outer].lower, ranges[outer].upper);
+        node = value_of(make_sum(node, ranges[outer].index, ranges[outer].lower, ranges[outer].upper));
       return preserved(node);
     }
     current = outcome.value;
@@ -1164,7 +1167,7 @@ ProductOutcome evaluate_product(const Expression& term, const Expression& index,
                                 const Expression& lower, const Expression& upper) {
   auto preserved_product = [&](const Expression& t) {
     ProductOutcome o;
-    o.value = make_product(t, index, lower, upper);
+    o.value = value_of(make_product(t, index, lower, upper));
     o.status = ProductStatus::UnevaluatedPreserved;
     o.failure = FailureKind::NotSupported;
     return o;
@@ -1176,10 +1179,11 @@ ProductOutcome evaluate_product(const Expression& term, const Expression& index,
     o.failure = FailureKind::None;
     return o;
   };
-  if (index.type() != NodeType::Symbol)
-    reject("evaluate_product: o índice do produtório deve ser um símbolo");
-  if (term.is_null() || lower.is_null() || upper.is_null())
-    reject("evaluate_product: termo e limites devem ser expressões não-nulas");
+  if (index.type() != NodeType::Symbol || term.is_null() || lower.is_null() || upper.is_null()) {
+    ProductOutcome refused;
+    refused.failure = FailureKind::InvalidArgument;
+    return refused;
+  }
   if (is_extended(upper) && extended_kind_of(upper) == ExtendedKind::PosInfinity) {
     // Constante c: c^∞ vale 1 se c == 1, 0 se |c| < 1 (inclui c == 0); |c| > 1
     // diverge para ∞ e c == −1 oscila — preservado (sem status de infinito).
@@ -1366,10 +1370,11 @@ Assumptions band(const Expression& r) {
 ConvergenceOutcome convergence_analysis(const Expression& term, const Expression& index,
                                         const Expression& lower, const Expression& upper,
                                         const Assumptions& hypotheses) {
-  if (index.type() != NodeType::Symbol)
-    reject("convergence_analysis: o índice deve ser um símbolo");
-  if (term.is_null() || lower.is_null() || upper.is_null())
-    reject("convergence_analysis: termo e limites não-nulos exigidos");
+  if (index.type() != NodeType::Symbol || term.is_null() || lower.is_null() || upper.is_null()) {
+    ConvergenceOutcome refused;
+    refused.failure = FailureKind::InvalidArgument;
+    return refused;
+  }
   if (!is_extended(upper) || extended_kind_of(upper) != ExtendedKind::PosInfinity)
     return verdict(ConvergenceVerdict::Converges, ConvergenceTest::None);  // soma finita
   const Expression folded = fold_exact(term);

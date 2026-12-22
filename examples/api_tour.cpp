@@ -340,8 +340,8 @@ void sec_simplificacao() {
 void sec_derivadas() {
   section("differentiate — operador FIRST-CLASS: derivada e no da arvore, nao string");
   say("  d/dx sin(x^2)  => " + simp(differentiate(sin(pow(x, number(2))), x)));
-  say("  3a derivada    => " + simp(differentiate(sin(x), x, 3LL)));
-  say("  mixed DiffVar  => " + simp(differentiate(pow(x, number(2)) + sin(y * x), {diff_var(x), diff_var(y, number(2))})));
+  say("  3a derivada    => " + simp(value_of(differentiate(sin(x), x, 3LL))));
+  say("  mixed DiffVar  => " + simp(value_of(differentiate(pow(x, number(2)) + sin(y * x), {diff_var(x), diff_var(y, number(2))}))));
   const DerivativeVectorResult vetor = derive_vector(list({pow(x, number(2)), x * y}), x);
   std::string linha = "  derive_vector  => ";
   for (const Expression& d : vetor.derivatives) linha += simp(d) + " ";
@@ -457,10 +457,10 @@ void sec_series() {
   const SeriesData seno = series(sin(x), x, 8);
   say("  series sin@0   => " + simp(seno.expression) + " at_inf=" + yes_no(seno.at_infinity()));
   say("  taylor e^x     => " + simp(taylor(exp(x), x, 5).expression));
-  say("  truncate       => " + simp(truncate_to_order(sin(x), x, 3)) + " residual?=" +
-      yes_no(has_residual_term(truncate_to_order(sin(x), x, 3))));
+  say("  truncate       => " + simp(value_of(truncate_to_order(sin(x), x, 3))) + " residual?=" +
+      yes_no(has_residual_term(value_of(truncate_to_order(sin(x), x, 3)))));
   say("  normal_series  => " + simp(normal_series(taylor(sin(x), x, 7))) + " (descarta o O(x^7))");
-  say("  compose_series => " + simp(compose_series(add({x, big_o(x, 3)}), add({pow(x, number(2)), big_o(x, 5)}))) +
+  say("  compose_series => " + simp(value_of(compose_series(add({x, value_of(big_o(x, 3))}), add({pow(x, number(2)), value_of(big_o(x, 5))})))) +
       " (propaga o residual minimo)");
   // Laurent 1/sin em torno de 0 AINDA nao e produzido: ausencia null, nao serie errada.
   const SeriesData laurent = series(number(1) / sin(x), x, 3);

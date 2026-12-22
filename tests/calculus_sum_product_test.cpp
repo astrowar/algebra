@@ -59,17 +59,17 @@ bool resolves_at_rational(const SumOutcome& outcome, const Expression& from, lon
 
 static int symmath_suite_calculus_sum_product() {
   scenario("nos_sum_product_binomiais", [] {
-    const Expression node = make_sum(make_pow(K(), number(2)), K(), number(1), N());
+    const Expression node = value_of(make_sum(make_pow(K(), number(2)), K(), number(1), N()));
     check(is_sum_node(node) && sum_term(node) == make_pow(K(), number(2)) &&
               sum_index(node) == K() && sum_lower(node) == number(1) && sum_upper(node) == N(),
           "make_sum: acessores devolvem termo/índice/limites");
     check(format(node).find("sum(") != std::string::npos, "make_sum: formato prefixado sum(...)");
-    check(is_binomial(binomial(N(), K())) && !is_binomial(make_pow(K(), number(2))),
+    check(is_binomial(value_of(binomial(N(), K()))) && !is_binomial(make_pow(K(), number(2))),
           "binomial: nó tipado FnKind::Binomial");
-    check(!is_sum_node(make_product(K(), K(), number(1), N())) &&
-              is_product_node(make_product(K(), K(), number(1), N())),
+    check(!is_sum_node(value_of(make_product(K(), K(), number(1), N()))) &&
+              is_product_node(value_of(make_product(K(), K(), number(1), N()))),
           "make_product: discriminador distinto de Sum");
-    EXPECT_REJECT(make_sum(K(), K(), number(1), Expression()), "make_sum: limite nulo rejeitado");
+    EXPECT_REJECT(value_of(make_sum(K(), K(), number(1), Expression())), "make_sum: limite nulo rejeitado");
   });
 
   scenario("somas_finitas_polinomiais", [] {
@@ -130,14 +130,14 @@ static int symmath_suite_calculus_sum_product() {
   });
 
   scenario("somas_binomiais", [] {
-    check(eq_val(evaluate_sum(binomial(N(), K()), K(), number(0), N()), make_pow(number(2), N())),
+    check(eq_val(evaluate_sum(value_of(binomial(N(), K())), K(), number(0), N()), make_pow(number(2), N())),
           "Σ_{k=0}^n C(n,k) = 2^n");
-    check(evaluate_sum(make_mul({make_pow(number(-1), K()), binomial(N(), K())}), K(), number(0), N())
+    check(evaluate_sum(make_mul({make_pow(number(-1), K()), value_of(binomial(N(), K()))}), K(), number(0), N())
               .value.rational_value() == Rational(0),
           "Σ_{k=0}^n (−1)^k C(n,k) = 0");
-    check(resolves_at(evaluate_sum(make_mul({K(), binomial(N(), K())}), K(), number(0), N()), N(), 5, 80),
+    check(resolves_at(evaluate_sum(make_mul({K(), value_of(binomial(N(), K()))}), K(), number(0), N()), N(), 5, 80),
           "Σ k·C(n,k) = n·2^{n−1} (n=5 ⇒ 80)");
-    const SumOutcome hockey = evaluate_sum(binomial(K(), number(2)), K(), number(2), N());
+    const SumOutcome hockey = evaluate_sum(value_of(binomial(K(), number(2))), K(), number(2), N());
     check(hockey.resolved() && is_binomial(hockey.value) && format(hockey.value).find("binomial(add(1,n),3)") != std::string::npos,
           "hockey-stick: Σ_{k=2}^n C(k,2) = C(n+1,3)");
   });
@@ -183,12 +183,12 @@ static int symmath_suite_calculus_sum_product() {
                               positive_infinity()),
                  euler()),
           "Σ_{k=0}^∞ 1/k! = e");
-    check(eq_val(evaluate_sum(make_pow(K(), number(-3)), K(), number(1), positive_infinity()), zeta(number(3))),
+    check(eq_val(evaluate_sum(make_pow(K(), number(-3)), K(), number(1), positive_infinity()), value_of(zeta(number(3)))),
           "Σ 1/k³ = zeta(3) (ímpar: nó Zeta fechado, não π)");
     check(eq_val(evaluate_sum(make_pow(K(), number(-3)), K(), number(2), positive_infinity()),
-                      make_add({zeta(number(3)), number(-1)})),
+                      make_add({value_of(zeta(number(3))), number(-1)})),
           "Σ_{k≥2} 1/k³ = zeta(3) − 1 (soma parcial subtraída)");
-    check(eq_val(evaluate_sum(make_pow(K(), number(-3)), K(), number(1), N()), harmonic_number(N(), number(3))),
+    check(eq_val(evaluate_sum(make_pow(K(), number(-3)), K(), number(1), N()), value_of(harmonic_number(N(), number(3)))),
           "Σ_{k=1}^{n} 1/k³ = HarmonicNumber[n, 3] (limite simbólico)");
     check(evaluate_sum(K(), K(), number(1), positive_infinity()).status == SumStatus::Divergent,
           "Σ k diverge (termos não → 0)");
@@ -228,7 +228,7 @@ static int symmath_suite_calculus_sum_product() {
   });
 
   scenario("somas_multiplas", [] {
-    const Expression inner = make_sum(make_pow(K(), number(2)), K(), number(1), N());
+    const Expression inner = value_of(make_sum(make_pow(K(), number(2)), K(), number(1), N()));
     const std::vector<SumRange> ranges = {SumRange{K(), number(1), N()}, SumRange{Y(), number(1), number(4)}};
     check(resolves_at(evaluate_sum_multi(make_pow(K(), number(2)), ranges), N(), 3, 4 * 14),
           "Σ_{j=1}^4 Σ_{k=1}^n k² = 4·n(n+1)(2n+1)/6 (índice interno primeiro; n=3 ⇒ 56)");
@@ -295,7 +295,7 @@ static int symmath_suite_calculus_sum_product() {
   });
 
   scenario("series_extensoes", [] {
-    check(order_term(X(), 3) == big_o(X(), 3), "order_term: alias de big_o");
+    check(value_of(order_term(X(), 3)) == value_of(big_o(X(), 3)), "order_term: alias de big_o");
     const SeriesData asym = asymptotic_series(make_pow(make_add({number(1), X()}), number(-1)), X(), 4);
     check(asym.resolved() && asym.at_infinity() && has_residual_term(asym.expression),
           "asymptotic_series(1/(1+x)): resolvida em +∞ com resíduo");

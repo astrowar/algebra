@@ -140,22 +140,22 @@ const char* component_block_cause_name(ComponentBlockCause cause) {
   return "unknown";
 }
 
-Expression differentiate(const Expression& expression, const Expression& variable, long long order,
-                         ErrorInfo* err) {
-  if (order < 0) {
-    fail(err, FailureKind::InvalidArgument, "differentiate: ordem negativa — use integrate()");
-    return Expression();
-  }
+Result<Expression> differentiate(const Expression& expression, const Expression& variable,
+                                 long long order) {
+  if (order < 0)
+    return Error{FailureKind::InvalidArgument, "differentiate: ordem negativa — use integrate()"};
   return apply_order(expression, variable, order, Assumptions{});
 }
 
-Expression differentiate(const Expression& expression, std::initializer_list<DiffVar> variables) {
-  // Parciais mistas aplicadas em sequencia; ordens negativas sao o mesmo erro mal-formado
-  // da sobrecarga escalar, fracionarias sao ausencia honesta (nao ha prova aqui).
+Result<Expression> differentiate(const Expression& expression, std::initializer_list<DiffVar> variables) {
+  // Parciais mistas aplicadas em sequencia; ordens negativas sao erro tipado (como na
+  // sobrecarga escalar), fracionarias sao ausencia honesta (nao ha prova aqui).
   Expression current = expression;
   for (const DiffVar& entry : variables) {
     const auto order = integral_order(entry.order);
-    if (!order || *order < 0) return Expression();  // fracionária/simbólica/negativa: ausência
+    if (!order) return Expression();  // fracionária/simbólica/fora-do-intervalo: ausência
+    if (*order < 0)
+      return Error{FailureKind::InvalidArgument, "differentiate: ordem negativa — use integrate()"};
     auto next = apply_order(current, entry.variable, *order, Assumptions{});
     if (next.is_null()) return Expression();
     current = next;
@@ -172,9 +172,11 @@ Expression differentiate(const Expression& expression, const Expression& variabl
   return or_null(diff_core(outcome.expression, variable, Assumptions{}));
 }
 
-Expression derivative_of(const Expression& function_term, const std::vector<long long>& orders) {
+Result<Expression> derivative_of(const Expression& function_term, const std::vector<long long>& orders) {
   for (const long long order : orders)
-    if (order < 0) return Expression();  // ordem negativa: ausência (uniforme com fracionária)
+    if (order < 0)
+      return Error{FailureKind::InvalidArgument,
+                   "derivative_of: ordem negativa nao significa integral neste projeto"};
   return derivative_term(function_term, orders);
 }
 
@@ -250,14 +252,16 @@ ExprFunction operator_form(const Expression& operator_expression) {
 
 // [BUG-05c/COR-06] Canal ADITIVO de parciais mistas como operador: preserva as variáveis em forma
 // autodescritiva Derivative[f, {{x,2},{y,1}}] sobre o nó EXISTENTE (rebuild público; DES-01 intocado).
-Expression mixed_partial_of(const Expression& function_term, const std::vector<DiffVar>& entries) {
+Result<Expression> mixed_partial_of(const Expression& function_term, const std::vector<DiffVar>& entries) {
   std::vector<Expression> pairs;
   bool all_zero = true;
   for (const DiffVar& entry : entries) {
     const auto order = integral_order(entry.order);
     if (!order)
       return Expression();   // fracionária/simbólica/fora-do-intervalo: ausência honesta (irmãs)
-    if (*order < 0) return Expression();  // ordem negativa: ausência
+    if (*order < 0)
+      return Error{FailureKind::InvalidArgument,
+                   "mixed_partial_of: ordem negativa — use integrate()"};
     auto pair = mixed_pair(entry);
     if (!pair) return Expression();
     if (*order != 0) all_zero = false;

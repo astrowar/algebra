@@ -19,7 +19,7 @@
 
 namespace symmath {
 
-Expression order_term(const Expression& term, long long order) { return big_o(term, order); }
+Result<Expression> order_term(const Expression& term, long long order) { return big_o(term, order); }
 
 SeriesData asymptotic_series(const Expression& expression, const Expression& variable, long long order) {
   SeriesData data;

@@ -73,7 +73,7 @@ void step_basis() {
   // A relacao fundamental (-d^2/dx^2 + x^2) phi_n = (2n+1) phi_n precisa de derivada: existe como
   // operador tipado, mas a avaliacao é futura. Mostramos a forma, nao o resultado.
   const Expression phi_1 = harmonic_eigenfunction(1);
-  const Expression laplacian_term = derivative_of(phi_1, {2});
+  const Expression laplacian_term = value_of(derivative_of(phi_1, {2}));
   say("  Derivative[2][phi_1] construida (AST cru do operador tipado, nao avaliado): " + format(laplacian_term) + "\n");
   say(std::string("    operacao declarada como esqueleto: ") +
       (operation_is_stub(Operation::Differentiate) ? "sim" : "nao") + "\n\n");

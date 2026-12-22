@@ -231,15 +231,15 @@ std::vector<std::pair<FnKind, Expression>> shc024_corpus() {
           {FnKind::EvOr, cond_or({cond_equal(x, N(1)), cond_not(cond_less(x, N(0)))})},
           {FnKind::EvNot, cond_not(cond_less(x, N(0)))},
           // [SUM-PROD] Sum/Product/Binomial append-only: amostras pelas fábricas novas.
-          {FnKind::Sum, make_sum(x, x, N(0), N(1))},
-          {FnKind::Product, make_product(x, x, N(0), N(1))},
-          {FnKind::Binomial, binomial(x, N(1))},
+          {FnKind::Sum, value_of(make_sum(x, x, N(0), N(1)))},
+          {FnKind::Product, value_of(make_product(x, x, N(0), N(1)))},
+          {FnKind::Binomial, value_of(binomial(x, N(1)))},
           // [HARMONIC] append-only: fábrica de HarmonicNumber de dois argumentos.
-          {FnKind::HarmonicNumber, harmonic_number(x, N(2))},
+          {FnKind::HarmonicNumber, value_of(harmonic_number(x, N(2)))},
           // [ZETA] append-only: fábrica de Zeta(p).
-          {FnKind::Zeta, zeta(N(3))},
+          {FnKind::Zeta, value_of(zeta(N(3)))},
           // [POLYGAMMA] append-only: fábrica de PolyGamma(n, z).
-          {FnKind::PolyGamma, polygamma(N(0), X())}};
+          {FnKind::PolyGamma, value_of(polygamma(N(0), X()))}};
 }
 
 // Cabeçalho impresso de um nó Fn: prefixo até o primeiro '(' (format emite "nome(args,...)").

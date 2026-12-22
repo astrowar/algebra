@@ -60,8 +60,8 @@ Expression diff_component(const Expression& expression, const DiffVar& entry,
     *reason = "diff_order_not_positive_int";
     return Expression();
   }
-  Expression result = differentiate(expression, {entry});
-  if (!result.is_null()) return result;
+  const auto diff = differentiate(expression, {entry});
+  if (ok(diff) && !value_of(diff).is_null()) return value_of(diff);
   const char* specific = nullptr;
   // Segunda passada diagnostica: só roda quando a primeira devolve ausência (custo zero
   // no caminho feliz — contrato C1, sem estado global).

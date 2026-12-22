@@ -25,7 +25,7 @@
 #include "symmath/algebra/complex.hpp"          // complex_conjugate/real_part (bases reais)
 #include "symmath/algebra/expand.hpp"           // expand: apresentação canônica do polinômio de Hermite
 #include "symmath/algebra/simplify.hpp"        // full_simplify: canonico antes de provar zero
-#include "symmath/calculus/differentiate.hpp"  // differentiate(e, x, ordem)
+#include "symmath/calculus/differentiate.hpp"  // value_of(differentiate(e, x, ordem))
 #include "symmath/calculus/integrate.hpp"      // oraculo de primitivas
 #include "symmath/linalg/solve.hpp"            // coefficient_arrays + linear_solve (sistema das constantes)
 #include "symmath/core/equivalence.hpp"        // structural_less (chaves) + equivalent (prova-de-resíduo, SHC-109)
@@ -1295,7 +1295,7 @@ std::vector<std::vector<Expression>> wronskian_rows(const std::vector<Expression
   for (std::size_t degree = 0; degree < basis.size(); ++degree) {
     std::vector<Expression> row;
     for (const Expression& member : basis)
-      row.push_back(differentiate(member, variable, static_cast<long long>(degree)));
+      row.push_back(value_of(differentiate(member, variable, static_cast<long long>(degree))));
     rows.push_back(row);
   }
   return rows;

@@ -343,10 +343,10 @@ void suite_das_chain_deep() {
 void suite_das_higher_order() {
   group("das_higher_order");
   // §3 lista {2,3,5,6} sobre x^5: 20x³ / 60x² / 120 (=5!) / 0
-  const Expression o2 = differentiate(make_pow(xv, number(5)), xv, 2LL);
-  const Expression o3 = differentiate(make_pow(xv, number(5)), xv, 3LL);
-  const Expression o5 = differentiate(make_pow(xv, number(5)), xv, 5LL);
-  const Expression o6 = differentiate(make_pow(xv, number(5)), xv, 6LL);
+  const Expression o2 = value_of(differentiate(make_pow(xv, number(5)), xv, 2LL));
+  const Expression o3 = value_of(differentiate(make_pow(xv, number(5)), xv, 3LL));
+  const Expression o5 = value_of(differentiate(make_pow(xv, number(5)), xv, 5LL));
+  const Expression o6 = value_of(differentiate(make_pow(xv, number(5)), xv, 6LL));
   check(equivalent(o2, make_mul({number(20), make_pow(xv, number(3))})),
         "§3 OK: D(x^5,x,2)=20x³ provado");
   check(equivalent(o3, make_mul({number(60), make_pow(xv, number(2))})),
@@ -355,25 +355,25 @@ void suite_das_higher_order() {
         "§3 OK: D(x^5,x,5)=120 (=5!; coeficiente nao-dobrado na forma crua, canon fecha)");
   check(format(o6) == "0", "§3 OK: D(x^5,x,6)=0 (grau 5 morre na 6ª)");
   // exp/sin/cos/ln em ordem alta
-  check(differentiate(exp(xv), xv, 4LL) == exp(xv),
+  check(value_of(differentiate(exp(xv), xv, 4LL)) == exp(xv),
         "§3 OK: D(exp x,4)=eˣ (identidade estrutural: eˣ é ponto fixo de D)");
-  const Expression s4 = differentiate(parse_expression("sin(x)"), xv, 4LL);
+  const Expression s4 = value_of(differentiate(parse_expression("sin(x)"), xv, 4LL));
   check(format(s4) == "mul(-1,mul(-1,sin(x)))",
         "[BUG-DAS-02] characterization: sin⁗ sai (−1)·(−1)·sin — sinais NÃO dobrados na saída de D");
   check(equivalent(s4, parse_expression("sin(x)")),
         "§3 OK: D(sin x,4)=sin x provado (ciclo de ordem 4 fecha; canon dobra os sinais)");
-  const Expression c3 = differentiate(parse_expression("cos(x)"), xv, 3LL);
+  const Expression c3 = value_of(differentiate(parse_expression("cos(x)"), xv, 3LL));
   check(equivalent(c3, parse_expression("sin(x)")),
         "§3 OK: D(cos x,3)=+sin x provado (−sin→−cos→+sin; sinal final POSITIVO conferido à mão)");
-  const Expression l2 = differentiate(parse_expression("log(x)"), xv, 2LL);
+  const Expression l2 = value_of(differentiate(parse_expression("log(x)"), xv, 2LL));
   check(format(l2) == "mul(-1,pow(x,-2))", "§3 characterization: D(ln x,2)=−x^(−2) pinado");
   check(simp_zero(l2 - parse_expression("-1/x^2")),
         "§3 OK: D(ln x,2)=−1/x² fechado por simplify (equivalent recusa pot. negativa; TODO-DAS-03)");
   numeric_witness("D(log(x),2)", l2, [](double t) { return -1.0 / (t * t); },
                  [](double t) { return t != 0.0; });
   // fronteira: ordem 0 é identidade; ordem negativa é ENTRADA INVÁLIDA (contrato do header)
-  check(differentiate(exp(xv), xv, 0LL) == exp(xv), "§3 fronteira: ordem 0 = identidade estrutural");
-  EXPECT_REJECT(differentiate(xv, xv, -1LL), "§3 fronteira: ordem negativa é recusa nomeada (não=integral)");
+  check(value_of(differentiate(exp(xv), xv, 0LL)) == exp(xv), "§3 fronteira: ordem 0 = identidade estrutural");
+  EXPECT_REJECT(value_of(differentiate(xv, xv, -1LL)), "§3 fronteira: ordem negativa é recusa nomeada (não=integral)");
 }
 
 // §4 funções simbólicas sob declaração y=function(x) → FunctionOf(y,x)
@@ -445,16 +445,16 @@ void suite_das_partial() {
         "§6a OK: ∂/∂x(x²y³)=2xy³ (y tratado como constante fora de declaration)");
   check(format(differentiate(f, yv)) == "mul(pow(x,2),mul(3,pow(y,2)))",
         "§6b OK: ∂/∂y(x²y³)=3x²y²");
-  check(format(differentiate(f, xv, 2LL)) == "mul(2,pow(y,3))",
+  check(format(value_of(differentiate(f, xv, 2LL))) == "mul(2,pow(y,3))",
         "§6c OK: ∂²/∂x²(x²y³)=2y³");
   // lista de DiffVar: {x,y} e {y,x} — mesma forma byte-a-byte (simetria estrutural da canonização)
-  const Expression fxy = differentiate(f, {diff_var(xv), diff_var(yv)});
-  const Expression fyx = differentiate(f, {diff_var(yv), diff_var(xv)});
+  const Expression fxy = value_of(differentiate(f, {diff_var(xv), diff_var(yv)}));
+  const Expression fyx = value_of(differentiate(f, {diff_var(yv), diff_var(xv)}));
   check(format(fxy) == "mul(mul(2,x),mul(3,pow(y,2)))",
         "§6d OK: D(x²y³,{x,y})=6xy² (estrutura do par na ordem literal)");
   check(fxy == fyx, "§6e OK: D(...,{y,x}) é BYTE-IDÊNTICO a {x,y} (equalidade de mixtas estrutural)");
   // par com ordem explícita {{x,2},{y,1}}: ∂³/∂x²∂y = ∂/∂y(2y³) = 6y²
-  check(format(differentiate(f, {diff_var(xv, number(2)), diff_var(yv)})) ==
+  check(format(value_of(differentiate(f, {diff_var(xv, number(2)), diff_var(yv)}))) ==
             "mul(2,mul(3,pow(y,2)))",
         "§6f OK: D(x²y³,{{x,2},{y,1}})=6y² (ordem por par; x duplo ANTES de y na sequência)");
 }
@@ -464,20 +464,20 @@ void suite_das_mixed() {
   group("das_mixed_derivatives");
   // Polinômio (Clairaut trivial) — structural byte-identical nas duas ordens
   const Expression f = parse_expression("x^2*y^3");
-  check(differentiate(f, {diff_var(xv), diff_var(yv)}) ==
-            differentiate(f, {diff_var(yv), diff_var(xv)}),
+  check(value_of(differentiate(f, {diff_var(xv), diff_var(yv)})) ==
+            value_of(differentiate(f, {diff_var(yv), diff_var(xv)})),
         "§6 Clairaut: f_xy==f_yx STRUCTURALMENTE igual em polinômio x²y³");
   // Enriquecido: f=x²y³+sin(x)·y (transcendental+lógico) — f_xy=f_yx=6xy²+cos(x)
   const Expression g = make_add({make_mul({make_pow(xv, number(2)), make_pow(yv, number(3))}),
                                  make_mul({make_fn(FnKind::Sin, {xv}), yv})});
-  const Expression gxy = differentiate(g, {diff_var(xv), diff_var(yv)});
-  const Expression gyx = differentiate(g, {diff_var(yv), diff_var(xv)});
+  const Expression gxy = value_of(differentiate(g, {diff_var(xv), diff_var(yv)}));
+  const Expression gyx = value_of(differentiate(g, {diff_var(yv), diff_var(xv)}));
   check(format(gxy) == "add(mul(mul(2,x),mul(3,pow(y,2))),cos(x))",
         "§6 enrichment characterization: f_xy=6xy²+cos(x) pinado");
   check(gxy == gyx,
         "§6 Clairaut enrichment: f_xy==f_yx byte-idêntico com termo transcendental (regularidade ok)");
   // Operador autodescritivo mixed_partial_of + leitor nomeado try_mixed_partial (round-trip exato)
-  const Expression op = mixed_partial_of(f, {diff_var(xv, number(2)), diff_var(yv)});
+  const Expression op = value_of(mixed_partial_of(f, {diff_var(xv, number(2)), diff_var(yv)}));
   check(format(op) == "derivative(mul(pow(x,2),pow(y,3)),list(list(x,2),list(y,1)))",
         "mixed_partial_of: forma autodescritiva ∂³/∂x²∂y pinada (COR-06)");
   std::vector<DiffVar> entries;
@@ -732,8 +732,8 @@ void suite_das_properties() {
     // Ordem composta D^n(D^m f)=D^{n+m} f — igualdade ESTRUTURAL byte-a-byte
     const long long m = 1 + static_cast<long long>(trial % 3);
     const long long n = 1 + static_cast<long long>((trial + 1) % 3);
-    check(differentiate(differentiate(p, xv, m), xv, n) ==
-              differentiate(p, xv, m + n),
+    check(value_of(differentiate(value_of(differentiate(p, xv, m)), xv, n)) ==
+              value_of(differentiate(p, xv, m + n)),
           tag + ": ordem composta D^" + std::to_string(n) + "(D^" + std::to_string(m) +
               " p)=D^" + std::to_string(m + n) + " p (estrutural)");
     // Complemento numérico (host Horner independente) p/ linearidade e produto
@@ -754,8 +754,8 @@ void suite_das_properties() {
   const Expression f2 = make_add({make_mul({number(c_xy), xv, yv}),
                                   make_mul({number(c_xx), make_pow(xv, number(2))}),
                                   make_mul({number(c_xy), make_pow(yv, number(2))})});
-  check(differentiate(f2, {diff_var(xv), diff_var(yv)}) ==
-            differentiate(f2, {diff_var(yv), diff_var(xv)}),
+  check(value_of(differentiate(f2, {diff_var(xv), diff_var(yv)})) ==
+            value_of(differentiate(f2, {diff_var(yv), diff_var(xv)})),
         "§10 Clairaut aleatório: f_xy==f_yx byte-idêntico em mistura x·y+x²+y²");
   // Cadeia TRANSCENDENTAL (fora do canon polinomial): D(sin(p)) witnessado numericamente
   const std::vector<long long> cs = factory.coefs(3);
@@ -798,9 +798,9 @@ void suite_das_checklist() {
   const auto nine = rational_equivalent(dx(parse_expression("x/x")), number(0));
   check(nine.has_value() && nine->conditions.has_nonzero(xv),
         "CHECKLIST#9 OK|domínio: D(x/x,x)=0 sob nonzero(x) PROVADO (characterização §7a)");
-  check(differentiate(parse_expression("x^2*y^3"), {diff_var(xv), diff_var(yv)}) ==
-            differentiate(parse_expression("x^2*y^3"), {diff_var(yv), diff_var(xv)}) &&
-            format(differentiate(parse_expression("x^2*y^3"), {diff_var(xv), diff_var(yv)})) ==
+  check(value_of(differentiate(parse_expression("x^2*y^3"), {diff_var(xv), diff_var(yv)})) ==
+            value_of(differentiate(parse_expression("x^2*y^3"), {diff_var(yv), diff_var(xv)})) &&
+            format(value_of(differentiate(parse_expression("x^2*y^3"), {diff_var(xv), diff_var(yv)}))) ==
                 "mul(mul(2,x),mul(3,pow(y,2)))",
         "CHECKLIST#10 OK: D(x²y³,x,y)=6xy² (simétrico byte-a-byte)");
 }

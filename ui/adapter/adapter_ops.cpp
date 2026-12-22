@@ -368,7 +368,7 @@ sm_status op_diff(const char* const* argv, int argc, sm_result* out) {
         return SYM_OP_NOT_SUPPORTED;
       }
     }
-    result = differentiate(f, x, order);
+    result = value_of(differentiate(f, x, order));
   out->n_entries = 1;
   out->exact = true;
   if (result.is_null()) {
