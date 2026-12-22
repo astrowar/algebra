@@ -325,7 +325,7 @@ bool conv_matrix_arg(const Expression& e, Matrix* out, const char** refusal) {
   }
   /* from_rows REVALIDA retangularidade e traparia em irregular — mas este gate já provou
    * larguras uniformas + linhas não-vazias, logo o caminho de rejeição é inatingível daqui. */
-  *out = Matrix::from_rows(rows);
+  *out = value_of(Matrix::from_rows(rows));
   return true;
 }
 

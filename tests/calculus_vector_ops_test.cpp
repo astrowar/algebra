@@ -87,10 +87,10 @@ static int symmath_suite_calculus_vector_ops() {
   JacobianResult r = jacobian(L2(make_mul({make_pow(x, number(2)), y}), make_mul({x, make_pow(y, number(2))})),
                               {diff_var(x), diff_var(y)});
   check(r.complete() && r.jacobian.rows() == 2 && r.jacobian.cols() == 2, "jacobian 2×2 completo");
-  check(format(r.jacobian.at(1, 1)) == "mul(mul(2,x),y)", "J[1,1]=2xy (golden canônico)");
-  check(format(r.jacobian.at(1, 2)) == "pow(x,2)", "J[1,2]=x² (golden canônico)");
-  check(format(r.jacobian.at(2, 1)) == "pow(y,2)", "J[2,1]=y² (golden canônico)");
-  check(format(r.jacobian.at(2, 2)) == "mul(x,mul(2,y))", "J[2,2]=2xy (golden canônico)");
+  check(format(value_of(r.jacobian.at(1, 1))) == "mul(mul(2,x),y)", "J[1,1]=2xy (golden canônico)");
+  check(format(value_of(r.jacobian.at(1, 2))) == "pow(x,2)", "J[1,2]=x² (golden canônico)");
+  check(format(value_of(r.jacobian.at(2, 1))) == "pow(y,2)", "J[2,1]=y² (golden canônico)");
+  check(format(value_of(r.jacobian.at(2, 2))) == "mul(x,mul(2,y))", "J[2,2]=2xy (golden canônico)");
   // campo ESCALAR único ⇒ linha única (convenção declarada no header)
   JacobianResult one = jacobian(make_mul({make_pow(x, number(2)), y}), {diff_var(x), diff_var(y)});
   check(one.complete() && one.jacobian.rows() == 1 && one.jacobian.cols() == 2,
@@ -106,11 +106,11 @@ static int symmath_suite_calculus_vector_ops() {
   check(r.certainty == HessianCertainty::VerifiedSymmetric,
         "Ex 6.1: simetria PROVADA (Schwarz visível) ⇒ VerifiedSymmetric");
   check(r.reason == nullptr, "VerifiedSymmetric não carrega motivo de dúvida");
-  check(format(r.hessian.at(1, 1)) == "mul(mul(3,mul(2,x)),y)", "H[1,1]=6xy (golden canônico)");
-  check(format(r.hessian.at(1, 2)) == "mul(3,pow(x,2))", "H[1,2]=3x² (golden canônico)");
-  check(format(r.hessian.at(2, 2)) == "2", "H[2,2]=2 exato (golden canônico)");
+  check(format(value_of(r.hessian.at(1, 1))) == "mul(mul(3,mul(2,x)),y)", "H[1,1]=6xy (golden canônico)");
+  check(format(value_of(r.hessian.at(1, 2))) == "mul(3,pow(x,2))", "H[1,2]=3x² (golden canônico)");
+  check(format(value_of(r.hessian.at(2, 2))) == "2", "H[2,2]=2 exato (golden canônico)");
   // Laplace por composicao declaration-free: Tr(H) = H11+H22 ≡ 2+6xy (GT WL LAPLACE-H)
-  const Expression laplace = make_add({r.hessian.at(1, 1), r.hessian.at(2, 2)});
+  const Expression laplace = make_add({value_of(r.hessian.at(1, 1)), value_of(r.hessian.at(2, 2))});
   check(equivalent(expand(laplace), expand(make_add({number(2), make_mul({number(6), x, y})}))),
         "Tr(hessian(h)) ≡ 2+6xy — bate com GT Wolfram Laplace-Tr[h]=2+6*x*y");
   });
@@ -130,9 +130,9 @@ static int symmath_suite_calculus_vector_ops() {
         "Ex 6.7: ReportedUnverified — a prova de simetria FALHA honestamente");
   check(lit_eq(r.reason, "hessian_symmetry_unchecked"),
         "marcador literal 'hessian_symmetry_unchecked' (FailureKind None: parada legítima)");
-  check(r.hessian.rows() == 2 && r.hessian.at(1, 2) && r.hessian.at(2, 1),
+  check(r.hessian.rows() == 2 && ok(r.hessian.at(1, 2)) && ok(r.hessian.at(2, 1)),
         "as DUAS mistas legítimas são publicadas (apresentadas, nunca silenciadas)");
-  check(!equivalent(expand(r.hessian.at(1, 2)), expand(r.hessian.at(2, 1))),
+  check(!equivalent(expand(value_of(r.hessian.at(1, 2))), expand(value_of(r.hessian.at(2, 1)))),
         "f_xy e f_yx NÃO provadas idênticas (o motor não falseia prova — medição gt_out B)");
   });
 
@@ -193,7 +193,7 @@ static int symmath_suite_calculus_vector_ops() {
   check(rmm.klass == CriticalPointClass::StrictMax,
         "Ex 7.3 (-1,-1): strict_max (eigs WL {-6,-6} negativa-definida)");
   check(rmm.value_at_point == number(4), "Ex 7.3 (-1,-1): valor f(p)=4 exato (gabarito)");
-  check(format(rmm.hessian_at_point.at(1, 1)) == "-6" && format(rmm.hessian_at_point.at(2, 2)) == "-6",
+  check(format(value_of(rmm.hessian_at_point.at(1, 1))) == "-6" && format(value_of(rmm.hessian_at_point.at(2, 2))) == "-6",
         "Ex 7.3 (-1,-1): Hessiana diagonal (-6,-6) publicada (auditoria pública)");
   CriticalPointReport rpp = classify_critical_point(f, Vector{number(1), number(1)},
                                                     {diff_var(x), diff_var(y)});

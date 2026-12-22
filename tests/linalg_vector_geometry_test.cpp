@@ -44,19 +44,19 @@ static int symmath_suite_linalg_vector_geometry() {
   check(format(uv[2]) == "3", "Ex 1.29: terceira coordenada forma '3' (measure-before-claim)");
 
   // ---- identidade mensurada: u×v ortogonal a ambos via dot==0 EXATO ----
-  check(equivalent(dot(value_of(cross(u, v)), u), number(0)),
+  check(equivalent(value_of(dot(value_of(cross(u, v)), u)), number(0)),
         "u x v . u == 0 PROVADO (identidade de ortogonalidade por canonizacao)");
-  check(equivalent(dot(value_of(cross(u, v)), v), number(0)),
+  check(equivalent(value_of(dot(value_of(cross(u, v)), v)), number(0)),
         "u x v . v == 0 PROVADO (identidade de ortogonalidade por canonizacao)");
   const Vector w{number(1), number(2), number(3)};
-  check(equivalent(dot(value_of(cross(v, w)), v), number(0)),
+  check(equivalent(value_of(dot(value_of(cross(v, w)), v)), number(0)),
         "(u x w) . u == 0 PROVADO com entradas mistas rationais");
-  check(equivalent(dot(value_of(cross(v, w)), w), number(0)),
+  check(equivalent(value_of(dot(value_of(cross(v, w)), w)), number(0)),
         "(u x w) . w == 0 PROVADO com entradas mistas rationais");
 
   // ---- PIN Ex 11.17: concordancia √det(AᵀA) = ‖u×v‖ = √3 (dois canais, quadrados exatos) ----
-  const Matrix cols = Matrix::from_rows({{number(1), number(0)}, {number(1), number(1)}, {number(0), number(1)}});
-  DetResult det_ata = determinant(matmul(cols.transpose(), cols));
+  const Matrix cols = value_of(Matrix::from_rows({{number(1), number(0)}, {number(1), number(1)}, {number(0), number(1)}}));
+  DetResult det_ata = determinant(value_of(matmul(cols.transpose(), cols)));
   check(!det_ata.value.is_null() && det_ata.failure == FailureKind::None,
         "Ex 11.17: det(A^T A) resolvido sem falha");
   const Vector p{number(1), number(1), number(0)};
@@ -121,7 +121,7 @@ static int symmath_suite_linalg_vector_geometry() {
   check(proj.failure == FailureKind::None, "project_onto((1,3),(2,1)) sem falha");
   check(vec_eq(proj.value, {2, 1}), "Ex 10.23: Pb == (2,1) exato");
   const Vector err{proj.value[0] - number(1), proj.value[1] - number(3)};
-  check(equivalent(dot(err, Vector{number(2), number(1)}), number(0)),
+  check(equivalent(value_of(dot(err, Vector{number(2), number(1)})), number(0)),
         "Ex 10.23: erro (Pb - b) perpendicular a reta (dot == 0 PROVADO)");
 
   ProjectionResult zero_axis = project_onto(Vector{number(1), number(3)}, Vector{number(0), number(0)});

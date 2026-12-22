@@ -120,7 +120,7 @@ bool hessian_entries(const Expression& f, const std::vector<DiffVar>& vars, Matr
     }
     rows[i] = row;
   }
-  out = Matrix::from_rows(rows);
+  out = value_of(Matrix::from_rows(rows));
   return true;
 }
 
@@ -128,7 +128,7 @@ bool hessian_entries(const Expression& f, const std::vector<DiffVar>& vars, Matr
 // Rational EXATO. false quando qualquer entrada nao fecha em Q (simbolos opacos ao motor):
 // ausencia de decisao — quem classifica trata como Unverified, jamais como sinal chutado.
 bool leading_minor_rational(const Matrix& m, long long k, Rational& minor) {
-  const Matrix sub = m.block(span(1, k), span(1, k));
+  const Matrix sub = value_of(m.block(span(1, k), span(1, k)));
   const DetResult det = determinant(sub);
   if (det.failure != FailureKind::None || det.value.is_null()) return false;
   const auto value = det.value.try_rational();
@@ -218,7 +218,7 @@ JacobianResult jacobian_impl(const Expression& field_or_list, const std::vector<
     }
     rows[i] = row;
   }
-  result.jacobian = Matrix::from_rows(rows);
+  result.jacobian = value_of(Matrix::from_rows(rows));
   return result;
 }
 
@@ -247,8 +247,8 @@ HessianResult hessian_impl(const Expression& f, const std::vector<DiffVar>& vars
   const long long n = matrix.rows();
   for (long long i = 1; i <= n && symmetric; ++i) {
     for (long long j = i + 1; j <= n; ++j) {
-      const Expression left = expand(matrix.at(i, j));
-      const Expression right = expand(matrix.at(j, i));
+      const Expression left = expand(value_of(matrix.at(i, j)));
+      const Expression right = expand(value_of(matrix.at(j, i)));
       if (!equivalent(left, right)) {
         symmetric = false;
         break;
@@ -409,10 +409,10 @@ CriticalPointReport classify_critical_point_impl(const Expression& f, const Vect
     std::vector<Vector> rows(hessian_at_point.rows());
     for (long long i = 1; i <= hessian_at_point.rows(); ++i) {
       for (long long j = 1; j <= hessian_at_point.cols(); ++j) {
-        rows[i - 1].push_back(n_evaluate(substitute(hessian_at_point.at(i, j), replacements)));
+        rows[i - 1].push_back(n_evaluate(substitute(value_of(hessian_at_point.at(i, j)), replacements)));
       }
     }
-    report.hessian_at_point = Matrix::from_rows(rows);
+    report.hessian_at_point = value_of(Matrix::from_rows(rows));
   }
 
   // ∇f(p)=0 por componente com DECISAO EXATA quando o ponto reduz:

@@ -199,7 +199,7 @@ RecurrenceSolutionResult solve_linear_recurrence(const RecurrenceSpec& spec) {
       right_hand_side.push_back(canon_rat_expr(rhs_constant));
     }
     const LinearSolution solved_particular =
-        linear_solve(Matrix::from_rows(rows), right_hand_side);
+        linear_solve(value_of(Matrix::from_rows(rows)), right_hand_side);
     if (!solved_particular.unique())
       return refused(RecurrenceVerdict::LinearSystemUndetermined,
                      solved_particular.failure == FailureKind::None
@@ -252,7 +252,7 @@ RecurrenceSolutionResult solve_linear_recurrence(const RecurrenceSpec& spec) {
   for (std::size_t n = 0; n < initials.size(); ++n)
     right_hand_side.push_back(canon_rat_expr(densepoly::rat_sub(initials[n], particular_at(n))));
 
-  const LinearSolution solved = linear_solve(Matrix::from_rows(rows), right_hand_side);
+  const LinearSolution solved = linear_solve(value_of(Matrix::from_rows(rows)), right_hand_side);
   if (!solved.unique())
     return refused(RecurrenceVerdict::LinearSystemUndetermined,
                    solved.failure == FailureKind::None ? FailureKind::NotSupported : solved.failure);

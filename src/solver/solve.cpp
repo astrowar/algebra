@@ -1419,7 +1419,7 @@ std::optional<Sld05LinearForm> sld05_linear_form(const std::vector<Expression>& 
     rhs.push_back(row->second);
   }
   if (rows.size() != keys.size()) return std::nullopt;
-  return Sld05LinearForm{Matrix::from_rows(rows), rhs};
+  return Sld05LinearForm{value_of(Matrix::from_rows(rows)), rhs};
 }
 
 bool sld05_has_symbol(const Expression& node) {

@@ -847,15 +847,15 @@ std::optional<Expression> symbolic_charpoly(const Matrix& matrix, const Expressi
   const long long n = matrix.rows();
   for (long long row = 1; row <= n; ++row)
     for (long long column = 1; column <= n; ++column)
-      if (!dec51_entry_participates(matrix.at(row, column))) return std::nullopt;
+      if (!dec51_entry_participates(value_of(matrix.at(row, column)))) return std::nullopt;
   std::vector<Vector> shifted(static_cast<std::size_t>(n),
                               Vector(static_cast<std::size_t>(n)));
   for (long long row = 0; row < n; ++row)
     for (long long column = 0; column < n; ++column)
       shifted[static_cast<std::size_t>(row)][static_cast<std::size_t>(column)] =
-          (row == column) ? variable - matrix.at(row + 1, column + 1)
-                          : -matrix.at(row + 1, column + 1);
-  const DetResult det_result = determinant(Matrix::from_rows(shifted));
+          (row == column) ? variable - value_of(matrix.at(row + 1, column + 1))
+                          : -value_of(matrix.at(row + 1, column + 1));
+  const DetResult det_result = determinant(value_of(Matrix::from_rows(shifted)));
   if (!det_result.value.is_null() && det_result.failure == FailureKind::None)
     return det_result.value;
   return std::nullopt;
@@ -873,7 +873,7 @@ bool shc097_binder_collides(const Matrix& matrix, const Expression& variable) {
   std::vector<Expression> pending;
   for (long long row = 1; row <= matrix.rows(); ++row)
     for (long long column = 1; column <= matrix.cols(); ++column)
-      pending.push_back(matrix.at(row, column));
+      pending.push_back(value_of(matrix.at(row, column)));
   while (!pending.empty()) {
     const Expression head = pending.back();
     pending.pop_back();

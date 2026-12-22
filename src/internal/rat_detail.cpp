@@ -82,7 +82,7 @@ std::optional<RatGrid> try_rational_grid(const Matrix& matrix) {
   for (long long row = 1; row <= matrix.rows(); ++row) {
     RatVec line;
     for (long long column = 1; column <= matrix.cols(); ++column) {
-      const auto rational = try_rational_entry(matrix.at(row, column));
+      const auto rational = try_rational_entry(value_of(matrix.at(row, column)));
       if (!rational) return std::nullopt;
       line.push_back(*rational);
     }
@@ -95,7 +95,7 @@ Matrix grid_to_matrix(const RatGrid& grid) {
   std::vector<Vector> rows;
   rows.reserve(grid.size());
   for (const RatVec& line : grid) rows.push_back(grid_to_vector(line));
-  return Matrix::from_rows(rows);
+  return value_of(Matrix::from_rows(rows));
 }
 
 Vector grid_to_vector(const RatVec& values) {

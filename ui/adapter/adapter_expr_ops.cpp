@@ -1055,7 +1055,7 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
       if (left.cols() != right.rows())
         return conv_refuse("matmul_dim_mismatch"); /* dimensão incompatível é VALIDADA aqui: matmul da lib
                                                     * exige cols==rows e a borda publica causa tipada antes */
-      *out = matrix_as_nested_list(symmath::matmul(left, right));
+      *out = matrix_as_nested_list(symmath::value_of(matmul(left, right)));
       return true;
     }
     if (name == "dot") {
@@ -1087,7 +1087,7 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
           if (static_cast<std::size_t>(m.cols()) != v.size()) return conv_refuse("dot_dim_mismatch");
           std::vector<Expression> comps;
           for (const Vector& row_vec : rows) {
-            comps.push_back(fold_if_pure_numeric(symmath::dot(row_vec, v))); /* linha·v */
+            comps.push_back(fold_if_pure_numeric(symmath::value_of(dot(row_vec, v)))); /* linha·v */
           }
           *out = list(comps);
           return true;
@@ -1098,7 +1098,7 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
           Vector column;
           column.reserve(rows.size());
           for (const Vector& row_vec : rows) column.push_back(row_vec[col]);
-          comps.push_back(fold_if_pure_numeric(symmath::dot(v, column))); /* v·coluna */
+          comps.push_back(fold_if_pure_numeric(symmath::value_of(dot(v, column)))); /* v·coluna */
         }
         *out = list(comps);
         return true;
@@ -1122,7 +1122,7 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
       const Vector v(v_items.begin(), v_items.end());
       /* [UI-R1/FOLD BUG-DAS-02] composição pública + DOBRAMENTO quando puramente numérica:
        * dot([1,2],[3,4]) fecha 11 (RED medido: '1 * 3 + 2 * 4'); simbólicos intactos. */
-      *out = fold_if_pure_numeric(symmath::dot(u, v));
+      *out = fold_if_pure_numeric(symmath::value_of(dot(u, v)));
       return true;
     }
     if (name == "transpose") {

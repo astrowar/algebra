@@ -66,7 +66,7 @@ std::vector<Expression> HessianComponents() {
         "certainty reported_unverified permanece — MAT-NOTA nao foi tocada por rational_reduce");
   std::vector<Expression> comps;
   for (long long i = 1; i <= r.hessian.rows(); ++i)
-    for (long long j = 1; j <= r.hessian.cols(); ++j) comps.push_back(r.hessian.at(i, j));
+    for (long long j = 1; j <= r.hessian.cols(); ++j) comps.push_back(value_of(r.hessian.at(i, j)));
   return comps;
 }
 

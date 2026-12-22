@@ -565,25 +565,25 @@ void sec_motor_niveis() {
 
 void sec_linalg_sistemas() {
   section("linalg — solve linear com RANK/CONSISTENCIA, inversa PARAMETRICA (MAT-03)");
-  const LinearSolution sol = linear_solve(Matrix::from_rows({{number(2), number(1)}, {number(1), number(3)}}), {number(5), number(10)});
+  const LinearSolution sol = linear_solve(value_of(Matrix::from_rows({{number(2), number(1)}, {number(1), number(3)}})), {number(5), number(10)});
   std::string linha = "  linear_solve   => rank=" + std::to_string(sol.rank) + " unica=" + yes_no(sol.unique()) +
                       " consist=" + consistency_name(sol.consistency) + " particular=";
   for (const Expression& v : sol.particular) linha += simp(v) + " ";
   say(linha + "falta=" + failure_kind_name(sol.failure));
-  const Matrix param = Matrix::from_rows({{x, number(1)}, {number(1), x}});
+  const Matrix param = value_of(Matrix::from_rows({{x, number(1)}, {number(1), x}}));
   const LinearSolution cond = linear_solve(param, {number(1), number(0)});
   say("  parametrico    => consist=" + std::string(consistency_name(cond.consistency)) + " cond=" + format(cond.conditions));
   const InverseResult inversa = inverse(param);
   say("  inverse        => status=" + std::string(matrix_status_name(inversa.status)) + " cond=" + format(inversa.conditions) +
       " (det≠0 entra como premissa publica, MAT-03)");
-  const InverseResult singular = inverse(Matrix::from_rows({{number(1), number(2)}, {number(2), number(4)}}));
+  const InverseResult singular = inverse(value_of(Matrix::from_rows({{number(1), number(2)}, {number(2), number(4)}})));
   say("  inverse sing.  => status=" + std::string(matrix_status_name(singular.status)) + " falta=" + std::string(failure_kind_name(singular.failure)));
 }
 
 void sec_linalg_determinantes() {
   // continua a mesma sessao: matriz parametrica do bloco anterior
-  const Matrix param = Matrix::from_rows({{x, number(1)}, {number(1), x}});
-  const DetResult numerica = determinant(Matrix::from_rows({{number(2), number(1)}, {number(1), number(3)}}));
+  const Matrix param = value_of(Matrix::from_rows({{x, number(1)}, {number(1), x}}));
+  const DetResult numerica = determinant(value_of(Matrix::from_rows({{number(2), number(1)}, {number(1), number(3)}})));
   const DetResult simbolica = determinant(param);
   // [ROAD-007] o det simbolico AGORA fecha por cofatores canonicos (entradas polynomializaveis,
   // dim <= 3); fora desse dominio a ausencia NotSupported continua sendo o contrato.
@@ -591,9 +591,9 @@ void sec_linalg_determinantes() {
       (simbolica.failure == FailureKind::None
            ? simp(simbolica.value)
            : std::string("falta=") + failure_kind_name(simbolica.failure)));
-  const RowReduceResult rref = row_reduce(Matrix::from_rows({{number(1), number(2)}, {number(2), number(4)}}));
+  const RowReduceResult rref = row_reduce(value_of(Matrix::from_rows({{number(1), number(2)}, {number(2), number(4)}})));
   say("  row_reduce     => pivots=" + std::to_string(rref.pivot_columns.size()) + " rref=" + simp(to_expression(rref.rref)));
-  const LUFactors lu = lu_factor(Matrix::from_rows({{number(2), number(1)}, {number(1), number(3)}}));
+  const LUFactors lu = lu_factor(value_of(Matrix::from_rows({{number(2), number(1)}, {number(1), number(3)}})));
   const LinearSolution resolvido = lu_solve(lu, {number(5), number(10)});
   say("  lu             => L=" + simp(to_expression(lu.lower)) + " U=" + simp(to_expression(lu.upper)) +
       " resolve=" + (resolvido.particular.empty() ? "?" : simp(resolvido.particular[0]) + " " + simp(resolvido.particular[1])));
@@ -614,14 +614,14 @@ void sec_linalg_determinantes() {
 
 void sec_matmul_valores() {
   section("matrizes como valores — matmul/trace/dot/matvec/bloco/indice base-1");
-  const Matrix m = Matrix::from_rows({{x, number(2)}, {number(3), y}});
+  const Matrix m = value_of(Matrix::from_rows({{x, number(2)}, {number(3), y}}));
   say("  shape          => " + std::to_string(m.rows()) + "x" + std::to_string(m.cols()) +
-      " at(1,1)=" + simp(m.at(1, 1)) + " try_at(9,9)?=" + yes_no(m.try_at(9, 9).has_value()));
-  say("  trace/dot      => " + simp(trace(m)) + " | " + simp(dot({x, y}, {number(2), number(3)})));
-  say("  matvec/bloco   => " + simp(matvec(m, {number(1), number(1)})[0]) + " | " + simp(m.block(span(1, 1), all()).at(1, 1)));
-  say("  identidade pow => " + simp(matrix_power(Matrix::identity(2), 3).at(1, 1)) +
+      " at(1,1)=" + simp(value_of(m.at(1, 1))) + " try_at(9,9)?=" + yes_no(m.try_at(9, 9).has_value()));
+  say("  trace/dot      => " + simp(value_of(trace(m))) + " | " + simp(value_of(dot({x, y}, {number(2), number(3)}))));
+  say("  matvec/bloco   => " + simp(value_of(matvec(m, {number(1), number(1)}))[0]) + " | " + simp(value_of(value_of(m.block(span(1, 1), all())).at(1, 1))));
+  say("  identidade pow => " + simp(value_of(value_of(matrix_power(value_of(Matrix::identity(2)), 3)).at(1, 1))) +
       " I³ colapsa para o racional 1 — fold de matmul derruba unidade/zero por célula (ROAD-002)");
-  say("  produto I      => " + simp(matmul(m, Matrix::identity(2)).at(1, 1)) + " (A·I = A exato célula a célula — fold ROAD-002; sem add(x*1,y*0))");
+  say("  produto I      => " + simp(value_of(value_of(matmul(m, value_of(Matrix::identity(2)))).at(1, 1))) + " (A·I = A exato célula a célula — fold ROAD-002; sem add(x*1,y*0))");
 }
 // saída real:
 //   shape          => 2x2 at(1,1)=x try_at(9,9)?=nao
@@ -634,15 +634,15 @@ void sec_matmul_valores() {
 
 void sec_espectro_lp() {
   section("eigen + LP — charpoly, RootOf p/ Auto, simplex MAT-01/02");
-  const EigenResult simetrica = eigensystem(Matrix::from_rows({{number(2), number(1)}, {number(1), number(2)}}));
+  const EigenResult simetrica = eigensystem(value_of(Matrix::from_rows({{number(2), number(1)}, {number(1), number(2)}})));
   std::string linha = "  eigen simetrico => pares=" + std::to_string(simetrica.pairs.size()) +
                       " falta=" + failure_kind_name(simetrica.failure);
   for (const Eigenpair& par : simetrica.pairs)
     linha += " [val=" + simp(par.value) + " mult=" + std::to_string(par.algebraic_multiplicity) + "]";
   say(linha);
-  say("  charpoly num   => " + simp(value_of(characteristic_polynomial(Matrix::from_rows({{number(2), number(1)}, {number(1), number(2)}}), symbol("lambda")))));
+  say("  charpoly num   => " + simp(value_of(characteristic_polynomial(value_of(Matrix::from_rows({{number(2), number(1)}, {number(1), number(2)}})), symbol("lambda")))));
   // rotacao 90°: autovalores ±i exigem radicals/RootOf — SLD em aksiomas reais; aqui sai i exato.
-  const EigenResult rotacao = eigensystem(Matrix::from_rows({{number(0), number(-1)}, {number(1), number(0)}}));
+  const EigenResult rotacao = eigensystem(value_of(Matrix::from_rows({{number(0), number(-1)}, {number(1), number(0)}})));
   std::string rotulos = "  eigen rotacao  => ";
   for (const Eigenpair& par : rotacao.pairs) rotulos += simp(par.value) + " ";
   say(rotulos + "falta=" + failure_kind_name(rotacao.failure) + " (±i exatos em ClosedForm default)");
@@ -651,7 +651,7 @@ void sec_espectro_lp() {
 void sec_lp_simplex() {
   LinearProgram programa;
   programa.cost = {number(-3), number(-2)};
-  programa.constraints = Matrix::from_rows({{number(1), number(1)}, {number(1), number(0)}, {number(0), number(1)}});
+  programa.constraints = value_of(Matrix::from_rows({{number(1), number(1)}, {number(1), number(0)}, {number(0), number(1)}}));
   programa.rhs = {number(4), number(3), number(2)};
   programa.senses = {ConstraintSense::AtMost, ConstraintSense::AtMost, ConstraintSense::AtMost};
   const LpResult lp = linear_programming(programa);

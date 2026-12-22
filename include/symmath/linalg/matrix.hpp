@@ -23,6 +23,7 @@
 
 #include "symmath/core/api.hpp"
 #include "symmath/core/expression.hpp"
+#include "symmath/core/error.hpp"        // Result<T> (dimensao/coordenada invalida = erro previsível)
 #include "symmath/core/failure.hpp"   // FailureKind — canal de recusa nomeada [BUG-07]
 #include "symmath/core/index.hpp"
 
@@ -37,29 +38,29 @@ class Matrix {
   SYMMATH_API Matrix() = default;
 
   // Linhas precisam ter o mesmo comprimento: matriz irregular nao e matriz, é erro de chamada.
-  SYMMATH_API static Matrix from_rows(const std::vector<Vector>& rows);
+  SYMMATH_API static Result<Matrix> from_rows(const std::vector<Vector>& rows);
 
   // Construtor por funcao pura: chamada linha a linha, esquerda a direita, sem estado escondido.
-  SYMMATH_API static Matrix from_function(long long rows, long long cols,
+  SYMMATH_API static Result<Matrix> from_function(long long rows, long long cols,
                                           const std::function<Expression(long long, long long)>& build);
 
-  SYMMATH_API static Matrix identity(long long size);
+  SYMMATH_API static Result<Matrix> identity(long long size);
   SYMMATH_API static Matrix diagonal(const Vector& entries);
 
   SYMMATH_API long long rows() const { return rows_; }
   SYMMATH_API long long cols() const { return cols_; }
   SYMMATH_API bool empty() const { return rows_ == 0 || cols_ == 0; }
 
-  // Indice 1-based. Fora do alcance é entrada invalida (reject), nao Expression() nulo: ausencia
-  // estruturada e coisa de RETORNO de extracao, nao de coordenada inexistente.
-  SYMMATH_API Expression at(long long row, long long column) const;
+  // Indice 1-based. Fora do alcance é entrada invalida (Error{InvalidArgument}), nao
+  // Expression() nulo: ausencia estruturada e coisa de RETORNO de extracao.
+  SYMMATH_API Result<Expression> at(long long row, long long column) const;
 
   // Variante defensiva: devolve std::nullopt em vez de reportar erro. Use quando a
   // coordenada vem de fora. Ausência é optional — Expression() nulo não existe.
   SYMMATH_API std::optional<Expression> try_at(long long row, long long column) const;
 
-  SYMMATH_API Matrix with_entry(long long row, long long column, const Expression& value) const;
-  SYMMATH_API Matrix block(const Index& rows, const Index& columns) const;
+  SYMMATH_API Result<Matrix> with_entry(long long row, long long column, const Expression& value) const;
+  SYMMATH_API Result<Matrix> block(const Index& rows, const Index& columns) const;
   SYMMATH_API Matrix transpose() const;
 
   SYMMATH_API const std::vector<Vector>& rows_data() const { return data_; }
@@ -101,15 +102,15 @@ struct MatrixReadReport {
 
 SYMMATH_API MatrixReadReport try_matrix_report(const Expression& value);
 
-SYMMATH_API Matrix matmul(const Matrix& left, const Matrix& right);
-SYMMATH_API Vector matvec(const Matrix& matrix, const Vector& vector);
-SYMMATH_API Expression dot(const Vector& left, const Vector& right);
-SYMMATH_API Expression trace(const Matrix& matrix);
+SYMMATH_API Result<Matrix> matmul(const Matrix& left, const Matrix& right);
+SYMMATH_API Result<Vector> matvec(const Matrix& matrix, const Vector& vector);
+SYMMATH_API Result<Expression> dot(const Vector& left, const Vector& right);
+SYMMATH_API Result<Expression> trace(const Matrix& matrix);
 
 // Quadratura por exponenciacao binaria. Expoente negativo usa inverse() EXATO: matriz nao
 // invertivel (provada ou nao decidida) continua entrada invalida, nunca resultado plausivel.
 // n < 0 e entrada invalida em vez de resultado plausivel.
-SYMMATH_API Matrix matrix_power(const Matrix& matrix, long long exponent);
+SYMMATH_API Result<Matrix> matrix_power(const Matrix& matrix, long long exponent);
 
 // ---------------------------------------------------------------------------
 // [DEC-48 censo #1] Aritmetica aditiva/escalar publica + COMUTADOR [A,B]=AB-BA.
@@ -138,11 +139,11 @@ SYMMATH_API Matrix matrix_power(const Matrix& matrix, long long exponent);
 //   * commutator(A,B) = A·B − B·A: exige OS DOIS lados QUADRADOS e de mesma ordem (divergencia
 //     → reject). Composto sobre maquina de matmul (semantica publica ja pinada, com fold
 //     trivial); o resultado NAO e simplificado nem expandido.
-SYMMATH_API Matrix matrix_add(const Matrix& left, const Matrix& right);
-SYMMATH_API Matrix matrix_sub(const Matrix& left, const Matrix& right);
-SYMMATH_API Matrix matrix_scale(const Expression& scalar, const Matrix& matrix);
-SYMMATH_API Matrix matrix_negate(const Matrix& matrix);
-SYMMATH_API Matrix commutator(const Matrix& left, const Matrix& right);
+SYMMATH_API Result<Matrix> matrix_add(const Matrix& left, const Matrix& right);
+SYMMATH_API Result<Matrix> matrix_sub(const Matrix& left, const Matrix& right);
+SYMMATH_API Result<Matrix> matrix_scale(const Expression& scalar, const Matrix& matrix);
+SYMMATH_API Result<Matrix> matrix_negate(const Matrix& matrix);
+SYMMATH_API Result<Matrix> commutator(const Matrix& left, const Matrix& right);
 
 }  // namespace symmath
 

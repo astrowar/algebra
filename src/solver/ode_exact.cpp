@@ -2282,7 +2282,7 @@ SymbolicIvResult solve_initial_value_problem(const OdeSpec& spec,
     augmented_line.push_back(system.b[static_cast<std::size_t>(row)]);
     augmented_rows.push_back(augmented_line);
   }
-  const RowReduceResult reduced = row_reduce(Matrix::from_rows(augmented_rows));
+  const RowReduceResult reduced = row_reduce(value_of(Matrix::from_rows(augmented_rows)));
   if (reduced.failure != FailureKind::None) {
     result.failure = reduced.failure;
     return result;
@@ -2291,8 +2291,8 @@ SymbolicIvResult solve_initial_value_problem(const OdeSpec& spec,
   for (long long row = 0; row < reduced.rref.rows(); ++row) {   // 0 = inconsistent?
     bool coefficients_zero = true;
     for (long long column = 1; column < columns; ++column)
-      if (!expr_equal(reduced.rref.at(row + 1, column), number(0))) coefficients_zero = false;
-    if (coefficients_zero && !expr_equal(reduced.rref.at(row + 1, columns), number(0))) {
+      if (!expr_equal(value_of(reduced.rref.at(row + 1, column)), number(0))) coefficients_zero = false;
+    if (coefficients_zero && !expr_equal(value_of(reduced.rref.at(row + 1, columns)), number(0))) {
       result.inconsistent = true;                // FATO PROVADO: 0 = nonzero em RREF exata
       return result;
     }
@@ -2304,7 +2304,7 @@ SymbolicIvResult solve_initial_value_problem(const OdeSpec& spec,
     const long long column = reduced.pivot_columns[index] - 1;   // pivôs são 1-based (Index da casa)
     if (column < 0 || column >= static_cast<long long>(unknowns.size())) continue;
     replacements.push_back({unknowns[static_cast<std::size_t>(column)],
-                            reduced.rref.at(static_cast<long long>(index) + 1, columns)});
+                            value_of(reduced.rref.at(static_cast<long long>(index) + 1, columns))});
   }
   result.solution = substitute(general.family, replacements);
   result.determined = true;

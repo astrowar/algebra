@@ -342,7 +342,7 @@ std::optional<Matrix> mat03_formal_inverse(Mat03Canon& canon, const Expression& 
       if (!numerator) return std::nullopt;
       rows[row].push_back(*numerator / det_expression);
     }
-  return Matrix::from_rows(rows);
+  return value_of(Matrix::from_rows(rows));
 }
 
 Expression mat03_product_entry(const Matrix& matrix, const Matrix& inverse,
@@ -351,8 +351,8 @@ Expression mat03_product_entry(const Matrix& matrix, const Matrix& inverse,
   const auto width = static_cast<std::size_t>(matrix.cols());
   for (std::size_t index = 0; index < width; ++index) {
     const Expression term =
-        matrix.at(static_cast<long long>(row + 1), static_cast<long long>(index + 1)) *
-        inverse.at(static_cast<long long>(index + 1), static_cast<long long>(column + 1));
+        value_of(matrix.at(static_cast<long long>(row + 1), static_cast<long long>(index + 1))) *
+        value_of(inverse.at(static_cast<long long>(index + 1), static_cast<long long>(column + 1)));
     accumulator = accumulator.is_null() ? term : accumulator + term;
   }
   return accumulator;
@@ -428,7 +428,7 @@ std::optional<std::vector<SymRow>> sld05_symbolic_rows(const Matrix& matrix, Par
   for (long long row = 1; row <= matrix.rows(); ++row) {
     SymRow line;
     for (long long column = 1; column <= matrix.cols(); ++column) {
-      const Expression entry = matrix.at(row, column);
+      const Expression entry = value_of(matrix.at(row, column));
       if (!mat03_allowed_entry(entry)) return std::nullopt;
       const auto poly = canon_polynomial(entry, Assumptions{}, work.budget, &work.atoms);
       if (!poly) return std::nullopt;
@@ -542,7 +542,7 @@ std::optional<RowReduceResult> sld05_publish(const ParametricRref& work) {
   auto conditions = sld05_conditions(work);
   if (!conditions) return std::nullopt;
   RowReduceResult result;
-  result.rref = Matrix::from_rows(rows);
+  result.rref = value_of(Matrix::from_rows(rows));
   result.conditions = *conditions;
   for (const long long column : work.pivots)
     result.pivot_columns.push_back(column + 1);   // 1-based, coerente com o caminho racional
@@ -592,7 +592,7 @@ bool sld05_solution_proven(const Matrix& matrix, const Vector& particular, const
                            CanonBudget& budget) {
   std::vector<Vector> column(rhs.size(), Vector(1));
   for (std::size_t row = 0; row < rhs.size(); ++row) column[row][0] = particular[row];
-  const Matrix candidates = Matrix::from_rows(column);
+  const Matrix candidates = value_of(Matrix::from_rows(column));
   for (std::size_t row = 0; row < rhs.size(); ++row) {
     const Expression product =
         mat03_product_entry(matrix, candidates, static_cast<long long>(row), 0);
@@ -628,7 +628,7 @@ std::optional<ParametricRref> mat04_augmented_rref(const Matrix& matrix, const V
   for (long long row = 1; row <= matrix.rows(); ++row) {
     SymRow line;
     for (long long column = 1; column <= matrix.cols(); ++column) {
-      const auto cell = mat04_cell(matrix.at(row, column), work);
+      const auto cell = mat04_cell(value_of(matrix.at(row, column)), work);
       if (!cell) return std::nullopt;
       line.push_back(*cell);
     }
@@ -748,10 +748,10 @@ bool mat04_lu_proven(const Matrix& matrix, const LUFactors& factors, CanonBudget
     for (long long column = 1; column <= matrix.cols(); ++column) {
       std::vector<Vector> u_column;
       for (long long source_row = 1; source_row <= matrix.rows(); ++source_row)
-        u_column.push_back(Vector{factors.upper.at(source_row, column)});   // MATRIZ COLUNA n×1
+        u_column.push_back(Vector{value_of(factors.upper.at(source_row, column))});   // MATRIZ COLUNA n×1
       const Expression product =
-          mat03_product_entry(factors.lower, Matrix::from_rows(u_column), row - 1, 0);
-      if (!canon_rat_functions_equal(product, matrix.at(row, column), Assumptions{}, budget))
+          mat03_product_entry(factors.lower, value_of(Matrix::from_rows(u_column)), row - 1, 0);
+      if (!canon_rat_functions_equal(product, value_of(matrix.at(row, column)), Assumptions{}, budget))
         return false;
     }
   return true;
@@ -767,8 +767,8 @@ std::optional<LUFactors> mat04_publish_lu(const Matrix& matrix, const Parametric
   std::vector<Vector> upper_rows;
   if (!mat04_render_lu(work, multipliers, n, lower_rows, upper_rows)) return std::nullopt;
   LUFactors factors;
-  factors.lower = Matrix::from_rows(lower_rows);
-  factors.upper = Matrix::from_rows(upper_rows);
+  factors.lower = value_of(Matrix::from_rows(lower_rows));
+  factors.upper = value_of(Matrix::from_rows(upper_rows));
   for (long long index = 1; index <= n; ++index) factors.permutation.push_back(index);
   factors.conditions = *conditions;
   CanonBudget proof_budget{kSld05Limit};   // oracle consome orcamento mutavel
@@ -814,7 +814,7 @@ std::optional<LUFactors> parametric_lu_factor(const Matrix& matrix) {
   work.rows.resize(static_cast<std::size_t>(n));
   for (long long row = 0; row < n; ++row)
     for (long long column = 0; column < n; ++column) {
-      const auto cell = mat04_cell(matrix.at(row + 1, column + 1), work);
+      const auto cell = mat04_cell(value_of(matrix.at(row + 1, column + 1)), work);
       if (!cell) return std::nullopt;
       work.rows[static_cast<std::size_t>(row)].push_back(*cell);
     }
@@ -1030,7 +1030,7 @@ std::optional<Expression> symbolic_determinant(const Matrix& matrix) {
   for (long long row = 0; row < n; ++row) {
     std::vector<CanonPoly> line;
     for (long long column = 0; column < n; ++column) {
-      auto cell = canon_polynomial(matrix.at(row + 1, column + 1), Assumptions{},
+      auto cell = canon_polynomial(value_of(matrix.at(row + 1, column + 1)), Assumptions{},
                                    canon.budget, &canon.atoms);
       if (!cell) return std::nullopt;
       line.push_back(std::move(*cell));

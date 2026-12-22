@@ -146,7 +146,7 @@ std::optional<ParsedProgram> parse_program(const LinearProgram& program) {
   for (long long row = 1; row <= rows; ++row) {
     detail::RatVec line;
     for (long long column = 1; column <= program.constraints.cols(); ++column) {
-      const auto value = rational_of_entry(program.constraints.at(row, column), parsed);
+      const auto value = rational_of_entry(value_of(program.constraints.at(row, column)), parsed);
       if (!value) return std::nullopt;   // simbolo em restricao = pivô indecidível: fronteira R1
       line.push_back(*value);
     }
