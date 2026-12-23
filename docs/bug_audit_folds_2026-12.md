@@ -212,3 +212,26 @@ folha `i`, combinados em módulo com cotas de produto/quociente complexos;
 [TODO-COMB-01] de caracterização viraram correções. O expoente do parser
 (`mul(1,pow(2,-1))`) é lido via `full_simplify`. `peel_nonzero_subject` também
 despela `Add(0, x)` (condição `nonzero(0 + √2)` voltada a `nonzero(2)`).
+
+## numv(intg(...)) mascara recusa interna como entrada invalida [ABERTO]
+
+- **Sintoma (reportado pelo dono):** `numv(intg(tanh(-z/2)/z, z, 1, 1000))`
+  responde `recusado: entrada invalida para esta operacao` (genérico, sem
+  `<token>`), embora `intg(tanh(-z/2)/z, z, 1, 1000)` sozinho responda
+  corretamente `recusado: operacao nao suportada pelo motor <no_verified_primitive>`.
+- **Hipótese de causa:** `eval_expression_op` (`ui/adapter/adapter_expr_ops.cpp`)
+  converte os filhos via `collect_call_args` e, na falha, devolve `false` "crú"
+  (`return false; /* falha de conversao dos filhos: propaga */`) — sem
+  `conv_refuse(...)`. Se a conversão do filho `intg(...)` recusar via
+  `conv_refuse("no_verified_primitive")` (que seta `g_conv_qualifier`), a
+  propagação deveria preservar o qualificador... mas o sintoma medido é o
+  genérico, então a falha provavelmente ocorre num ponto onde o qualificador
+  não foi setado (ex.: `convert_fn` caindo no `if (kind == FnKind::None)
+  return false;` ou num `return false` de `collect_call_args` sem qualifier
+  prévio). A confirmar por depuração.
+- **Esperado:** `numv(intg(...))` deve propagar a causa tipada interna
+  (`<no_verified_primitive>`), como `intg(...)` avulso; nunca cair no canal
+  genérico de entrada invalida quando a conversão já recusou com causa.
+- **Pin:** corpus REPL pendente (442) — `numv(intg(tanh(-z/2)/z,z,1,1000))`
+  deve responder com `<no_verified_primitive>`; `numv(intg(1/z,z,1,1000))`
+  continua `[aproximado] ~6.907755` (controle verde).
