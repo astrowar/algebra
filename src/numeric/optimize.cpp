@@ -40,14 +40,6 @@ using num_detail::rational_of_double;
 using num_detail::sample_double;
 using num_detail::rational_to_double;
 
-// decimal_unit: versão única em num_detail.hpp (num_detail::decimal_unit).
-long long value_digits(const NumericOptions& options) {
-  long long digits = options.working_digits;
-  if (digits < 1) digits = 1;
-  const long long working_cap = machine_working_digits();   // binary64 → 15 histórico
-  if (digits > working_cap) digits = working_cap;
-  return digits;
-}
 
 // Substituição estrutural multi-variável: cada símbolo de partida vira literal racional exato.
 // DELEGA a substitute() (substituição profunda única da casa); a guarda de símbolo preserva o
@@ -109,7 +101,7 @@ bool sweep(SearchState& state) {
       if (value) {
         const double magnitude = std::max(std::fabs(state.best), std::fabs(*value));
         const std::optional<double> unit =
-            rational_to_double(num_detail::decimal_unit(value_digits(state.options)));
+            rational_to_double(num_detail::decimal_unit(num_detail::effective_digits(state.options)));
         const double acceptance_floor = unit ? *unit * magnitude : 0.0;
         if (*value < state.best - acceptance_floor) {
           state.point[i] = candidate[i];
@@ -161,7 +153,7 @@ ComplexApproximation coordinate_witness(const Rational& value, long long digits)
 
 OptimizationResult assemble_result(const SearchState& state, bool converged) {
   OptimizationResult result;
-  const long long digits = value_digits(state.options);
+  const long long digits = num_detail::effective_digits(state.options);
   const auto value = rational_of_double(state.best, digits);
   result.value = value ? Approximation{*value, num_detail::decimal_unit(digits), BoundKind::Estimated}
                        : Approximation{};

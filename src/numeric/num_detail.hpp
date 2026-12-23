@@ -21,6 +21,7 @@
 
 #include "symmath/core/expression.hpp"
 #include "symmath/core/gaussian_value.hpp"   // [P1-a] trajetória Q(i): dona única do par
+#include "symmath/numeric/value.hpp"         // NumericOptions (effective_digits)
 #include "symmath/core/identifier.hpp"
 #include "symmath/core/rational_value.hpp"
 
@@ -94,6 +95,13 @@ std::vector<Identifier> free_symbol_ids(const Expression& expression);
 // A ARITMÉTICA é a dona única (core/gaussian_value.hpp sobre internal/gauss_detail.hpp —
 // canon_rat_*): nada de segunda verdade aqui. Consumido por numeric/value.cpp (n_value_complex).
 std::optional<GaussianValue> eval_gauss(const Expression& expression);
+
+// Dígitos efetivos de uma NumericOptions: accuracy_digits quando declarado, senão
+// working_digits; piso 1 e teto machine_working_digits() (binary64 → 15 histórico).
+// Versão ÚNICA — antes vivia como cópia idêntica em numeric/{integrate,roots,optimize}.cpp
+// (e como node_digits em ode.cpp); roots/optimize ignoravam accuracy_digits, o que a
+// unificação corrige. OdeOptions herda NumericOptions, logo serve para os dois.
+long long effective_digits(const NumericOptions& options);
 
 // 10^-digits como Rational exato (unidade decimal de digitalização de bordas).
 // Antes vivia como cópia idêntica em numeric/{integrate,ode,optimize,roots}.cpp.

@@ -44,13 +44,6 @@ using num_detail::equation_as_function;
 using num_detail::free_symbol_ids;
 
 // rat_abs: versão única em internal/rat_detail.hpp (detail::rat_abs).
-long long effective_digits(const NumericOptions& options) {
-  long long digits = options.working_digits;
-  if (digits < 1) digits = 1;
-  const long long working_cap = machine_working_digits();   // binary64 → 15 histórico
-  if (digits > working_cap) digits = working_cap;
-  return digits;
-}
 
 // decimal_unit: versão única em num_detail.hpp (num_detail::decimal_unit).
 ComplexApproximation real_witness(const Rational& value, const Rational& error, BoundKind kind) {
@@ -502,7 +495,7 @@ RootsResult n_roots(const Expression& polynomial, const Expression& variable,
   const Expression deflated_poly = multiple_root_deflation(polynomial, variable);
   const ScanOutcome scanned =
       run_scan(deflated_poly, variable, *bound,
-               num_detail::decimal_unit(effective_digits(options)), budget, options.record_trace);
+               num_detail::decimal_unit(num_detail::effective_digits(options)), budget, options.record_trace);
   RootsResult result;
   result.roots = scanned.roots;
   if (view->first == 2) append_quadratic_pair(result, view->second);   // D-complex-2: grau 2
@@ -554,7 +547,7 @@ CoordinateSweep sweep_coordinate(const Expression& poly, const Expression& var,
   if (!bound) return {{}, false, true};
   const ScanOutcome scanned =
       run_scan(multiple_root_deflation(poly, var), var, *bound,
-               num_detail::decimal_unit(effective_digits(options)), budget, options.record_trace);
+               num_detail::decimal_unit(num_detail::effective_digits(options)), budget, options.record_trace);
   CoordinateSweep coord;
   coord.witnesses = scanned.roots;
   coord.proved_complete = !scanned.roots.empty() &&
@@ -685,7 +678,7 @@ FindRootResult find_root(const std::vector<Expression>& equations_or_functions,
   std::vector<Expression> funcs;
   if (!diagonal_plan(equations_or_functions, used_starts, funcs)) return FindRootResult{};
   long long budget = options.limits.max_evaluations;
-  const Rational tol = num_detail::decimal_unit(effective_digits(options));
+  const Rational tol = num_detail::decimal_unit(num_detail::effective_digits(options));
   FindRootResult result;
   bool all_converged = true;
   for (std::size_t i = 0; i < funcs.size(); ++i) {
@@ -727,7 +720,7 @@ FindRootResult find_root_bracketed(const Expression& function, const Expression&
     return absent_root(FailureKind::InvalidArgument, NumericStatus::GoalNotReached, 2);
   long long budget = options.limits.max_evaluations;
   const BracketWitness witness =
-      bisect(function, variable, lower, upper, *flo, num_detail::decimal_unit(effective_digits(options)), budget,
+      bisect(function, variable, lower, upper, *flo, num_detail::decimal_unit(num_detail::effective_digits(options)), budget,
              options.record_trace);
   // SHC-177: Bolzano exige CONTINUIDADE — a premissa nunca-verificada do caminho ('pressuposta e
   // documentada', cabeçalho deste TU) falha em POLOS internos: o flip-de-sinal de 1/(x-c) rotulava

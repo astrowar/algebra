@@ -352,6 +352,14 @@ std::optional<double> rational_to_double(const Rational& value) {
   return converted;
 }
 
+long long effective_digits(const NumericOptions& options) {
+  long long digits = options.goals.accuracy_digits.value_or(options.working_digits);
+  if (digits < 1) digits = 1;
+  const long long working_cap = machine_working_digits();   // binary64 -> 15 historico
+  if (digits > working_cap) digits = working_cap;
+  return digits;
+}
+
 std::optional<Rational> eval_exact(const Expression& expr, const Expression& var,
                                    const Rational& point) {
   return eval_node(expr, var, point);

@@ -85,16 +85,6 @@ constexpr double EDGE_CERT_TRIGGER = 1e-6; // gatilho: |incremento| <= trigger·
 constexpr double EXTRAP_SAFETY = 4.0;      // folga da cota sobre a cauda geométrica prevista
 constexpr int STALL_LIMIT = 2;             // incrementos Sem progresso duas vezes => Diverged
 
-// decimal_unit: versão única em num_detail.hpp (num_detail::decimal_unit).
-long long effective_digits(const NumericOptions& options) {
-  long long digits = options.goals.accuracy_digits.value_or(options.working_digits);
-  if (digits < 1) digits = 1;
-  // Teto DERIVADO da config de precisão (binary64 → 15 histórico): pedir mais gera aviso, nunca silêncio.
-  const long long working_cap = machine_working_digits();
-  if (digits > working_cap) digits = working_cap;
-  return digits;
-}
-
 bool precision_capped(const NumericOptions& options) {
   return options.goals.accuracy_digits.value_or(options.working_digits) > machine_working_digits();
 }
@@ -281,7 +271,7 @@ QuadKernel init_kernel(const Sampler& sample, const Rational& lo, const Rational
                        const NumericOptions& options) {
   QuadKernel kernel;
   kernel.sample = sample;
-  kernel.tol_total = std::pow(10.0, -static_cast<double>(effective_digits(options)));
+  kernel.tol_total = std::pow(10.0, -static_cast<double>(num_detail::effective_digits(options)));
   kernel.total_width = interval_width(lo, hi);
   kernel.budget = options.limits.max_evaluations;
   kernel.max_depth = options.limits.max_recursion;
@@ -345,7 +335,7 @@ LadderStep ladder_step(double delta, double prev_delta, double trigger) {
 ScanVerdict scan_ladder(const Sampler& sample, const Rational& lo, const Rational& hi,
                         const NumericOptions& options, bool lo_bad, bool hi_bad, long long spent) {
   ScanVerdict verdict;
-  const double user_tol = std::pow(10.0, -static_cast<double>(effective_digits(options)));
+  const double user_tol = std::pow(10.0, -static_cast<double>(num_detail::effective_digits(options)));
   const double level_tol = std::max(user_tol, EDGE_LEVEL_TOL);
   const double trigger = interval_width(lo, hi) * std::max(user_tol, EDGE_CERT_TRIGGER);
   double prev_acc = 0.0, prev_delta = 0.0;
@@ -390,7 +380,7 @@ NIntegrationResult edge_scan_result(Sampler sample, const Rational& lo, const Ra
   carrier.halt = verdict.halt;
   classify(result, carrier, options);
   if (verdict.halt == Halt::Ok) {
-    result.value = assemble_value(verdict.acc, verdict.tail + verdict.inner_err, effective_digits(options));
+    result.value = assemble_value(verdict.acc, verdict.tail + verdict.inner_err, num_detail::effective_digits(options));
     result.failure = FailureKind::None;
   }
   result.evaluations = verdict.evals;
@@ -440,7 +430,7 @@ NIntegrationResult integrate_kernel(Sampler sample, const Rational& lo, const Ra
       result.warnings.push_back(NumericWarning::ConvergenceNotVerified);
       result.failure = FailureKind::ResourceLimit;
     } else {
-      result.value = assemble_value(kernel.acc, kernel.err_sum, effective_digits(options));
+      result.value = assemble_value(kernel.acc, kernel.err_sum, num_detail::effective_digits(options));
       result.failure = FailureKind::None;
     }
   }
@@ -513,7 +503,7 @@ NIntegrationResult n_integrate(const Expression& integrand, const std::vector<It
                               const NIntegrateOptions& options) {
   // Um range de bordas constantes; breakpoints enviados exigem particionamento ainda não implementado.
   if (ranges.size() == 1 && options.breakpoints.empty()) {
-    const auto bounds = constant_bounds(ranges.front(), effective_digits(options));
+    const auto bounds = constant_bounds(ranges.front(), num_detail::effective_digits(options));
     if (!bounds) return NIntegrationResult{};
     // Caminho-exato aditivo (precedente-casa 'zero exato verificável por substituição direta'): o
     // integrando LITERALMENTE-zero converge a 0 sem amostragem — preserva a face legítima ∫0 contra
@@ -522,7 +512,7 @@ NIntegrationResult n_integrate(const Expression& integrand, const std::vector<It
     if (exact_zero && exact_zero->is_zero()) {
       NIntegrationResult result;
       result.status = NumericStatus::Converged;
-      result.value = assemble_value(0.0, 0.0, effective_digits(options));
+      result.value = assemble_value(0.0, 0.0, num_detail::effective_digits(options));
       result.failure = FailureKind::None;
       return result;
     }
@@ -564,7 +554,7 @@ NIntegrationResult n_integrate_black_box(
     const std::function<Numeric(const std::vector<Numeric>&)>& sample_fn,
     const std::vector<IteratedRange>& ranges, const NIntegrateOptions& options) {
   if (ranges.size() == 1 && options.breakpoints.empty()) {
-    const auto bounds = constant_bounds(ranges.front(), effective_digits(options));
+    const auto bounds = constant_bounds(ranges.front(), num_detail::effective_digits(options));
     if (!bounds) return NIntegrationResult{};
     // Mesma trajetória do wrapper anterior: ponto -> double, nulo se não amostrável, .value() senão.
     const auto probe = BbProbe{&sample_fn};
@@ -876,7 +866,7 @@ NIntegrationResult n_integrate_ndim(const Expression& integrand,
   if (exact_zero && exact_zero->is_zero()) {
     NIntegrationResult result;
     result.status = NumericStatus::Converged;
-    result.value = assemble_value(0.0, 0.0, effective_digits(options));
+    result.value = assemble_value(0.0, 0.0, num_detail::effective_digits(options));
     result.failure = FailureKind::None;
     return result;
   }
@@ -884,7 +874,7 @@ NIntegrationResult n_integrate_ndim(const Expression& integrand,
   prepared.reserve(ranges.size());
   for (std::size_t k = 0; k < ranges.size(); ++k) {
     PreparedRange range_prep;
-    const PrepVerdict verdict = prepare_range(ranges[k], ranges, k, effective_digits(options), range_prep);
+    const PrepVerdict verdict = prepare_range(ranges[k], ranges, k, num_detail::effective_digits(options), range_prep);
     if (verdict == PrepVerdict::BindingImpossible) {
       NIntegrationResult invalid;
       invalid.failure = FailureKind::InvalidArgument;
@@ -908,7 +898,7 @@ NIntegrationResult n_integrate_ndim(const Expression& integrand,
     result.status = NumericStatus::Converged;
     // Cota Estimada agregada: Σ cotas de TODOS os níveis (inclui testemunhas de digitalização e a
     // unidade decimal de cada nível) — monótona conservadora, nunca otimista.
-    result.value = assemble_value(*acc, state.inner_err, effective_digits(options));
+    result.value = assemble_value(*acc, state.inner_err, num_detail::effective_digits(options));
     result.failure = FailureKind::None;
   } else {
     QuadKernel carrier;

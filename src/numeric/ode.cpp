@@ -77,14 +77,6 @@ namespace {
 using num_detail::rational_of_double;
 using num_detail::sample_double;
 
-// decimal_unit: versão única em num_detail.hpp (num_detail::decimal_unit).
-long long node_digits(const OdeOptions& options) {
-  long long digits = options.goals.accuracy_digits.value_or(options.working_digits);
-  if (digits < 1) digits = 1;
-  const long long working_cap = machine_working_digits();   // binary64 → 15 histórico
-  if (digits > working_cap) digits = working_cap;
-  return digits;
-}
 
 struct CoupledShape {
   std::vector<Expression> rhs;    // lado direito de cada y_i' (uma por componente)
@@ -397,7 +389,7 @@ bool prepare_walk(WalkState& walk, const InitialValues& initial, const OdeRange&
   walk.current = initial.anchor;
   walk.step = canon_rat_mul(magnitude, Rational(walk.direction));
   walk.step_ceiling = magnitude;
-  const long long digits = node_digits(options);
+  const long long digits = num_detail::effective_digits(options);
   walk.min_step = num_detail::decimal_unit(digits < 12 ? digits : 12);
   walk.digits = digits;
   walk.state.clear();
