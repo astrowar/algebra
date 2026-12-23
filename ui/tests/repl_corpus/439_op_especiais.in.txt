@@ -1878,3 +1878,30 @@ x = -inf
 y = -inf
 z = x + y
 eval(erf(exp(-z/2)))
+r = 1.1
+x = r*sin(7)
+y = pi
+z = x*y
+eval(z)
+eval(erf(exp(-z/2)))
+r = 0.5
+x = r*sin(pi/6)
+y = pi
+z = x*y
+eval(z)
+r = 2.5
+x = r*cos(0)
+y = 2
+z = x*y
+eval(z)
+r = 3.3
+x = r*I
+y = 2
+z = x*y
+eval(z)
+r = 0.25
+x = r*sin(pi/2)
+y = inf
+z = x*y
+eval(z)
+eval(erf(exp(-z/2)))

@@ -1878,3 +1878,30 @@ x = -inf[exato] -infinity
 y = -inf[exato] -infinity
 z = x + y[exato] -infinity
 eval(erf(exp(-z/2)))[exato] 1
+r = 1.1[exato] 11/10
+x = r*sin(7)[exato] 11/10 * sin(7)
+y = pi[exato] pi
+z = x*y[exato] 11/10 * sin(7) * pi
+eval(z)[exato] 11/10 * sin(7) * pi
+eval(erf(exp(-z/2)))[exato] erf(exp(-11/20 * sin(7) * pi))
+r = 0.5[exato] 1/2
+x = r*sin(pi/6)[exato] 1/4
+y = pi[exato] pi
+z = x*y[exato] 1/4 * pi
+eval(z)[exato] 1/4 * pi
+r = 2.5[exato] 5/2
+x = r*cos(0)[exato] 5/2
+y = 2[exato] 2
+z = x*y[exato] 5
+eval(z)[exato] 5
+r = 3.3[exato] 33/10
+x = r*I[exato] 33/10 * I
+y = 2[exato] 2
+z = x*y[exato] 33/5 * I
+eval(z)[exato] 33/5 * I
+r = 0.25[exato] 1/4
+x = r*sin(pi/2)[exato] 1/4
+y = inf[exato] +infinity
+z = x*y[exato] +infinity
+eval(z)[exato] +infinity
+eval(erf(exp(-z/2)))[exato] 0
