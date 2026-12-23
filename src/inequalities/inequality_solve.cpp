@@ -626,6 +626,154 @@ FailureKind failure_kind_for_reason(const char* reason) {
 
 }  // namespace
 
+namespace {
+
+// Interseção de conjunções de desigualdades: cada peça do motor é um átomo
+// `x < b` / `x <= b` / `x > b` / `x >= b` (variável à esquerda, fronteira
+// racional ou ±∞ à direita) ou `cond_and` de um limite inferior + um
+// superior. A interseção de duas peças é o limite inferior mais apertado
+// (máximo) com o superior mais apertado (mínimo); estrita se QUALQUER dos
+// lados for estrito. Fronteiras ±∞ viram "sem limite" (raio).
+struct PieceBound {
+  Rational value;   // válido apenas quando present && finite
+  bool present = false;  // false = raio (fronteira ±∞)
+  bool strict = false;
+};
+struct PieceInterval {
+  PieceBound lower;  // x > value / x >= value
+  PieceBound upper;  // x < value / x <= value
+};
+
+bool atom_bound(const Expression& atom, const Expression& variable, PieceBound& out,
+                bool& is_lower) {
+  if (atom.type() != NodeType::Fn || ast_arg_count(atom) != 2u) return false;
+  if (!expr_equal(ast_arg_at(atom, 0), variable)) return false;
+  const Expression bound = ast_arg_at(atom, 1);
+  const FnKind kind = atom.fn_kind();
+  if (kind == FnKind::EvGreater || kind == FnKind::EvGreaterEq) {
+    is_lower = true;
+    out.strict = kind == FnKind::EvGreater;
+  } else if (kind == FnKind::EvLess || kind == FnKind::EvLessEq) {
+    is_lower = false;
+    out.strict = kind == FnKind::EvLess;
+  } else {
+    return false;
+  }
+  if (is_extended(bound)) return false;   // fronteira ±∞: raio, sem limite finito
+  const auto rational = bound.try_rational();
+  if (!rational) return false;
+  out.value = *rational;
+  out.present = true;
+  return true;
+}
+
+std::optional<PieceInterval> flatten_piece(const Expression& piece, const Expression& variable) {
+  PieceInterval interval;
+  if (piece.type() == NodeType::Fn && piece.fn_kind() == FnKind::EvAnd) {
+    for (std::size_t i = 0; i < ast_arg_count(piece); ++i) {
+      PieceBound bound; bool is_lower = false;
+      if (!atom_bound(ast_arg_at(piece, i), variable, bound, is_lower)) return std::nullopt;
+      if (is_lower) interval.lower = bound; else interval.upper = bound;
+    }
+    return interval;
+  }
+  PieceBound bound; bool is_lower = false;
+  if (!atom_bound(piece, variable, bound, is_lower)) return std::nullopt;
+  if (is_lower) interval.lower = bound; else interval.upper = bound;
+  return interval;
+}
+
+std::optional<PieceInterval> intersect_intervals(const PieceInterval& a, const PieceInterval& b) {
+  PieceInterval out;
+  // Inferior mais apertado: o MAIOR valor; empate ⇒ estrito se algum for.
+  if (a.lower.present && b.lower.present) {
+    if (a.lower.value < b.lower.value) out.lower = b.lower;
+    else if (b.lower.value < a.lower.value) out.lower = a.lower;
+    else out.lower = a.lower; out.lower.strict = a.lower.strict || b.lower.strict;
+  } else if (a.lower.present) {
+    out.lower = a.lower;
+  } else if (b.lower.present) {
+    out.lower = b.lower;
+  }
+  // Superior mais apertado: o MENOR valor; empate ⇒ estrito se algum for.
+  if (a.upper.present && b.upper.present) {
+    if (a.upper.value < b.upper.value) out.upper = a.upper;
+    else if (b.upper.value < a.upper.value) out.upper = b.upper;
+    else out.upper = a.upper; out.upper.strict = a.upper.strict || b.upper.strict;
+  } else if (a.upper.present) {
+    out.upper = a.upper;
+  } else if (b.upper.present) {
+    out.upper = b.upper;
+  }
+  if (out.lower.present && out.upper.present) {
+    if (out.upper.value < out.lower.value) return std::nullopt;          // vazio
+    if (out.lower.value == out.upper.value && (out.lower.strict || out.upper.strict))
+      return std::nullopt;                                              // ponto excluído
+  }
+  return out;
+}
+
+Expression rebuild_piece(const PieceInterval& interval, const Expression& variable) {
+  const bool has_lower = interval.lower.present;
+  const bool has_upper = interval.upper.present;
+  if (!has_lower && !has_upper)
+    return cond_and({cond_greater(variable, negative_infinity()),
+                     cond_less(variable, positive_infinity())});
+  const Expression lower_atom = interval.lower.strict
+                                    ? cond_greater(variable, canon_rat_expr(interval.lower.value))
+                                    : cond_geq(variable, canon_rat_expr(interval.lower.value));
+  const Expression upper_atom = interval.upper.strict
+                                    ? cond_less(variable, canon_rat_expr(interval.upper.value))
+                                    : cond_leq(variable, canon_rat_expr(interval.upper.value));
+  if (has_lower && has_upper) return cond_and({lower_atom, upper_atom});
+  return has_lower ? lower_atom : upper_atom;
+}
+
+}  // namespace
+
+InequalityReductionResult reduce_inequality_system(
+    const std::vector<Expression>& relations, const Expression& variable) {
+  InequalityReductionResult result;
+  if (relations.empty()) {
+    result.failure = FailureKind::InvalidArgument;
+    result.reason = "relation_not_an_atom";
+    return result;
+  }
+  // Resolve cada relação e mantém a lista corrente de intervalos (começa com
+  // a reta inteira: um raio duplo).
+  std::vector<PieceInterval> current{PieceInterval{}};
+  for (const Expression& relation : relations) {
+    const InequalityReductionResult each = reduce_inequality(relation, variable);
+    if (each.failure != FailureKind::None) return each;   // propaga a recusa nomeada
+    if (each.empty_proven) {
+      result.empty_proven = true;
+      return result;
+    }
+    std::vector<PieceInterval> next;
+    for (const Expression& piece : each.pieces) {
+      const auto flat = flatten_piece(piece, variable);
+      if (!flat) {
+        result.failure = FailureKind::NotSupported;
+        result.reason = "inequality_intersection_unreadable";
+        result.pieces.clear();
+        return result;
+      }
+      for (const PieceInterval& cur : current) {
+        if (const auto hit = intersect_intervals(cur, *flat)) next.push_back(*hit);
+      }
+    }
+    if (next.empty()) {
+      result.empty_proven = true;   // interseção vazia PROVADA pelas peças
+      return result;
+    }
+    current = std::move(next);
+  }
+  for (const PieceInterval& interval : current) result.pieces.push_back(rebuild_piece(interval, variable));
+  result.failure = FailureKind::None;
+  result.reason = nullptr;
+  return result;
+}
+
 InequalityReductionResult reduce_inequality(const Expression& relation, const Expression& variable) {
   InequalityReductionResult result;
   const char* refusal = nullptr;

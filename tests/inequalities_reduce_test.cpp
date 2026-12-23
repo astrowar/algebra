@@ -179,12 +179,44 @@ void test_refusals_named() {
                 "entrada nao-atomica (x solto): => relation_not_an_atom");
 }
 
+void test_system_conjunctions() {
+  const Expression x = X();
+  // Conjunção de duas desigualdades: interseção das soluções (Wolfram:
+  // Reduce[{x<0, x>-1}, x] -> -1 < x < 0, encadeada).
+  const auto interval = reduce_inequality_system({cond_less(x, N(0)), cond_greater(x, N(-1))}, x);
+  check(interval.failure == FailureKind::None && interval.pieces.size() == 1,
+        "[SYS] [x<0, x>-1]: uma peça de interseção");
+  if (interval.pieces.size() == 1)
+    check(format(interval.pieces[0]) == "and(>(x,-1),<(x,0))",
+          "[SYS] [x<0, x>-1] -> and(x>-1, x<0)");
+  // Interseção de união com raio: x^2>1 (x<-1 ou x>1) ∩ x>0 -> x>1.
+  const auto ray = reduce_inequality_system({cond_greater(make_pow(x, N(2)), N(1)), cond_greater(x, N(0))}, x);
+  check(ray.failure == FailureKind::None && ray.pieces.size() == 1 &&
+            format(ray.pieces[0]) == ">(x,1)",
+        "[SYS] [x^2>1, x>0] -> x>1");
+  // Interseção vazia provada: x<0 ∩ x>1.
+  const auto empty = reduce_inequality_system({cond_less(x, N(0)), cond_greater(x, N(1))}, x);
+  check(empty.failure == FailureKind::None && empty.empty_proven && empty.pieces.empty(),
+        "[SYS] [x<0, x>1]: interseção vazia PROVADA");
+  // Ponto: x>=1 ∩ x<=1.
+  const auto point = reduce_inequality_system({cond_geq(x, N(1)), cond_leq(x, N(1))}, x);
+  check(point.failure == FailureKind::None && point.pieces.size() == 1 &&
+            format(point.pieces[0]) == "and(>=(x,1),<=(x,1))", 
+        "[SYS] [x>=1, x<=1] -> ponto x=1 como conjunção");
+  // Recusa de uma relação propaga (sin fora da família racional).
+  const auto refused = reduce_inequality_system({cond_greater(make_fn(FnKind::Sin, {x}), N(0)), cond_less(x, N(1))}, x);
+  check(refused.failure == FailureKind::NotSupported &&
+            std::string(refused.reason) == "non_polynomial_inequality",
+        "[SYS] recusa de relação propaga o literal nomeado");
+}
+
 int symmath_suite_inequalities_reduce() {
   test_polynomials();
   test_rational_with_discontinuities();
   test_irrational_denominator();
   test_zero_numerator_and_denominator();
   test_refusals_named();
+  test_system_conjunctions();
   return failures() == 0 ? 0 : 1;
 }
 

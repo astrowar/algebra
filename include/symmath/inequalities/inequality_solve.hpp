@@ -61,4 +61,13 @@ struct InequalityReductionResult {
 SYMMATH_API InequalityReductionResult reduce_inequality(const Expression& relation,
                                                         const Expression& variable);
 
+/// Conjunção de desigualdades atômicas univariadas: resolve CADA relação com
+/// `reduce_inequality` e INTERSECTA as soluções (uniões de intervalos em
+/// peças atômicas/conjunções). É o roteador da API para `reduce([x<0, x>-1], x)`:
+/// Wolfram publica a desigualdade encadeada `-1 < x < 0`; aqui a interseção
+/// devolve a conjunção de peças (ex.: `cond_and({x > -1, x < 0})`). Qualquer
+/// relação que recuse propaga a recusa; interseção vazia é `empty_proven`.
+SYMMATH_API InequalityReductionResult reduce_inequality_system(
+    const std::vector<Expression>& relations, const Expression& variable);
+
 }  // namespace symmath

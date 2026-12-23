@@ -58,6 +58,7 @@
 #include "symmath/algebra/polynomial.hpp"      /* [DESIG-REPL/INEQ-FACE] degree(): gate polinomial */
 #include "symmath/algebra/groebner.hpp"         /* [GROEBNER-REPL] fallback nao-linear de solve */
 #include "symmath/inequalities/inequality.hpp" /* [DESIG-REPL/INEQ-FACE] Relation/constraint bridge */
+#include "symmath/inequalities/inequality_solve.hpp" /* reduce_inequality_system (conjunções) */
 
 using namespace symmath;
 

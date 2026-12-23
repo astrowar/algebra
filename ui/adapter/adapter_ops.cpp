@@ -1607,6 +1607,42 @@ sm_status op_reduce(const char* const* argv, int argc, sm_result* out) {
       return expr_to_text(statement, out, &too_big) ? SYM_OP_OK : SYM_OP_RESOURCE_LIMIT;
     }
   }
+  /* Conjunção de desigualdades atômicas na MESMA variável: resolve cada uma e
+   * INTERSECTA as soluções (reduce_inequality_system da API). É o que Wolfram
+   * publica para Reduce[{x<0, x>-1}, x] (desigualdade encadeada -1<x<0); antes
+   * caía em reduce_equations -> RelationNotAnEquation -> recusa muda. */
+  if (eqs.size() >= 2u && unk.size() == 1u) {
+    bool all_inequalities = true;
+    for (const Expression& eq : eqs) {
+      InequalityConstraint probe;
+      if (!constraint_from_expression(eq, &probe) || probe.relation == Relation::Equal) {
+        all_inequalities = false;
+        break;
+      }
+    }
+    if (all_inequalities) {
+      const InequalityReductionResult sys = reduce_inequality_system(eqs, unk[0]);
+      if (sys.failure != FailureKind::None) {
+        copy_capped(sys.reason != nullptr ? sys.reason : "inequality_solve_refused",
+                    out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+        return SYM_OP_NOT_SUPPORTED;
+      }
+      out->n_entries = 1;
+      out->exact = true;
+      copy_capped(solve_status_name(SolveStatus::Complete), out->qualifier,
+                  sizeof(out->qualifier), NULL_BOOL());
+      copy_capped("metodo:amostragem_exata_entre_criticos;criticos:enumeracao_completa_do_solver",
+                  out->conditions, sizeof(out->conditions), NULL_BOOL());
+      if (sys.empty_proven) {
+        copy_capped("sem solucoes (conjunto vazio provado)", out->text, sizeof(out->text),
+                    NULL_BOOL());
+        return SYM_OP_OK;
+      }
+      const Expression statement =
+          sys.pieces.size() == 1u ? sys.pieces[0] : make_fn(FnKind::EvOr, sys.pieces);
+      return expr_to_text(statement, out, &too_big) ? SYM_OP_OK : SYM_OP_RESOURCE_LIMIT;
+    }
+  }
   /* identidade provada (x==x): todo valor satisfaz — enunciado = reta inteira
    * (mesma forma que a face de desigualdades publica para o caso constante). */
   if (eqs.size() == 1u && unk.size() == 1u) {
