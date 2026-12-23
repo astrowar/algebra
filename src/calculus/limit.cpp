@@ -66,9 +66,12 @@ LimitResult apply_point(const Expression& expression, const LimitPoint& point,
                "direcao Complex/Angle sem algoritmo aqui: Unknown honesto, nunca palpite");
     return make_unknown();   // modos sem algoritmo aqui: ausencia honesta
   }
+  if (limit_detail::is_negative_infinity_bound(point.target))
+    return from_point(limit_detail::infinite_limit(expression, point.variable,
+                                                   ExtendedKind::NegInfinity, budget));
   if (is_extended(point.target)) {
     const ExtendedKind kind = extended_kind_of(point.target);
-    if (kind != ExtendedKind::PosInfinity && kind != ExtendedKind::NegInfinity)
+    if (kind != ExtendedKind::PosInfinity)
       return make_unknown();
     return from_point(limit_detail::infinite_limit(expression, point.variable, kind, budget));
   }

@@ -77,6 +77,14 @@ PointResult symbolic_finite_limit(const Expression& expression, const Expression
                                   CanonBudget& budget, int lhopital_depth = 0);
 
 // Limite em ALVO INFINITO (+-infinito) para racionais univariados: grau-vs-grau.
+// Borda -infinito em qualquer forma dobrada: Extended NegInfinity (chamadores da
+// biblioteca) OU Mul com exatamente um fator +infinito e produto racional -1 (adapter:
+// `-oo`/`-infinity`/`-inf` parseiam como menos-unario sobre o literal). Versao UNICA —
+// antes vivia so em integrate.cpp e limit() caia para continuidade simbolica em
+// Mul(-1, +inf), publicando exp(mul(-1,+infinity)) em vez de 0. Qualquer outra forma
+// nao e -infinito (ausencia, nunca palpite).
+bool is_negative_infinity_bound(const Expression& bound);
+
 PointResult infinite_limit(const Expression& expression, const Expression& variable,
                            ExtendedKind kind, CanonBudget& budget);
 

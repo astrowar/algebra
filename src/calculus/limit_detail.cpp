@@ -1766,6 +1766,28 @@ std::optional<PointResult> lhopital_symbolic(const Expression& expression,
       });
 }
 
+bool is_negative_infinity_bound(const Expression& bound) {
+  if (is_extended(bound)) return extended_kind_of(bound) == ExtendedKind::NegInfinity;
+  if (bound.type() != NodeType::Mul) return false;
+  std::vector<Expression> factors;
+  canon_flatten(bound, NodeType::Mul, factors);
+  bool saw_infinity = false;
+  Rational product(1);
+  for (const Expression& factor : factors) {
+    if (is_extended(factor) && extended_kind_of(factor) == ExtendedKind::PosInfinity) {
+      if (saw_infinity) return false;
+      saw_infinity = true;
+      continue;
+    }
+    if (const auto literal = factor.try_rational()) {
+      product = canon_rat_mul(product, *literal);
+      continue;
+    }
+    return false;
+  }
+  return saw_infinity && product == Rational{-1};
+}
+
 PointResult infinite_limit(const Expression& expression, const Expression& variable,
                            ExtendedKind kind, CanonBudget& budget) {
   PointResult result;

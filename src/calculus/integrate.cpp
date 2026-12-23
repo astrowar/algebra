@@ -44,6 +44,7 @@
 #include <functional>
 
 #include "calc_detail.hpp"
+#include "calculus/limit_detail.hpp"   // [REUSE] limit_detail::is_negative_infinity_bound
 #include "integ_detail.hpp"
 #include "integ_closure.hpp"
 #include "integ_trigpow.hpp"
@@ -2683,38 +2684,13 @@ std::optional<IntegrationResult> improper_upper_limit(const Expression& expressi
   return outcome;
 }
 
-// Borda −∞: chega como Extended NegInfinity (chamadores da biblioteca) OU como mul(−1, +∞)
-// (adapter: `-oo`/`-infinity` parseia como menos-unário sobre o literal). Reconhece as duas
-// formas dobradas; qualquer outra não é −∞ (ausência, nunca palpite).
-bool is_negative_infinity_bound(const Expression& bound) {
-  if (is_extended(bound)) return extended_kind_of(bound) == ExtendedKind::NegInfinity;
-  if (bound.type() != NodeType::Mul) return false;
-  std::vector<Expression> factors;
-  canon_flatten(bound, NodeType::Mul, factors);
-  bool saw_infinity = false;
-  Rational product(1);
-  for (const Expression& factor : factors) {
-    if (is_extended(factor) && extended_kind_of(factor) == ExtendedKind::PosInfinity) {
-      if (saw_infinity) return false;
-      saw_infinity = true;
-      continue;
-    }
-    if (const auto literal = factor.try_rational()) {
-      product = canon_rat_mul(product, *literal);
-      continue;
-    }
-    return false;
-  }
-  return saw_infinity && product == Rational{-1};
-}
-
 // [DEF-INF/−∞] Espelho de improper_upper_limit: ∫^{e}_{−∞} f = F(e) − lim_{x→−∞} F(x) via
 // limit() público sobre a primitiva de oráculo. Mesmo contrato: gate de polos na semi-reta
 // (−∞, e] (direção `below`), cauda estendida ⇒ Divergent, FractionalPole ⇒ ausência honrada.
 std::optional<IntegrationResult> improper_lower_limit(const Expression& expression,
                                                       const Expression& primitive,
                                                       const IteratedRange& range) {
-  if (!is_negative_infinity_bound(range.lower)) return std::nullopt;
+  if (!limit_detail::is_negative_infinity_bound(range.lower)) return std::nullopt;
   const auto edge = range.upper.try_rational();
   if (!edge) return std::nullopt;
   IntegrationResult outcome;
@@ -3284,7 +3260,7 @@ std::optional<IntegrationResult> quartic_reciprocal_definite(const Expression& e
   if (!saw_one || !saw_x4) return std::nullopt;
   const bool lower_zero = range.lower.try_rational() == std::optional<Rational>{Rational{0}};
   const bool upper_zero = range.upper.try_rational() == std::optional<Rational>{Rational{0}};
-  const bool lower_inf = is_negative_infinity_bound(range.lower);
+  const bool lower_inf = limit_detail::is_negative_infinity_bound(range.lower);
   const bool upper_inf = is_extended(range.upper) &&
                          extended_kind_of(range.upper) == ExtendedKind::PosInfinity;
   Expression value;
@@ -3480,7 +3456,7 @@ IntegrationResult integrate_definite(const Expression& expression, const Iterate
    * ordem dos gates — primitiva de oráculo primeiro, depois a cauda via limit() público).
    * Borda superior infinita segue no gate anterior; duas bordas infinitas seguem fora
    * (ausência honesta: cada semi-reta é provada independentemente, sem compor provas). */
-  if (is_negative_infinity_bound(range.lower) && range.upper.try_rational()) {
+  if (limit_detail::is_negative_infinity_bound(range.lower) && range.upper.try_rational()) {
     const auto half_line_primitive = verified_primitive(expression, range.variable, run);
     if (!half_line_primitive) {
       const IntegrationRefusal why =
@@ -3497,7 +3473,7 @@ IntegrationResult integrate_definite(const Expression& expression, const Iterate
    * cada metade pela sua porta de semi-reta sobre a MESMA primitiva de oráculo. Divergência em
    * qualquer metade ⇒ Divergent; ambas Closed ⇒ soma exata; ausência em qualquer metade ⇒
    * ausência honesta (provas independentes, nunca compostas por palpite). */
-  if (is_negative_infinity_bound(range.lower) && is_extended(upper_bound) &&
+  if (limit_detail::is_negative_infinity_bound(range.lower) && is_extended(upper_bound) &&
       extended_kind_of(upper_bound) == ExtendedKind::PosInfinity) {
     const auto primitive = verified_primitive(expression, range.variable, run);
     if (!primitive) {
@@ -3812,7 +3788,7 @@ std::optional<Expression> staged_bound_value(const Expression& primitive, const 
       return std::nullopt;
     return tail.value;
   }
-  if (is_negative_infinity_bound(bound)) {
+  if (limit_detail::is_negative_infinity_bound(bound)) {
     const LimitResult tail = limit(primitive, limit_point(var, negative_infinity()));
     if (tail.status != LimitStatus::Exists || !tail.resolved() || tail.value.is_null())
       return std::nullopt;
