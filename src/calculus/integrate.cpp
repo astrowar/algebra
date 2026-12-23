@@ -690,9 +690,9 @@ struct SymbolicRadicalDen {
  * linha antiga: quem ja saía por ela continua saindo byte-idêntico. */
 std::optional<std::pair<Expression, Rational>> squared_mul_term(const Expression& term) {
   if (term.type() != NodeType::Mul) return std::nullopt;
-  std::vector<Expression> factors;
-  canon_flatten(term, NodeType::Mul, factors);
-  if (factors.size() != 2u) return std::nullopt;
+  const auto factors_opt = canon_flatten_range(term, NodeType::Mul, 2, 2);
+  if (!factors_opt) return std::nullopt;
+  const std::vector<Expression>& factors = *factors_opt;
   if (!expr_equal(factors[0], factors[1])) return std::nullopt;
   return std::make_pair(factors[0], Rational{1});
 }
@@ -1606,9 +1606,9 @@ std::optional<Expression> row_sqrt_reciprocal_linear(const Expression& e, const 
 // Sinc G&R 2.11x: ∫ sin(u)/u dx = Si(u) com u afim (∫ sin(a·x+b)/(a·x+b) dx = Si(a·x+b)/a).
 // O oráculo confirma via derivada sin(u)/u·u' do catálogo (DerivShape::SinOverU).
 std::optional<Expression> row_si(const Expression& e, const Expression& x) {
-  std::vector<Expression> factors;
-  canon_flatten(e, NodeType::Mul, factors);
-  if (factors.size() != 2u) return std::nullopt;
+  const auto factors_opt = canon_flatten_range(e, NodeType::Mul, 2, 2);
+  if (!factors_opt) return std::nullopt;
+  const std::vector<Expression>& factors = *factors_opt;
   const Expression* sin_factor = nullptr;
   const Expression* reciprocal_factor = nullptr;
   for (const Expression& factor : factors) {
@@ -1638,9 +1638,9 @@ std::optional<Expression> row_si(const Expression& e, const Expression& x) {
 // integrando (oráculo confirma). Só a forma mônica em x; a definida [0,∞) vive em
 // euler_gamma_definite (limite em 0⁺ exige γ, fora do oráculo de derivação).
 std::optional<Expression> row_ei_log_exp(const Expression& e, const Expression& x) {
-  std::vector<Expression> factors;
-  canon_flatten(e, NodeType::Mul, factors);
-  if (factors.size() != 2u) return std::nullopt;
+  const auto factors_opt = canon_flatten_range(e, NodeType::Mul, 2, 2);
+  if (!factors_opt) return std::nullopt;
+  const std::vector<Expression>& factors = *factors_opt;
   const Expression* log_factor = nullptr;
   const Expression* exp_factor = nullptr;
   for (const Expression& factor : factors) {
@@ -1672,9 +1672,9 @@ std::optional<Expression> row_ei_log_exp(const Expression& e, const Expression& 
 // dá a forma fechada  ∫ x^{2n+1}·e^{−x²} dx = −(1/2)·e^{−x²} · Σ_{j=0}^{n} [n!/(n−j)!]·x^{2(n−j)}
 // (fatorial decrescente; n = 0 é −(1/2)·e^{−x²}). Só mônico −x². O oráculo confirma no topo.
 std::optional<Expression> row_gauss_odd_moment(const Expression& e, const Expression& x) {
-  std::vector<Expression> factors;
-  canon_flatten(e, NodeType::Mul, factors);
-  if (factors.size() != 2u) return std::nullopt;
+  const auto factors_opt = canon_flatten_range(e, NodeType::Mul, 2, 2);
+  if (!factors_opt) return std::nullopt;
+  const std::vector<Expression>& factors = *factors_opt;
   const Expression* power_factor = nullptr;
   const Expression* exp_factor = nullptr;
   for (const Expression& factor : factors) {
@@ -1694,7 +1694,7 @@ std::optional<Expression> row_gauss_odd_moment(const Expression& e, const Expres
   if (!exponent || !exponent->is_integer() || exponent->sign() < 0 ||
       !exponent->numerator().fits_long_long() || exponent->numerator().to_long_long() % 2 == 0)
     return std::nullopt;   // só potências ímpares não-negativas
-  const auto dense = solver_detail::univariate_coeffs(ast_arg_at(*exp_factor, 0), x, Assumptions{});
+  const auto dense = solver_detail::univariate_coeffs(ast_arg_at(*exp_factor, 0), x, Assumptions{}, 2u);  // teto: só expoente -x^2 (parada precoce)
   if (!dense || dense->size() != 3u || !(*dense)[0].is_zero() || !(*dense)[1].is_zero() ||
       (*dense)[2] != Rational{-1})
     return std::nullopt;   // expoente −x² mônico exato
@@ -1712,9 +1712,9 @@ std::optional<Expression> row_gauss_odd_moment(const Expression& e, const Expres
 }
 
 std::optional<Expression> row_gauss_moment(const Expression& e, const Expression& x) {
-  std::vector<Expression> factors;
-  canon_flatten(e, NodeType::Mul, factors);
-  if (factors.size() != 2u) return std::nullopt;
+  const auto factors_opt = canon_flatten_range(e, NodeType::Mul, 2, 2);
+  if (!factors_opt) return std::nullopt;
+  const std::vector<Expression>& factors = *factors_opt;
   const Expression* power_factor = nullptr;
   const Expression* exp_factor = nullptr;
   for (const Expression& factor : factors) {
@@ -1734,7 +1734,7 @@ std::optional<Expression> row_gauss_moment(const Expression& e, const Expression
   if (!exponent || !exponent->is_integer() || exponent->sign() < 0 ||
       !exponent->numerator().fits_long_long() || exponent->numerator().to_long_long() % 2 != 0)
     return std::nullopt;   // só potências pares não-negativas
-  const auto dense = solver_detail::univariate_coeffs(ast_arg_at(*exp_factor, 0), x, Assumptions{});
+  const auto dense = solver_detail::univariate_coeffs(ast_arg_at(*exp_factor, 0), x, Assumptions{}, 2u);  // teto: só expoente -x^2 (parada precoce)
   if (!dense || dense->size() != 3u || !(*dense)[0].is_zero() || !(*dense)[1].is_zero() ||
       (*dense)[2] != Rational{-1})
     return std::nullopt;   // expoente −x² mônico exato
@@ -3339,9 +3339,9 @@ std::optional<IntegrationResult> beta_definite(const Expression& expression, con
   if (range.lower.try_rational() != std::optional<Rational>{Rational{0}} ||
       range.upper.try_rational() != std::optional<Rational>{Rational{1}})
     return std::nullopt;
-  std::vector<Expression> factors;
-  canon_flatten(fold_exact(expression), NodeType::Mul, factors);
-  if (factors.size() != 2u) return std::nullopt;
+  const auto factors_opt = canon_flatten_range(fold_exact(expression), NodeType::Mul, 2, 2);
+  if (!factors_opt) return std::nullopt;
+  const std::vector<Expression>& factors = *factors_opt;
   Expression p, q;
   bool saw_x = false, saw_one_minus_x = false;
   for (const Expression& factor : factors) {
@@ -3378,9 +3378,9 @@ std::optional<IntegrationResult> euler_gamma_definite(const Expression& expressi
   if (range.lower.try_rational() != std::optional<Rational>{Rational{0}} ||
       !is_extended(range.upper) || extended_kind_of(range.upper) != ExtendedKind::PosInfinity)
     return std::nullopt;
-  std::vector<Expression> factors;
-  canon_flatten(fold_exact(expression), NodeType::Mul, factors);
-  if (factors.size() != 2u) return std::nullopt;
+  const auto factors_opt = canon_flatten_range(fold_exact(expression), NodeType::Mul, 2, 2);
+  if (!factors_opt) return std::nullopt;
+  const std::vector<Expression>& factors = *factors_opt;
   bool saw_log = false, saw_exp = false;
   for (const Expression& factor : factors) {
     if (factor.type() == NodeType::Fn && factor.fn_kind() == FnKind::Log &&

@@ -673,8 +673,62 @@ std::optional<DensePoly> dense_univariate_from(const CanonPoly& poly, const std:
 
 }  // namespace
 
+namespace {
+
+// Grau EXATO de `expr` em `var` numa varredura barata (Add: máx dos filhos; Mul: soma;
+// Pow de expoente inteiro >= 0: e·grau(base); átomo/constante: 0/1). nullopt = grau
+// desconhecido (Fn, expoente negativo/fracionário, etc.) — NUNCA rejeitar por palpite:
+// o chamador segue para o canon_polynomial completo. Tetos saturam em 100000 (bem acima
+// de qualquer max_degree real) para não transbordar a aritmética da pré-varredura.
+std::optional<std::size_t> exact_degree_in_var(const Expression& expr, const Expression& var) {
+  constexpr std::size_t kDegreeSaturation = 100000;
+  if (expr.type() == NodeType::Add) {
+    std::size_t degree = 0;
+    for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expr); ++ast_arg_i) {
+      const auto child = exact_degree_in_var(ast_arg_at(expr, ast_arg_i), var);
+      if (!child) return std::nullopt;
+      if (*child > degree) degree = *child;
+    }
+    return degree;
+  }
+  if (expr.type() == NodeType::Mul) {
+    std::size_t degree = 0;
+    for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expr); ++ast_arg_i) {
+      const auto child = exact_degree_in_var(ast_arg_at(expr, ast_arg_i), var);
+      if (!child) return std::nullopt;
+      degree += *child;
+      if (degree > kDegreeSaturation) return std::nullopt;  // saturou: desconhecido
+    }
+    return degree;
+  }
+  if (expr.type() == NodeType::Pow && ast_arg_count(expr) == 2) {
+    const auto exponent = ast_arg_at(expr, 1).try_rational();
+    if (!exponent || !exponent->is_integer() || exponent->is_negative() ||
+        !exponent->numerator().fits_long_long())
+      return std::nullopt;
+    const auto base_degree = exact_degree_in_var(ast_arg_at(expr, 0), var);
+    if (!base_degree) return std::nullopt;
+    const std::size_t e = static_cast<std::size_t>(exponent->numerator().to_long_long());
+    if (e > kDegreeSaturation || *base_degree > kDegreeSaturation ||
+        e * *base_degree > kDegreeSaturation)
+      return std::nullopt;
+    return e * *base_degree;
+  }
+  if (expr.type() == NodeType::Symbol) return expr_equal(expr, var) ? std::size_t{1} : std::size_t{0};
+  if (expr.type() == NodeType::Rational || expr.type() == NodeType::Constant ||
+      expr.type() == NodeType::Extended)
+    return std::size_t{0};
+  return std::nullopt;  // Fn e demais cabeçalhos: grau desconhecido
+}
+
+}  // namespace
+
 std::optional<DensePoly> univariate_coeffs(const Expression& expr, const Expression& var,
-                                           const Assumptions& assumptions) {
+                                           const Assumptions& assumptions, std::size_t max_degree) {
+  if (max_degree != std::numeric_limits<std::size_t>::max()) {
+    const auto degree = exact_degree_in_var(expr, var);
+    if (degree && *degree > max_degree) return std::nullopt;  // teto estourado: sem canon_polynomial
+  }
   CanonBudget budget{4096};
   const auto var_key = canon_atom_key(var, budget);
   if (!var_key) return std::nullopt;

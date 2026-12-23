@@ -81,11 +81,9 @@ void mark_abort(const char** slot, const char* reason) {
   if (slot != nullptr && *slot == nullptr) *slot = reason;
 }
 
-// Divisão exata em rationais; pressupõe divisor != 0 (chamadores garantem q > 0 / r != 0).
-Rational rat_div(const Rational& a, const Rational& b) {
-  return Rational(a.numerator() * b.denominator(), a.denominator() * b.numerator());
-}
-
+// Divisão exata em rationais: versão ÚNICA é canon_rat_div (poly_canon). A cópia local
+// (mesmo corpo) foi removida — chamadores garantem divisor != 0 (q > 0 / r != 0) e tratam o
+// nullopt inalcançável como recusa honesta, nunca como palpite.
 Rational reciprocal_of(const Rational& r) { return Rational(r.denominator(), r.numerator()); }
 
 // --- Raiz quadrada exata de Inteiro >= 0 (Newton inteira; sem ponto flutuante) ---------------
@@ -335,7 +333,9 @@ RootScanVerdict run_sign_pass(const std::vector<Rational>& trimmed, int sign, Di
         fail_scan(truncated, abort, "total_scan_work_over_budget");
         return RootScanVerdict::Interrupted;
       }
-      const Rational root = rat_div(rr(static_cast<long long>(sign) * p), rr(q));
+      const auto root_opt = canon_rat_div(rr(static_cast<long long>(sign) * p), rr(q));
+      if (!root_opt) return RootScanVerdict::Interrupted;  // q > 0 por construção: inalcançável
+      const Rational root = *root_opt;
       if (horner(trimmed, root).is_zero()) {
         *pq = {sign * p, q};
         return RootScanVerdict::Found;
@@ -389,11 +389,15 @@ bool divide_linear(const std::vector<Rational>& coeffs, long long q, long long p
   if (n < 1) return false;
   std::vector<Rational> quotient(static_cast<std::size_t>(n));
   const Rational qr = rr(q);
-  quotient[static_cast<std::size_t>(n - 1)] = rat_div(coeffs[static_cast<std::size_t>(n)], qr);
+  const auto top_opt = canon_rat_div(coeffs[static_cast<std::size_t>(n)], qr);
+  if (!top_opt) return false;  // q != 0 por construção: inalcançável
+  quotient[static_cast<std::size_t>(n - 1)] = *top_opt;
   for (long long k = n - 1; k >= 1; --k) {
     const auto idx = static_cast<std::size_t>(k);
-    const Rational stepped = rat_div(canon_rat_add(coeffs[idx], canon_rat_mul(rr(p), quotient[idx])), qr);
-    quotient[idx - 1] = stepped;
+    const auto stepped_opt =
+        canon_rat_div(canon_rat_add(coeffs[idx], canon_rat_mul(rr(p), quotient[idx])), qr);
+    if (!stepped_opt) return false;  // inalcançável (q != 0)
+    quotient[idx - 1] = *stepped_opt;
   }
   if (!canon_rat_add(coeffs[0], canon_rat_mul(rr(p), quotient[0])).is_zero()) return false;
   *out = quotient;

@@ -171,6 +171,16 @@ canon_tower_read(const Expression& expr, const Rational& outer_exponent);
 // quem monta somas/produtos a partir de árvores (sem segunda verdade sobre a forma).
 void canon_flatten(const Expression& expr, NodeType flatten_head, std::vector<Expression>& out);
 
+// Achata com FAIXA [min, max] de folhas (parada precoce — docs/design_principles.md §1):
+// aborta (nullopt) assim que o contador passa de `max`, sem varrer o resto da árvore;
+// devolve o vetor somente se o total final está em [min, max]. O teste posterior de
+// exatidão da forma (ex.: coeficientes) continua no chamador — aqui só se decide a
+// quantidade, cedo. Use em vez de canon_flatten + `size() != n` quando a leitura só
+// serve para uma faixa estreita (ex.: exatamente 2 fatores).
+std::optional<std::vector<Expression>> canon_flatten_range(const Expression& expr,
+                                                           NodeType flatten_head,
+                                                           std::size_t min, std::size_t max);
+
 // Atalhos de achatamento sobre canon_flatten (única verdade do achatamento):
 // achata SOMENTE nós Add (termos) / Mul (fatores). Antes viviam como cópias
 // idênticas em exp_rules/special_values/square_collapse/trig_identities.

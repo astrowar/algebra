@@ -734,6 +734,33 @@ void canon_flatten(const Expression& expr, NodeType flatten_head, std::vector<Ex
 
 namespace {
 
+// Coleta com teto: devolve false assim que uma folha excederia `max` (parada precoce).
+bool flatten_range_collect(const Expression& expr, NodeType flatten_head,
+                           std::vector<Expression>& out, std::size_t max) {
+  if (expr.type() != flatten_head) {
+    if (out.size() >= max) return false;   // teto estourado: aborta sem tocar no resto
+    out.push_back(expr);
+    return true;
+  }
+  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expr); ++ast_arg_i)
+    if (!flatten_range_collect(ast_arg_at(expr, ast_arg_i), flatten_head, out, max)) return false;
+  return true;
+}
+
+}  // namespace
+
+std::optional<std::vector<Expression>> canon_flatten_range(const Expression& expr,
+                                                           NodeType flatten_head,
+                                                           std::size_t min, std::size_t max) {
+  if (min > max) return std::nullopt;
+  std::vector<Expression> out;
+  if (!flatten_range_collect(expr, flatten_head, out, max)) return std::nullopt;
+  if (out.size() < min) return std::nullopt;
+  return out;
+}
+
+namespace {
+
 long long total_degree_of(const MonoKey& mono) {
   long long degree = 0;
   for (const auto& pair : mono) degree += pair.second;

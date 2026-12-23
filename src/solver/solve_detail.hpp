@@ -7,6 +7,7 @@
 #pragma once
 
 #include <cstddef>
+#include <limits>
 #include <optional>
 #include <string>
 #include <vector>
@@ -129,8 +130,13 @@ std::optional<CasedQuadratic> cased_quadratic_roots(const Expression& expr, cons
 
 // Normaliza `expr` como polinômio na variável `var`: nullopt quando há outro átomo
 // (parametro/transcendental) ou forma nao polynomializavel. Coeficientes sempre Rationais.
+// `max_degree` (parada precoce — docs/design_principles.md §1): quando finito, uma
+// pré-varredura barata de grau EXATO descarta sem canon_polynomial se o grau já passa
+// do teto; grau desconhecido segue para o caminho completo (única verdade).
 std::optional<DensePoly> univariate_coeffs(const Expression& expr, const Expression& var,
-                                           const Assumptions& assumptions);
+                                           const Assumptions& assumptions,
+                                           std::size_t max_degree =
+                                               std::numeric_limits<std::size_t>::max());
 
 // --- [SLD-03] Normalizacao e parts de RootOf (unidade privada; ZERO superficie publica nova) ---
 
