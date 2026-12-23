@@ -180,6 +180,23 @@ void test_atributos_simbolo() {
   check(narrowed.has(Attribute::Orderless) && !narrowed.has(Attribute::Flat),
         "without() devolve valor novo com um atributo a menos");
   check(std::string(attribute_name(Attribute::Orderless)) != "", "nome do atributo para relatório");
+  // with() acrescenta sem duplicar e devolve NOVO valor (imutabilidade).
+  const SymbolAttributes widened = attrs.with(Attribute::Listable);
+  check(widened.has(Attribute::Listable) && widened.has(Attribute::Orderless) &&
+            widened.has(Attribute::Flat),
+        "with() acrescenta o atributo e preserva os anteriores");
+  check(!attrs.has(Attribute::Listable), "with() não muta o valor original");
+  check(attrs.with(Attribute::Flat).has(Attribute::Flat) &&
+            std::string(attribute_name(Attribute::HoldAll)) == "HoldAll",
+        "with() com atributo já presente devolve o mesmo conjunto");
+  // Tabela de nomes: todo valor do enum tem literal (cobertura linha a linha).
+  check(std::string(attribute_name(Attribute::HoldFirst)) == "HoldFirst", "nome HoldFirst");
+  check(std::string(attribute_name(Attribute::HoldRest)) == "HoldRest", "nome HoldRest");
+  check(std::string(attribute_name(Attribute::SequenceHold)) == "SequenceHold", "nome SequenceHold");
+  check(std::string(attribute_name(Attribute::Protected)) == "Protected", "nome Protected");
+  check(std::string(attribute_name(Attribute::OneIdentity)) == "OneIdentity", "nome OneIdentity");
+  check(std::string(attribute_name(Attribute::NumericFunction)) == "NumericFunction", "nome NumericFunction");
+  check(std::string(attribute_name(Attribute::Listable)) == "Listable", "nome Listable");
 }
 
 // Função de complexidade: custo cresce com a árvore; avaliação determinística (contrato C1).

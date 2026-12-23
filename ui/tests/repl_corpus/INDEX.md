@@ -2309,3 +2309,10 @@ Descobriu e fechou: crash de stack overflow em `lim(1/2^x, x, inf)`
 constante ausente (lim(2^x, x, inf) → Unknown; agora constant_base_power_tail),
 0^π não dobrava, e assimetria intg(pi^x) vs intg(2^x) (row_pow_base_a só aceitava
 base racional/símbolo; agora Constant π/e e Pow fechada positiva ≠ 1).
+
+## 442_raizes_cubica_trig
+Cúbicas com três raízes reais (caso trig de Cardano): `x^3-3x+1` → raízes
+aproximadas completas (2cos(4π/9), 2cos(2π/9), 2cos(8π/9)) e
+`x^3-2x^2-x+2` → -1, 1, 2 exatos. Fecha a lacuna de cobertura do ramo
+`ThreeRealTrig`/`MultipleRational` (só cúbicas racionais e irredutível de
+raiz única estavam no corpus).
