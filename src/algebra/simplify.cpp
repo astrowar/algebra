@@ -479,13 +479,6 @@ bool is_closed_constant(const Expression& expr) {
   return true;
 }
 
-bool contains_fn_node(const Expression& expr) {
-  if (expr.type() == NodeType::Fn) return true;
-  for (std::size_t i = 0; i < ast_arg_count(expr); ++i)
-    if (contains_fn_node(ast_arg_at(expr, i))) return true;
-  return false;
-}
-
 // Menor custo vence; empate já resolvido pela ordenação; nada melhor => entrada.
 // Exceção de AVALIAÇÃO: candidata fechada em constantes vence mesmo com custo maior
 // (arcsin(1): 2 nós -> mul(1/2, pi): 3 nós — rejeitar por tamanho deixava o valor
@@ -499,7 +492,7 @@ Expression apply_choice(const Expression& expr, const ComplexityFunction& cost,
   // (arcsin(1): 2 nós < mul(1/2,pi): 3), logo olhar só sorted.front() nunca a alcançava.
   // Só quando a ENTRADA tem um Fn que a candidata avaliou (arcsin/exp/sin...): sem Fn,
   // uma candidata fechada pior (ex.: (3+√5)*1/2*1) não pode vencer por tamanho.
-  if (!is_closed_constant(expr) && contains_fn_node(expr))
+  if (!is_closed_constant(expr) && has_fn_node(expr))
     for (const Expression& candidate : sorted)
       if (is_closed_constant(candidate)) return candidate;
   if (sorted.front() == expr) return expr;

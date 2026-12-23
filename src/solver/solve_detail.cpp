@@ -170,20 +170,6 @@ bool is_rational_one(const Expression& value) {
   return value.type() == NodeType::Rational && value.rational_value() == Rational{1};
 }
 
-// Termo estruturalmente nulo (0 puro ou produto com fator literal zero em QUALQUER profundidade
-// aninhada — push_operand preserva Mul{Mul{0,x},x}): nao vaza para os coeficientes como espurio
-// "-0" nem contamina o slot de lider quando o equation vem de lhs - rhs.
-bool is_zero_term(const Expression& term) {
-  if (term.type() == NodeType::Rational) return term.rational_value().is_zero();
-  if (term.type() == NodeType::Mul) {
-    std::vector<Expression> factors;
-    canon_flatten(term, NodeType::Mul, factors);
-    for (const Expression& factor : factors)
-      if (factor.type() == NodeType::Rational && factor.rational_value().is_zero()) return true;
-  }
-  return false;
-}
-
 // SLD-07 — DISTRIBUIÇÃO ESTRUTURAL de somas/produtos/potências em monômios (grau ≤ 2) com
 // coeficientes livres de var. Mecanismo: convolução por fator; expoente inteiro não-negativo
 //iterado até k_max_power_exponent (teto declarado contra auto-multiplicação sem fim). Boundary

@@ -76,4 +76,24 @@ inline bool has_free_symbol(const Expression& expr) {
   return false;
 }
 
+// Algum nó Fn em qualquer profundidade (antes: cópias idênticas has_fn_node em
+// structural.cpp e contains_fn_node em simplify.cpp).
+inline bool has_fn_node(const Expression& expr) {
+  if (expr.type() == NodeType::Fn) return true;
+  for (std::size_t i = 0; i < ast_arg_count(expr); ++i)
+    if (has_fn_node(ast_arg_at(expr, i))) return true;
+  return false;
+}
+
+// Algum resíduo O(...) (FnKind::BigO) em qualquer profundidade (antes: cópias
+// idênticas contains_residual em arith_fold.cpp e has_residual_term em series.cpp;
+// a face pública has_residual_term delega para cá).
+inline bool contains_residual(const Expression& expr) {
+  if (expr.is_null()) return false;
+  if (expr.type() == NodeType::Fn && expr.fn_kind() == FnKind::BigO) return true;
+  for (std::size_t i = 0; i < ast_arg_count(expr); ++i)
+    if (contains_residual(ast_arg_at(expr, i))) return true;
+  return false;
+}
+
 }  // namespace symmath

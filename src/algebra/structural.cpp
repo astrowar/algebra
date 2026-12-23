@@ -156,13 +156,6 @@ constexpr std::size_t kCanonBudget = 4096;
 // Aplicacao Fn na arvore torna a expressao nao-racional (transcendental como no P05
 // sin(x)+x de polynomial.cpp); mesmo que o canon a trate como atomo, para EXTRAÇÃO de
 // fracao a resposta honesta e ausencia — nunca palpite sobre a forma de sin/cos/gamma.
-bool has_fn_node(const Expression& expression) {
-  if (expression.type() == NodeType::Fn) return true;
-  for (std::size_t i = 0; i < ast_arg_count(expression); ++i)
-    if (has_fn_node(ast_arg_at(expression, i))) return true;
-  return false;
-}
-
 // Extracao REAL de fracao via o normalizador UNICO (rf_from_expr/rf_reduce/render_poly).
 // Convencao deterministica documentada em docs/API.md / TODO T01: num/den sao CanonPoly
 // canonicos; o par passa por rf_reduce (cancelamento exato pelo gcd monico quando ha UM

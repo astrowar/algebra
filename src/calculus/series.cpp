@@ -702,14 +702,8 @@ Result<Expression> big_o(const Expression& term, long long order) {
   return make_fn(FnKind::BigO, {make_pow(term, number(order))});
 }
 
-bool has_residual_term(const Expression& expression) {
-  if (expression.is_null()) return false;
-  if (expression.type() == NodeType::Fn && expression.fn_kind() == FnKind::BigO) return true;
-  const std::size_t arg_count = ast_arg_count(expression);
-  for (std::size_t i = 0; i < arg_count; ++i)
-    if (has_residual_term(ast_arg_at(expression, i))) return true;
-  return false;
-}
+// Face pública: versão única em internal/ast_args.hpp.
+bool has_residual_term(const Expression& expression) { return contains_residual(expression); }
 
 SeriesData integrate_series(const SeriesData& data) {
   SeriesData result;

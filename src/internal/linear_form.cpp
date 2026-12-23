@@ -16,19 +16,6 @@ namespace internal {
 namespace {
 
 // Menção estrutural à variável (espelho do `mentions` do solver).
-// Termo estruturalmente nulo (0 puro ou produto com fator literal zero em profundidade 1 —
-// espelho do `is_zero_term` do solver). Guardas de higiene de ENTRADA, não aritmética.
-bool is_zero_term_local(const Expression& term) {
-  if (term.type() == NodeType::Rational) return term.rational_value().is_zero();
-  if (term.type() == NodeType::Mul) {
-    std::vector<Expression> factors;
-    canon_flatten(term, NodeType::Mul, factors);
-    for (const Expression& factor : factors)
-      if (factor.type() == NodeType::Rational && factor.rational_value().is_zero()) return true;
-  }
-  return false;
-}
-
 // Decomposição de UM termo em monômios (grau, materiais-do-coeficiente), com distribuição
 // estrutural de produtos — o mesmo conceito de read_poly_monomials restrito ao mundo linear.
 struct Monomial {
@@ -96,7 +83,7 @@ std::optional<LinearForm> linear_form(const Expression& expr, const Expression& 
   Expression coeff_slot;   // líder A (grau 1); nulo = ausente (nunca unidade — SOLV-001)
   Expression rest_slot;    // constante B (grau 0); idem
   for (const Expression& term : terms) {
-    if (is_zero_term_local(term)) continue;
+    if (is_zero_term(term)) continue;
     const auto monomials = decompose(term, var, 0u);
     if (!monomials) return std::nullopt;
     for (const Monomial& m : *monomials) {

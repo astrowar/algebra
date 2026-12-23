@@ -181,6 +181,22 @@ std::optional<std::vector<Expression>> canon_flatten_range(const Expression& exp
                                                            NodeType flatten_head,
                                                            std::size_t min, std::size_t max);
 
+// Termo estruturalmente nulo (0 puro ou produto com fator literal zero em QUALQUER
+// profundidade aninhada — push_operand preserva Mul{Mul{0,x},x}): nao vaza para os
+// coeficientes como esporio "-0" nem contamina o slot de lider quando o equation vem
+// de lhs - rhs. Antes: cópias idênticas is_zero_term (solver) e is_zero_term_local
+// (linear_form).
+inline bool is_zero_term(const Expression& term) {
+  if (term.type() == NodeType::Rational) return term.rational_value().is_zero();
+  if (term.type() == NodeType::Mul) {
+    std::vector<Expression> factors;
+    canon_flatten(term, NodeType::Mul, factors);
+    for (const Expression& factor : factors)
+      if (factor.type() == NodeType::Rational && factor.rational_value().is_zero()) return true;
+  }
+  return false;
+}
+
 // Atalhos de achatamento sobre canon_flatten (única verdade do achatamento):
 // achata SOMENTE nós Add (termos) / Mul (fatores). Antes viviam como cópias
 // idênticas em exp_rules/special_values/square_collapse/trig_identities.

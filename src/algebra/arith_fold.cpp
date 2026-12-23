@@ -74,15 +74,6 @@ struct FoldPiece {
 };
 
 // Nó resíduo O(...) em qualquer profundidade: marca o termo como NÃO-fundível (assíntota).
-bool contains_residual(const Expression& expr) {
-  if (expr.is_null()) return false;
-  if (expr.type() == NodeType::Fn && expr.fn_kind() == FnKind::BigO) return true;
-  const std::size_t arg_count = ast_arg_count(expr);
-  for (std::size_t i = 0; i < arg_count; ++i)
-    if (contains_residual(ast_arg_at(expr, i))) return true;
-  return false;
-}
-
 // Deduplicação/contagem estrutural antiga (ordem de aparição preservada — determinismo sem
 // hash próprio). DUAS categorias com SEMÂNTICA MATEMATICAMENTE DISTINTA:
 //   * absorb=true (resíduos O(...)): ABSORÇÃO DE SÉRIE — O(x²)+O(x²)=O(x²); primeiro exemplar
