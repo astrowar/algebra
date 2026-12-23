@@ -186,16 +186,18 @@ std::optional<Rational> rational_slope_of(const Expression& u, const Expression&
   if (same_var(u, var)) return one_rational();
   if (u.type() != NodeType::Mul) return std::nullopt;
   Rational factor{1};
-  bool atom_seen = false;
+  std::size_t atom_count = 0;
   const std::size_t arg_count = ast_arg_count(u);
   for (std::size_t i = 0; i < arg_count; ++i) {
     const Expression child = ast_arg_at(u, i);
-    if (same_var(child, var)) { atom_seen = true; continue; }
+    if (same_var(child, var)) { ++atom_count; continue; }
     const auto piece = child.try_rational();
     if (!piece) return std::nullopt;
     factor = canon_rat_mul(factor, *piece);
   }
-  if (!atom_seen || factor.is_zero()) return std::nullopt;
+  // Exatamente UM átomo da variável (família linear |q·x|): x·x NÃO é slope 1 —
+  // contagem booleana aceitava duplicado e publicava Sign(x·x) para d/dx |x·x|.
+  if (atom_count != 1 || factor.is_zero()) return std::nullopt;
   return factor;
 }
 

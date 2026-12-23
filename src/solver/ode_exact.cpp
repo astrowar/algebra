@@ -14,6 +14,7 @@
 #include "internal/ast_args.hpp"
 #include "internal/poly_canon.hpp"    /* [REUSE] canon_rat_* — aritmética canônica ÚNICA */
 #include "internal/sqrt_detail.hpp"   /* [REUSE] detail::exact_sqrt — raiz exata compartilhada */
+#include "numeric/num_detail.hpp"      /* [REUSE] num_detail::exact_power — potência racional inteira ÚNICA */
 #include "internal/nonzero_canon.hpp"  /* [CANON-NONZERO] forma canônica do sujeito nonzero(...) */
 #include "solver/ode_common.hpp"       // nth_derivative/integrable_step (versões únicas)
 #include "symmath/solver/ode_exact.hpp"
@@ -129,8 +130,6 @@ Rational rational_product(const Rational& left, const Rational& right) {
   return canon_rat_mul(left, right);
 }
 
-std::optional<Rational> rational_integer_power(const Rational& base, long long exponent);
-
 Expression expression_of_rational(const Rational& value);
 
 Rational rational_sum(const Rational& left, const Rational& right) {
@@ -186,7 +185,7 @@ bool factorize_rational_power(const Expression& term, Rational& coefficient,
   const auto exponent = ast_arg_at(term, 1).try_rational();
   if (!base || !exponent) return false;
   if (exponent->denominator() == Integer{1}) {
-    const auto powered = rational_integer_power(*base, exponent->numerator().to_long_long());
+    const auto powered = num_detail::exact_power(*base, exponent->numerator().to_long_long());
     if (!powered) return false;
     coefficient = rational_product(coefficient, *powered);
     return true;
@@ -312,7 +311,7 @@ void fold_integral_radicals(Monomial& monomial) {
     if (entry.second.denominator() != Integer{1}) continue;
     const auto base = entry.first.front().try_rational();
     if (!base) continue;
-    const auto powered = rational_integer_power(*base, entry.second.numerator().to_long_long());
+    const auto powered = num_detail::exact_power(*base, entry.second.numerator().to_long_long());
     if (!powered) continue;
     monomial.coefficient = rational_product(monomial.coefficient, *powered);
     integral_keys.push_back(entry.first);
@@ -370,18 +369,6 @@ bool combined_coefficients_vanish(const Expression& residual) {
 //   (2) (c·X)^k → c^k·X^k para expoente INTEIRO k pequeno: coeficiente racional dobra em
 //       aritmética exata (Integer::pow + sinal). Expoente fracionário SOBRE PRODUTO NÃO se
 //       distribui (falsaria em ℂ) — essa identidade deliberadamente NÃO é aplicada.
-std::optional<Rational> rational_integer_power(const Rational& base, long long exponent) {
-  if (exponent == 0) return Rational{1};
-  const bool negative_exponent = exponent < 0;
-  const unsigned magnitude = static_cast<unsigned>(negative_exponent ? -exponent : exponent);
-  Integer numerator = base.numerator().pow(magnitude);
-  const Integer denominator = base.denominator().pow(magnitude);
-  if (base.numerator().is_negative() && magnitude % 2u != 0u) numerator = -numerator;
-  const Rational forward(numerator, denominator);
-  if (!negative_exponent) return forward;
-  return Rational(forward.denominator(), forward.numerator());   // 1/r preserva o sinal de r
-}
-
 Expression expression_of_rational(const Rational& value) {
   return rational(value.numerator(), value.denominator());
 }
@@ -427,7 +414,7 @@ std::optional<Expression> distribute_integer_power(const Expression& base,
     if (auto value = factor.try_rational()) coefficient = rational_product(coefficient, *value);
     else factors.push_back(factor);
   }
-  const auto powered = rational_integer_power(coefficient, power);
+  const auto powered = num_detail::exact_power(coefficient, power);
   if (!powered) return std::nullopt;
   std::vector<Expression> terms;
   if (!powered->is_one() && !powered->is_zero())
@@ -1518,7 +1505,7 @@ std::optional<Rational> rational_node_value(const Expression& expression) {
     const auto base = rational_node_value(ast_arg_at(expression, 0));
     const auto exponent = ast_arg_at(expression, 1).try_rational();
     if (base && exponent && exponent->denominator() == Integer{1})
-      return rational_integer_power(*base, exponent->numerator().to_long_long());
+      return num_detail::exact_power(*base, exponent->numerator().to_long_long());
     return std::nullopt;
   }
   if (expression.type() == NodeType::Fn && expression.fn_kind() == FnKind::Exp) {

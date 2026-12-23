@@ -197,10 +197,15 @@ Rational coeff_at(const CoeffMap& coeffs, long long exponent) {
   return found == coeffs.end() ? Rational() : found->second;
 }
 
+// Horner por GRAU (não por entrada presente): coeficientes ausentes valem 0 — iterar só
+// as entradas do mapa esparso multiplicava por x uma vez por entrada e dava valor errado
+// para polinômios com lacunas (ex.: x²−4 ao quadrado: {4:1, 2:−8, 0:16} avaliado em 2
+// dava 4 ≠ 0 e perdia a multiplicidade 2). Mesma forma de gauss_poly_value abaixo.
 Rational poly_value(const CoeffMap& coeffs, const Rational& x) {
-  Rational acc;
-  for (auto it = coeffs.rbegin(); it != coeffs.rend(); ++it)
-    acc = canon_rat_add(canon_rat_mul(acc, x), it->second);
+  const long long top = coeffs.rbegin()->first;
+  Rational acc = coeff_at(coeffs, top);
+  for (long long k = top - 1; k >= 0; --k)
+    acc = canon_rat_add(canon_rat_mul(acc, x), coeff_at(coeffs, k));
   return acc;
 }
 
