@@ -373,34 +373,22 @@ Expression fold_fn(const Expression& expr) {
 }  // namespace
 
 Expression fold_sum(const std::vector<Expression>& terms) {   // [CONSTREF] só lê os termos
+  // Dobra cada termo UMA vez; a decisão de infinito (±∞ + só finitos reais) é o bloco
+  // ÚNICO extended_sum_value (mesmo de candidate_impl) — antes esta lógica vivia duplicada.
+  std::vector<Expression> folded_terms;
+  folded_terms.reserve(terms.size());
+  for (const Expression& term : terms) folded_terms.push_back(fold_exact(term));
+  if (const auto infinity = extended_sum_value(folded_terms)) return *infinity;
   Rational sum;
   std::vector<FoldPiece> pieces;
   LikeFold fold;
-  std::vector<Expression> infinities;    // termos ±∞ coletados (reais estendidos)
-  std::vector<Expression> finite_terms;  // π/e e compostos finitos: adiados para o
-                                         // caso de sinais mistos / sem infinito
-  bool only_finite_and_infinity = true;
-  for (const Expression& term : terms) {
-    const Expression folded = fold_exact(term);
+  for (const Expression& folded : folded_terms) {
     if (const auto literal = folded.try_rational()) {
       sum = canon_rat_add(sum, *literal);
       continue;
     }
-    if (is_extended(folded)) { infinities.push_back(folded); continue; }
-    if (is_finite_real_term(folded)) { finite_terms.push_back(folded); continue; }
-    only_finite_and_infinity = false;
     route_fold_term(folded, pieces, fold);
   }
-  // ±∞ + termo finito real = ±∞; sinais mistos (∞ − ∞) ficam como peças (indeterminado).
-  if (!infinities.empty() && only_finite_and_infinity) {
-    bool has_pos = false, has_neg = false;
-    for (const Expression& inf : infinities)
-      (extended_kind_of(inf) == ExtendedKind::NegInfinity ? has_neg : has_pos) = true;
-    if (has_pos && !has_neg) return positive_infinity();
-    if (has_neg && !has_pos) return negative_infinity();
-    for (const Expression& inf : infinities) route_fold_term(inf, pieces, fold);
-  }
-  for (const Expression& finite : finite_terms) route_fold_term(finite, pieces, fold);
   std::vector<Expression> rest = assemble_fold(pieces, fold);
   if (!sum.is_zero()) rest.insert(rest.begin(), canon_rat_expr(sum));
   if (rest.empty()) return number(0);
@@ -408,39 +396,26 @@ Expression fold_sum(const std::vector<Expression>& terms) {   // [CONSTREF] só 
 }
 
 Expression fold_product(const std::vector<Expression>& factors) {   // [CONSTREF] só lê os fatores
+  // Dobra cada fator UMA vez; a decisão de infinito (c · (±∞)^k) é o bloco ÚNICO
+  // extended_product_value (mesmo de candidate_impl) — antes esta lógica vivia duplicada.
+  std::vector<Expression> folded_factors;
+  folded_factors.reserve(factors.size());
+  for (const Expression& factor : factors) folded_factors.push_back(fold_exact(factor));
+  if (const auto infinity = extended_product_value(folded_factors)) return *infinity;
   Rational product(1);
   std::vector<Expression> rest;
-  std::vector<Expression> infinities;   // fatores ±∞ coletados para canonicizar no fim
-  for (const Expression& factor : factors) {
-    const Expression folded = fold_exact(factor);
+  bool has_infinity = false;
+  for (const Expression& folded : folded_factors) has_infinity = has_infinity || is_extended(folded);
+  for (const Expression& folded : folded_factors) {
     if (const auto literal = folded.try_rational()) {
-      if (literal->is_zero()) return number(0);
+      // 0·∞ é indeterminado: só zera quando não há fator estendido (mesma disciplina
+      // de extended_product_value; antes fold_exact devolvia 0 onde simplify deixava).
+      if (literal->is_zero() && !has_infinity) return number(0);
       product = canon_rat_mul(product, *literal);
       continue;
     }
-    if (is_extended(folded)) { infinities.push_back(folded); continue; }
     rest.push_back(folded);
   }
-  // c · (±∞)^k com c finito real não-nulo (racional, π/e, potências...) e SEM outros
-  // fatores: canoniciza para o literal ±∞ (antes Mul(-1, +∞) ficava assim e eval(exp(-x))
-  // com x=inf devolvia exp(mul(-1,+infinity)) em vez de 0).
-  if (!infinities.empty()) {
-    int finite_sign = product.sign();
-    bool all_finite = true;
-    for (const Expression& factor : rest) {
-      const auto s = is_finite_real_term(factor) ? finite_real_sign(factor) : std::nullopt;
-      if (!s || *s == 0) { all_finite = false; break; }   // 0·∞ indeterminado
-      finite_sign *= *s;
-    }
-    if (all_finite) {
-      int negative_infinities = 0;
-      for (const Expression& inf : infinities)
-        if (extended_kind_of(inf) == ExtendedKind::NegInfinity) ++negative_infinities;
-      const bool negative = finite_sign < 0 != (negative_infinities % 2 == 1);
-      return negative ? negative_infinity() : positive_infinity();
-    }
-  }
-  rest.insert(rest.end(), infinities.begin(), infinities.end());
   rest = merge_same_base_powers(rest);
   rest = merge_exp_factors(rest);
   // Racional NÃO funde com Pow de base racional da mesma base aqui (2·2^(1/2) fica

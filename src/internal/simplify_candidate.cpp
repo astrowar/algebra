@@ -57,51 +57,15 @@ std::optional<Expression> candidate_impl(const Expression& expr, CanonBudget& bu
       }
     }
   }
-  // c · (±∞)^k com c finito real não-nulo e SEM outros fatores: canoniciza para o literal
-  // ±∞ (mesma disciplina de calc_detail::fold_product). Sem isto, Mul(-1, +∞) ficava assim
-  // e eval(exp(-x)) com x=inf devolvia exp(mul(-1,+infinity)) em vez de 0.
-  if (base.type() == NodeType::Mul) {
-    int infinite_count = 0;
-    int negative_count = 0;
-    int finite_sign = 1;
-    bool all_finite_or_infinity = true;
-    for (std::size_t i = 0; i < ast_arg_count(base); ++i) {
-      const Expression f = ast_arg_at(base, i);
-      if (is_extended(f)) {
-        ++infinite_count;
-        if (extended_kind_of(f) == ExtendedKind::NegInfinity) ++negative_count;
-        continue;
-      }
-      const auto s = is_finite_real_term(f) ? finite_real_sign(f) : std::nullopt;
-      if (!s || *s == 0) { all_finite_or_infinity = false; break; }   // 0·∞ indeterminado
-      finite_sign *= *s;
-    }
-    if (infinite_count >= 1 && all_finite_or_infinity)
-      return std::optional<Expression>(finite_sign < 0 != (negative_count % 2 == 1)
-                                           ? negative_infinity()
-                                           : positive_infinity());
-  }
-  // ±∞ + termo finito real = ±∞ (reais estendidos); ±∞ + (∓∞) fica intacto (indeterminado,
-  // ∞ − ∞). Sem isto, z = inf + 1 ficava add(+infinity,1) e eval(erf(exp(-z/2))) não dobrava.
-  if (base.type() == NodeType::Add) {
-    int infinite_count = 0;
-    int negative_count = 0;
-    bool all_finite_or_infinity = true;
-    for (std::size_t i = 0; i < ast_arg_count(base); ++i) {
-      const Expression f = ast_arg_at(base, i);
-      if (is_extended(f)) {
-        ++infinite_count;
-        if (extended_kind_of(f) == ExtendedKind::NegInfinity) ++negative_count;
-        continue;
-      }
-      if (is_finite_real_term(f)) continue;
-      all_finite_or_infinity = false;
-      break;
-    }
-    if (all_finite_or_infinity && infinite_count >= 1) {
-      if (negative_count == 0) return std::optional<Expression>(positive_infinity());
-      if (negative_count == infinite_count) return std::optional<Expression>(negative_infinity());
-    }
+  // Decisões de infinito delegadas aos blocos ÚNICOS extended_product_value /
+  // extended_sum_value (mesmos de fold_product/fold_sum): c · (±∞)^k e ±∞ + finito real
+  // canonicizam para o literal; 0·∞ e ∞ − ∞ ficam intactos (indeterminado).
+  if (base.type() == NodeType::Mul || base.type() == NodeType::Add) {
+    std::vector<Expression> children;
+    for (std::size_t i = 0; i < ast_arg_count(base); ++i) children.push_back(ast_arg_at(base, i));
+    if (const auto infinity = base.type() == NodeType::Mul ? extended_product_value(children)
+                                                           : extended_sum_value(children))
+      return std::optional<Expression>(*infinity);
   }
   // Regras de Complex (escalar×Complex, Add com Complex): módulo próprio
   // (complex_rules.cpp) — não são trigonométricas.

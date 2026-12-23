@@ -114,6 +114,48 @@ inline std::optional<int> finite_real_sign(const Expression& expr) {
   return std::nullopt;   // Add e demais: sinal não decidível localmente
 }
 
+// Decisão de infinito em soma de termos JÁ dobrados: ±∞ + só termos finitos reais = ±∞
+// (reais estendidos). nullopt = sem infinito, sinal misto (∞ − ∞) ou termo não finito
+// (símbolo, Fn, I) — o chamador segue o caminho normal. Bloco ÚNICO compartilhado por
+// fold_sum (fold_exact) e candidate_impl (simplify): a decisão de sinal vivia duplicada.
+inline std::optional<Expression> extended_sum_value(const std::vector<Expression>& terms) {
+  bool has_pos = false, has_neg = false;
+  for (const Expression& term : terms) {
+    if (is_extended(term)) {
+      if (extended_kind_of(term) == ExtendedKind::NegInfinity) has_neg = true;
+      else has_pos = true;
+      continue;
+    }
+    if (!is_finite_real_term(term)) return std::nullopt;
+  }
+  if (has_pos && !has_neg) return positive_infinity();
+  if (has_neg && !has_pos) return negative_infinity();
+  return std::nullopt;
+}
+
+// Decisão de infinito em produto de fatores JÁ dobrados: c · (±∞)^k com c finito real
+// não-nulo = ±∞ pelo produto dos sinais (paridade dos −∞ × sinal de c). nullopt = sem
+// infinito, fator 0 (0·∞ indeterminado), fator não finito ou sinal indecidível.
+// Bloco ÚNICO compartilhado por fold_product (fold_exact) e candidate_impl (simplify).
+inline std::optional<Expression> extended_product_value(const std::vector<Expression>& factors) {
+  int finite_sign = 1;
+  int negative_infinities = 0;
+  bool saw_infinity = false;
+  for (const Expression& factor : factors) {
+    if (is_extended(factor)) {
+      saw_infinity = true;
+      if (extended_kind_of(factor) == ExtendedKind::NegInfinity) ++negative_infinities;
+      continue;
+    }
+    const auto s = is_finite_real_term(factor) ? finite_real_sign(factor) : std::nullopt;
+    if (!s || *s == 0) return std::nullopt;
+    finite_sign *= *s;
+  }
+  if (!saw_infinity) return std::nullopt;
+  const bool negative = finite_sign < 0 != (negative_infinities % 2 == 1);
+  return negative ? negative_infinity() : positive_infinity();
+}
+
 // Varreduras estruturais sobre a AST (única recursão de "ocorrência"): antes viviam como
 // 11+ cópias com nomes distintos (mentions/mentions_index/mentions_unknown/occurs/...),
 // diferindo só no teste de folha. Três políticas, uma por função:
