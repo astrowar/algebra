@@ -38,12 +38,16 @@ bool subtree_is_closed_numeric(const Expression& e) {
     case NodeType::Mul:
     case NodeType::Pow:
     case NodeType::Complex:
+    case NodeType::Fn:
+      /* Fn de argumentos fechados numericos (sin(0), exp(-inf), ...): dobra via
+       * full_simplify (pontos notaveis / estendidos). Sem isto, eval(Fn(0)) ficava
+       * sin(0) em vez de 0, divergindo de simplify. */
       if (e.args().empty()) return false;
       for (const Expression& child : e.args())
         if (!subtree_is_closed_numeric(child)) return false;
       return true;
     default:
-      return false; /* Symbol, Fn, List, Derivative, relações, ...: nunca dobra aqui */
+      return false; /* Symbol, List, Derivative, relações, ...: nunca dobra aqui */
   }
 }
 

@@ -104,15 +104,17 @@ void pin_cycles_and_unset_last() {
 void pin_binding_chain_depth() {
   Cap cap;
   sm_session s = make_session(&cap);
-  /* cadeia de 8 bindings (teto SYM_UI_MAX_VARS): a8 resolve a 8 */
+  /* Cadeia com captura de VALOR: a2 vincula o texto JA EXPANDIDO (1 + 1),
+   * nao o alias vivo (a1 + 1) — a4 resolve a 4 mesmo se a1 mudar depois.
+   * Cadeia de 4 (nao 8): sobra slot p/ z abaixo (teto SYM_UI_MAX_VARS = 8). */
   run(&s, "a1=1");
-  for (int k = 2; k <= 8; k++) {
+  for (int k = 2; k <= 4; k++) {
     char line[16];
     std::snprintf(line, sizeof(line), "a%d=a%d+1", k, k - 1);
     run(&s, line);
   }
-  run(&s, "a8");
-  HT_CHECK(has(&cap, "[exato] 8"));
+  run(&s, "a4");
+  HT_CHECK(has(&cap, "[exato] 4"));
   /* auto-referencia: ciclo nomeado, nunca aninhamento infinito */
   run(&s, "z=z+1");
   run(&s, "z");

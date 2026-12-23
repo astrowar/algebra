@@ -10,6 +10,6 @@ dsolve(D(y,x)+1==0,y); expand((x+1)^2)[exato] <direct> -x + C1
 [exato] x^2 + 2 * x + 1
 foo(x); 5erro[nome-desconhecido] coluna 1: unknown user function 'foo': declare it first with 'NAME = function(v)' (or pass dep/var to dsolve: 'dsolve(eq, y, x)')
 [exato] 5
-substitute(sin(x),x,0); simplify(2+3)[exato] sin(0)
+substitute(sin(x),x,0); simplify(2+3)[exato] 0
 [exato] 5
 sin(x); quit[exato] sin(x)

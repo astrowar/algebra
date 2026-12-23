@@ -2255,3 +2255,13 @@ alias de `+∞` (literal Extended, não símbolo livre). `∫₀^∞ x²` diverg
 provada pelo motor de limites); `∫₀^∞ e^{−x²} = √π/2` (cauda erf → 1) e `∫₀^∞ dx/(x²+1) = π/2`
 (cauda arctan → π/2) fecham como Closed via `improper_upper_limit`. `∫₀^π cos = 0` fecha como
 Closed pelo gate de continuidade em ℝ (π é constante, não parâmetro).
+
+## 437_eval_propagacao_fn_especiais
+Propagação de variáveis em `eval` e `Fn(±x)` sobre valores especiais (0, 1, 2, −1, −2,
+√3, 999, π, e, I, inf, −inf, oo, −oo). Atribuição captura o VALOR na hora (texto já
+expandido em `s->subs`): `y = x + 1` com x=2 e depois x=10 mantém `y = 3` (antes era
+alias vivo e `eval(y)` dava 11). `eval` dobra `Fn` de argumento fechado numérico via
+`full_simplify` (pontos notáveis: sin(0)=0, log(1)=0, log(e)=1, cos(π)=−1) e estendidos
+(`c·±∞ → ±∞`, `exp(±∞)`, `log(+∞)`, `erf/si/ei(±∞)`, `sqrt(+∞)`, `abs/sinh/cosh(±∞)`);
+`log(-∞)` e `sqrt(-∞)` ficam intactos (fora do domínio real). Identidades ímpar/par e
+`sqrt(-1)` ficam não-redutíveis (lacuna compartilhada com `simplify`, não específica de eval).

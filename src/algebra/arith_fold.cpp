@@ -446,6 +446,19 @@ Expression fold_pow(const Expression& expr) {
     return number(1);
   }
   if (power && power->is_one()) return base;
+  // Base estendida: (±∞)^k com k racional — k<0 -> 0; k>0 inteiro decide por paridade
+  // em -∞; k>0 fracionário em -∞ fica intacto (resultado complexo); (+∞)^k, k>0 -> +∞.
+  if (power && is_extended(base)) {
+    if (power->is_negative()) return number(0);
+    if (power->is_integer() && power->numerator().fits_long_long()) {
+      if (extended_kind_of(base) == ExtendedKind::PosInfinity) return positive_infinity();
+      return power->numerator().to_long_long() % 2 == 0 ? positive_infinity()
+                                                        : negative_infinity();
+    }
+    if (power->sign() > 0 && extended_kind_of(base) == ExtendedKind::PosInfinity)
+      return positive_infinity();
+    return make_pow(base, exponent);
+  }
   const auto literal_base = base.try_rational();
   if (power && literal_base)
     if (const auto folded = exact_power(*literal_base, *power)) return *folded;

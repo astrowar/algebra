@@ -1,0 +1,350 @@
+x = 2[exato] 2
+eval(x)[exato] 2
+eval(x + 1)[exato] 3
+eval(x^2 + 3*x)[exato] 10
+eval(2*x)[exato] 4
+eval(x/2)[exato] 1
+eval(1/x)[exato] 1/2
+eval(-x)[exato] -2
+x = 10[exato] 10
+eval(x)[exato] 10
+eval(x + 1)[exato] 11
+x = -3[exato] -3
+eval(x)[exato] -3
+eval(-x)[exato] 3
+x = 2[exato] 2
+y = x + 1[exato] 3
+eval(y)[exato] 3
+x = 10[exato] 10
+eval(y)[exato] 3
+eval(x)[exato] 10
+z = y * 2[exato] 6
+eval(z)[exato] 6
+x = 2[exato] 2
+y = 3[exato] 3
+eval(x * y + x)[exato] 8
+eval(x^y)[exato] 8
+eval(x / y)[exato] 0.67
+eval(z)[exato] 6
+x = 0[exato] 0
+eval(exp(x))[exato] 1
+eval(exp(-x))[exato] 1
+eval(log(x))[exato] log(0)
+eval(log(-x))[exato] log(0)
+eval(sin(x))[exato] 0
+eval(sin(-x))[exato] 0
+eval(cos(x))[exato] 1
+eval(cos(-x))[exato] 1
+eval(sqrt(x))[exato] 0
+eval(sqrt(-x))[exato] 0
+eval(erf(x))[exato] 0
+eval(erf(-x))[exato] 0
+eval(si(x))[exato] 0
+eval(si(-x))[exato] 0
+eval(ei(x))[exato] ei(0)
+eval(ei(-x))[exato] ei(0)
+eval(abs(x))[exato] abs(0)
+eval(abs(-x))[exato] abs(0)
+eval(sinh(x))[exato] 0
+eval(sinh(-x))[exato] 0
+eval(cosh(x))[exato] 1
+eval(cosh(-x))[exato] 1
+x = 1[exato] 1
+eval(exp(x))[exato] e
+eval(exp(-x))[exato] exp(-1)
+eval(log(x))[exato] 0
+eval(log(-x))[exato] log(-1)
+eval(sin(x))[exato] sin(1)
+eval(sin(-x))[exato] sin(-1)
+eval(cos(x))[exato] cos(1)
+eval(cos(-x))[exato] cos(-1)
+eval(sqrt(x))[exato] 1
+eval(sqrt(-x))[exato] (-1)^(1/2)
+eval(erf(x))[exato] erf(1)
+eval(erf(-x))[exato] erf(-1)
+eval(si(x))[exato] si(1)
+eval(si(-x))[exato] si(-1)
+eval(ei(x))[exato] ei(1)
+eval(ei(-x))[exato] ei(-1)
+eval(abs(x))[exato] abs(1)
+eval(abs(-x))[exato] abs(-1)
+eval(sinh(x))[exato] sinh(1)
+eval(sinh(-x))[exato] sinh(-1)
+eval(cosh(x))[exato] cosh(1)
+eval(cosh(-x))[exato] cosh(-1)
+x = 2[exato] 2
+eval(exp(x))[exato] exp(2)
+eval(exp(-x))[exato] exp(-2)
+eval(log(x))[exato] log(2)
+eval(log(-x))[exato] log(-2)
+eval(sin(x))[exato] sin(2)
+eval(sin(-x))[exato] sin(-2)
+eval(cos(x))[exato] cos(2)
+eval(cos(-x))[exato] cos(-2)
+eval(sqrt(x))[exato] 2^(1/2)
+eval(sqrt(-x))[exato] (-2)^(1/2)
+eval(erf(x))[exato] erf(2)
+eval(erf(-x))[exato] erf(-2)
+eval(si(x))[exato] si(2)
+eval(si(-x))[exato] si(-2)
+eval(ei(x))[exato] ei(2)
+eval(ei(-x))[exato] ei(-2)
+eval(abs(x))[exato] abs(2)
+eval(abs(-x))[exato] abs(-2)
+eval(sinh(x))[exato] sinh(2)
+eval(sinh(-x))[exato] sinh(-2)
+eval(cosh(x))[exato] cosh(2)
+eval(cosh(-x))[exato] cosh(-2)
+x = -1[exato] -1
+eval(exp(x))[exato] exp(-1)
+eval(exp(-x))[exato] e
+eval(log(x))[exato] log(-1)
+eval(log(-x))[exato] 0
+eval(sin(x))[exato] sin(-1)
+eval(sin(-x))[exato] sin(1)
+eval(cos(x))[exato] cos(-1)
+eval(cos(-x))[exato] cos(1)
+eval(sqrt(x))[exato] (-1)^(1/2)
+eval(sqrt(-x))[exato] 1
+eval(erf(x))[exato] erf(-1)
+eval(erf(-x))[exato] erf(1)
+eval(si(x))[exato] si(-1)
+eval(si(-x))[exato] si(1)
+eval(ei(x))[exato] ei(-1)
+eval(ei(-x))[exato] ei(1)
+eval(abs(x))[exato] abs(-1)
+eval(abs(-x))[exato] abs(1)
+eval(sinh(x))[exato] sinh(-1)
+eval(sinh(-x))[exato] sinh(1)
+eval(cosh(x))[exato] cosh(-1)
+eval(cosh(-x))[exato] cosh(1)
+x = -2[exato] -2
+eval(exp(x))[exato] exp(-2)
+eval(exp(-x))[exato] exp(2)
+eval(log(x))[exato] log(-2)
+eval(log(-x))[exato] log(2)
+eval(sin(x))[exato] sin(-2)
+eval(sin(-x))[exato] sin(2)
+eval(cos(x))[exato] cos(-2)
+eval(cos(-x))[exato] cos(2)
+eval(sqrt(x))[exato] (-2)^(1/2)
+eval(sqrt(-x))[exato] 2^(1/2)
+eval(erf(x))[exato] erf(-2)
+eval(erf(-x))[exato] erf(2)
+eval(si(x))[exato] si(-2)
+eval(si(-x))[exato] si(2)
+eval(ei(x))[exato] ei(-2)
+eval(ei(-x))[exato] ei(2)
+eval(abs(x))[exato] abs(-2)
+eval(abs(-x))[exato] abs(2)
+eval(sinh(x))[exato] sinh(-2)
+eval(sinh(-x))[exato] sinh(2)
+eval(cosh(x))[exato] cosh(-2)
+eval(cosh(-x))[exato] cosh(2)
+x = sqrt(3)[exato] 3^(1/2)
+eval(exp(x))[exato] exp(3^(1/2))
+eval(exp(-x))[exato] exp(-3^(1/2))
+eval(log(x))[exato] log(3^(1/2))
+eval(log(-x))[exato] log(-3^(1/2))
+eval(sin(x))[exato] sin(3^(1/2))
+eval(sin(-x))[exato] sin(-3^(1/2))
+eval(cos(x))[exato] cos(3^(1/2))
+eval(cos(-x))[exato] cos(-3^(1/2))
+eval(sqrt(x))[exato] (3^(1/2))^(1/2)
+eval(sqrt(-x))[exato] (-3^(1/2))^(1/2)
+eval(erf(x))[exato] erf(3^(1/2))
+eval(erf(-x))[exato] erf(-3^(1/2))
+eval(si(x))[exato] si(3^(1/2))
+eval(si(-x))[exato] si(-3^(1/2))
+eval(ei(x))[exato] ei(3^(1/2))
+eval(ei(-x))[exato] ei(-3^(1/2))
+eval(abs(x))[exato] abs(3^(1/2))
+eval(abs(-x))[exato] abs(-3^(1/2))
+eval(sinh(x))[exato] sinh(3^(1/2))
+eval(sinh(-x))[exato] sinh(-3^(1/2))
+eval(cosh(x))[exato] cosh(3^(1/2))
+eval(cosh(-x))[exato] cosh(-3^(1/2))
+x = 999[exato] 999
+eval(exp(x))[exato] exp(999)
+eval(exp(-x))[exato] exp(-999)
+eval(log(x))[exato] log(999)
+eval(log(-x))[exato] log(-999)
+eval(sin(x))[exato] sin(999)
+eval(sin(-x))[exato] sin(-999)
+eval(cos(x))[exato] cos(999)
+eval(cos(-x))[exato] cos(-999)
+eval(sqrt(x))[exato] 999^(1/2)
+eval(sqrt(-x))[exato] (-999)^(1/2)
+eval(erf(x))[exato] erf(999)
+eval(erf(-x))[exato] erf(-999)
+eval(si(x))[exato] si(999)
+eval(si(-x))[exato] si(-999)
+eval(ei(x))[exato] ei(999)
+eval(ei(-x))[exato] ei(-999)
+eval(abs(x))[exato] abs(999)
+eval(abs(-x))[exato] abs(-999)
+eval(sinh(x))[exato] sinh(999)
+eval(sinh(-x))[exato] sinh(-999)
+eval(cosh(x))[exato] cosh(999)
+eval(cosh(-x))[exato] cosh(-999)
+x = pi[exato] pi
+eval(exp(x))[exato] exp(pi)
+eval(exp(-x))[exato] exp(-pi)
+eval(log(x))[exato] log(pi)
+eval(log(-x))[exato] log(-pi)
+eval(sin(x))[exato] 0
+eval(sin(-x))[exato] 0
+eval(cos(x))[exato] -1
+eval(cos(-x))[exato] -1
+eval(sqrt(x))[exato] pi^(1/2)
+eval(sqrt(-x))[exato] (-pi)^(1/2)
+eval(erf(x))[exato] erf(pi)
+eval(erf(-x))[exato] erf(-pi)
+eval(si(x))[exato] si(pi)
+eval(si(-x))[exato] si(-pi)
+eval(ei(x))[exato] ei(pi)
+eval(ei(-x))[exato] ei(-pi)
+eval(abs(x))[exato] abs(pi)
+eval(abs(-x))[exato] abs(-pi)
+eval(sinh(x))[exato] sinh(pi)
+eval(sinh(-x))[exato] sinh(-pi)
+eval(cosh(x))[exato] cosh(pi)
+eval(cosh(-x))[exato] cosh(-pi)
+x = e[exato] e
+eval(exp(x))[exato] exp(e)
+eval(exp(-x))[exato] exp(-e)
+eval(log(x))[exato] 1
+eval(log(-x))[exato] log(-e)
+eval(sin(x))[exato] sin(e)
+eval(sin(-x))[exato] sin(-e)
+eval(cos(x))[exato] cos(e)
+eval(cos(-x))[exato] cos(-e)
+eval(sqrt(x))[exato] e^(1/2)
+eval(sqrt(-x))[exato] (-e)^(1/2)
+eval(erf(x))[exato] erf(e)
+eval(erf(-x))[exato] erf(-e)
+eval(si(x))[exato] si(e)
+eval(si(-x))[exato] si(-e)
+eval(ei(x))[exato] ei(e)
+eval(ei(-x))[exato] ei(-e)
+eval(abs(x))[exato] abs(e)
+eval(abs(-x))[exato] abs(-e)
+eval(sinh(x))[exato] sinh(e)
+eval(sinh(-x))[exato] sinh(-e)
+eval(cosh(x))[exato] cosh(e)
+eval(cosh(-x))[exato] cosh(-e)
+x = I[exato] I
+eval(exp(x))[exato] exp(I)
+eval(exp(-x))[exato] exp(-I)
+eval(log(x))[exato] log(I)
+eval(log(-x))[exato] log(-I)
+eval(sin(x))[exato] sin(I)
+eval(sin(-x))[exato] sin(-I)
+eval(cos(x))[exato] cos(I)
+eval(cos(-x))[exato] cos(-I)
+eval(sqrt(x))[exato] I^(1/2)
+eval(sqrt(-x))[exato] (-I)^(1/2)
+eval(erf(x))[exato] erf(I)
+eval(erf(-x))[exato] erf(-I)
+eval(si(x))[exato] si(I)
+eval(si(-x))[exato] si(-I)
+eval(ei(x))[exato] ei(I)
+eval(ei(-x))[exato] ei(-I)
+eval(abs(x))[exato] abs(I)
+eval(abs(-x))[exato] abs(-I)
+eval(sinh(x))[exato] sinh(I)
+eval(sinh(-x))[exato] sinh(-I)
+eval(cosh(x))[exato] cosh(I)
+eval(cosh(-x))[exato] cosh(-I)
+x = inf[exato] +infinity
+eval(exp(x))[exato] +infinity
+eval(exp(-x))[exato] 0
+eval(log(x))[exato] +infinity
+eval(log(-x))[exato] log(-infinity)
+eval(sin(x))[exato] sin(+infinity)
+eval(sin(-x))[exato] sin(-infinity)
+eval(cos(x))[exato] cos(+infinity)
+eval(cos(-x))[exato] cos(-infinity)
+eval(sqrt(x))[exato] +infinity
+eval(sqrt(-x))[exato] (-infinity)^(1/2)
+eval(erf(x))[exato] 1
+eval(erf(-x))[exato] -1
+eval(si(x))[exato] 1/2 * pi
+eval(si(-x))[exato] -1/2 * pi
+eval(ei(x))[exato] +infinity
+eval(ei(-x))[exato] 0
+eval(abs(x))[exato] +infinity
+eval(abs(-x))[exato] +infinity
+eval(sinh(x))[exato] +infinity
+eval(sinh(-x))[exato] -infinity
+eval(cosh(x))[exato] +infinity
+eval(cosh(-x))[exato] +infinity
+x = -inf[exato] -infinity
+eval(exp(x))[exato] 0
+eval(exp(-x))[exato] +infinity
+eval(log(x))[exato] log(-infinity)
+eval(log(-x))[exato] +infinity
+eval(sin(x))[exato] sin(-infinity)
+eval(sin(-x))[exato] sin(+infinity)
+eval(cos(x))[exato] cos(-infinity)
+eval(cos(-x))[exato] cos(+infinity)
+eval(sqrt(x))[exato] (-infinity)^(1/2)
+eval(sqrt(-x))[exato] +infinity
+eval(erf(x))[exato] -1
+eval(erf(-x))[exato] 1
+eval(si(x))[exato] -1/2 * pi
+eval(si(-x))[exato] 1/2 * pi
+eval(ei(x))[exato] 0
+eval(ei(-x))[exato] +infinity
+eval(abs(x))[exato] +infinity
+eval(abs(-x))[exato] +infinity
+eval(sinh(x))[exato] -infinity
+eval(sinh(-x))[exato] +infinity
+eval(cosh(x))[exato] +infinity
+eval(cosh(-x))[exato] +infinity
+x = oo[exato] +infinity
+eval(exp(x))[exato] +infinity
+eval(exp(-x))[exato] 0
+eval(log(x))[exato] +infinity
+eval(log(-x))[exato] log(-infinity)
+eval(sin(x))[exato] sin(+infinity)
+eval(sin(-x))[exato] sin(-infinity)
+eval(cos(x))[exato] cos(+infinity)
+eval(cos(-x))[exato] cos(-infinity)
+eval(sqrt(x))[exato] +infinity
+eval(sqrt(-x))[exato] (-infinity)^(1/2)
+eval(erf(x))[exato] 1
+eval(erf(-x))[exato] -1
+eval(si(x))[exato] 1/2 * pi
+eval(si(-x))[exato] -1/2 * pi
+eval(ei(x))[exato] +infinity
+eval(ei(-x))[exato] 0
+eval(abs(x))[exato] +infinity
+eval(abs(-x))[exato] +infinity
+eval(sinh(x))[exato] +infinity
+eval(sinh(-x))[exato] -infinity
+eval(cosh(x))[exato] +infinity
+eval(cosh(-x))[exato] +infinity
+x = -oo[exato] -infinity
+eval(exp(x))[exato] 0
+eval(exp(-x))[exato] +infinity
+eval(log(x))[exato] log(-infinity)
+eval(log(-x))[exato] +infinity
+eval(sin(x))[exato] sin(-infinity)
+eval(sin(-x))[exato] sin(+infinity)
+eval(cos(x))[exato] cos(-infinity)
+eval(cos(-x))[exato] cos(+infinity)
+eval(sqrt(x))[exato] (-infinity)^(1/2)
+eval(sqrt(-x))[exato] +infinity
+eval(erf(x))[exato] -1
+eval(erf(-x))[exato] 1
+eval(si(x))[exato] -1/2 * pi
+eval(si(-x))[exato] 1/2 * pi
+eval(ei(x))[exato] 0
+eval(ei(-x))[exato] +infinity
+eval(abs(x))[exato] +infinity
+eval(abs(-x))[exato] +infinity
+eval(sinh(x))[exato] -infinity
+eval(sinh(-x))[exato] +infinity
+eval(cosh(x))[exato] +infinity
+eval(cosh(-x))[exato] +infinity

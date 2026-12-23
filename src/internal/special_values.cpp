@@ -175,7 +175,8 @@ std::optional<Expression> extended_value_rule(const Expression& node) {
   switch (extended_kind_of(arg)) {
     case ExtendedKind::PosInfinity:
       if (node.fn_kind() == FnKind::Exp || node.fn_kind() == FnKind::Log ||
-          node.fn_kind() == FnKind::Ei)
+          node.fn_kind() == FnKind::Ei || node.fn_kind() == FnKind::Abs ||
+          node.fn_kind() == FnKind::Sinh || node.fn_kind() == FnKind::Cosh)
         return positive_infinity();
       if (node.fn_kind() == FnKind::Erf) return number(1);
       if (node.fn_kind() == FnKind::Si) return pi_scaled(1, 2);
@@ -184,7 +185,10 @@ std::optional<Expression> extended_value_rule(const Expression& node) {
       if (node.fn_kind() == FnKind::Exp || node.fn_kind() == FnKind::Ei) return number(0);
       if (node.fn_kind() == FnKind::Erf) return number(-1);
       if (node.fn_kind() == FnKind::Si) return pi_scaled(-1, 2);
-      return std::nullopt;   // log(-∞): fora do domínio real, intacto
+      if (node.fn_kind() == FnKind::Abs || node.fn_kind() == FnKind::Cosh)
+        return positive_infinity();
+      if (node.fn_kind() == FnKind::Sinh) return negative_infinity();
+      return std::nullopt;   // log(-∞) e sqrt(-∞): fora do domínio real, intactos
     default:
       return std::nullopt;
   }

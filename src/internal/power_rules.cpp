@@ -28,6 +28,21 @@ std::optional<Expression> power_candidate(const Expression& base) {
   // 1^r -> 1 para qualquer expoente (inclusive simbólico); i^n cíclico (i é unidade
   // imaginária por definição): Pow(i, inteiro) e produtos com fatores i.
   if (base.type() == NodeType::Pow && ast_arg_count(base) == 2) {
+    // Base estendida: (±∞)^k com k racional — k<0 -> 0; k>0 inteiro decide por paridade
+    // em -∞; k>0 fracionário em -∞ fica intacto (complexo); (+∞)^k, k>0 -> +∞.
+    if (is_extended(ast_arg_at(base, 0)) && ast_arg_at(base, 1).try_rational()) {
+      const Rational exponent = ast_arg_at(base, 1).rational_value();
+      if (exponent.is_negative()) return number(0);
+      if (exponent.is_integer() && exponent.numerator().fits_long_long()) {
+        if (extended_kind_of(ast_arg_at(base, 0)) == ExtendedKind::PosInfinity)
+          return positive_infinity();
+        return exponent.numerator().to_long_long() % 2 == 0 ? positive_infinity()
+                                                            : negative_infinity();
+      }
+      if (exponent.sign() > 0 && extended_kind_of(ast_arg_at(base, 0)) == ExtendedKind::PosInfinity)
+        return positive_infinity();
+      return std::nullopt;
+    }
     const auto base_rat = ast_arg_at(base, 0).try_rational();
     if (base_rat && base_rat->is_one()) return number(1);
     if (is_constant_named(ast_arg_at(base, 0), "I") && ast_arg_at(base, 1).try_rational()) {

@@ -1067,8 +1067,12 @@ static bool try_assign(sm_session* s, const char* p, unsigned len, sm_status* ou
     }
     slot->name[name_end] = '\0';
   }
-  sm_cpy(slot->expr, sizeof(slot->expr), p + rs);
-  slot->expr[re - rs] = '\0';
+  /* Captura de VALOR: vincula o texto JA EXPANDIDO (s->subs), nao o bruto —
+   * 'y = x + 1' com x=2 vincula '2 + 1' e mutar x depois nao muda y. Antes o
+   * bruto era guardado e a expansao era dinamica (alias vivo): eval(y) apos
+   * x=10 devolvia 11 em vez de 3. s->subs (<= 2*SYM_UI_MAX_LINE) cabe em
+   * slot->expr (SYM_UI_MAX_TEXT). */
+  sm_cpy(slot->expr, sizeof(slot->expr), s->subs);
   slot->kind = 0u; /* [DECL-FIRST] reatribuição volta a VALOR (declaração substituída) */
   return true;
 }
