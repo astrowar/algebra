@@ -29,4 +29,28 @@ solve(cos(x)==pi/2,x)[estado-desconhecido] <branch-limited> resultados:
 condicoes:
 integer(k)
 solve(sin(x)==2,x)[exato] <complete> sem solucoes (conjunto vazio provado)
+solve(cos(x)==2*pi,x)[estado-desconhecido] <branch-limited> resultados:
+1) x=arccos(2 * pi) + 2 * pi * k
+2) x=-arccos(2 * pi) + 2 * pi * k
+condicoes:
+integer(k)
+solve(cos(x)==sqrt(2)/2,x)[estado-desconhecido] <branch-limited> resultados:
+1) x=arccos(2^(-1/2)) + 2 * pi * k
+2) x=-arccos(2^(-1/2)) + 2 * pi * k
+condicoes:
+integer(k)
+solve(sin(x)==1/2,x)[exato] <complete> resultados:
+1) x=1/6 * pi + 2 * pi * k
+2) x=5/6 * pi + 2 * pi * k
+condicoes:
+integer(k)
+solve(cos(x+1)==0,x)[exato] <complete> resultados:
+1) x=2 * pi * k + 1/2 * pi - 1
+2) x=2 * pi * k - 1/2 * pi - 1
+condicoes:
+integer(k)
+solve(tan(x)==1,x)[exato] <complete> x=1/4 * pi + pi * k
+condicoes:
+integer(k)
+solve(0*cos(x)==0,x)[exato] <complete> x: qualquer valor
 q[exato] q
