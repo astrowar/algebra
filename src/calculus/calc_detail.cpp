@@ -17,7 +17,9 @@
 #include "symmath/core/assumptions.hpp"
 #include "symmath/core/constants.hpp"
 #include "symmath/core/equivalence.hpp"
+#include "symmath/core/format.hpp"
 #include "symmath/core/trap.hpp"
+#include <algorithm>
 
 #include <map>
 #include <vector>
@@ -613,6 +615,45 @@ Expression combine_same_base_powers(const Expression& expression) {
   return fold_exact(make_mul(result));
 }
 
+// Expansão que desce em argumentos de Fn (só para o oráculo): expand/expand_all tratam
+// exp(...) como átomo — e^{−(x²+y²)} só colapsa quando o expoente aninhado é distribuído.
+Expression expand_fn_args(const Expression& expr) {
+  if (ast_arg_count(expr) == 0) return expand_all(expr);
+  std::vector<Expression> children;
+  bool changed = false;
+  for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
+    Expression child = expand_fn_args(ast_arg_at(expr, i));
+    changed = changed || !expr_equal(child, ast_arg_at(expr, i));
+    children.push_back(child);
+  }
+  const Expression rebuilt = changed ? Expression(rebuild_node(expr, children, "oracle_expand"))
+                                     : expr;
+  return expand_all(rebuilt);
+}
+
+// Ordem canônica de filhos Add (só para a comparação do oráculo): `fold_exact` preserva a
+// ordem de encontro — exp(−x²−y²) chega como add(−y², −x²) num lado e add(−x², −y²) no
+// outro, e expr_equal é sensível a ordem. Ordenar recursivamente por format() (determinístico)
+// fecha a lacuna sem tocar o contrato público de expand/fold (prova-side, como as outras pernas).
+Expression sort_add_children(const Expression& expr) {
+  if (ast_arg_count(expr) == 0) return expr;
+  std::vector<Expression> children;
+  bool changed = false;
+  for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
+    Expression child = sort_add_children(ast_arg_at(expr, i));
+    changed = changed || !expr_equal(child, ast_arg_at(expr, i));
+    children.push_back(child);
+  }
+  if (expr.type() == NodeType::Add) {
+    std::stable_sort(children.begin(), children.end(),
+                     [](const Expression& a, const Expression& b) {
+                       return format(a) < format(b);
+                     });
+    changed = true;   // reconstruir sempre: a ordenação pode ter permutado
+  }
+  return changed ? Expression(rebuild_node(expr, children, "oracle_sort")) : expr;
+}
+
 bool confirms_antiderivative(const Expression& integrand, const Expression& primitive,
                              const Expression& var) {
   if (integrand.is_null() || primitive.is_null()) return false;
@@ -623,8 +664,10 @@ bool confirms_antiderivative(const Expression& integrand, const Expression& prim
   // estrutural sem segundo normalizador — fold/poly_canon são a camada compartilhada.
   // combine_same_base_powers fecha a lacuna de expoentes não-inteiros (x^(I+1)·x^(-1) →
   // x^I) que expand() não cobre; prova-side, sem tocar o contrato público.
-  const Expression left = combine_same_base_powers(fold_exact(expand(derived)));
-  const Expression right = combine_same_base_powers(fold_exact(expand(integrand)));
+  // expand_fn_args: distribui também DENTRO de argumentos de Fn — e^{−(x²+y²)} só colapsa
+  // ao lado expandido do derivado quando o expoente aninhado é distribuído.
+  const Expression left = sort_add_children(combine_same_base_powers(fold_exact(expand_fn_args(derived))));
+  const Expression right = sort_add_children(combine_same_base_powers(fold_exact(expand_fn_args(integrand))));
   if (expr_equal(left, right)) return true;
   if (equivalent(left, right)) return true;
   // [L1] Terceira perna: cancelamento RACIONAL canônico (produto cruzado num/den da camada

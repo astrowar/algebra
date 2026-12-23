@@ -1193,6 +1193,56 @@ std::optional<Expression> log_tail(const Expression& expression, const Expressio
   return std::nullopt;                                          // argumento → −∞: domínio real
 }
 
+// Dominância log-vs-potência (l'Hôpital, fato elementar): log(a·x+b)^k / (c·x+d)^m → 0
+// quando os argumentos divergem para +∞ e m > 0 — o log cresce mais devagar que qualquer
+// potência positiva. Forma fechada: produto de fatores racionais, logs/potências de logs de
+// argumentos afins divergentes para +∞ e potências negativas de afins divergentes. Fecha
+// ∫₁^∞ log(x)/x² dx (primitiva −(1+log x)/x) sem dominância geral: só esta família decidível.
+std::optional<Expression> log_power_ratio_tail(const Expression& expression,
+                                               const Expression& variable, ExtendedKind kind) {
+  const int direction = kind == ExtendedKind::PosInfinity ? 1 : -1;
+  auto tends_to_positive_infinity = [&](const Expression& argument) {
+    const auto slope_sign = affine_slope_sign(argument, variable);
+    return slope_sign.has_value() && *slope_sign * direction > 0;
+  };
+  auto tends_to_infinity = [&](const Expression& argument) {
+    const auto slope_sign = affine_slope_sign(argument, variable);
+    return slope_sign.has_value() && *slope_sign != 0;
+  };
+  std::vector<Expression> factors;
+  canon_flatten(expression, NodeType::Mul, factors);
+  if (factors.size() < 2u) return std::nullopt;
+  bool saw_log = false;
+  bool saw_negative_power = false;
+  for (const Expression& factor : factors) {
+    if (factor.try_rational()) continue;
+    if (factor.type() == NodeType::Fn && factor.fn_kind() == FnKind::Log && ast_arg_count(factor) == 1) {
+      if (!tends_to_positive_infinity(ast_arg_at(factor, 0))) return std::nullopt;
+      saw_log = true;
+      continue;
+    }
+    if (factor.type() == NodeType::Pow && ast_arg_count(factor) == 2) {
+      const auto exponent = ast_arg_at(factor, 1).try_rational();
+      if (!exponent) return std::nullopt;
+      const Expression base = ast_arg_at(factor, 0);
+      if (base.type() == NodeType::Fn && base.fn_kind() == FnKind::Log && ast_arg_count(base) == 1) {
+        if (exponent->sign() <= 0) return std::nullopt;   // log^k com k > 0
+        if (!tends_to_positive_infinity(ast_arg_at(base, 0))) return std::nullopt;
+        saw_log = true;
+        continue;
+      }
+      if (exponent->sign() < 0 && tends_to_infinity(base)) {
+        saw_negative_power = true;
+        continue;
+      }
+      return std::nullopt;
+    }
+    return std::nullopt;
+  }
+  if (saw_log && saw_negative_power) return number(0);
+  return std::nullopt;
+}
+
 // [ERF/caudas] DONA ÚNICA do fato matemático "constante positiva conhecida": pi>0 e e>0 são
 // DEFINIDOS positivos — dado, não palpite. Escopo fechado: racionais positivos, os átomos e
 // POTÊNCIAS de base positiva com expoente racional (base positiva elevada a expoente racional
@@ -1251,6 +1301,13 @@ std::optional<Expression> composite_tail(const Expression& expression, const Exp
 PointResult infinite_limit(const Expression& expression, const Expression& variable,
                            ExtendedKind kind, CanonBudget& budget) {
   PointResult result;
+  // Livre da variável: o limite é a própria expressão (constante em x) — sem isto,
+  // e^{−x²} em y (fator livre do estágio interno iterado) caía em Unknown.
+  if (calc_detail::free_of(expression, variable)) {
+    result.status = LimitStatus::Exists;
+    result.value = expression;
+    return result;
+  }
   // [DEF-INF] cauda exponencial: f = c·e^{a·x+b} com expoente AFIN em x — em ±∞ o expoente
   // diverge; e^t → 0 quando t→−∞ e → +∞ quando t→+∞ (única regra transcendental fechada deste
   // ponto; arg não-affim como e^{−x²} segue Ausência honesta — sem claim assintótico novo).
@@ -1284,6 +1341,13 @@ PointResult infinite_limit(const Expression& expression, const Expression& varia
     TRACE_STEP("limit/erf_tail", expression, *erft,
                "cauda erf: c·erf(a.x+b) em ±inf vale ±c (erf ímpar/monótona/limitada; escala com "
                "constantes positivas conhecidas permitida)");
+    return result;
+  }
+  if (const auto log_ratio = log_power_ratio_tail(expression, variable, kind)) {
+    result.status = LimitStatus::Exists;
+    result.value = *log_ratio;
+    TRACE_STEP("limit/log_power_ratio", expression, *log_ratio,
+               "dominancia log-vs-potencia: log^k(x)/x^m -> 0 (m > 0)");
     return result;
   }
   if (const auto composite = composite_tail(expression, variable, kind, budget)) {

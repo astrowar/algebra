@@ -269,22 +269,21 @@ static int symmath_suite_noint_multidim() {
       return IteratedRange{v, negative_infinity(), positive_infinity()};
     };
     const Expression x = X();
+    // [LANDED] A gaussiana em ℝ² fecha: estágio interno em y usa row_erf_gauss com C = −x²
+    // (primitiva e^{−x²}·(√π/2)·erf(y)) e staged_bound_difference avalia as bordas ±∞ via
+    // limit() (erf → ±1); o estágio externo fecha em √π·√π = π. Status ConditionalUnchecked
+    // (estágio formal, convergência assumida no rótulo) — valor exato provado por derivação
+    // em cada estágio + caudas por limite.
     const Expression neg_gauss = exp(mul({NN(-1), add({pow(x, 2), pow(Y(), 2)})}));
     const IntegrationResult gauss = integrate_iterated(neg_gauss, {full_real(x), full_real(Y())});
-    check(!gauss.resolved(), "[E6][GAUSS] e^{-(x²+y²}) em ℝ² segue ausência (GT Wolfram = π)");
-    check(gauss.status == IntegrationStatus::Unevaluated && gauss.failure == FailureKind::NotSupported,
-          "[E6][GAUSS] causa tipada NotSupported/Unevaluated (nunca palpite numérico)");
-    /* CAUSA HOJE SEM LITERAL: refusal == None porque o estágio interno morre em verified_primitive
-     * na linha de borda infinita. Nomear esse gap exige literal novo no enum PÚBLICO + espelho
-     * esp32 do header (fora deste território/onda); registrado como pendência, não improvisado aqui. */
-    check(gauss.refusal == IntegrationRefusal::None,
-          "[E6][GAUSS] gap ainda sem token nomeado (pendência registrada, não inventada no teste)");
-    // Produto explicitamente fatorado (cada fator depende de UMA variável): MESMA ausência — prova que
-    // o bloqueio é a borda infinita, não a falta de regra de fatoração no integrando.
+    check(gauss.resolved() && gauss.status == IntegrationStatus::ConditionalUnchecked,
+          "[E6][GAUSS] e^{-(x²+y²)} em ℝ² resolve (GT Wolfram = π; estágio formal CU)");
+    check_dump(gauss.value, "pi", "[E6][GAUSS] valor = π EXATO");
+    // Produto explicitamente fatorado: mesma gaussiana, mesma forma fechada.
     const Expression factored = mul({exp(mul({NN(-1), pow(x, 2)})), exp(mul({NN(-1), pow(Y(), 2)}))});
     const IntegrationResult prod = integrate_iterated(factored, {full_real(x), full_real(Y())});
-    check(!prod.resolved() && prod.status == IntegrationStatus::Unevaluated,
-          "[E6][GAUSS] produto fatorado também ausente (bloqueio = borda −inf, não a forma)");
+    check(prod.resolved(), "[E6][GAUSS] produto fatorado também resolve");
+    check_dump(prod.value, "pi", "[E6][GAUSS] produto fatorado: valor = π EXATO");
     // M1 por meio independente: a MEIA-reta já existe e está publicada (pin irmão no pole audit),
     // logo o √π do GT está ao alcance — falta o caminho de borda INFERIOR infinita.
     const IntegrationResult half =

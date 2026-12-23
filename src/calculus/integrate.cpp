@@ -55,6 +55,8 @@
 #include "symmath/algebra/expand.hpp"
 #include "symmath/algebra/simplify.hpp"
 #include "symmath/calculus/differentiate.hpp"
+#include "symmath/core/format.hpp"
+#include <cstdio>
 #include "symmath/calculus/limit.hpp"
 #include "symmath/core/trap.hpp"
 
@@ -937,15 +939,51 @@ std::optional<Expression> row_sqrt_circle(const Expression& e, const Expression&
 std::optional<Expression> row_erf_gauss(const Expression& e, const Expression& x) {
   if (e.type() != NodeType::Fn || e.fn_kind() != FnKind::Exp || ast_arg_count(e) != 1)
     return std::nullopt;
-  const auto dense = solver_detail::univariate_coeffs(ast_arg_at(e, 0), x, Assumptions{});
-  if (!dense || dense->size() != 3u) return std::nullopt;      // expoente grau 2 puro em x
-  if (!(*dense)[0].is_zero() || !(*dense)[1].is_zero()) return std::nullopt;
-  if ((*dense)[2] != Rational{-1}) return std::nullopt;        // coeficiente −1 mônico EXATO
+  // Expoente −x² + C com C livre de x: fatora-se e^C (constante em x) e a primitiva é
+  // e^C·(√π/2)·erf(x) — o caso C = 0 é a linha histórica. C livre é o que destrava a
+  // gaussiana 2D iterada: ∫ e^{−(x²+y²)} dy em y tem C = −x².
+  // Um ÚNICO termo em x: −x² (forma canônica mul(−1, pow(x, 2))); os demais livres de x
+  // formam C. Coeficiente de x² EXATAMENTE −1 (mônico) — qualquer outro valor, termo linear
+  // ou x² duplicado cai fora da classe.
+  // expand distribui −(x²+y²) em −x² − y² (a forma canônica aninha o menos-unário).
+  std::vector<Expression> parts;
+  canon_flatten(expand(ast_arg_at(e, 0)), NodeType::Add, parts);
+  Expression rest;
+  bool saw_quadratic = false;
+  for (const Expression& part : parts) {
+    if (!mentions(part, x)) {
+      rest = rest.is_null() ? part : fold_exact(make_add({rest, part}));
+      continue;
+    }
+    if (saw_quadratic || part.type() != NodeType::Mul) return std::nullopt;
+    saw_quadratic = true;
+    std::vector<Expression> factors;
+    canon_flatten(part, NodeType::Mul, factors);
+    bool saw_pow2 = false;
+    Rational coefficient{1};
+    for (const Expression& factor : factors) {
+      if (factor.type() == NodeType::Pow && ast_arg_count(factor) == 2 &&
+          expr_equal(ast_arg_at(factor, 0), x) &&
+          ast_arg_at(factor, 1).try_rational() == std::optional<Rational>{Rational{2}}) {
+        if (saw_pow2) return std::nullopt;
+        saw_pow2 = true;
+        continue;
+      }
+      if (const auto literal = factor.try_rational()) {
+        coefficient = canon_rat_mul(coefficient, *literal);
+        continue;
+      }
+      return std::nullopt;
+    }
+    if (!saw_pow2 || coefficient != Rational{-1}) return std::nullopt;
+  }
+  if (!saw_quadratic) return std::nullopt;
   const Expression root_pi = make_pow(constant("pi"), rational(1, 2));
-  Expression primitive =
-      fold_exact(make_mul({rational(1, 2), root_pi, make_fn(FnKind::Erf, {x})}));
+  Expression primitive = fold_exact(
+      make_mul({rational(1, 2), root_pi, make_fn(FnKind::Erf, {x})}));
+  if (!rest.is_null()) primitive = fold_exact(make_mul({exp(rest), primitive}));
   TRACE_STEP("integrate/erf_gauss", e, primitive,
-             "ERF: e^(−x²) → (√π/2)·erf(x); oráculo confirma via regra GaussianExp do catálogo");
+             "ERF: e^(−x²+C) → e^C·(√π/2)·erf(x); oráculo confirma via regra GaussianExp do catálogo");
   return primitive;
 }
 
@@ -1570,6 +1608,50 @@ std::optional<Expression> row_sqrt_reciprocal_linear(const Expression& e, const 
 // Só mônico −x² (expoente racional exato) e potências pares não-negativas; n = 0 delega a
 // row_erf_gauss. A recorrência constrói a forma fechada sem recursão em integrate_node
 // (trilha/depth intactos); o oráculo confirma no topo como nas demais linhas.
+// Momentos gaussianos ímpares G&R 3.331: recorrência por partes (u = x^{2n}, dv = x·e^{−x²})
+//   M_n = −(x^{2n}/2)·e^{−x²} + n·M_{n−1},   M_0 = −(1/2)·e^{−x²}
+// dá a forma fechada  ∫ x^{2n+1}·e^{−x²} dx = −(1/2)·e^{−x²} · Σ_{j=0}^{n} [n!/(n−j)!]·x^{2(n−j)}
+// (fatorial decrescente; n = 0 é −(1/2)·e^{−x²}). Só mônico −x². O oráculo confirma no topo.
+std::optional<Expression> row_gauss_odd_moment(const Expression& e, const Expression& x) {
+  std::vector<Expression> factors;
+  canon_flatten(e, NodeType::Mul, factors);
+  if (factors.size() != 2u) return std::nullopt;
+  const Expression* power_factor = nullptr;
+  const Expression* exp_factor = nullptr;
+  for (const Expression& factor : factors) {
+    if (factor.type() == NodeType::Fn && factor.fn_kind() == FnKind::Exp && ast_arg_count(factor) == 1) {
+      if (exp_factor) return std::nullopt;
+      exp_factor = &factor;
+    } else if (factor.type() == NodeType::Pow && ast_arg_count(factor) == 2 &&
+               expr_equal(ast_arg_at(factor, 0), x)) {
+      if (power_factor) return std::nullopt;
+      power_factor = &factor;
+    } else {
+      return std::nullopt;
+    }
+  }
+  if (!exp_factor || !power_factor) return std::nullopt;
+  const auto exponent = ast_arg_at(*power_factor, 1).try_rational();
+  if (!exponent || !exponent->is_integer() || exponent->sign() < 0 ||
+      !exponent->numerator().fits_long_long() || exponent->numerator().to_long_long() % 2 == 0)
+    return std::nullopt;   // só potências ímpares não-negativas
+  const auto dense = solver_detail::univariate_coeffs(ast_arg_at(*exp_factor, 0), x, Assumptions{});
+  if (!dense || dense->size() != 3u || !(*dense)[0].is_zero() || !(*dense)[1].is_zero() ||
+      (*dense)[2] != Rational{-1})
+    return std::nullopt;   // expoente −x² mônico exato
+  const long long n = (exponent->numerator().to_long_long() - 1) / 2;
+  if (n > 20) return std::nullopt;   // teto de n! em long long: ausência honesta
+  std::vector<Expression> sum;
+  // n!/(n−j)! (fatorial decrescente) vezes x^{2(n−j)}, para j = 0..n.
+  long long factorial_rem = 1;   // produto dos j inteiros superiores n·(n−1)·...
+  for (long long j = 0; j <= n; ++j) {
+    if (j > 0) factorial_rem *= (n - j + 1);   // (n−j+1)! acumulado: n!/(n−j)! = produto
+    sum.push_back(make_mul({canon_rat_expr(Rational{factorial_rem, 1}),
+                            make_pow(x, number(2 * (n - j)))}));
+  }
+  return fold_exact(make_mul({rational(-1, 2), *exp_factor, make_add(sum)}));
+}
+
 std::optional<Expression> row_gauss_moment(const Expression& e, const Expression& x) {
   std::vector<Expression> factors;
   canon_flatten(e, NodeType::Mul, factors);
@@ -1633,6 +1715,7 @@ std::optional<Expression> integrate_node(const Expression& e_in, const Expressio
       if (const auto sqrt_row = row_sqrt_quadratic(e, x, depth, trail, options)) return sqrt_row;
       if (const auto pair = row_derivative_pair(e, x)) return pair;
       if (const auto moment = row_gauss_moment(e, x)) return moment;
+      if (const auto odd_moment = row_gauss_odd_moment(e, x)) return odd_moment;
       if (const auto parts = row_parts(e, x, depth, trail, options)) return parts;
       if (const auto scaled = row_scaled(e, x, depth, trail, options)) return scaled;
       if (const auto closure = calc_integ::closure_antiderivative(e, x)) {
@@ -3442,14 +3525,34 @@ namespace {
 // (verified_primitive — mesma base de confiança da definida pública). Ausência honesta fora do
 // alcance: sem primitiva verificável não há valor. Domínio de convergência segue o contrato da
 // fase (bordas simbólicas plenas pertencem ao engine de limites — gap XDO-03 registrado).
+// Valor da primitiva numa borda de estágio: borda INFINITA via limit() (substituição crua
+// deixaria erf(±oo) solto); borda finita via eval_at. Ausência honesta em qualquer falha.
+std::optional<Expression> staged_bound_value(const Expression& primitive, const Expression& var,
+                                             const Expression& bound) {
+  if (is_extended(bound) && extended_kind_of(bound) == ExtendedKind::PosInfinity) {
+    const LimitResult tail = limit(primitive, limit_point(var, positive_infinity()));
+    if (tail.status != LimitStatus::Exists || !tail.resolved() || tail.value.is_null())
+      return std::nullopt;
+    return tail.value;
+  }
+  if (is_negative_infinity_bound(bound)) {
+    const LimitResult tail = limit(primitive, limit_point(var, negative_infinity()));
+    if (tail.status != LimitStatus::Exists || !tail.resolved() || tail.value.is_null())
+      return std::nullopt;
+    return tail.value;
+  }
+  const Expression value = calc_detail::eval_at(primitive, var, bound);
+  return value.is_null() ? std::nullopt : std::optional<Expression>{value};
+}
+
 std::optional<Expression> staged_bound_difference(const Expression& e, const IteratedRange& range) {
   if (e.is_null() || range.variable.is_null()) return std::nullopt;
   const auto primitive = verified_primitive(e, range.variable);
   if (!primitive) return std::nullopt;
-  const Expression at_upper = calc_detail::eval_at(*primitive, range.variable, range.upper);
-  const Expression at_lower = calc_detail::eval_at(*primitive, range.variable, range.lower);
-  if (at_upper.is_null() || at_lower.is_null()) return std::nullopt;
-  return fold_exact(make_add({at_upper, -at_lower}));
+  const auto at_upper = staged_bound_value(*primitive, range.variable, range.upper);
+  const auto at_lower = staged_bound_value(*primitive, range.variable, range.lower);
+  if (!at_upper || !at_lower) return std::nullopt;
+  return fold_exact(make_add({*at_upper, make_mul({number(-1), *at_lower})}));
 }
 
 // --- [XDO-03] fronteira simbólica de faixa ---------------------------------------------
