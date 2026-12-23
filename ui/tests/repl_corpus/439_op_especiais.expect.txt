@@ -1,0 +1,1880 @@
+eval(0 + 0)[exato] 0
+eval(0 - 0)[exato] 0
+eval(0 * 0)[exato] 0
+eval(0 / 0)[exato] 0 * 0^(-1)
+eval(0 ^ 0)[exato] 0^0
+eval(0 + 1)[exato] 1
+eval(0 - 1)[exato] -1
+eval(0 * 1)[exato] 0
+eval(0 / 1)[exato] 0
+eval(0 ^ 1)[exato] 0
+eval(0 + 2)[exato] 2
+eval(0 - 2)[exato] -2
+eval(0 * 2)[exato] 0
+eval(0 / 2)[exato] 0
+eval(0 ^ 2)[exato] 0
+eval(0 + -1)[exato] -1
+eval(0 - -1)[exato] 1
+eval(0 * -1)[exato] -0
+eval(0 / -1)[exato] 0
+eval(0 ^ -1)[exato] 0^(-1)
+eval(0 + -2)[exato] -2
+eval(0 - -2)[exato] 2
+eval(0 * -2)[exato] 0
+eval(0 / -2)[exato] 0
+eval(0 ^ -2)[exato] 0^(-2)
+eval(0 + sqrt(3))[exato] 3^(1/2)
+eval(0 - sqrt(3))[exato] -3^(1/2)
+eval(0 * sqrt(3))[exato] 0
+eval(0 / sqrt(3))[exato] 0
+eval(0 ^ sqrt(3))[exato] 0^3^(1/2)
+eval(0 + 999)[exato] 999
+eval(0 - 999)[exato] -999
+eval(0 * 999)[exato] 0
+eval(0 / 999)[exato] 0
+eval(0 ^ 999)[exato] 0
+eval(0 + pi)[exato] pi
+eval(0 - pi)[exato] -pi
+eval(0 * pi)[exato] 0
+eval(0 / pi)[exato] 0
+eval(0 ^ pi)[exato] 0^pi
+eval(0 + e)[exato] e
+eval(0 - e)[exato] -e
+eval(0 * e)[exato] 0
+eval(0 / e)[exato] 0
+eval(0 ^ e)[exato] 0^e
+eval(0 + I)[exato] I
+eval(0 - I)[exato] -I
+eval(0 * I)[exato] 0
+eval(0 / I)[exato] 0
+eval(0 ^ I)[exato] 0^I
+eval(0 + inf)[exato] +infinity
+eval(0 - inf)[exato] -infinity
+eval(0 * inf)[exato] mul(0,+infinity)
+eval(0 / inf)[exato] 0
+eval(0 ^ inf)[exato] pow(0,+infinity)
+eval(0 + -inf)[exato] -infinity
+eval(0 - -inf)[exato] +infinity
+eval(0 * -inf)[exato] -0 * infinity
+eval(0 / -inf)[exato] 0
+eval(0 ^ -inf)[exato] 0^(-infinity)
+eval(0 + oo)[exato] +infinity
+eval(0 - oo)[exato] -infinity
+eval(0 * oo)[exato] mul(0,+infinity)
+eval(0 / oo)[exato] 0
+eval(0 ^ oo)[exato] pow(0,+infinity)
+eval(0 + -oo)[exato] -infinity
+eval(0 - -oo)[exato] +infinity
+eval(0 * -oo)[exato] -0 * infinity
+eval(0 / -oo)[exato] 0
+eval(0 ^ -oo)[exato] 0^(-infinity)
+eval(1 + 0)[exato] 1
+eval(1 - 0)[exato] 1
+eval(1 * 0)[exato] 0
+eval(1 / 0)[exato] 0^(-1)
+eval(1 ^ 0)[exato] 1
+eval(1 + 1)[exato] 2
+eval(1 - 1)[exato] 0
+eval(1 * 1)[exato] 1
+eval(1 / 1)[exato] 1
+eval(1 ^ 1)[exato] 1
+eval(1 + 2)[exato] 3
+eval(1 - 2)[exato] -1
+eval(1 * 2)[exato] 2
+eval(1 / 2)[exato] 1/2
+eval(1 ^ 2)[exato] 1
+eval(1 + -1)[exato] 0
+eval(1 - -1)[exato] 2
+eval(1 * -1)[exato] -
+eval(1 / -1)[exato] -1
+eval(1 ^ -1)[exato] 1^(-1)
+eval(1 + -2)[exato] -1
+eval(1 - -2)[exato] 3
+eval(1 * -2)[exato] -2
+eval(1 / -2)[exato] -1/2
+eval(1 ^ -2)[exato] 1
+eval(1 + sqrt(3))[exato] 1 + 3^(1/2)
+eval(1 - sqrt(3))[exato] 1 - 3^(1/2)
+eval(1 * sqrt(3))[exato] 3^(1/2)
+eval(1 / sqrt(3))[exato] 3^(-1/2)
+eval(1 ^ sqrt(3))[exato] 1
+eval(1 + 999)[exato] 1000
+eval(1 - 999)[exato] -998
+eval(1 * 999)[exato] 999
+eval(1 / 999)[exato] 0.00
+eval(1 ^ 999)[exato] 1
+eval(1 + pi)[exato] 1 + pi
+eval(1 - pi)[exato] 1 - pi
+eval(1 * pi)[exato] pi
+eval(1 / pi)[exato] pi^(-1)
+eval(1 ^ pi)[exato] 1
+eval(1 + e)[exato] 1 + e
+eval(1 - e)[exato] 1 - e
+eval(1 * e)[exato] e
+eval(1 / e)[exato] e^(-1)
+eval(1 ^ e)[exato] 1
+eval(1 + I)[exato] 1 + I
+eval(1 - I)[exato] 1 - I
+eval(1 * I)[exato] I
+eval(1 / I)[exato] -I
+eval(1 ^ I)[exato] 1
+eval(1 + inf)[exato] +infinity
+eval(1 - inf)[exato] -infinity
+eval(1 * inf)[exato] +infinity
+eval(1 / inf)[exato] 0
+eval(1 ^ inf)[exato] 1
+eval(1 + -inf)[exato] -infinity
+eval(1 - -inf)[exato] +infinity
+eval(1 * -inf)[exato] -infinity
+eval(1 / -inf)[exato] 0
+eval(1 ^ -inf)[exato] 1
+eval(1 + oo)[exato] +infinity
+eval(1 - oo)[exato] -infinity
+eval(1 * oo)[exato] +infinity
+eval(1 / oo)[exato] 0
+eval(1 ^ oo)[exato] 1
+eval(1 + -oo)[exato] -infinity
+eval(1 - -oo)[exato] +infinity
+eval(1 * -oo)[exato] -infinity
+eval(1 / -oo)[exato] 0
+eval(1 ^ -oo)[exato] 1
+eval(2 + 0)[exato] 2
+eval(2 - 0)[exato] 2
+eval(2 * 0)[exato] 0
+eval(2 / 0)[exato] 2 * 0^(-1)
+eval(2 ^ 0)[exato] 1
+eval(2 + 1)[exato] 3
+eval(2 - 1)[exato] 1
+eval(2 * 1)[exato] 2
+eval(2 / 1)[exato] 2
+eval(2 ^ 1)[exato] 2
+eval(2 + 2)[exato] 4
+eval(2 - 2)[exato] 0
+eval(2 * 2)[exato] 4
+eval(2 / 2)[exato] 1
+eval(2 ^ 2)[exato] 4
+eval(2 + -1)[exato] 1
+eval(2 - -1)[exato] 3
+eval(2 * -1)[exato] -2
+eval(2 / -1)[exato] -2
+eval(2 ^ -1)[exato] 2^(-1)
+eval(2 + -2)[exato] 0
+eval(2 - -2)[exato] 4
+eval(2 * -2)[exato] -4
+eval(2 / -2)[exato] -1
+eval(2 ^ -2)[exato] 1/4
+eval(2 + sqrt(3))[exato] 2 + 3^(1/2)
+eval(2 - sqrt(3))[exato] 2 - 3^(1/2)
+eval(2 * sqrt(3))[exato] 2 * 3^(1/2)
+eval(2 / sqrt(3))[exato] 2 * 3^(-1/2)
+eval(2 ^ sqrt(3))[exato] 2^3^(1/2)
+eval(2 + 999)[exato] 1001
+eval(2 - 999)[exato] -997
+eval(2 * 999)[exato] 1998
+eval(2 / 999)[exato] 0.00
+eval(2 ^ 999)[exato] 5357543035931336604742125245300009052807024058527668037218751941851755255624680612465991894078479290637973364587765734125935726428461570217992288787349287401967283887412115492710537302531185570938977091076523237491790970633699383779582771973038531457285598238843271083830214915826312193418602834034688
+eval(2 + pi)[exato] 2 + pi
+eval(2 - pi)[exato] 2 - pi
+eval(2 * pi)[exato] 2 * pi
+eval(2 / pi)[exato] 2 * pi^(-1)
+eval(2 ^ pi)[exato] 2^pi
+eval(2 + e)[exato] 2 + e
+eval(2 - e)[exato] 2 - e
+eval(2 * e)[exato] 2 * e
+eval(2 / e)[exato] 2 * e^(-1)
+eval(2 ^ e)[exato] 2^e
+eval(2 + I)[exato] 2 + I
+eval(2 - I)[exato] 2 - I
+eval(2 * I)[exato] 2 * I
+eval(2 / I)[exato] -2 * I
+eval(2 ^ I)[exato] 2^I
+eval(2 + inf)[exato] +infinity
+eval(2 - inf)[exato] -infinity
+eval(2 * inf)[exato] +infinity
+eval(2 / inf)[exato] 0
+eval(2 ^ inf)[exato] pow(2,+infinity)
+eval(2 + -inf)[exato] -infinity
+eval(2 - -inf)[exato] +infinity
+eval(2 * -inf)[exato] -infinity
+eval(2 / -inf)[exato] 0
+eval(2 ^ -inf)[exato] 2^(-infinity)
+eval(2 + oo)[exato] +infinity
+eval(2 - oo)[exato] -infinity
+eval(2 * oo)[exato] +infinity
+eval(2 / oo)[exato] 0
+eval(2 ^ oo)[exato] pow(2,+infinity)
+eval(2 + -oo)[exato] -infinity
+eval(2 - -oo)[exato] +infinity
+eval(2 * -oo)[exato] -infinity
+eval(2 / -oo)[exato] 0
+eval(2 ^ -oo)[exato] 2^(-infinity)
+eval(-1 + 0)[exato] -1
+eval(-1 - 0)[exato] -1
+eval(-1 * 0)[exato] -0
+eval(-1 / 0)[exato] -0^(-1)
+eval(-1 ^ 0)[exato] -1
+eval(-1 + 1)[exato] 0
+eval(-1 - 1)[exato] -2
+eval(-1 * 1)[exato] -
+eval(-1 / 1)[exato] -1
+eval(-1 ^ 1)[exato] -1
+eval(-1 + 2)[exato] 1
+eval(-1 - 2)[exato] -3
+eval(-1 * 2)[exato] -2
+eval(-1 / 2)[exato] -1/2
+eval(-1 ^ 2)[exato] -1
+eval(-1 + -1)[exato] -2
+eval(-1 - -1)[exato] 0
+eval(-1 * -1)[exato]
+eval(-1 / -1)[exato] 1
+eval(-1 ^ -1)[exato] -1
+eval(-1 + -2)[exato] -3
+eval(-1 - -2)[exato] 1
+eval(-1 * -2)[exato] 2
+eval(-1 / -2)[exato] 1/2
+eval(-1 ^ -2)[exato] -1
+eval(-1 + sqrt(3))[exato] -1 + 3^(1/2)
+eval(-1 - sqrt(3))[exato] -1 - 3^(1/2)
+eval(-1 * sqrt(3))[exato] -3^(1/2)
+eval(-1 / sqrt(3))[exato] -3^(-1/2)
+eval(-1 ^ sqrt(3))[exato] -1
+eval(-1 + 999)[exato] 998
+eval(-1 - 999)[exato] -1000
+eval(-1 * 999)[exato] -999
+eval(-1 / 999)[exato] -0.00
+eval(-1 ^ 999)[exato] -1
+eval(-1 + pi)[exato] -1 + pi
+eval(-1 - pi)[exato] -1 - pi
+eval(-1 * pi)[exato] -pi
+eval(-1 / pi)[exato] -pi^(-1)
+eval(-1 ^ pi)[exato] -1
+eval(-1 + e)[exato] -1 + e
+eval(-1 - e)[exato] -1 - e
+eval(-1 * e)[exato] -e
+eval(-1 / e)[exato] -e^(-1)
+eval(-1 ^ e)[exato] -1
+eval(-1 + I)[exato] -1 + I
+eval(-1 - I)[exato] -1 - I
+eval(-1 * I)[exato] -I
+eval(-1 / I)[exato] I
+eval(-1 ^ I)[exato] -1
+eval(-1 + inf)[exato] +infinity
+eval(-1 - inf)[exato] -infinity
+eval(-1 * inf)[exato] -infinity
+eval(-1 / inf)[exato] 0
+eval(-1 ^ inf)[exato] -1
+eval(-1 + -inf)[exato] -infinity
+eval(-1 - -inf)[exato] +infinity
+eval(-1 * -inf)[exato] +infinity
+eval(-1 / -inf)[exato] 0
+eval(-1 ^ -inf)[exato] -1
+eval(-1 + oo)[exato] +infinity
+eval(-1 - oo)[exato] -infinity
+eval(-1 * oo)[exato] -infinity
+eval(-1 / oo)[exato] 0
+eval(-1 ^ oo)[exato] -1
+eval(-1 + -oo)[exato] -infinity
+eval(-1 - -oo)[exato] +infinity
+eval(-1 * -oo)[exato] +infinity
+eval(-1 / -oo)[exato] 0
+eval(-1 ^ -oo)[exato] -1
+eval(-2 + 0)[exato] -2
+eval(-2 - 0)[exato] -2
+eval(-2 * 0)[exato] 0
+eval(-2 / 0)[exato] -2 * 0^(-1)
+eval(-2 ^ 0)[exato] -1
+eval(-2 + 1)[exato] -1
+eval(-2 - 1)[exato] -3
+eval(-2 * 1)[exato] -2
+eval(-2 / 1)[exato] -2
+eval(-2 ^ 1)[exato] -2
+eval(-2 + 2)[exato] 0
+eval(-2 - 2)[exato] -4
+eval(-2 * 2)[exato] -4
+eval(-2 / 2)[exato] -1
+eval(-2 ^ 2)[exato] -4
+eval(-2 + -1)[exato] -3
+eval(-2 - -1)[exato] -1
+eval(-2 * -1)[exato] 2
+eval(-2 / -1)[exato] 2
+eval(-2 ^ -1)[exato] -1/2
+eval(-2 + -2)[exato] -4
+eval(-2 - -2)[exato] 0
+eval(-2 * -2)[exato] 4
+eval(-2 / -2)[exato] 1
+eval(-2 ^ -2)[exato] -1/4
+eval(-2 + sqrt(3))[exato] -2 + 3^(1/2)
+eval(-2 - sqrt(3))[exato] -2 - 3^(1/2)
+eval(-2 * sqrt(3))[exato] -2 * 3^(1/2)
+eval(-2 / sqrt(3))[exato] -2 * 3^(-1/2)
+eval(-2 ^ sqrt(3))[exato] -2^3^(1/2)
+eval(-2 + 999)[exato] 997
+eval(-2 - 999)[exato] -1001
+eval(-2 * 999)[exato] -1998
+eval(-2 / 999)[exato] -0.00
+eval(-2 ^ 999)[exato] -5357543035931336604742125245300009052807024058527668037218751941851755255624680612465991894078479290637973364587765734125935726428461570217992288787349287401967283887412115492710537302531185570938977091076523237491790970633699383779582771973038531457285598238843271083830214915826312193418602834034688
+eval(-2 + pi)[exato] -2 + pi
+eval(-2 - pi)[exato] -2 - pi
+eval(-2 * pi)[exato] -2 * pi
+eval(-2 / pi)[exato] -2 * pi^(-1)
+eval(-2 ^ pi)[exato] -2^pi
+eval(-2 + e)[exato] -2 + e
+eval(-2 - e)[exato] -2 - e
+eval(-2 * e)[exato] -2 * e
+eval(-2 / e)[exato] -2 * e^(-1)
+eval(-2 ^ e)[exato] -2^e
+eval(-2 + I)[exato] -2 + I
+eval(-2 - I)[exato] -2 - I
+eval(-2 * I)[exato] -2 * I
+eval(-2 / I)[exato] 2 * I
+eval(-2 ^ I)[exato] -2^I
+eval(-2 + inf)[exato] +infinity
+eval(-2 - inf)[exato] -infinity
+eval(-2 * inf)[exato] -infinity
+eval(-2 / inf)[exato] 0
+eval(-2 ^ inf)[exato] mul(-1,pow(2,+infinity))
+eval(-2 + -inf)[exato] -infinity
+eval(-2 - -inf)[exato] +infinity
+eval(-2 * -inf)[exato] +infinity
+eval(-2 / -inf)[exato] 0
+eval(-2 ^ -inf)[exato] -2^(-infinity)
+eval(-2 + oo)[exato] +infinity
+eval(-2 - oo)[exato] -infinity
+eval(-2 * oo)[exato] -infinity
+eval(-2 / oo)[exato] 0
+eval(-2 ^ oo)[exato] mul(-1,pow(2,+infinity))
+eval(-2 + -oo)[exato] -infinity
+eval(-2 - -oo)[exato] +infinity
+eval(-2 * -oo)[exato] +infinity
+eval(-2 / -oo)[exato] 0
+eval(-2 ^ -oo)[exato] -2^(-infinity)
+eval(sqrt(3) + 0)[exato] 3^(1/2)
+eval(sqrt(3) - 0)[exato] 3^(1/2)
+eval(sqrt(3) * 0)[exato] 0
+eval(sqrt(3) / 0)[exato] 3^(1/2) * 0^(-1)
+eval(sqrt(3) ^ 0)[exato] 1
+eval(sqrt(3) + 1)[exato] 3^(1/2) + 1
+eval(sqrt(3) - 1)[exato] 3^(1/2) - 1
+eval(sqrt(3) * 1)[exato] 3^(1/2)
+eval(sqrt(3) / 1)[exato] 3^(1/2)
+eval(sqrt(3) ^ 1)[exato] 3^(1/2)
+eval(sqrt(3) + 2)[exato] 3^(1/2) + 2
+eval(sqrt(3) - 2)[exato] 3^(1/2) - 2
+eval(sqrt(3) * 2)[exato] 3^(1/2) * 2
+eval(sqrt(3) / 2)[exato] 3^(1/2) * 1/2
+eval(sqrt(3) ^ 2)[exato] 3
+eval(sqrt(3) + -1)[exato] 3^(1/2) - 1
+eval(sqrt(3) - -1)[exato] 3^(1/2) + 1
+eval(sqrt(3) * -1)[exato] -3^(1/2)
+eval(sqrt(3) / -1)[exato] -3^(1/2)
+eval(sqrt(3) ^ -1)[exato] (3^(1/2))^(-1)
+eval(sqrt(3) + -2)[exato] 3^(1/2) - 2
+eval(sqrt(3) - -2)[exato] 3^(1/2) + 2
+eval(sqrt(3) * -2)[exato] -3^(1/2) * 2
+eval(sqrt(3) / -2)[exato] -3^(1/2) * 1/2
+eval(sqrt(3) ^ -2)[exato] 0.33
+eval(sqrt(3) + sqrt(3))[exato] 2 * 3^(1/2)
+eval(sqrt(3) - sqrt(3))[exato] 0
+eval(sqrt(3) * sqrt(3))[exato] 3
+eval(sqrt(3) / sqrt(3))[exato] 1
+eval(sqrt(3) ^ sqrt(3))[exato] (3^(1/2))^3^(1/2)
+eval(sqrt(3) + 999)[exato] 3^(1/2) + 999
+eval(sqrt(3) - 999)[exato] 3^(1/2) - 999
+eval(sqrt(3) * 999)[exato] 3^(1/2) * 999
+eval(sqrt(3) / 999)[exato] 3^(1/2) * 1/999
+eval(sqrt(3) ^ 999)[exato] 3^(999/2)
+eval(sqrt(3) + pi)[exato] 3^(1/2) + pi
+eval(sqrt(3) - pi)[exato] 3^(1/2) - pi
+eval(sqrt(3) * pi)[exato] 3^(1/2) * pi
+eval(sqrt(3) / pi)[exato] 3^(1/2) * pi^(-1)
+eval(sqrt(3) ^ pi)[exato] (3^(1/2))^pi
+eval(sqrt(3) + e)[exato] 3^(1/2) + e
+eval(sqrt(3) - e)[exato] 3^(1/2) - e
+eval(sqrt(3) * e)[exato] 3^(1/2) * e
+eval(sqrt(3) / e)[exato] 3^(1/2) * e^(-1)
+eval(sqrt(3) ^ e)[exato] (3^(1/2))^e
+eval(sqrt(3) + I)[exato] 3^(1/2) + I
+eval(sqrt(3) - I)[exato] 3^(1/2) - I
+eval(sqrt(3) * I)[exato] 3^(1/2) * I
+eval(sqrt(3) / I)[exato] 3^(1/2) * I^(-1)
+eval(sqrt(3) ^ I)[exato] (3^(1/2))^I
+eval(sqrt(3) + inf)[exato] +infinity
+eval(sqrt(3) - inf)[exato] -infinity
+eval(sqrt(3) * inf)[exato] +infinity
+eval(sqrt(3) / inf)[exato] 0
+eval(sqrt(3) ^ inf)[exato] pow(pow(3,1/2),+infinity)
+eval(sqrt(3) + -inf)[exato] -infinity
+eval(sqrt(3) - -inf)[exato] +infinity
+eval(sqrt(3) * -inf)[exato] -infinity
+eval(sqrt(3) / -inf)[exato] 0
+eval(sqrt(3) ^ -inf)[exato] (3^(1/2))^(-infinity)
+eval(sqrt(3) + oo)[exato] +infinity
+eval(sqrt(3) - oo)[exato] -infinity
+eval(sqrt(3) * oo)[exato] +infinity
+eval(sqrt(3) / oo)[exato] 0
+eval(sqrt(3) ^ oo)[exato] pow(pow(3,1/2),+infinity)
+eval(sqrt(3) + -oo)[exato] -infinity
+eval(sqrt(3) - -oo)[exato] +infinity
+eval(sqrt(3) * -oo)[exato] -infinity
+eval(sqrt(3) / -oo)[exato] 0
+eval(sqrt(3) ^ -oo)[exato] (3^(1/2))^(-infinity)
+eval(999 + 0)[exato] 999
+eval(999 - 0)[exato] 999
+eval(999 * 0)[exato] 0
+eval(999 / 0)[exato] 999 * 0^(-1)
+eval(999 ^ 0)[exato] 1
+eval(999 + 1)[exato] 1000
+eval(999 - 1)[exato] 998
+eval(999 * 1)[exato] 999
+eval(999 / 1)[exato] 999
+eval(999 ^ 1)[exato] 999
+eval(999 + 2)[exato] 1001
+eval(999 - 2)[exato] 997
+eval(999 * 2)[exato] 1998
+eval(999 / 2)[exato] 999/2
+eval(999 ^ 2)[exato] 998001
+eval(999 + -1)[exato] 998
+eval(999 - -1)[exato] 1000
+eval(999 * -1)[exato] -999
+eval(999 / -1)[exato] -999
+eval(999 ^ -1)[exato] 999^(-1)
+eval(999 + -2)[exato] 997
+eval(999 - -2)[exato] 1001
+eval(999 * -2)[exato] -1998
+eval(999 / -2)[exato] -999/2
+eval(999 ^ -2)[exato] 0.00
+eval(999 + sqrt(3))[exato] 999 + 3^(1/2)
+eval(999 - sqrt(3))[exato] 999 - 3^(1/2)
+eval(999 * sqrt(3))[exato] 999 * 3^(1/2)
+eval(999 / sqrt(3))[exato] 999 * 3^(-1/2)
+eval(999 ^ sqrt(3))[exato] 999^3^(1/2)
+eval(999 + 999)[exato] 1998
+eval(999 - 999)[exato] 0
+eval(999 * 999)[exato] 998001
+eval(999 / 999)[exato] 1
+eval(999 ^ 999)[exato] 368063488259223267894700840060521865838338232037353204655959621437025609300472231530103873614505175218691345257589896391130393189447969771645832382192366076536631132001776175977932178658703660778465765811830827876982014124022948671975678131724958064427949902810498973271030787716781467419524180040734398996952930832508934116945966120176735120823151959779536852290090377452502236990839453416790640456116471139751546750048602189291028640970574762600185950226138244530187489211615864021135312077912018844630780307462205252807737757672094320692373101032517459518497524015120165166724189816766397247824175394802028228160027100623998873667435799073054618906855460488351426611310634023489044291860510352301912426608488807462312126590206830413782664554260411266378866626653755763627796569082931785645600816236891168141774993267488171702172191072731069216881668294625679492696148976999868715671440874206427212056717373099639711168901197440416590226524192782842896415414611688187391232048327738965820265934093108172054875188246591760877131657895633586576611857277011782497943522945011248430439201297015119468730712364007639373910811953430309476832453230123996750235710787086641070310288725389595138936784715274150426495416196669832679980253436807864187160054589045664027158817958549374490512399055448819148487049363674611664609890030088549591992466360050042566270348330911795487647045949301286614658650071299695652245266080672989921799342509291635330827874264789587306974472327718704306352445925996155619153783913237212716010410294999877569745287353422903443387562746452522860420416689019732913798073773281533570910205207767157128174184873357050830752777900041943256738499067821488421053870869022738698816059810579221002560882999884763252161747566893835178558961142349304466506402373556318707175710866983035313122068321102457824112014969387225476259342872866363550383840720010832906695360553556647545295849966279980830561242960013654529514995113584909050813015198928283202189194615501403435553060147713139766323195743324848047347575473228198492343231496580885057330510949058490527738662697480293583612233134502078182014347192522391449087738579081585795613547198599661273567662441490401862839817822686573112998663038868314974259766039340894024308383451039874674061160538242392803580758232755749310843694194787991556647907091849600704712003371103926967137408125713631396699343733288014254084819379380555174777020843568689927348949484201042595271932630685747613835385434424807024615161848223715989797178155169951121052285149157137697718850449708843330475301440373094611119631361702936342263219382793996895988331701890693689862459020775599439506870005130750427949747071390095256759203426671803377068109744629909769176319526837824364926844730545524646494321826241925107158040561607706364484910978348669388142016838792902926158979355432483611517588605967745393958061959024834251565197963477521095821435651996730128376734574843289089682710350244222290017891280419782767803785277960834729869249991658417000499998999
+eval(999 + pi)[exato] 999 + pi
+eval(999 - pi)[exato] 999 - pi
+eval(999 * pi)[exato] 999 * pi
+eval(999 / pi)[exato] 999 * pi^(-1)
+eval(999 ^ pi)[exato] 999^pi
+eval(999 + e)[exato] 999 + e
+eval(999 - e)[exato] 999 - e
+eval(999 * e)[exato] 999 * e
+eval(999 / e)[exato] 999 * e^(-1)
+eval(999 ^ e)[exato] 999^e
+eval(999 + I)[exato] 999 + I
+eval(999 - I)[exato] 999 - I
+eval(999 * I)[exato] 999 * I
+eval(999 / I)[exato] -999 * I
+eval(999 ^ I)[exato] 999^I
+eval(999 + inf)[exato] +infinity
+eval(999 - inf)[exato] -infinity
+eval(999 * inf)[exato] +infinity
+eval(999 / inf)[exato] 0
+eval(999 ^ inf)[exato] pow(999,+infinity)
+eval(999 + -inf)[exato] -infinity
+eval(999 - -inf)[exato] +infinity
+eval(999 * -inf)[exato] -infinity
+eval(999 / -inf)[exato] 0
+eval(999 ^ -inf)[exato] 999^(-infinity)
+eval(999 + oo)[exato] +infinity
+eval(999 - oo)[exato] -infinity
+eval(999 * oo)[exato] +infinity
+eval(999 / oo)[exato] 0
+eval(999 ^ oo)[exato] pow(999,+infinity)
+eval(999 + -oo)[exato] -infinity
+eval(999 - -oo)[exato] +infinity
+eval(999 * -oo)[exato] -infinity
+eval(999 / -oo)[exato] 0
+eval(999 ^ -oo)[exato] 999^(-infinity)
+eval(pi + 0)[exato] pi
+eval(pi - 0)[exato] pi
+eval(pi * 0)[exato] 0
+eval(pi / 0)[exato] pi * 0^(-1)
+eval(pi ^ 0)[exato] 1
+eval(pi + 1)[exato] pi + 1
+eval(pi - 1)[exato] pi - 1
+eval(pi * 1)[exato] pi
+eval(pi / 1)[exato] pi
+eval(pi ^ 1)[exato] pi
+eval(pi + 2)[exato] pi + 2
+eval(pi - 2)[exato] pi - 2
+eval(pi * 2)[exato] pi * 2
+eval(pi / 2)[exato] pi * 1/2
+eval(pi ^ 2)[exato] pi^2
+eval(pi + -1)[exato] pi - 1
+eval(pi - -1)[exato] pi + 1
+eval(pi * -1)[exato] -pi
+eval(pi / -1)[exato] -pi
+eval(pi ^ -1)[exato] pi^(-1)
+eval(pi + -2)[exato] pi - 2
+eval(pi - -2)[exato] pi + 2
+eval(pi * -2)[exato] -pi * 2
+eval(pi / -2)[exato] -pi * 1/2
+eval(pi ^ -2)[exato] pi^(-2)
+eval(pi + sqrt(3))[exato] pi + 3^(1/2)
+eval(pi - sqrt(3))[exato] pi - 3^(1/2)
+eval(pi * sqrt(3))[exato] pi * 3^(1/2)
+eval(pi / sqrt(3))[exato] pi * 3^(-1/2)
+eval(pi ^ sqrt(3))[exato] pi^3^(1/2)
+eval(pi + 999)[exato] pi + 999
+eval(pi - 999)[exato] pi - 999
+eval(pi * 999)[exato] pi * 999
+eval(pi / 999)[exato] pi * 1/999
+eval(pi ^ 999)[exato] pi^999
+eval(pi + pi)[exato] pi + pi
+eval(pi - pi)[exato] 0
+eval(pi * pi)[exato] pi * pi
+eval(pi / pi)[exato] 1
+eval(pi ^ pi)[exato] pi^pi
+eval(pi + e)[exato] pi + e
+eval(pi - e)[exato] pi - e
+eval(pi * e)[exato] pi * e
+eval(pi / e)[exato] pi * e^(-1)
+eval(pi ^ e)[exato] pi^e
+eval(pi + I)[exato] pi + I
+eval(pi - I)[exato] pi - I
+eval(pi * I)[exato] pi * I
+eval(pi / I)[exato] -I * pi
+eval(pi ^ I)[exato] pi^I
+eval(pi + inf)[exato] +infinity
+eval(pi - inf)[exato] -infinity
+eval(pi * inf)[exato] +infinity
+eval(pi / inf)[exato] 0
+eval(pi ^ inf)[exato] pow(pi,+infinity)
+eval(pi + -inf)[exato] -infinity
+eval(pi - -inf)[exato] +infinity
+eval(pi * -inf)[exato] -infinity
+eval(pi / -inf)[exato] 0
+eval(pi ^ -inf)[exato] pi^(-infinity)
+eval(pi + oo)[exato] +infinity
+eval(pi - oo)[exato] -infinity
+eval(pi * oo)[exato] +infinity
+eval(pi / oo)[exato] 0
+eval(pi ^ oo)[exato] pow(pi,+infinity)
+eval(pi + -oo)[exato] -infinity
+eval(pi - -oo)[exato] +infinity
+eval(pi * -oo)[exato] -infinity
+eval(pi / -oo)[exato] 0
+eval(pi ^ -oo)[exato] pi^(-infinity)
+eval(e + 0)[exato] e
+eval(e - 0)[exato] e
+eval(e * 0)[exato] 0
+eval(e / 0)[exato] e * 0^(-1)
+eval(e ^ 0)[exato] 1
+eval(e + 1)[exato] e + 1
+eval(e - 1)[exato] e - 1
+eval(e * 1)[exato] e
+eval(e / 1)[exato] e
+eval(e ^ 1)[exato] e
+eval(e + 2)[exato] e + 2
+eval(e - 2)[exato] e - 2
+eval(e * 2)[exato] e * 2
+eval(e / 2)[exato] e * 1/2
+eval(e ^ 2)[exato] e^2
+eval(e + -1)[exato] e - 1
+eval(e - -1)[exato] e + 1
+eval(e * -1)[exato] -e
+eval(e / -1)[exato] -e
+eval(e ^ -1)[exato] e^(-1)
+eval(e + -2)[exato] e - 2
+eval(e - -2)[exato] e + 2
+eval(e * -2)[exato] -e * 2
+eval(e / -2)[exato] -e * 1/2
+eval(e ^ -2)[exato] e^(-2)
+eval(e + sqrt(3))[exato] e + 3^(1/2)
+eval(e - sqrt(3))[exato] e - 3^(1/2)
+eval(e * sqrt(3))[exato] e * 3^(1/2)
+eval(e / sqrt(3))[exato] e * 3^(-1/2)
+eval(e ^ sqrt(3))[exato] e^3^(1/2)
+eval(e + 999)[exato] e + 999
+eval(e - 999)[exato] e - 999
+eval(e * 999)[exato] e * 999
+eval(e / 999)[exato] e * 1/999
+eval(e ^ 999)[exato] e^999
+eval(e + pi)[exato] e + pi
+eval(e - pi)[exato] e - pi
+eval(e * pi)[exato] e * pi
+eval(e / pi)[exato] e * pi^(-1)
+eval(e ^ pi)[exato] e^pi
+eval(e + e)[exato] e + e
+eval(e - e)[exato] 0
+eval(e * e)[exato] e * e
+eval(e / e)[exato] 1
+eval(e ^ e)[exato] e^e
+eval(e + I)[exato] e + I
+eval(e - I)[exato] e - I
+eval(e * I)[exato] e * I
+eval(e / I)[exato] -I * e
+eval(e ^ I)[exato] e^I
+eval(e + inf)[exato] +infinity
+eval(e - inf)[exato] -infinity
+eval(e * inf)[exato] +infinity
+eval(e / inf)[exato] 0
+eval(e ^ inf)[exato] pow(e,+infinity)
+eval(e + -inf)[exato] -infinity
+eval(e - -inf)[exato] +infinity
+eval(e * -inf)[exato] -infinity
+eval(e / -inf)[exato] 0
+eval(e ^ -inf)[exato] e^(-infinity)
+eval(e + oo)[exato] +infinity
+eval(e - oo)[exato] -infinity
+eval(e * oo)[exato] +infinity
+eval(e / oo)[exato] 0
+eval(e ^ oo)[exato] pow(e,+infinity)
+eval(e + -oo)[exato] -infinity
+eval(e - -oo)[exato] +infinity
+eval(e * -oo)[exato] -infinity
+eval(e / -oo)[exato] 0
+eval(e ^ -oo)[exato] e^(-infinity)
+eval(I + 0)[exato] I
+eval(I - 0)[exato] I
+eval(I * 0)[exato] 0
+eval(I / 0)[exato] I * 0^(-1)
+eval(I ^ 0)[exato] 1
+eval(I + 1)[exato] I + 1
+eval(I - 1)[exato] I - 1
+eval(I * 1)[exato] I
+eval(I / 1)[exato] I
+eval(I ^ 1)[exato] I
+eval(I + 2)[exato] I + 2
+eval(I - 2)[exato] I - 2
+eval(I * 2)[exato] I * 2
+eval(I / 2)[exato] I * 1/2
+eval(I ^ 2)[exato] -1
+eval(I + -1)[exato] I - 1
+eval(I - -1)[exato] I + 1
+eval(I * -1)[exato] -I
+eval(I / -1)[exato] -I
+eval(I ^ -1)[exato] I^(-1)
+eval(I + -2)[exato] I - 2
+eval(I - -2)[exato] I + 2
+eval(I * -2)[exato] -I * 2
+eval(I / -2)[exato] -I * 1/2
+eval(I ^ -2)[exato] -1
+eval(I + sqrt(3))[exato] I + 3^(1/2)
+eval(I - sqrt(3))[exato] I - 3^(1/2)
+eval(I * sqrt(3))[exato] I * 3^(1/2)
+eval(I / sqrt(3))[exato] I * 3^(-1/2)
+eval(I ^ sqrt(3))[exato] I^3^(1/2)
+eval(I + 999)[exato] I + 999
+eval(I - 999)[exato] I - 999
+eval(I * 999)[exato] I * 999
+eval(I / 999)[exato] I * 1/999
+eval(I ^ 999)[exato] I^999
+eval(I + pi)[exato] I + pi
+eval(I - pi)[exato] I - pi
+eval(I * pi)[exato] I * pi
+eval(I / pi)[exato] I * pi^(-1)
+eval(I ^ pi)[exato] I^pi
+eval(I + e)[exato] I + e
+eval(I - e)[exato] I - e
+eval(I * e)[exato] I * e
+eval(I / e)[exato] I * e^(-1)
+eval(I ^ e)[exato] I^e
+eval(I + I)[exato] I + I
+eval(I - I)[exato] 0
+eval(I * I)[exato] -1
+eval(I / I)[exato] 1
+eval(I ^ I)[exato] I^I
+eval(I + inf)[exato] add(I,+infinity)
+eval(I - inf)[exato] I - infinity
+eval(I * inf)[exato] mul(I,+infinity)
+eval(I / inf)[exato] 0
+eval(I ^ inf)[exato] pow(I,+infinity)
+eval(I + -inf)[exato] I - infinity
+eval(I - -inf)[exato] add(I,+infinity)
+eval(I * -inf)[exato] -I * infinity
+eval(I / -inf)[exato] 0
+eval(I ^ -inf)[exato] I^(-infinity)
+eval(I + oo)[exato] add(I,+infinity)
+eval(I - oo)[exato] I - infinity
+eval(I * oo)[exato] mul(I,+infinity)
+eval(I / oo)[exato] 0
+eval(I ^ oo)[exato] pow(I,+infinity)
+eval(I + -oo)[exato] I - infinity
+eval(I - -oo)[exato] add(I,+infinity)
+eval(I * -oo)[exato] -I * infinity
+eval(I / -oo)[exato] 0
+eval(I ^ -oo)[exato] I^(-infinity)
+eval(inf + 0)[exato] +infinity
+eval(inf - 0)[exato] +infinity
+eval(inf * 0)[exato] mul(+infinity,0)
+eval(inf / 0)[exato] mul(+infinity,pow(0,-1))
+eval(inf ^ 0)[exato] 1
+eval(inf + 1)[exato] +infinity
+eval(inf - 1)[exato] +infinity
+eval(inf * 1)[exato] +infinity
+eval(inf / 1)[exato] +infinity
+eval(inf ^ 1)[exato] +infinity
+eval(inf + 2)[exato] +infinity
+eval(inf - 2)[exato] +infinity
+eval(inf * 2)[exato] +infinity
+eval(inf / 2)[exato] +infinity
+eval(inf ^ 2)[exato] +infinity
+eval(inf + -1)[exato] +infinity
+eval(inf - -1)[exato] +infinity
+eval(inf * -1)[exato] -infinity
+eval(inf / -1)[exato] -infinity
+eval(inf ^ -1)[exato] pow(+infinity,-1)
+eval(inf + -2)[exato] +infinity
+eval(inf - -2)[exato] +infinity
+eval(inf * -2)[exato] -infinity
+eval(inf / -2)[exato] -infinity
+eval(inf ^ -2)[exato] 0
+eval(inf + sqrt(3))[exato] +infinity
+eval(inf - sqrt(3))[exato] +infinity
+eval(inf * sqrt(3))[exato] +infinity
+eval(inf / sqrt(3))[exato] mul(+infinity,pow(3,-1/2))
+eval(inf ^ sqrt(3))[exato] pow(+infinity,pow(3,1/2))
+eval(inf + 999)[exato] +infinity
+eval(inf - 999)[exato] +infinity
+eval(inf * 999)[exato] +infinity
+eval(inf / 999)[exato] +infinity
+eval(inf ^ 999)[exato] +infinity
+eval(inf + pi)[exato] +infinity
+eval(inf - pi)[exato] +infinity
+eval(inf * pi)[exato] +infinity
+eval(inf / pi)[exato] mul(+infinity,pow(pi,-1))
+eval(inf ^ pi)[exato] pow(+infinity,pi)
+eval(inf + e)[exato] +infinity
+eval(inf - e)[exato] +infinity
+eval(inf * e)[exato] +infinity
+eval(inf / e)[exato] mul(+infinity,pow(e,-1))
+eval(inf ^ e)[exato] pow(+infinity,e)
+eval(inf + I)[exato] add(+infinity,I)
+eval(inf - I)[exato] add(+infinity,mul(-1,I))
+eval(inf * I)[exato] mul(+infinity,I)
+eval(inf / I)[exato] mul(+infinity,pow(I,-1))
+eval(inf ^ I)[exato] pow(+infinity,I)
+eval(inf + inf)[exato] +infinity
+eval(inf - inf)[exato] add(+infinity,-infinity)
+eval(inf * inf)[exato] +infinity
+eval(inf / inf)[exato] mul(+infinity,0)
+eval(inf ^ inf)[exato] pow(+infinity,+infinity)
+eval(inf + -inf)[exato] add(+infinity,-infinity)
+eval(inf - -inf)[exato] +infinity
+eval(inf * -inf)[exato] -infinity
+eval(inf / -inf)[exato] mul(+infinity,0)
+eval(inf ^ -inf)[exato] pow(+infinity,-infinity)
+eval(inf + oo)[exato] +infinity
+eval(inf - oo)[exato] add(+infinity,-infinity)
+eval(inf * oo)[exato] +infinity
+eval(inf / oo)[exato] mul(+infinity,0)
+eval(inf ^ oo)[exato] pow(+infinity,+infinity)
+eval(inf + -oo)[exato] add(+infinity,-infinity)
+eval(inf - -oo)[exato] +infinity
+eval(inf * -oo)[exato] -infinity
+eval(inf / -oo)[exato] mul(+infinity,0)
+eval(inf ^ -oo)[exato] pow(+infinity,-infinity)
+eval(-inf + 0)[exato] -infinity
+eval(-inf - 0)[exato] -infinity
+eval(-inf * 0)[exato] -infinity * 0
+eval(-inf / 0)[exato] -infinity * 0^(-1)
+eval(-inf ^ 0)[exato] -1
+eval(-inf + 1)[exato] -infinity
+eval(-inf - 1)[exato] -infinity
+eval(-inf * 1)[exato] -infinity
+eval(-inf / 1)[exato] -infinity
+eval(-inf ^ 1)[exato] -infinity
+eval(-inf + 2)[exato] -infinity
+eval(-inf - 2)[exato] -infinity
+eval(-inf * 2)[exato] -infinity
+eval(-inf / 2)[exato] -infinity
+eval(-inf ^ 2)[exato] -infinity
+eval(-inf + -1)[exato] -infinity
+eval(-inf - -1)[exato] -infinity
+eval(-inf * -1)[exato] +infinity
+eval(-inf / -1)[exato] +infinity
+eval(-inf ^ -1)[exato] 0
+eval(-inf + -2)[exato] -infinity
+eval(-inf - -2)[exato] -infinity
+eval(-inf * -2)[exato] +infinity
+eval(-inf / -2)[exato] +infinity
+eval(-inf ^ -2)[exato] 0
+eval(-inf + sqrt(3))[exato] -infinity
+eval(-inf - sqrt(3))[exato] -infinity
+eval(-inf * sqrt(3))[exato] -infinity
+eval(-inf / sqrt(3))[exato] -infinity * 3^(-1/2)
+eval(-inf ^ sqrt(3))[exato] mul(-1,pow(+infinity,pow(3,1/2)))
+eval(-inf + 999)[exato] -infinity
+eval(-inf - 999)[exato] -infinity
+eval(-inf * 999)[exato] -infinity
+eval(-inf / 999)[exato] -infinity
+eval(-inf ^ 999)[exato] -infinity
+eval(-inf + pi)[exato] -infinity
+eval(-inf - pi)[exato] -infinity
+eval(-inf * pi)[exato] -infinity
+eval(-inf / pi)[exato] -infinity * pi^(-1)
+eval(-inf ^ pi)[exato] mul(-1,pow(+infinity,pi))
+eval(-inf + e)[exato] -infinity
+eval(-inf - e)[exato] -infinity
+eval(-inf * e)[exato] -infinity
+eval(-inf / e)[exato] -infinity * e^(-1)
+eval(-inf ^ e)[exato] mul(-1,pow(+infinity,e))
+eval(-inf + I)[exato] -infinity + I
+eval(-inf - I)[exato] -infinity - I
+eval(-inf * I)[exato] -infinity * I
+eval(-inf / I)[exato] -infinity * I^(-1)
+eval(-inf ^ I)[exato] mul(-1,pow(+infinity,I))
+eval(-inf + inf)[exato] add(-infinity,+infinity)
+eval(-inf - inf)[exato] -infinity
+eval(-inf * inf)[exato] -infinity
+eval(-inf / inf)[exato] -infinity * 0
+eval(-inf ^ inf)[exato] mul(-1,pow(+infinity,+infinity))
+eval(-inf + -inf)[exato] -infinity
+eval(-inf - -inf)[exato] add(-infinity,+infinity)
+eval(-inf * -inf)[exato] +infinity
+eval(-inf / -inf)[exato] -infinity * 0
+eval(-inf ^ -inf)[exato] mul(-1,pow(+infinity,-infinity))
+eval(-inf + oo)[exato] add(-infinity,+infinity)
+eval(-inf - oo)[exato] -infinity
+eval(-inf * oo)[exato] -infinity
+eval(-inf / oo)[exato] -infinity * 0
+eval(-inf ^ oo)[exato] mul(-1,pow(+infinity,+infinity))
+eval(-inf + -oo)[exato] -infinity
+eval(-inf - -oo)[exato] add(-infinity,+infinity)
+eval(-inf * -oo)[exato] +infinity
+eval(-inf / -oo)[exato] -infinity * 0
+eval(-inf ^ -oo)[exato] mul(-1,pow(+infinity,-infinity))
+eval(oo + 0)[exato] +infinity
+eval(oo - 0)[exato] +infinity
+eval(oo * 0)[exato] mul(+infinity,0)
+eval(oo / 0)[exato] mul(+infinity,pow(0,-1))
+eval(oo ^ 0)[exato] 1
+eval(oo + 1)[exato] +infinity
+eval(oo - 1)[exato] +infinity
+eval(oo * 1)[exato] +infinity
+eval(oo / 1)[exato] +infinity
+eval(oo ^ 1)[exato] +infinity
+eval(oo + 2)[exato] +infinity
+eval(oo - 2)[exato] +infinity
+eval(oo * 2)[exato] +infinity
+eval(oo / 2)[exato] +infinity
+eval(oo ^ 2)[exato] +infinity
+eval(oo + -1)[exato] +infinity
+eval(oo - -1)[exato] +infinity
+eval(oo * -1)[exato] -infinity
+eval(oo / -1)[exato] -infinity
+eval(oo ^ -1)[exato] pow(+infinity,-1)
+eval(oo + -2)[exato] +infinity
+eval(oo - -2)[exato] +infinity
+eval(oo * -2)[exato] -infinity
+eval(oo / -2)[exato] -infinity
+eval(oo ^ -2)[exato] 0
+eval(oo + sqrt(3))[exato] +infinity
+eval(oo - sqrt(3))[exato] +infinity
+eval(oo * sqrt(3))[exato] +infinity
+eval(oo / sqrt(3))[exato] mul(+infinity,pow(3,-1/2))
+eval(oo ^ sqrt(3))[exato] pow(+infinity,pow(3,1/2))
+eval(oo + 999)[exato] +infinity
+eval(oo - 999)[exato] +infinity
+eval(oo * 999)[exato] +infinity
+eval(oo / 999)[exato] +infinity
+eval(oo ^ 999)[exato] +infinity
+eval(oo + pi)[exato] +infinity
+eval(oo - pi)[exato] +infinity
+eval(oo * pi)[exato] +infinity
+eval(oo / pi)[exato] mul(+infinity,pow(pi,-1))
+eval(oo ^ pi)[exato] pow(+infinity,pi)
+eval(oo + e)[exato] +infinity
+eval(oo - e)[exato] +infinity
+eval(oo * e)[exato] +infinity
+eval(oo / e)[exato] mul(+infinity,pow(e,-1))
+eval(oo ^ e)[exato] pow(+infinity,e)
+eval(oo + I)[exato] add(+infinity,I)
+eval(oo - I)[exato] add(+infinity,mul(-1,I))
+eval(oo * I)[exato] mul(+infinity,I)
+eval(oo / I)[exato] mul(+infinity,pow(I,-1))
+eval(oo ^ I)[exato] pow(+infinity,I)
+eval(oo + inf)[exato] +infinity
+eval(oo - inf)[exato] add(+infinity,-infinity)
+eval(oo * inf)[exato] +infinity
+eval(oo / inf)[exato] mul(+infinity,0)
+eval(oo ^ inf)[exato] pow(+infinity,+infinity)
+eval(oo + -inf)[exato] add(+infinity,-infinity)
+eval(oo - -inf)[exato] +infinity
+eval(oo * -inf)[exato] -infinity
+eval(oo / -inf)[exato] mul(+infinity,0)
+eval(oo ^ -inf)[exato] pow(+infinity,-infinity)
+eval(oo + oo)[exato] +infinity
+eval(oo - oo)[exato] add(+infinity,-infinity)
+eval(oo * oo)[exato] +infinity
+eval(oo / oo)[exato] mul(+infinity,0)
+eval(oo ^ oo)[exato] pow(+infinity,+infinity)
+eval(oo + -oo)[exato] add(+infinity,-infinity)
+eval(oo - -oo)[exato] +infinity
+eval(oo * -oo)[exato] -infinity
+eval(oo / -oo)[exato] mul(+infinity,0)
+eval(oo ^ -oo)[exato] pow(+infinity,-infinity)
+eval(-oo + 0)[exato] -infinity
+eval(-oo - 0)[exato] -infinity
+eval(-oo * 0)[exato] -infinity * 0
+eval(-oo / 0)[exato] -infinity * 0^(-1)
+eval(-oo ^ 0)[exato] -1
+eval(-oo + 1)[exato] -infinity
+eval(-oo - 1)[exato] -infinity
+eval(-oo * 1)[exato] -infinity
+eval(-oo / 1)[exato] -infinity
+eval(-oo ^ 1)[exato] -infinity
+eval(-oo + 2)[exato] -infinity
+eval(-oo - 2)[exato] -infinity
+eval(-oo * 2)[exato] -infinity
+eval(-oo / 2)[exato] -infinity
+eval(-oo ^ 2)[exato] -infinity
+eval(-oo + -1)[exato] -infinity
+eval(-oo - -1)[exato] -infinity
+eval(-oo * -1)[exato] +infinity
+eval(-oo / -1)[exato] +infinity
+eval(-oo ^ -1)[exato] 0
+eval(-oo + -2)[exato] -infinity
+eval(-oo - -2)[exato] -infinity
+eval(-oo * -2)[exato] +infinity
+eval(-oo / -2)[exato] +infinity
+eval(-oo ^ -2)[exato] 0
+eval(-oo + sqrt(3))[exato] -infinity
+eval(-oo - sqrt(3))[exato] -infinity
+eval(-oo * sqrt(3))[exato] -infinity
+eval(-oo / sqrt(3))[exato] -infinity * 3^(-1/2)
+eval(-oo ^ sqrt(3))[exato] mul(-1,pow(+infinity,pow(3,1/2)))
+eval(-oo + 999)[exato] -infinity
+eval(-oo - 999)[exato] -infinity
+eval(-oo * 999)[exato] -infinity
+eval(-oo / 999)[exato] -infinity
+eval(-oo ^ 999)[exato] -infinity
+eval(-oo + pi)[exato] -infinity
+eval(-oo - pi)[exato] -infinity
+eval(-oo * pi)[exato] -infinity
+eval(-oo / pi)[exato] -infinity * pi^(-1)
+eval(-oo ^ pi)[exato] mul(-1,pow(+infinity,pi))
+eval(-oo + e)[exato] -infinity
+eval(-oo - e)[exato] -infinity
+eval(-oo * e)[exato] -infinity
+eval(-oo / e)[exato] -infinity * e^(-1)
+eval(-oo ^ e)[exato] mul(-1,pow(+infinity,e))
+eval(-oo + I)[exato] -infinity + I
+eval(-oo - I)[exato] -infinity - I
+eval(-oo * I)[exato] -infinity * I
+eval(-oo / I)[exato] -infinity * I^(-1)
+eval(-oo ^ I)[exato] mul(-1,pow(+infinity,I))
+eval(-oo + inf)[exato] add(-infinity,+infinity)
+eval(-oo - inf)[exato] -infinity
+eval(-oo * inf)[exato] -infinity
+eval(-oo / inf)[exato] -infinity * 0
+eval(-oo ^ inf)[exato] mul(-1,pow(+infinity,+infinity))
+eval(-oo + -inf)[exato] -infinity
+eval(-oo - -inf)[exato] add(-infinity,+infinity)
+eval(-oo * -inf)[exato] +infinity
+eval(-oo / -inf)[exato] -infinity * 0
+eval(-oo ^ -inf)[exato] mul(-1,pow(+infinity,-infinity))
+eval(-oo + oo)[exato] add(-infinity,+infinity)
+eval(-oo - oo)[exato] -infinity
+eval(-oo * oo)[exato] -infinity
+eval(-oo / oo)[exato] -infinity * 0
+eval(-oo ^ oo)[exato] mul(-1,pow(+infinity,+infinity))
+eval(-oo + -oo)[exato] -infinity
+eval(-oo - -oo)[exato] add(-infinity,+infinity)
+eval(-oo * -oo)[exato] +infinity
+eval(-oo / -oo)[exato] -infinity * 0
+eval(-oo ^ -oo)[exato] mul(-1,pow(+infinity,-infinity))
+eval(exp(0 + inf))[exato] +infinity
+eval(sin(0 + inf))[exato] sin(+infinity)
+eval(erf(0 + inf))[exato] 1
+eval(exp(0 - inf))[exato] 0
+eval(sin(0 - inf))[exato] sin(-infinity)
+eval(erf(0 - inf))[exato] -1
+eval(exp(0 + -inf))[exato] 0
+eval(sin(0 + -inf))[exato] sin(-infinity)
+eval(erf(0 + -inf))[exato] -1
+eval(exp(0 - -inf))[exato] +infinity
+eval(sin(0 - -inf))[exato] sin(+infinity)
+eval(erf(0 - -inf))[exato] 1
+eval(exp(0 + oo))[exato] +infinity
+eval(sin(0 + oo))[exato] sin(+infinity)
+eval(erf(0 + oo))[exato] 1
+eval(exp(0 - oo))[exato] 0
+eval(sin(0 - oo))[exato] sin(-infinity)
+eval(erf(0 - oo))[exato] -1
+eval(exp(0 + -oo))[exato] 0
+eval(sin(0 + -oo))[exato] sin(-infinity)
+eval(erf(0 + -oo))[exato] -1
+eval(exp(0 - -oo))[exato] +infinity
+eval(sin(0 - -oo))[exato] sin(+infinity)
+eval(erf(0 - -oo))[exato] 1
+eval(exp(1 + inf))[exato] +infinity
+eval(sin(1 + inf))[exato] sin(+infinity)
+eval(erf(1 + inf))[exato] 1
+eval(exp(1 - inf))[exato] 0
+eval(sin(1 - inf))[exato] sin(-infinity)
+eval(erf(1 - inf))[exato] -1
+eval(exp(1 + -inf))[exato] 0
+eval(sin(1 + -inf))[exato] sin(-infinity)
+eval(erf(1 + -inf))[exato] -1
+eval(exp(1 - -inf))[exato] +infinity
+eval(sin(1 - -inf))[exato] sin(+infinity)
+eval(erf(1 - -inf))[exato] 1
+eval(exp(1 + oo))[exato] +infinity
+eval(sin(1 + oo))[exato] sin(+infinity)
+eval(erf(1 + oo))[exato] 1
+eval(exp(1 - oo))[exato] 0
+eval(sin(1 - oo))[exato] sin(-infinity)
+eval(erf(1 - oo))[exato] -1
+eval(exp(1 + -oo))[exato] 0
+eval(sin(1 + -oo))[exato] sin(-infinity)
+eval(erf(1 + -oo))[exato] -1
+eval(exp(1 - -oo))[exato] +infinity
+eval(sin(1 - -oo))[exato] sin(+infinity)
+eval(erf(1 - -oo))[exato] 1
+eval(exp(2 + inf))[exato] +infinity
+eval(sin(2 + inf))[exato] sin(+infinity)
+eval(erf(2 + inf))[exato] 1
+eval(exp(2 - inf))[exato] 0
+eval(sin(2 - inf))[exato] sin(-infinity)
+eval(erf(2 - inf))[exato] -1
+eval(exp(2 + -inf))[exato] 0
+eval(sin(2 + -inf))[exato] sin(-infinity)
+eval(erf(2 + -inf))[exato] -1
+eval(exp(2 - -inf))[exato] +infinity
+eval(sin(2 - -inf))[exato] sin(+infinity)
+eval(erf(2 - -inf))[exato] 1
+eval(exp(2 + oo))[exato] +infinity
+eval(sin(2 + oo))[exato] sin(+infinity)
+eval(erf(2 + oo))[exato] 1
+eval(exp(2 - oo))[exato] 0
+eval(sin(2 - oo))[exato] sin(-infinity)
+eval(erf(2 - oo))[exato] -1
+eval(exp(2 + -oo))[exato] 0
+eval(sin(2 + -oo))[exato] sin(-infinity)
+eval(erf(2 + -oo))[exato] -1
+eval(exp(2 - -oo))[exato] +infinity
+eval(sin(2 - -oo))[exato] sin(+infinity)
+eval(erf(2 - -oo))[exato] 1
+eval(exp(-1 + inf))[exato] +infinity
+eval(sin(-1 + inf))[exato] sin(+infinity)
+eval(erf(-1 + inf))[exato] 1
+eval(exp(-1 - inf))[exato] 0
+eval(sin(-1 - inf))[exato] sin(-infinity)
+eval(erf(-1 - inf))[exato] -1
+eval(exp(-1 + -inf))[exato] 0
+eval(sin(-1 + -inf))[exato] sin(-infinity)
+eval(erf(-1 + -inf))[exato] -1
+eval(exp(-1 - -inf))[exato] +infinity
+eval(sin(-1 - -inf))[exato] sin(+infinity)
+eval(erf(-1 - -inf))[exato] 1
+eval(exp(-1 + oo))[exato] +infinity
+eval(sin(-1 + oo))[exato] sin(+infinity)
+eval(erf(-1 + oo))[exato] 1
+eval(exp(-1 - oo))[exato] 0
+eval(sin(-1 - oo))[exato] sin(-infinity)
+eval(erf(-1 - oo))[exato] -1
+eval(exp(-1 + -oo))[exato] 0
+eval(sin(-1 + -oo))[exato] sin(-infinity)
+eval(erf(-1 + -oo))[exato] -1
+eval(exp(-1 - -oo))[exato] +infinity
+eval(sin(-1 - -oo))[exato] sin(+infinity)
+eval(erf(-1 - -oo))[exato] 1
+eval(exp(-2 + inf))[exato] +infinity
+eval(sin(-2 + inf))[exato] sin(+infinity)
+eval(erf(-2 + inf))[exato] 1
+eval(exp(-2 - inf))[exato] 0
+eval(sin(-2 - inf))[exato] sin(-infinity)
+eval(erf(-2 - inf))[exato] -1
+eval(exp(-2 + -inf))[exato] 0
+eval(sin(-2 + -inf))[exato] sin(-infinity)
+eval(erf(-2 + -inf))[exato] -1
+eval(exp(-2 - -inf))[exato] +infinity
+eval(sin(-2 - -inf))[exato] sin(+infinity)
+eval(erf(-2 - -inf))[exato] 1
+eval(exp(-2 + oo))[exato] +infinity
+eval(sin(-2 + oo))[exato] sin(+infinity)
+eval(erf(-2 + oo))[exato] 1
+eval(exp(-2 - oo))[exato] 0
+eval(sin(-2 - oo))[exato] sin(-infinity)
+eval(erf(-2 - oo))[exato] -1
+eval(exp(-2 + -oo))[exato] 0
+eval(sin(-2 + -oo))[exato] sin(-infinity)
+eval(erf(-2 + -oo))[exato] -1
+eval(exp(-2 - -oo))[exato] +infinity
+eval(sin(-2 - -oo))[exato] sin(+infinity)
+eval(erf(-2 - -oo))[exato] 1
+eval(exp(sqrt(3) + inf))[exato] +infinity
+eval(sin(sqrt(3) + inf))[exato] sin(+infinity)
+eval(erf(sqrt(3) + inf))[exato] 1
+eval(exp(sqrt(3) - inf))[exato] 0
+eval(sin(sqrt(3) - inf))[exato] sin(-infinity)
+eval(erf(sqrt(3) - inf))[exato] -1
+eval(exp(sqrt(3) + -inf))[exato] 0
+eval(sin(sqrt(3) + -inf))[exato] sin(-infinity)
+eval(erf(sqrt(3) + -inf))[exato] -1
+eval(exp(sqrt(3) - -inf))[exato] +infinity
+eval(sin(sqrt(3) - -inf))[exato] sin(+infinity)
+eval(erf(sqrt(3) - -inf))[exato] 1
+eval(exp(sqrt(3) + oo))[exato] +infinity
+eval(sin(sqrt(3) + oo))[exato] sin(+infinity)
+eval(erf(sqrt(3) + oo))[exato] 1
+eval(exp(sqrt(3) - oo))[exato] 0
+eval(sin(sqrt(3) - oo))[exato] sin(-infinity)
+eval(erf(sqrt(3) - oo))[exato] -1
+eval(exp(sqrt(3) + -oo))[exato] 0
+eval(sin(sqrt(3) + -oo))[exato] sin(-infinity)
+eval(erf(sqrt(3) + -oo))[exato] -1
+eval(exp(sqrt(3) - -oo))[exato] +infinity
+eval(sin(sqrt(3) - -oo))[exato] sin(+infinity)
+eval(erf(sqrt(3) - -oo))[exato] 1
+eval(exp(999 + inf))[exato] +infinity
+eval(sin(999 + inf))[exato] sin(+infinity)
+eval(erf(999 + inf))[exato] 1
+eval(exp(999 - inf))[exato] 0
+eval(sin(999 - inf))[exato] sin(-infinity)
+eval(erf(999 - inf))[exato] -1
+eval(exp(999 + -inf))[exato] 0
+eval(sin(999 + -inf))[exato] sin(-infinity)
+eval(erf(999 + -inf))[exato] -1
+eval(exp(999 - -inf))[exato] +infinity
+eval(sin(999 - -inf))[exato] sin(+infinity)
+eval(erf(999 - -inf))[exato] 1
+eval(exp(999 + oo))[exato] +infinity
+eval(sin(999 + oo))[exato] sin(+infinity)
+eval(erf(999 + oo))[exato] 1
+eval(exp(999 - oo))[exato] 0
+eval(sin(999 - oo))[exato] sin(-infinity)
+eval(erf(999 - oo))[exato] -1
+eval(exp(999 + -oo))[exato] 0
+eval(sin(999 + -oo))[exato] sin(-infinity)
+eval(erf(999 + -oo))[exato] -1
+eval(exp(999 - -oo))[exato] +infinity
+eval(sin(999 - -oo))[exato] sin(+infinity)
+eval(erf(999 - -oo))[exato] 1
+eval(exp(pi + inf))[exato] +infinity
+eval(sin(pi + inf))[exato] sin(+infinity)
+eval(erf(pi + inf))[exato] 1
+eval(exp(pi - inf))[exato] 0
+eval(sin(pi - inf))[exato] sin(-infinity)
+eval(erf(pi - inf))[exato] -1
+eval(exp(pi + -inf))[exato] 0
+eval(sin(pi + -inf))[exato] sin(-infinity)
+eval(erf(pi + -inf))[exato] -1
+eval(exp(pi - -inf))[exato] +infinity
+eval(sin(pi - -inf))[exato] sin(+infinity)
+eval(erf(pi - -inf))[exato] 1
+eval(exp(pi + oo))[exato] +infinity
+eval(sin(pi + oo))[exato] sin(+infinity)
+eval(erf(pi + oo))[exato] 1
+eval(exp(pi - oo))[exato] 0
+eval(sin(pi - oo))[exato] sin(-infinity)
+eval(erf(pi - oo))[exato] -1
+eval(exp(pi + -oo))[exato] 0
+eval(sin(pi + -oo))[exato] sin(-infinity)
+eval(erf(pi + -oo))[exato] -1
+eval(exp(pi - -oo))[exato] +infinity
+eval(sin(pi - -oo))[exato] sin(+infinity)
+eval(erf(pi - -oo))[exato] 1
+eval(exp(e + inf))[exato] +infinity
+eval(sin(e + inf))[exato] sin(+infinity)
+eval(erf(e + inf))[exato] 1
+eval(exp(e - inf))[exato] 0
+eval(sin(e - inf))[exato] sin(-infinity)
+eval(erf(e - inf))[exato] -1
+eval(exp(e + -inf))[exato] 0
+eval(sin(e + -inf))[exato] sin(-infinity)
+eval(erf(e + -inf))[exato] -1
+eval(exp(e - -inf))[exato] +infinity
+eval(sin(e - -inf))[exato] sin(+infinity)
+eval(erf(e - -inf))[exato] 1
+eval(exp(e + oo))[exato] +infinity
+eval(sin(e + oo))[exato] sin(+infinity)
+eval(erf(e + oo))[exato] 1
+eval(exp(e - oo))[exato] 0
+eval(sin(e - oo))[exato] sin(-infinity)
+eval(erf(e - oo))[exato] -1
+eval(exp(e + -oo))[exato] 0
+eval(sin(e + -oo))[exato] sin(-infinity)
+eval(erf(e + -oo))[exato] -1
+eval(exp(e - -oo))[exato] +infinity
+eval(sin(e - -oo))[exato] sin(+infinity)
+eval(erf(e - -oo))[exato] 1
+eval(exp(I + inf))[exato] exp(add(I,+infinity))
+eval(sin(I + inf))[exato] sin(add(I,+infinity))
+eval(erf(I + inf))[exato] erf(add(I,+infinity))
+eval(exp(I - inf))[exato] exp(I - infinity)
+eval(sin(I - inf))[exato] sin(I - infinity)
+eval(erf(I - inf))[exato] erf(I - infinity)
+eval(exp(I + -inf))[exato] exp(I - infinity)
+eval(sin(I + -inf))[exato] sin(I - infinity)
+eval(erf(I + -inf))[exato] erf(I - infinity)
+eval(exp(I - -inf))[exato] exp(add(I,+infinity))
+eval(sin(I - -inf))[exato] sin(add(I,+infinity))
+eval(erf(I - -inf))[exato] erf(add(I,+infinity))
+eval(exp(I + oo))[exato] exp(add(I,+infinity))
+eval(sin(I + oo))[exato] sin(add(I,+infinity))
+eval(erf(I + oo))[exato] erf(add(I,+infinity))
+eval(exp(I - oo))[exato] exp(I - infinity)
+eval(sin(I - oo))[exato] sin(I - infinity)
+eval(erf(I - oo))[exato] erf(I - infinity)
+eval(exp(I + -oo))[exato] exp(I - infinity)
+eval(sin(I + -oo))[exato] sin(I - infinity)
+eval(erf(I + -oo))[exato] erf(I - infinity)
+eval(exp(I - -oo))[exato] exp(add(I,+infinity))
+eval(sin(I - -oo))[exato] sin(add(I,+infinity))
+eval(erf(I - -oo))[exato] erf(add(I,+infinity))
+eval(exp(inf + 0))[exato] +infinity
+eval(sin(inf + 0))[exato] sin(+infinity)
+eval(erf(inf + 0))[exato] 1
+eval(exp(inf - 0))[exato] +infinity
+eval(sin(inf - 0))[exato] sin(+infinity)
+eval(erf(inf - 0))[exato] 1
+eval(exp(inf + 1))[exato] +infinity
+eval(sin(inf + 1))[exato] sin(+infinity)
+eval(erf(inf + 1))[exato] 1
+eval(exp(inf - 1))[exato] +infinity
+eval(sin(inf - 1))[exato] sin(+infinity)
+eval(erf(inf - 1))[exato] 1
+eval(exp(inf + 2))[exato] +infinity
+eval(sin(inf + 2))[exato] sin(+infinity)
+eval(erf(inf + 2))[exato] 1
+eval(exp(inf - 2))[exato] +infinity
+eval(sin(inf - 2))[exato] sin(+infinity)
+eval(erf(inf - 2))[exato] 1
+eval(exp(inf + -1))[exato] +infinity
+eval(sin(inf + -1))[exato] sin(+infinity)
+eval(erf(inf + -1))[exato] 1
+eval(exp(inf - -1))[exato] +infinity
+eval(sin(inf - -1))[exato] sin(+infinity)
+eval(erf(inf - -1))[exato] 1
+eval(exp(inf + -2))[exato] +infinity
+eval(sin(inf + -2))[exato] sin(+infinity)
+eval(erf(inf + -2))[exato] 1
+eval(exp(inf - -2))[exato] +infinity
+eval(sin(inf - -2))[exato] sin(+infinity)
+eval(erf(inf - -2))[exato] 1
+eval(exp(inf + sqrt(3)))[exato] +infinity
+eval(sin(inf + sqrt(3)))[exato] sin(+infinity)
+eval(erf(inf + sqrt(3)))[exato] 1
+eval(exp(inf - sqrt(3)))[exato] +infinity
+eval(sin(inf - sqrt(3)))[exato] sin(+infinity)
+eval(erf(inf - sqrt(3)))[exato] 1
+eval(exp(inf + 999))[exato] +infinity
+eval(sin(inf + 999))[exato] sin(+infinity)
+eval(erf(inf + 999))[exato] 1
+eval(exp(inf - 999))[exato] +infinity
+eval(sin(inf - 999))[exato] sin(+infinity)
+eval(erf(inf - 999))[exato] 1
+eval(exp(inf + pi))[exato] +infinity
+eval(sin(inf + pi))[exato] sin(+infinity)
+eval(erf(inf + pi))[exato] 1
+eval(exp(inf - pi))[exato] +infinity
+eval(sin(inf - pi))[exato] sin(+infinity)
+eval(erf(inf - pi))[exato] 1
+eval(exp(inf + e))[exato] +infinity
+eval(sin(inf + e))[exato] sin(+infinity)
+eval(erf(inf + e))[exato] 1
+eval(exp(inf - e))[exato] +infinity
+eval(sin(inf - e))[exato] sin(+infinity)
+eval(erf(inf - e))[exato] 1
+eval(exp(inf + I))[exato] exp(add(+infinity,I))
+eval(sin(inf + I))[exato] sin(add(+infinity,I))
+eval(erf(inf + I))[exato] erf(add(+infinity,I))
+eval(exp(inf - I))[exato] exp(add(+infinity,mul(-1,I)))
+eval(sin(inf - I))[exato] sin(add(+infinity,mul(-1,I)))
+eval(erf(inf - I))[exato] erf(add(+infinity,mul(-1,I)))
+eval(exp(inf + inf))[exato] +infinity
+eval(sin(inf + inf))[exato] sin(+infinity)
+eval(erf(inf + inf))[exato] 1
+eval(exp(inf - inf))[exato] exp(add(+infinity,-infinity))
+eval(sin(inf - inf))[exato] sin(add(+infinity,-infinity))
+eval(erf(inf - inf))[exato] erf(add(+infinity,-infinity))
+eval(exp(inf + -inf))[exato] exp(add(+infinity,-infinity))
+eval(sin(inf + -inf))[exato] sin(add(+infinity,-infinity))
+eval(erf(inf + -inf))[exato] erf(add(+infinity,-infinity))
+eval(exp(inf - -inf))[exato] +infinity
+eval(sin(inf - -inf))[exato] sin(+infinity)
+eval(erf(inf - -inf))[exato] 1
+eval(exp(inf + oo))[exato] +infinity
+eval(sin(inf + oo))[exato] sin(+infinity)
+eval(erf(inf + oo))[exato] 1
+eval(exp(inf - oo))[exato] exp(add(+infinity,-infinity))
+eval(sin(inf - oo))[exato] sin(add(+infinity,-infinity))
+eval(erf(inf - oo))[exato] erf(add(+infinity,-infinity))
+eval(exp(inf + -oo))[exato] exp(add(+infinity,-infinity))
+eval(sin(inf + -oo))[exato] sin(add(+infinity,-infinity))
+eval(erf(inf + -oo))[exato] erf(add(+infinity,-infinity))
+eval(exp(inf - -oo))[exato] +infinity
+eval(sin(inf - -oo))[exato] sin(+infinity)
+eval(erf(inf - -oo))[exato] 1
+eval(exp(-inf + 0))[exato] 0
+eval(sin(-inf + 0))[exato] sin(-infinity)
+eval(erf(-inf + 0))[exato] -1
+eval(exp(-inf - 0))[exato] 0
+eval(sin(-inf - 0))[exato] sin(-infinity)
+eval(erf(-inf - 0))[exato] -1
+eval(exp(-inf + 1))[exato] 0
+eval(sin(-inf + 1))[exato] sin(-infinity)
+eval(erf(-inf + 1))[exato] -1
+eval(exp(-inf - 1))[exato] 0
+eval(sin(-inf - 1))[exato] sin(-infinity)
+eval(erf(-inf - 1))[exato] -1
+eval(exp(-inf + 2))[exato] 0
+eval(sin(-inf + 2))[exato] sin(-infinity)
+eval(erf(-inf + 2))[exato] -1
+eval(exp(-inf - 2))[exato] 0
+eval(sin(-inf - 2))[exato] sin(-infinity)
+eval(erf(-inf - 2))[exato] -1
+eval(exp(-inf + -1))[exato] 0
+eval(sin(-inf + -1))[exato] sin(-infinity)
+eval(erf(-inf + -1))[exato] -1
+eval(exp(-inf - -1))[exato] 0
+eval(sin(-inf - -1))[exato] sin(-infinity)
+eval(erf(-inf - -1))[exato] -1
+eval(exp(-inf + -2))[exato] 0
+eval(sin(-inf + -2))[exato] sin(-infinity)
+eval(erf(-inf + -2))[exato] -1
+eval(exp(-inf - -2))[exato] 0
+eval(sin(-inf - -2))[exato] sin(-infinity)
+eval(erf(-inf - -2))[exato] -1
+eval(exp(-inf + sqrt(3)))[exato] 0
+eval(sin(-inf + sqrt(3)))[exato] sin(-infinity)
+eval(erf(-inf + sqrt(3)))[exato] -1
+eval(exp(-inf - sqrt(3)))[exato] 0
+eval(sin(-inf - sqrt(3)))[exato] sin(-infinity)
+eval(erf(-inf - sqrt(3)))[exato] -1
+eval(exp(-inf + 999))[exato] 0
+eval(sin(-inf + 999))[exato] sin(-infinity)
+eval(erf(-inf + 999))[exato] -1
+eval(exp(-inf - 999))[exato] 0
+eval(sin(-inf - 999))[exato] sin(-infinity)
+eval(erf(-inf - 999))[exato] -1
+eval(exp(-inf + pi))[exato] 0
+eval(sin(-inf + pi))[exato] sin(-infinity)
+eval(erf(-inf + pi))[exato] -1
+eval(exp(-inf - pi))[exato] 0
+eval(sin(-inf - pi))[exato] sin(-infinity)
+eval(erf(-inf - pi))[exato] -1
+eval(exp(-inf + e))[exato] 0
+eval(sin(-inf + e))[exato] sin(-infinity)
+eval(erf(-inf + e))[exato] -1
+eval(exp(-inf - e))[exato] 0
+eval(sin(-inf - e))[exato] sin(-infinity)
+eval(erf(-inf - e))[exato] -1
+eval(exp(-inf + I))[exato] exp(-infinity + I)
+eval(sin(-inf + I))[exato] sin(-infinity + I)
+eval(erf(-inf + I))[exato] erf(-infinity + I)
+eval(exp(-inf - I))[exato] exp(-infinity - I)
+eval(sin(-inf - I))[exato] sin(-infinity - I)
+eval(erf(-inf - I))[exato] erf(-infinity - I)
+eval(exp(-inf + inf))[exato] exp(add(-infinity,+infinity))
+eval(sin(-inf + inf))[exato] sin(add(-infinity,+infinity))
+eval(erf(-inf + inf))[exato] erf(add(-infinity,+infinity))
+eval(exp(-inf - inf))[exato] 0
+eval(sin(-inf - inf))[exato] sin(-infinity)
+eval(erf(-inf - inf))[exato] -1
+eval(exp(-inf + -inf))[exato] 0
+eval(sin(-inf + -inf))[exato] sin(-infinity)
+eval(erf(-inf + -inf))[exato] -1
+eval(exp(-inf - -inf))[exato] exp(add(-infinity,+infinity))
+eval(sin(-inf - -inf))[exato] sin(add(-infinity,+infinity))
+eval(erf(-inf - -inf))[exato] erf(add(-infinity,+infinity))
+eval(exp(-inf + oo))[exato] exp(add(-infinity,+infinity))
+eval(sin(-inf + oo))[exato] sin(add(-infinity,+infinity))
+eval(erf(-inf + oo))[exato] erf(add(-infinity,+infinity))
+eval(exp(-inf - oo))[exato] 0
+eval(sin(-inf - oo))[exato] sin(-infinity)
+eval(erf(-inf - oo))[exato] -1
+eval(exp(-inf + -oo))[exato] 0
+eval(sin(-inf + -oo))[exato] sin(-infinity)
+eval(erf(-inf + -oo))[exato] -1
+eval(exp(-inf - -oo))[exato] exp(add(-infinity,+infinity))
+eval(sin(-inf - -oo))[exato] sin(add(-infinity,+infinity))
+eval(erf(-inf - -oo))[exato] erf(add(-infinity,+infinity))
+eval(exp(oo + 0))[exato] +infinity
+eval(sin(oo + 0))[exato] sin(+infinity)
+eval(erf(oo + 0))[exato] 1
+eval(exp(oo - 0))[exato] +infinity
+eval(sin(oo - 0))[exato] sin(+infinity)
+eval(erf(oo - 0))[exato] 1
+eval(exp(oo + 1))[exato] +infinity
+eval(sin(oo + 1))[exato] sin(+infinity)
+eval(erf(oo + 1))[exato] 1
+eval(exp(oo - 1))[exato] +infinity
+eval(sin(oo - 1))[exato] sin(+infinity)
+eval(erf(oo - 1))[exato] 1
+eval(exp(oo + 2))[exato] +infinity
+eval(sin(oo + 2))[exato] sin(+infinity)
+eval(erf(oo + 2))[exato] 1
+eval(exp(oo - 2))[exato] +infinity
+eval(sin(oo - 2))[exato] sin(+infinity)
+eval(erf(oo - 2))[exato] 1
+eval(exp(oo + -1))[exato] +infinity
+eval(sin(oo + -1))[exato] sin(+infinity)
+eval(erf(oo + -1))[exato] 1
+eval(exp(oo - -1))[exato] +infinity
+eval(sin(oo - -1))[exato] sin(+infinity)
+eval(erf(oo - -1))[exato] 1
+eval(exp(oo + -2))[exato] +infinity
+eval(sin(oo + -2))[exato] sin(+infinity)
+eval(erf(oo + -2))[exato] 1
+eval(exp(oo - -2))[exato] +infinity
+eval(sin(oo - -2))[exato] sin(+infinity)
+eval(erf(oo - -2))[exato] 1
+eval(exp(oo + sqrt(3)))[exato] +infinity
+eval(sin(oo + sqrt(3)))[exato] sin(+infinity)
+eval(erf(oo + sqrt(3)))[exato] 1
+eval(exp(oo - sqrt(3)))[exato] +infinity
+eval(sin(oo - sqrt(3)))[exato] sin(+infinity)
+eval(erf(oo - sqrt(3)))[exato] 1
+eval(exp(oo + 999))[exato] +infinity
+eval(sin(oo + 999))[exato] sin(+infinity)
+eval(erf(oo + 999))[exato] 1
+eval(exp(oo - 999))[exato] +infinity
+eval(sin(oo - 999))[exato] sin(+infinity)
+eval(erf(oo - 999))[exato] 1
+eval(exp(oo + pi))[exato] +infinity
+eval(sin(oo + pi))[exato] sin(+infinity)
+eval(erf(oo + pi))[exato] 1
+eval(exp(oo - pi))[exato] +infinity
+eval(sin(oo - pi))[exato] sin(+infinity)
+eval(erf(oo - pi))[exato] 1
+eval(exp(oo + e))[exato] +infinity
+eval(sin(oo + e))[exato] sin(+infinity)
+eval(erf(oo + e))[exato] 1
+eval(exp(oo - e))[exato] +infinity
+eval(sin(oo - e))[exato] sin(+infinity)
+eval(erf(oo - e))[exato] 1
+eval(exp(oo + I))[exato] exp(add(+infinity,I))
+eval(sin(oo + I))[exato] sin(add(+infinity,I))
+eval(erf(oo + I))[exato] erf(add(+infinity,I))
+eval(exp(oo - I))[exato] exp(add(+infinity,mul(-1,I)))
+eval(sin(oo - I))[exato] sin(add(+infinity,mul(-1,I)))
+eval(erf(oo - I))[exato] erf(add(+infinity,mul(-1,I)))
+eval(exp(oo + inf))[exato] +infinity
+eval(sin(oo + inf))[exato] sin(+infinity)
+eval(erf(oo + inf))[exato] 1
+eval(exp(oo - inf))[exato] exp(add(+infinity,-infinity))
+eval(sin(oo - inf))[exato] sin(add(+infinity,-infinity))
+eval(erf(oo - inf))[exato] erf(add(+infinity,-infinity))
+eval(exp(oo + -inf))[exato] exp(add(+infinity,-infinity))
+eval(sin(oo + -inf))[exato] sin(add(+infinity,-infinity))
+eval(erf(oo + -inf))[exato] erf(add(+infinity,-infinity))
+eval(exp(oo - -inf))[exato] +infinity
+eval(sin(oo - -inf))[exato] sin(+infinity)
+eval(erf(oo - -inf))[exato] 1
+eval(exp(oo + oo))[exato] +infinity
+eval(sin(oo + oo))[exato] sin(+infinity)
+eval(erf(oo + oo))[exato] 1
+eval(exp(oo - oo))[exato] exp(add(+infinity,-infinity))
+eval(sin(oo - oo))[exato] sin(add(+infinity,-infinity))
+eval(erf(oo - oo))[exato] erf(add(+infinity,-infinity))
+eval(exp(oo + -oo))[exato] exp(add(+infinity,-infinity))
+eval(sin(oo + -oo))[exato] sin(add(+infinity,-infinity))
+eval(erf(oo + -oo))[exato] erf(add(+infinity,-infinity))
+eval(exp(oo - -oo))[exato] +infinity
+eval(sin(oo - -oo))[exato] sin(+infinity)
+eval(erf(oo - -oo))[exato] 1
+eval(exp(-oo + 0))[exato] 0
+eval(sin(-oo + 0))[exato] sin(-infinity)
+eval(erf(-oo + 0))[exato] -1
+eval(exp(-oo - 0))[exato] 0
+eval(sin(-oo - 0))[exato] sin(-infinity)
+eval(erf(-oo - 0))[exato] -1
+eval(exp(-oo + 1))[exato] 0
+eval(sin(-oo + 1))[exato] sin(-infinity)
+eval(erf(-oo + 1))[exato] -1
+eval(exp(-oo - 1))[exato] 0
+eval(sin(-oo - 1))[exato] sin(-infinity)
+eval(erf(-oo - 1))[exato] -1
+eval(exp(-oo + 2))[exato] 0
+eval(sin(-oo + 2))[exato] sin(-infinity)
+eval(erf(-oo + 2))[exato] -1
+eval(exp(-oo - 2))[exato] 0
+eval(sin(-oo - 2))[exato] sin(-infinity)
+eval(erf(-oo - 2))[exato] -1
+eval(exp(-oo + -1))[exato] 0
+eval(sin(-oo + -1))[exato] sin(-infinity)
+eval(erf(-oo + -1))[exato] -1
+eval(exp(-oo - -1))[exato] 0
+eval(sin(-oo - -1))[exato] sin(-infinity)
+eval(erf(-oo - -1))[exato] -1
+eval(exp(-oo + -2))[exato] 0
+eval(sin(-oo + -2))[exato] sin(-infinity)
+eval(erf(-oo + -2))[exato] -1
+eval(exp(-oo - -2))[exato] 0
+eval(sin(-oo - -2))[exato] sin(-infinity)
+eval(erf(-oo - -2))[exato] -1
+eval(exp(-oo + sqrt(3)))[exato] 0
+eval(sin(-oo + sqrt(3)))[exato] sin(-infinity)
+eval(erf(-oo + sqrt(3)))[exato] -1
+eval(exp(-oo - sqrt(3)))[exato] 0
+eval(sin(-oo - sqrt(3)))[exato] sin(-infinity)
+eval(erf(-oo - sqrt(3)))[exato] -1
+eval(exp(-oo + 999))[exato] 0
+eval(sin(-oo + 999))[exato] sin(-infinity)
+eval(erf(-oo + 999))[exato] -1
+eval(exp(-oo - 999))[exato] 0
+eval(sin(-oo - 999))[exato] sin(-infinity)
+eval(erf(-oo - 999))[exato] -1
+eval(exp(-oo + pi))[exato] 0
+eval(sin(-oo + pi))[exato] sin(-infinity)
+eval(erf(-oo + pi))[exato] -1
+eval(exp(-oo - pi))[exato] 0
+eval(sin(-oo - pi))[exato] sin(-infinity)
+eval(erf(-oo - pi))[exato] -1
+eval(exp(-oo + e))[exato] 0
+eval(sin(-oo + e))[exato] sin(-infinity)
+eval(erf(-oo + e))[exato] -1
+eval(exp(-oo - e))[exato] 0
+eval(sin(-oo - e))[exato] sin(-infinity)
+eval(erf(-oo - e))[exato] -1
+eval(exp(-oo + I))[exato] exp(-infinity + I)
+eval(sin(-oo + I))[exato] sin(-infinity + I)
+eval(erf(-oo + I))[exato] erf(-infinity + I)
+eval(exp(-oo - I))[exato] exp(-infinity - I)
+eval(sin(-oo - I))[exato] sin(-infinity - I)
+eval(erf(-oo - I))[exato] erf(-infinity - I)
+eval(exp(-oo + inf))[exato] exp(add(-infinity,+infinity))
+eval(sin(-oo + inf))[exato] sin(add(-infinity,+infinity))
+eval(erf(-oo + inf))[exato] erf(add(-infinity,+infinity))
+eval(exp(-oo - inf))[exato] 0
+eval(sin(-oo - inf))[exato] sin(-infinity)
+eval(erf(-oo - inf))[exato] -1
+eval(exp(-oo + -inf))[exato] 0
+eval(sin(-oo + -inf))[exato] sin(-infinity)
+eval(erf(-oo + -inf))[exato] -1
+eval(exp(-oo - -inf))[exato] exp(add(-infinity,+infinity))
+eval(sin(-oo - -inf))[exato] sin(add(-infinity,+infinity))
+eval(erf(-oo - -inf))[exato] erf(add(-infinity,+infinity))
+eval(exp(-oo + oo))[exato] exp(add(-infinity,+infinity))
+eval(sin(-oo + oo))[exato] sin(add(-infinity,+infinity))
+eval(erf(-oo + oo))[exato] erf(add(-infinity,+infinity))
+eval(exp(-oo - oo))[exato] 0
+eval(sin(-oo - oo))[exato] sin(-infinity)
+eval(erf(-oo - oo))[exato] -1
+eval(exp(-oo + -oo))[exato] 0
+eval(sin(-oo + -oo))[exato] sin(-infinity)
+eval(erf(-oo + -oo))[exato] -1
+eval(exp(-oo - -oo))[exato] exp(add(-infinity,+infinity))
+eval(sin(-oo - -oo))[exato] sin(add(-infinity,+infinity))
+eval(erf(-oo - -oo))[exato] erf(add(-infinity,+infinity))
+x = 0[exato] 0
+y = 0[exato] 0
+z = x + y[exato] 0
+eval(erf(exp(-z/2)))[exato] erf(1)
+x = 0[exato] 0
+y = 1[exato] 1
+z = x + y[exato] 1
+eval(erf(exp(-z/2)))[exato] erf(exp(-1/2))
+x = 0[exato] 0
+y = 2[exato] 2
+z = x + y[exato] 2
+eval(erf(exp(-z/2)))[exato] erf(exp(-1))
+x = 0[exato] 0
+y = -1[exato] -1
+z = x + y[exato] -1
+eval(erf(exp(-z/2)))[exato] erf(exp(1/2))
+x = 0[exato] 0
+y = pi[exato] pi
+z = x + y[exato] pi
+eval(erf(exp(-z/2)))[exato] erf(exp(-1/2 * pi))
+x = 0[exato] 0
+y = e[exato] e
+z = x + y[exato] e
+eval(erf(exp(-z/2)))[exato] erf(exp(-1/2 * e))
+x = 0[exato] 0
+y = I[exato] I
+z = x + y[exato] I
+eval(erf(exp(-z/2)))[exato] erf(exp(-1/2 * I))
+x = 0[exato] 0
+y = inf[exato] +infinity
+z = x + y[exato] +infinity
+eval(erf(exp(-z/2)))[exato] 0
+x = 0[exato] 0
+y = -inf[exato] -infinity
+z = x + y[exato] -infinity
+eval(erf(exp(-z/2)))[exato] 1
+x = 1[exato] 1
+y = 0[exato] 0
+z = x + y[exato] 1
+eval(erf(exp(-z/2)))[exato] erf(exp(-1/2))
+x = 1[exato] 1
+y = 1[exato] 1
+z = x + y[exato] 2
+eval(erf(exp(-z/2)))[exato] erf(exp(-1))
+x = 1[exato] 1
+y = 2[exato] 2
+z = x + y[exato] 3
+eval(erf(exp(-z/2)))[exato] erf(exp(-3/2))
+x = 1[exato] 1
+y = -1[exato] -1
+z = x + y[exato] 0
+eval(erf(exp(-z/2)))[exato] erf(1)
+x = 1[exato] 1
+y = pi[exato] pi
+z = x + y[exato] 1 + pi
+eval(erf(exp(-z/2)))[exato] erf(exp(-1/2 * pi - 1/2))
+x = 1[exato] 1
+y = e[exato] e
+z = x + y[exato] 1 + e
+eval(erf(exp(-z/2)))[exato] erf(exp(-1/2 * e - 1/2))
+x = 1[exato] 1
+y = I[exato] I
+z = x + y[exato] 1 + I
+eval(erf(exp(-z/2)))[exato] erf(exp(-1/2 * I - 1/2))
+x = 1[exato] 1
+y = inf[exato] +infinity
+z = x + y[exato] +infinity
+eval(erf(exp(-z/2)))[exato] 0
+x = 1[exato] 1
+y = -inf[exato] -infinity
+z = x + y[exato] -infinity
+eval(erf(exp(-z/2)))[exato] 1
+x = 2[exato] 2
+y = 0[exato] 0
+z = x + y[exato] 2
+eval(erf(exp(-z/2)))[exato] erf(exp(-1))
+x = 2[exato] 2
+y = 1[exato] 1
+z = x + y[exato] 3
+eval(erf(exp(-z/2)))[exato] erf(exp(-3/2))
+x = 2[exato] 2
+y = 2[exato] 2
+z = x + y[exato] 4
+eval(erf(exp(-z/2)))[exato] erf(exp(-2))
+x = 2[exato] 2
+y = -1[exato] -1
+z = x + y[exato] 1
+eval(erf(exp(-z/2)))[exato] erf(exp(-1/2))
+x = 2[exato] 2
+y = pi[exato] pi
+z = x + y[exato] 2 + pi
+eval(erf(exp(-z/2)))[exato] erf(exp(-1/2 * pi - 1))
+x = 2[exato] 2
+y = e[exato] e
+z = x + y[exato] 2 + e
+eval(erf(exp(-z/2)))[exato] erf(exp(-1/2 * e - 1))
+x = 2[exato] 2
+y = I[exato] I
+z = x + y[exato] 2 + I
+eval(erf(exp(-z/2)))[exato] erf(exp(-1/2 * I - 1))
+x = 2[exato] 2
+y = inf[exato] +infinity
+z = x + y[exato] +infinity
+eval(erf(exp(-z/2)))[exato] 0
+x = 2[exato] 2
+y = -inf[exato] -infinity
+z = x + y[exato] -infinity
+eval(erf(exp(-z/2)))[exato] 1
+x = -1[exato] -1
+y = 0[exato] 0
+z = x + y[exato] -1
+eval(erf(exp(-z/2)))[exato] erf(exp(1/2))
+x = -1[exato] -1
+y = 1[exato] 1
+z = x + y[exato] 0
+eval(erf(exp(-z/2)))[exato] erf(1)
+x = -1[exato] -1
+y = 2[exato] 2
+z = x + y[exato] 1
+eval(erf(exp(-z/2)))[exato] erf(exp(-1/2))
+x = -1[exato] -1
+y = -1[exato] -1
+z = x + y[exato] -2
+eval(erf(exp(-z/2)))[exato] erf(e)
+x = -1[exato] -1
+y = pi[exato] pi
+z = x + y[exato] -1 + pi
+eval(erf(exp(-z/2)))[exato] erf(exp(-1/2 * pi + 1/2))
+x = -1[exato] -1
+y = e[exato] e
+z = x + y[exato] -1 + e
+eval(erf(exp(-z/2)))[exato] erf(exp(-1/2 * e + 1/2))
+x = -1[exato] -1
+y = I[exato] I
+z = x + y[exato] -1 + I
+eval(erf(exp(-z/2)))[exato] erf(exp(-1/2 * I + 1/2))
+x = -1[exato] -1
+y = inf[exato] +infinity
+z = x + y[exato] +infinity
+eval(erf(exp(-z/2)))[exato] 0
+x = -1[exato] -1
+y = -inf[exato] -infinity
+z = x + y[exato] -infinity
+eval(erf(exp(-z/2)))[exato] 1
+x = pi[exato] pi
+y = 0[exato] 0
+z = x + y[exato] pi
+eval(erf(exp(-z/2)))[exato] erf(exp(-1/2 * pi))
+x = pi[exato] pi
+y = 1[exato] 1
+z = x + y[exato] pi + 1
+eval(erf(exp(-z/2)))[exato] erf(exp(-1/2 * pi - 1/2))
+x = pi[exato] pi
+y = 2[exato] 2
+z = x + y[exato] pi + 2
+eval(erf(exp(-z/2)))[exato] erf(exp(-1/2 * pi - 1))
+x = pi[exato] pi
+y = -1[exato] -1
+z = x + y[exato] pi - 1
+eval(erf(exp(-z/2)))[exato] erf(exp(-1/2 * pi + 1/2))
+x = pi[exato] pi
+y = pi[exato] pi
+z = x + y[exato] pi + pi
+eval(erf(exp(-z/2)))[exato] erf(exp(-pi))
+x = pi[exato] pi
+y = e[exato] e
+z = x + y[exato] pi + e
+eval(erf(exp(-z/2)))[exato] erf(exp(-1/2 * (pi + e)))
+x = pi[exato] pi
+y = I[exato] I
+z = x + y[exato] pi + I
+eval(erf(exp(-z/2)))[exato] erf(exp(-1/2 * (pi + I)))
+x = pi[exato] pi
+y = inf[exato] +infinity
+z = x + y[exato] +infinity
+eval(erf(exp(-z/2)))[exato] 0
+x = pi[exato] pi
+y = -inf[exato] -infinity
+z = x + y[exato] -infinity
+eval(erf(exp(-z/2)))[exato] 1
+x = e[exato] e
+y = 0[exato] 0
+z = x + y[exato] e
+eval(erf(exp(-z/2)))[exato] erf(exp(-1/2 * e))
+x = e[exato] e
+y = 1[exato] 1
+z = x + y[exato] e + 1
+eval(erf(exp(-z/2)))[exato] erf(exp(-1/2 * e - 1/2))
+x = e[exato] e
+y = 2[exato] 2
+z = x + y[exato] e + 2
+eval(erf(exp(-z/2)))[exato] erf(exp(-1/2 * e - 1))
+x = e[exato] e
+y = -1[exato] -1
+z = x + y[exato] e - 1
+eval(erf(exp(-z/2)))[exato] erf(exp(-1/2 * e + 1/2))
+x = e[exato] e
+y = pi[exato] pi
+z = x + y[exato] e + pi
+eval(erf(exp(-z/2)))[exato] erf(exp(-1/2 * (pi + e)))
+x = e[exato] e
+y = e[exato] e
+z = x + y[exato] e + e
+eval(erf(exp(-z/2)))[exato] erf(exp(-e))
+x = e[exato] e
+y = I[exato] I
+z = x + y[exato] e + I
+eval(erf(exp(-z/2)))[exato] erf(exp(-1/2 * (e + I)))
+x = e[exato] e
+y = inf[exato] +infinity
+z = x + y[exato] +infinity
+eval(erf(exp(-z/2)))[exato] 0
+x = e[exato] e
+y = -inf[exato] -infinity
+z = x + y[exato] -infinity
+eval(erf(exp(-z/2)))[exato] 1
+x = I[exato] I
+y = 0[exato] 0
+z = x + y[exato] I
+eval(erf(exp(-z/2)))[exato] erf(exp(-1/2 * I))
+x = I[exato] I
+y = 1[exato] 1
+z = x + y[exato] I + 1
+eval(erf(exp(-z/2)))[exato] erf(exp(-1/2 * I - 1/2))
+x = I[exato] I
+y = 2[exato] 2
+z = x + y[exato] I + 2
+eval(erf(exp(-z/2)))[exato] erf(exp(-1/2 * I - 1))
+x = I[exato] I
+y = -1[exato] -1
+z = x + y[exato] I - 1
+eval(erf(exp(-z/2)))[exato] erf(exp(-1/2 * I + 1/2))
+x = I[exato] I
+y = pi[exato] pi
+z = x + y[exato] I + pi
+eval(erf(exp(-z/2)))[exato] erf(exp(-1/2 * (pi + I)))
+x = I[exato] I
+y = e[exato] e
+z = x + y[exato] I + e
+eval(erf(exp(-z/2)))[exato] erf(exp(-1/2 * (e + I)))
+x = I[exato] I
+y = I[exato] I
+z = x + y[exato] I + I
+eval(erf(exp(-z/2)))[exato] erf(exp(-I))
+x = I[exato] I
+y = inf[exato] +infinity
+z = x + y[exato] add(I,+infinity)
+eval(erf(exp(-z/2)))[exato] erf(exp(mul(mul(-1,add(I,+infinity)),1/2)))
+x = I[exato] I
+y = -inf[exato] -infinity
+z = x + y[exato] I - infinity
+eval(erf(exp(-z/2)))[exato] erf(exp(-(I - infinity) * 1/2))
+x = inf[exato] +infinity
+y = 0[exato] 0
+z = x + y[exato] +infinity
+eval(erf(exp(-z/2)))[exato] 0
+x = inf[exato] +infinity
+y = 1[exato] 1
+z = x + y[exato] +infinity
+eval(erf(exp(-z/2)))[exato] 0
+x = inf[exato] +infinity
+y = 2[exato] 2
+z = x + y[exato] +infinity
+eval(erf(exp(-z/2)))[exato] 0
+x = inf[exato] +infinity
+y = -1[exato] -1
+z = x + y[exato] +infinity
+eval(erf(exp(-z/2)))[exato] 0
+x = inf[exato] +infinity
+y = pi[exato] pi
+z = x + y[exato] +infinity
+eval(erf(exp(-z/2)))[exato] 0
+x = inf[exato] +infinity
+y = e[exato] e
+z = x + y[exato] +infinity
+eval(erf(exp(-z/2)))[exato] 0
+x = inf[exato] +infinity
+y = I[exato] I
+z = x + y[exato] add(+infinity,I)
+eval(erf(exp(-z/2)))[exato] erf(exp(mul(mul(-1,add(+infinity,I)),1/2)))
+x = inf[exato] +infinity
+y = inf[exato] +infinity
+z = x + y[exato] +infinity
+eval(erf(exp(-z/2)))[exato] 0
+x = inf[exato] +infinity
+y = -inf[exato] -infinity
+z = x + y[exato] add(+infinity,-infinity)
+eval(erf(exp(-z/2)))[exato] erf(exp(mul(mul(-1,add(+infinity,-infinity)),1/2)))
+x = -inf[exato] -infinity
+y = 0[exato] 0
+z = x + y[exato] -infinity
+eval(erf(exp(-z/2)))[exato] 1
+x = -inf[exato] -infinity
+y = 1[exato] 1
+z = x + y[exato] -infinity
+eval(erf(exp(-z/2)))[exato] 1
+x = -inf[exato] -infinity
+y = 2[exato] 2
+z = x + y[exato] -infinity
+eval(erf(exp(-z/2)))[exato] 1
+x = -inf[exato] -infinity
+y = -1[exato] -1
+z = x + y[exato] -infinity
+eval(erf(exp(-z/2)))[exato] 1
+x = -inf[exato] -infinity
+y = pi[exato] pi
+z = x + y[exato] -infinity
+eval(erf(exp(-z/2)))[exato] 1
+x = -inf[exato] -infinity
+y = e[exato] e
+z = x + y[exato] -infinity
+eval(erf(exp(-z/2)))[exato] 1
+x = -inf[exato] -infinity
+y = I[exato] I
+z = x + y[exato] -infinity + I
+eval(erf(exp(-z/2)))[exato] erf(exp(-(-infinity + I) * 1/2))
+x = -inf[exato] -infinity
+y = inf[exato] +infinity
+z = x + y[exato] add(-infinity,+infinity)
+eval(erf(exp(-z/2)))[exato] erf(exp(mul(mul(-1,add(-infinity,+infinity)),1/2)))
+x = -inf[exato] -infinity
+y = -inf[exato] -infinity
+z = x + y[exato] -infinity
+eval(erf(exp(-z/2)))[exato] 1

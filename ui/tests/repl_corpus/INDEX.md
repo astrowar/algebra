@@ -2278,3 +2278,15 @@ com x, y ∈ {0, 1, 2, 3} (sin²+cos² → 1, exp(x)/exp(y) com x=y → 1, exp(l
 Descobriu e fechou: `has_real`/`has_positive` não reconheciam literais racionais
 (log(exp(2)) não dobrava), `conditional_rule` só rodava sob `refine` (agora em
 `candidate_impl` com `Assumptions{}`) e `abs` de literal não dobrava.
+
+## 439_op_especiais
+Matriz `Op(especial, especial)` que os corpora 437/438 não tinham: `eval(a OP b)`
+para a, b ∈ {0, 1, 2, −1, −2, √3, 999, π, e, I, inf, −inf, oo, −oo} e
+OP ∈ {+, −, *, /, ^} (980 linhas), `Fn(Op)` com infinito (exp/sin/erf) e o padrão
+`x = a; y = b; z = x + y; eval(erf(exp(-z/2)))` (81 pares). Descobriu e fechou:
+`∞ + finito` só dobrava para racionais (`inf + pi` ficava `add(+infinity,pi)`) e
+`∞ * π`/`∞ * √3` não dobravam. Predicado único `is_finite_real_term`/`finite_real_sign`
+em `ast_args.hpp` (π/e, potências de expoente ≥ 0; recusa base negativa fracionária —
+`inf + sqrt(-2)` dobrava errado para +infinity antes) usado por `fold_sum`,
+`candidate_impl` (Add e Mul, qualquer número de infinitos); `∞ − ∞`, `0·∞`, `∞ + I`
+e `∞ + x` ficam indeterminados/honestos.
