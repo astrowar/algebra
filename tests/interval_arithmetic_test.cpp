@@ -89,6 +89,29 @@ void scenario_relations_exatas() {
   check(!a.contains(Rational(5, 2)), "[F5] ponto externo é decidido por recusa de ordem estrita");
 }
 
+void scenario_scale_pow_zero_e_nomes() {
+  const RationalInterval a = make_interval(1, 1, 2, 1);
+  // scale(k) ≡ mul por ponto exato: [1,2]·2 = [2,4]; negativo inverte a ordem via mul.
+  const RationalInterval doubled = a.scale(Rational(2));
+  check(doubled.lower() == Rational(2) && doubled.upper() == Rational(4),
+        "[F5] [1,2].scale(2) = [2,4]");
+  const RationalInterval negated = a.scale(Rational(-1));
+  check(negated.lower() == Rational(-2) && negated.upper() == Rational(-1),
+        "[F5] [1,2].scale(-1) = [-2,-1] (ordem preservada pelo mul)");
+  // pow(0) = [1,1] (unidade); pow(1) = o próprio intervalo.
+  const auto zero_pow = a.pow(0);
+  check(zero_pow.has_value() && zero_pow->lower() == Rational(1) && zero_pow->upper() == Rational(1),
+        "[F5] [1,2]^0 = [1,1]");
+  const auto one_pow = a.pow(1);
+  check(one_pow.has_value() && one_pow->lower() == Rational(1) && one_pow->upper() == Rational(2),
+        "[F5] [1,2]^1 = [1,2]");
+  // Tabela de nomes de IntervalRefusal: todo valor tem literal.
+  check(std::string(interval_refusal_name(IntervalRefusal::Accepted)) == "aceito", "[NOME] aceito");
+  check(std::string(interval_refusal_name(IntervalRefusal::OrdemInvalida)) == "ordem_invalida", "[NOME] ordem-invalida");
+  check(std::string(interval_refusal_name(IntervalRefusal::ZeroNoIntervalo)) == "zero_no_intervalo", "[NOME] zero-no-intervalo");
+  check(std::string(interval_refusal_name(IntervalRefusal::RaizNaoPerfeita)) == "raiz_nao_perfeita", "[NOME] raiz-nao-perfeita");
+}
+
 }  // namespace
 
 static int symmath_suite_interval_arithmetic() {
@@ -96,6 +119,7 @@ static int symmath_suite_interval_arithmetic() {
   scenario("sonoridade_das_operacoes", scenario_sonoridade_das_operacoes);
   scenario("divisao_e_recusas", scenario_divisao_e_recusas);
   scenario("relations_exatas", scenario_relations_exatas);
+  scenario("scale_pow_zero_e_nomes", scenario_scale_pow_zero_e_nomes);
   return report("interval-arithmetic valida a sonoridade intervalar");
 }
 

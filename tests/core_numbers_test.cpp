@@ -230,6 +230,25 @@ void test_numeric_core_ast_borders() {
   const auto huge_in = numeric_from_expression(number(Integer::from_decimal("1208925819614629174706176")));
   check(huge_in.refusal == NumericRefusal::ForaDeLongLong && !huge_in.value.has_value(),
         "[F1/rollout] literal 2^80 é recusa nomeada 'fora_de_long_long', nunca truncamento");
+  // Nulo e ±∞: recusas nomeadas (nulo é ausência; estendido nunca vira double).
+  check(numeric_from_expression(Expression()).refusal == NumericRefusal::NaoNumerico,
+        "[F1/rollout] expressão nula é recusa nomeada, nunca trap");
+  check(numeric_from_expression(positive_infinity()).refusal == NumericRefusal::Estendido,
+        "[F1/rollout] +∞ é recusa nomeada 'estendido', nunca double infinito");
+  check(numeric_from_expression(make_mul({number(-1), positive_infinity()})).refusal ==
+            NumericRefusal::NaoNumerico,
+        "[F1/rollout] mul(-1,+∞) é forma composta: recusa 'nao_numerico' (só Extended direto é 'estendido')");
+  // Tabelas de nomes: todo valor tem literal.
+  check(std::string(numeric_kind_name(NumericKind::Integer)) == "integer", "[NOME] integer");
+  check(std::string(numeric_kind_name(NumericKind::Rational)) == "rational", "[NOME] rational");
+  check(std::string(numeric_kind_name(NumericKind::MachineReal)) == "machine-real", "[NOME] machine-real");
+  check(std::string(numeric_origin_name(NumericOrigin::Exact)) == "exact", "[NOME] exact");
+  check(std::string(numeric_origin_name(NumericOrigin::MachineApproximation)) == "machine-approximation", "[NOME] machine-approximation");
+  check(std::string(numeric_origin_name(NumericOrigin::ArbitraryApproximation)) == "arbitrary-approximation", "[NOME] arbitrary-approximation");
+  check(std::string(numeric_refusal_name(NumericRefusal::Accepted)) == "aceito", "[NOME] aceito");
+  check(std::string(numeric_refusal_name(NumericRefusal::NaoNumerico)) == "nao_numerico", "[NOME] nao_numerico");
+  check(std::string(numeric_refusal_name(NumericRefusal::ForaDeLongLong)) == "fora_de_long_long", "[NOME] fora_de_long_long");
+  check(std::string(numeric_refusal_name(NumericRefusal::Estendido)) == "estendido", "[NOME] estendido");
 
   // Facade → Expressão: exato volta EXATO; aproximado volta ROTULADO ~ (D29).
   const auto back_third = expression_from_numeric(NumericValue::rational(Rational(1, 3)));

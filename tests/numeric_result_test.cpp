@@ -81,6 +81,29 @@ void scenario_ponte_roots_ausencia() {
   const auto resultados = results_from_roots(vazio);
   check(resultados.empty(),
         "[F2] roots sem testemunho devolvem lista VAZIA — ausência, nunca zero mágico");
+  // Com testemunho: a ponte expõe as componentes re/im da PRIMEIRA raiz como NumericalResult.
+  const RootsResult com_raizes = n_roots(make_add({pow(X(), number(2)), number(-2)}), X());
+  check(!com_raizes.roots.empty(), "[F2] premissa: n_roots(x^2-2) acha raízes");
+  const auto pontes = results_from_roots(com_raizes);
+  check(pontes.size() == 2, "[F2] results_from_roots devolve re e im da primeira raiz");
+  if (pontes.size() == 2) {
+    const Rational re = pontes[0].value->value;
+    const Rational re_abs(re.is_negative() ? -re.numerator() : re.numerator(), re.denominator());
+    check(pontes[0].value.has_value() && re_abs > Rational(14, 10) && re_abs < Rational(15, 10),
+          "[F2] componente re da ponte sit em ±1.41 (±√2)");
+    check(pontes[1].value.has_value() && pontes[1].value->value == Rational(0),
+          "[F2] componente im da raiz real é 0");
+  }
+  // Tabela de nomes de NumericalMethod: todo valor tem literal.
+  check(std::string(numerical_method_name(NumericalMethod::Unspecified)) == "unspecified", "[NOME] unspecified");
+  check(std::string(numerical_method_name(NumericalMethod::Bisection)) == "bisection", "[NOME] bisection");
+  check(std::string(numerical_method_name(NumericalMethod::Newton)) == "newton", "[NOME] newton");
+  check(std::string(numerical_method_name(NumericalMethod::AdaptiveQuadrature)) == "adaptive-quadrature", "[NOME] adaptive-quadrature");
+  check(std::string(numerical_method_name(NumericalMethod::MultistepPECE)) == "multistep-pece", "[NOME] multistep-pece");
+  check(std::string(numerical_method_name(NumericalMethod::RungeKuttaDormandPrince)) == "runge-kutta-dormand-prince", "[NOME] runge-kutta-dormand-prince");
+  check(std::string(numerical_method_name(NumericalMethod::PatternSearch)) == "pattern-search", "[NOME] pattern-search");
+  check(std::string(numerical_method_name(NumericalMethod::WynnEpsilon)) == "wynn-epsilon", "[NOME] wynn-epsilon");
+  check(std::string(numerical_method_name(NumericalMethod::LinearInterpolation)) == "linear-interpolation", "[NOME] linear-interpolation");
 }
 
 // [F2/ROLLOUT] Todas as faces do módulo convergem para o MESMO contrato, espelhando status e
