@@ -104,9 +104,12 @@ std::optional<Rational> pi_coefficient(const Expression& angle) {
 // value mod P com value = n/d: (n mod d·P)/d — numerador reduzido pelo módulo escalado,
 // denominador permanece d (Rational normaliza por gcd na fábrica).
 std::optional<Rational> periodic_residue(const Rational& value, int period) {
-  const long long denominator = value.denominator().to_long_long();
-  if (!value.numerator().fits_long_long() || denominator > LLONG_MAX / period)
+  // Guarda ANTES de qualquer to_long_long() (denominador fora de long long trapa em
+  // reject_overflow — mesmo bug que analysis::residue_mod tinha).
+  if (!value.numerator().fits_long_long() || !value.denominator().fits_long_long())
     return std::nullopt;
+  const long long denominator = value.denominator().to_long_long();
+  if (denominator > LLONG_MAX / period) return std::nullopt;
   const long long scale = denominator * period;
   long long rem = value.numerator().to_long_long() % scale;
   if (rem < 0) rem += scale;

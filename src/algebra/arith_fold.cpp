@@ -412,7 +412,11 @@ Expression fold_pow(const Expression& expr) {
   const Expression base = fold_exact(ast_arg_at(expr, 0));
   const Expression exponent = fold_exact(ast_arg_at(expr, 1));
   const auto power = exponent.try_rational();
-  if (power && power->is_zero()) return number(1);
+  if (power && power->is_zero()) {
+    // 0^0 fica intacto (política DEC-09 de poly_canon/rules): só bases não-nulas dobram.
+    if (const auto lb = base.try_rational(); lb && lb->is_zero()) return make_pow(base, exponent);
+    return number(1);
+  }
   if (power && power->is_one()) return base;
   const auto literal_base = base.try_rational();
   if (power && literal_base)

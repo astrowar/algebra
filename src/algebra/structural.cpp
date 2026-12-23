@@ -364,10 +364,12 @@ std::optional<Expression> fold_linear(bool is_add, const std::vector<Expression>
 }
 
 // Potência EXATA de base racional por expoente INTEIRO. nullopt = leave intact
-// (expoente 0 — decisão 0^0 adiada — ou magnitude acima do teto, para não estourar custo).
+// (0^0 — política DEC-09 — ou magnitude acima do teto, para não estourar custo).
+// Expoente 0 com base NÃO-nula dobra para 1 (antes recusava todos os expoentes 0).
 std::optional<Expression> fold_rat_int_pow(const Rational& base, const Rational& expo) {
+  if (expo.is_zero()) return base.is_zero() ? std::nullopt : std::optional<Expression>{number(1)};
   const Integer& magnitude = expo.numerator().abs();
-  if (expo.is_zero() || magnitude.bit_length() > 13) return std::nullopt;  // |n| <= 8191
+  if (magnitude.bit_length() > 13) return std::nullopt;  // |n| <= 8191
   const unsigned exp = static_cast<unsigned>(magnitude.to_long_long());
   const Integer num = base.numerator().pow(exp);
   const Integer den = base.denominator().pow(exp);

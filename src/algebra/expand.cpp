@@ -96,7 +96,12 @@ Expression combine_powers(const Expression& expression, const Assumptions& assum
       if (ast_arg_count(expression) != 2) return expression;
       const Expression base = combine_powers(ast_arg_at(expression, 0), assumptions);
       const Expression exponent = combine_powers(ast_arg_at(expression, 1), assumptions);
-      if (expr_equal(exponent, number(0))) return number(1);
+      if (expr_equal(exponent, number(0))) {
+        // 0^0 fica intacto (política DEC-09): só bases não-nulas dobram para 1.
+        if (const auto lb = base.try_rational(); lb && lb->is_zero())
+          return make_pow(base, exponent);
+        return number(1);
+      }
       if (expr_equal(exponent, number(1))) return base;
       // Torre só com base interna NÃO-Mul: colapsar (w^e)^m → w^(e·m) com w produto muda a
       // forma que o provador de resíduo (ode_exact::expand_monomials) indexa por base
@@ -104,8 +109,10 @@ Expression combine_powers(const Expression& expression, const Assumptions& assum
       if (base.type() == NodeType::Pow && ast_arg_count(base) == 2 &&
           ast_arg_at(base, 0).type() != NodeType::Mul) {
         if (const auto m = exponent.try_rational(); m && m->is_integer()) {
+          // canon_rat_expr (não to_long_long): expoente inteiro gigante (ex.: 10^30)
+          // não trap — o expand do Mul dobra em aritmética racional, como fold_pow.
           const Expression merged = expand(
-              make_mul({ast_arg_at(base, 1), number(m->numerator().to_long_long())}), assumptions);
+              make_mul({ast_arg_at(base, 1), canon_rat_expr(*m)}), assumptions);
           if (!merged.is_null())
             return combine_powers(make_pow(ast_arg_at(base, 0), merged), assumptions);
         }
@@ -426,7 +433,7 @@ Expression piecewise_expand_node(const Expression& expression) {
       std::vector<PwCase> cases;
       const auto exp_value = exponent.try_rational();
       if (is_piecewise(base) && split_piecewise(base, &cases) && exp_value.has_value() &&
-          exp_value->is_integer() && exp_value->numerator().to_long_long() >= 0) {
+          exp_value->is_integer() && !exp_value->is_negative()) {
         std::vector<PwCase> out;
         for (const PwCase& c : cases) {
           Expression mapped;

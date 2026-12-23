@@ -65,9 +65,12 @@ std::optional<Rational> angle_coefficient(const Expression& argument) {
 // Resíduo mod período em [0, período), com guarda de overflow idêntica à disciplina dos
 // leitores vizinhos (denominadores pequenos; numerador cabível em long long).
 std::optional<Rational> residue_mod(const Rational& value, int period) {
-  const long long denominator = value.denominator().to_long_long();
-  if (!value.numerator().fits_long_long() || denominator > (std::numeric_limits<long long>::max() / period))
+  // Guarda ANTES de qualquer to_long_long() (denominador fora de long long trapa em
+  // reject_overflow — mesmo bug que special_values::periodic_residue tinha).
+  if (!value.numerator().fits_long_long() || !value.denominator().fits_long_long())
     return std::nullopt;
+  const long long denominator = value.denominator().to_long_long();
+  if (denominator > (std::numeric_limits<long long>::max() / period)) return std::nullopt;
   const long long scale = denominator * period;
   long long rem = value.numerator().to_long_long() % scale;
   if (rem < 0) rem += scale;
