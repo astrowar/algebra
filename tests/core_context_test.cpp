@@ -332,6 +332,49 @@ void test_shc024_card_case_and_or_not() {
 
 }  // namespace
 
+// Fábricas Result<Assumption>: sucessos e recusas nomeadas (InvalidArgument) por
+// validação de sujeito/escopo; has_even/has_odd consultam a paridade declarada;
+// tabela completa de predicate_kind_name.
+void test_fabricas_assumptions() {
+  const Expression f = abstract_function(Identifier{"F"});
+  const Expression x = symbol("x");
+  check(ok(even(f)) && value_of(even(f)).kind == PredicateKind::Even,
+        "even(f) de função abstrata é Assumption Even");
+  check(ok(odd(f)) && value_of(odd(f)).kind == PredicateKind::Odd, "odd(f) é Assumption Odd");
+  check(!ok(even(x)) && std::get<Error>(even(x)).kind == FailureKind::InvalidArgument,
+        "even(x) símbolo comum: InvalidArgument (paridade é de função)");
+  check(!ok(odd(Expression())) && std::get<Error>(odd(Expression())).kind == FailureKind::InvalidArgument,
+        "odd(nulo): InvalidArgument");
+  check(ok(injective(sin(x), number(0))) && value_of(injective(sin(x), number(0))).kind == PredicateKind::Injective,
+        "injective com domínio explícito é Assumption");
+  check(!ok(injective(Expression(), number(0))), "injective sujeito nulo: Error");
+  check(!ok(injective(sin(x), Expression())), "injective domínio nulo: Error");
+  check(ok(increasing_on(exp(x), number(0), number(1))) &&
+            ok(decreasing_on(make_mul({number(-1), x}), number(0), number(1))),
+        "increasing_on/decreasing_on com limites não-nulos são Assumptions");
+  check(!ok(increasing_on(Expression(), number(0), number(1))), "increasing_on sujeito nulo: Error");
+  check(!ok(decreasing_on(x, Expression(), number(1))), "decreasing_on limite nulo: Error");
+  check(!ok(function_of(x, Expression())), "function_of sem variável: Error");
+  const Assumptions hyps = assumptions({value_of(even(f)), value_of(odd(abstract_function(Identifier{"G"})))});
+  check(hyps.has_even(f) && !hyps.has_odd(f) && hyps.has_odd(abstract_function(Identifier{"G"})),
+        "has_even/has_odd consultam a paridade declarada por função");
+  // Tabela de nomes: todo valor do enum tem literal.
+  check(std::string(predicate_kind_name(PredicateKind::Real)) == "real", "[NOME] real");
+  check(std::string(predicate_kind_name(PredicateKind::Integer)) == "integer", "[NOME] integer");
+  check(std::string(predicate_kind_name(PredicateKind::Positive)) == "positive", "[NOME] positive");
+  check(std::string(predicate_kind_name(PredicateKind::Nonzero)) == "nonzero", "[NOME] nonzero");
+  check(std::string(predicate_kind_name(PredicateKind::Greater)) == "greater", "[NOME] greater");
+  check(std::string(predicate_kind_name(PredicateKind::Less)) == "less", "[NOME] less");
+  check(std::string(predicate_kind_name(PredicateKind::Equal)) == "equal", "[NOME] equal");
+  check(std::string(predicate_kind_name(PredicateKind::Even)) == "even", "[NOME] even");
+  check(std::string(predicate_kind_name(PredicateKind::Odd)) == "odd", "[NOME] odd");
+  check(std::string(predicate_kind_name(PredicateKind::Periodic)) == "periodic", "[NOME] periodic");
+  check(std::string(predicate_kind_name(PredicateKind::Injective)) == "injective", "[NOME] injective");
+  check(std::string(predicate_kind_name(PredicateKind::Increasing)) == "increasing", "[NOME] increasing");
+  check(std::string(predicate_kind_name(PredicateKind::Decreasing)) == "decreasing", "[NOME] decreasing");
+  check(std::string(predicate_kind_name(PredicateKind::FunctionOf)) == "function_of", "[NOME] function_of");
+}
+
 static int symmath_suite_core_context() {
   std::cout << "SymMath " << symmath_version() << " — modulo core-context\n";
   scenario("dec33_o1_enum_append_only", test_dec33_enum_append_only);
@@ -344,6 +387,7 @@ static int symmath_suite_core_context() {
   scenario("power_expand_inferencia", test_power_expand_inferencia_golden);
   scenario("politicas", test_politicas);
   scenario("atributos_simbolo", test_atributos_simbolo);
+  scenario("fabricas_assumptions", test_fabricas_assumptions);
   scenario("complexidade", test_complexidade);
   scenario("shc024_bijecao_nome_kind", test_shc024_bijecao_nome_kind);
   scenario("shc024_roundtrip_format_impresso", test_shc024_roundtrip_format_impresso);
