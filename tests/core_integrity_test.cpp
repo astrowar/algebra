@@ -277,6 +277,22 @@ void test_cabecalhos() {
         "cabeçalho funcional carrega o termo");
   // head_kind_name devolve string_view: comparar pelo KIND estável, nunca com nullptr.
   check(head_kind_name(HeadKind::Structural) == "structural", "kind nomeável para diagnóstico");
+  check(head_kind_name(HeadKind::Symbolic) == "symbolic", "nome symbolic");
+  check(head_kind_name(HeadKind::Functional) == "functional", "nome functional");
+  // operator==: kind diferente nunca é igual; mesmo kind compara o payload.
+  check(head(add({X(), Y()})) == head(add({X(), Y()})), "Head::== estrutural igual");
+  check(head(add({X(), Y()})) != head(mul({X(), Y()})), "Head::== distingue Add de Mul");
+  check(head(X()) == head(symbol("x")) && head(X()) != head(symbol("y")),
+        "Head::== simbólico por identidade");
+  check(head(custom_function(f, {X()})) == head(custom_function(f, {X()})),
+        "Head::== funcional por termo");
+  check(head(X()) != head(custom_function(f, {X()})), "Head::== kinds distintos não são iguais");
+  // Apply: a cabeça é o termo aplicado (primeiro filho).
+  const Expression applied = apply_to_args(X(), add({number(1), number(2)}));
+  const Head applied_head = head(applied);
+  check(applied_head.kind() == HeadKind::Functional &&
+            expr_equal(applied_head.functional_term(), X()),
+        "head(Apply) é o termo aplicado");
 }
 
 // Índices: base 1 (posição zero é ambígua e recusada); from_end exige n>=1; espécies de índice
@@ -288,6 +304,20 @@ void test_indices_e_traps() {
         "espécies de índice nunca se confundem (position ≠ from_end)");
   check(!index_equal(span(5, 2), position(5)), "span permissivo continua distinguível de Position");
   check(std::string(index_kind_name(IndexKind::Span)) != "", "kind de índice diagnosticável");
+  // Tabela de nomes: todo valor do enum tem literal.
+  check(std::string(index_kind_name(IndexKind::Position)) == "position", "nome Position");
+  check(std::string(index_kind_name(IndexKind::FromEnd)) == "from-end", "nome FromEnd");
+  check(std::string(index_kind_name(IndexKind::All)) == "all", "nome All");
+  check(std::string(index_kind_name(IndexKind::Span)) == "span", "nome Span");
+  // Identifier: ordem desempata por origem (User < Generated); hash consistente com ==.
+  const Identifier user_id{"x", Identifier::Origin::User};
+  const Identifier gen_id{"x", Identifier::Origin::Generated};
+  check(user_id < gen_id && !(gen_id < user_id),
+        "Identifier<: texto igual desempata por origem (User < Generated)");
+  check(std::hash<Identifier>{}(user_id) == std::hash<Identifier>{}(user_id),
+        "hash<Identifier> determinístico (mesmo identificador, mesmo hash)");
+  check(std::hash<Identifier>{}(user_id) != std::hash<Identifier>{}(Identifier{"y", Identifier::Origin::User}),
+        "hash<Identifier> distingue textos distintos");
 }
 
 // Motivos de falha: None NÃO é falha; NotSupported/ResourceLimit são falhas explícitas;

@@ -181,6 +181,33 @@ void scenario_n_sum_semi_infinito() {
   check(std::string(sum_method_name(SumMethod::WynnEpsilon)) == "wynn-epsilon", "[NSUM] nome wynn-epsilon");
 }
 
+// Tabelas de nomes de NumericStatus/NumericWarning + guardas de dígitos de n_value.
+void scenario_nomes_status_e_guardas() {
+  check(std::string(numeric_status_name(NumericStatus::Converged)) == "converged", "[NOME] converged");
+  check(std::string(numeric_status_name(NumericStatus::GoalNotReached)) == "goal-not-reached", "[NOME] goal-not-reached");
+  check(std::string(numeric_status_name(NumericStatus::EvaluationLimit)) == "evaluation-limit", "[NOME] evaluation-limit");
+  check(std::string(numeric_status_name(NumericStatus::RecursionLimit)) == "recursion-limit", "[NOME] recursion-limit");
+  check(std::string(numeric_status_name(NumericStatus::NonIntegrableSingularity)) == "non-integrable-singularity", "[NOME] non-integrable-singularity");
+  check(std::string(numeric_status_name(NumericStatus::StepTooSmall)) == "step-too-small", "[NOME] step-too-small");
+  check(std::string(numeric_status_name(NumericStatus::Diverged)) == "diverged", "[NOME] diverged");
+  check(std::string(numeric_status_name(NumericStatus::NotConverged)) == "not-converged", "[NOME] not-converged");
+  check(std::string(numeric_warning_name(NumericWarning::InteriorSingularity)) == "interior-singularity", "[NOME] interior-singularity");
+  check(std::string(numeric_warning_name(NumericWarning::GoalAboveWorkingPrecision)) == "goal-above-working-precision", "[NOME] goal-above-working-precision");
+  check(std::string(numeric_warning_name(NumericWarning::ConvergenceNotVerified)) == "convergence-not-verified", "[NOME] convergence-not-verified");
+  check(std::string(numeric_warning_name(NumericWarning::ExtrapolationUsed)) == "extrapolation-used", "[NOME] extrapolation-used");
+  check(std::string(numeric_warning_name(NumericWarning::SlowConvergence)) == "slow-convergence", "[NOME] slow-convergence");
+  check(std::string(numeric_warning_name(NumericWarning::BoundaryDigitized)) == "boundary-digitized", "[NOME] boundary-digitized");
+  // Digitos <= 0: Error tipado (InvalidArgument), nunca trap nem valor fabricado.
+  const auto bad = n_value(number(1), 0);
+  check(!ok(bad) && std::holds_alternative<Error>(bad) &&
+            std::get<Error>(bad).kind == FailureKind::InvalidArgument,
+        "[GUARDA] n_value com digitos=0 => Error InvalidArgument");
+  const auto bad_complex = n_value_complex(number(1), -3);
+  check(!ok(bad_complex) && std::holds_alternative<Error>(bad_complex) &&
+            std::get<Error>(bad_complex).kind == FailureKind::InvalidArgument,
+        "[GUARDA] n_value_complex com digitos<0 => Error InvalidArgument");
+}
+
 }  // namespace
 
 static int symmath_suite_numeric_result() {
@@ -190,6 +217,7 @@ static int symmath_suite_numeric_result() {
   scenario("ponte_roots_ausencia", scenario_ponte_roots_ausencia);
   scenario("rollout_faces", scenario_rollout_faces);
   scenario("n_sum_semi_infinito", scenario_n_sum_semi_infinito);
+  scenario("nomes_status_e_guardas", scenario_nomes_status_e_guardas);
   return report("numeric-result valida o contrato unificado");
 }
 

@@ -13,12 +13,8 @@ namespace symmath {
 /// True quando o nó é Symbol (identidade de usuário/gerador).
 /// Predicado puro: expressão nula ou outra espécie => false.
 SYMMATH_API bool is_symbol(const Expression& expression);
-/// True para Constant (pi/e/i): identidade SEM valor numérico até o caminho numérico opt-in.
-SYMMATH_API bool is_constant(const Expression& expression);
-/// True para Rational (inclui Inteiros — denominator == 1).
-SYMMATH_API bool is_rational(const Expression& expression);
-/// True para os operadores estruturais binários/uniários Add / Mul / Pow.
-SYMMATH_API bool is_operator(const Expression& expression);  // Add / Mul / Pow
+// is_constant / is_rational / is_operator removidos: zero chamadores (código morto,
+// audit de cobertura gcov — o tipo do nó é consultado direto via Expression::type()).
 
 /// Identidade do símbolo; AUSÊNCIA tipada: qualquer outro tipo (inclusive Constant)
 /// devolve `Identifier()` vazio — nunca um texto inventado.

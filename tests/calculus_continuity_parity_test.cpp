@@ -129,6 +129,31 @@ static int symmath_suite_calculus_continuity_parity() {
   return report("parity/classify_continuity_at validos");
 }
 
+void scenario_nomes_e_null() {
+  // Tabela de nomes: todo valor do enum tem literal.
+  check(std::string(continuity_class_name(ContinuityClass::Continuous)) == "continuous", "nome continuous");
+  check(std::string(continuity_class_name(ContinuityClass::Removable)) == "removable", "nome removable");
+  check(std::string(continuity_class_name(ContinuityClass::Jump)) == "jump", "nome jump");
+  check(std::string(continuity_class_name(ContinuityClass::Infinite)) == "infinite", "nome infinite");
+  check(std::string(continuity_class_name(ContinuityClass::Oscillatory)) == "oscillatory", "nome oscillatory");
+  check(std::string(continuity_class_name(ContinuityClass::Undetermined)) == "undetermined", "nome undetermined");
+  // Operando nulo: recusa tipada (InvalidArgument), nunca trap.
+  const Expression x = symbol("x");
+  check(classify_continuity_at(Expression(), x, number(0)).failure == FailureKind::InvalidArgument,
+        "classify_continuity_at com f nulo => InvalidArgument");
+  check(classify_continuity_at(x, Expression(), number(0)).failure == FailureKind::InvalidArgument,
+        "classify_continuity_at com variavel nula => InvalidArgument");
+  check(classify_continuity_at(x, x, Expression()).failure == FailureKind::InvalidArgument,
+        "classify_continuity_at com ponto nulo => InvalidArgument");
+}
+
 }  // namespace
 
+int symmath_suite_calculus_continuity_parity_extra() {
+  std::cout << "SymMath — CONTINUITY (nomes + null) \n";
+  scenario("nomes_e_null", scenario_nomes_e_null);
+  return report("continuity nomes/null validos");
+}
+
 SYM_MATH_REGISTER("calculus_continuity_parity", "calculus", symmath_suite_calculus_continuity_parity)
+SYM_MATH_REGISTER("continuity_names_null", "calculus", symmath_suite_calculus_continuity_parity_extra)
