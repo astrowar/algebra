@@ -76,6 +76,37 @@ void scenario_limit_nested_vazio() {
         "[NESTED] limit_nested com lista vazia => InvalidArgument");
 }
 
+void scenario_limit_vector_e_nested() {
+  // limit_vector: mesma ponto para todos os elementos do List, em ordem.
+  const Expression vec = list({make_pow(X(), number(2)), make_mul({number(2), X()})});
+  const LimitVectorResult ok_vec = limit_vector(vec, limit_point(X(), number(3)));
+  check(ok_vec.failure == FailureKind::None && ok_vec.components.size() == 2,
+        "[VECTOR] limit_vector([x^2, 2x], x, 3) resolve os dois componentes");
+  if (ok_vec.components.size() == 2) {
+    check(expr_equal(ok_vec.components[0].value, number(9)) &&
+              expr_equal(ok_vec.components[1].value, number(6)),
+          "[VECTOR] componentes 9 e 6");
+  }
+  // Entrada sem nó List: InvalidArgument nomeado.
+  check(limit_vector(X(), limit_point(X(), number(3))).failure == FailureKind::InvalidArgument,
+        "[VECTOR] limit_vector sem List => InvalidArgument");
+  // limit_nested com dois pontos: lim(lim(x, x, 2), y, 1) — o primeiro resolve, o segundo opera.
+  const LimitResult nested = limit_nested(make_add({X(), symbol("y")}),
+                                          std::vector<LimitPoint>{limit_point(X(), number(2)),
+                                                                  limit_point(symbol("y"), number(1))});
+  check(nested.status == LimitStatus::Exists && expr_equal(nested.value, number(3)),
+        "[NESTED] limit_nested(x+y, x->2, y->1) = 3");
+  // limit_multivariate: GAP documentado — ausência honesta (NotSupported), nunca palpite.
+  check(limit_multivariate(X(), std::vector<LimitPoint>{limit_point(X(), number(1))}).failure ==
+            FailureKind::NotSupported,
+        "[MULTIVARIATE] limite multivariado simultâneo => NotSupported (gap documentado)");
+  // Alvo estendido não-∞ (ComplexInfinity/Indeterminate): Unknown honesto.
+  check(limit(X(), limit_point(X(), complex_infinity())).status == LimitStatus::Unknown,
+        "[EXTENDED] alvo ComplexInfinity => Unknown honesto");
+  check(limit(X(), limit_point(X(), indeterminate())).status == LimitStatus::Unknown,
+        "[EXTENDED] alvo Indeterminate => Unknown honesto");
+}
+
 }  // namespace
 
 static int symmath_suite_calculus_limit_api() {
@@ -85,6 +116,7 @@ static int symmath_suite_calculus_limit_api() {
   scenario("forma_equacao_de_alvo", scenario_forma_equacao_de_alvo);
   scenario("politica_always_condicoes", scenario_politica_always_condicoes);
   scenario("limit_nested_vazio", scenario_limit_nested_vazio);
+  scenario("limit_vector_e_nested", scenario_limit_vector_e_nested);
   return report("calculus_limit_api valida a porta limit");
 }
 

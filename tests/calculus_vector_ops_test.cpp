@@ -338,6 +338,40 @@ static int symmath_suite_calculus_vector_ops() {
         "gradiente 64-var conclusor (porta vector<>): trabalho O(n) delegado às máquinas vigentes");
   });
 
+  scenario("guardas_restantes_e_nomes", [] {
+  // Guardas por face: vars vazias e campo não-List recusam com literal nomeado.
+  const Expression x = X(), y = Y(), z = Z();
+  check(gradient(x, {}).failure == FailureKind::InvalidArgument &&
+            lit_eq(gradient(x, {}).reason, "vector_ops_empty_vars"),
+        "gradient vars vazias => 'vector_ops_empty_vars'");
+  check(jacobian(x, {}).failure == FailureKind::InvalidArgument,
+        "jacobian vars vazias => InvalidArgument");
+  check(jacobian(list({}), {diff_var(x)}).failure == FailureKind::InvalidArgument &&
+            lit_eq(jacobian(list({}), {diff_var(x)}).reason, "vector_field_not_a_list"),
+        "jacobian(List vazia) => 'vector_field_not_a_list'");
+  // Escalar vira linha única por convenção: jacobian(x, {x}) = [[1]].
+  check(jacobian(x, {diff_var(x)}).failure == FailureKind::None,
+        "jacobian(escalar) vira linha única por convenção");
+  check(divergence(list({x}), {}).failure == FailureKind::InvalidArgument &&
+            lit_eq(divergence(list({x}), {}).reason, "vector_ops_empty_vars"),
+        "divergence vars vazias => 'vector_ops_empty_vars'");
+  // Hessiano com segunda derivada bloqueada: função do usuário (sem definição) na
+  // segunda ordem — canal bloqueado com índice, nunca placeholder.
+  const Expression u = custom_function(Identifier{"u"}, {x, y});
+  const HessianResult blocked_h = hessian(u, {diff_var(x), diff_var(y)});
+  check(blocked_h.failure == FailureKind::NotSupported,
+        "hessian de função do usuário sem definição => bloqueado NotSupported");
+  // Tabelas de nomes completas.
+  check(std::string(critical_point_class_name(CriticalPointClass::StrictMin)) == "strict_min", "[NOME] strict_min");
+  check(std::string(critical_point_class_name(CriticalPointClass::StrictMax)) == "strict_max", "[NOME] strict_max");
+  check(std::string(critical_point_class_name(CriticalPointClass::Saddle)) == "saddle", "[NOME] saddle");
+  check(std::string(critical_point_class_name(CriticalPointClass::Degenerate)) == "degenerate", "[NOME] degenerate");
+  check(std::string(critical_point_class_name(CriticalPointClass::NotACriticalPoint)) == "not_a_critical_point", "[NOME] not_a_critical_point");
+  check(std::string(critical_point_class_name(CriticalPointClass::Unverified)) == "unverified", "[NOME] unverified");
+  check(std::string(hessian_certainty_name(HessianCertainty::VerifiedSymmetric)) == "verified_symmetric", "[NOME] verified-symmetric");
+  check(std::string(hessian_certainty_name(HessianCertainty::ReportedUnverified)) == "reported_unverified", "[NOME] reported-unverified");
+  });
+
   return report("operacoes vetoriais multivariadas (N1/N2/N10) validadas contra GT Wolfram");
 }
 
