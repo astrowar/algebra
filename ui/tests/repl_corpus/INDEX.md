@@ -2265,3 +2265,16 @@ alias vivo e `eval(y)` dava 11). `eval` dobra `Fn` de argumento fechado numéric
 (`c·±∞ → ±∞`, `exp(±∞)`, `log(+∞)`, `erf/si/ei(±∞)`, `sqrt(+∞)`, `abs/sinh/cosh(±∞)`);
 `log(-∞)` e `sqrt(-∞)` ficam intactos (fora do domínio real). Identidades ímpar/par e
 `sqrt(-1)` ficam não-redutíveis (lacuna compartilhada com `simplify`, não específica de eval).
+
+## 438_cadeias_mutacao_op
+Cadeias multi-variável `x = ..`, `y = ..`, `a = ..`, `b = ..`, `z = a*x + b*y` com
+`eval(Fn(z))` e `eval(Fn(-z))` (exp, log, sin, cos, sqrt, erf, si, ei, abs, sinh, cosh)
+sobre z ∈ {0, 1, 2, −1, −4, 3/2, 11, 13, 999, π, π/2, √3} — propagação deve dobrar
+exatamente como o literal (z=π → sin(z)=0; z=π/2 → sin(z)=1). Seção de mutação:
+redefinir x/y/a/b depois de `z` NÃO muda `eval(z)` (captura no ato); redefinir `z`
+recalcula (11 → 1080 → 980). Op(F1, F2): `eval(F1(x) ± F2(y))`, `eval(F1(x) * F2(y))`,
+divisão/potência e `eval(F1(F2(x)))`, `eval(F1(x² + y))`, `eval(log(exp(x + y)))`
+com x, y ∈ {0, 1, 2, 3} (sin²+cos² → 1, exp(x)/exp(y) com x=y → 1, exp(log(x*y)) → x*y).
+Descobriu e fechou: `has_real`/`has_positive` não reconheciam literais racionais
+(log(exp(2)) não dobrava), `conditional_rule` só rodava sob `refine` (agora em
+`candidate_impl` com `Assumptions{}`) e `abs` de literal não dobrava.

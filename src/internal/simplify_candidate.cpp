@@ -102,6 +102,17 @@ std::optional<Expression> candidate_impl(const Expression& expr, CanonBudget& bu
     if (auto hit = extended_value_rule(base)) return hit;     // exp/log(±infinito)
     if (auto hit = inverse_value_rule(base)) return hit;      // inversas trigonométricas notáveis
     if (auto hit = inverse_rule(base)) return hit;
+    // Composição log(exp u)=u / exp(log u)=u sob Assumptions{}: dispara só para u literal
+    // racional (has_real/has_positive literais em core/assumptions.cpp); u simbólico exige
+    // declaração e fica com o caminho refine. Antes só trig_id_node_rule chamava isto.
+    if (auto hit = conditional_rule(base, Assumptions{})) return hit;
+    // abs de literal racional: |r| por aritmética (abs(3)->3, abs(-1)->1). absolute_rule
+    // só roda sob refine; ±∞ já cai em extended_value_rule.
+    if (base.fn_kind() == FnKind::Abs && ast_arg_count(base) == 1) {
+      if (const auto lit = ast_arg_at(base, 0).try_rational())
+        return lit->sign() < 0 ? make_mul({number(-1), ast_arg_at(base, 0)})
+                                : ast_arg_at(base, 0);
+    }
   }
   if (base.type() != NodeType::Add) {
     /* Propaga a reconstrucao quando um filho foi reduzido: medido — descartava-se a forma

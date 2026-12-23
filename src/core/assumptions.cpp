@@ -41,6 +41,9 @@ Assumptions Assumptions::with(const Assumption& item) const {
 }
 
 bool Assumptions::has_real(const Expression& x) const {
+  // Literal racional é real por aritmética (sem declaração) — sem isto, log(exp(2))
+  // não dobrava: a regra de composição exigia has_real(2).
+  if (x.try_rational()) return true;
   return std::any_of(items_.begin(), items_.end(), [&](const Assumption& a) {
     return a.kind == PredicateKind::Real && expr_equal(a.subject, x);
   });
@@ -54,7 +57,9 @@ bool Assumptions::has_integer(const Expression& n) const {
 
 // COR-07: inferencia Sound e trivial embutida na consulta — greater(x, c) com c racional
 // nao-negativo prova x > 0, logo has_positive responde por declaracao OU por essa unica regra.
+// Literal racional positivo é positivo por aritmética (abs(1) -> 1, sqrt(2^2) -> 2).
 bool Assumptions::has_positive(const Expression& x) const {
+  if (const auto literal = x.try_rational()) return literal->sign() > 0;
   return std::any_of(items_.begin(), items_.end(), [&](const Assumption& a) {
     if (a.kind == PredicateKind::Positive && expr_equal(a.subject, x)) return true;
     if (a.kind != PredicateKind::Greater || !expr_equal(a.lhs, x)) return false;
@@ -64,6 +69,9 @@ bool Assumptions::has_positive(const Expression& x) const {
 }
 
 bool Assumptions::has_nonzero(const Expression& x) const {
+  // Só declaração: literal racional é decidido pelo ramo exato dos chamadores
+  // (ex.: sign_from_hypotheses -> Rational), e responder true aqui desviaria
+  // sign(-3) de Negative para NonZero (medido em inequalities_test).
   return std::any_of(items_.begin(), items_.end(), [&](const Assumption& a) {
     return a.kind == PredicateKind::Nonzero && expr_equal(a.subject, x);
   });

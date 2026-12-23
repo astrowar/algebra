@@ -43,8 +43,8 @@ eval(si(x))[exato] 0
 eval(si(-x))[exato] 0
 eval(ei(x))[exato] ei(0)
 eval(ei(-x))[exato] ei(0)
-eval(abs(x))[exato] abs(0)
-eval(abs(-x))[exato] abs(0)
+eval(abs(x))[exato] 0
+eval(abs(-x))[exato] 0
 eval(sinh(x))[exato] 0
 eval(sinh(-x))[exato] 0
 eval(cosh(x))[exato] 1
@@ -66,8 +66,8 @@ eval(si(x))[exato] si(1)
 eval(si(-x))[exato] si(-1)
 eval(ei(x))[exato] ei(1)
 eval(ei(-x))[exato] ei(-1)
-eval(abs(x))[exato] abs(1)
-eval(abs(-x))[exato] abs(-1)
+eval(abs(x))[exato] 1
+eval(abs(-x))[exato] 1
 eval(sinh(x))[exato] sinh(1)
 eval(sinh(-x))[exato] sinh(-1)
 eval(cosh(x))[exato] cosh(1)
@@ -89,8 +89,8 @@ eval(si(x))[exato] si(2)
 eval(si(-x))[exato] si(-2)
 eval(ei(x))[exato] ei(2)
 eval(ei(-x))[exato] ei(-2)
-eval(abs(x))[exato] abs(2)
-eval(abs(-x))[exato] abs(-2)
+eval(abs(x))[exato] 2
+eval(abs(-x))[exato] 2
 eval(sinh(x))[exato] sinh(2)
 eval(sinh(-x))[exato] sinh(-2)
 eval(cosh(x))[exato] cosh(2)
@@ -112,8 +112,8 @@ eval(si(x))[exato] si(-1)
 eval(si(-x))[exato] si(1)
 eval(ei(x))[exato] ei(-1)
 eval(ei(-x))[exato] ei(1)
-eval(abs(x))[exato] abs(-1)
-eval(abs(-x))[exato] abs(1)
+eval(abs(x))[exato] 1
+eval(abs(-x))[exato] 1
 eval(sinh(x))[exato] sinh(-1)
 eval(sinh(-x))[exato] sinh(1)
 eval(cosh(x))[exato] cosh(-1)
@@ -135,8 +135,8 @@ eval(si(x))[exato] si(-2)
 eval(si(-x))[exato] si(2)
 eval(ei(x))[exato] ei(-2)
 eval(ei(-x))[exato] ei(2)
-eval(abs(x))[exato] abs(-2)
-eval(abs(-x))[exato] abs(2)
+eval(abs(x))[exato] 2
+eval(abs(-x))[exato] 2
 eval(sinh(x))[exato] sinh(-2)
 eval(sinh(-x))[exato] sinh(2)
 eval(cosh(x))[exato] cosh(-2)
@@ -181,8 +181,8 @@ eval(si(x))[exato] si(999)
 eval(si(-x))[exato] si(-999)
 eval(ei(x))[exato] ei(999)
 eval(ei(-x))[exato] ei(-999)
-eval(abs(x))[exato] abs(999)
-eval(abs(-x))[exato] abs(-999)
+eval(abs(x))[exato] 999
+eval(abs(-x))[exato] 999
 eval(sinh(x))[exato] sinh(999)
 eval(sinh(-x))[exato] sinh(-999)
 eval(cosh(x))[exato] cosh(999)
