@@ -152,7 +152,14 @@ Expression combine_powers(const Expression& expression, const Assumptions& assum
           exponents.push_back(exponent);
         } else {
           const Expression merged = expand(make_add({exponents[slot], exponent}), assumptions);
-          if (merged.is_null()) continue;
+          // expand é não-nulo por construção (expand_children/rebuild_node sempre constroem),
+          // mas NUNCA descartar um fator silenciosamente: se um dia for nulo, preserva o
+          // fator como está em vez de `continue` (que o faria sumir do produto quando
+          // merged_any virar true por outra fusão).
+          if (merged.is_null()) {
+            preserved.push_back(make_pow(base, exponent));
+            continue;
+          }
           exponents[slot] = merged;
           merged_any = true;
         }

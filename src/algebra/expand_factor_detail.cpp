@@ -16,6 +16,8 @@
 // discipline; exceeding it yields the named budget-refusal channel instead of an unbounded loop.
 #include "algebra/expand_factor_detail.hpp"
 
+#include "internal/sqrt_detail.hpp"   // [REUSE] detail::exact_sqrt — raiz exata compartilhada
+
 #include <cstddef>
 #include <algorithm>
 #include <string>
@@ -86,37 +88,10 @@ void mark_abort(const char** slot, const char* reason) {
 // nullopt inalcançável como recusa honesta, nunca como palpite.
 Rational reciprocal_of(const Rational& r) { return Rational(r.denominator(), r.numerator()); }
 
-// --- Raiz quadrada exata de Inteiro >= 0 (Newton inteira; sem ponto flutuante) ---------------
-
-Integer isqrt_floor(const Integer& n) {
-  if (n.is_zero()) return Integer();
-  Integer x = Integer(2).pow(static_cast<unsigned>(n.bit_length() / 2));  // x >= raiz real
-  while (true) {
-    const Integer next = (x + n / x) / Integer(2);
-    if (!(next < x)) break;
-    x = next;
-  }
-  while (x * x > n) x = x - Integer(1);          // correções finais exatas
-  while ((x + Integer(1)) * (x + Integer(1)) <= n) x = x + Integer(1);
-  return x;
-}
-
-bool int_square_root(const Integer& n, Integer* out) {
-  const Integer root = isqrt_floor(n);
-  if (root * root != n) return false;
-  *out = root;
-  return true;
-}
-
-// Quadrado perfeito racional: fração reduzida => numerador E denominador quadrados perfeitos.
-bool rat_square_root(const Rational& r, Rational* out) {
-  if (r.sign() <= 0) return false;
-  Integer rn, rd;
-  if (!int_square_root(r.numerator(), &rn)) return false;
-  if (!int_square_root(r.denominator(), &rd)) return false;
-  *out = Rational(rn, rd);
-  return true;
-}
+// Raiz quadrada exata: versao UNICA e detail::exact_sqrt (internal/sqrt_detail.hpp).
+// A copia local tinha chute inicial 2^(bits/2) que fica ABAIXO da raiz com bits impar:
+// o Newton parava de imediato e o laco de correcao subia de 1 em 1 (factor(x^2 - 1.96e18*y^2)
+// fazia ~326M iteracoes). O dono usa 2^ceil(bits/2) >= raiz e converge para baixo.
 
 // --- Conteúdo de Gauss e escala ------------------------------------------------
 CanonPoly negate_poly(const CanonPoly& poly) {
@@ -419,7 +394,10 @@ bool square_monomial(const MonoKey& mono, const Rational& coeff, MonoKey* half, 
     if (pair.second % 2 != 0) return false;
     pair.second /= 2;
   }
-  return rat_square_root(coeff, root);
+  const auto exact = detail::exact_sqrt(coeff);
+  if (!exact) return false;
+  *root = *exact;
+  return true;
 }
 
 bool try_diff_squares(const CanonPoly& poly, SquarePair* out) {
