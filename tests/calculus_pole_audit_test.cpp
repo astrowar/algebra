@@ -700,6 +700,48 @@ void test_pi_frac_bounds_e_momentos_gaussianos() {
              "GAUSS-MOM: ∫₀^∞ x⁴·e^{−x²} dx = 3√π/8 EXATO (G&R 3.331)");
 }
 
+// Itens G&R cap. 3 da rodada de cobertura (itens 1–9): dominância log/x, Dirichlet (Si),
+// Euler–Mascheroni (Ei/γ), quártica por simetria, Beta simbólica e momentos ímpares.
+void test_gr_cap3_itens_1_9() {
+  const IntegrationResult log_tail = integrate_definite(
+      log(X()) / pow(X(), 2), IteratedRange{X(), N(1), positive_infinity()});
+  check(status_is(log_tail, IntegrationStatus::Closed) &&
+            value_equals_rational(log_tail, 1, 1),
+        "GR-1: ∫₁^∞ log(x)/x² dx = 1 EXATO (dominância log/x no motor de limites)");
+  const IntegrationResult dirichlet = integrate_definite(
+      sin(X()) / X(), IteratedRange{X(), N(0), positive_infinity()});
+  check(status_is(dirichlet, IntegrationStatus::Closed),
+        "GR-3: ∫₀^∞ sin(x)/x dx fecha via primitiva Si + si_tail");
+  check_dump(dirichlet.value, "mul(1/2,pi)", "GR-3: ∫₀^∞ sin(x)/x dx = π/2 EXATO (Dirichlet)");
+  const IntegrationResult gamma_result = integrate_definite(
+      log(X()) * exp(mul({N(-1), X()})), IteratedRange{X(), N(0), positive_infinity()});
+  check(status_is(gamma_result, IntegrationStatus::Closed),
+        "GR-2: ∫₀^∞ log(x)·e^{−x} dx fecha (Γ'(1) = −γ)");
+  check_dump(gamma_result.value, "mul(-1,gamma)", "GR-2: valor = −γ EXATO");
+  const IntegrationResult quartic = integrate_definite(
+      N(1) / (N(1) + pow(X(), 4)), IteratedRange{X(), N(0), positive_infinity()});
+  check(status_is(quartic, IntegrationStatus::Closed),
+        "GR-4: ∫₀^∞ dx/(1+x⁴) fecha (simetria x→1/x)");
+  check_dump(quartic.value, "mul(1/2,pi,pow(2,-1/2))",
+             "GR-4: valor = π/(2√2) EXATO (G&R 3.253.4)");
+  const IntegrationResult cubic = integrate_definite(
+      N(1) / (N(1) + pow(X(), 3)), IteratedRange{X(), N(0), positive_infinity()});
+  check(status_is(cubic, IntegrationStatus::Closed),
+        "GR-5: ∫₀^∞ dx/(1+x³) fecha (cancelamento de logs na cauda)");
+  const IntegrationResult beta_result = integrate_definite(
+      pow(X(), symbol("a") - N(1)) * pow(N(1) - X(), symbol("b") - N(1)),
+      IteratedRange{X(), N(0), N(1)});
+  check(beta_result.status == IntegrationStatus::Conditional &&
+            beta_result.value == beta(symbol("a"), symbol("b")),
+        "GR-9: ∫₀¹ x^{a−1}(1−x)^{b−1} dx = Beta(a, b) sob a, b > 0 (condições viajam)");
+  const IntegrationResult odd_moment = integrate_definite(
+      pow(X(), 3) * exp(mul({N(-1), pow(X(), 2)})),
+      IteratedRange{X(), N(0), positive_infinity()});
+  check(status_is(odd_moment, IntegrationStatus::Closed) &&
+            value_equals_rational(odd_moment, 1, 2),
+        "GR-7: ∫₀^∞ x³·e^{−x²} dx = 1/2 EXATO (momento ímpar)");
+}
+
 // BUG-C (rotulo de recusa contradiz a hipotese): com 'assume b != 0' o sinal de b esta INDETERMINADO
 // — nem positivo nem negativo declarado. A causa antiga caía em NegativeParameterBranch por
 // !has_positive, nomeando um sinal negativo que ninguem declarou (literal mente contra a tabela de
@@ -1112,6 +1154,7 @@ static int symmath_suite_calculus_pole_audit() {
   scenario("abs_split_aditividade", test_abs_split_aditividade);
   scenario("improper_duas_semiretas", test_improper_duas_semiretas);
   scenario("pi_frac_bounds_e_momentos_gaussianos", test_pi_frac_bounds_e_momentos_gaussianos);
+  scenario("gr_cap3_itens_1_9", test_gr_cap3_itens_1_9);
   scenario("diint_nonzero_declared_names_sign_undetermined",
            test_diint_nonzero_declared_names_sign_undetermined);
   scenario("diint_detector_parametrico_estavel", test_diint_detector_parametrico_estavel);

@@ -34,6 +34,12 @@ const FnSpec kTable[] = {
      * primitiva NÃO declarada aqui (a linha ∫e^(−x²)=(√π/2)erf vive em integrate.cpp e é confirmada
      * pelo oráculo); erf(0)=0 via NotableAtZero ativa fold/numérico automaticamente. */
     {FnKind::Erf,     kFamilyNone,        DerivShape::GaussianExp,        +1, FnKind::None, false, FnKind::None, PrimitiveOuter::None, +1, false, FnKind::None, +1, +1, NotableAtZero::Zero, false},
+    /* [SI/EI] integrais especiais de 1-argumento: derivadas próprias (sin u/u, e^u/u);
+     * sem família (gates trig/exp/log não as veem); Si(0)=0 via NotableAtZero; Ei(0) ausente
+     * (singularidade logarítmica: Absent). Beta é bivariada: sem derivada nesta fatia. */
+    {FnKind::Si,      kFamilyNone,        DerivShape::SinOverU,           +1, FnKind::None, false, FnKind::None, PrimitiveOuter::None, +1, false, FnKind::None, +1, +1, NotableAtZero::Zero, false},
+    {FnKind::Ei,      kFamilyNone,        DerivShape::ExpOverU,           +1, FnKind::None, false, FnKind::None, PrimitiveOuter::None, +1, false, FnKind::None, +1, +1, NotableAtZero::Absent, false},
+    {FnKind::Beta,    kFamilyNone,        DerivShape::None,               +1, FnKind::None, false, FnKind::None, PrimitiveOuter::None, +1, false, FnKind::None, +1, +1, NotableAtZero::Absent, false},
 };
 
 }  // namespace

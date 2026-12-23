@@ -393,7 +393,7 @@ static void test_banner(void) {
    * O pin fixa o numero ATUAL;
    * qualquer outra adicao ao catalogo tem de atualiza-lo aqui de proposito,
    * nunca por regeneracao silenciosa. */
-  HT_CHECK(strstr(buf, "83 funcs") != NULL);
+  HT_CHECK(strstr(buf, "86 funcs") != NULL);
   HT_CHECK(strstr(buf, "3 consts") != NULL);
   HT_CHECK(strstr(buf, ":help") != NULL);
   /* overflow devolve apresentacao vazia, nunca truncamento/lixo */

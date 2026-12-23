@@ -48,6 +48,9 @@ typedef enum {
 static const char* const catalog_fns[] = {
   "sin", "cos", "tan", "exp", "log", "gamma", "abs",
   "arcsin", "arccos", "arctan", "sinh", "cosh", "tanh", "erf", "floor", "sign",
+  /* [SI/EI/BETA] integrais especiais (FnKind append-only): Si = ∫ sin(t)/t, Ei = ∫ e^t/t,
+   * Beta(a,b) = Γ(a)Γ(b)/Γ(a+b) (G&R 3.381). Conversão via fn_kind_of (mesma bijeção). */
+  "si", "ei", "beta",
   /* [LN-ALIAS] Arbitragem do dono (dois relatos na tela): a notação matemática corrente para logaritmo
    * natural é ln, e o catálogo fechado só conhecia 'log'. Recusar ali obriga o usuário a traduzir na
    * cabeça; aceitar como ALIAS de log remove um atrito sem inventar semântica nova — mesmo objeto,

@@ -445,6 +445,20 @@ std::optional<Expression> fold_fn_trans(FnKind kind, const Expression& arg) {
     case FnKind::Log: result = std::log(v.value); break;
     case FnKind::Gamma: result = std::tgamma(v.value); break;  // polo em inteiros <= 0 -> inf -> ausencia
     case FnKind::Erf: result = std::erf(v.value); break;
+    case FnKind::Si: {
+      // Si(x) por série de Taylor: Σ (−1)^k x^{2k+1}/((2k+1)(2k+1)!), recorrência de termos;
+      // teto de 80 termos com critério de convergência (termo < 1e-14·(1+|soma|)).
+      double term = v.value;
+      result = term;
+      bool converged = false;
+      for (int k = 0; k < 80; ++k) {
+        term = -term * (v.value * v.value) / ((2.0 * k + 2.0) * (2.0 * k + 3.0));
+        result += term;
+        if (std::fabs(term) < 1e-14 * (1.0 + std::fabs(result))) { converged = true; break; }
+      }
+      if (!converged) return Expression();
+      break;
+    }
     case FnKind::Floor: result = std::floor(v.value); break;
     case FnKind::Sign:
       result = v.value > 0.0 ? 1.0 : v.value < 0.0 ? -1.0 : 0.0;

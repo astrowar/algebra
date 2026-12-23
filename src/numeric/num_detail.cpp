@@ -159,6 +159,8 @@ std::optional<double> combine(const std::vector<Expression>& args, const Express
   return acc;
 }
 
+std::optional<double> si_series(double x);   // definido abaixo (série de Taylor de Si)
+
 std::optional<double> fn_double(FnKind kind, double arg) {
   switch (kind) {
     case FnKind::Sin: return std::sin(arg);
@@ -179,8 +181,24 @@ std::optional<double> fn_double(FnKind kind, double arg) {
                                           : std::optional<double>(0.0);
     case FnKind::Erf: return std::erf(arg);
     case FnKind::Floor: return std::floor(arg);
-    default: return std::nullopt;
+    case FnKind::Si: return si_series(arg);
+    default: return std::nullopt;   // Ei/Beta: 2-arg ou sem avaliação numérica nesta fatia
   }
+}
+
+// Si(x) = Σ_{k=0}^∞ (−1)^k · x^{2k+1} / ((2k+1)·(2k+1)!): recorrência de termos
+// t_{k+1} = −t_k·x²/((2k+2)(2k+3)). Convergente para todo x; teto de 80 termos com
+// critério de convergência honesto (termo < 1e-14·(1+|soma|)) — fora, ausência.
+std::optional<double> si_series(double x) {
+  if (!std::isfinite(x)) return std::nullopt;
+  double term = x;   // k = 0: x/(1·1!)
+  double sum = term;
+  for (int k = 0; k < 80; ++k) {
+    term = -term * (x * x) / ((2.0 * k + 2.0) * (2.0 * k + 3.0));
+    sum += term;
+    if (std::fabs(term) < 1e-14 * (1.0 + std::fabs(sum))) return sum;
+  }
+  return std::nullopt;
 }
 
 // Caminho EXATO por nó: Adição/Multiplicação reduzem via canon_rat_* (única aritmética racional do

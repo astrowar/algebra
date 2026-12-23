@@ -91,7 +91,18 @@ enum class FnKind {
   // [POLYGAMMA] APPEND-ONLY: PolyGamma(n, z) — função poligama; n == 0 é o digamma
   // ψ(z). Forma fechada de somas racionais de polos simples (Σ c/(k+a) e
   // quadráticas irredutíveis sobre ℚ, via ℚ(i)).
-  PolyGamma
+  PolyGamma,
+  // [BETA] APPEND-ONLY: Beta(a, b) = Γ(a)Γ(b)/Γ(a+b) — forma fechada de
+  // ∫₀¹ x^{a−1}(1−x)^{b−1} dx (G&R 3.381). Bivariada: sem derivada simbólica
+  // nesta fatia (DerivShape::None); numérico via Gamma (n_value).
+  Beta,
+  // [SI] APPEND-ONLY: Si(x) = ∫₀^x sin(t)/t dt — primitiva do sinc (G&R 2.11x).
+  // Derivada sin(u)/u·u' (DerivShape::SinOverU); Si(±∞) = ±π/2 (Dirichlet).
+  Si,
+  // [EI] APPEND-ONLY: Ei(x) = −∫_{−x}^{∞} e^{−t}/t dt (x<0: −∫_x^0 e^t/t dt).
+  // Derivada e^u/u·u' (DerivShape::ExpOverU); primitiva de e^{−x}/x e de
+  // log(x)·e^{−x} (Ei(1−x)). Numérico fora desta fatia (ausência honesta).
+  Ei
 };
 
 /// Borda de parsing: converte um nome externo no enumerador do catálogo.
@@ -557,6 +568,9 @@ SYMMATH_API Expression tan(const Expression& x);
 SYMMATH_API Expression exp(const Expression& x);
 SYMMATH_API Expression log(const Expression& x);
 SYMMATH_API Expression gamma(const Expression& x);
+SYMMATH_API Expression beta(const Expression& a, const Expression& b);
+SYMMATH_API Expression si(const Expression& x);
+SYMMATH_API Expression ei(const Expression& x);
 SYMMATH_API Expression abs(const Expression& x);
 /// sqrt(x) ≡ `pow(x, 1/2)` por construção (não há Kind dedicado).
 SYMMATH_API Expression sqrt(const Expression& x);  // representada como potencia de expoente 1/2

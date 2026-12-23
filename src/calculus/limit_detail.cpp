@@ -989,6 +989,8 @@ bool polynomial_factor(const Expression& expression, const Expression& variable)
   return false;
 }
 
+std::optional<int> affine_slope_sign(const Expression& argument, const Expression& variable);
+
 std::optional<Expression> exponential_tail(const Expression& expression, const Expression& variable,
                                            ExtendedKind kind) {
   /* [GAMMA-TAIL] soma de caudas: primitivas por partes chegam como ADD de termos dominados
@@ -1016,8 +1018,12 @@ std::optional<Expression> exponential_tail(const Expression& expression, const E
     /* [GAMMA-TAIL] fator polinomial aceito na classe: e^{ax} domina TODO polinômio em ±∞
      * (n aplicações de l'Hôpital reduzem o grau até constante/e^{|a|x}). Antes estes shapes
      * caíam em Unknown (split_rat rejeita átomos Fn); nenhum caso já RESOLVIDO muda — a regra
-     * só converte ausências em fatos provados. */
+     * só converte ausências em fatos provados. Log de argumento afim também é dominado pela
+     * exponencial (log(x)·e^{−x} -> 0): aceito na mesma classe de fator dominado. */
     if (polynomial_factor(factor, variable)) continue;
+    if (factor.type() == NodeType::Fn && factor.fn_kind() == FnKind::Log &&
+        ast_arg_count(factor) == 1 && affine_slope_sign(ast_arg_at(factor, 0), variable))
+      continue;
     if (tail || factor.type() != NodeType::Fn || factor.fn_kind() != FnKind::Exp ||
         ast_arg_count(factor) != 1)
       return std::nullopt;
@@ -1298,6 +1304,34 @@ std::optional<Expression> erf_tail(const Expression& expression, const Expressio
 std::optional<Expression> composite_tail(const Expression& expression, const Expression& variable,
                                          ExtendedKind kind, CanonBudget& budget);
 
+// Ei(affine): Ei(z) -> 0 quando z -> -inf e -> +inf quando z -> +inf (Ei(z) ~ e^z/z).
+std::optional<Expression> ei_tail(const Expression& expression, const Expression& variable,
+                                  ExtendedKind kind) {
+  if (expression.type() != NodeType::Fn || expression.fn_kind() != FnKind::Ei ||
+      ast_arg_count(expression) != 1)
+    return std::nullopt;
+  const auto slope_sign = affine_slope_sign(ast_arg_at(expression, 0), variable);
+  if (!slope_sign || *slope_sign == 0) return std::nullopt;
+  const int side = kind == ExtendedKind::PosInfinity ? 1 : -1;
+  if (*slope_sign * side < 0) return number(0);
+  return positive_infinity();
+}
+
+// Si(affine) -> ±π/2: Si é ímpar, monótona e limitada; o sinal é o da inclinação vezes o
+// lado (±∞). Fecha ∫₀^∞ sin(x)/x = π/2 (Dirichlet) via primitiva Si(x) da row_si.
+std::optional<Expression> si_tail(const Expression& expression, const Expression& variable,
+                                  ExtendedKind kind) {
+  if (expression.type() != NodeType::Fn || expression.fn_kind() != FnKind::Si ||
+      ast_arg_count(expression) != 1)
+    return std::nullopt;
+  const auto slope_sign = affine_slope_sign(ast_arg_at(expression, 0), variable);
+  if (!slope_sign || *slope_sign == 0) return std::nullopt;
+  const int side = kind == ExtendedKind::PosInfinity ? 1 : -1;
+  const auto coeff = canon_rat_div(Rational{*slope_sign * side}, Rational{2});
+  if (!coeff) return std::nullopt;
+  return calc_detail::fold_exact(make_mul({canon_rat_expr(*coeff), constant("pi")}));
+}
+
 // Combinacao de logs c_i·log(p_i) (p_i polinomios em x): o grau ponderado D = Σ c_i·deg(p_i)
 // decide a cauda em +∞ — D > 0 ⇒ +∞, D < 0 ⇒ −∞, D = 0 com todos os coeficientes lideres 1 ⇒ 0
 // (o produto p_i^{c_i} -> 1). Fecha o cancelamento de 1/(1+x^3): (1/3)·log(1+x) − (1/6)·log(x^2)
@@ -1370,6 +1404,20 @@ PointResult infinite_limit(const Expression& expression, const Expression& varia
     TRACE_STEP("limit/erf_tail", expression, *erft,
                "cauda erf: c·erf(a.x+b) em ±inf vale ±c (erf ímpar/monótona/limitada; escala com "
                "constantes positivas conhecidas permitida)");
+    return result;
+  }
+  if (const auto ei_value = ei_tail(expression, variable, kind)) {
+    result.status = LimitStatus::Exists;
+    result.value = *ei_value;
+    TRACE_STEP("limit/ei_tail", expression, *ei_value,
+               "Ei(affine) -> 0 se argumento -> -inf; -> +inf se -> +inf (Ei(z) ~ e^z/z)");
+    return result;
+  }
+  if (const auto si_value = si_tail(expression, variable, kind)) {
+    result.status = LimitStatus::Exists;
+    result.value = *si_value;
+    TRACE_STEP("limit/si_tail", expression, *si_value,
+               "Si(affine) -> +/-pi/2 pelo sinal da inclinação (Si ímpar, limitada)");
     return result;
   }
   if (const auto log_combo = log_combination_tail(expression, variable, kind)) {

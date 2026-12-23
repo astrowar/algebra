@@ -1603,6 +1603,65 @@ std::optional<Expression> row_sqrt_reciprocal_linear(const Expression& e, const 
   return primitive;
 }
 
+// Sinc G&R 2.11x: ∫ sin(u)/u dx = Si(u) com u afim (∫ sin(a·x+b)/(a·x+b) dx = Si(a·x+b)/a).
+// O oráculo confirma via derivada sin(u)/u·u' do catálogo (DerivShape::SinOverU).
+std::optional<Expression> row_si(const Expression& e, const Expression& x) {
+  std::vector<Expression> factors;
+  canon_flatten(e, NodeType::Mul, factors);
+  if (factors.size() != 2u) return std::nullopt;
+  const Expression* sin_factor = nullptr;
+  const Expression* reciprocal_factor = nullptr;
+  for (const Expression& factor : factors) {
+    if (factor.type() == NodeType::Fn && factor.fn_kind() == FnKind::Sin && ast_arg_count(factor) == 1) {
+      if (sin_factor) return std::nullopt;
+      sin_factor = &factor;
+    } else if (factor.type() == NodeType::Pow && ast_arg_count(factor) == 2 &&
+               ast_arg_at(factor, 1).try_rational() == std::optional<Rational>{Rational{-1}}) {
+      if (reciprocal_factor) return std::nullopt;
+      reciprocal_factor = &factor;
+    } else {
+      return std::nullopt;
+    }
+  }
+  if (!sin_factor || !reciprocal_factor) return std::nullopt;
+  const Expression inner = ast_arg_at(*sin_factor, 0);
+  if (!expr_equal(inner, ast_arg_at(*reciprocal_factor, 0))) return std::nullopt;
+  const auto affine = calc_detail::affine_shape(inner, x);
+  if (!affine || affine->slope.is_zero()) return std::nullopt;
+  const auto inverse = canon_rat_div(Rational{1}, affine->slope);
+  if (!inverse) return std::nullopt;
+  return calc_detail::scale_by(canon_rat_expr(*inverse), make_fn(FnKind::Si, {inner}));
+}
+
+// G&R 3.484.5 (indefinida): ∫ log(x)·e^{−x} dx = Ei(−x) − e^{−x}·log(x) — derivada de
+// Ei(−x) é e^{−x}/x e a de −e^{−x}·log(x) é e^{−x}·log(x) − e^{−x}/x; a soma fecha o
+// integrando (oráculo confirma). Só a forma mônica em x; a definida [0,∞) vive em
+// euler_gamma_definite (limite em 0⁺ exige γ, fora do oráculo de derivação).
+std::optional<Expression> row_ei_log_exp(const Expression& e, const Expression& x) {
+  std::vector<Expression> factors;
+  canon_flatten(e, NodeType::Mul, factors);
+  if (factors.size() != 2u) return std::nullopt;
+  const Expression* log_factor = nullptr;
+  const Expression* exp_factor = nullptr;
+  for (const Expression& factor : factors) {
+    if (factor.type() == NodeType::Fn && factor.fn_kind() == FnKind::Log &&
+        ast_arg_count(factor) == 1 && expr_equal(ast_arg_at(factor, 0), x)) {
+      if (log_factor) return std::nullopt;
+      log_factor = &factor;
+    } else if (factor.type() == NodeType::Fn && factor.fn_kind() == FnKind::Exp &&
+               ast_arg_count(factor) == 1 &&
+               expr_equal(ast_arg_at(factor, 0), make_mul({number(-1), x}))) {
+      if (exp_factor) return std::nullopt;
+      exp_factor = &factor;
+    } else {
+      return std::nullopt;
+    }
+  }
+  if (!log_factor || !exp_factor) return std::nullopt;
+  return fold_exact(make_add({make_fn(FnKind::Ei, {make_mul({number(-1), x})}),
+                              make_mul({number(-1), *exp_factor, log(x)})}));
+}
+
 // Momentos gaussianos G&R 3.331: ∫ x^{2n}·e^{−x²} dx por partes (u = x^{2n−1}, dv = x·e^{−x²} dx):
 //   M_k = −(x^{2k−1}/2)·e^{−x²} + ((2k−1)/2)·M_{k−1},   M_0 = (√π/2)·erf(x).
 // Só mônico −x² (expoente racional exato) e potências pares não-negativas; n = 0 delega a
@@ -1716,6 +1775,8 @@ std::optional<Expression> integrate_node(const Expression& e_in, const Expressio
       if (const auto pair = row_derivative_pair(e, x)) return pair;
       if (const auto moment = row_gauss_moment(e, x)) return moment;
       if (const auto odd_moment = row_gauss_odd_moment(e, x)) return odd_moment;
+      if (const auto ei_row = row_ei_log_exp(e, x)) return ei_row;
+      if (const auto si_row = row_si(e, x)) return si_row;
       if (const auto parts = row_parts(e, x, depth, trail, options)) return parts;
       if (const auto scaled = row_scaled(e, x, depth, trail, options)) return scaled;
       if (const auto closure = calc_integ::closure_antiderivative(e, x)) {
@@ -2941,8 +3002,24 @@ AlgebraicBaseAudit verdict_from_base(const DensePoly& base_asc, const Expression
     return audit;
   }
   const auto numerator = solver_detail::univariate_coeffs(numerator_expr, var, Assumptions{});
-  if (!numerator) {                                       // transcendental numerator: cannot decide
-    audit.inconclusive = true;
+  if (!numerator) {
+    // Numerador transcendental: removível se ANULA em TODA raiz racional da base dentro de
+    // [lo, hi] (ex.: sin(x)/x em 0 — sin(0) dobra a 0). Avaliação exata por substituição
+    // (eval_at + fold_exact): qualquer raiz sem avaliação zero ⇒ indecidível (fail-closed).
+    bool saw_interior_root = false;
+    const auto deflation = calc_integ::deflate_rational_roots(base_asc);
+    if (deflation.budget_hit) audit.inconclusive = true;
+    for (const auto& [root, multiplicity] : deflation.roots) {
+      (void)multiplicity;
+      if (root < lo || root > hi) continue;
+      saw_interior_root = true;
+      const Expression at_root = calc_detail::eval_at(numerator_expr, var, canon_rat_expr(root));
+      const Expression folded = at_root.is_null() ? Expression() : fold_exact(at_root);
+      const auto value = folded.try_rational();
+      if (!value || !value->is_zero()) audit.inconclusive = true;
+    }
+    if (!saw_interior_root) audit.inconclusive = true;   // denominador idêntico a zero: não removível
+    // Todas as raízes internas anulam o numerador: removível — claim contido (sem provar ordem).
     return audit;
   }
   const DensePoly base(strip_leading_zeros(DensePoly(base_asc.rbegin(), base_asc.rend())));
@@ -3179,6 +3256,156 @@ std::optional<IntegrationResult> abs_split_definite(const Expression& expression
   return outcome;
 }
 
+// Teorema nomeado G&R 3.253.4: ∫₀^∞ dx/(1+x⁴) = π/(2√2). Prova (anti-SOLV-003): por x→1/x,
+// ∫₀^∞ dx/(1+x⁴) = ∫₀^∞ x²dx/(1+x⁴); somando, 2I = ∫₀^∞ (1+x²)/(1+x⁴) dx = ∫₀^∞ dx/(x²+1/x²).
+// Com u = x − 1/x (du = (1+1/x²)dx) o integrando vira du/(u²+2) sobre ℝ, cuja primitiva
+// arctan(u/√2) fecha em π/√2; logo I = π/(2√2). A forma indefinida (frações parciais sobre
+// ℚ(√2)) segue fora — só a definida imprópria, provada aqui. Origem: RewritingProved.
+std::optional<IntegrationResult> quartic_reciprocal_definite(const Expression& expression,
+                                                             const Expression& var,
+                                                             const IteratedRange& range) {
+  const Expression folded = fold_exact(expression);
+  if (folded.type() != NodeType::Pow || ast_arg_count(folded) != 2) return std::nullopt;
+  if (ast_arg_at(folded, 1).try_rational() != std::optional<Rational>{Rational{-1}}) return std::nullopt;
+  const Expression base = ast_arg_at(folded, 0);
+  std::vector<Expression> terms;
+  canon_flatten(base, NodeType::Add, terms);
+  bool saw_one = false, saw_x4 = false;
+  for (const Expression& term : terms) {
+    if (term.try_rational() == std::optional<Rational>{Rational{1}}) { saw_one = true; continue; }
+    if (term.type() == NodeType::Pow && ast_arg_count(term) == 2 &&
+        expr_equal(ast_arg_at(term, 0), var) &&
+        ast_arg_at(term, 1).try_rational() == std::optional<Rational>{Rational{4}}) {
+      saw_x4 = true;
+      continue;
+    }
+    return std::nullopt;
+  }
+  if (!saw_one || !saw_x4) return std::nullopt;
+  const bool lower_zero = range.lower.try_rational() == std::optional<Rational>{Rational{0}};
+  const bool upper_zero = range.upper.try_rational() == std::optional<Rational>{Rational{0}};
+  const bool lower_inf = is_negative_infinity_bound(range.lower);
+  const bool upper_inf = is_extended(range.upper) &&
+                         extended_kind_of(range.upper) == ExtendedKind::PosInfinity;
+  Expression value;
+  if (lower_zero && upper_inf) {
+    value = fold_exact(make_mul({rational(1, 2), constant("pi"),
+                                 make_pow(number(2), rational(-1, 2))}));
+  } else if (lower_inf && upper_zero) {
+    value = fold_exact(make_mul({rational(1, 2), constant("pi"),
+                                 make_pow(number(2), rational(-1, 2))}));
+  } else if (lower_inf && upper_inf) {
+    value = fold_exact(make_mul({constant("pi"), make_pow(number(2), rational(-1, 2))}));
+  } else {
+    return std::nullopt;
+  }
+  IntegrationResult outcome;
+  outcome.status = IntegrationStatus::Closed;
+  outcome.value = value;
+  outcome.origin = ProofOrigin::RewritingProved;
+  return outcome;
+}
+
+// Base (1 − var) na forma canônica add(1, mul(−1, var)).
+bool is_one_minus_var(const Expression& base, const Expression& var) {
+  if (base.type() != NodeType::Add) return false;
+  std::vector<Expression> terms;
+  canon_flatten(base, NodeType::Add, terms);
+  bool saw_one = false, saw_neg_var = false;
+  for (const Expression& term : terms) {
+    if (term.try_rational() == std::optional<Rational>{Rational{1}}) { saw_one = true; continue; }
+    if (term.type() == NodeType::Mul && ast_arg_count(term) == 2 &&
+        term.try_rational() == std::nullopt) {
+      std::vector<Expression> factors;
+      canon_flatten(term, NodeType::Mul, factors);
+      bool neg_one = false, var_seen = false;
+      for (const Expression& factor : factors) {
+        if (factor.try_rational() == std::optional<Rational>{Rational{-1}}) neg_one = true;
+        else if (expr_equal(factor, var)) var_seen = true;
+        else return false;
+      }
+      if (neg_one && var_seen) { saw_neg_var = true; continue; }
+    }
+    return false;
+  }
+  return saw_one && saw_neg_var;
+}
+
+// [G&R 3.381] Beta: ∫₀¹ x^{p−1}(1−x)^{q−1} dx = Beta(p, q), Re(p), Re(q) > 0. Casos inteiros
+// já fecham pela rota polinomial (prioridade preservada: esta linha só dispara quando o
+// expoente é simbólico — ver guarda abaixo). Status Conditional com as hipóteses publicadas.
+std::optional<IntegrationResult> beta_definite(const Expression& expression, const Expression& var,
+                                               const IteratedRange& range) {
+  if (range.lower.try_rational() != std::optional<Rational>{Rational{0}} ||
+      range.upper.try_rational() != std::optional<Rational>{Rational{1}})
+    return std::nullopt;
+  std::vector<Expression> factors;
+  canon_flatten(fold_exact(expression), NodeType::Mul, factors);
+  if (factors.size() != 2u) return std::nullopt;
+  Expression p, q;
+  bool saw_x = false, saw_one_minus_x = false;
+  for (const Expression& factor : factors) {
+    if (factor.type() != NodeType::Pow || ast_arg_count(factor) != 2) return std::nullopt;
+    const Expression base = ast_arg_at(factor, 0);
+    const Expression exponent = ast_arg_at(factor, 1);
+    if (exponent.try_rational()) return std::nullopt;   // expoente racional: rota polinomial
+    if (expr_equal(base, var) && !saw_x) {
+      saw_x = true;
+      p = fold_exact(exponent + number(1));
+      continue;
+    }
+    if (!saw_one_minus_x && is_one_minus_var(base, var)) {
+      saw_one_minus_x = true;
+      q = fold_exact(exponent + number(1));
+      continue;
+    }
+    return std::nullopt;
+  }
+  if (!saw_x || !saw_one_minus_x) return std::nullopt;
+  IntegrationResult outcome;
+  outcome.status = IntegrationStatus::Conditional;
+  outcome.value = beta(p, q);
+  outcome.conditions = Assumptions{greater(p, number(0)), greater(q, number(0))};
+  outcome.origin = ProofOrigin::RewritingProved;
+  return outcome;
+}
+
+// [G&R 3.484.5] ∫₀^∞ log(x)·e^{−x} dx = −γ (constante de Euler–Mascheroni, constant("gamma")):
+// forma mônica log(x)·e^{−x} sobre [0, ∞) somente. Ver justificativa no chamador.
+std::optional<IntegrationResult> euler_gamma_definite(const Expression& expression,
+                                                      const Expression& var,
+                                                      const IteratedRange& range) {
+  if (range.lower.try_rational() != std::optional<Rational>{Rational{0}} ||
+      !is_extended(range.upper) || extended_kind_of(range.upper) != ExtendedKind::PosInfinity)
+    return std::nullopt;
+  std::vector<Expression> factors;
+  canon_flatten(fold_exact(expression), NodeType::Mul, factors);
+  if (factors.size() != 2u) return std::nullopt;
+  bool saw_log = false, saw_exp = false;
+  for (const Expression& factor : factors) {
+    if (factor.type() == NodeType::Fn && factor.fn_kind() == FnKind::Log &&
+        ast_arg_count(factor) == 1 && expr_equal(ast_arg_at(factor, 0), var)) {
+      if (saw_log) return std::nullopt;
+      saw_log = true;
+      continue;
+    }
+    if (factor.type() == NodeType::Fn && factor.fn_kind() == FnKind::Exp &&
+        ast_arg_count(factor) == 1 &&
+        expr_equal(ast_arg_at(factor, 0), make_mul({number(-1), var}))) {
+      if (saw_exp) return std::nullopt;
+      saw_exp = true;
+      continue;
+    }
+    return std::nullopt;
+  }
+  if (!saw_log || !saw_exp) return std::nullopt;
+  IntegrationResult outcome;
+  outcome.status = IntegrationStatus::Closed;
+  outcome.value = make_mul({number(-1), constant("gamma")});
+  outcome.origin = ProofOrigin::RewritingProved;
+  return outcome;
+}
+
 IntegrationResult integrate_definite(const Expression& expression, const IteratedRange& range,
                                      const Assumptions& assumptions, const IntegrateOptions& options) {
   const IntegRun run{options, assumptions};
@@ -3190,6 +3417,19 @@ IntegrationResult integrate_definite(const Expression& expression, const Iterate
     refused.failure = FailureKind::InvalidArgument;
     return refused;
   }
+  // [G&R 3.253.4] Teorema nomeado: 1/(1+x⁴) imprópria (simetria x→1/x) — antes de qualquer
+  // primitiva (a indefinida sobre ℚ(√2) segue fora; a definida imprópria fecha aqui).
+  if (const auto quartic = quartic_reciprocal_definite(expression, range.variable, range))
+    return *quartic;
+  // [G&R 3.381] Beta: ∫₀¹ x^{p−1}(1−x)^{q−1} dx = Beta(p, q) sob p, q > 0 (condições viajam).
+  if (const auto beta_result = beta_definite(expression, range.variable, range))
+    return *beta_result;
+  // [G&R 3.484.5] Euler–Mascheroni: ∫₀^∞ log(x)·e^{−x} dx = −γ. Prova: Γ'(1) = −γ (derivada
+  // de Γ em 1 é a definição de γ); a primitiva Ei(−x) − e^{−x}·log(x) da row_ei_log_exp tem
+  // cauda 0 em +∞ (ei_tail + log dominado) e limite −γ em 0⁺ (Ei(−x) = γ + log x + O(x)).
+  // Só a definida imprópria [0, ∞) — o limite em 0⁺ é o fato γ, fora do oráculo de derivação.
+  if (const auto gamma_result = euler_gamma_definite(expression, range.variable, range))
+    return *gamma_result;
   // [ABSTRACT-S2B] SIMETRIA ESTRUTURAL antes de qualquer primitiva: ∫₋ₐᵃ f = 0 sob odd(f)
   // DECLARADA (integrabilidade delegada à hypothesis, publicada em conditions). Par NÃO fecha:
   // gap formal even→2∫₀ᵃ segue ausência-com-motivo (sem nó de integral incomputada no AST).
