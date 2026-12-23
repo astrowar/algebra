@@ -655,7 +655,8 @@ std::optional<std::vector<std::pair<Rational, Rational>>> parse_simple_poles(
         continue;
       }
       if (factor.type() != NodeType::Pow || ast_arg_count(factor) != 2) return std::nullopt;
-      if (*ast_arg_at(factor, 1).try_rational() != Rational(-1)) return std::nullopt;
+      const auto exponent = ast_arg_at(factor, 1).try_rational();
+      if (!exponent || *exponent != Rational(-1)) return std::nullopt;   // expoente não-racional: fora
       Rational shift(0);
       if (!expr_equal(ast_arg_at(factor, 0), index)) {
         std::vector<Expression> parts;
