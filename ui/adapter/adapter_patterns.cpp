@@ -87,13 +87,15 @@ Pattern typed_blank(const std::string& name, const std::string& head) {
 
 /* --- parser de padrões ---------------------------------------------------- */
 
-struct PatternParser {
+// Cursor de texto comum aos dois parsers (PatternParser e TemplateParser):
+// campos e helpers skip_ws/peek/eat/parse_ident eram copias identicas.
+struct TextCursorParser {
   const char* text;
   std::size_t pos = 0;
   bool failed = false;
 
   void skip_ws() {
-    while (text[pos] == ' ' || text[pos] == '\t') ++pos;
+    while (text[pos] == ' ' || text[pos] == '	') ++pos;
   }
   char peek() {
     skip_ws();
@@ -107,13 +109,6 @@ struct PatternParser {
     }
     return false;
   }
-  bool expect(char c) {
-    if (!eat(c)) {
-      failed = true;
-      return false;
-    }
-    return true;
-  }
   std::string parse_ident() {
     skip_ws();
     if (!is_alpha_c(text[pos])) {
@@ -123,6 +118,16 @@ struct PatternParser {
     const std::size_t start = pos;
     while (is_alnum_c(text[pos])) ++pos;
     return std::string(text + start, pos - start);
+  }
+};
+
+struct PatternParser : TextCursorParser {
+  bool expect(char c) {
+    if (!eat(c)) {
+      failed = true;
+      return false;
+    }
+    return true;
   }
   bool parse_int(long long* out) {
     skip_ws();
@@ -430,37 +435,7 @@ struct PatternParser {
 
 /* --- parser de templates (lado direito de `replace`) --------------------- */
 
-struct TemplateParser {
-  const char* text;
-  std::size_t pos = 0;
-  bool failed = false;
-
-  void skip_ws() {
-    while (text[pos] == ' ' || text[pos] == '\t') ++pos;
-  }
-  char peek() {
-    skip_ws();
-    return text[pos];
-  }
-  bool eat(char c) {
-    skip_ws();
-    if (text[pos] == c) {
-      ++pos;
-      return true;
-    }
-    return false;
-  }
-  std::string parse_ident() {
-    skip_ws();
-    if (!is_alpha_c(text[pos])) {
-      failed = true;
-      return {};
-    }
-    const std::size_t start = pos;
-    while (is_alnum_c(text[pos])) ++pos;
-    return std::string(text + start, pos - start);
-  }
-
+struct TemplateParser : TextCursorParser {
   Expression parse_expr() { return parse_add(); }
   Expression parse_add() {
     Expression left = parse_mul();
