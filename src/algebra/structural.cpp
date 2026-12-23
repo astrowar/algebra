@@ -13,6 +13,7 @@
 #include "internal/node_build.hpp"
 #include "internal/nonzero_canon.hpp"   // detail::nonzero_item (versão única)
 #include "internal/poly_canon.hpp"
+#include "numeric/num_detail.hpp"      // num_detail::rational_to_double (versão única)
 
 #include <cmath>
 #include <memory>
@@ -302,15 +303,14 @@ GuardedExpression substitute(const GuardedExpression& guarded, const Expression&
 
 namespace {
 
-// Visão double defensiva: Numeric direto; Rational somente quando num e den cabem em
-// long long (fits_long_long evita o LANÇA de to_long_long fora do intervalo).
+// Visão double defensiva: Numeric direto; Rational via num_detail::rational_to_double
+// (dona única — trata magnitudes além de long long via decimal, não falha como a cópia
+// local anterior, que exigia fits_long_long nos dois lados).
 struct DoubleView { bool ok = false; double value = 0.0; };
 
 DoubleView rational_to_double(const Rational& value) {
-  if (!value.numerator().fits_long_long() || !value.denominator().fits_long_long()) return {};
-  const double num = static_cast<double>(value.numerator().to_long_long());
-  const double den = static_cast<double>(value.denominator().to_long_long());
-  return {true, num / den};
+  const auto converted = num_detail::rational_to_double(value);
+  return converted ? DoubleView{true, *converted} : DoubleView{};
 }
 
 DoubleView as_double(const Expression& value) {

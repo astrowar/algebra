@@ -142,18 +142,10 @@ std::optional<Rational> poly_eval_at(const CanonPoly& poly, AtomId atom,
 
 namespace {
 
-// Termo líder léxico local (espelha a ordem de canon_poly_div sem expor detalhe interno).
-const MonoKey* lead_mono_local(const CanonPoly& poly) {
-  if (poly.empty()) return nullptr;
-  const MonoKey* best = &poly.begin()->first;
-  for (const auto& [mono, coeff] : poly)
-    if (*best < mono) best = &mono;
-  return best;
-}
 
 // Reduz o líder a unidade: gcd mônico (coeficiente líder == 1).
 CanonPoly monic_scale(const CanonPoly& poly) {
-  const MonoKey* lead = lead_mono_local(poly);
+  const MonoKey* lead = canon_poly_lead_mono(poly);
   if (lead == nullptr) return poly;
   const auto inverse = canon_rat_div(Rational(1), poly.at(*lead));
   if (!inverse) return poly;

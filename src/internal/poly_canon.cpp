@@ -520,16 +520,17 @@ std::optional<CanonPoly> canon_poly_mul(const CanonPoly& left, const CanonPoly& 
 
 // --- Helpers privados das extensões aditivas ---------------------------------------
 
-namespace {
-
 // Termo líder: máximo MonoKey na ordem léxica do vetor (para univariado é o maior expoente).
-const MonoKey* lead_mono(const CanonPoly& poly) {
+// Exportado (dona única — antes espelhado como lead_mono_local em simplify_detail.cpp).
+const MonoKey* canon_poly_lead_mono(const CanonPoly& poly) {
   if (poly.empty()) return nullptr;
   const MonoKey* best = &poly.begin()->first;
   for (const auto& [mono, coeff] : poly)
     if (*best < mono) best = &mono;
   return best;
 }
+
+namespace {
 
 // `divisor` divide `dividendo` expoente a expoente? (ambos ordenados por chave)
 bool mono_divides(const MonoKey& divisor, const MonoKey& dividend) {
@@ -692,8 +693,8 @@ canon_tower_read(const Expression& expr, const Rational& outer_exponent) {
 // Falso quando o líder de den não divide o de remainder (a divisão para aí).
 bool division_step(CanonPoly& quotient, CanonPoly& remainder, const CanonPoly& denominator,
                    CanonBudget& budget) {
-  const MonoKey* rest_lead = lead_mono(remainder);
-  const MonoKey* den_lead = lead_mono(denominator);
+  const MonoKey* rest_lead = canon_poly_lead_mono(remainder);
+  const MonoKey* den_lead = canon_poly_lead_mono(denominator);
   if (rest_lead == nullptr || den_lead == nullptr) return false;
   if (!mono_divides(*den_lead, *rest_lead)) return false;
   const Rational scale = rat_div(remainder.at(*rest_lead), denominator.at(*den_lead));
