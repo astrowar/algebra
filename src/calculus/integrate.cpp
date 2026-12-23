@@ -2953,12 +2953,22 @@ IntegrationResult integrate_definite(const Expression& expression, const Iterate
     if (pole_collides_with_bound(formal_diff, budget))
       return missing(FailureKind::NotSupported);   // singularidade CANONICAMENTE zero na borda
     IntegrationResult result;
-    result.status = IntegrationStatus::ConditionalUnchecked;
     result.value = formal_diff;
-    result.refusal = IntegrationRefusal::FormalSubstitutionUnverified;
-    TRACE_STEP("integration/sym_bound_formal", expression, formal_diff,
-               "SYM-BOUND: bordas pi/e com primitiva de oráculo — F(b)-F(a) como condicional "
-               "(convergência assumida; auditoria de intervalo exige racionais)");
+    if (integrand_continuous_em_todo_R(expression)) {
+      // Continuidade em ℝ PROVADA estruturalmente + primitiva de oráculo: a FTC vale em
+      // qualquer intervalo real — π/e são constantes, não parâmetros — e F(b)−F(a) fecha
+      // como Closed (mesmo ramo do FTC-PARAM; GT WL: Integrate[Cos[x],{x,0,Pi}]→0).
+      result.status = IntegrationStatus::Closed;
+      result.origin = ProofOrigin::VerificationBySubstitution;
+      TRACE_STEP("integration/sym_bound_closed", expression, formal_diff,
+                 "SYM-BOUND: bordas pi/e + primitiva de oráculo + continuidade em R => F(b)-F(a) Closed");
+    } else {
+      result.status = IntegrationStatus::ConditionalUnchecked;
+      result.refusal = IntegrationRefusal::FormalSubstitutionUnverified;
+      TRACE_STEP("integration/sym_bound_formal", expression, formal_diff,
+                 "SYM-BOUND: bordas pi/e com primitiva de oráculo — F(b)-F(a) como condicional "
+                 "(convergência assumida; auditoria de intervalo exige racionais)");
+    }
     return result;
   }
   /* [FTC-PARAM] Bordas SÍMBOLO-LIVRE ('a','b','x'): a classe FTC-formal da etapa iterada (XDO-03)

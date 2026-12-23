@@ -1,0 +1,4 @@
+intg(x^2,x,0,oo)ausente: o motor nao produziu resultado matematico <divergent>
+intg(exp(-x^2),x,0,oo)[exato] <closed> 1/2 * pi^(1/2)
+intg(1/(x^2+1),x,0,oo)[exato] <closed> 1/2 * pi
+intg(cos(x),x,0,pi)[exato] <closed> 0

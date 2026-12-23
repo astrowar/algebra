@@ -2248,3 +2248,10 @@ TERMO-A-TERMO (differentiate_series da lib): c·u^k → k·c·u^{k−1}, resídu
 O(u^n) → O(u^{n−1}); ordem 1 (só resíduo) ⇒ recusa nomeada
 `series_differentiate_absent`. Família ℚ sobre a base do residual, como
 integrate_series; centro ≠ 0 / infinito ⇒ ausência nomeada.
+
+## 436_improprias_cap3
+Impróprias do cap. 3 da tabela (Gradshteyn & Ryzhik, transcrição `pagina_0296+`): `oo` é
+alias de `+∞` (literal Extended, não símbolo livre). `∫₀^∞ x²` diverge (cauda x³/3 → +∞
+provada pelo motor de limites); `∫₀^∞ e^{−x²} = √π/2` (cauda erf → 1) e `∫₀^∞ dx/(x²+1) = π/2`
+(cauda arctan → π/2) fecham como Closed via `improper_upper_limit`. `∫₀^π cos = 0` fecha como
+Closed pelo gate de continuidade em ℝ (π é constante, não parâmetro).

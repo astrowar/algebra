@@ -627,6 +627,28 @@ void test_diint_improper_semi_reta_divergente() {
         "DI-INTEG B': ∫₁^∞ dx/x é Divergent PROVADO (log_tail) sem valor publicado");
 }
 
+// Impróprias clássicas do cap. 3 da tabela (Gradshteyn & Ryzhik, transcrição pagina_0296+):
+// ∫₀^∞ e^{−x²} dx = √π/2 (cauda via limit(erf) → 1) e ∫₀^∞ dx/(x²+1) = π/2 (limit(arctan) → π/2)
+// fecham como Closed; ∫₀^∞ x² dx diverge (limit(x³/3) → +∞ provado pelo motor de limites).
+void test_improper_classicas_cap3() {
+  const IntegrationResult gauss = integrate_definite(
+      exp(mul({N(-1), pow(X(), 2)})), IteratedRange{X(), N(0), positive_infinity()});
+  check(status_is(gauss, IntegrationStatus::Closed),
+        "IMPROPER-CAP3: ∫₀^∞ e^{−x²} dx fecha como Closed (cauda erf → 1 via limit público)");
+  check_dump(gauss.value, "mul(1/2,pow(pi,1/2))",
+             "IMPROPER-CAP3: ∫₀^∞ e^{−x²} dx = √π/2 EXATO");
+  const IntegrationResult atan = integrate_definite(
+      N(1) / (pow(X(), 2) + N(1)), IteratedRange{X(), N(0), positive_infinity()});
+  check(status_is(atan, IntegrationStatus::Closed),
+        "IMPROPER-CAP3: ∫₀^∞ dx/(x²+1) fecha como Closed (cauda arctan → π/2)");
+  check_dump(atan.value, "mul(1/2,pi)",
+             "IMPROPER-CAP3: ∫₀^∞ dx/(x²+1) = π/2 EXATO");
+  const IntegrationResult poly = integrate_definite(
+      pow(X(), 2), IteratedRange{X(), N(0), positive_infinity()});
+  check(status_is(poly, IntegrationStatus::Divergent) && !poly.resolved(),
+        "IMPROPER-CAP3: ∫₀^∞ x² dx é Divergent PROVADO (x³/3 → +∞; nenhum valor publicado)");
+}
+
 // BUG-C (rotulo de recusa contradiz a hipotese): com 'assume b != 0' o sinal de b esta INDETERMINADO
 // — nem positivo nem negativo declarado. A causa antiga caía em NegativeParameterBranch por
 // !has_positive, nomeando um sinal negativo que ninguem declarou (literal mente contra a tabela de
@@ -847,8 +869,12 @@ void test_symbound_borda_constante_formal() {
 void test_symbound_pi_borda_sin() {
   const IntegrationResult r = integrate_definite(
       sin(X()), IteratedRange{X(), N(0), constant("pi")});
-  check(r.status == IntegrationStatus::ConditionalUnchecked && r.resolved(),
-        "SYM-BOUND: ∫₀^π sen dx publica a substituição formal (WL: 2 exato; casa mantém CU honesto)");
+  // Continuidade em ℝ PROVADA estruturalmente (sen é contínua em todo ℝ) + primitiva de oráculo:
+  // a FTC vale em qualquer intervalo real — π é constante, não parâmetro — e a substituição
+  // fecha como Closed (mesmo ramo do FTC-PARAM; GT WL: Integrate[Sin[x],{x,0,Pi}]=2).
+  check(r.status == IntegrationStatus::Closed && r.resolved() &&
+            r.refusal == DefiniteRefusal::None,
+        "SYM-BOUND: ∫₀^π sen dx fecha como Closed (continuidade em ℝ + primitiva de oráculo)");
   check_dump(r.value, "2",
              "forma publicada = 2 EXATO (cos(pi) dobra a −1; WL witness idêntico)");
 }
@@ -1027,6 +1053,7 @@ static int symmath_suite_calculus_pole_audit() {
            test_diint_polos_genuinos_vizinhos_continuam_divergentes);
   scenario("diint_improper_semi_reta_fecha_exato", test_diint_improper_semi_reta_fecha_exato);
   scenario("diint_improper_semi_reta_divergente", test_diint_improper_semi_reta_divergente);
+  scenario("improper_classicas_cap3", test_improper_classicas_cap3);
   scenario("diint_nonzero_declared_names_sign_undetermined",
            test_diint_nonzero_declared_names_sign_undetermined);
   scenario("diint_detector_parametrico_estavel", test_diint_detector_parametrico_estavel);
