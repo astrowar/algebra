@@ -1,0 +1,14 @@
+Print["GT n_sum(x^2,1..4)=", Sum[x^2,{x,1,4}]];
+Print["GT n_sum(2^x*log(2),1..4)=", N[Sum[2^x*Log[2],{x,1,4}],6]];
+Print["GT n_sum(log(x),1..4)=", N[Sum[Log[x],{x,1,4}],6]];
+Print["GT n_sum(1/x,1..4)=", N[Sum[1/x,{x,1,4}],6]];
+Print["GT n_sum(pi,1..2)=", N[Sum[Pi,{x,1,2}],6]];
+Print["GT n_sum(sin(x),1..6)=", N[Sum[Sin[x],{x,1,6}],6]];
+Print["GT n_sum(gamma(x),1..3)=", Sum[Gamma[x],{x,1,3}]];
+Print["GT n_sum(sqrt(x),1..4)=", N[Sum[Sqrt[x],{x,1,4}],6]];
+Print["GT n_sum(x!,1..4)=", Sum[x!,{x,1,4}]];
+Print["GT n_product(x,1..4)=", Product[x,{x,1,4}]];
+Print["GT n_product(sin(x),1..3)=", N[Product[Sin[x],{x,1,3}],6]];
+Print["GT numv gamma(3)=", Gamma[3]];
+Print["GT numv erf(1)=", N[Erf[1],6]];
+Print["GT n_sum(x^2, step 1/2)=", N[Sum[x^2,{x,1,4,1/2}],6]];

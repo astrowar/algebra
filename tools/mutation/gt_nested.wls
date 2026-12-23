@@ -1,0 +1,14 @@
+Print["sqrt(exp(x)) 1..3: ", N[Sum[Sqrt[Exp[x]],{x,1,3}],6]];
+Print["exp(sin(x)) 1..3: ", N[Sum[Exp[Sin[x]],{x,1,3}],6]];
+Print["tanh(1+log(x)) 1..3: ", N[Sum[Tanh[1+Log[x]],{x,1,3}],6]];
+Print["sin(cos(x)) 1..3: ", N[Sum[Sin[Cos[x]],{x,1,3}],6]];
+Print["sqrt(x^2+1) 1..3: ", N[Sum[Sqrt[x^2+1],{x,1,3}],6]];
+Print["sin(x)*cos(x) 1..3: ", N[Sum[Sin[x]*Cos[x],{x,1,3}],6]];
+Print["exp(-x) 1..3: ", N[Sum[Exp[-x],{x,1,3}],6]];
+Print["log(1+x) 1..3: ", N[Sum[Log[1+x],{x,1,3}],6]];
+Print["sigmoid 1..3: ", N[Sum[1/(1+Exp[-x]),{x,1,3}],6]];
+Print["prod sqrt(exp(x)) 1..3: ", N[Product[Sqrt[Exp[x]],{x,1,3}],6]];
+Print["numv tanh(1+log(2)): ", N[Tanh[1+Log[2]],6]];
+Print["numv sin(cos(1)): ", N[Sin[Cos[1]],6]];
+Print["numv gamma(1/2): ", N[Gamma[1/2],6]];
+Print["n_sum(x^2 step 1/2): ", Sum[x^2,{x,1,4,1/2}]];
