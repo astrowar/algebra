@@ -12,9 +12,14 @@ agregados por TU subestimam).
 |---|---|---|---|
 | `src/calculus` | 7.026 | 8.457 | 83,1% |
 | `src/solver` | 4.208 | 5.974 | 70,4% |
-| `src/numeric` | 2.099 | 2.771 | 75,7% |
+| `src/numeric` | 2.213 | 2.763 | 80,1% |
 | `src/inequalities` | 782 | 1.029 | 76,0% |
-| `src/core` | 1.933 | 2.195 | 88,1% |
+| `src/core` | 1.947 | 2.195 | 88,7% |
+
+Atualização pós-lote de testes (commit `ad7a56c9`): `src/numeric/sum.cpp`
+32,0% → 94,3% (TU `symmath`) e `src/solver/cardano_detail.cpp` 36,0% →
+60,7% (per-TU, após `solver_cardano_test.cpp`). `attributes.cpp` saiu da
+lista < 70%.
 
 ## Arquivos < 70%
 
@@ -60,14 +65,17 @@ identificado** — o que falta é cobertura de ramos raros/defensivos:
 
 ## Plano para ≥ 95% (testes, não remoção de código)
 
-1. `attributes.cpp`: testes de `without()` + construtores (barato).
-2. Corpus REPL: `roots(x^3-3x+1,x)` (trig) e `roots(x^3-2x^2-x+2,x)`
-   (múltipla racional); API test para `icbrt_floor` via cúbica com raiz
-   cúbica racional.
-3. API tests: `n_sum`/`n_product` com `SumMethod` explícito
-   (EulerMaclaurin/WynnEpsilon/AlternatingSigns) e séries alternantes
-   decrescentes (ratio/alternating publication).
+Feito:
+1. `attributes.cpp`: `with()` + tabela completa de `attribute_name`. ✓
+2. Corpus 442 (`roots(x^3-3x+1,x)`) + `tests/solver_cardano_test.cpp`
+   (Trig/Multiple/real + quárticas biquadráticas sob `Radicals`). ✓
+3. `scenario_n_sum_semi_infinito` em `numeric_result_test.cpp`. ✓
+
+Restante:
 4. API tests: `dsolve` com Bessel J/Y/I/K (família `ode_special`) e
    `limit` multivariado / `DerivativeVector` inválido.
 5. API tests: halts de quadratura (`Diverged`/`Singularity`) via
    `n_integrate` divergente e singular, e análise de sinal com fator π.
+6. `cardano_detail.cpp` (60,7%): helpers internos anônimos
+   (`probe_rational_root` capped, `icbrt_floor` correções de fronteira)
+   exigem entradas de magnitude específica — retorno decrescente.
