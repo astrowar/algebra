@@ -164,9 +164,56 @@ static int symmath_suite_calculus_rational_shape() {
     check(std::strcmp(rational_shape_verdict_name(RationalShapeVerdict::NotARationalRatio),
                       "not_a_rational_ratio") == 0,
           "literal 'not_a_rational_ratio'");
+    check(std::strcmp(rational_shape_verdict_name(RationalShapeVerdict::OutOfBudget), "out_of_budget") == 0,
+          "literal 'out_of_budget'");
+    check(std::strcmp(horizontal_asymptote_case_name(HorizontalAsymptoteCase::Unmeasured), "unmeasured") == 0,
+          "literal 'unmeasured'");
+    check(std::strcmp(horizontal_asymptote_case_name(HorizontalAsymptoteCase::ZeroLine), "zero_line") == 0,
+          "literal 'zero_line'");
+    check(std::strcmp(horizontal_asymptote_case_name(HorizontalAsymptoteCase::NonzeroConstant),
+                      "nonzero_constant") == 0,
+          "literal 'nonzero_constant'");
     check(std::strcmp(horizontal_asymptote_case_name(HorizontalAsymptoteCase::NoneByDegree),
                       "none_by_degree") == 0,
           "literal 'none_by_degree'");
+    check(std::strcmp(horizontal_asymptote_case_name(HorizontalAsymptoteCase::SlantReplaces),
+                      "slant_replaces") == 0,
+          "literal 'slant_replaces'");
+    check(std::strcmp(real_root_completeness_name(RealRootCompleteness::Unknown), "unknown") == 0,
+          "literal 'unknown'");
+    check(std::strcmp(real_root_completeness_name(RealRootCompleteness::CompleteRationalSplit),
+                      "complete_rational_split") == 0,
+          "literal 'complete_rational_split'");
+    check(std::strcmp(real_root_completeness_name(RealRootCompleteness::CompleteNoRealRoots),
+                      "complete_no_real_roots") == 0,
+          "literal 'complete_no_real_roots'");
+    check(std::strcmp(real_root_completeness_name(RealRootCompleteness::IrrationalRealRootsExist),
+                      "irrational_real_roots_exist") == 0,
+          "literal 'irrational_real_roots_exist'");
+    check(std::string(real_root_completeness_name(RealRootCompleteness::ResidualOutOfScanScope)) ==
+              "residual_out_of_scan_scope",
+          "literal 'residual_out_of_scan_scope'");
+  });
+
+  scenario("ramais_residuais_e_recusas", [&] {
+  const Expression x = symbol("x");
+  const Expression y = symbol("y");
+  // Denominador com residual cúbico irredutível (x^3-x-1): fora do escopo de varredura.
+  const RationalShapeReport cubic = analyze_rational(number(1), make_add({make_pow(x, number(3)), make_mul({number(-1), x}), number(-1)}), x);
+  check(cubic.verdict == RationalShapeVerdict::Analyzed &&
+            cubic.real_root_completeness == RealRootCompleteness::ResidualOutOfScanScope,
+        "1/(x^3-x-1): residual cúbico => ResidualOutOfScanScope (ausência nomeada)");
+  // Numerador de grau maior que o denominador: nenhuma assíntota horizontal (NoneByDegree).
+  const RationalShapeReport by_degree = analyze_rational(make_pow(x, number(2)), number(1), x);
+  check(by_degree.horizontal_case == HorizontalAsymptoteCase::NoneByDegree,
+        "x^2/1: m>n => NoneByDegree (honesto)");
+  // Recusas de forma: denominador transcendente e forma multivariada.
+  check(analyze_rational(number(1), sin(x), x).verdict == RationalShapeVerdict::NotARationalRatio,
+        "1/sin(x) recusa NotARationalRatio (denominador transcendente)");
+  check(analyze_rational(make_add({x, y}), number(1), x).verdict == RationalShapeVerdict::NotARationalRatio,
+        "(x+y)/1 recusa NotARationalRatio (multivariada)");
+  check(analyze_rational(exp(x), number(1), x).verdict == RationalShapeVerdict::NotARationalRatio,
+        "exp(x)/1 recusa NotARationalRatio (numerador transcendente)");
   });
 
   return report("rational_shape: analyze_rational fecha os pins do S17 cap 11");
