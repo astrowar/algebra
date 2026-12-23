@@ -282,10 +282,34 @@ RootFinding quartic_stuck_set(const DensePoly& coeffs, const Expression& var, So
 // Decisao unica quando a sondagem de Raiz Racional esgota sem sucesso no resíduo:
 // RootObjects (nao-Real) enumera o polinomio ORIGINAL; casos fechaveis (cubico/quartico)
 // usam Cardano/Ferrari; o resto permanece NotSupported (Abel-Ruffini/gap declarado).
+// Auto: tenta o fechado primeiro (cúbica/quártica) e só cai para a enumeração
+// rootof quando o fechado falha — melhor resultado quando existe, completude
+// garantida quando não. Radicals explícito nunca enumera (gap declarado).
 RootFinding stuck_dispatch(const DensePoly& original, const DensePoly& residual,
                            const Expression& var, const std::vector<Rational>& found,
                            SolveDomain domain, ClosedFormPolicy policy, std::size_t trial_limit) {
-  if (policy == ClosedFormPolicy::RootObjects && domain != SolveDomain::Real) {
+  if (policy == ClosedFormPolicy::Auto && domain != SolveDomain::Real) {
+    RootFinding closed;
+    if (residual.size() == 4) {
+      closed = cubic_stuck_set(residual, var, domain);
+    } else if (residual.size() == 5) {
+      closed = quartic_stuck_set(residual, var, domain, trial_limit);
+    } else {
+      closed = root_failed(FailureKind::NotSupported);   // grau >= 5: sem fechado, cai p/ rootof
+    }
+    // Só aceita o fechado COMPLETO: OneRealRadical sob Complex devolve só a raiz real
+    // (partial, gap D28) — pior que a enumeração rootof completa de RootObjects.
+    if (closed.failure == FailureKind::None && !closed.partial) {
+      RootFinding merged;
+      merged.roots = ordered_merge(found, closed.roots);
+      merged.partial = closed.partial;
+      return merged;
+    }
+    // Fechado falhou ou parcial: cai para a enumeração rootof completa abaixo
+    // (a condição de entrada inclui Auto exatamente para este fallback).
+  }
+  if ((policy == ClosedFormPolicy::RootObjects || policy == ClosedFormPolicy::Auto) &&
+      domain != SolveDomain::Real) {
     // Quártica par/fechável por radicais (y=x^2, Ferrari, fatoração Q) fecha COMPLETA
     // com 4 raízes — tenta antes da enumeração formal (ex.: x^4-30/11 -> ±√(±√(30/11))
     // em vez de rootof). Só quando o ramo quártico falha é que a enumeração root_of
@@ -516,6 +540,7 @@ const char* closed_form_policy_name(ClosedFormPolicy policy) {
   switch (policy) {
     case ClosedFormPolicy::Radicals: return "radicals";
     case ClosedFormPolicy::RootObjects: return "root-objects";
+    case ClosedFormPolicy::Auto: return "auto";
   }
   return "?";
 }

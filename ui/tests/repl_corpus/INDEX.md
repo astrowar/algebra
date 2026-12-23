@@ -2316,3 +2316,9 @@ aproximadas completas (2cos(4π/9), 2cos(2π/9), 2cos(8π/9)) e
 `x^3-2x^2-x+2` → -1, 1, 2 exatos. Fecha a lacuna de cobertura do ramo
 `ThreeRealTrig`/`MultipleRational` (só cúbicas racionais e irredutível de
 raiz única estavam no corpus).
+
+## 443_solve_auto_formas_fechadas
+Roteador `ClosedFormPolicy::Auto` do REPL: forma fechada completa quando
+existe (trig `2·cos(2kπ/9)` em `x^3-3x+1`, radicais em `x^4-4x^2+2`) e
+enumeração `rootof` completa como fallback (`x^3-x-1` — Cardano parcial
+sob Complex perde para rootof; `x^5-2` — grau ≥ 5, Abel-Ruffini).

@@ -1,0 +1,5 @@
+solve(x^3-3x+1==0,x)
+solve(x^4-4x^2+2==0,x)
+solve(x^3-x-1==0,x)
+solve(x^5-2==0,x)
+q

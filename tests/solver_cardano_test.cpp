@@ -134,6 +134,32 @@ void scenario_raiz_unica_cubica() {
   }
 }
 
+void scenario_auto_roteador() {
+  // Auto: forma fechada completa quando existe; rootof completo como fallback.
+  SolveOptions auto_opts; auto_opts.closed_form = ClosedFormPolicy::Auto;
+  const SolutionSet trig = solve(std::vector<Expression>{cond_equal(
+                                 make_add({make_pow(X(), number(3)), make_mul({number(-3), X()}), number(1)}),
+                                 number(0))},
+                                 std::vector<Expression>{X()}, Assumptions(), auto_opts);
+  check(trig.status == SolveStatus::Complete && trig.solutions.size() == 3 &&
+            !trig.solutions.front().front().to.is_null(),
+        "[AUTO] x^3-3x+1: 3 raízes trig completas (não rootof)");
+  // OneRealRadical sob Complex é parcial: Auto cai para rootof COMPLETO.
+  const SolutionSet one_real = solve(std::vector<Expression>{cond_equal(
+                                      make_add({make_pow(X(), number(3)), make_mul({number(-1), X()}), number(-1)}),
+                                      number(0))},
+                                      std::vector<Expression>{X()}, Assumptions(), auto_opts);
+  check(one_real.status == SolveStatus::Complete && one_real.solutions.size() == 3,
+        "[AUTO] x^3-x-1: parcial radical perde para enumeração rootof completa");
+  // Grau >= 5: sem fechado, Auto enumera rootof (Radicals recusaria).
+  const SolutionSet quintic = solve(std::vector<Expression>{cond_equal(
+                                        make_add({make_pow(X(), number(5)), number(-2)}), number(0))},
+                                        std::vector<Expression>{X()}, Assumptions(), auto_opts);
+  check(quintic.status == SolveStatus::Complete && quintic.solutions.size() == 5,
+        "[AUTO] x^5-2: 5 rootof completos (fallback Abel-Ruffini)");
+  check(std::string(closed_form_policy_name(ClosedFormPolicy::Auto)) == "auto", "[AUTO] nome diagnosticável");
+}
+
 void scenario_quartica_biquadratica_irracional() {
   // x^4-4x^2+2: resolvente com y = 2±√2 (irracional) — decide_radical_sign
   // classifica o sinal de y antes de publicar ±√y. Raízes auditadas:
@@ -180,6 +206,7 @@ static int symmath_suite_solver_cardano() {
   scenario("trig_tres_reais", scenario_trig_tres_reais);
   scenario("multipla_racional", scenario_multipla_racional);
   scenario("raiz_unica_cubica", scenario_raiz_unica_cubica);
+  scenario("auto_roteador", scenario_auto_roteador);
   scenario("quartica_biquadratica_irracional", scenario_quartica_biquadratica_irracional);
   scenario("quartica_biquadratica_racional", scenario_quartica_biquadratica_racional);
   return report("solver_cardano valida os ramos trig/múltipla/real de Cardano");

@@ -66,7 +66,11 @@ enum class SolveRefusal {
 SYMMATH_API const char* solve_refusal_name(SolveRefusal refusal);   // literal canônico ASCII
 
 // Cubics/Quartics do Wolfram: expressing raizes por radicais ou Keeping RootOf.
-enum class ClosedFormPolicy { Radicals, RootObjects };
+enum class ClosedFormPolicy { Radicals, RootObjects, Auto };
+// Auto (roteador inteligente da API): tenta a forma fechada (Cardano/Ferrari)
+// e só cai para a enumeração formal rootof quando o fechado falha. É a
+// política do REPL — melhor resultado quando existe, completude garantida
+// quando não. Radicals/RootObjects seguem como políticas explícitas.
 
 SYMMATH_API const char* closed_form_policy_name(ClosedFormPolicy policy);   // diagnostico
 

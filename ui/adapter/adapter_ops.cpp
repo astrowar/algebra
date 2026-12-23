@@ -1776,6 +1776,9 @@ sm_status op_solve(const char* const* argv, int argc, sm_result* out) {
   }
 
     SolveOptions opts; /* Complete por padrao: conjunto completo com condicoes */
+    opts.closed_form = ClosedFormPolicy::Auto; /* roteador inteligente: forma fechada
+        (Cardano/Ferrari) quando completa, rootof como fallback — melhor que o default
+        RootObjects, que publicava rootof até para cúbicas com forma trig exata. */
     set = solve(eqs, unk, Assumptions(), opts);
   out->n_entries = 1;
   {
