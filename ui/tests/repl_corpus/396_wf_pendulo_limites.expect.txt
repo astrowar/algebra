@@ -13,4 +13,4 @@ metodo:produto_valores_parciais
 precisao:solicitada=16;efetiva=15
 arredondamento:ieee754-round-nearest
 erro_acotado:max=2.9e-15
-lim(exp(-t),t,inf)ausente: o motor nao produziu resultado matematico <unknown>
+lim(exp(-t),t,inf)[exato] <exists> exp(-inf)

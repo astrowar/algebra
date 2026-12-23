@@ -230,8 +230,10 @@ Node::~Node() {
 }
 
 NodeType Expression::type() const {
-  static const NodeType kDefault = NodeType::Rational;
-  if (node_ == nullptr) return kDefault;
+  // GUARDA DE NULO: Expression nula é ausência, nunca valor — propagá-la para uma operação
+  // é proibido. is_null() é a única sonda legítima; type() em nulo é invariante violada
+  // (antes devolvia Rational mágico, mascarando a propagação).
+  if (node_ == nullptr) reject("Expression: type() sobre Expression nula (propagacao proibida)");
   return node_->type;
 }
 
@@ -280,8 +282,9 @@ std::optional<double> Expression::try_numeric_payload() const {
 }
 
 std::vector<Expression> Expression::args() const {
+  // GUARDA DE NULO (ver type()): vetor vazio em nulo mascarava propagação de ausência.
+  if (node_ == nullptr) reject("Expression: args() sobre Expression nula (propagacao proibida)");
   std::vector<Expression> out;
-  if (node_ == nullptr) return out;
   out.reserve(node_->args.size());
   for (const auto& arg : node_->args) out.emplace_back(arg);
   return out;

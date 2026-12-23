@@ -51,11 +51,14 @@ void test_cases_c30_integer_roundtrip() {
 // recusa nomeada é comportamento legítimo; ausência > presunção na fábrica.
 void test_cases_c30_null_e_gates() {
   const Expression nulo = Expression{};
-  check(nulo.type() == NodeType::Rational && nulo.rational_value().numerator() == Integer{0} &&
+  // Contrato de nulo (guarda de Expression::type()/args()): is_null() é a ÚNICA sonda;
+  // type()/args() sobre nulo trapan via reject() (invariante: propagação de nulo proibida) —
+  // o antigo default mágico type()==Rational foi REMOVIDO. Observável sem exceções:
+  // os try_* continuam defensivos (nullopt) e rational_value() devolve o default documentado.
+  check(nulo.is_null() && nulo.rational_value().numerator() == Integer{0} &&
             !nulo.try_rational().has_value(),
-        "[cases-c30/A-null-masquerade] Expression() reporta type()==Rational com valor 0 MAS "
-        "try_rational()=nullopt — quirrel-documentado-do-header (try_* defensivos); estado "
-        "medido pinado como observado-sem-cartão");
+        "[cases-c30/A-null-guard] Expression() é ausência: is_null()=true, try_rational()=nullopt; "
+        "type()/args() em nulo trapan (guarda) — nunca mais default mágico Rational");
   EXPECT_REJECT(symbol(std::string("#bad")),
                 "[cases-c30/A-gates] symbol(\"#bad\"): recusa NOMEADA ('pertence ao gerador') "
                 "— nomes recusados ruidosamente");

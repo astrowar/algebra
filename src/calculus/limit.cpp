@@ -73,7 +73,17 @@ LimitResult apply_point(const Expression& expression, const LimitPoint& point,
     return from_point(limit_detail::infinite_limit(expression, point.variable, kind, budget));
   }
   const auto target = point.target.try_rational();
-  if (!target) return make_unknown();
+  if (!target) {
+    // Alvo FINITO SIMBÓLICO (não-racional): número real exato (√2, π, e), variável/parâmetro,
+    // constante, raiz (RootOf) ou função customizada. Continuidade simbólica + 0/0 por
+    // divisão sintética por (var − target); sem decisão ⇒ Unknown honesto (nunca palpite).
+    const auto point_result = limit_detail::symbolic_finite_limit(
+        expression, point.variable, point.target, direction, budget);
+    LimitResult result = from_point(point_result);
+    result.conditions = conditions_for(point.variable, point.target,
+                                       point_result.used_cancellation, policy);
+    return result;
+  }
   const auto point_result =
       limit_detail::finite_limit(expression, point.variable, *target, direction, budget);
   LimitResult result = from_point(point_result);
@@ -137,7 +147,17 @@ bool limit_detail_carries_duplicate_literal_invalid_log(const Expression& expres
 
 LimitResult limit(const Expression& expression, const LimitPoint& point,
                   const Assumptions&, const LimitOptions& options) {
-  if (expression.is_null() || point.variable.type() != NodeType::Symbol) {
+  LimitPoint effective = point;
+  // Forma-equação de alvo: lim(f, x, x == a) ≡ lim(f, x, a) (regra de aproximação); vale
+  // também com os lados trocados. Alvo x == x vira x — auto-referente, recusado abaixo.
+  if (effective.target.type() == NodeType::Fn && effective.target.fn_kind() == FnKind::EvEqual &&
+      ast_arg_count(effective.target) == 2) {
+    if (expr_equal(ast_arg_at(effective.target, 0), effective.variable))
+      effective.target = ast_arg_at(effective.target, 1);
+    else if (expr_equal(ast_arg_at(effective.target, 1), effective.variable))
+      effective.target = ast_arg_at(effective.target, 0);
+  }
+  if (expression.is_null() || effective.variable.type() != NodeType::Symbol) {
     LimitResult result;
     result.failure = FailureKind::InvalidArgument;
     return result;
@@ -155,7 +175,7 @@ LimitResult limit(const Expression& expression, const LimitPoint& point,
     result.failure = FailureKind::InvalidArgument;
     return result;
   }
-  if (limit_detail::oscillatory(expression, point.variable)) {
+  if (limit_detail::oscillatory(expression, effective.variable)) {
     TRACE_STEP("limit/oscillatory_bounded", expression, Expression(),
                "oscilacao detectada SINTATICAMENTE (sin/cos de argumento nao limitado): Bounded");
     LimitResult result;
@@ -163,7 +183,7 @@ LimitResult limit(const Expression& expression, const LimitPoint& point,
     return result;
   }
   CanonBudget budget{options.limits.max_nodes == 0 ? 4096 : options.limits.max_nodes};
-  return apply_point(expression, point, options.conditions, budget);
+  return apply_point(expression, effective, options.conditions, budget);
 }
 
 LimitResult limit_nested(const Expression& expression, const std::vector<LimitPoint>& points,

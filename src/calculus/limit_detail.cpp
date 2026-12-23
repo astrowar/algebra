@@ -880,8 +880,165 @@ std::optional<RatParts> split_rat(const Expression& expression, const Expression
   return RatParts{parts->first, parts->second};
 }
 
+namespace {
+
+// Mencao LIVRE de var, sem descer em RootOf (o polinomio interno tem variavel dummy ligada:
+// RootOf{x^2-2, 1} e um VALOR, nao uma ocorrencia livre de x).
+bool mentions_free(const Expression& expr, const Expression& var) {
+  if (expr.is_null()) return false;
+  if (expr.type() == NodeType::RootOf) return false;
+  if (expr_equal(expr, var)) return true;
+  for (std::size_t i = 0; i < ast_arg_count(expr); ++i)
+    if (mentions_free(ast_arg_at(expr, i), var)) return true;
+  return false;
+}
+
+bool is_relational_kind(FnKind kind) {
+  switch (kind) {
+    case FnKind::EvEqual: case FnKind::EvNotEqual: case FnKind::EvLess: case FnKind::EvGreater:
+    case FnKind::EvLessEq: case FnKind::EvGreaterEq: case FnKind::EvAnd: case FnKind::EvOr:
+    case FnKind::EvNot: return true;
+    default: return false;
+  }
+}
+
+// Provaveis SEM prova de zero: racional nao-nulo, constante pi/e/I, potencia racional de
+// base provavelmente nao-nula, produto de fatores provavelmente nao-nulos, exp(u).
+bool provably_nonzero(const Expression& expr) {
+  if (expr.is_null()) return false;
+  if (const auto rat = expr.try_rational()) return !rat->is_zero();
+  if (expr.type() == NodeType::Constant)
+    return is_constant_named(expr, "pi") || is_constant_named(expr, "e") ||
+           is_constant_named(expr, "I");
+  if (expr.type() == NodeType::Pow && ast_arg_count(expr) == 2) {
+    const auto exp = ast_arg_at(expr, 1).try_rational();
+    return exp.has_value() && provably_nonzero(ast_arg_at(expr, 0));
+  }
+  if (expr.type() == NodeType::Mul) {
+    if (ast_arg_count(expr) == 0) return false;
+    for (std::size_t i = 0; i < ast_arg_count(expr); ++i)
+      if (!provably_nonzero(ast_arg_at(expr, i))) return false;
+    return true;
+  }
+  return expr.type() == NodeType::Fn && expr.fn_kind() == FnKind::Exp && ast_arg_count(expr) == 1;
+}
+
+// Provaveis positivos: racional > 0, constante pi/e, potencia racional de base provavel,
+// produto de fatores provaveis, exp(u). Conservador: qualquer forma fora disso e incerto.
+bool provably_positive(const Expression& expr) {
+  if (const auto rat = expr.try_rational()) return !rat->is_negative() && !rat->is_zero();
+  if (expr.type() == NodeType::Constant)
+    return is_constant_named(expr, "pi") || is_constant_named(expr, "e");
+  if (expr.type() == NodeType::Pow && ast_arg_count(expr) == 2) {
+    const auto exp = ast_arg_at(expr, 1).try_rational();
+    return exp.has_value() && provably_positive(ast_arg_at(expr, 0));
+  }
+  if (expr.type() == NodeType::Mul) {
+    if (ast_arg_count(expr) == 0) return false;
+    for (std::size_t i = 0; i < ast_arg_count(expr); ++i)
+      if (!provably_positive(ast_arg_at(expr, i))) return false;
+    return true;
+  }
+  return expr.type() == NodeType::Fn && expr.fn_kind() == FnKind::Exp && ast_arg_count(expr) == 1;
+}
+
+// Sem risco de dominio: Pow de expoente racional NEGATIVO so sobre base provavelmente
+// nao-nula; Log so sobre argumento provavelmente positivo; arcsin/arccos e relacoes
+// nunca (alvo nao-racional nao prova o intervalo [-1,1]).
+bool domain_hazard_free(const Expression& expr) {
+  if (expr.is_null()) return false;
+  if (expr.type() == NodeType::RootOf) return true;   // valor atomico: polinomio interno e ligado
+  if (expr.type() == NodeType::Fn && is_relational_kind(expr.fn_kind())) return false;
+  if (expr.type() == NodeType::Pow && ast_arg_count(expr) == 2) {
+    if (const auto exp = ast_arg_at(expr, 1).try_rational())
+      if (exp->is_negative() && !provably_nonzero(ast_arg_at(expr, 0))) return false;
+  }
+  if (expr.type() == NodeType::Fn && ast_arg_count(expr) == 1) {
+    if (expr.fn_kind() == FnKind::Log && !provably_positive(ast_arg_at(expr, 0))) return false;
+    if (expr.fn_kind() == FnKind::ArcSin || expr.fn_kind() == FnKind::ArcCos) return false;
+  }
+  for (std::size_t i = 0; i < ast_arg_count(expr); ++i)
+    if (!domain_hazard_free(ast_arg_at(expr, i))) return false;
+  return true;
+}
+
+// Valor publicavel apos substituicao: numero/valor (nunca List/Sum/Piecewise/...), livre da
+// variavel e sem risco de dominio.
+bool publishable_value(const Expression& value, const Expression& variable) {
+  if (value.is_null() || mentions_free(value, variable)) return false;
+  switch (value.type()) {
+    case NodeType::Rational: case NodeType::Add: case NodeType::Mul: case NodeType::Pow:
+    case NodeType::Constant: case NodeType::Symbol: case NodeType::Complex:
+    case NodeType::Extended: case NodeType::RootOf: case NodeType::Fn: break;
+    default: return false;
+  }
+  return domain_hazard_free(value);
+}
+
+// Divide e sintaticamente em numerador/denominador: denominador = produto dos fatores
+// Pow de expoente racional NEGATIVO, invertidos. Sem fator negativo => denominador 1.
+std::pair<Expression, Expression> split_num_den(const Expression& expr) {
+  if (expr.type() == NodeType::Mul) {
+    std::vector<Expression> flat, num_factors, den_factors;
+    canon_flatten(expr, NodeType::Mul, flat);
+    for (const Expression& factor : flat) {
+      if (factor.type() == NodeType::Pow && ast_arg_count(factor) == 2) {
+        if (const auto exp = ast_arg_at(factor, 1).try_rational()) {
+          if (exp->is_negative()) {
+            den_factors.push_back(make_pow(ast_arg_at(factor, 0),
+                                           canon_rat_expr(canon_rat_neg(*exp))));
+            continue;
+          }
+        }
+      }
+      num_factors.push_back(factor);
+    }
+    const Expression num = num_factors.empty()
+                               ? number(1)
+                               : calc_detail::fold_exact(make_mul(num_factors));
+    const Expression den = den_factors.empty()
+                               ? number(1)
+                               : calc_detail::fold_exact(make_mul(den_factors));
+    return {num, den};
+  }
+  if (expr.type() == NodeType::Pow && ast_arg_count(expr) == 2) {
+    if (const auto exp = ast_arg_at(expr, 1).try_rational()) {
+      if (exp->is_negative())
+        return {number(1), make_pow(ast_arg_at(expr, 0), canon_rat_expr(canon_rat_neg(*exp)))};
+    }
+  }
+  return {expr, number(1)};
+}
+
+// Continuidade simbólica: eval_at (substituição + fold_exact) PUBLICADO somente se o
+// denominador não some no alvo (0/0 ou polo: fold_exact colapsa 0·0⁻¹ → 0 e esconde a
+// singularidade) e o valor é publicável (livre da variável, sem risco de domínio).
+std::optional<Expression> symbolic_continuity(const Expression& expression,
+                                              const Expression& variable,
+                                              const Expression& target) {
+  const auto split = split_num_den(expression);
+  const Expression den_at = calc_detail::eval_at(split.second, variable, target);
+  if (const auto den_rat = den_at.try_rational()) {
+    if (den_rat->is_zero()) return std::nullopt;   // denominador some no alvo
+  }
+  const Expression evaluated = calc_detail::eval_at(expression, variable, target);
+  if (!publishable_value(evaluated, variable)) return std::nullopt;
+  return evaluated;
+}
+
+}  // namespace
+
+// L'Hôpital (definidos após finite_limit/symbolic_finite_limit: recursão por alvo).
+std::optional<PointResult> lhopital_rational(const Expression& expression, const Expression& variable,
+                                             const Rational& target, DirectionKind direction,
+                                             CanonBudget& budget, int depth);
+std::optional<PointResult> lhopital_symbolic(const Expression& expression, const Expression& variable,
+                                             const Expression& target, DirectionKind direction,
+                                             CanonBudget& budget, int depth);
+
 PointResult finite_limit(const Expression& expression, const Expression& variable,
-                         const Rational& target, DirectionKind direction, CanonBudget& budget) {
+                         const Rational& target, DirectionKind direction, CanonBudget& budget,
+                         int lhopital_depth) {
   PointResult result;
   const EvVal direct = eval_at(expression, variable, target);
   if (direct.status == EvStatus::Value) {
@@ -890,6 +1047,16 @@ PointResult finite_limit(const Expression& expression, const Expression& variabl
                "ponto de continuidade: avaliacao exata em Q pelo catalogo unico de pontos notaveis");
     result.status = LimitStatus::Exists;
     result.value = canon_rat_expr(direct.value);
+    return result;
+  }
+  // Continuidade simbólica (substituição + fold_exact): pontos transcendentais não-notáveis
+  // (sin(2), exp(1), log(2)) valem o próprio fold — com guarda de denominador/domínio.
+  // O eval_at racional só conhece pontos notáveis; esta camada fecha L'Hôpital neles.
+  if (const auto symbolic = symbolic_continuity(expression, variable, canon_rat_expr(target))) {
+    TRACE_STEP("limit/symbolic_continuity", expression, *symbolic,
+               "continuidade simbolica: substituicao + fold_exact (denominador nao some no alvo)");
+    result.status = LimitStatus::Exists;
+    result.value = *symbolic;
     return result;
   }
   // Reutiliza o gcd REAL da camada algebraica antes da analise propia.
@@ -951,6 +1118,11 @@ PointResult finite_limit(const Expression& expression, const Expression& variabl
     leading_result.value = *leading;
     return leading_result;
   }
+  // L'Hôpital: 0/0 com derivadas computáveis (num'/den') — fecha 0/0 transcendentais em
+  // pontos não-notáveis que cancel/squeeze/leading não cobrem. nullopt = segue o pipeline.
+  if (const auto lhopital = lhopital_rational(expression, variable, target, direction, budget,
+                                              lhopital_depth))
+    return *lhopital;
   auto parts = split_rat(expression, variable, budget);
   if (!parts || canon_is_zero(parts->den)) {
     if (parts && canon_is_zero(parts->den)) result.failure = FailureKind::InvalidArgument;
@@ -1359,6 +1531,239 @@ bool is_log_term(const Expression& term, Rational& coeff, const Expression& vari
   coeff = scale;
   poly_out = *dense;
   return true;
+}
+
+// Polinomio em var com coeficientes-EXPRESSAO (ascendente). Atomo livre de var vira
+// coeficiente constante; nullopt se a forma nao e polinomial em var.
+std::optional<std::vector<Expression>> expr_poly_coeffs(const Expression& expr,
+                                                        const Expression& variable,
+                                                        std::size_t degree_cap) {
+  if (expr.is_null()) return std::nullopt;
+  if (!mentions_free(expr, variable)) return std::vector<Expression>{calc_detail::fold_exact(expr)};
+  if (expr.type() == NodeType::Symbol && expr_equal(expr, variable))
+    return std::vector<Expression>{number(0), number(1)};
+  if (expr.type() == NodeType::Pow && ast_arg_count(expr) == 2 &&
+      expr_equal(ast_arg_at(expr, 0), variable)) {
+    const auto exp = ast_arg_at(expr, 1).try_rational();
+    if (exp && exp->is_integer() && !exp->is_negative() && exp->numerator().fits_long_long() &&
+        exp->numerator().to_long_long() <= static_cast<long long>(degree_cap)) {
+      std::vector<Expression> coeffs(static_cast<std::size_t>(exp->numerator().to_long_long()) + 1,
+                                     number(0));
+      coeffs.back() = number(1);
+      return coeffs;
+    }
+    return std::nullopt;
+  }
+  if (expr.type() == NodeType::Add) {
+    std::vector<Expression> total;
+    for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
+      const auto part = expr_poly_coeffs(ast_arg_at(expr, i), variable, degree_cap);
+      if (!part) return std::nullopt;
+      if (total.size() < part->size()) total.resize(part->size(), number(0));
+      for (std::size_t k = 0; k < part->size(); ++k) {
+        const Expression sum = calc_detail::fold_exact(make_add({total[k], (*part)[k]}));
+        if (sum.is_null()) return std::nullopt;
+        total[k] = sum;
+      }
+    }
+    return total;
+  }
+  if (expr.type() == NodeType::Mul) {
+    std::vector<Expression> total{number(1)};
+    for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
+      const auto part = expr_poly_coeffs(ast_arg_at(expr, i), variable, degree_cap);
+      if (!part) return std::nullopt;
+      std::vector<Expression> product(total.size() + part->size(), number(0));
+      for (std::size_t a = 0; a < total.size(); ++a) {
+        for (std::size_t b = 0; b < part->size(); ++b) {
+          const Expression term = calc_detail::fold_exact(make_mul({total[a], (*part)[b]}));
+          if (term.is_null()) return std::nullopt;
+          product[a + b] = calc_detail::fold_exact(make_add({product[a + b], term}));
+          if (product[a + b].is_null()) return std::nullopt;
+        }
+      }
+      total = std::move(product);
+    }
+    return total;
+  }
+  return std::nullopt;
+}
+
+std::size_t trim_coeffs(std::vector<Expression>& coeffs) {
+  while (coeffs.size() > 1) {
+    if (const auto rat = coeffs.back().try_rational()) {
+      if (rat->is_zero()) { coeffs.pop_back(); continue; }
+    }
+    break;
+  }
+  return coeffs.size() - 1;
+}
+
+// Divisao sintetica por (var − target): devolve os coeficientes do quociente somente se o
+// RESTO dobra EXATAMENTE a zero (fold_exact + try_rational). Algebricamente exata: sem
+// analise, sem palpite — o fator comum e provado pelo resto nulo.
+std::optional<std::vector<Expression>> divide_by_var_minus_target(
+    const std::vector<Expression>& coeffs, const Expression& target) {
+  std::vector<Expression> c = coeffs;
+  const std::size_t degree = trim_coeffs(c);
+  if (degree < 1) return std::nullopt;   // constante: nao tem fator (var − target)
+  std::vector<Expression> q(degree);
+  q.back() = c.back();
+  for (std::size_t j = degree - 1; j >= 1; --j) {
+    const Expression step = calc_detail::fold_exact(make_mul({target, q[j]}));
+    if (step.is_null()) return std::nullopt;
+    q[j - 1] = calc_detail::fold_exact(make_add({c[j], step}));
+    if (q[j - 1].is_null()) return std::nullopt;
+  }
+  const Expression remainder = calc_detail::fold_exact(
+      make_add({c[0], calc_detail::fold_exact(make_mul({target, q[0]}))}));
+  const auto rem_rat = remainder.try_rational();
+  if (!rem_rat || !rem_rat->is_zero()) return std::nullopt;
+  trim_coeffs(q);
+  return q;
+}
+
+std::optional<Expression> rebuild_poly(const std::vector<Expression>& coeffs,
+                                       const Expression& variable) {
+  std::vector<Expression> c = coeffs;
+  trim_coeffs(c);
+  std::vector<Expression> terms;
+  for (std::size_t k = 0; k < c.size(); ++k) {
+    if (c[k].is_null()) return std::nullopt;
+    if (const auto rat = c[k].try_rational(); rat && rat->is_zero()) continue;
+    if (k == 0) {
+      terms.push_back(c[k]);
+    } else if (k == 1) {
+      terms.push_back(calc_detail::fold_exact(make_mul({c[k], variable})));
+    } else {
+      terms.push_back(calc_detail::fold_exact(
+          make_mul({c[k], make_pow(variable, number(static_cast<long long>(k)))})));
+    }
+  }
+  if (terms.empty()) return number(0);
+  return calc_detail::fold_exact(make_add(terms));
+}
+
+PointResult symbolic_finite_limit(const Expression& expression, const Expression& variable,
+                                  const Expression& target, DirectionKind direction,
+                                  CanonBudget& budget, int lhopital_depth) {
+  (void)direction;   // lateral so decide polos racionais (finite_limit); aqui so continuidade/0/0
+  (void)budget;
+  PointResult result;
+  if (target.is_null() || mentions_free(target, variable)) return result;   // alvo auto-referente
+  // Camada 1: continuidade simbólica (substituição + fold_exact com guarda de denominador
+  // e domínio). Denominador que some no alvo ⇒ 0/0 ou polo: nunca publicar aqui — vai para
+  // a camada 2 (divisão) ou o L'Hôpital.
+  if (const auto symbolic = symbolic_continuity(expression, variable, target)) {
+    TRACE_STEP("limit/symbolic_continuity", expression, *symbolic,
+               "alvo simbolico: substituicao + fold_exact dobrou sem risco de dominio");
+    result.status = LimitStatus::Exists;
+    result.value = *symbolic;
+    return result;
+  }
+  // Camada 2: 0/0 por divisao sintetica por (var − target) em num e den, ate 3 vezes
+  // (multiplicidade). cancel() nao extrai (var − target) com target atomo (√2, a): o gcd
+  // trata o atomo como independente; aqui o fator comum e provado pelo resto nulo exato.
+  Expression current = expression;
+  for (int depth = 0; depth < 3; ++depth) {
+    const auto [num, den] = split_num_den(current);
+    const auto num_coeffs = expr_poly_coeffs(num, variable, 32);
+    const auto den_coeffs = expr_poly_coeffs(den, variable, 32);
+    if (!num_coeffs || !den_coeffs) break;   // nao-polimonial: L'Hôpital (camada 3)
+    const auto q_num = divide_by_var_minus_target(*num_coeffs, target);
+    const auto q_den = divide_by_var_minus_target(*den_coeffs, target);
+    if (!q_num || !q_den) break;   // nao e 0/0 cancelavel por (var − target): L'Hôpital
+    const auto next_num = rebuild_poly(*q_num, variable);
+    const auto next_den = rebuild_poly(*q_den, variable);
+    if (!next_num || !next_den) return result;
+    current = calc_detail::fold_exact(make_mul({*next_num, make_pow(*next_den, number(-1))}));
+    const Expression next = calc_detail::eval_at(current, variable, target);
+    if (publishable_value(next, variable)) {
+      TRACE_STEP("limit/symbolic_cancellation", expression, next,
+                 "0/0 simbolico resolvido por divisao sintetica por (var − target)");
+      result.status = LimitStatus::Exists;
+      result.value = next;
+      result.used_cancellation = true;
+      return result;
+    }
+  }
+  // Camada 3: L'Hôpital (0/0 transcendentais: (sin(x)−sin(a))/(x−a) → cos(a)).
+  if (const auto lhopital = lhopital_symbolic(expression, variable, target, direction, budget,
+                                              lhopital_depth))
+    return *lhopital;
+  return result;   // Unknown honesto: polo em alvo irracional exige Q(target), fora desta fatia
+}
+
+namespace {
+
+// Suavidade estrutural para L'Hôpital: num/den sem Abs/Floor/Sign (derivada lateral
+// indefinida em pontos de quebra — |x|/x em 0 não decide por L'Hôpital). RootOf é valor
+// atômico: o polinômio interno não é descido.
+bool smooth_for_lhopital(const Expression& expr) {
+  if (expr.is_null()) return false;
+  if (expr.type() == NodeType::RootOf) return true;
+  if (expr.type() == NodeType::Fn && ast_arg_count(expr) == 1) {
+    if (expr.fn_kind() == FnKind::Abs || expr.fn_kind() == FnKind::Floor ||
+        expr.fn_kind() == FnKind::Sign)
+      return false;
+  }
+  for (std::size_t i = 0; i < ast_arg_count(expr); ++i)
+    if (!smooth_for_lhopital(ast_arg_at(expr, i))) return false;
+  return true;
+}
+
+// Some EXATAMENTE no alvo: eval_at dobra para racional zero.
+bool vanishes_at(const Expression& expr, const Expression& variable, const Expression& target) {
+  const Expression at = calc_detail::eval_at(expr, variable, target);
+  if (at.is_null()) return false;
+  const auto rat = at.try_rational();
+  return rat.has_value() && rat->is_zero();
+}
+
+// Núcleo de L'Hôpital: 0/0 (num e den anulam no alvo) ⇒ limite de num'/den' pelo próprio
+// motor de derivação. nullopt = sem decisão (o chamador segue o pipeline: polo/grau/Unknown).
+// Pré-condições estruturais: suavidade (sem Abs/Floor/Sign) e derivadas computáveis. Se den'
+// também some no alvo, a recursão re-checa o 0/0 do cociente derivado (multiplicidade);
+// teto de 3 derivadas. O teorema exige diferenciabilidade num entorno — a suavidade
+// estrutural acima é o substituto conservador desta fatia (mesma postura de CPL-10).
+template <typename Recurse>
+std::optional<PointResult> lhopital_core(const Expression& expression, const Expression& variable,
+                                         const Expression& target, DirectionKind direction,
+                                         CanonBudget& budget, int depth, Recurse&& recurse) {
+  if (depth >= 3) return std::nullopt;
+  const auto [num, den] = split_num_den(expression);
+  if (!vanishes_at(num, variable, target) || !vanishes_at(den, variable, target))
+    return std::nullopt;   // L'Hôpital só para 0/0 (den == 1 nunca some ⇒ fora)
+  if (!smooth_for_lhopital(num) || !smooth_for_lhopital(den)) return std::nullopt;
+  const Expression dnum = differentiate(num, variable);
+  const Expression dden = differentiate(den, variable);
+  if (dnum.is_null() || dden.is_null()) return std::nullopt;
+  const Expression ratio = calc_detail::fold_exact(make_mul({dnum, make_pow(dden, number(-1))}));
+  if (ratio.is_null()) return std::nullopt;
+  TRACE_STEP("limit/lhopital", expression, ratio, "0/0: num'/den' pelo motor de derivação");
+  return recurse(ratio, direction, budget);
+}
+
+}  // namespace
+
+std::optional<PointResult> lhopital_rational(const Expression& expression,
+                                             const Expression& variable, const Rational& target,
+                                             DirectionKind direction, CanonBudget& budget,
+                                             int depth) {
+  return lhopital_core(expression, variable, canon_rat_expr(target), direction, budget, depth,
+      [&](const Expression& ratio, DirectionKind dir, CanonBudget& b) {
+        return finite_limit(ratio, variable, target, dir, b, depth + 1);
+      });
+}
+
+std::optional<PointResult> lhopital_symbolic(const Expression& expression,
+                                             const Expression& variable, const Expression& target,
+                                             DirectionKind direction, CanonBudget& budget,
+                                             int depth) {
+  return lhopital_core(expression, variable, target, direction, budget, depth,
+      [&](const Expression& ratio, DirectionKind dir, CanonBudget& b) {
+        return symbolic_finite_limit(ratio, variable, target, dir, b, depth + 1);
+      });
 }
 
 PointResult infinite_limit(const Expression& expression, const Expression& variable,

@@ -19,6 +19,8 @@
 #include "harness.hpp"
 
 #include <symmath/calculus/integrate.hpp>
+#include <symmath/calculus/limit.hpp>
+#include "calculus/calc_detail.hpp"      /* fold_exact: regressão dos gaps de fold (radicais) */
 #include "calculus/integ_radical.hpp"   /* pin independente da linha sqrt-círculo (padrão c45) */
 #include <cstring>
 
@@ -742,6 +744,84 @@ void test_gr_cap3_itens_1_9() {
         "GR-7: ∫₀^∞ x³·e^{−x²} dx = 1/2 EXATO (momento ímpar)");
 }
 
+// Alvos simbólicos de limite (symbolic_finite_limit): número real exato (√2, π, e),
+// variável/parâmetro, forma-equação e 0/0 por divisão sintética por (var − target).
+void test_lim_alvos_simbolicos() {
+  const Expression x = X();
+  const Expression sqrt2 = pow(N(2), rational(1, 2));
+  const auto lim = [&](const Expression& f, const Expression& target) {
+    return limit(f, limit_point(x, target));
+  };
+  const LimitResult r1 = lim(x * x + N(1), sqrt2);
+  check(r1.status == LimitStatus::Exists && expr_equal(r1.value, N(3)),
+        "LIM-SIMB: lim(x²+1, x→√2) = 3 EXATO (continuidade simbólica + torre (√2)²)");
+  const LimitResult r2 = lim(x * x, pi());
+  check(r2.status == LimitStatus::Exists && expr_equal(r2.value, pow(pi(), 2)),
+        "LIM-SIMB: lim(x², x→π) = π² EXATO (constante)");
+  const LimitResult r3 = lim(x, euler());
+  check(r3.status == LimitStatus::Exists && expr_equal(r3.value, euler()),
+        "LIM-SIMB: lim(x, x→e) = e EXATO (constante)");
+  const LimitResult r4 = lim(sin(x), pi());
+  check(r4.status == LimitStatus::Exists && expr_equal(r4.value, N(0)),
+        "LIM-SIMB: lim(sin(x), x→π) = 0 EXATO (ângulo múltiplo de π)");
+  const LimitResult r5 = lim(x * x, symbol("a"));
+  check(r5.status == LimitStatus::Exists && expr_equal(r5.value, pow(symbol("a"), 2)),
+        "LIM-SIMB: lim(x², x→a) = a² (parâmetro livre)");
+  const LimitResult r6 = lim(make_mul({make_add({pow(x, 2), N(-2)}), make_pow(make_add({x, mul({N(-1), sqrt2})}), N(-1))}), sqrt2);
+  check(r6.status == LimitStatus::Exists && expr_equal(r6.value, mul({N(2), sqrt2})),
+        "LIM-SIMB: lim((x²−2)/(x−√2), x→√2) = 2√2 EXATO (divisão sintética por (x−√2))")
+        ;
+  const LimitResult r7 = lim(make_mul({make_add({pow(x, 2), mul({N(-1), pow(symbol("a"), 2)})}), make_pow(make_add({x, mul({N(-1), symbol("a")})}), N(-1))}), symbol("a"));
+  check(r7.status == LimitStatus::Exists && expr_equal(r7.value, mul({N(2), symbol("a")})),
+        "LIM-SIMB: lim((x²−a²)/(x−a), x→a) = 2a EXATO (divisão sintética por (x−a))")
+        ;
+  const LimitResult r8 = lim(x * x, cond_equal(x, symbol("a")));
+  check(r8.status == LimitStatus::Exists && expr_equal(r8.value, pow(symbol("a"), 2)),
+        "LIM-SIMB: alvo em forma de equação (x == a) ≡ alvo a");
+  const LimitResult r9 = lim(N(1) / x, symbol("a"));
+  check(r9.status == LimitStatus::Unknown,
+        "LIM-SIMB: lim(1/x, x→a) = Unknown honesto (1/a exige a≠0, não provado)");
+  const LimitResult r10 = lim(x * x, make_add({x, N(1)}));
+  check(r10.status == LimitStatus::Unknown,
+        "LIM-SIMB: alvo auto-referente (x→x+1) = Unknown honesto");
+}
+
+// L'Hôpital (num'/den' pelo motor de derivação; teto de 3; sem Abs/Floor/Sign).
+void test_lim_lhopital() {
+  const Expression x = X();
+  const auto lim0 = [&](const Expression& f) { return limit(f, limit_point(x, N(0))); };
+  const LimitResult l1 = lim0(make_mul({make_add({sin(x), mul({N(-1), x})}), pow(x, N(-3))}));
+  check(l1.status == LimitStatus::Exists && expr_equal(l1.value, rational(-1, 6)),
+        "LHOPITAL: lim((sin x − x)/x³, x→0) = −1/6 EXATO (dupla aplicação)");
+  const LimitResult l2 = lim0(make_mul({make_add({cos(x), N(-1)}), pow(x, N(-2))}));
+  check(l2.status == LimitStatus::Exists && expr_equal(l2.value, rational(-1, 2)),
+        "LHOPITAL: lim((cos x − 1)/x², x→0) = −1/2 EXATO");
+  const LimitResult l3 = limit(make_mul({make_add({sin(x), mul({N(-1), sin(N(2))})}), make_pow(make_add({x, N(-2)}), N(-1))}), limit_point(x, N(2)));
+  check(l3.status == LimitStatus::Exists && expr_equal(l3.value, cos(N(2))),
+        "LHOPITAL: lim((sin x − sin 2)/(x−2), x→2) = cos(2) (ponto não-notável)");
+  const LimitResult l4 = limit(make_mul({make_add({sin(x), mul({N(-1), sin(symbol("a"))})}), make_pow(make_add({x, mul({N(-1), symbol("a")})}), N(-1))}), limit_point(x, symbol("a")));
+  check(l4.status == LimitStatus::Exists && expr_equal(l4.value, cos(symbol("a"))),
+        "LHOPITAL: lim((sin x − sin a)/(x−a), x→a) = cos(a) EXATO (alvo simbólico)");
+  const LimitResult l5 = lim0(make_mul({symmath::abs(x), pow(x, N(-1))}));
+  check(l5.status == LimitStatus::Unknown,
+        "LHOPITAL: lim(|x|/x, x→0) = Unknown honesto (Abs fora da suavidade estrutural)");
+}
+
+// Regressão dos gaps de fold achados via limites simbólicos: o caminho legacy do fold_sum
+// não extraía coeficiente racional (√2 + (−1)·√2 não cancelava) e merge_same_base_powers
+// devolvia pow(2,1) sem dobrar. fold_exact é a aritmética básica compartilhada.
+void test_fold_exact_radicais() {
+  const Expression sqrt2 = pow(N(2), rational(1, 2));
+  check(expr_equal(calc_detail::fold_exact(make_add({sqrt2, make_mul({N(-1), sqrt2})})), N(0)),
+        "FOLD: √2 + (−1)·√2 = 0 EXATO (coeficiente legacy extraído)");
+  check(expr_equal(calc_detail::fold_exact(make_mul({sqrt2, sqrt2})), N(2)),
+        "FOLD: √2·√2 = 2 EXATO (expoentes somados e dobrados)");
+  check(expr_equal(calc_detail::fold_exact(make_pow(sqrt2, N(2))), N(2)),
+        "FOLD: (√2)² = 2 EXATO (torre (b^e)^m, m inteiro)");
+  check(expr_equal(calc_detail::fold_exact(make_pow(pow(X(), rational(1, 2)), N(2))), X()),
+        "FOLD: (x^(1/2))² = x EXATO (torre com base simbólica)");
+}
+
 // BUG-C (rotulo de recusa contradiz a hipotese): com 'assume b != 0' o sinal de b esta INDETERMINADO
 // — nem positivo nem negativo declarado. A causa antiga caía em NegativeParameterBranch por
 // !has_positive, nomeando um sinal negativo que ninguem declarou (literal mente contra a tabela de
@@ -1155,6 +1235,9 @@ static int symmath_suite_calculus_pole_audit() {
   scenario("improper_duas_semiretas", test_improper_duas_semiretas);
   scenario("pi_frac_bounds_e_momentos_gaussianos", test_pi_frac_bounds_e_momentos_gaussianos);
   scenario("gr_cap3_itens_1_9", test_gr_cap3_itens_1_9);
+  scenario("lim_alvos_simbolicos", test_lim_alvos_simbolicos);
+  scenario("lim_lhopital", test_lim_lhopital);
+  scenario("fold_exact_radicais", test_fold_exact_radicais);
   scenario("diint_nonzero_declared_names_sign_undetermined",
            test_diint_nonzero_declared_names_sign_undetermined);
   scenario("diint_detector_parametrico_estavel", test_diint_detector_parametrico_estavel);

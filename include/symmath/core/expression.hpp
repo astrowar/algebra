@@ -305,6 +305,10 @@ class Expression {
   // [ROM-01 C] Constructor de NodePtr fora de linha (corpo em expression.cpp).
   SYMMATH_API explicit Expression(NodePtr node);
 
+  // Sonda ÚNICA de ausência. Expression() nula é ausência, nunca valor: propagá-la para
+  // uma operação (type(), args(), ...) é proibido — esses acessores trapan via reject()
+  // em vez de devolver defaults mágicos. Detecte/prevenha antes da chamada com is_null()
+  // (ou prefira std::optional/Result, que não carregam o nulo).
   SYMMATH_API bool is_null() const { return node_ == nullptr; }
   SYMMATH_API explicit operator bool() const { return node_ != nullptr; }
 

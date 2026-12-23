@@ -94,6 +94,10 @@ std::optional<Rational> exact_rational_power(const Rational& base, const Rationa
 namespace {
 
 bool same_var(const Expression& node, const Expression& var) {
+  // var nula é CONVENÇÃO estabelecida: "sem variável a amostrar" (objective_at amostra
+  // pós-substituição). Nenhum símbolo casa com var nula — guarda antes de type() (a guarda
+  // de Expression::type() trapa em nulo; a suposição de não-nulo era latente aqui).
+  if (var.is_null() || node.is_null()) return false;
   return var.type() == NodeType::Symbol && node.type() == NodeType::Symbol &&
          node.symbol_identity() == var.symbol_identity();
 }

@@ -57,7 +57,24 @@ struct PointResult {
 
 // Limite em alvo FINITO racional: direto -> cancelamento -> analise de polo por lateral.
 PointResult finite_limit(const Expression& expression, const Expression& variable,
-                         const Rational& target, DirectionKind direction, CanonBudget& budget);
+                         const Rational& target, DirectionKind direction, CanonBudget& budget,
+                         int lhopital_depth = 0);
+
+// Limite em alvo FINITO SIMBÓLICO (não-racional): número real exato (√2, π, e e combinações),
+// variável/parâmetro livre, constante, raiz (RootOf) ou chamada de função customizada.
+// Camadas honestas, na ordem:
+//   1) continuidade simbólica: eval_at (substituição + fold_exact), PUBLICADO somente se o
+//      resultado é livre da variável e SEM risco de domínio: Pow de expoente racional negativo
+//      só sobre base provavelmente não-nula; Log só sobre argumento provavelmente positivo;
+//      sem nós relacionais/equações. (1/a e log(a) ficam Unknown — exigem a≠0 / a>0.)
+//   2) 0/0 por divisão sintética EXPLÍCITA por (var − target) em numerador/denominador
+//      polinomiais de coeficientes-expressão (álgebra exata; até 3 divisões). Cobre
+//      (x²−2)/(x−√2) → 2√2 e (x²−a²)/(x−a) → 2a, que cancel() não extrai (átomo independente).
+//   3) sem decisão ⇒ Unknown (nunca palpite): polos em alvos irracionais exigem análise sobre
+//      Q(target) que não existe nesta fatia; a lateral (direction) só decide polos racionais.
+PointResult symbolic_finite_limit(const Expression& expression, const Expression& variable,
+                                  const Expression& target, DirectionKind direction,
+                                  CanonBudget& budget, int lhopital_depth = 0);
 
 // Limite em ALVO INFINITO (+-infinito) para racionais univariados: grau-vs-grau.
 PointResult infinite_limit(const Expression& expression, const Expression& variable,

@@ -157,6 +157,24 @@ Expression combine_powers(const Expression& expression, const Assumptions& assum
           merged_any = true;
         }
       }
+      // [FOLD-RAT-POW] fração unitária preservada (1/n ou −1/n) funde com grupo Pow de
+      // base n (−n) como expoente −1 — ordem-independente (o racional pode vir antes do
+      // Pow). Mesma identidade do fold_product; sem isto, simplify(2^(3/2)·(1/2)) ficava
+      // 2^(3/2)·(1/2) em vez de 2^(1/2).
+      for (std::size_t pi = 0; pi < preserved.size();) {
+        const auto rat = preserved[pi].try_rational();
+        if (!rat || rat->numerator().abs() != Integer{1}) { ++pi; continue; }
+        const Expression reciprocal_base =
+            canon_rat_expr(rat->is_negative() ? -rat->denominator() : rat->denominator());
+        std::size_t slot = 0;
+        while (slot < bases.size() && !expr_equal(bases[slot], reciprocal_base)) ++slot;
+        if (slot == bases.size()) { ++pi; continue; }
+        const Expression merged = expand(make_add({exponents[slot], number(-1)}), assumptions);
+        if (merged.is_null()) { ++pi; continue; }
+        exponents[slot] = merged;
+        merged_any = true;
+        preserved.erase(preserved.begin() + static_cast<std::ptrdiff_t>(pi));
+      }
       if (!merged_any) return expression;
       std::vector<Expression> result = preserved;
       for (std::size_t i = 0; i < bases.size(); ++i) {

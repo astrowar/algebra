@@ -114,6 +114,7 @@ add_library(symmath
   src/algebra/trigonometric.cpp
   src/algebra/complex.cpp
   src/algebra/structural.cpp
+  src/algebra/arith_fold.cpp        # núcleo de dobra exata (fold_exact/fold_sum/fold_product/fold_pow)
   src/algebra/parity.cpp            # [SPRINT-1/F2] parity via substitute+together+equivalent (produto cruzado)
   src/inequalities/inequality.cpp      # [DESIG-FASE1] módulo dedicado de desigualdades (spec do dono)
   src/inequalities/analysis.cpp        # SignAnalysis (§13) + verificação por instanciação
