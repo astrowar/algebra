@@ -160,6 +160,27 @@ std::optional<Expression> inverse_value_rule(const Expression& node) {
 
 // Infinito (Extended) em Fn: exp(+inf)=+inf, exp(-inf)=0, log(+inf)=+inf. log(-inf) e
 // sin/cos/tan(inf) sao INDEFINIDOS — ausencia (nunca fabricar valor). Somente esses tres.
+std::optional<Expression> extended_fn_value(FnKind kind, ExtendedKind infinity) {
+  switch (infinity) {
+    case ExtendedKind::PosInfinity:
+      if (kind == FnKind::Exp || kind == FnKind::Log || kind == FnKind::Ei ||
+          kind == FnKind::Abs || kind == FnKind::Sinh || kind == FnKind::Cosh)
+        return positive_infinity();
+      if (kind == FnKind::Erf) return number(1);
+      if (kind == FnKind::Si) return pi_scaled(1, 2);
+      return std::nullopt;
+    case ExtendedKind::NegInfinity:
+      if (kind == FnKind::Exp || kind == FnKind::Ei) return number(0);
+      if (kind == FnKind::Erf) return number(-1);
+      if (kind == FnKind::Si) return pi_scaled(-1, 2);
+      if (kind == FnKind::Abs || kind == FnKind::Cosh) return positive_infinity();
+      if (kind == FnKind::Sinh) return negative_infinity();
+      return std::nullopt;   // log(-∞) e sqrt(-∞): fora do domínio real, intactos
+    default:
+      return std::nullopt;
+  }
+}
+
 std::optional<Expression> extended_value_rule(const Expression& node) {
   if (node.type() != NodeType::Fn || ast_arg_count(node) != 1) return std::nullopt;
   Expression arg = ast_arg_at(node, 0);
@@ -172,26 +193,7 @@ std::optional<Expression> extended_value_rule(const Expression& node) {
       arg = negative_infinity();
   }
   if (!is_extended(arg)) return std::nullopt;
-  switch (extended_kind_of(arg)) {
-    case ExtendedKind::PosInfinity:
-      if (node.fn_kind() == FnKind::Exp || node.fn_kind() == FnKind::Log ||
-          node.fn_kind() == FnKind::Ei || node.fn_kind() == FnKind::Abs ||
-          node.fn_kind() == FnKind::Sinh || node.fn_kind() == FnKind::Cosh)
-        return positive_infinity();
-      if (node.fn_kind() == FnKind::Erf) return number(1);
-      if (node.fn_kind() == FnKind::Si) return pi_scaled(1, 2);
-      return std::nullopt;
-    case ExtendedKind::NegInfinity:
-      if (node.fn_kind() == FnKind::Exp || node.fn_kind() == FnKind::Ei) return number(0);
-      if (node.fn_kind() == FnKind::Erf) return number(-1);
-      if (node.fn_kind() == FnKind::Si) return pi_scaled(-1, 2);
-      if (node.fn_kind() == FnKind::Abs || node.fn_kind() == FnKind::Cosh)
-        return positive_infinity();
-      if (node.fn_kind() == FnKind::Sinh) return negative_infinity();
-      return std::nullopt;   // log(-∞) e sqrt(-∞): fora do domínio real, intactos
-    default:
-      return std::nullopt;
-  }
+  return extended_fn_value(node.fn_kind(), extended_kind_of(arg));
 }
 
 // tan(arctan x) = x vale em todo R (arctan tem imagem em (−π/2, π/2)); a composição inversa

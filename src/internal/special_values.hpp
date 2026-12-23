@@ -21,6 +21,11 @@ inline Expression pi_scaled(long long num, long long den) {
 std::optional<Expression> special_value_rule(const Expression& node);
 std::optional<Expression> pi_special_value_rule(const Expression& node);
 std::optional<Expression> inverse_value_rule(const Expression& node);
+// Valor de FnKind(kind) em ±∞ (reais estendidos): ÚNICA tabela — fold_fn (fold_exact) e
+// extended_value_rule (simplify) delegam a ela. nullopt = fora da tabela (log(-∞),
+// sqrt(-∞), sin(±∞)... ficam intactos). Dona única: antes fold_fn omitia Abs/Sinh/Cosh.
+std::optional<Expression> extended_fn_value(FnKind kind, ExtendedKind infinity);
+
 std::optional<Expression> extended_value_rule(const Expression& node);
 std::optional<Expression> inverse_rule(const Expression& node);
 

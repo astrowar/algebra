@@ -420,7 +420,12 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
       if (args.size() == 2u) {
         if (const char* var_refusal = unbound_variable_refusal(args[1])) return conv_refuse(var_refusal);
         IntegrationResult r = integrate(args[0], args[1], Assumptions(), opts);
-        if (!r.resolved()) return conv_refuse("intg_no_closed_form");
+        /* Paridade com integrate_one (forma-comando): causa tipada da lib quando classificada;
+         * senão o status carrega o veredito (divergent/unresolved — nunca genérico). */
+        if (!r.resolved())
+          return conv_refuse(r.refusal != IntegrationRefusal::None
+                                 ? integration_refusal_name(r.refusal)
+                                 : integration_status_name(r.status));
         *out = r.value;
         return true;
       }
@@ -428,7 +433,10 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
         if (const char* var_refusal = unbound_variable_refusal(args[1])) return conv_refuse(var_refusal);
         IteratedRange range{args[1], args[2], args[3]};
         IntegrationResult r = integrate_definite(args[0], range, Assumptions(), opts);
-        if (!r.resolved()) return conv_refuse("intg_definite_unresolved");
+        if (!r.resolved())
+          return conv_refuse(r.refusal != IntegrationRefusal::None
+                                 ? integration_refusal_name(r.refusal)
+                                 : integration_status_name(r.status));
         *out = r.value;
         return true;
       }
@@ -459,7 +467,10 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
         }
       }
       LimitResult r = limit(args[0], limit_point(args[1], args[2], direction));
-      if (!r.resolved()) return conv_refuse("limit_unresolved");
+      /* Paridade com op_limit: o status tipado (does-not-exist/bounded/unknown) é o nome
+       * da ausência — 'limit_unresolved' genérico escondia que lim(1/x,x,0) é provado
+       * inexistente, não apenas não-resolvido. */
+      if (!r.resolved()) return conv_refuse(limit_status_name(r.status));
       *out = r.value;
       return true;
     }

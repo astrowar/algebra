@@ -354,23 +354,11 @@ Expression fold_fn(const Expression& expr) {
   std::vector<Expression> children;
   const std::size_t arg_count = ast_arg_count(expr);
   for (std::size_t i = 0; i < arg_count; ++i) children.push_back(fold_exact(ast_arg_at(expr, i)));
-  // Argumento estendido (±∞): valores clássicos dos reais estendidos — exp(+∞)=+∞,
-  // exp(-∞)=0, log(+∞)=+∞, erf(±∞)=±1, si(±∞)=±π/2, ei(+∞)=+∞ e ei(-∞)=0. log(-∞) fica
-  // intacto (fora do domínio real). Sem isto, eval(exp(-x)) com x=inf devolvia
-  // exp(mul(-1,+infinity)) em vez de 0.
+  // Argumento estendido (±∞): delega à tabela ÚNICA extended_fn_value (mesma de
+  // extended_value_rule/simplify — antes esta cópia local omitia Abs/Sinh/Cosh).
   if (children.size() == 1 && is_extended(children.front())) {
-    const ExtendedKind kind = extended_kind_of(children.front());
-    if (kind == ExtendedKind::PosInfinity || kind == ExtendedKind::NegInfinity) {
-      const bool pos = kind == ExtendedKind::PosInfinity;
-      switch (expr.fn_kind()) {
-        case FnKind::Exp: return pos ? positive_infinity() : number(0);
-        case FnKind::Log: if (pos) return positive_infinity(); break;
-        case FnKind::Erf: return number(pos ? 1 : -1);
-        case FnKind::Si: return pi_scaled(pos ? 1 : -1, 2);
-        case FnKind::Ei: return pos ? positive_infinity() : number(0);
-        default: break;
-      }
-    }
+    if (const auto value = extended_fn_value(expr.fn_kind(), extended_kind_of(children.front())))
+      return *value;
   }
   // Punto notável dispensa comparação com o original: cos(x) substituído por cos(0) já chega
   // dobrável — a regra é sobre o VALOR do argumento, não sobre ter mudado nesta passada.
