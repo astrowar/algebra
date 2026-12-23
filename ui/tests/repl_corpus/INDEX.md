@@ -2329,3 +2329,10 @@ sob Complex perde para rootof; `x^5-2` — grau ≥ 5, Abel-Ruffini).
 (`sin(x)==a`), vazio provado por `|c|>1` (`2*sin(x)==3`), recusa honesta
 (`2*x*cos(x)==0` — filho não-racional), soma trig (`cos+sin==0`), argumento
 afim (`sin(2x+1)==0`) e folha constante π (`cos(x)==pi/2`).
+
+## 445_reduce_desigualdades
+`reduce(expr, x)` (arity 2, sem corpus até aqui): equação polinomial
+(`x^2==2`), desigualdade simples, `x^2>1` (amostragem exata entre críticos),
+sistema misto (`[x^2==2, x>0]`), recusa nomeada `non_polynomial_inequality`
+(`sin(x)>0`), `1/x>0`, equação sem raiz real (`x^2+1==0` → par complexo) e
+recusa `reduce_statement_absent` para duas desigualdades em lista.

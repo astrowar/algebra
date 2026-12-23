@@ -1,0 +1,9 @@
+reduce(x^2==2,x)
+reduce(x>0,x)
+reduce(x^2>1,x)
+reduce([x^2==2, x>0],x)
+reduce(sin(x)>0,x)
+reduce(1/x>0,x)
+reduce(x^2+1==0,x)
+reduce([x<0, x>-1],x)
+q

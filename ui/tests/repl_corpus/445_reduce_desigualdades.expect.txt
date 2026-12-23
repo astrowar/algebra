@@ -1,0 +1,15 @@
+reduce(x^2==2,x)[exato] <complete> or((x==-2^(1/2)),(x==2^(1/2)))
+reduce(x>0,x)[exato] <complete> x > 0
+condicoes:
+metodo:amostragem_exata_entre_criticos;criticos:enumeracao_completa_do_solver
+reduce(x^2>1,x)[exato] <complete> or((x < -1),(x > 1))
+condicoes:
+metodo:amostragem_exata_entre_criticos;criticos:enumeracao_completa_do_solver
+reduce([x^2==2, x>0],x)[exato] <complete> x==2^(1/2)
+reduce(sin(x)>0,x)recusado: operacao nao suportada pelo motor <non_polynomial_inequality>
+reduce(1/x>0,x)[exato] <complete> x > 0
+condicoes:
+metodo:amostragem_exata_entre_criticos;criticos:enumeracao_completa_do_solver
+reduce(x^2+1==0,x)[exato] <complete> or(==(x,0+1I),==(x,0-1I))
+reduce([x<0, x>-1],x)recusado: operacao nao suportada pelo motor <reduce_statement_absent>
+q[exato] q
