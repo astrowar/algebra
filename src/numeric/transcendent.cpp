@@ -16,6 +16,7 @@
 #include "internal/ast_args.hpp"
 #include "symmath/numeric/transcendent.hpp"
 
+#include "numeric/num_detail.hpp"              // fn_double: digitização double única (com n_evaluate)
 #include "symmath/algebra/simplify.hpp"        // full_simplify: expoente do parser
 #include "symmath/core/constants.hpp"          // is_constant_named(pi()/euler())
 #include "symmath/core/machine_precision.hpp"  // config única de precisão (consultada, nunca hardcoded)
@@ -791,12 +792,44 @@ NumvStep numv_evaluate_node(const Expression& node, NumvContext& ctx) {
                                              im_step.track.approx_error, "complexo"));
     }
     case NodeType::Fn: {
-      /* Nó de função fora da rota numérica ESTRUTURAL: o resíduo REAL onde
-       * <transcendent_not_digitized> sobrevive — motivo NOMEADO POR CASO via fn_name
-       * ("sin", "exp", "log"…; string_view canônico do catálogo, storage estático). */
-      const std::string_view name = fn_kind_name(node.fn_kind());
-      return numv_step_fail(NumvRefusal::FunctionOutsideRoute,
-                            name.empty() ? nullptr : name.data());
+      /* Fn de 1 argumento (builtin): avalia o argumento RECURSIVAMENTE (π/e dentro do
+       * argumento entram como folhas digitadas) e aplica a digitização double ÚNICA
+       * (num_detail::fn_double, mesma de n_evaluate) — antes este caso recusava todo
+       * nó Fn e numv(sin(7)*pi) caía em FunctionOutsideRoute. Espécies fora da tabela
+       * (Ei/Beta/PolyGamma...) seguem recusa nomeada via fn_name; argumento complexo
+       * ou domínio violado -> ausência nomeada. */
+      const auto kind = node.try_fn_kind();
+      const bool builtin = kind.has_value() && node.node()->fn_payload.identity.empty();
+      if (!builtin || ast_arg_count(node) != 1u || !kind || *kind == FnKind::None) {
+        const std::string_view name = fn_kind_name(node.fn_kind());
+        return numv_step_fail(NumvRefusal::FunctionOutsideRoute,
+                              name.empty() ? nullptr : name.data());
+      }
+      const NumvStep arg_step = numv_evaluate_node(ast_arg_at(node, 0), ctx);
+      if (!arg_step.ok) return arg_step;
+      const NumvTrack& arg_track = arg_step.track;
+      if (arg_track.complex_ok || !arg_track.approx_ok)
+        return numv_step_fail(NumvRefusal::UnsupportedForm);
+      const num_detail::FnDigitization digitized =
+          num_detail::fn_double(*kind, arg_track.approx_value);
+      if (digitized.status == num_detail::FnDigitization::Status::Unsupported) {
+        const std::string_view name = fn_kind_name(node.fn_kind());
+        return numv_step_fail(NumvRefusal::FunctionOutsideRoute,
+                              name.empty() ? nullptr : name.data());
+      }
+      if (digitized.status == num_detail::FnDigitization::Status::DomainError)
+        return numv_step_fail(NumvRefusal::UnsupportedForm);  // log<=0, |x|>1, não-finito
+      NumvTrack out;
+      out.exact_ok = false;
+      out.approx_ok = true;
+      out.approx_value = digitized.value;
+      /* Cota: erro de arredondamento + propagação do erro do argumento com fator
+       * (1+|resultado|) — majorante para sin/cos/log e o formato certo para exp; nunca
+       * menor que o erro do argumento, honesta como pior caso. */
+      out.approx_error = machine_eps() * std::fabs(digitized.value) +
+                         arg_track.approx_error * (1.0 + std::fabs(digitized.value));
+      out.method = "fn_digitizada";
+      return numv_step_ok(out);
     }
     default:
       /* Folhas (Rational/Numeric/Constant/Symbol) são decididas por quem as POSSUI — o dispatch

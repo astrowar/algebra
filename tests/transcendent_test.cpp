@@ -309,21 +309,33 @@ void test_nv07_promocao_proibida_nos_dois_sentidos() {
 }
 
 void test_nv08_funcao_fora_da_rota_motivo_nomeado() {
-  /* <transcendent_not_digitized> ENCOLHE ao resíduo real: função bloqueando árvore com π/e.
-   * Motivo NOMEADO POR CASO: fn_name carrega o nome do catálogo (sin/exp/log…). */
+  /* [FIXED-NV08] Fn de 1 argumento digitiza via num_detail::fn_double (mesma tabela de
+   * n_evaluate), com π/e dentro do argumento avaliados recursivamente: sin(π) e exp(π)
+   * DOBRAM (antes recusavam FunctionOutsideRoute — numv(sin(7)*pi) caía aqui). */
   const NumvEvaluated sin_pi = numv_eval(make_fn(FnKind::Sin, {pi()}), 16);
-  check(!sin_pi.available &&
-            std::strcmp(sin_pi.refusal_name_or_empty(), "function_outside_route") == 0,
-        "[NUMV-DISTRIB] sin(π): função fora da rota numérica ⇒ function_outside_route");
-  check(sin_pi.fn_name != nullptr && std::strcmp(sin_pi.fn_name, "sin") == 0,
-        "[NUMV-DISTRIB] motivo nomeado por caso: fn_name='sin'");
+  check(sin_pi.available &&
+            std::fabs(sin_pi.value.to_double().value_or(1.0)) <= sin_pi.absolute_error_bound,
+        "[NUMV-DISTRIB] sin(π): digitiza para 0 dentro da cota (antes function_outside_route)");
   const NumvEvaluated exp_pi = numv_eval(make_fn(FnKind::Exp, {pi()}), 16);
-  check(exp_pi.fn_name != nullptr && std::strcmp(exp_pi.fn_name, "exp") == 0,
-        "[NUMV-DISTRIB] motivo nomeado por caso: fn_name='exp'");
-  /* Sem π/e na árvore a causa muda de nome também (não é 'transcendental'). */
+  check(exp_pi.available &&
+            std::fabs(exp_pi.value.to_double().value_or(0.0) - 23.14069263277927) <=
+                exp_pi.absolute_error_bound,
+        "[NUMV-DISTRIB] exp(π): digitiza dentro da cota (GT N[E^Pi,17])");
+  /* O resíduo REAL de FunctionOutsideRoute: espécies fora da tabela de fn_double (Ei/Beta),
+   * com motivo NOMEADO POR CASO via fn_name. */
+  const NumvEvaluated ei_one = numv_eval(make_fn(FnKind::Ei, {number(1)}), 16);
+  check(!ei_one.available &&
+            std::strcmp(ei_one.refusal_name_or_empty(), "function_outside_route") == 0 &&
+            ei_one.fn_name != nullptr && std::strcmp(ei_one.fn_name, "ei") == 0,
+        "[NUMV-DISTRIB] ei(1): fora da tabela ⇒ function_outside_route, fn_name='ei'");
+  const NumvEvaluated beta_pair = numv_eval(make_fn(FnKind::Beta, {number(1), number(1)}), 16);
+  check(!beta_pair.available && beta_pair.fn_name != nullptr &&
+            std::strcmp(beta_pair.fn_name, "beta") == 0,
+        "[NUMV-DISTRIB] beta(1,1): aridade 2 ⇒ function_outside_route, fn_name='beta'");
+  /* Símbolo livre: ausência mantida (causa própria, não 'transcendental'). */
   const NumvEvaluated log_x = numv_eval(make_fn(FnKind::Log, {symbol("x")}), 16);
   check(!log_x.available,
-        "[NUMV-DISTRIB] log(x): ausência mantida (função/símbolo fora da rota)");
+        "[NUMV-DISTRIB] log(x): ausência mantida (símbolo sem binding)");
 }
 
 void test_nv09_potencia_inteira_contra_oraculo() {

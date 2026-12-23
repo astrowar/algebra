@@ -1,1 +1,6 @@
-numv(exp(pi))recusado: operacao nao suportada pelo motor <transcendent_not_digitized> causa:funcao=exp
+numv(exp(pi))[aproximado] <machine-approximation> ~23.140693
+condicoes:
+metodo:fn_digitizada
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=8.1e-15

@@ -1905,3 +1905,12 @@ y = inf
 z = x*y
 eval(z)
 eval(erf(exp(-z/2)))
+r = 1.1
+x = r*sin(7)
+y = pi
+z = x*y
+numv(erf(exp(-z/2)))
+numv(sin(7) * pi)
+numv(exp(-1/2 * sin(7) * pi))
+numv(ei(1))
+numv(log(-1))

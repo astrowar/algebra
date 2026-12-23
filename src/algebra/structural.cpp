@@ -416,52 +416,19 @@ std::optional<Expression> fold_fn_exact(FnKind kind, const Expression& arg) {
   }
 }
 
-// Transcendentes sobre literal totalmente avaliado: domínio real verificado ANTES do cálculo;
-// violação (log(<=0), |arg|>1 em arco-seno/cosseno) ou resultado não-finito -> ausência.
+// Transcendentes sobre literal totalmente avaliado: delega à digitização double ÚNICA
+// (num_detail::fn_double, partilhada com numv_eval). Domínio violado ou resultado não-finito
+// -> Expression() (ausência no topo); espécie fora da tabela -> nullopt (fica intacta).
 std::optional<Expression> fold_fn_trans(FnKind kind, const Expression& arg) {
   const DoubleView v = as_double(arg);
   if (!v.ok) return std::nullopt;
-  if (kind == FnKind::Log && v.value <= 0.0) return Expression();
-  const double magnitude = std::fabs(v.value);
-  if ((kind == FnKind::ArcSin || kind == FnKind::ArcCos) && magnitude > 1.0)
-    return Expression();
-  double result = 0.0;
-  switch (kind) {
-    case FnKind::Sin: result = std::sin(v.value); break;
-    case FnKind::Cos: result = std::cos(v.value); break;
-    case FnKind::Tan: result = std::tan(v.value); break;
-    case FnKind::ArcSin: result = std::asin(v.value); break;
-    case FnKind::ArcCos: result = std::acos(v.value); break;
-    case FnKind::ArcTan: result = std::atan(v.value); break;
-    case FnKind::Sinh: result = std::sinh(v.value); break;
-    case FnKind::Cosh: result = std::cosh(v.value); break;
-    case FnKind::Tanh: result = std::tanh(v.value); break;
-    case FnKind::Exp: result = std::exp(v.value); break;
-    case FnKind::Log: result = std::log(v.value); break;
-    case FnKind::Gamma: result = std::tgamma(v.value); break;  // polo em inteiros <= 0 -> inf -> ausencia
-    case FnKind::Erf: result = std::erf(v.value); break;
-    case FnKind::Si: {
-      // Si(x) por série de Taylor: Σ (−1)^k x^{2k+1}/((2k+1)(2k+1)!), recorrência de termos;
-      // teto de 80 termos com critério de convergência (termo < 1e-14·(1+|soma|)).
-      double term = v.value;
-      result = term;
-      bool converged = false;
-      for (int k = 0; k < 80; ++k) {
-        term = -term * (v.value * v.value) / ((2.0 * k + 2.0) * (2.0 * k + 3.0));
-        result += term;
-        if (std::fabs(term) < 1e-14 * (1.0 + std::fabs(result))) { converged = true; break; }
-      }
-      if (!converged) return Expression();
-      break;
-    }
-    case FnKind::Floor: result = std::floor(v.value); break;
-    case FnKind::Sign:
-      result = v.value > 0.0 ? 1.0 : v.value < 0.0 ? -1.0 : 0.0;
-      break;
-    default: return std::nullopt;   // relacionais/BigO/PolyGamma: GAP adiado (documentado)
+  const num_detail::FnDigitization digitized = num_detail::fn_double(kind, v.value);
+  switch (digitized.status) {
+    case num_detail::FnDigitization::Status::Value: return approximate(Numeric{digitized.value});
+    case num_detail::FnDigitization::Status::DomainError: return Expression();
+    case num_detail::FnDigitization::Status::Unsupported: return std::nullopt;
   }
-  if (!std::isfinite(result)) return Expression();
-  return approximate(Numeric{result});
+  return std::nullopt;
 }
 
 // Filhos avaliados bottom-up. false + null child = poison propagado para o topo.

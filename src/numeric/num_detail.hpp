@@ -28,6 +28,17 @@
 namespace symmath {
 namespace num_detail {
 
+// DIGITIZAÇÃO DOUBLE ÚNICA de FnKind(kind) em arg (cmath + série de Taylor de Si):
+// o núcleo que n_evaluate (fold_fn_trans) e numv_eval (transcendent) partilham — antes
+// só o primeiro tinha tabela e o segundo recusava todo nó Fn. Tri-estado: Value (valor
+// finito), Unsupported (Ei/Beta/PolyGamma/relacionais: fora da tabela), DomainError
+// (log<=0, |arg|>1 em arcsin/arccos, resultado não-finito).
+struct FnDigitization {
+  enum class Status { Value, Unsupported, DomainError } status = Status::Unsupported;
+  double value = 0.0;
+};
+FnDigitization fn_double(FnKind kind, double arg);
+
 // PONTO NOTÁVEIS ÚNICO do projeto: valor EXATO e RACIONAL de FnKind(kind) em argument quando o par
 // está no catálogo demonstrável {sen/tan/sinh/tanh/arcsen/arctan/abs/piso em 0 = 0; cos/cosh/exp em
 // 0 = 1; log em 1 = 0}. Fora do catálogo => nullopt (arccos(0)=pi/2 não é racional: fica de fora).

@@ -14,6 +14,48 @@
 namespace symmath {
 namespace num_detail {
 
+FnDigitization fn_double(FnKind kind, double arg) {
+  if (kind == FnKind::Log && arg <= 0.0) return FnDigitization{FnDigitization::Status::DomainError};
+  const double magnitude = std::fabs(arg);
+  if ((kind == FnKind::ArcSin || kind == FnKind::ArcCos) && magnitude > 1.0)
+    return FnDigitization{FnDigitization::Status::DomainError};
+  double result = 0.0;
+  switch (kind) {
+    case FnKind::Sin: result = std::sin(arg); break;
+    case FnKind::Cos: result = std::cos(arg); break;
+    case FnKind::Tan: result = std::tan(arg); break;
+    case FnKind::ArcSin: result = std::asin(arg); break;
+    case FnKind::ArcCos: result = std::acos(arg); break;
+    case FnKind::ArcTan: result = std::atan(arg); break;
+    case FnKind::Sinh: result = std::sinh(arg); break;
+    case FnKind::Cosh: result = std::cosh(arg); break;
+    case FnKind::Tanh: result = std::tanh(arg); break;
+    case FnKind::Exp: result = std::exp(arg); break;
+    case FnKind::Log: result = std::log(arg); break;
+    case FnKind::Gamma: result = std::tgamma(arg); break;   // polo em inteiros <= 0 -> inf -> DomainError
+    case FnKind::Erf: result = std::erf(arg); break;
+    case FnKind::Si: {
+      // Si(x) por série de Taylor: Σ (−1)^k x^{2k+1}/((2k+1)(2k+1)!), recorrência de termos;
+      // teto de 80 termos com critério de convergência (termo < 1e-14·(1+|soma|)).
+      double term = arg;
+      result = term;
+      bool converged = false;
+      for (int k = 0; k < 80; ++k) {
+        term = -term * (arg * arg) / ((2.0 * k + 2.0) * (2.0 * k + 3.0));
+        result += term;
+        if (std::fabs(term) < 1e-14 * (1.0 + std::fabs(result))) { converged = true; break; }
+      }
+      if (!converged) return FnDigitization{FnDigitization::Status::DomainError};
+      break;
+    }
+    case FnKind::Floor: result = std::floor(arg); break;
+    case FnKind::Sign: result = arg > 0.0 ? 1.0 : arg < 0.0 ? -1.0 : 0.0; break;
+    default: return FnDigitization{FnDigitization::Status::Unsupported};
+  }
+  if (!std::isfinite(result)) return FnDigitization{FnDigitization::Status::DomainError};
+  return FnDigitization{FnDigitization::Status::Value, result};
+}
+
 std::optional<Rational> fn_notable_value(FnKind kind, const Rational& argument) {
   // [CAT-C] Pontos notáveis via CATÁLOGO canônico (TRA-43 ≡ TRA-11: donos duplicados fundidos
   // em src/internal/fn_catalog.cpp — mesmo dado, uma só verdade). Abs/Floor permanecem locais:

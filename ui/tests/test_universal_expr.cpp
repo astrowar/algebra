@@ -324,13 +324,14 @@ void pin_algebra_family() {
   HT_CHECK(g_engine.invoke(g_engine.user, SYM_OP_EVAL, free_argv, 1, &nb) == SYM_OP_INVALID_ARG);
   printf("numv/x qualifier=[%s]\n", nb.qualifier);
   HT_CHECK(std::strcmp(nb.qualifier, "symbol_not_bound") == 0);
-  /* resíduo REAL de transcendent_not_digitized: transcendente de forma não-numérica (sin(π)) */
+  /* [FIXED-NV08] sin(π) digitiza via num_detail::fn_double (antes recusava
+   * transcendent_not_digitized — o resíduo real agora é só Ei/Beta/PolyGamma). */
   sm_result td{};
   std::memset(&td, 0, sizeof(td));
   const char* sin_pi_argv[1] = {"numv(sin(pi))"};
-  HT_CHECK(g_engine.invoke(g_engine.user, SYM_OP_EVAL, sin_pi_argv, 1, &td) == SYM_OP_INVALID_ARG);
-  printf("numv(sin(pi)) qualifier=[%s]\n", td.qualifier);
-  HT_CHECK(std::strcmp(td.qualifier, "transcendent_not_digitized") == 0);
+  HT_CHECK(g_engine.invoke(g_engine.user, SYM_OP_EVAL, sin_pi_argv, 1, &td) == SYM_OP_OK);
+  printf("numv(sin(pi)) qualifier=[%s] text=[%s]\n", td.qualifier, td.text);
+  HT_CHECK(std::strstr(td.text, "0.000000") != nullptr);
 }
 
 /* ---- pins da família NUMÉRICA (fase 3): ilha numérica dentro de expressão ---- */
