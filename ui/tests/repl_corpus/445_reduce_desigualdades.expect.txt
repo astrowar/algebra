@@ -14,4 +14,31 @@ reduce(x^2+1==0,x)[exato] <complete> or(==(x,0+1I),==(x,0-1I))
 reduce([x<0, x>-1],x)[exato] <complete> and((x > -1),(x < 0))
 condicoes:
 metodo:amostragem_exata_entre_criticos;criticos:enumeracao_completa_do_solver
+reduce(pi>3,x)[exato] <complete> and(>(x,-infinity),<(x,+infinity))
+condicoes:
+metodo:amostragem_exata_entre_criticos;criticos:enumeracao_completa_do_solver
+reduce(e>pi,x)[exato] <complete> sem solucoes (conjunto vazio provado)
+condicoes:
+metodo:amostragem_exata_entre_criticos;criticos:enumeracao_completa_do_solver
+reduce(sqrt(2)>1,x)[exato] <complete> and(>(x,-infinity),<(x,+infinity))
+condicoes:
+metodo:amostragem_exata_entre_criticos;criticos:enumeracao_completa_do_solver
+reduce(x<inf,x)[exato] <complete> and(>(x,-infinity),<(x,+infinity))
+condicoes:
+metodo:amostragem_exata_entre_criticos;criticos:enumeracao_completa_do_solver
+reduce(x>oo,x)[exato] <complete> sem solucoes (conjunto vazio provado)
+condicoes:
+metodo:amostragem_exata_entre_criticos;criticos:enumeracao_completa_do_solver
+reduce(x>-inf,x)[exato] <complete> and(>(x,-infinity),<(x,+infinity))
+condicoes:
+metodo:amostragem_exata_entre_criticos;criticos:enumeracao_completa_do_solver
+reduce(x<sqrt(2),x)[exato] <complete> x < 2^(1/2)
+condicoes:
+metodo:amostragem_exata_entre_criticos;criticos:enumeracao_completa_do_solver
+reduce([x<sqrt(2), x>1],x)[exato] <complete> and((x > 1),(x < 2^(1/2)))
+condicoes:
+metodo:amostragem_exata_entre_criticos;criticos:enumeracao_completa_do_solver
+reduce([x>pi, x<e],x)[exato] <complete> sem solucoes (conjunto vazio provado)
+condicoes:
+metodo:amostragem_exata_entre_criticos;criticos:enumeracao_completa_do_solver
 q[exato] q

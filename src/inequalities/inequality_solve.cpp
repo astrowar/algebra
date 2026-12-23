@@ -37,6 +37,7 @@
 #include "symmath/core/failure.hpp"
 #include "symmath/core/rational_value.hpp"
 #include "symmath/inequalities/inequality.hpp"
+#include "symmath/numeric/transcendent.hpp"   // numv_eval: sinal rigoroso de constantes
 #include "symmath/solver/root_isolation.hpp"
 #include "symmath/solver/solve.hpp"
 
@@ -402,6 +403,111 @@ bool inequality_solve_impl(const Expression& relation_node, const Expression& va
     return false;
   }
 
+  /* Fronteira estendida (±∞): qualquer expressão finita é < +∞ e > -∞ sempre.
+   * Relação decidível direto, sem amostragem (Wolfram: Reduce[x<Infinity,x]
+   * -> Element[x, Reals]; x>Infinity -> False). -∞ chega também como mul(-1,+∞)
+   * (o parser nega o alias inf/oo); reconhecida localmente. ComplexInfinity/
+   * Indeterminate não têm ordem total: fora daqui (recusa nomeada mais abaixo). */
+  auto neg_infinity_bound = [](const Expression& bound) {
+    if (is_extended(bound)) return extended_kind_of(bound) == ExtendedKind::NegInfinity;
+    if (bound.type() != NodeType::Mul) return false;
+    std::vector<Expression> factors;
+    canon_flatten(bound, NodeType::Mul, factors);
+    bool saw_infinity = false;
+    Rational product(1);
+    for (const Expression& factor : factors) {
+      if (is_extended(factor) && extended_kind_of(factor) == ExtendedKind::PosInfinity) {
+        if (saw_infinity) return false;
+        saw_infinity = true;
+        continue;
+      }
+      const auto piece = factor.try_rational();
+      if (!piece) return false;
+      product = canon_rat_mul(product, *piece);
+    }
+    return saw_infinity && product == Rational(-1);
+  };
+  // Um lado é "finito" só se NÃO contém nó Extended em nenhuma profundidade
+  // (x + inf não é finito: dobra para +∞ na engine de fold; sem dobra aqui,
+  // tratá-lo como finito daria x+inf < inf = verdadeiro errado).
+  // (função local recursiva declarada antes do uso para auto-referência.)
+  auto side_is_finite_impl = [](const Expression& side, auto&& self) -> bool {
+    if (is_extended(side)) return false;
+    for (const auto& child : side.args())
+      if (!self(child, self)) return false;
+    return true;
+  };
+  auto side_is_finite = [&](const Expression& side) { return side_is_finite_impl(side, side_is_finite_impl); };
+  // Rank de ordem: -∞ < finito < +∞. -1 = "não é fronteira estendida ordenável".
+  auto extended_rank = [&](const Expression& side) -> int {
+    if (neg_infinity_bound(side)) return 0;
+    if (is_extended(side) && extended_kind_of(side) == ExtendedKind::PosInfinity) return 2;
+    if (side_is_finite(side)) return 1;
+    return -1;   // ComplexInfinity / Indeterminate / Extended aninhado
+  };
+  const int lhs_rank = extended_rank(constraint.lhs);
+  const int rhs_rank = extended_rank(constraint.rhs);
+  // Pega quando há fronteira estendida ordenável (-∞ ou +∞) de um lado e o
+  // outro lado é finito ou estendido ordenável; rank -1 (ComplexInfinity/
+  // Indeterminate) ou dois lados finitos ficam fora (caminho normal/recusa).
+  if (lhs_rank != -1 && rhs_rank != -1 && (lhs_rank != 1 || rhs_rank != 1)) {
+    bool holds = false;
+    switch (relation) {
+      case Relation::Less: holds = lhs_rank < rhs_rank; break;
+      case Relation::LessEqual: holds = lhs_rank <= rhs_rank; break;
+      case Relation::Greater: holds = lhs_rank > rhs_rank; break;
+      case Relation::GreaterEqual: holds = lhs_rank >= rhs_rank; break;
+      default: holds = false; break;
+    }
+    if (holds) {
+      out_sol->pieces.push_back(ineq_full_line_piece(variable));
+    } else {
+      out_sol->empty_proven = true;
+    }
+    return true;
+  }
+  if (is_extended(constraint.lhs) || is_extended(constraint.rhs)) {
+    *refusal = "non_polynomial_inequality";
+    return false;
+  }
+
+  /* Fronteira constante: variável isolada de um lado e expressão sem a
+   * variável do outro (x < c, c > x, ...). A solução é a própria relação
+   * normalizada (variável à esquerda) — sem amostragem: vale para qualquer
+   * constante, inclusive transcendentes (x < √2, x > π), que a máquina de
+   * forma racional recusaria por não serem polinomiais. */
+  auto has_variable_impl = [](const Expression& side, const Expression& var, auto&& self) -> bool {
+    if (expr_equal(side, var)) return true;
+    for (const auto& child : side.args())
+      if (self(child, var, self)) return true;
+    return false;
+  };
+  auto has_variable = [&](const Expression& side) {
+    return has_variable_impl(side, variable, has_variable_impl);
+  };
+  if (expr_equal(constraint.lhs, variable) && !has_variable(constraint.rhs)) {
+    out_sol->pieces.push_back(relation_node);
+    return true;
+  }
+  if (expr_equal(constraint.rhs, variable) && !has_variable(constraint.lhs)) {
+    // Inverte a relação para a forma canônica (variável à esquerda).
+    Relation flipped = Relation::Less;
+    switch (relation) {
+      case Relation::Less: flipped = Relation::Greater; break;
+      case Relation::LessEqual: flipped = Relation::GreaterEqual; break;
+      case Relation::Greater: flipped = Relation::Less; break;
+      case Relation::GreaterEqual: flipped = Relation::LessEqual; break;
+      default: flipped = Relation::Less; break;
+    }
+    const auto normalized = relation_to_expression(flipped, variable, constraint.lhs);
+    if (!normalized) {
+      *refusal = "relation_form_lost";
+      return false;
+    }
+    out_sol->pieces.push_back(*normalized);
+    return true;
+  }
+
   /* Passo 1: f = together(lhs - rhs). SEM simplify: simplify cancela fatores
    * comuns (x/x -> 1) e apaga descontinuidades; together coleta para uma
    * fracao unica SEM cancelar. */
@@ -411,11 +517,23 @@ bool inequality_solve_impl(const Expression& relation_node, const Expression& va
     return false;
   }
 
-  /* Passo 1b: SEM símbolos livres => relação constante: decidida POR EVALUAÇÃO EXATA. */
+  /* Passo 1b: SEM símbolos livres => relação constante: decidida POR EVALUAÇÃO EXATA
+   * (compare_values, racionais) e, quando a ordem não é exata (transcendentes),
+   * por avaliação NUMÉRICA RIGOROSA com cota de erro (numv_eval): o sinal só é
+   * decidido se [valor - cota, valor + cota] exclui 0 — nunca palpite de double. */
   std::vector<Expression> symbols;
   ineq_collect_symbols(f, symbols);
   if (symbols.empty()) {
-    const OrderResult order = compare_values(simplify(f), number(0));
+    const Expression diff = simplify(f);
+    OrderResult order = compare_values(diff, number(0));
+    if (order == OrderResult::NotComparable) {
+      const NumvEvaluated eval = numv_eval(diff, 20);
+      if (eval.available && !eval.is_complex && eval.value.is_machine()) {
+        const auto v = eval.value.to_double();
+        if (v && std::fabs(*v) > eval.absolute_error_bound)
+          order = *v < 0.0 ? OrderResult::Less : OrderResult::Greater;
+      }
+    }
     bool holds;
     if (order == OrderResult::Less) {
       holds = (relation == Relation::Less || relation == Relation::LessEqual);
@@ -635,7 +753,7 @@ namespace {
 // (máximo) com o superior mais apertado (mínimo); estrita se QUALQUER dos
 // lados for estrito. Fronteiras ±∞ viram "sem limite" (raio).
 struct PieceBound {
-  Rational value;   // válido apenas quando present && finite
+  Expression value;  // fronteira (racional ou constante transcendente); válida sse present
   bool present = false;  // false = raio (fronteira ±∞)
   bool strict = false;
 };
@@ -643,6 +761,26 @@ struct PieceInterval {
   PieceBound lower;  // x > value / x >= value
   PieceBound upper;  // x < value / x <= value
 };
+
+// Compara duas fronteiras: -1/0/1 (a<b, a==b, a>b), nullopt quando a ordem
+// não é decidível (racionais decidem exato; transcendentes via numv_eval
+// com cota de erro — sinal só se o intervalo exclui 0).
+std::optional<int> compare_piece_bounds(const Expression& a, const Expression& b) {
+  if (const auto ra = a.try_rational(); ra) {
+    if (const auto rb = b.try_rational(); rb) {
+      if (*ra < *rb) return -1;
+      if (*rb < *ra) return 1;
+      return 0;
+    }
+  }
+  const NumvEvaluated eval = numv_eval(add({a, mul({number(-1), b})}), 20);
+  if (eval.available && !eval.is_complex && eval.value.is_machine()) {
+    const auto v = eval.value.to_double();
+    if (v && std::fabs(*v) > eval.absolute_error_bound)
+      return *v < 0.0 ? -1 : 1;
+  }
+  return std::nullopt;
+}
 
 bool atom_bound(const Expression& atom, const Expression& variable, PieceBound& out,
                 bool& is_lower) {
@@ -660,9 +798,7 @@ bool atom_bound(const Expression& atom, const Expression& variable, PieceBound& 
     return false;
   }
   if (is_extended(bound)) return false;   // fronteira ±∞: raio, sem limite finito
-  const auto rational = bound.try_rational();
-  if (!rational) return false;
-  out.value = *rational;
+  out.value = bound;
   out.present = true;
   return true;
 }
@@ -687,9 +823,12 @@ std::optional<PieceInterval> intersect_intervals(const PieceInterval& a, const P
   PieceInterval out;
   // Inferior mais apertado: o MAIOR valor; empate ⇒ estrito se algum for.
   if (a.lower.present && b.lower.present) {
-    if (a.lower.value < b.lower.value) out.lower = b.lower;
-    else if (b.lower.value < a.lower.value) out.lower = a.lower;
-    else out.lower = a.lower; out.lower.strict = a.lower.strict || b.lower.strict;
+    const auto cmp = compare_piece_bounds(a.lower.value, b.lower.value);
+    if (!cmp) return std::nullopt;   // fronteiras não comparáveis: interseção não decidível
+    if (*cmp < 0) out.lower = b.lower;
+    else if (*cmp > 0) out.lower = a.lower;
+    else out.lower = a.lower;
+    out.lower.strict = a.lower.strict || b.lower.strict;
   } else if (a.lower.present) {
     out.lower = a.lower;
   } else if (b.lower.present) {
@@ -697,18 +836,23 @@ std::optional<PieceInterval> intersect_intervals(const PieceInterval& a, const P
   }
   // Superior mais apertado: o MENOR valor; empate ⇒ estrito se algum for.
   if (a.upper.present && b.upper.present) {
-    if (a.upper.value < b.upper.value) out.upper = a.upper;
-    else if (b.upper.value < a.upper.value) out.upper = b.upper;
-    else out.upper = a.upper; out.upper.strict = a.upper.strict || b.upper.strict;
+    const auto cmp = compare_piece_bounds(a.upper.value, b.upper.value);
+    if (!cmp) return std::nullopt;
+    if (*cmp < 0) out.upper = a.upper;
+    else if (*cmp > 0) out.upper = b.upper;
+    else out.upper = a.upper;
+    out.upper.strict = a.upper.strict || b.upper.strict;
   } else if (a.upper.present) {
     out.upper = a.upper;
   } else if (b.upper.present) {
     out.upper = b.upper;
   }
   if (out.lower.present && out.upper.present) {
-    if (out.upper.value < out.lower.value) return std::nullopt;          // vazio
-    if (out.lower.value == out.upper.value && (out.lower.strict || out.upper.strict))
-      return std::nullopt;                                              // ponto excluído
+    const auto cmp = compare_piece_bounds(out.lower.value, out.upper.value);
+    if (!cmp) return std::nullopt;
+    if (*cmp > 0) return std::nullopt;          // inferior acima do superior: vazio
+    if (*cmp == 0 && (out.lower.strict || out.upper.strict))
+      return std::nullopt;                      // ponto excluído por estrita
   }
   return out;
 }
@@ -719,14 +863,20 @@ Expression rebuild_piece(const PieceInterval& interval, const Expression& variab
   if (!has_lower && !has_upper)
     return cond_and({cond_greater(variable, negative_infinity()),
                      cond_less(variable, positive_infinity())});
-  const Expression lower_atom = interval.lower.strict
-                                    ? cond_greater(variable, canon_rat_expr(interval.lower.value))
-                                    : cond_geq(variable, canon_rat_expr(interval.lower.value));
-  const Expression upper_atom = interval.upper.strict
-                                    ? cond_less(variable, canon_rat_expr(interval.upper.value))
-                                    : cond_leq(variable, canon_rat_expr(interval.upper.value));
-  if (has_lower && has_upper) return cond_and({lower_atom, upper_atom});
-  return has_lower ? lower_atom : upper_atom;
+  if (has_lower && has_upper) {
+    const Expression lower_atom = interval.lower.strict
+                                      ? cond_greater(variable, interval.lower.value)
+                                      : cond_geq(variable, interval.lower.value);
+    const Expression upper_atom = interval.upper.strict
+                                      ? cond_less(variable, interval.upper.value)
+                                      : cond_leq(variable, interval.upper.value);
+    return cond_and({lower_atom, upper_atom});
+  }
+  if (has_lower)
+    return interval.lower.strict ? cond_greater(variable, interval.lower.value)
+                                 : cond_geq(variable, interval.lower.value);
+  return interval.upper.strict ? cond_less(variable, interval.upper.value)
+                               : cond_leq(variable, interval.upper.value);
 }
 
 }  // namespace

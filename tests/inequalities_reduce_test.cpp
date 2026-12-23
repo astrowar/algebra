@@ -18,6 +18,7 @@
 #include "harness.hpp"
 
 #include <symmath/inequalities/inequality_solve.hpp>
+#include <symmath/core/constants.hpp>
 
 #include <string>
 #include <vector>
@@ -210,7 +211,35 @@ void test_system_conjunctions() {
         "[SYS] recusa de relação propaga o literal nomeado");
 }
 
+void test_constantes_transcendentes_e_infinito() {
+  const Expression x = X();
+  // Constante transcendente: sinal decidido por numv_eval com cota de erro.
+  check(reduce_inequality(cond_greater(pi(), N(3)), x).pieces.size() == 1,
+        "[CONST] pi>3: reta inteira (sinal rigoroso)");
+  check(reduce_inequality(cond_greater(euler(), pi()), x).empty_proven,
+        "[CONST] e>pi: vazio provado (e < pi)");
+  check(reduce_inequality(cond_greater(make_pow(number(2), rational(1, 2)), N(1)), x).pieces.size() == 1,
+        "[CONST] sqrt(2)>1: reta inteira");
+  // Fronteira estendida: x < +∞ sempre; x > +∞ nunca; x > -∞ sempre.
+  check(reduce_inequality(cond_less(x, positive_infinity()), x).pieces.size() == 1,
+        "[INF] x<+inf: reta inteira");
+  check(reduce_inequality(cond_greater(x, positive_infinity()), x).empty_proven,
+        "[INF] x>+inf: vazio provado");
+  check(reduce_inequality(cond_greater(x, make_mul({number(-1), positive_infinity()})), x).pieces.size() == 1,
+        "[INF] x>-inf (mul(-1,+inf)): reta inteira");
+  // Fronteira constante transcendente: solução é a própria relação.
+  const auto bound = reduce_inequality(cond_less(x, make_pow(number(2), rational(1, 2))), x);
+  check(bound.failure == FailureKind::None && bound.pieces.size() == 1 &&
+            format(bound.pieces[0]) == "<(x,pow(2,1/2))",
+        "[FRONTEIRA] x<sqrt(2) devolve a própria relação");
+  const auto flipped = reduce_inequality(cond_less(pi(), x), x);
+  check(flipped.failure == FailureKind::None && flipped.pieces.size() == 1 &&
+            format(flipped.pieces[0]) == ">(x,pi)",
+        "[FRONTEIRA] pi<x normaliza para x>pi");
+}
+
 int symmath_suite_inequalities_reduce() {
+  test_constantes_transcendentes_e_infinito();
   test_polynomials();
   test_rational_with_discontinuities();
   test_irrational_denominator();
