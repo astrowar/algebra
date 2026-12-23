@@ -26,6 +26,10 @@ std::optional<Expression> inverse_value_rule(const Expression& node);
 // sqrt(-∞), sin(±∞)... ficam intactos). Dona única: antes fold_fn omitia Abs/Sinh/Cosh.
 std::optional<Expression> extended_fn_value(FnKind kind, ExtendedKind infinity);
 
+// (±∞)^k com k RACIONAL: ÚNICA tabela — fold_pow (fold_exact) e power_candidate
+// (simplify) delegam a ela. nullopt = fora da tabela (k>=0 fracionário em -∞: complexo).
+std::optional<Expression> extended_pow_value(ExtendedKind base, const Rational& exponent);
+
 std::optional<Expression> extended_value_rule(const Expression& node);
 std::optional<Expression> inverse_rule(const Expression& node);
 

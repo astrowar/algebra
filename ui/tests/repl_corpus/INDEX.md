@@ -2297,3 +2297,15 @@ Error): `diff(abs(x), x)`, `diff(sign(x), x)`, `diff(floor(x), x)`, `diff(gamma(
 em forma-comando e `eval(diff(...))`. `differentiate` devolve Error{NotSupported}
 e o adapter agora publica `differentiate_absent` (comando) em vez de trapar.
 `intg(abs/sign/floor/gamma, x)` e `intg(sin(x^2), x)` seguem `no_verified_primitive`.
+
+## 441_calc_especiais
+`diff`/`intg`/`lim` sobre especiais e composições — o análogo de cálculo de
+437/438/439 (que tinham zero linhas de cálculo). diff(Fn(c·x), x) e diff(Fn(x)·c)
+para Fn ∈ {sin, cos, exp, log, sqrt, sinh, cosh, erf, si, ei, abs, sign, floor, gamma}
+e c ∈ {1, 2, π, e, √3, 999, I}; intg(Fn(c·x)), intg(x^c), intg(c^x); lim(Fn(x), x, a)
+para a ∈ {0, 1, 2, π, √3, ±∞}; lim(c^x, x, ±∞), lim(x^c, x, 0) e integrais definidas.
+Descobriu e fechou: crash de stack overflow em `lim(1/2^x, x, inf)`
+(affine_slope_sign recursava sobre si mesmo em fatores Pow), cauda de Pow de base
+constante ausente (lim(2^x, x, inf) → Unknown; agora constant_base_power_tail),
+0^π não dobrava, e assimetria intg(pi^x) vs intg(2^x) (row_pow_base_a só aceitava
+base racional/símbolo; agora Constant π/e e Pow fechada positiva ≠ 1).

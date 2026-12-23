@@ -463,20 +463,18 @@ Expression fold_pow(const Expression& expr) {
     return number(1);
   }
   if (power && power->is_one()) return base;
-  // Base estendida: (±∞)^k com k racional — k<0 -> 0; k>0 inteiro decide por paridade
-  // em -∞; k>0 fracionário em -∞ fica intacto (resultado complexo); (+∞)^k, k>0 -> +∞.
+  // Base estendida: delega à tabela ÚNICA extended_pow_value (mesma de power_candidate).
   if (power && is_extended(base)) {
-    if (power->is_negative()) return number(0);
-    if (power->is_integer() && power->numerator().fits_long_long()) {
-      if (extended_kind_of(base) == ExtendedKind::PosInfinity) return positive_infinity();
-      return power->numerator().to_long_long() % 2 == 0 ? positive_infinity()
-                                                        : negative_infinity();
-    }
-    if (power->sign() > 0 && extended_kind_of(base) == ExtendedKind::PosInfinity)
-      return positive_infinity();
+    if (const auto value = extended_pow_value(extended_kind_of(base), *power)) return *value;
     return make_pow(base, exponent);
   }
   const auto literal_base = base.try_rational();
+  // 0^a = 0 para a finito real provavelmente positivo (ex.: 0^pi -> 0); a<0 fica intacto
+  // (divisão por zero, como o caso racional em exact_power). finite_real_sign é a prova.
+  if (literal_base && literal_base->is_zero() && !power) {
+    if (const auto sign = is_finite_real_term(exponent) ? finite_real_sign(exponent) : std::nullopt)
+      if (*sign > 0) return number(0);
+  }
   if (power && literal_base)
     if (const auto folded = exact_power(*literal_base, *power)) return *folded;
   // Torre (b^e)^m com m INTEIRO: m-fold produto ⇒ b^(e·m), sem crossing de ramo (a

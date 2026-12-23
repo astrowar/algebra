@@ -1291,7 +1291,9 @@ std::optional<int> affine_slope_sign(const Expression& argument, const Expressio
         continue;
       }
       if (mentions(factor, variable)) {
-        // Fator afim aninhado (a·(x+b)): a inclinação é o produto pelo sinal interno.
+        // Só Add aninhado (a·(x+b)) recursa: Pow/Fn que menciona x (2^x, sin(x)) NÃO é
+        // afim — antes recursava sobre si mesmo (stack overflow em lim(1/2^x, x, inf)).
+        if (factor.type() != NodeType::Add) return std::nullopt;
         const auto inner = affine_slope_sign(factor, variable);
         if (!inner || *inner == 0) return std::nullopt;
         saw_variable = true;
@@ -1791,6 +1793,62 @@ bool is_negative_infinity_bound(const Expression& bound) {
 // Declarado aqui (definição no fim do arquivo): detector sintático de oscilação.
 bool oscillatory(const Expression& expression, const Expression& variable);
 
+// Comparação de base FECHADA real com 0 e 1: +1 se b>1, -1 se 0<b<1, 0 se b==1,
+// -2 se b==0, -3 se b<0; nullopt se indecidível (símbolos, Fn, bases compostas).
+std::optional<int> constant_vs_zero_one(const Expression& base) {
+  if (const auto rat = base.try_rational()) {
+    if (rat->is_zero()) return -2;
+    if (rat->sign() < 0) return -3;
+    if (*rat == Rational{1}) return 0;
+    return *rat > Rational{1} ? 1 : -1;
+  }
+  if (is_constant_named(base, "pi") || is_constant_named(base, "e")) return 1;   // > 1
+  if (base.type() == NodeType::Pow && ast_arg_count(base) == 2) {
+    const auto exp = ast_arg_at(base, 1).try_rational();
+    const auto b = ast_arg_at(base, 0).try_rational();
+    if (!exp || !b || exp->is_negative() || b->is_negative()) return std::nullopt;
+    if (b->is_zero()) {
+      if (exp->is_zero()) return std::nullopt;   // 0^0 indeterminado
+      return -2;   // 0^a = 0 para a>0
+    }
+    if (exp->is_zero()) return 0;   // b^0 = 1 (b != 0 aqui)
+    return *b > Rational{1} ? 1 : -1;   // base>1^a>0 -> >1; base em (0,1) -> em (0,1)
+  }
+  return std::nullopt;
+}
+
+// Cauda de potência de base constante: b^{a·x+c} (a ≠ 0) em x→±∞. O expoente diverge
+// para +∞ ou −∞; b>1 cresce/decai, 0<b<1 decai/cresce, b==1 vale 1, b==0 vale 0/+∞.
+// b<0 recusa (não real para x real geral). Espelho de exponential_tail (Exp × Pow).
+std::optional<Expression> constant_base_power_tail(const Expression& expression,
+                                                   const Expression& variable,
+                                                   ExtendedKind kind) {
+  if (expression.type() != NodeType::Pow || ast_arg_count(expression) != 2) return std::nullopt;
+  // O parser gera '1/2' como mul(1, pow(2,-1)): dobra a base antes de comparar (1/2 -> 1/2).
+  const Expression base = calc_detail::fold_exact(ast_arg_at(expression, 0));
+  // Torre (b^e)^m com m racional: (b^e)^m = b^(e·m) (mesma identidade de fold_pow);
+  // 1/2^x chega como pow(pow(2,x), -1) e vira 2^(-x). Um nível basta para o parser; se o
+  // expoente combinado não for afim, affine_shape recusa abaixo.
+  Expression exponent = ast_arg_at(expression, 1);
+  Expression effective_base = base;
+  if (base.type() == NodeType::Pow && ast_arg_count(base) == 2 && exponent.try_rational()) {
+    effective_base = ast_arg_at(base, 0);
+    exponent = make_mul({ast_arg_at(base, 1), exponent});
+  }
+  const auto cmp = constant_vs_zero_one(calc_detail::fold_exact(effective_base));
+  if (!cmp) return std::nullopt;
+  const auto shape = calc_detail::affine_shape(exponent, variable);
+  if (!shape || shape->slope.is_zero()) return std::nullopt;
+  const int direction = kind == ExtendedKind::PosInfinity ? 1 : -1;
+  const bool exponent_to_plus_inf = shape->slope.sign() * direction > 0;
+  if (*cmp == 0) return number(1);   // 1^{...} = 1
+  if (*cmp == -2) return exponent_to_plus_inf ? number(0) : positive_infinity();  // 0^{±∞}
+  if (*cmp == -3) return std::nullopt;   // base negativa: não real em geral
+  // b>1: expoente->+inf => +inf; ->-inf => 0.  0<b<1: o inverso.
+  const bool grows = (*cmp == 1) == exponent_to_plus_inf;
+  return grows ? positive_infinity() : number(0);
+}
+
 PointResult infinite_limit(const Expression& expression, const Expression& variable,
                            ExtendedKind kind, CanonBudget& budget) {
   PointResult result;
@@ -1837,6 +1895,15 @@ PointResult infinite_limit(const Expression& expression, const Expression& varia
     result.value = *decay;
     TRACE_STEP("limit/exp_tail", expression, *decay,
                "cauda exponencial: e^{a.x+b} em +-inf vale 0 (expoente->-inf) ou +inf (expoente->+inf)");
+    return result;
+  }
+  // [POW-TAIL] b^{a·x+c} com base constante decidível vs 0/1: 2^x, pi^x, (1/2)^x...
+  // (exponential_tail só cobre Fn Exp; e^x é Pow(e,x) e caía em Unknown).
+  if (const auto pow_tail = constant_base_power_tail(expression, variable, kind)) {
+    result.status = LimitStatus::Exists;
+    result.value = *pow_tail;
+    TRACE_STEP("limit/pow_tail", expression, *pow_tail,
+               "cauda de potência de base constante: b^{a.x+c} em +-inf por comparação de b com 0/1");
     return result;
   }
   // [DEC-34-R1] cauda de arco-tangente: c·arctan(a·x+b) fecha em c·(±π/2) pelo ramo principal

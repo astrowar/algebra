@@ -1,0 +1,398 @@
+diff(sin(1*x), x)[exato] cos(x)
+diff(sin(x)*1, x)[exato] cos(x)
+diff(sin(2*x), x)[exato] cos(2 * x) * 2
+diff(sin(x)*2, x)[exato] cos(x) * 2
+diff(sin(pi*x), x)[exato] cos(pi * x) * pi
+diff(sin(x)*pi, x)[exato] cos(x) * pi
+diff(sin(e*x), x)[exato] cos(e * x) * e
+diff(sin(x)*e, x)[exato] cos(x) * e
+diff(sin(sqrt(3)*x), x)[exato] cos(3^(1/2) * x) * 3^(1/2)
+diff(sin(x)*sqrt(3), x)[exato] cos(x) * 3^(1/2)
+diff(sin(999*x), x)[exato] cos(999 * x) * 999
+diff(sin(x)*999, x)[exato] cos(x) * 999
+diff(sin(I*x), x)[exato] cos(I * x) * I
+diff(sin(x)*I, x)[exato] cos(x) * I
+diff(cos(1*x), x)[exato] -sin(x)
+diff(cos(x)*1, x)[exato] -sin(x)
+diff(cos(2*x), x)[exato] -sin(2 * x) * 2
+diff(cos(x)*2, x)[exato] -sin(x) * 2
+diff(cos(pi*x), x)[exato] -sin(pi * x) * pi
+diff(cos(x)*pi, x)[exato] -sin(x) * pi
+diff(cos(e*x), x)[exato] -sin(e * x) * e
+diff(cos(x)*e, x)[exato] -sin(x) * e
+diff(cos(sqrt(3)*x), x)[exato] -sin(3^(1/2) * x) * 3^(1/2)
+diff(cos(x)*sqrt(3), x)[exato] -sin(x) * 3^(1/2)
+diff(cos(999*x), x)[exato] -sin(999 * x) * 999
+diff(cos(x)*999, x)[exato] -sin(x) * 999
+diff(cos(I*x), x)[exato] -sin(I * x) * I
+diff(cos(x)*I, x)[exato] -sin(x) * I
+diff(exp(1*x), x)[exato] exp(x)
+diff(exp(x)*1, x)[exato] exp(x)
+diff(exp(2*x), x)[exato] exp(2 * x) * 2
+diff(exp(x)*2, x)[exato] exp(x) * 2
+diff(exp(pi*x), x)[exato] exp(pi * x) * pi
+diff(exp(x)*pi, x)[exato] exp(x) * pi
+diff(exp(e*x), x)[exato] exp(e * x) * e
+diff(exp(x)*e, x)[exato] exp(x) * e
+diff(exp(sqrt(3)*x), x)[exato] exp(3^(1/2) * x) * 3^(1/2)
+diff(exp(x)*sqrt(3), x)[exato] exp(x) * 3^(1/2)
+diff(exp(999*x), x)[exato] exp(999 * x) * 999
+diff(exp(x)*999, x)[exato] exp(x) * 999
+diff(exp(I*x), x)[exato] exp(I * x) * I
+diff(exp(x)*I, x)[exato] exp(x) * I
+diff(log(1*x), x)[exato] x^(-1)
+diff(log(x)*1, x)[exato] x^(-1)
+diff(log(2*x), x)[exato] 2 * (2 * x)^(-1)
+diff(log(x)*2, x)[exato] x^(-1) * 2
+diff(log(pi*x), x)[exato] pi * (pi * x)^(-1)
+diff(log(x)*pi, x)[exato] x^(-1) * pi
+diff(log(e*x), x)[exato] e * (e * x)^(-1)
+diff(log(x)*e, x)[exato] x^(-1) * e
+diff(log(sqrt(3)*x), x)[exato] 3^(1/2) * (3^(1/2) * x)^(-1)
+diff(log(x)*sqrt(3), x)[exato] x^(-1) * 3^(1/2)
+diff(log(999*x), x)[exato] 999 * (999 * x)^(-1)
+diff(log(x)*999, x)[exato] x^(-1) * 999
+diff(log(I*x), x)[exato] I * (I * x)^(-1)
+diff(log(x)*I, x)[exato] x^(-1) * I
+diff(sqrt(1*x), x)[exato] 1/2 * x^(-1/2)
+diff(sqrt(x)*1, x)[exato] 1/2 * x^(-1/2)
+diff(sqrt(2*x), x)[exato] 1/2 * (2 * x)^(-1/2) * 2
+diff(sqrt(x)*2, x)[exato] 1/2 * x^(-1/2) * 2
+diff(sqrt(pi*x), x)[exato] 1/2 * (pi * x)^(-1/2) * pi
+diff(sqrt(x)*pi, x)[exato] 1/2 * x^(-1/2) * pi
+diff(sqrt(e*x), x)[exato] 1/2 * (e * x)^(-1/2) * e
+diff(sqrt(x)*e, x)[exato] 1/2 * x^(-1/2) * e
+diff(sqrt(sqrt(3)*x), x)[exato] 1/2 * (3^(1/2) * x)^(-1/2) * 3^(1/2)
+diff(sqrt(x)*sqrt(3), x)[exato] 1/2 * x^(-1/2) * 3^(1/2)
+diff(sqrt(999*x), x)[exato] 1/2 * (999 * x)^(-1/2) * 999
+diff(sqrt(x)*999, x)[exato] 1/2 * x^(-1/2) * 999
+diff(sqrt(I*x), x)[exato] 1/2 * (I * x)^(-1/2) * I
+diff(sqrt(x)*I, x)[exato] 1/2 * x^(-1/2) * I
+diff(sinh(1*x), x)[exato] cosh(x)
+diff(sinh(x)*1, x)[exato] cosh(x)
+diff(sinh(2*x), x)[exato] cosh(2 * x) * 2
+diff(sinh(x)*2, x)[exato] cosh(x) * 2
+diff(sinh(pi*x), x)[exato] cosh(pi * x) * pi
+diff(sinh(x)*pi, x)[exato] cosh(x) * pi
+diff(sinh(e*x), x)[exato] cosh(e * x) * e
+diff(sinh(x)*e, x)[exato] cosh(x) * e
+diff(sinh(sqrt(3)*x), x)[exato] cosh(3^(1/2) * x) * 3^(1/2)
+diff(sinh(x)*sqrt(3), x)[exato] cosh(x) * 3^(1/2)
+diff(sinh(999*x), x)[exato] cosh(999 * x) * 999
+diff(sinh(x)*999, x)[exato] cosh(x) * 999
+diff(sinh(I*x), x)[exato] cosh(I * x) * I
+diff(sinh(x)*I, x)[exato] cosh(x) * I
+diff(cosh(1*x), x)[exato] sinh(x)
+diff(cosh(x)*1, x)[exato] sinh(x)
+diff(cosh(2*x), x)[exato] sinh(2 * x) * 2
+diff(cosh(x)*2, x)[exato] sinh(x) * 2
+diff(cosh(pi*x), x)[exato] sinh(pi * x) * pi
+diff(cosh(x)*pi, x)[exato] sinh(x) * pi
+diff(cosh(e*x), x)[exato] sinh(e * x) * e
+diff(cosh(x)*e, x)[exato] sinh(x) * e
+diff(cosh(sqrt(3)*x), x)[exato] sinh(3^(1/2) * x) * 3^(1/2)
+diff(cosh(x)*sqrt(3), x)[exato] sinh(x) * 3^(1/2)
+diff(cosh(999*x), x)[exato] sinh(999 * x) * 999
+diff(cosh(x)*999, x)[exato] sinh(x) * 999
+diff(cosh(I*x), x)[exato] sinh(I * x) * I
+diff(cosh(x)*I, x)[exato] sinh(x) * I
+diff(erf(1*x), x)[exato] 2 * pi^(-1/2) * exp(-x^2)
+diff(erf(x)*1, x)[exato] 2 * pi^(-1/2) * exp(-x^2)
+diff(erf(2*x), x)[exato] 2 * pi^(-1/2) * exp(-(2 * x)^2) * 2
+diff(erf(x)*2, x)[exato] 2 * pi^(-1/2) * exp(-x^2) * 2
+diff(erf(pi*x), x)[exato] 2 * pi^(-1/2) * exp(-(pi * x)^2) * pi
+diff(erf(x)*pi, x)[exato] 2 * pi^(-1/2) * exp(-x^2) * pi
+diff(erf(e*x), x)[exato] 2 * pi^(-1/2) * exp(-(e * x)^2) * e
+diff(erf(x)*e, x)[exato] 2 * pi^(-1/2) * exp(-x^2) * e
+diff(erf(sqrt(3)*x), x)[exato] 2 * pi^(-1/2) * exp(-(3^(1/2) * x)^2) * 3^(1/2)
+diff(erf(x)*sqrt(3), x)[exato] 2 * pi^(-1/2) * exp(-x^2) * 3^(1/2)
+diff(erf(999*x), x)[exato] 2 * pi^(-1/2) * exp(-(999 * x)^2) * 999
+diff(erf(x)*999, x)[exato] 2 * pi^(-1/2) * exp(-x^2) * 999
+diff(erf(I*x), x)[exato] 2 * pi^(-1/2) * exp(-(I * x)^2) * I
+diff(erf(x)*I, x)[exato] 2 * pi^(-1/2) * exp(-x^2) * I
+diff(si(1*x), x)[exato] sin(x) * x^(-1)
+diff(si(x)*1, x)[exato] sin(x) * x^(-1)
+diff(si(2*x), x)[exato] sin(2 * x) * (2 * x)^(-1) * 2
+diff(si(x)*2, x)[exato] sin(x) * x^(-1) * 2
+diff(si(pi*x), x)[exato] sin(pi * x) * (pi * x)^(-1) * pi
+diff(si(x)*pi, x)[exato] sin(x) * x^(-1) * pi
+diff(si(e*x), x)[exato] sin(e * x) * (e * x)^(-1) * e
+diff(si(x)*e, x)[exato] sin(x) * x^(-1) * e
+diff(si(sqrt(3)*x), x)[exato] sin(3^(1/2) * x) * (3^(1/2) * x)^(-1) * 3^(1/2)
+diff(si(x)*sqrt(3), x)[exato] sin(x) * x^(-1) * 3^(1/2)
+diff(si(999*x), x)[exato] sin(999 * x) * (999 * x)^(-1) * 999
+diff(si(x)*999, x)[exato] sin(x) * x^(-1) * 999
+diff(si(I*x), x)[exato] sin(I * x) * (I * x)^(-1) * I
+diff(si(x)*I, x)[exato] sin(x) * x^(-1) * I
+diff(ei(1*x), x)[exato] exp(x) * x^(-1)
+diff(ei(x)*1, x)[exato] exp(x) * x^(-1)
+diff(ei(2*x), x)[exato] exp(2 * x) * (2 * x)^(-1) * 2
+diff(ei(x)*2, x)[exato] exp(x) * x^(-1) * 2
+diff(ei(pi*x), x)[exato] exp(pi * x) * (pi * x)^(-1) * pi
+diff(ei(x)*pi, x)[exato] exp(x) * x^(-1) * pi
+diff(ei(e*x), x)[exato] exp(e * x) * (e * x)^(-1) * e
+diff(ei(x)*e, x)[exato] exp(x) * x^(-1) * e
+diff(ei(sqrt(3)*x), x)[exato] exp(3^(1/2) * x) * (3^(1/2) * x)^(-1) * 3^(1/2)
+diff(ei(x)*sqrt(3), x)[exato] exp(x) * x^(-1) * 3^(1/2)
+diff(ei(999*x), x)[exato] exp(999 * x) * (999 * x)^(-1) * 999
+diff(ei(x)*999, x)[exato] exp(x) * x^(-1) * 999
+diff(ei(I*x), x)[exato] exp(I * x) * (I * x)^(-1) * I
+diff(ei(x)*I, x)[exato] exp(x) * x^(-1) * I
+diff(abs(1*x), x)recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(abs(x)*1, x)recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(abs(2*x), x)recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(abs(x)*2, x)recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(abs(pi*x), x)recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(abs(x)*pi, x)recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(abs(e*x), x)recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(abs(x)*e, x)recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(abs(sqrt(3)*x), x)recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(abs(x)*sqrt(3), x)recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(abs(999*x), x)recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(abs(x)*999, x)recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(abs(I*x), x)recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(abs(x)*I, x)recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(sign(1*x), x)recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(sign(x)*1, x)recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(sign(2*x), x)recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(sign(x)*2, x)recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(sign(pi*x), x)recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(sign(x)*pi, x)recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(sign(e*x), x)recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(sign(x)*e, x)recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(sign(sqrt(3)*x), x)recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(sign(x)*sqrt(3), x)recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(sign(999*x), x)recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(sign(x)*999, x)recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(sign(I*x), x)recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(sign(x)*I, x)recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(floor(1*x), x)recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(floor(x)*1, x)recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(floor(2*x), x)recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(floor(x)*2, x)recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(floor(pi*x), x)recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(floor(x)*pi, x)recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(floor(e*x), x)recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(floor(x)*e, x)recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(floor(sqrt(3)*x), x)recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(floor(x)*sqrt(3), x)recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(floor(999*x), x)recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(floor(x)*999, x)recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(floor(I*x), x)recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(floor(x)*I, x)recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(gamma(1*x), x)recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(gamma(x)*1, x)recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(gamma(2*x), x)recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(gamma(x)*2, x)recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(gamma(pi*x), x)recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(gamma(x)*pi, x)recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(gamma(e*x), x)recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(gamma(x)*e, x)recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(gamma(sqrt(3)*x), x)recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(gamma(x)*sqrt(3), x)recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(gamma(999*x), x)recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(gamma(x)*999, x)recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(gamma(I*x), x)recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(gamma(x)*I, x)recusado: operacao nao suportada pelo motor <differentiate_absent>
+intg(sin(1*x), x)[exato] <closed> -cos(x) + C
+intg(sin(2*x), x)[exato] <closed> -1/2 * cos(2 * x) + C
+intg(sin(pi*x), x)[exato] <closed> -pi^(-1) * cos(pi * x) + C
+intg(sin(e*x), x)[exato] <closed> -e^(-1) * cos(e * x) + C
+intg(sin(sqrt(3)*x), x)recusado: operacao nao suportada pelo motor <no_verified_primitive>
+intg(sin(999*x), x)[exato] <closed> -1/999 * cos(999 * x) + C
+intg(cos(1*x), x)[exato] <closed> sin(x) + C
+intg(cos(2*x), x)[exato] <closed> 1/2 * sin(2 * x) + C
+intg(cos(pi*x), x)[exato] <closed> pi^(-1) * sin(pi * x) + C
+intg(cos(e*x), x)[exato] <closed> e^(-1) * sin(e * x) + C
+intg(cos(sqrt(3)*x), x)recusado: operacao nao suportada pelo motor <no_verified_primitive>
+intg(cos(999*x), x)[exato] <closed> 1/999 * sin(999 * x) + C
+intg(exp(1*x), x)[exato] <closed> exp(x) + C
+intg(exp(2*x), x)[exato] <closed> 1/2 * exp(2 * x) + C
+intg(exp(pi*x), x)[exato] <closed> pi^(-1) * exp(pi * x) + C
+intg(exp(e*x), x)[exato] <closed> e^(-1) * exp(e * x) + C
+intg(exp(sqrt(3)*x), x)recusado: operacao nao suportada pelo motor <no_verified_primitive>
+intg(exp(999*x), x)[exato] <closed> 1/999 * exp(999 * x) + C
+intg(log(1*x), x)[exato] <closed> log(x) * x - x + C
+condicoes:
+nonzero(x)
+intg(log(2*x), x)[exato] <closed> log(2 * x) * x - x + C
+condicoes:
+nonzero(2 * x)
+intg(log(pi*x), x)[exato] <closed> log(pi * x) * x - x + C
+condicoes:
+nonzero(pi * x)
+intg(log(e*x), x)[exato] <closed> log(e * x) * x - x + C
+condicoes:
+nonzero(e * x)
+intg(log(sqrt(3)*x), x)[exato] <closed> log(3^(1/2) * x) * x - x + C
+condicoes:
+nonzero(3^(1/2) * x)
+intg(log(999*x), x)[exato] <closed> log(999 * x) * x - x + C
+condicoes:
+nonzero(999 * x)
+intg(sqrt(1*x), x)[exato] <closed> 2/3 * x^(3/2) + C
+intg(sqrt(2*x), x)[exato] <closed> 1/3 * (2 * x)^(3/2) + C
+intg(sqrt(pi*x), x)[exato] <closed> 2/3 * pi^(-1) * (pi * x)^(3/2) + C
+intg(sqrt(e*x), x)[exato] <closed> 2/3 * e^(-1) * (e * x)^(3/2) + C
+intg(sqrt(sqrt(3)*x), x)[exato] <closed> (3^(1/2) * x)^(3/2) * (3/2 * 3^(1/2))^(-1) + C
+intg(sqrt(999*x), x)[exato] <closed> 2/2997 * (999 * x)^(3/2) + C
+intg(sinh(1*x), x)[exato] <closed> cosh(x) + C
+intg(sinh(2*x), x)[exato] <closed> 1/2 * cosh(2 * x) + C
+intg(sinh(pi*x), x)[exato] <closed> pi^(-1) * cosh(pi * x) + C
+intg(sinh(e*x), x)[exato] <closed> e^(-1) * cosh(e * x) + C
+intg(sinh(sqrt(3)*x), x)recusado: operacao nao suportada pelo motor <no_verified_primitive>
+intg(sinh(999*x), x)[exato] <closed> 1/999 * cosh(999 * x) + C
+intg(cosh(1*x), x)[exato] <closed> sinh(x) + C
+intg(cosh(2*x), x)[exato] <closed> 1/2 * sinh(2 * x) + C
+intg(cosh(pi*x), x)[exato] <closed> pi^(-1) * sinh(pi * x) + C
+intg(cosh(e*x), x)[exato] <closed> e^(-1) * sinh(e * x) + C
+intg(cosh(sqrt(3)*x), x)recusado: operacao nao suportada pelo motor <no_verified_primitive>
+intg(cosh(999*x), x)[exato] <closed> 1/999 * sinh(999 * x) + C
+intg(erf(1*x), x)recusado: operacao nao suportada pelo motor <no_verified_primitive>
+intg(erf(2*x), x)recusado: operacao nao suportada pelo motor <no_verified_primitive>
+intg(erf(pi*x), x)recusado: operacao nao suportada pelo motor <no_verified_primitive>
+intg(erf(e*x), x)recusado: operacao nao suportada pelo motor <no_verified_primitive>
+intg(erf(sqrt(3)*x), x)recusado: operacao nao suportada pelo motor <no_verified_primitive>
+intg(erf(999*x), x)recusado: operacao nao suportada pelo motor <no_verified_primitive>
+intg(si(1*x), x)recusado: operacao nao suportada pelo motor <no_verified_primitive>
+intg(si(2*x), x)recusado: operacao nao suportada pelo motor <no_verified_primitive>
+intg(si(pi*x), x)recusado: operacao nao suportada pelo motor <no_verified_primitive>
+intg(si(e*x), x)recusado: operacao nao suportada pelo motor <no_verified_primitive>
+intg(si(sqrt(3)*x), x)recusado: operacao nao suportada pelo motor <no_verified_primitive>
+intg(si(999*x), x)recusado: operacao nao suportada pelo motor <no_verified_primitive>
+intg(ei(1*x), x)recusado: operacao nao suportada pelo motor <no_verified_primitive>
+intg(ei(2*x), x)recusado: operacao nao suportada pelo motor <no_verified_primitive>
+intg(ei(pi*x), x)recusado: operacao nao suportada pelo motor <no_verified_primitive>
+intg(ei(e*x), x)recusado: operacao nao suportada pelo motor <no_verified_primitive>
+intg(ei(sqrt(3)*x), x)recusado: operacao nao suportada pelo motor <no_verified_primitive>
+intg(ei(999*x), x)recusado: operacao nao suportada pelo motor <no_verified_primitive>
+intg(x^1, x)[exato] <closed> 1/2 * x^2 + C
+intg(x^2, x)[exato] <closed> 1/3 * x^3 + C
+intg(x^pi, x)[exato] <closed> x^(1 + pi) * (1 + pi)^(-1) + C
+intg(x^e, x)[exato] <closed> x^(1 + e) * (1 + e)^(-1) + C
+intg(x^sqrt(3), x)[exato] <closed> x^(1 + 3^(1/2)) * (1 + 3^(1/2))^(-1) + C
+intg(x^999, x)[exato] <closed> 1/1000 * x^1000 + C
+intg(x^-1, x)[exato] <closed> log(x) + C
+condicoes:
+nonzero(x)
+intg(x^1/2, x)[exato] <closed> 1/4 * x^2 + C
+intg(x^I, x)[exato] <closed> x^(1 + I) * (1 + I)^(-1) + C
+intg(0^x, x)recusado: operacao nao suportada pelo motor <no_verified_primitive>
+intg(1/2^x, x)[exato] <closed> 2^(-x) * (-log(2))^(-1) + C
+intg(1^x, x)recusado: operacao nao suportada pelo motor <no_verified_primitive>
+intg(2^x, x)[exato] <closed> 2^x * log(2)^(-1) + C
+intg(3/2^x, x)[exato] <closed> 3 * 2^(-x) * (-log(2))^(-1) + C
+intg(pi^x, x)[exato] <closed> pi^x * log(pi)^(-1) + C
+intg(e^x, x)[exato] <closed> e^x + C
+intg(-2^x, x)[exato] <closed> -2^x * log(2)^(-1) + C
+lim(sin(x), x, 0)[exato] <exists> 0
+lim(sin(x), x, 1)[exato] <exists> sin(1)
+lim(sin(x), x, 2)[exato] <exists> sin(2)
+lim(sin(x), x, pi)[exato] <exists> 0
+lim(sin(x), x, sqrt(3))[exato] <exists> sin(3^(1/2))
+lim(sin(x), x, inf)ausente: o motor nao produziu resultado matematico <unknown>
+lim(sin(x), x, -inf)ausente: o motor nao produziu resultado matematico <unknown>
+lim(cos(x), x, 0)[exato] <exists> 1
+lim(cos(x), x, 1)[exato] <exists> cos(1)
+lim(cos(x), x, 2)[exato] <exists> cos(2)
+lim(cos(x), x, pi)[exato] <exists> -1
+lim(cos(x), x, sqrt(3))[exato] <exists> cos(3^(1/2))
+lim(cos(x), x, inf)ausente: o motor nao produziu resultado matematico <unknown>
+lim(cos(x), x, -inf)ausente: o motor nao produziu resultado matematico <unknown>
+lim(exp(x), x, 0)[exato] <exists> 1
+lim(exp(x), x, 1)[exato] <exists> e
+lim(exp(x), x, 2)[exato] <exists> exp(2)
+lim(exp(x), x, pi)[exato] <exists> exp(pi)
+lim(exp(x), x, sqrt(3))[exato] <exists> exp(3^(1/2))
+lim(exp(x), x, inf)[exato] <exists> +infinity
+lim(exp(x), x, -inf)[exato] <exists> 0
+lim(log(x), x, 0)ausente: o motor nao produziu resultado matematico <unknown>
+lim(log(x), x, 1)[exato] <exists> 0
+lim(log(x), x, 2)[exato] <exists> log(2)
+lim(log(x), x, pi)[exato] <exists> log(pi)
+lim(log(x), x, sqrt(3))[exato] <exists> log(3^(1/2))
+lim(log(x), x, inf)[exato] <exists> +infinity
+lim(log(x), x, -inf)ausente: o motor nao produziu resultado matematico <unknown>
+lim(sqrt(x), x, 0)[exato] <exists> 0
+lim(sqrt(x), x, 1)[exato] <exists> 1
+lim(sqrt(x), x, 2)[exato] <exists> 2^(1/2)
+lim(sqrt(x), x, pi)[exato] <exists> pi^(1/2)
+lim(sqrt(x), x, sqrt(3))[exato] <exists> (3^(1/2))^(1/2)
+lim(sqrt(x), x, inf)ausente: o motor nao produziu resultado matematico <unknown>
+lim(sqrt(x), x, -inf)ausente: o motor nao produziu resultado matematico <unknown>
+lim(erf(x), x, 0)[exato] <exists> 0
+lim(erf(x), x, 1)[exato] <exists> erf(1)
+lim(erf(x), x, 2)[exato] <exists> erf(2)
+lim(erf(x), x, pi)[exato] <exists> erf(pi)
+lim(erf(x), x, sqrt(3))[exato] <exists> erf(3^(1/2))
+lim(erf(x), x, inf)[exato] <exists> 1
+lim(erf(x), x, -inf)[exato] <exists> -1
+lim(si(x), x, 0)[exato] <exists> 0
+lim(si(x), x, 1)[exato] <exists> si(1)
+lim(si(x), x, 2)[exato] <exists> si(2)
+lim(si(x), x, pi)[exato] <exists> si(pi)
+lim(si(x), x, sqrt(3))[exato] <exists> si(3^(1/2))
+lim(si(x), x, inf)[exato] <exists> 1/2 * pi
+lim(si(x), x, -inf)[exato] <exists> -1/2 * pi
+lim(ei(x), x, 0)[exato] <exists> ei(0)
+lim(ei(x), x, 1)[exato] <exists> ei(1)
+lim(ei(x), x, 2)[exato] <exists> ei(2)
+lim(ei(x), x, pi)[exato] <exists> ei(pi)
+lim(ei(x), x, sqrt(3))[exato] <exists> ei(3^(1/2))
+lim(ei(x), x, inf)[exato] <exists> +infinity
+lim(ei(x), x, -inf)[exato] <exists> 0
+lim(abs(x), x, 0)[exato] <exists> 0
+lim(abs(x), x, 1)[exato] <exists> abs(1)
+lim(abs(x), x, 2)[exato] <exists> abs(2)
+lim(abs(x), x, pi)[exato] <exists> abs(pi)
+lim(abs(x), x, sqrt(3))[exato] <exists> abs(3^(1/2))
+lim(abs(x), x, inf)ausente: o motor nao produziu resultado matematico <unknown>
+lim(abs(x), x, -inf)ausente: o motor nao produziu resultado matematico <unknown>
+lim(0^x, x, inf)[exato] <exists> 0
+lim(0^x, x, -inf)[exato] <exists> +infinity
+lim(1/2^x, x, inf)[exato] <exists> 0
+lim(1/2^x, x, -inf)[exato] <exists> +infinity
+lim(1^x, x, inf)[exato] <exists> 1
+lim(1^x, x, -inf)[exato] <exists> 1
+lim(2^x, x, inf)[exato] <exists> +infinity
+lim(2^x, x, -inf)[exato] <exists> 0
+lim(3/2^x, x, inf)[exato] <exists> 0
+lim(3/2^x, x, -inf)[exato] <exists> +infinity
+lim(pi^x, x, inf)[exato] <exists> +infinity
+lim(pi^x, x, -inf)[exato] <exists> 0
+lim(e^x, x, inf)[exato] <exists> +infinity
+lim(e^x, x, -inf)[exato] <exists> 0
+lim(-2^x, x, inf)[exato] <exists> -infinity
+lim(-2^x, x, -inf)[exato] <exists> 0
+lim(999^x, x, inf)[exato] <exists> +infinity
+lim(999^x, x, -inf)[exato] <exists> 0
+lim(x^pi, x, 0)[exato] <exists> 0
+lim(x^e, x, 0)[exato] <exists> 0
+lim(x^2, x, 0)[exato] <exists> 0
+lim(x^1/2, x, 0)[exato] <exists> 0
+lim(x^-1, x, 0)ausente: o motor nao produziu resultado matematico <does-not-exist>
+lim(x^0, x, 0)[exato] <exists> 1
+intg(sin(x), x, 0, pi)[exato] <closed> 2
+intg(sin(x), x, 0, pi/2)[exato] <closed> 1
+intg(sin(x), x, 0, 2*pi)[exato] <closed> 0
+intg(sin(x), x, 0, 1)[exato] <closed> 1 - cos(1)
+intg(sin(x), x, 0, 2)[exato] <closed> 1 - cos(2)
+intg(sin(x), x, 0, inf)recusado: operacao nao suportada pelo motor
+intg(cos(x), x, 0, pi)[exato] <closed> 0
+intg(cos(x), x, 0, pi/2)[exato] <closed> 1
+intg(cos(x), x, 0, 2*pi)[exato] <closed> 0
+intg(cos(x), x, 0, 1)[exato] <closed> sin(1)
+intg(cos(x), x, 0, 2)[exato] <closed> sin(2)
+intg(cos(x), x, 0, inf)recusado: operacao nao suportada pelo motor
+intg(exp(x), x, 0, pi)[exato] <closed> -1 + exp(pi)
+intg(exp(x), x, 0, pi/2)[exato] <closed> -1 + exp(1/2 * pi)
+intg(exp(x), x, 0, 2*pi)[exato] <closed> -1 + exp(2 * pi)
+intg(exp(x), x, 0, 1)[exato] <closed> -1 + e
+intg(exp(x), x, 0, 2)[exato] <closed> -1 + exp(2)
+intg(exp(x), x, 0, inf)ausente: o motor nao produziu resultado matematico <divergent>
+intg(x^2, x, 0, 1)[exato] <closed> 0.33
+intg(2^x, x, 0, 1)[exato] <closed> log(2)^(-1)
+intg(x^pi, x, 0, 1)[exato] <closed> 1^(1 + pi) * (1 + pi)^(-1) - 0^(1 + pi) * (1 + pi)^(-1)
+intg(pi^x, x, 0, 1)[exato] <closed> pi * log(pi)^(-1) - log(pi)^(-1)
+intg(x^e, x, 0, 1)[exato] <closed> 1^(1 + e) * (1 + e)^(-1) - 0^(1 + e) * (1 + e)^(-1)
+intg(e^x, x, 0, 1)[exato] <closed> -1 + e

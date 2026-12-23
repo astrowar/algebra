@@ -181,6 +181,17 @@ std::optional<Expression> extended_fn_value(FnKind kind, ExtendedKind infinity) 
   }
 }
 
+std::optional<Expression> extended_pow_value(ExtendedKind base, const Rational& exponent) {
+  if (exponent.is_negative()) return number(0);   // (±∞)^k, k<0 -> 0
+  if (exponent.is_integer() && exponent.numerator().fits_long_long()) {
+    if (base == ExtendedKind::PosInfinity) return positive_infinity();
+    return exponent.numerator().to_long_long() % 2 == 0 ? positive_infinity()
+                                                        : negative_infinity();
+  }
+  if (exponent.sign() > 0 && base == ExtendedKind::PosInfinity) return positive_infinity();
+  return std::nullopt;   // k>=0 fracionário em -∞: resultado complexo, intacto
+}
+
 std::optional<Expression> extended_value_rule(const Expression& node) {
   if (node.type() != NodeType::Fn || ast_arg_count(node) != 1) return std::nullopt;
   Expression arg = ast_arg_at(node, 0);

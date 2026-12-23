@@ -27,7 +27,7 @@ eval(0 + sqrt(3))[exato] 3^(1/2)
 eval(0 - sqrt(3))[exato] -3^(1/2)
 eval(0 * sqrt(3))[exato] 0
 eval(0 / sqrt(3))[exato] 0
-eval(0 ^ sqrt(3))[exato] 0^3^(1/2)
+eval(0 ^ sqrt(3))[exato] 0
 eval(0 + 999)[exato] 999
 eval(0 - 999)[exato] -999
 eval(0 * 999)[exato] 0
@@ -37,12 +37,12 @@ eval(0 + pi)[exato] pi
 eval(0 - pi)[exato] -pi
 eval(0 * pi)[exato] 0
 eval(0 / pi)[exato] 0
-eval(0 ^ pi)[exato] 0^pi
+eval(0 ^ pi)[exato] 0
 eval(0 + e)[exato] e
 eval(0 - e)[exato] -e
 eval(0 * e)[exato] 0
 eval(0 / e)[exato] 0
-eval(0 ^ e)[exato] 0^e
+eval(0 ^ e)[exato] 0
 eval(0 + I)[exato] I
 eval(0 - I)[exato] -I
 eval(0 * I)[exato] 0

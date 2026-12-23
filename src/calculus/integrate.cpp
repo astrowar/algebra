@@ -1468,6 +1468,18 @@ std::optional<Expression> row_pow_base_a(const Expression& e, const Expression& 
   if (base_rat) {
     if (base_rat->is_zero() || base_rat->is_negative() || *base_rat == Rational{1})
       return std::nullopt;                   // a > 0 racional e a ≠ 1: ln(a) real e não-nulo
+  } else if (is_constant_named(base, "pi") || is_constant_named(base, "e")) {
+    // π/e > 1 por definição: ln(a) real e não-nulo, como os racionais (intg(pi^x) recusava
+    // onde intg(2^x) fechava — assimetria de tipo Constant vs Rational).
+  } else if (base.type() == NodeType::Pow && ast_arg_count(base) == 2) {
+    // Base composta fechada positiva ≠ 1 (ex.: sqrt(3) = 3^(1/2)): ln(a) real e não-nulo.
+    // finite_real_sign prova a positividade; expoente ≠ 0 e base interna ≠ 1 provam a ≠ 1.
+    const auto inner_exp = ast_arg_at(base, 1).try_rational();
+    const auto inner_base = ast_arg_at(base, 0).try_rational();
+    if (!inner_exp || inner_exp->is_zero() || (inner_base && *inner_base == Rational{1}))
+      return std::nullopt;
+    if (!is_finite_real_term(base) || !(finite_real_sign(base) && *finite_real_sign(base) > 0))
+      return std::nullopt;
   } else {
     /* [BUG-INT grupo 6] Base SIMBÓLICA livre de x: sai somente com positive(a) DECLARADO no canal
      * de hipoteses (mesma disciplina dos gates paramétricos da casa — par003). Sem declaração a

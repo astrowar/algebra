@@ -351,13 +351,14 @@ void campanha_exp_bugs() {
     check(residuo_provado("pow(2,-x)"),
           "[BUG-INT-14] exp020: prova de resíduo d/dx(-2^(-x)/ln2)-2^(-x)≡0");
   }
-  // [BUG-INT-15] exp022 — euler()^x nao canoniza para exp(x)
-  // GT normalizado (WolframScript): E^x
+  // [FIXED-BUG-INT-15] exp022 — euler()^x (Constant e, não Rational): row_pow_base_a agora
+  // aceita bases Constant π/e (e Pow fechada positiva ≠ 1); GT normalizado: E^x → E^x + C.
   {
     const IntegrationResult r = integrar("e^(x)");
-    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
-          r.failure == FailureKind::NotSupported,
-        "[BUG-INT-15] exp022: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+    check(r.resolved() && r.status == IntegrationStatus::Closed,
+          "[FIXED-BUG-INT-15] exp022: e^(x) agora FECHA (base Constant e na linha a^(mx+b))");
+    check(residuo_provado("e^(x)"),
+          "[FIXED-BUG-INT-15] exp022: prova de resíduo d/dx(e^x) - e^x ≡ 0");
   }
 }
 
