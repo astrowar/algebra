@@ -29,7 +29,6 @@ inline constexpr long long kMaxDivisorMagnitude = 1'000'000LL;
 void trim_high(Dense& poly);
 
 /// Subtração canônica (a − b): soma com o simétrico — mesma aritmética única da casa.
-Rational rat_sub(const Rational& a, const Rational& b);
 
 /// Horner EXATO (canon_rat_*; nenhum double em lugar nenhum).
 Rational horner(const Dense& coeffs, const Rational& point);

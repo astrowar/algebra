@@ -187,9 +187,11 @@ std::optional<Rational> literal_rational(const Expression& expr) {
   if (ast_arg_count(expr) != 2u) return std::nullopt;
   const auto base = ast_arg_at(expr, 0).try_rational();
   const auto exponent = ast_arg_at(expr, 1).try_rational();
-  if (!base.has_value() || !exponent.has_value() || !exponent->is_integer() || base->is_zero())
+  if (!base.has_value() || !exponent.has_value() || !exponent->is_integer() || base->is_zero() ||
+      !exponent->numerator().fits_long_long())
     return std::nullopt;
   const long long power = exponent->numerator().to_long_long();
+  if (power > 64 || power < -64) return std::nullopt;   // teto igual ao de num_detail::exact_power
   Rational result(1);
   const Rational step = power < 0 ? Rational(base->denominator(), base->numerator())
                                   : *base;

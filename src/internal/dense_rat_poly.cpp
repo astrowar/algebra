@@ -12,8 +12,6 @@ namespace densepoly {
 
 void trim_high(Dense& poly) { while (!poly.empty() && poly.back().is_zero()) poly.pop_back(); }
 
-Rational rat_sub(const Rational& a, const Rational& b) { return canon_rat_sub(a, b); }
-
 Rational horner(const Dense& coeffs, const Rational& point) {
   if (coeffs.empty()) return Rational(0LL);
   Rational acc = coeffs.back();
@@ -124,7 +122,7 @@ Dense poly_gcd_monic(Dense a, Dense b) {
       for (std::size_t j = 0; j < b.size(); ++j) {
         const std::size_t idx = j + static_cast<std::size_t>(shift);
         if (idx < rem.size())
-          rem[idx] = rat_sub(rem[idx], canon_rat_mul(factor, b[j]));
+          rem[idx] = canon_rat_sub(rem[idx], canon_rat_mul(factor, b[j]));
       }
       trim_high(rem);
     }
@@ -132,7 +130,7 @@ Dense poly_gcd_monic(Dense a, Dense b) {
       // grau igual sobrou: um passo de eliminação a mais resolve (lead/lead_b constante)
       const Rational factor = *canon_rat_div(rem.back(), lead_b);
       for (std::size_t j = 0; j < b.size(); ++j)
-        rem[j] = rat_sub(rem[j], canon_rat_mul(factor, b[j]));
+        rem[j] = canon_rat_sub(rem[j], canon_rat_mul(factor, b[j]));
       trim_high(rem);
     }
     if (rem.empty()) { a.swap(b); break; }
@@ -157,7 +155,7 @@ std::optional<DivWithRemainder> poly_div(Dense a, const Dense& b_source) {
     const std::size_t k = static_cast<std::size_t>(i) - degree_b;
     quotient[k] = coeff;
     for (std::size_t j = 0; j <= degree_b; ++j)
-      work[k + j] = rat_sub(work[k + j], canon_rat_mul(coeff, bb[j]));
+      work[k + j] = canon_rat_sub(work[k + j], canon_rat_mul(coeff, bb[j]));
   }
   DivWithRemainder out;
   out.quotient = quotient;

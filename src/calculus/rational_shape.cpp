@@ -66,7 +66,6 @@ namespace {
 using densepoly::Dense;
 using densepoly::RootScanResult;
 using densepoly::horner;
-using densepoly::rat_sub;
 using densepoly::ruffini_deflate;
 using densepoly::scan_rational_roots;
 using densepoly::trim_high;
@@ -231,7 +230,7 @@ RationalShapeReport analyze_rational(const Expression& numerator,
     report.real_root_completeness = RealRootCompleteness::CompleteRationalSplit;
   } else if (residual.size() == 3) {
     // Quadrático residual SEM raiz racional: discriminante EXATO decide (sem double).
-    const Rational disc = rat_sub(canon_rat_mul(q1[1], q1[1]),
+    const Rational disc = canon_rat_sub(canon_rat_mul(q1[1], q1[1]),
                                         canon_rat_mul(canon_rat_mul(q1[0], q1[2]), Rational(4LL)));
     report.real_root_completeness =
         disc.is_negative() ? RealRootCompleteness::CompleteNoRealRoots
@@ -256,7 +255,7 @@ RationalShapeReport analyze_rational(const Expression& numerator,
       Dense diff = p1;
       if (diff.size() < q1.size()) diff.resize(q1.size(), Rational(0LL));
       for (std::size_t k = 0; k < q1.size(); ++k)
-        diff[k] = rat_sub(diff[k], canon_rat_mul(*ratio, q1[k]));
+        diff[k] = canon_rat_sub(diff[k], canon_rat_mul(*ratio, q1[k]));
       trim_high(diff);
       const RootScanResult cross = scan_rational_roots(diff);
       for (const auto& [root, mult] : cross.roots) {

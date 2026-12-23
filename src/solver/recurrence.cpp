@@ -188,7 +188,7 @@ RecurrenceSolutionResult solve_linear_recurrence(const RecurrenceSpec& spec) {
                                        rational_pow(Rational(n0), static_cast<long long>(i)));
         for (std::size_t j = 0; j < order; ++j) {
           const long long shift = static_cast<long long>(j) + 1;               // a_{n−shift}
-          coeff = densepoly::rat_sub(coeff,
+          coeff = canon_rat_sub(coeff,
               canon_rat_mul(spec.coefficients[j],
                   canon_rat_mul(rational_pow(s, degree - shift),
                                 rational_pow(Rational(n0 - shift), static_cast<long long>(i)))));
@@ -250,7 +250,7 @@ RecurrenceSolutionResult solve_linear_recurrence(const RecurrenceSpec& spec) {
   Vector right_hand_side;
   right_hand_side.reserve(initials.size());
   for (std::size_t n = 0; n < initials.size(); ++n)
-    right_hand_side.push_back(canon_rat_expr(densepoly::rat_sub(initials[n], particular_at(n))));
+    right_hand_side.push_back(canon_rat_expr(canon_rat_sub(initials[n], particular_at(n))));
 
   const LinearSolution solved = linear_solve(value_of(Matrix::from_rows(rows)), right_hand_side);
   if (!solved.unique())

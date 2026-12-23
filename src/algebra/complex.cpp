@@ -14,6 +14,7 @@
 #include "symmath/algebra/complex.hpp"
 
 #include "internal/gauss_detail.hpp"   // DONA ÚNICA da aritmética Q(i) (Lote 1/§5.0)
+#include "internal/sqrt_detail.hpp"   // [REUSE] detail::exact_sqrt — raiz exata compartilhada
 #include "internal/node_build.hpp"
 #include "internal/poly_canon.hpp"
 #include "symmath/core/constants.hpp"
@@ -120,31 +121,6 @@ std::optional<Expression> pow_c_expression(LitC base, unsigned long long exponen
   const auto powered = detail::gauss_pow(base, exponent);
   if (!powered) return std::nullopt;
   return canonical_c(*powered);
-}
-
-// Raiz inteira exata por busca binária sobre Integer arbitrário (determinística e pura).
-Integer int_sqrt(const Integer& value) {
-  Integer low{};
-  Integer high{1};
-  while (!(high * high > value)) {
-    low = high;
-    high = high + high;
-  }
-  while (low + Integer{1} < high) {
-    const Integer mid = (low + high) / Integer{2};
-    if (mid * mid <= value) low = mid; else high = mid;
-  }
-  return low;
-}
-
-// sqrt exato de racional não-negativo normalizado (gcd(num,den)==1 ⇒ ambos quadrados perfeitos).
-std::optional<Rational> exact_rat_sqrt(const Rational& value) {
-  if (value.is_negative()) return std::nullopt;
-  const Integer num_root = int_sqrt(value.numerator());
-  const Integer den_root = int_sqrt(value.denominator());
-  if (num_root * num_root != value.numerator()) return std::nullopt;
-  if (den_root * den_root != value.denominator()) return std::nullopt;
-  return Rational(num_root, den_root);
 }
 
 // --- Fechadores de nó ------------------------------------------------------
@@ -330,7 +306,7 @@ std::optional<Expression> complex_abs(const Expression& value) {
     const Rational norm_sq =
         canon_rat_add(canon_rat_mul(literal->re, literal->re),
                       canon_rat_mul(literal->im, literal->im));
-    if (auto exact = exact_rat_sqrt(norm_sq)) return canon_rat_expr(*exact);
+    if (auto exact = detail::exact_sqrt(norm_sq)) return canon_rat_expr(*exact);
     return sqrt(canon_rat_expr(norm_sq));   // |1+i| = sqrt(2): exato, sem aproximação (D29)
   }
   if (is_complex_number(value)) {
