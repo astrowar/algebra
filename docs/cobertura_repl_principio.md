@@ -51,26 +51,30 @@ situações é verdadeira — e as duas últimas são **defeitos do REPL**, não
 
 | Área | Cobertas | Total | % |
 |---|---|---|---|
-| `src/core` | 1.990 | 2.180 | 91,3% ✓ |
-| `src/calculus` | 6.845 | 8.442 | 81,1% |
-| `src/solver` | 4.058 | 5.940 | 68,3% |
-| `src/numeric` | 2.186 | 2.777 | 78,7% |
-| `src/inequalities` | 764 | 1.030 | 74,2% |
+| `src/core` | 1.999 | 2.185 | 91,5% ✓ |
+| `src/calculus` | 7.114 | 8.468 | 84,0% |
+| `src/solver` | 4.370 | 5.971 | 73,2% |
+| `src/numeric` | 2.247 | 2.763 | 81,3% |
+| `src/inequalities` | 934 | 1.221 | 76,5% |
 
-Arquivos < 90% (agregado): `solve.cpp` 49,3%, `cardano_detail.cpp` 54,6%
-(só sob `Radicals` — API-only), `ode_special.cpp` 56,5% (Bessel/Airy —
-API-only), `analysis.cpp` 63,2%, `series.cpp` 63,2%, `differentiate.cpp`
-66,5% (faces `Derivative` — API-only), `integrate.cpp` (numeric) 66,7%,
-`trig_solve.cpp` 67,4%, `solve_detail.cpp` 69,4%, `numeric.cpp` (solver)
-69,9% (API-only), `transformations.cpp` 70,7%, `ode_exact.cpp` 70,8%,
-`ode.cpp` (numeric) 71,6%, `num_detail.cpp` 72,5%, `assumptions.cpp` 73,1%,
-`algebraic.cpp` 74,6%, `integ_detail.cpp` 74,7%, `sum_product.cpp` 77,5%,
-`ode_families.cpp` 77,8%, `limit_detail.cpp` 79,2%, `sum.cpp` 80,4%,
-`roots.cpp` 81,0%, `inequality_solve.cpp` 82,2%, `node_invariants.cpp`
-83,6%, `integrate.cpp` (calculus) 84,8%, `transcendent.cpp` 86,3%,
+Arquivos < 90% (agregado): `ode_special.cpp` 56,5% (Bessel/Airy —
+API-only), `cardano_detail.cpp` 56,7% (só sob `Radicals` — API-only),
+`solve.cpp` 57,8%, `analysis.cpp` 63,2%, `series.cpp` 64,3%,
+`differentiate.cpp` 67,0% (faces `Derivative` — API-only),
+`integrate.cpp` (numeric) 66,7%, `numeric.cpp` (solver) 69,9% (API-only),
+`transformations.cpp` 70,7%, `ode_exact.cpp` 77,0%, `ode.cpp` (numeric)
+71,6%, `solve_detail.cpp` 72,2%, `num_detail.cpp` 72,5%, `assumptions.cpp`
+73,4% (fábricas testadas nesta rodada), `algebraic.cpp` 74,6%,
+`integ_detail.cpp` 74,8%, `sum_product.cpp` 80,5%, `ode_families.cpp`
+77,8%, `limit_detail.cpp` 83,7%, `inequality_solve.cpp` 84,4%,
 `series_extensions.cpp` 86,8%, `format.cpp` 86,9%, `failure.cpp` 87,5%
-(`?` inalcançável), `diff_detail.cpp` 87,6%, `rational_shape.cpp` 88,1%,
-`index.cpp` 88,9%, `vector_ops.cpp` 89,7%.
+(`?` inalcançável), `diff_detail.cpp` 87,6%.
+
+Saíram da lista < 90% nesta rodada: `trig_solve.cpp` (corpus 444),
+`vector_ops.cpp`, `rational_shape.cpp`, `sum.cpp`, `limit.cpp`,
+`node_invariants.cpp`, `index.cpp`. Roteadores AUTO adicionados:
+`ClosedFormPolicy::Auto` (solve) e `reduce_inequality_system` (conjunções
+de desigualdades) — ambos exercitados via REPL (corpora 443/444/445).
 
 ## O que já foi feito neste lote (e onde nasceu)
 
@@ -86,3 +90,9 @@ API-only), `analysis.cpp` 63,2%, `series.cpp` 63,2%, `differentiate.cpp`
 O próximo lote deve, para cada arquivo acima, primeiro tentar o corpus
 REPL e só então o teste C++, registrando qualquer desvio de roteamento
 como achado (bug ou decisão de exposição).
+
+Pendentes conhecidos: `algebraic.cpp` (raiz n-ésima binária, `refine_by_sign`,
+tabelas de nomes), `series_extensions.cpp` (recusas de `radius_of_convergence`),
+`diff_detail.cpp` (`rational_slope_of` de `sign(u)`), `format.cpp`,
+`analysis.cpp` (fator π), `series.cpp`, `integ_detail.cpp`, `ode_exact.cpp`,
+`sum_product.cpp`, `limit_detail.cpp`.
