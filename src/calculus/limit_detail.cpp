@@ -1788,6 +1788,9 @@ bool is_negative_infinity_bound(const Expression& bound) {
   return saw_infinity && product == Rational{-1};
 }
 
+// Declarado aqui (definição no fim do arquivo): detector sintático de oscilação.
+bool oscillatory(const Expression& expression, const Expression& variable);
+
 PointResult infinite_limit(const Expression& expression, const Expression& variable,
                            ExtendedKind kind, CanonBudget& budget) {
   PointResult result;
@@ -1796,6 +1799,34 @@ PointResult infinite_limit(const Expression& expression, const Expression& varia
   if (calc_detail::free_of(expression, variable)) {
     result.status = LimitStatus::Exists;
     result.value = expression;
+    return result;
+  }
+  // [COMPOSIÇÃO] lim f(g(x)) = f(lim g(x)) quando lim g(x) é FINITO exato: avalia
+  // f(L) por fold_exact e só publica se a dobra decide (nó não-Fn). L fora de pontos
+  // notáveis, f fora do domínio ou dobra não-conclusiva => ausência honesta (nunca f(L)
+  // nu). Fecha erf(exp(-x)) -> erf(0) = 0, sin(1/x) -> 0, sqrt(exp(-x)) -> 0 em ±inf,
+  // que caíam em Unknown/Bounded sem esta regra.
+  if (expression.type() == NodeType::Fn && ast_arg_count(expression) == 1) {
+    CanonBudget local_budget{512};
+    const PointResult inner =
+        infinite_limit(ast_arg_at(expression, 0), variable, kind, local_budget);
+    if (inner.status == LimitStatus::Exists && inner.value.has_value() &&
+        !is_extended(*inner.value)) {
+      const Expression folded =
+          calc_detail::fold_exact(make_fn(expression.fn_kind(), {*inner.value}));
+      if (folded.type() != NodeType::Fn) {
+        result.status = LimitStatus::Exists;
+        result.value = folded;
+        TRACE_STEP("limit/composition", expression, folded,
+                   "composicao: lim f(g(x)) = f(lim g(x)) com lim g(x) finito exato");
+        return result;
+      }
+    }
+  }
+  // Oscilação genuína (argumento ilimitado, ex.: sin(x), sin(x^2)): Bounded. Fica DEPOIS
+  // da composição, que decide os casos de argumento limitado (sin(1/x) -> 0).
+  if (oscillatory(expression, variable)) {
+    result.status = LimitStatus::Bounded;
     return result;
   }
   // [DEF-INF] cauda exponencial: f = c·e^{a·x+b} com expoente AFIN em x — em ±∞ o expoente

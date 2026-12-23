@@ -32,7 +32,8 @@ bool subtree_is_closed_numeric(const Expression& e) {
     case NodeType::Rational:
     case NodeType::Numeric:
     case NodeType::Constant:
-      return true;
+    case NodeType::Extended:
+      return true; /* literal fechado (Extended: ±∞ não tem símbolo livre) */
     case NodeType::Add:
     case NodeType::Mul:
     case NodeType::Pow:
@@ -154,10 +155,18 @@ Expression fold_numeric_subtrees(const Expression& e, bool in_add) {
     case NodeType::List:
       if (!changed) return e;
       return list(rebuilt);
-    case NodeType::Fn:
+    case NodeType::Fn: {
+      // Fn sobre literal estendido (exp(-inf), erf(inf), ...): full_simplify dobra via
+      // extended_value_rule (exp(±∞)/log(+∞)). Checa ANTES do early-return !changed:
+      // o filho pode já ser -inf literal (sem mudança) e ainda assim dobrar.
+      if (rebuilt.size() == 1u && rebuilt.front().type() == NodeType::Extended) {
+        const Expression folded = full_simplify(make_fn(e.fn_kind(), rebuilt));
+        if (!folded.is_null()) return folded;
+      }
       if (!changed) return e;
       if (is_custom_function(e)) return custom_function(custom_function_name(e), rebuilt);
       return make_fn(e.fn_kind(), rebuilt);
+    }
     default: return e; /* tipos exóticos: poda incompleta é segura; cabeça perdida não é */
   }
 }

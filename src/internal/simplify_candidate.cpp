@@ -57,6 +57,34 @@ std::optional<Expression> candidate_impl(const Expression& expr, CanonBudget& bu
       }
     }
   }
+  // c · (±∞) com c racional não-nulo e SEM outros fatores: canoniciza para o literal ±∞
+  // (mesma disciplina de calc_detail::fold_product). Sem isto, Mul(-1, +∞) ficava assim e
+  // eval(exp(-x)) com x=inf devolvia exp(mul(-1,+infinity)) em vez de 0.
+  if (base.type() == NodeType::Mul) {
+    int infinite_count = 0;
+    int negative_count = 0;
+    Rational product(1);
+    bool all_rational_or_infinity = true;
+    for (std::size_t i = 0; i < ast_arg_count(base); ++i) {
+      const Expression f = ast_arg_at(base, i);
+      if (is_extended(f)) {
+        ++infinite_count;
+        if (extended_kind_of(f) == ExtendedKind::NegInfinity) ++negative_count;
+        continue;
+      }
+      if (const auto literal = f.try_rational()) {
+        if (literal->is_zero()) { all_rational_or_infinity = false; break; }
+        product = canon_rat_mul(product, *literal);
+        continue;
+      }
+      all_rational_or_infinity = false;
+      break;
+    }
+    if (infinite_count == 1 && all_rational_or_infinity)
+      return std::optional<Expression>(product.is_negative() != (negative_count % 2 == 1)
+                                           ? negative_infinity()
+                                           : positive_infinity());
+  }
   // Regras de Complex (escalar×Complex, Add com Complex): módulo próprio
   // (complex_rules.cpp) — não são trigonométricas.
   if (auto hit = complex_candidate(base)) return hit;

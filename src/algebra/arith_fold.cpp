@@ -354,6 +354,24 @@ Expression fold_fn(const Expression& expr) {
   std::vector<Expression> children;
   const std::size_t arg_count = ast_arg_count(expr);
   for (std::size_t i = 0; i < arg_count; ++i) children.push_back(fold_exact(ast_arg_at(expr, i)));
+  // Argumento estendido (±∞): valores clássicos dos reais estendidos — exp(+∞)=+∞,
+  // exp(-∞)=0, log(+∞)=+∞, erf(±∞)=±1, si(±∞)=±π/2, ei(+∞)=+∞ e ei(-∞)=0. log(-∞) fica
+  // intacto (fora do domínio real). Sem isto, eval(exp(-x)) com x=inf devolvia
+  // exp(mul(-1,+infinity)) em vez de 0.
+  if (children.size() == 1 && is_extended(children.front())) {
+    const ExtendedKind kind = extended_kind_of(children.front());
+    if (kind == ExtendedKind::PosInfinity || kind == ExtendedKind::NegInfinity) {
+      const bool pos = kind == ExtendedKind::PosInfinity;
+      switch (expr.fn_kind()) {
+        case FnKind::Exp: return pos ? positive_infinity() : number(0);
+        case FnKind::Log: if (pos) return positive_infinity(); break;
+        case FnKind::Erf: return number(pos ? 1 : -1);
+        case FnKind::Si: return pi_scaled(pos ? 1 : -1, 2);
+        case FnKind::Ei: return pos ? positive_infinity() : number(0);
+        default: break;
+      }
+    }
+  }
   // Punto notável dispensa comparação com o original: cos(x) substituído por cos(0) já chega
   // dobrável — a regra é sobre o VALOR do argumento, não sobre ter mudado nesta passada.
   if (children.size() == 1)
@@ -387,6 +405,7 @@ Expression fold_sum(const std::vector<Expression>& terms) {   // [CONSTREF] só 
 Expression fold_product(const std::vector<Expression>& factors) {   // [CONSTREF] só lê os fatores
   Rational product(1);
   std::vector<Expression> rest;
+  std::vector<Expression> infinities;   // fatores ±∞ coletados para canonicizar no fim
   for (const Expression& factor : factors) {
     const Expression folded = fold_exact(factor);
     if (const auto literal = folded.try_rational()) {
@@ -394,8 +413,17 @@ Expression fold_product(const std::vector<Expression>& factors) {   // [CONSTREF
       product = canon_rat_mul(product, *literal);
       continue;
     }
+    if (is_extended(folded)) { infinities.push_back(folded); continue; }
     rest.push_back(folded);
   }
+  // c · (±∞) com c racional não-nulo e SEM outros fatores: canoniciza para o literal ±∞
+  // (antes Mul(-1, +∞) ficava assim e eval(exp(-x)) com x=inf devolvia exp(mul(-1,+inf))).
+  if (infinities.size() == 1 && rest.empty()) {
+    const bool negative = product.is_negative() !=
+                          (extended_kind_of(infinities.front()) == ExtendedKind::NegInfinity);
+    return negative ? negative_infinity() : positive_infinity();
+  }
+  rest.insert(rest.end(), infinities.begin(), infinities.end());
   rest = merge_same_base_powers(rest);
   rest = merge_exp_factors(rest);
   // Racional NÃO funde com Pow de base racional da mesma base aqui (2·2^(1/2) fica

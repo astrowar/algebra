@@ -174,12 +174,17 @@ std::optional<Expression> extended_value_rule(const Expression& node) {
   if (!is_extended(arg)) return std::nullopt;
   switch (extended_kind_of(arg)) {
     case ExtendedKind::PosInfinity:
-      if (node.fn_kind() == FnKind::Exp || node.fn_kind() == FnKind::Log)
+      if (node.fn_kind() == FnKind::Exp || node.fn_kind() == FnKind::Log ||
+          node.fn_kind() == FnKind::Ei)
         return positive_infinity();
+      if (node.fn_kind() == FnKind::Erf) return number(1);
+      if (node.fn_kind() == FnKind::Si) return pi_scaled(1, 2);
       return std::nullopt;
     case ExtendedKind::NegInfinity:
-      if (node.fn_kind() == FnKind::Exp) return number(0);
-      return std::nullopt;
+      if (node.fn_kind() == FnKind::Exp || node.fn_kind() == FnKind::Ei) return number(0);
+      if (node.fn_kind() == FnKind::Erf) return number(-1);
+      if (node.fn_kind() == FnKind::Si) return pi_scaled(-1, 2);
+      return std::nullopt;   // log(-∞): fora do domínio real, intacto
     default:
       return std::nullopt;
   }

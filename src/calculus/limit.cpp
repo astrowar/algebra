@@ -178,7 +178,16 @@ LimitResult limit(const Expression& expression, const LimitPoint& point,
     result.failure = FailureKind::InvalidArgument;
     return result;
   }
-  if (limit_detail::oscillatory(expression, effective.variable)) {
+  // Oscilação em alvo FINITO: Bounded aqui. Em ±inf, infinite_limit decide primeiro
+  // pela composição (argumento limitado, ex.: sin(1/x) -> 0) e só depois marca Bounded
+  // para argumento genuinamente ilimitado — a pré-checagem incondicional roubava os
+  // casos de argumento limitado.
+  const bool infinite_target =
+      limit_detail::is_negative_infinity_bound(effective.target) ||
+      (is_extended(effective.target) &&
+       (extended_kind_of(effective.target) == ExtendedKind::PosInfinity ||
+        extended_kind_of(effective.target) == ExtendedKind::NegInfinity));
+  if (!infinite_target && limit_detail::oscillatory(expression, effective.variable)) {
     TRACE_STEP("limit/oscillatory_bounded", expression, Expression(),
                "oscilacao detectada SINTATICAMENTE (sin/cos de argumento nao limitado): Bounded");
     LimitResult result;
