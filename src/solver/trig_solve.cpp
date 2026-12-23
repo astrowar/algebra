@@ -32,27 +32,6 @@ namespace {
 // falso exige arg == INCÓGNITA NUA (dobra mono-termo do sub-lote B); verdadeiro registra o
 // argumento para o leitor afim do sub-lote C. False fora da dobra: o chamador cai no fluxo
 // DEC-04=B intacto (ausência honesta > palpite).
-bool split_trig_difference(const Expression& difference, FnKind kind,
-                           const Expression& unknown, bool linear_argument,
-                           std::vector<Expression>& rest, Expression& argument) {
-  std::vector<Expression> terms;
-  canon_flatten(difference, NodeType::Add, terms);
-  bool fn_seen = false;
-  for (const Expression& term : terms) {
-    const bool shape = term.type() == NodeType::Fn && term.fn_kind() == kind &&
-                       ast_arg_count(term) == 1;
-    if (!fn_seen && shape && (linear_argument || ast_arg_at(term, 0) == unknown)) {
-      fn_seen = true;
-      argument = ast_arg_at(term, 0);
-      continue;
-    }
-    if (mentions(term, unknown)) return false;   // forma não-reconhecida
-    rest.push_back(term);
-  }
-  return fn_seen;
-}
-
-// |c| ≤ 1 como PROVA estrutural: só nó Rational concreto decide (Q exato, sem double).
 // Numeric-opaco/símbolo devolvem false ⇒ tratamos como c sem bound (BranchLimited populado).
 bool rational_within_unit(const Expression& value) {
   const auto fraction = value.try_rational();
@@ -76,6 +55,63 @@ std::optional<Rational> rational_of_term(const Expression& term) {
   }
   if (!any_child) return std::nullopt;
   return factor;
+}
+
+// Coeficiente racional do termo trig: Fn NUA vale 1; Mul com EXATAMENTE um filho Fn do kind
+// (1 argumento) e demais filhos literais racionais vale o produto deles (2·cos(x), −cos(x),
+// −2·sin(x) — coeficiente lido via rational_of_term: o canônico emite −literais como
+// mul(−1, q)). Coeficiente zero descarta (0·fn(u) não informa sobre u). Demais formas não casam.
+std::optional<Rational> trig_term_coefficient(const Expression& term, FnKind kind,
+                                              Expression& argument) {
+  if (term.type() == NodeType::Fn && term.fn_kind() == kind && ast_arg_count(term) == 1) {
+    argument = ast_arg_at(term, 0);
+    return Rational{1};
+  }
+  if (term.type() != NodeType::Mul) return std::nullopt;
+  // A diferença crua aninha mul(-1, mul(2, fn(u))) — achatar o Mul antes de ler os fatores.
+  std::vector<Expression> factors;
+  canon_flatten(term, NodeType::Mul, factors);
+  Rational coefficient{1};
+  bool fn_seen = false;
+  for (const Expression& child : factors) {
+    if (child.type() == NodeType::Fn && child.fn_kind() == kind && ast_arg_count(child) == 1 &&
+        !fn_seen) {
+      fn_seen = true;
+      argument = ast_arg_at(child, 0);
+      continue;
+    }
+    if (const auto literal = rational_of_term(child)) {
+      coefficient = canon_rat_mul(coefficient, *literal);
+      continue;
+    }
+    return std::nullopt;   // filho não-racional fora do Fn: forma não-reconhecida
+  }
+  if (!fn_seen || coefficient.is_zero()) return std::nullopt;
+  return coefficient;
+}
+
+bool split_trig_difference(const Expression& difference, FnKind kind,
+                           const Expression& unknown, bool linear_argument,
+                           std::vector<Expression>& rest, Expression& argument,
+                           Rational& coefficient) {
+  std::vector<Expression> terms;
+  canon_flatten(difference, NodeType::Add, terms);
+  bool fn_seen = false;
+  for (const Expression& term : terms) {
+    Expression candidate_argument;
+    if (!fn_seen && (linear_argument ||
+                     (term.type() == NodeType::Fn && ast_arg_at(term, 0) == unknown))) {
+      if (const auto coeff = trig_term_coefficient(term, kind, candidate_argument)) {
+        fn_seen = true;
+        argument = candidate_argument;
+        coefficient = *coeff;
+        continue;
+      }
+    }
+    if (mentions(term, unknown)) return false;   // forma não-reconhecida
+    rest.push_back(term);
+  }
+  return fn_seen;
 }
 
 // c = -(soma dos termos restantes). O ADD canônico NÃO colapsa aritmética de constantes, por
@@ -307,7 +343,9 @@ std::optional<SolutionSet> trig_family_folder(const Expression& difference,
                                               bool affine_argument, const char* stage) {
   std::vector<Expression> rest;
   Expression argument;
-  if (!split_trig_difference(difference, kind, unknown, affine_argument, rest, argument))
+  Rational coefficient{1};
+  if (!split_trig_difference(difference, kind, unknown, affine_argument, rest, argument,
+                             coefficient))
     return std::nullopt;
   std::optional<AffineArgument> affine;
   std::optional<Rational> inverse;
@@ -318,22 +356,43 @@ std::optional<SolutionSet> trig_family_folder(const Expression& difference,
     inverse = canon_rat_div(Rational{1}, affine->coefficient);   // a≠0 estrutural
     if (!inverse) return std::nullopt;
   }
-  const auto literal = literal_rhs(rest);
+  // Coeficiente do termo trig: c·fn(u) + Σrest = 0 ⟺ fn(u) = (−Σrest)/c. Coeficiente 1
+  // segue o caminho byte-idêntico; c≠1 divide o alvo (literal em Q exato; simbólico via
+  // simplify — mesmo canal do symbolic_rhs). O cheque |c|>1 julga o valor DIVIDIDO.
+  std::optional<Expression> value;
+  if (const auto literal = literal_rhs(rest)) {
+    const auto fraction = literal->try_rational();   // literal_rhs emite só Rational
+    if (!fraction) return std::nullopt;
+    if (coefficient.is_one()) {
+      value = *literal;
+    } else if (const auto divided = canon_rat_div(*fraction, coefficient)) {
+      value = canon_rat_expr(*divided);
+    } else {
+      return std::nullopt;
+    }
+  } else {
+    value = symbolic_rhs(rest);
+    if (!coefficient.is_one())
+      value = simplify(make_mul({*value, canon_rat_expr(*canon_rat_div(Rational{1}, coefficient))}));
+  }
   if (kind != FnKind::Tan)   // tan é sobrejetiva em ℝ: não há caso |c|>1
-    if (const auto empty = proved_out_of_range(literal, difference, stage))
-      return empty;
-  const Expression value = literal ? *literal : symbolic_rhs(rest);
+    if (const auto value_literal = value->try_rational(); value_literal)
+      if (const auto empty =
+              proved_out_of_range(std::optional<Expression>{canon_rat_expr(*value_literal)},
+                                  difference, stage))
+        return empty;
+  const Expression& value_ref = *value;
   // BUG-13: parâmetro FRESCO — sem captura da incógnita nem de símbolos dos dados publicados;
   // offset concreta entra no cheque de colisão na dobra afim.
   const auto param = family_parameter(
-      unknown, published_data(rest, value, affine ? affine->offset : Expression()));
+      unknown, published_data(rest, value_ref, affine ? affine->offset : Expression()));
   if (!param) return std::nullopt;   // ambos capturados: ausência honesta, jamais fabricar
   // Período é da FAMÍLIA, não da dobra: π para tan (período pinado prep §3 linha 6),
   // 2π para sin/cos — mesma escolha declarada nas duas dobras fundidas aqui.
   const Expression shift = kind == FnKind::Tan ? pi() * *param : number(2) * pi() * *param;
   const Expression scale = affine ? canon_rat_expr(*inverse) : Expression();
   std::vector<std::vector<Replacement>> generators;
-  for (const Expression& angle : base_angles(kind, value, shift)) {
+  for (const Expression& angle : base_angles(kind, value_ref, shift)) {
     if (!affine) {
       generators.push_back({Replacement{unknown, angle}});
       continue;
@@ -343,7 +402,7 @@ std::optional<SolutionSet> trig_family_folder(const Expression& difference,
     const Expression shifted = affine->offset.is_null() ? angle : angle - affine->offset;
     generators.push_back({Replacement{unknown, shifted * scale}});
   }
-  return gated_family(difference, value, *param, std::move(generators), stage,
+  return gated_family(difference, value_ref, *param, std::move(generators), stage,
                       k_complete_note, k_branch_note);
 }
 
@@ -626,7 +685,9 @@ std::optional<SolutionSet> trig_zeros_folder(const Expression& difference,
                                              const Expression& unknown, FnKind kind) {
   std::vector<Expression> rest;
   Expression argument;
-  if (!split_trig_difference(difference, kind, unknown, true, rest, argument)) return std::nullopt;
+  Rational coefficient{1};   // ceros: c·fn(u)=0 ⟺ fn(u)=0 (c≠0 garantido pelo split)
+  if (!split_trig_difference(difference, kind, unknown, true, rest, argument, coefficient))
+    return std::nullopt;
   // Escopo D é só ceros: o ADD canônico PRESERVA o termo 0 (CONS-01), então a checagem é
   // "rhs literal vale zero em Q exato" (não rest.empty()); c≠0 ou não-decidido ⇒ recusa.
   const auto literal = literal_rhs(rest);

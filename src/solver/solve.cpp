@@ -1419,6 +1419,16 @@ std::optional<Sld05LinearForm> sld05_linear_form(const std::vector<Expression>& 
     rhs.push_back(row->second);
   }
   if (rows.size() != keys.size()) return std::nullopt;
+  // DEC-27 é linear sobre ÁTOMOS LIVRES (parâmetros), nunca sobre as incógnitas: o canon
+  // trata sin(y) como átomo, mas y é incógnita — sem este gate, x==sin(y), y==cos(x) "fecha"
+  // com o particular [sin(y), cos(x)], que é a identidade rearranjada, não solução.
+  for (const Vector& row : rows)
+    for (const Expression& entry : row)
+      for (const Expression& unknown : unknowns)
+        if (mentions(entry, unknown)) return std::nullopt;
+  for (const Expression& entry : rhs)
+    for (const Expression& unknown : unknowns)
+      if (mentions(entry, unknown)) return std::nullopt;
   return Sld05LinearForm{value_of(Matrix::from_rows(rows)), rhs};
 }
 
