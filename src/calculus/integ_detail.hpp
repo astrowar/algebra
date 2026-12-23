@@ -115,8 +115,10 @@ bool has_interior_pole(const Expression& integrand, const Expression& var,
 // (convergência possível, ex. x^(−1/2): ausência honesta, jamais Divergent sem prova);
 // Clear ⇒ nenhum blow-up na semi-reta sob o critério racional herdado de has_interior_pole.
 enum class RayPoleStatus { Clear, Pole, FractionalPole };
+// `below=false` (histórico): semi-reta [edge, +∞) — polos com root >= edge.
+// `below=true`: semi-reta (−∞, edge] — polos com root <= edge (porta −∞).
 RayPoleStatus ray_pole_status(const Expression& integrand, const Expression& var,
-                              const Rational& edge);
+                              const Rational& edge, bool below = false);
 
 // [XDO-07 / QV2 item 6] Auditoria de polos para a rota de VALOR PRINCIPAL DE CAUCHY:
 // classifica cada singularidade genuína do intervalo FECHADO em BORDA (lower/upper inclusivos)

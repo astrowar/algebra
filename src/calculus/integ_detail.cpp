@@ -1162,7 +1162,7 @@ namespace {
 // divergência PROVADA; expoente fracionário ⇒ apenas blow-up (convergência possível — recusa).
 RayPoleStatus node_ray_scan(const Expression& node, const Expression& integrand,
                             const Expression& var, const Rational& edge,
-                            bool saw_fractional) {
+                            bool saw_fractional, bool below) {
   if (node.is_null()) return saw_fractional ? RayPoleStatus::FractionalPole : RayPoleStatus::Clear;
   if (node.type() == NodeType::Pow && ast_arg_count(node) == 2) {
     if (const auto power = ast_arg_at(node, 1).try_rational())
@@ -1171,7 +1171,7 @@ RayPoleStatus node_ray_scan(const Expression& node, const Expression& integrand,
           for (const Rational& root : all_rational_roots(*dense))
             // Chaves explícitas: encadeamento de if sem chaves disparava -Wdangling-else no
             // modo default (mesma disciplina do precedente 4fe577d — zero mudança semântica).
-            if (edge <= root && residue_is_blown_up(integrand, var, root)) {
+            if ((below ? root <= edge : edge <= root) && residue_is_blown_up(integrand, var, root)) {
               if (!power->is_integer()) {
                 saw_fractional = true;
               } else {
@@ -1181,7 +1181,7 @@ RayPoleStatus node_ray_scan(const Expression& node, const Expression& integrand,
   }
   for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i) {
     const Expression arg = ast_arg_at(node, ast_arg_i);
-    const RayPoleStatus deeper = node_ray_scan(arg, integrand, var, edge, saw_fractional);
+    const RayPoleStatus deeper = node_ray_scan(arg, integrand, var, edge, saw_fractional, below);
     if (deeper == RayPoleStatus::Pole) return RayPoleStatus::Pole;
     if (deeper == RayPoleStatus::FractionalPole) saw_fractional = true;
   }
@@ -1191,8 +1191,8 @@ RayPoleStatus node_ray_scan(const Expression& node, const Expression& integrand,
 }  // namespace
 
 RayPoleStatus ray_pole_status(const Expression& integrand, const Expression& var,
-                              const Rational& edge) {
-  return node_ray_scan(integrand, integrand, var, edge, false);
+                              const Rational& edge, bool below) {
+  return node_ray_scan(integrand, integrand, var, edge, false, below);
 }
 
 // --- [XDO-07 / QV2 item 6] valor principal de Cauchy — auditoria + fatia recíproca-linear -----.

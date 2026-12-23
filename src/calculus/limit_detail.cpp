@@ -1147,6 +1147,12 @@ std::optional<Expression> erf_tail(const Expression& expression, const Expressio
   return calc_detail::fold_exact(make_mul(terms));
 }
 
+// Cauda composta (soma/produto/potência racional): recursão em infinite_limit sobre as partes
+// (estritamente menores — termina). Sem dominância: soma com infinitos de sinais opostos e
+// produto ∞·0 devolvem nullopt (indeterminado — ausência honesta, nunca palpite).
+std::optional<Expression> composite_tail(const Expression& expression, const Expression& variable,
+                                         ExtendedKind kind, CanonBudget& budget);
+
 PointResult infinite_limit(const Expression& expression, const Expression& variable,
                            ExtendedKind kind, CanonBudget& budget) {
   PointResult result;
@@ -1185,6 +1191,13 @@ PointResult infinite_limit(const Expression& expression, const Expression& varia
                "constantes positivas conhecidas permitida)");
     return result;
   }
+  if (const auto composite = composite_tail(expression, variable, kind, budget)) {
+    result.status = LimitStatus::Exists;
+    result.value = *composite;
+    TRACE_STEP("limit/composite_tail", expression, *composite,
+               "cauda composta: soma/produto/potência racional decididos pela recursão nas partes");
+    return result;
+  }
   auto parts = split_rat(expression, variable, budget);
   const auto key = canon_atom_key(variable, budget);
   if (!parts || !key || canon_is_zero(parts->den)) {
@@ -1217,6 +1230,99 @@ PointResult infinite_limit(const Expression& expression, const Expression& varia
   result.status = LimitStatus::Exists;
   result.value = deg_num > deg_den ? extreme_for(sign) : canon_rat_expr(*ratio);
   return result;
+}
+
+std::optional<Expression> composite_tail(const Expression& expression, const Expression& variable,
+                                         ExtendedKind kind, CanonBudget& budget) {
+  if (expression.type() == NodeType::Add) {
+    std::vector<Expression> terms;
+    canon_flatten(expression, NodeType::Add, terms);
+    if (terms.size() < 2u) return std::nullopt;
+    std::vector<Expression> limits;
+    for (const Expression& term : terms) {
+      const PointResult part = infinite_limit(term, variable, kind, budget);
+      if (part.status != LimitStatus::Exists || !part.value.has_value())
+        return std::nullopt;
+      limits.push_back(*part.value);
+    }
+    ExtendedKind infinity_kind = ExtendedKind::Indeterminate;
+    for (const Expression& limit_value : limits) {
+      if (is_extended(limit_value)) {
+        const ExtendedKind this_kind = extended_kind_of(limit_value);
+        if (this_kind != ExtendedKind::PosInfinity && this_kind != ExtendedKind::NegInfinity)
+          return std::nullopt;
+        if (infinity_kind == ExtendedKind::Indeterminate) {
+          infinity_kind = this_kind;
+        } else if (infinity_kind != this_kind) {
+          return std::nullopt;   // +∞ e −∞ na soma: dominância não decidida aqui
+        }
+      }
+    }
+    if (infinity_kind != ExtendedKind::Indeterminate)
+      return infinity_kind == ExtendedKind::PosInfinity ? positive_infinity()
+                                                        : negative_infinity();
+    return calc_detail::fold_exact(make_add(limits));
+  }
+  if (expression.type() == NodeType::Mul) {
+    std::vector<Expression> factors;
+    canon_flatten(expression, NodeType::Mul, factors);
+    if (factors.size() < 2u) return std::nullopt;
+    std::vector<Expression> limits;
+    for (const Expression& factor : factors) {
+      const PointResult part = infinite_limit(factor, variable, kind, budget);
+      if (part.status != LimitStatus::Exists || !part.value.has_value())
+        return std::nullopt;
+      limits.push_back(*part.value);
+    }
+    int sign = 1;
+    bool any_infinite = false;
+    bool any_zero = false;
+    for (const Expression& limit_value : limits) {
+      if (is_extended(limit_value)) {
+        const ExtendedKind this_kind = extended_kind_of(limit_value);
+        if (this_kind != ExtendedKind::PosInfinity && this_kind != ExtendedKind::NegInfinity)
+          return std::nullopt;
+        any_infinite = true;
+        if (this_kind == ExtendedKind::NegInfinity) sign = -sign;
+      } else if (const auto literal = limit_value.try_rational()) {
+        if (literal->is_zero()) {
+          any_zero = true;
+        } else if (literal->sign() < 0) {
+          sign = -sign;
+        }
+      } else {
+        return std::nullopt;   // fator finito não-racional (ex.: π/2): sinal não decidido aqui
+      }
+    }
+    if (any_infinite && any_zero) return std::nullopt;   // ∞·0: indeterminado
+    if (any_infinite)
+      return sign > 0 ? positive_infinity() : negative_infinity();
+    return calc_detail::fold_exact(make_mul(limits));
+  }
+  if (expression.type() == NodeType::Pow && ast_arg_count(expression) == 2) {
+    const auto exponent = ast_arg_at(expression, 1).try_rational();
+    if (!exponent || !exponent->is_integer()) return std::nullopt;
+    const PointResult base = infinite_limit(ast_arg_at(expression, 0), variable, kind, budget);
+    if (base.status != LimitStatus::Exists || !base.value.has_value())
+      return std::nullopt;
+    if (is_extended(*base.value)) {
+      const ExtendedKind base_kind = extended_kind_of(*base.value);
+      if (base_kind != ExtendedKind::PosInfinity && base_kind != ExtendedKind::NegInfinity)
+        return std::nullopt;
+      if (exponent->is_negative()) return number(0);   // (±∞)^(-k) → 0
+      if (base_kind == ExtendedKind::PosInfinity) return positive_infinity();
+      // (−∞)^k: par → +∞, ímpar → −∞ (expoente gigante sem paridade decidida: ausência)
+      if (!exponent->numerator().fits_long_long()) return std::nullopt;
+      return exponent->numerator().to_long_long() % 2 == 0 ? positive_infinity()
+                                                           : negative_infinity();
+    }
+    if (const auto base_rational = base.value->try_rational()) {
+      if (base_rational->is_zero()) return std::nullopt;   // 0^(±k): direção não decidida
+      return calc_detail::fold_exact(make_pow(*base.value, ast_arg_at(expression, 1)));
+    }
+    return std::nullopt;
+  }
+  return std::nullopt;
 }
 
 bool oscillatory(const Expression& expression, const Expression& variable) {

@@ -38,7 +38,9 @@
 //     Independent verification (WolframScript kernel 12.3): Integrate[Tan[x],{x,0,8/5},PrincipalValue->True]
 //     = Log[-Sec[8/5]] while Integrate[Tan[x]^2,{x,0,8/5}] stays non-evaluable (idiv) — see docs/audit_ode_cycle.md.
 #include "internal/ast_args.hpp"
+#include "internal/node_build.hpp"
 #include "symmath/calculus/integrate.hpp"
+#include <algorithm>
 #include <functional>
 
 #include "calc_detail.hpp"
@@ -51,6 +53,7 @@
 #include "solver/solve_detail.hpp"
 
 #include "symmath/algebra/expand.hpp"
+#include "symmath/algebra/simplify.hpp"
 #include "symmath/calculus/differentiate.hpp"
 #include "symmath/calculus/limit.hpp"
 #include "symmath/core/trap.hpp"
@@ -2453,6 +2456,66 @@ std::optional<IntegrationResult> improper_upper_limit(const Expression& expressi
   return outcome;
 }
 
+// Borda −∞: chega como Extended NegInfinity (chamadores da biblioteca) OU como mul(−1, +∞)
+// (adapter: `-oo`/`-infinity` parseia como menos-unário sobre o literal). Reconhece as duas
+// formas dobradas; qualquer outra não é −∞ (ausência, nunca palpite).
+bool is_negative_infinity_bound(const Expression& bound) {
+  if (is_extended(bound)) return extended_kind_of(bound) == ExtendedKind::NegInfinity;
+  if (bound.type() != NodeType::Mul) return false;
+  std::vector<Expression> factors;
+  canon_flatten(bound, NodeType::Mul, factors);
+  bool saw_infinity = false;
+  Rational product(1);
+  for (const Expression& factor : factors) {
+    if (is_extended(factor) && extended_kind_of(factor) == ExtendedKind::PosInfinity) {
+      if (saw_infinity) return false;
+      saw_infinity = true;
+      continue;
+    }
+    if (const auto literal = factor.try_rational()) {
+      product = canon_rat_mul(product, *literal);
+      continue;
+    }
+    return false;
+  }
+  return saw_infinity && product == Rational{-1};
+}
+
+// [DEF-INF/−∞] Espelho de improper_upper_limit: ∫^{e}_{−∞} f = F(e) − lim_{x→−∞} F(x) via
+// limit() público sobre a primitiva de oráculo. Mesmo contrato: gate de polos na semi-reta
+// (−∞, e] (direção `below`), cauda estendida ⇒ Divergent, FractionalPole ⇒ ausência honrada.
+std::optional<IntegrationResult> improper_lower_limit(const Expression& expression,
+                                                      const Expression& primitive,
+                                                      const IteratedRange& range) {
+  if (!is_negative_infinity_bound(range.lower)) return std::nullopt;
+  const auto edge = range.upper.try_rational();
+  if (!edge) return std::nullopt;
+  IntegrationResult outcome;
+  const calc_integ::RayPoleStatus poles =
+      calc_integ::ray_pole_status(expression, range.variable, *edge, /*below=*/true);
+  if (poles == calc_integ::RayPoleStatus::Pole) {
+    outcome.status = IntegrationStatus::Divergent;
+    return outcome;
+  }
+  if (poles == calc_integ::RayPoleStatus::FractionalPole)
+    return std::nullopt;                             // convergência possível: ausência honrada
+  const LimitResult tail = limit(primitive, limit_point(range.variable, negative_infinity()));
+  if (tail.status != LimitStatus::Exists || !tail.resolved()) return std::nullopt;
+  if (is_extended(tail.value)) {
+    outcome.status = IntegrationStatus::Divergent;
+    return outcome;
+  }
+  const Expression at_edge = calc_detail::eval_at(primitive, range.variable, range.upper);
+  const auto closed_value = tail_minus_edge(at_edge, tail.value);   // F(e) − lim F(−∞)
+  if (!closed_value) return std::nullopt;
+  outcome.status = IntegrationStatus::Closed;
+  outcome.value = *closed_value;
+  outcome.origin = ProofOrigin::VerificationBySubstitution;
+  TRACE_STEP("integration/def_inf_neg", expression, outcome.value,
+             "DEF-INF: borda -inf via F(edge) - limit() da primitiva em -inf, gate de polos na semi-reta");
+  return outcome;
+}
+
 
 // --- [SHC-248] Exact real-root placement verdicts for POLYNOMIAL bases of negative power nodes ----
 // The CAL-001 scan sees RATIONAL roots only, so algebraic irrational poles (x^2-2, x^2-5, x^4-4) went
@@ -2862,6 +2925,89 @@ std::optional<IntegrationResult> pole_gate_publication(const Expression& express
 // implícito (política C) publicam o MESMO status declarativo — o rótulo PrincipalValueOnly É a
 // condition informativa, sem symbols novos nem upgrade silencioso. Fora da fatia (borda, ordem
 // par/não-inteira, numerador não-constante) segue Divergent exatamente como CAL-001 pinou.
+// --- Split de |·| por aditividade (3.011) --------------------------------------------------
+// Integrandos com abs(u) não têm primitiva verificável em forma única (u muda de sinal).
+// Se todo argumento de abs é afim RACIONAL em var (raiz −b/a em ℚ decidível), divide-se o
+// intervalo nos pontos de quebra, reescreve-se cada abs por ±u conforme o sinal no ponto-médio
+// do pedaço e soma-se os pedaços fechados (recursão: os pedaços já não têm abs). Qualquer
+// argumento não-afim/irracional ⇒ nullopt (ausência honesta; primitiva indefinida segue
+// recusando como antes).
+void collect_abs_breakpoints(const Expression& expr, const Expression& var,
+                             std::vector<Rational>& roots, bool& ok) {
+  if (!ok) return;
+  if (expr.type() == NodeType::Fn && expr.fn_kind() == FnKind::Abs && ast_arg_count(expr) == 1) {
+    const auto shape = calc_detail::affine_shape(ast_arg_at(expr, 0), var);
+    if (!shape || shape->slope.is_zero()) { ok = false; return; }
+    const auto intercept = shape->intercept.try_rational();
+    if (!intercept) { ok = false; return; }
+    if (const auto root = canon_rat_div(canon_rat_neg(*intercept), shape->slope))
+      roots.push_back(*root);
+    else
+      ok = false;
+    return;
+  }
+  for (std::size_t i = 0; i < ast_arg_count(expr); ++i)
+    collect_abs_breakpoints(ast_arg_at(expr, i), var, roots, ok);
+}
+
+Expression rewrite_abs_sign(const Expression& expr, const Expression& var, const Rational& sample) {
+  if (expr.type() == NodeType::Fn && expr.fn_kind() == FnKind::Abs && ast_arg_count(expr) == 1) {
+    const Expression arg = ast_arg_at(expr, 0);
+    const auto shape = calc_detail::affine_shape(arg, var);
+    if (!shape) return expr;   // não-afim: não deveria ocorrer após collect_abs_breakpoints
+    const auto intercept = shape->intercept.try_rational();
+    if (!intercept) return expr;
+    const Rational value = canon_rat_add(canon_rat_mul(shape->slope, sample), *intercept);
+    if (value.is_zero()) return number(0);
+    return value.sign() > 0 ? arg : make_mul({number(-1), arg});
+  }
+  if (ast_arg_count(expr) == 0) return expr;
+  std::vector<Expression> children;
+  bool changed = false;
+  for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
+    Expression child = rewrite_abs_sign(ast_arg_at(expr, i), var, sample);
+    changed = changed || !expr_equal(child, ast_arg_at(expr, i));
+    children.push_back(child);
+  }
+  return changed ? Expression(rebuild_node(expr, children, "abs_split")) : expr;
+}
+
+std::optional<IntegrationResult> abs_split_definite(const Expression& expression,
+                                                    const Expression& var, const Rational& lower,
+                                                    const Rational& upper,
+                                                    const Assumptions& assumptions,
+                                                    const IntegrateOptions& options) {
+  std::vector<Rational> roots;
+  bool ok = true;
+  collect_abs_breakpoints(expression, var, roots, ok);
+  if (!ok || roots.empty()) return std::nullopt;
+  std::vector<Rational> edges{lower};
+  for (const Rational& root : roots)
+    if (lower < root && root < upper &&
+        std::find(edges.begin(), edges.end(), root) == edges.end())
+      edges.push_back(root);
+  edges.push_back(upper);
+  std::sort(edges.begin(), edges.end());
+  std::vector<Expression> pieces;
+  for (std::size_t i = 0; i + 1 < edges.size(); ++i) {
+    const auto sample = canon_rat_div(canon_rat_add(edges[i], edges[i + 1]), Rational{2});
+    if (!sample) return std::nullopt;
+    const Expression rewritten = rewrite_abs_sign(expression, var, *sample);
+    const IntegrationResult piece = integrate_definite(
+        rewritten,
+        IteratedRange{var, canon_rat_expr(edges[i]), canon_rat_expr(edges[i + 1])},
+        assumptions, options);
+    if (!piece.resolved() || piece.status != IntegrationStatus::Closed) return std::nullopt;
+    pieces.push_back(piece.value);
+  }
+  if (pieces.empty()) return std::nullopt;
+  IntegrationResult outcome;
+  outcome.status = IntegrationStatus::Closed;
+  outcome.value = fold_exact(make_add(pieces));
+  outcome.origin = ProofOrigin::VerificationBySubstitution;
+  return outcome;
+}
+
 IntegrationResult integrate_definite(const Expression& expression, const IteratedRange& range,
                                      const Assumptions& assumptions, const IntegrateOptions& options) {
   const IntegRun run{options, assumptions};
@@ -2918,6 +3064,65 @@ IntegrationResult integrate_definite(const Expression& expression, const Iterate
     if (const auto improper = improper_upper_limit(expression, *half_line_primitive, half_line))
       return *improper;
     return missing(FailureKind::NotSupported);   // cauda não fecha em ℝ: ausência honesta
+  }
+  /* [DEF-INF/−∞] Semi-reta (−∞, b] com b racional: espelho de improper_upper_limit (mesma
+   * ordem dos gates — primitiva de oráculo primeiro, depois a cauda via limit() público).
+   * Borda superior infinita segue no gate anterior; duas bordas infinitas seguem fora
+   * (ausência honesta: cada semi-reta é provada independentemente, sem compor provas). */
+  if (is_negative_infinity_bound(range.lower) && range.upper.try_rational()) {
+    const auto half_line_primitive = verified_primitive(expression, range.variable, run);
+    if (!half_line_primitive) {
+      const IntegrationRefusal why =
+          classify_primitive_failure(expression, range.variable, run.assumptions);
+      return missing(FailureKind::NotSupported,
+                     why == IntegrationRefusal::None ? IntegrationRefusal::NoVerifiedPrimitive : why);
+    }
+    const IteratedRange half_line{range.variable, range.lower, upper_bound};
+    if (const auto improper = improper_lower_limit(expression, *half_line_primitive, half_line))
+      return *improper;
+    return missing(FailureKind::NotSupported);   // cauda não fecha em ℝ: ausência honesta
+  }
+  /* [DEF-INF/±∞] Duas semi-retas: aditividade (3.011) em 0 — ∫_{−∞}^{∞} = ∫_{−∞}^{0} + ∫_{0}^{∞},
+   * cada metade pela sua porta de semi-reta sobre a MESMA primitiva de oráculo. Divergência em
+   * qualquer metade ⇒ Divergent; ambas Closed ⇒ soma exata; ausência em qualquer metade ⇒
+   * ausência honesta (provas independentes, nunca compostas por palpite). */
+  if (is_negative_infinity_bound(range.lower) && is_extended(upper_bound) &&
+      extended_kind_of(upper_bound) == ExtendedKind::PosInfinity) {
+    const auto primitive = verified_primitive(expression, range.variable, run);
+    if (!primitive) {
+      const IntegrationRefusal why =
+          classify_primitive_failure(expression, range.variable, run.assumptions);
+      return missing(FailureKind::NotSupported,
+                     why == IntegrationRefusal::None ? IntegrationRefusal::NoVerifiedPrimitive : why);
+    }
+    const IteratedRange left{range.variable, range.lower, number(0)};
+    const IteratedRange right{range.variable, number(0), range.upper};
+    const auto left_res = improper_lower_limit(expression, *primitive, left);
+    const auto right_res = improper_upper_limit(expression, *primitive, right);
+    if (left_res && right_res) {
+      if (left_res->status == IntegrationStatus::Divergent ||
+          right_res->status == IntegrationStatus::Divergent) {
+        IntegrationResult outcome;
+        outcome.status = IntegrationStatus::Divergent;
+        return outcome;
+      }
+      if (left_res->status == IntegrationStatus::Closed &&
+          right_res->status == IntegrationStatus::Closed) {
+        // simplify (não só fold_exact): soma de caudas idênticas (√π/2 + √π/2) precisa
+        // fundir o termo em √π — a dobra exata sozinha deixa 2·(1/2·√π) solto.
+        const Expression total = simplify(make_add({left_res->value, right_res->value}));
+        if (!total.is_null()) {
+          IntegrationResult outcome;
+          outcome.status = IntegrationStatus::Closed;
+          outcome.value = total;
+          outcome.origin = ProofOrigin::VerificationBySubstitution;
+          TRACE_STEP("integration/def_inf_both", expression, total,
+                     "DEF-INF: (-inf, +inf) por aditividade em 0 — duas semi-retas provadas");
+          return outcome;
+        }
+      }
+    }
+    return missing(FailureKind::NotSupported);
   }
   /* [SYM-BOUND] Bordas CONSTANTES reais (pi, e): classe FTC-formal de XDO-03 na face única.
    * A auditoria de intervalo exige racionais exatos (não existem fatos de ordem para e/pi aqui),
@@ -3035,6 +3240,11 @@ IntegrationResult integrate_definite(const Expression& expression, const Iterate
   if (const auto published = pole_gate_publication(expression, range.variable, *lower, *upper,
                                                   algebraic_inconclusive, run.opts.principal_value))
     return *published;
+  // Split de |·| por aditividade (3.011): abs(u) com u afim racional divide o intervalo nas
+  // raízes e fecha por pedaços reescritos; ausência ⇒ caminho normal abaixo (recusa honesta).
+  if (const auto split = abs_split_definite(expression, range.variable, *lower, *upper,
+                                            run.assumptions, run.opts))
+    return *split;
   /* [QUAD-PARAM/2a] A face definida buscava a primitiva SEM as hipóteses nem as opções do chamador
    * (default IntegRun{}), o que deixava invisíveis todas as linhas gated em domínio/hipótese — medido:
    * intg(1/(x*x+a),x,1,2) recusava mesmo com 'assume a > 0' já resolvendo a face indefinida. Passar o

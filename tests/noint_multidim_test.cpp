@@ -261,9 +261,10 @@ static int symmath_suite_noint_multidim() {
   });
 
   scenario("e6_gauss_inf_gap_medido", [] {
-    // [TODO-E6-GAUSS ADIADO — motivo MEDIDO; sonda evidence/s2lib_postlink/gauss_facts.cpp] A ausência da
-    // gaussiana em ℝ² NÃO é falta de primitiva nem de √π: são as peças medidas abaixo. Pin de gap
-    // append-only — registra ONDE a capacidade trava para o ciclo seguinte não redescobrir do zero.
+    // [E6-GAUSS — porta −∞ 1D LANDED; 2D segue adiado] A ausência da gaussiana em ℝ² NÃO é falta
+    // de primitiva nem de √π: é o estágio INTERNO com parâmetro livre (x). A peça 1D de borda
+    // inferior (improper_lower_limit) foi entregue e é pinada abaixo; o gap 2D permanece pinado
+    // como ausência tipada — registra ONDE a capacidade trava para não redescobrir do zero.
     auto full_real = [](const Expression& v) {
       return IteratedRange{v, negative_infinity(), positive_infinity()};
     };
@@ -291,12 +292,17 @@ static int symmath_suite_noint_multidim() {
     check(half.status == IntegrationStatus::Closed, "[E6][GAUSS] meia-reta [0,+∞) fecha Closed");
     check_dump(half.value, "mul(1/2,pow(pi,1/2))",
                "[E6][GAUSS] ∫₀^∞ e^{-x²}dx = √π/2 publicado (peça JÁ existente)");
-    // E a peça que FALTA, medida na definida simples (primitiva elemental já suportada):
+    // A peça 1D que FALTAVA (porta −∞ de improper_lower_limit, espelho da DEF-INF):
+    // ∫_{−∞}^{0} dx/(x²+1) = π/2 fecha via F(0) − lim_{x→−∞} arctan(x) = 0 − (−π/2).
     const IntegrationResult lower =
         integrate_definite(NN(1) / add({pow(x, 2), NN(1)}), IteratedRange{x, negative_infinity(), NN(0)});
-    check(!lower.resolved(), "[E6][GAUSS] borda −∞ permanece fora da fatia (ausência honesta)");
-    check(lower.refusal == IntegrationRefusal::SymbolicBounds,
-          "[E6][GAUSS] causa medida: symbolic_bounds_not_rational (não há caminho de borda inferior)");
+    check(lower.status == IntegrationStatus::Closed && lower.resolved(),
+          "[E6][GAUSS] borda −∞ 1D fecha via improper_lower_limit (cauda arctan em −π/2)");
+    check_dump(lower.value, "mul(1/2,pi)",
+               "[E6][GAUSS] ∫_{−∞}^{0} dx/(x²+1) = π/2 EXATO (GT Wolfram)");
+    // O gap 2D que SOBRA é o estágio INTERNO com parâmetro livre (x): a primitiva em y de
+    // e^{−(x²+y²)} exige fatorar e^{−x²} como constante em y — fora das linhas de primitiva
+    // verificada; ausência tipada mantida nos checks acima (nunca palpite).
     // Controle: a MESMA forma com borda racional fecha ⇒ isola a borda como única variável.
     const IntegrationResult control =
         integrate_definite(NN(1) / add({pow(x, 2), NN(1)}), IteratedRange{x, NN(-1), NN(0)});

@@ -649,6 +649,32 @@ void test_improper_classicas_cap3() {
         "IMPROPER-CAP3: ∫₀^∞ x² dx é Divergent PROVADO (x³/3 → +∞; nenhum valor publicado)");
 }
 
+// Split de |·| por aditividade (3.011): abs(u) com u afim racional divide o intervalo nas
+// raízes e fecha por pedaços reescritos. ∫_{-1}^{2} |x| = 1/2 + 2 = 5/2; ∫₀¹ |2x−1| = 1/2.
+void test_abs_split_aditividade() {
+  const IntegrationResult r = integrate_definite(abs(X()), IteratedRange{X(), N(-1), N(2)});
+  check(status_is(r, IntegrationStatus::Closed) && value_equals_rational(r, 5, 2),
+        "ABS-SPLIT: ∫_{−1}^{2} |x| dx = 5/2 EXATO (split em 0: −x em [−1,0] + x em [0,2])");
+  const IntegrationResult affine = integrate_definite(
+      abs(mul({N(2), X()}) - N(1)), IteratedRange{X(), N(0), N(1)});
+  check(status_is(affine, IntegrationStatus::Closed) && value_equals_rational(affine, 1, 2),
+        "ABS-SPLIT: ∫₀¹ |2x−1| dx = 1/2 EXATO (split em x=1/2)");
+  const IntegrationResult odd = integrate_definite(
+      mul({X(), abs(X())}), IteratedRange{X(), N(-1), N(1)});
+  check(status_is(odd, IntegrationStatus::Closed) && value_equals_rational(odd, 0, 1),
+        "ABS-SPLIT: ∫_{−1}^{1} x·|x| dx = 0 EXATO (ímpar; split em 0)");
+}
+
+// Duas semi-retas por aditividade em 0: ∫_{−∞}^{∞} dx/(1+x²) = π/2 + π/2 = π.
+void test_improper_duas_semiretas() {
+  const IntegrationResult r = integrate_definite(
+      N(1) / (pow(X(), 2) + N(1)),
+      IteratedRange{X(), negative_infinity(), positive_infinity()});
+  check(status_is(r, IntegrationStatus::Closed),
+        "DUAS-SEMIRETAS: ∫_{−∞}^{∞} dx/(1+x²) fecha como Closed (aditividade em 0)");
+  check_dump(r.value, "pi", "DUAS-SEMIRETAS: valor = π EXATO");
+}
+
 // BUG-C (rotulo de recusa contradiz a hipotese): com 'assume b != 0' o sinal de b esta INDETERMINADO
 // — nem positivo nem negativo declarado. A causa antiga caía em NegativeParameterBranch por
 // !has_positive, nomeando um sinal negativo que ninguem declarou (literal mente contra a tabela de
@@ -905,10 +931,14 @@ void test_symbound_guardas() {
   check(self_ref.refusal == DefiniteRefusal::SymbolicBounds && !self_ref.resolved(),
         "FTC-PARAM guard: borda igual à variável de integração segue symbolic_bounds_not_rational "
         "(caso patológico fora da classe; ausência ≠ palpite)");
+  // Porta −∞ (DEF-INF espelhada): ∫_{−∞}^{0} dx/(x²+1) = π/2 fecha via F(0) − lim_{x→−∞} arctan(x)
+  // (cauda arctan → −π/2); a ausência histórica era da porta, não da matemática.
   const IntegrationResult neginf =
       integrate_definite(N(1) / (X()*X() + N(1)), IteratedRange{X(), negative_infinity(), N(0)});
-  check(!neginf.resolved(),
-        "SYM-BOUND guard: borda −inf segue fora da fatia (ausência inalterada)");
+  check(neginf.status == IntegrationStatus::Closed && neginf.resolved(),
+        "SYM-BOUND: borda −inf fecha via improper_lower_limit (cauda arctan em −π/2)");
+  check_dump(neginf.value, "mul(1/2,pi)",
+             "forma publicada = π/2 EXATO (WL witness: Integrate[1/(1+x^2),{x,-oo,0}] = Pi/2)");
   const IntegrationResult potential = integrate_definite(
       N(1) / (X() - N(3)), IteratedRange{X(), N(1), constant("e")});
   check(potential.status != IntegrationStatus::Closed &&
@@ -1054,6 +1084,8 @@ static int symmath_suite_calculus_pole_audit() {
   scenario("diint_improper_semi_reta_fecha_exato", test_diint_improper_semi_reta_fecha_exato);
   scenario("diint_improper_semi_reta_divergente", test_diint_improper_semi_reta_divergente);
   scenario("improper_classicas_cap3", test_improper_classicas_cap3);
+  scenario("abs_split_aditividade", test_abs_split_aditividade);
+  scenario("improper_duas_semiretas", test_improper_duas_semiretas);
   scenario("diint_nonzero_declared_names_sign_undetermined",
            test_diint_nonzero_declared_names_sign_undetermined);
   scenario("diint_detector_parametrico_estavel", test_diint_detector_parametrico_estavel);
