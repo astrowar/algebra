@@ -2322,3 +2322,10 @@ Roteador `ClosedFormPolicy::Auto` do REPL: forma fechada completa quando
 existe (trig `2·cos(2kπ/9)` em `x^3-3x+1`, radicais em `x^4-4x^2+2`) e
 enumeração `rootof` completa como fallback (`x^3-x-1` — Cardano parcial
 sob Complex perde para rootof; `x^5-2` — grau ≥ 5, Abel-Ruffini).
+
+## 444_solve_trig_coeficiente
+`trig_term_coefficient` / `symbolic_rhs` via REPL: coeficiente racional
+(`2*cos(x)==0`), orientação invertida (`0==cos(x)`), RHS simbólico
+(`sin(x)==a`), vazio provado por `|c|>1` (`2*sin(x)==3`), recusa honesta
+(`2*x*cos(x)==0` — filho não-racional), soma trig (`cos+sin==0`), argumento
+afim (`sin(2x+1)==0`) e folha constante π (`cos(x)==pi/2`).

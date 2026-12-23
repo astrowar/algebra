@@ -1,0 +1,10 @@
+solve(2*cos(x)==0,x)
+solve(0==cos(x),x)
+solve(sin(x)==a,x)
+solve(2*sin(x)==3,x)
+solve(2*x*cos(x)==0,x)
+solve(cos(x)+sin(x)==0,x)
+solve(sin(2*x+1)==0,x)
+solve(cos(x)==pi/2,x)
+solve(sin(x)==2,x)
+q

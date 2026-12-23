@@ -1,0 +1,32 @@
+solve(2*cos(x)==0,x)[exato] <complete> resultados:
+1) x=2 * pi * k + 1/2 * pi
+2) x=2 * pi * k - 1/2 * pi
+condicoes:
+integer(k)
+solve(0==cos(x),x)[exato] <complete> resultados:
+1) x=2 * pi * k + 1/2 * pi
+2) x=2 * pi * k - 1/2 * pi
+condicoes:
+integer(k)
+solve(sin(x)==a,x)[estado-desconhecido] <branch-limited> resultados:
+1) x=arcsin(a) + 2 * pi * k
+2) x=2 * pi * k + pi - arcsin(a)
+condicoes:
+integer(k)
+solve(2*sin(x)==3,x)[exato] <complete> sem solucoes (conjunto vazio provado)
+solve(2*x*cos(x)==0,x)recusado: operacao nao suportada pelo motor
+solve(cos(x)+sin(x)==0,x)[exato] <complete> x=-1/4 * pi + pi * k
+condicoes:
+integer(k)
+solve(sin(2*x+1)==0,x)[exato] <complete> resultados:
+1) x=pi * k - 1/2
+2) x=pi * k + 1/2 * pi - 1/2
+condicoes:
+integer(k)
+solve(cos(x)==pi/2,x)[estado-desconhecido] <branch-limited> resultados:
+1) x=arccos(1/2 * pi) + 2 * pi * k
+2) x=-arccos(1/2 * pi) + 2 * pi * k
+condicoes:
+integer(k)
+solve(sin(x)==2,x)[exato] <complete> sem solucoes (conjunto vazio provado)
+q[exato] q
