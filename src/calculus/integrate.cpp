@@ -2549,23 +2549,60 @@ std::optional<IntegrationResult> transcendental_pole_gate(const Expression& expr
 // simbólicas seguem fora (ausência existente; custo/benefício medido no lote FASE-B).
 // [DEC-34] só o requisito ARITMÉTICO final foi generalizado (tail_minus_edge acima); todos os
 // gates anteriores seguem INTACTOS e nesta ordem.
+// Coeficiente c de uma borda c·π (c racional, incluindo o π nu): gate de semi-reta com
+// enclausura exata (ray_pole_status_pi). Borda e/múltiplos de e seguem fora (sem enclausura
+// de e no motor de polos — ausência honesta).
+std::optional<Rational> pi_coefficient_of(const Expression& bound) {
+  // fold_exact normaliza a forma crua do parser (pi·2^{-1} -> (1/2)·pi) antes da leitura.
+  const Expression folded = fold_exact(bound);
+  std::vector<Expression> factors;
+  if (folded.type() == NodeType::Mul) canon_flatten(folded, NodeType::Mul, factors);
+  else factors.push_back(folded);
+  bool saw_pi = false;
+  Rational coeff{1};
+  for (const Expression& factor : factors) {
+    if (expr_equal(factor, constant("pi"))) {
+      if (saw_pi) return std::nullopt;
+      saw_pi = true;
+      continue;
+    }
+    if (const auto literal = factor.try_rational()) {
+      coeff = canon_rat_mul(coeff, *literal);
+      continue;
+    }
+    return std::nullopt;
+  }
+  return saw_pi ? std::optional<Rational>{coeff} : std::nullopt;
+}
+
 std::optional<IntegrationResult> improper_upper_limit(const Expression& expression,
                                                       const Expression& primitive,
                                                       const IteratedRange& range) {
   if (!is_extended(range.upper) ||
       extended_kind_of(range.upper) != ExtendedKind::PosInfinity)
     return std::nullopt;
-  const auto edge = range.lower.try_rational();
-  if (!edge) return std::nullopt;
   IntegrationResult outcome;
-  const calc_integ::RayPoleStatus poles =
-      calc_integ::ray_pole_status(expression, range.variable, *edge);
-  if (poles == calc_integ::RayPoleStatus::Pole) {
-    outcome.status = IntegrationStatus::Divergent;   // prova constructiva: blow-up inteiro na semi-reta
-    return outcome;
+  if (const auto edge = range.lower.try_rational()) {
+    const calc_integ::RayPoleStatus poles =
+        calc_integ::ray_pole_status(expression, range.variable, *edge);
+    if (poles == calc_integ::RayPoleStatus::Pole) {
+      outcome.status = IntegrationStatus::Divergent;   // prova constructiva: blow-up inteiro na semi-reta
+      return outcome;
+    }
+    if (poles == calc_integ::RayPoleStatus::FractionalPole)
+      return std::nullopt;                             // x^(−1/2)-style: converge em ℝ; recusa honrada
+  } else if (const auto coeff = pi_coefficient_of(range.lower)) {
+    // Borda c·π: gate de janela (enclausura exata); Undecidable ⇒ ausência fail-closed.
+    const calc_integ::RayPoleStatus poles =
+        calc_integ::ray_pole_status_pi(expression, range.variable, *coeff);
+    if (poles == calc_integ::RayPoleStatus::Pole) {
+      outcome.status = IntegrationStatus::Divergent;
+      return outcome;
+    }
+    if (poles != calc_integ::RayPoleStatus::Clear) return std::nullopt;
+  } else {
+    return std::nullopt;
   }
-  if (poles == calc_integ::RayPoleStatus::FractionalPole)
-    return std::nullopt;                             // x^(−1/2)-style: converge em ℝ; recusa honrada
   const LimitResult tail = limit(primitive, limit_point(range.variable, positive_infinity()));
   if (tail.status != LimitStatus::Exists || !tail.resolved()) return std::nullopt;
   if (is_extended(tail.value)) {                     // F→±∞: integrais parciais não-limitadas
@@ -3186,7 +3223,7 @@ IntegrationResult integrate_definite(const Expression& expression, const Iterate
    * público; DEC-34 para dobras exatas). Borda inferior infinita e bordas simbólicas seguem fora —
    * ausência honesta inalterada. */
   if (is_extended(upper_bound) && extended_kind_of(upper_bound) == ExtendedKind::PosInfinity &&
-      range.lower.try_rational()) {
+      (range.lower.try_rational() || pi_coefficient_of(range.lower))) {
     const auto half_line_primitive = verified_primitive(expression, range.variable, run);
     if (!half_line_primitive) {
       const IntegrationRefusal why =

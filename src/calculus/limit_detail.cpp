@@ -1298,6 +1298,35 @@ std::optional<Expression> erf_tail(const Expression& expression, const Expressio
 std::optional<Expression> composite_tail(const Expression& expression, const Expression& variable,
                                          ExtendedKind kind, CanonBudget& budget);
 
+// Combinacao de logs c_i·log(p_i) (p_i polinomios em x): o grau ponderado D = Σ c_i·deg(p_i)
+// decide a cauda em +∞ — D > 0 ⇒ +∞, D < 0 ⇒ −∞, D = 0 com todos os coeficientes lideres 1 ⇒ 0
+// (o produto p_i^{c_i} -> 1). Fecha o cancelamento de 1/(1+x^3): (1/3)·log(1+x) − (1/6)·log(x^2)
+// tem D = 0 e lideres 1 ⇒ 0. Termos não-log com limite infinito ⇒ ausência (fail-closed).
+std::optional<Expression> log_combination_tail(const Expression& expression,
+                                               const Expression& variable, ExtendedKind kind);
+
+bool is_log_term(const Expression& term, Rational& coeff, const Expression& variable,
+                 std::vector<Rational>& poly_out) {
+  std::vector<Expression> factors;
+  canon_flatten(term, NodeType::Mul, factors);
+  Rational scale(1);
+  const Expression* log_factor = nullptr;
+  for (const Expression& factor : factors) {
+    if (const auto literal = factor.try_rational()) { scale = canon_rat_mul(scale, *literal); continue; }
+    if (log_factor || factor.type() != NodeType::Fn || factor.fn_kind() != FnKind::Log ||
+        ast_arg_count(factor) != 1)
+      return false;
+    log_factor = &factor;
+  }
+  if (!log_factor || scale.is_zero()) return false;
+  const auto dense = solver_detail::univariate_coeffs(ast_arg_at(*log_factor, 0), variable,
+                                                      Assumptions{});
+  if (!dense) return false;
+  coeff = scale;
+  poly_out = *dense;
+  return true;
+}
+
 PointResult infinite_limit(const Expression& expression, const Expression& variable,
                            ExtendedKind kind, CanonBudget& budget) {
   PointResult result;
@@ -1341,6 +1370,13 @@ PointResult infinite_limit(const Expression& expression, const Expression& varia
     TRACE_STEP("limit/erf_tail", expression, *erft,
                "cauda erf: c·erf(a.x+b) em ±inf vale ±c (erf ímpar/monótona/limitada; escala com "
                "constantes positivas conhecidas permitida)");
+    return result;
+  }
+  if (const auto log_combo = log_combination_tail(expression, variable, kind)) {
+    result.status = LimitStatus::Exists;
+    result.value = *log_combo;
+    TRACE_STEP("limit/log_combination", expression, *log_combo,
+               "combinacao de logs: grau ponderado decide +inf/-inf/0 (cancelamento de log(1+x) vs log(x^2))");
     return result;
   }
   if (const auto log_ratio = log_power_ratio_tail(expression, variable, kind)) {
@@ -1389,6 +1425,63 @@ PointResult infinite_limit(const Expression& expression, const Expression& varia
   result.status = LimitStatus::Exists;
   result.value = deg_num > deg_den ? extreme_for(sign) : canon_rat_expr(*ratio);
   return result;
+}
+
+std::optional<Expression> log_combination_tail(const Expression& expression,
+                                               const Expression& variable, ExtendedKind kind) {
+  if (kind != ExtendedKind::PosInfinity) return std::nullopt;
+  if (expression.type() != NodeType::Add) return std::nullopt;
+  std::vector<Expression> terms;
+  canon_flatten(expression, NodeType::Add, terms);
+  if (terms.size() < 2u) return std::nullopt;
+  Rational weighted_degree{0};
+  bool saw_log = false;
+  bool all_leading_one = true;
+  std::vector<Expression> others;
+  for (const Expression& term : terms) {
+    Rational coeff;
+    std::vector<Rational> poly;
+    if (is_log_term(term, coeff, variable, poly)) {
+      saw_log = true;
+      weighted_degree = canon_rat_add(
+          weighted_degree, canon_rat_mul(coeff, Rational{static_cast<long long>(poly.size() - 1)}));
+      if (!poly.empty() && poly.back() != Rational{1}) all_leading_one = false;
+      continue;
+    }
+    others.push_back(term);
+  }
+  if (!saw_log) return std::nullopt;
+  CanonBudget local_budget{512};
+  if (weighted_degree.sign() > 0) {
+    // Combinacao -> +inf: so vale se nenhum termo restante diverge para -inf.
+    for (const Expression& other : others) {
+      const PointResult part = infinite_limit(other, variable, kind, local_budget);
+      if (part.status != LimitStatus::Exists || !part.value.has_value()) return std::nullopt;
+      if (is_extended(*part.value) && extended_kind_of(*part.value) == ExtendedKind::NegInfinity)
+        return std::nullopt;
+    }
+    return positive_infinity();
+  }
+  if (weighted_degree.sign() < 0) {
+    for (const Expression& other : others) {
+      const PointResult part = infinite_limit(other, variable, kind, local_budget);
+      if (part.status != LimitStatus::Exists || !part.value.has_value()) return std::nullopt;
+      if (is_extended(*part.value) && extended_kind_of(*part.value) == ExtendedKind::PosInfinity)
+        return std::nullopt;
+    }
+    return negative_infinity();
+  }
+  if (!all_leading_one) return std::nullopt;
+  // Combinacao -> 0: o limite e o dos termos restantes (todos finitos).
+  std::vector<Expression> other_limits;
+  for (const Expression& other : others) {
+    const PointResult part = infinite_limit(other, variable, kind, local_budget);
+    if (part.status != LimitStatus::Exists || !part.value.has_value() || is_extended(*part.value))
+      return std::nullopt;
+    other_limits.push_back(*part.value);
+  }
+  if (other_limits.empty()) return number(0);
+  return calc_detail::fold_exact(make_add(other_limits));
 }
 
 std::optional<Expression> composite_tail(const Expression& expression, const Expression& variable,

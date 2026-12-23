@@ -2030,7 +2030,53 @@ NodeOrder risk_node_order(const RiskNode& r, const Expression& var, const Ration
   return NodeOrder{NodeOrderVerdict::Undecided, 0};
 }
 
+// Gate de semi-reta [coeff·π, +∞): raízes racionais comparadas com coeff·π pela enclausura
+// exata. Pole (expoente negativo inteiro) só quando root > coeff·π é PROVADO (pi_scaled_side
+// == Below); root na janela de incerteza ⇒ Undecidable; expoente fracionário ⇒ FractionalPole
+// (mesma semântica do ray_pole_status racional).
+RayPoleStatus ray_pole_status_pi_impl(const Expression& node, const Expression& integrand,
+                                      const Expression& var, const Rational& coeff,
+                                      bool saw_fractional, bool saw_undecidable) {
+  if (node.is_null())
+    return saw_undecidable ? RayPoleStatus::Undecidable
+                           : saw_fractional ? RayPoleStatus::FractionalPole
+                                            : RayPoleStatus::Clear;
+  if (node.type() == NodeType::Pow && ast_arg_count(node) == 2) {
+    if (const auto power = ast_arg_at(node, 1).try_rational())
+      if (power->is_negative())
+        if (const auto dense = solver_detail::univariate_coeffs(ast_arg_at(node, 0), var, Assumptions{}))
+          for (const Rational& root : all_rational_roots(*dense)) {
+            if (!residue_is_blown_up(integrand, var, root)) continue;
+            switch (pi_scaled_side(coeff, root)) {
+              case PoleSide::Below:   // coeff·π < root: polo provado na semi-reta
+                return power->is_integer() ? RayPoleStatus::Pole : RayPoleStatus::FractionalPole;
+              case PoleSide::Unsure:  // janela de enclausura: fail-closed
+                if (power->is_integer()) saw_undecidable = true;
+                else saw_fractional = true;
+                break;
+              case PoleSide::Above:   // coeff·π > root: abaixo da semi-reta, ignora
+                break;
+            }
+          }
+  }
+  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i) {
+    const RayPoleStatus deeper = ray_pole_status_pi_impl(ast_arg_at(node, ast_arg_i), integrand,
+                                                         var, coeff, saw_fractional,
+                                                         saw_undecidable);
+    if (deeper == RayPoleStatus::Pole) return RayPoleStatus::Pole;
+    if (deeper == RayPoleStatus::Undecidable) saw_undecidable = true;
+    if (deeper == RayPoleStatus::FractionalPole) saw_fractional = true;
+  }
+  if (saw_undecidable) return RayPoleStatus::Undecidable;
+  return saw_fractional ? RayPoleStatus::FractionalPole : RayPoleStatus::Clear;
+}
+
 }  // namespace
+
+RayPoleStatus ray_pole_status_pi(const Expression& integrand, const Expression& var,
+                                 const Rational& coeff) {
+  return ray_pole_status_pi_impl(integrand, integrand, var, coeff, false, false);
+}
 
 TransPoleVerdict transcendental_pole_verdict(const Expression& integrand, const Expression& var,
                                              const Rational& lower, const Rational& upper) {
