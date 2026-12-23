@@ -244,7 +244,15 @@ void test_invariantes_especie() {
       {list(std::vector<Expression>{}), true, "List aceita sequência vazia"},
       {rebuild(NodeType::RootOf, {X(), X()}), false, "índice de RootOf exige literal numérico exato"},
       {root_of(pow(X(), 5), 2), true, "RootOf(p,k) bem formado"},
-      {rebuild(NodeType::Piecewise, {X()}), false, "Piecewise exige ao menos um par (condição, valor)"}};
+      {rebuild(NodeType::Piecewise, {X()}), false, "Piecewise exige ao menos um par (condição, valor)"},
+      {inactive(X()), true, "Inactive embrulha exatamente uma expressão"},
+      {rebuild(NodeType::Inactive, {X(), Y()}), false, "Inactive com dois operandos viola arity 1"},
+      {positive_infinity(), true, "Extended sem operandos"},
+      {approximate(Numeric{1.5}), true, "Numeric sem operandos"},
+      {derivative_term(X(), {1}), true, "Derivative: função + lista de ordens"},
+      {rebuild(NodeType::Derivative, {X(), number(1)}), false, "Derivative exige lista de ordens"},
+      {complex_number(number(1), number(2)), true, "Complex é par real+imaginario"},
+      {rebuild(NodeType::Complex, {number(1)}), false, "Complex exige arity 2"}};
   for (const Case& c : casos)
     check(node_invariants_hold(c.node) == c.holds,
           std::string("invariante/espécie ") + (c.holds ? "ok: " : "viola: ") + c.why);
