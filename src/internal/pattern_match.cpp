@@ -572,4 +572,53 @@ std::optional<Expression> rewrite_first(const TermPattern& pattern,
   return replacement_value;
 }
 
+
+// --- métodos extraídos do header (declarações ficam no .hpp) ---
+
+TermPattern TermPattern::var(const std::string& name) {
+    TermPattern p; p.kind = Kind::Var; p.name = name; return p;
+  }
+
+TermPattern TermPattern::rational(const Rational& value) {
+    TermPattern p; p.kind = Kind::Rational; p.literal = value; return p;
+  }
+
+TermPattern TermPattern::symbol(const std::string& name) {
+    TermPattern p; p.kind = Kind::Symbol; p.name = name; return p;
+  }
+
+TermPattern TermPattern::constant(const std::string& name) {
+    TermPattern p; p.kind = Kind::Constant; p.name = name; return p;
+  }
+
+TermPattern TermPattern::add(std::vector<TermPattern> children) {
+    TermPattern p; p.kind = Kind::Add; p.children = std::move(children); return p;
+  }
+
+TermPattern TermPattern::mul(std::vector<TermPattern> children) {
+    TermPattern p; p.kind = Kind::Mul; p.children = std::move(children); return p;
+  }
+
+TermPattern TermPattern::pow(TermPattern base, TermPattern exponent) {
+    TermPattern p; p.kind = Kind::Pow; p.children = {std::move(base), std::move(exponent)};
+    return p;
+  }
+
+TermPattern TermPattern::fn(FnKind kind, std::vector<TermPattern> children) {
+    TermPattern p; p.kind = Kind::Fn; p.fn_kind = kind; p.children = std::move(children);
+    return p;
+  }
+
+TermPattern TermPattern::custom(const std::string& name, std::vector<TermPattern> children) {
+    TermPattern p; p.kind = Kind::Custom; p.name = name; p.children = std::move(children);
+    return p;
+  }
+
+TermPattern TermPattern::fn_var(const std::string& name, std::vector<TermPattern> children) {
+    TermPattern p; p.kind = Kind::FnVar; p.name = name; p.children = std::move(children);
+    return p;
+  }
+
+Unifier::Snapshot Unifier::snapshot() const { return {entries.size(), fn_entries.size()}; }
+
 }  // namespace symmath

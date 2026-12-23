@@ -36,14 +36,14 @@ struct Term {
   std::vector<Term> children;
   Kind kind = Kind::Lit;
   FnKind fn_kind = FnKind::None;      // Kind::Fn
-};
+};;
 
 // Identidade de função ligada por FnVar: FnKind do catálogo ou nome customizado.
 struct FnIdentity {
   bool is_custom = false;
   FnKind fn_kind = FnKind::None;
   std::string custom_name;
-};
+};;
 
 // Padrão declarativo (construtores legíveis); converte-se para Term via
 // pattern_to_term. (Nome TermPattern: `Pattern` já é o motor de padrões da
@@ -58,46 +58,22 @@ struct TermPattern {
   Kind kind = Kind::Var;
   FnKind fn_kind = FnKind::None;      // Fn
 
-  static TermPattern var(const std::string& name) {
-    TermPattern p; p.kind = Kind::Var; p.name = name; return p;
-  }
-  static TermPattern rational(const Rational& value) {
-    TermPattern p; p.kind = Kind::Rational; p.literal = value; return p;
-  }
-  static TermPattern symbol(const std::string& name) {
-    TermPattern p; p.kind = Kind::Symbol; p.name = name; return p;
-  }
-  static TermPattern constant(const std::string& name) {
-    TermPattern p; p.kind = Kind::Constant; p.name = name; return p;
-  }
-  static TermPattern add(std::vector<TermPattern> children) {
-    TermPattern p; p.kind = Kind::Add; p.children = std::move(children); return p;
-  }
-  static TermPattern mul(std::vector<TermPattern> children) {
-    TermPattern p; p.kind = Kind::Mul; p.children = std::move(children); return p;
-  }
-  static TermPattern pow(TermPattern base, TermPattern exponent) {
-    TermPattern p; p.kind = Kind::Pow; p.children = {std::move(base), std::move(exponent)};
-    return p;
-  }
-  static TermPattern fn(FnKind kind, std::vector<TermPattern> children) {
-    TermPattern p; p.kind = Kind::Fn; p.fn_kind = kind; p.children = std::move(children);
-    return p;
-  }
+  static TermPattern var(const std::string& name);
+  static TermPattern rational(const Rational& value);
+  static TermPattern symbol(const std::string& name);
+  static TermPattern constant(const std::string& name);
+  static TermPattern add(std::vector<TermPattern> children);
+  static TermPattern mul(std::vector<TermPattern> children);
+  static TermPattern pow(TermPattern base, TermPattern exponent);
+  static TermPattern fn(FnKind kind, std::vector<TermPattern> children);
   // Função definida pelo usuário (custom_function): casa por IDENTIDADE de
   // nome — f(x) não casa g(x), mesmo com fn_kind None nos dois.
-  static TermPattern custom(const std::string& name, std::vector<TermPattern> children) {
-    TermPattern p; p.kind = Kind::Custom; p.name = name; p.children = std::move(children);
-    return p;
-  }
+  static TermPattern custom(const std::string& name, std::vector<TermPattern> children);
   // Metavariável de FUNÇÃO: casa qualquer Fn/Custom, ligando sua identidade.
   // F(x)*g(x) contra Sin(x)*Cos(8)*Sqrt(x): com x compartilhado, só
   // [Sin(x), Sqrt(x)] casa (Cos(8) quebra a consistência de x).
-  static TermPattern fn_var(const std::string& name, std::vector<TermPattern> children) {
-    TermPattern p; p.kind = Kind::FnVar; p.name = name; p.children = std::move(children);
-    return p;
-  }
-};
+  static TermPattern fn_var(const std::string& name, std::vector<TermPattern> children);
+};;
 
 // Substituição de unificação: nome -> Term (variáveis de termo) e nome ->
 // FnIdentity (metavariáveis de função), com occurs-check e encadeamento.
@@ -111,8 +87,8 @@ struct Unifier {
   const Term& deref(const Term& term) const;             // segue cadeias de variáveis
   using Snapshot = std::pair<std::size_t, std::size_t>;   // (termos, funções)
   void rollback(Snapshot snapshot);
-  Snapshot snapshot() const { return {entries.size(), fn_entries.size()}; }
-};
+  Snapshot snapshot() const;
+};;
 
 // Levanta uma Expression para Term (Add/Mul/Pow/Fn estruturais; resto = Lit).
 Term lift(const Expression& expr);
@@ -140,7 +116,7 @@ struct PatternBindings {
   bool bind(const std::string& name, const Expression& value);
   const Expression* find(const std::string& name) const;
   const FnIdentity* find_fn(const std::string& name) const;
-};
+};;
 
 // Casa `pattern` contra `expr` via unificação (subconjunto na raiz Add/Mul).
 // `consumed` marca os filhos ACHATADOS de `expr` consumidos (só Add/Mul raiz).
@@ -151,7 +127,7 @@ bool match_pattern(const TermPattern& pattern, const Expression& expr,
 struct PatternMatch {
   PatternBindings bindings;
   std::vector<bool> consumed;
-};
+};;
 
 // Enumera TODOS os matches distintos de `pattern` em `expr` (não só o primeiro):
 // sin²(2)+cos²(2)+cos²(2) tem DOIS matches (o par com o primeiro ou o segundo

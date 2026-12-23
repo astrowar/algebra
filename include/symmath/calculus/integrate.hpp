@@ -190,9 +190,7 @@ SYMMATH_API bool resolved() const { return !value.is_null(); }
  * vez de pointer nulo que presentation trataria como silencio. */
 SYMMATH_API const char* integration_refusal_name(IntegrationRefusal cause);
 /* Legacy: mesmo canal, nome historico. Mantido para consumidores ja escritos. */
-inline const char* definite_refusal_name(IntegrationRefusal cause) {
-  return integration_refusal_name(cause);
-}
+SYMMATH_API const char* definite_refusal_name(IntegrationRefusal cause);
 
 /// Primitiva (antiderivada) em relação a `variable`, com status tipado do que foi provado.
 /// AUSÊNCIA estruturada, nunca exceção de fluxo: quando não resolvido, `value` é nulo e

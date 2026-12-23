@@ -20,29 +20,13 @@
 
 namespace symmath {
 
-inline std::optional<long long> int_literal(const Expression& expression) {
-  const auto value = expression.try_rational();
-  if (!value || !value->is_integer() || !value->numerator().fits_long_long()) {
-    return std::nullopt;
-  }
-  return value->numerator().to_long_long();
-}
+std::optional<long long> int_literal(const Expression& expression);
 
-inline std::optional<long long> int_literal_in_range(const Expression& expression,
-                                                     long long lo, long long hi) {
-  const auto value = int_literal(expression);
-  if (!value || *value < lo || (hi >= lo && *value > hi)) {
-    return std::nullopt;
-  }
-  return value;
-}
+std::optional<long long> int_literal_in_range(const Expression& expression,
+                                                     long long lo, long long hi);
 
-inline void require_non_null(const Expression& expression, const char* what) {
-  if (expression.is_null()) reject(what);
-}
+void require_non_null(const Expression& expression, const char* what);
 
-inline void require_symbol(const Expression& expression, const char* what) {
-  if (expression.type() != NodeType::Symbol) reject(what);
-}
+void require_symbol(const Expression& expression, const char* what);
 
 }  // namespace symmath

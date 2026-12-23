@@ -218,4 +218,14 @@ std::optional<Expression> inverse_rule(const Expression& node) {
 }
 
 
+
+// --- corpos inline extraídos do header (declarações ficam no .hpp) ---
+
+Expression pi_scaled(long long num, long long den) {
+  if (num == 0) return number(0);
+  if (num == den) return pi();
+  const Expression coeff = den == 1 ? number(num) : rational(num, den);
+  return make_mul({coeff, pi()});
+}
+
 }  // namespace symmath

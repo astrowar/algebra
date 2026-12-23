@@ -266,4 +266,13 @@ std::vector<Rational> lagrange_coefficients(const RatVec& xs, const RatVec& ys) 
 }
 
 }  // namespace detail
+
+// --- corpos inline extraídos do header (declarações ficam no .hpp) ---
+namespace detail {
+
+Rational rat_abs(const Rational& value) {
+  return value.is_negative() ? canon_rat_neg(value) : value;
+}
+
+}  // namespace detail
 }  // namespace symmath

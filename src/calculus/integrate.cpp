@@ -4030,4 +4030,9 @@ IntegrationResult::IntegrationResult(IntegrationResult&&) noexcept = default;
 IntegrationResult& IntegrationResult::operator=(const IntegrationResult&) = default;
 IntegrationResult& IntegrationResult::operator=(IntegrationResult&&) noexcept = default;
 
+// --- função inline extraída do header (declaração fica no .hpp) ---
+const char* definite_refusal_name(IntegrationRefusal cause) {
+  return integration_refusal_name(cause);
+}
+
 }  // namespace symmath

@@ -52,8 +52,8 @@ struct Assumption {
 class Assumptions {
  public:
   SYMMATH_API Assumptions() = default;
-  SYMMATH_API explicit Assumptions(std::vector<Assumption> items) : items_(std::move(items)) {}
-  SYMMATH_API Assumptions(std::initializer_list<Assumption> items) : items_(items) {}
+  SYMMATH_API explicit Assumptions(std::vector<Assumption> items);
+  SYMMATH_API Assumptions(std::initializer_list<Assumption> items);
 
   // Retorna uma nova colecao com o item acrescentado (valor original intacto).
   SYMMATH_API Assumptions with(const Assumption& item) const;

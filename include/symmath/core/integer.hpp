@@ -46,13 +46,13 @@ class Limbs {
   Limbs& operator=(Limbs&& other) noexcept;
   ~Limbs();
 
-  bool empty() const { return size() == 0; }
-  std::size_t size() const { return meta_ & kSizeMask; }
+  bool empty() const;
+  std::size_t size() const;
 
   std::uint32_t& at(std::size_t index);
   const std::uint32_t& at(std::size_t index) const;
-  std::uint32_t& operator[](std::size_t index) { return at(index); }
-  const std::uint32_t& operator[](std::size_t index) const { return at(index); }
+  std::uint32_t& operator[](std::size_t index);
+  const std::uint32_t& operator[](std::size_t index) const;
 
   std::uint32_t back() const;
   void pop_back();
@@ -60,14 +60,14 @@ class Limbs {
   void resize(std::size_t count, std::uint32_t fill = 0u);
 
   // Sinal hospedado no bit alto do meta-word (ver comentário da classe).
-  bool is_negative() const { return (meta_ & kSignBit) != 0; }
-  void set_negative(bool negative) { meta_ = (meta_ & ~kSignBit) | (negative ? kSignBit : 0u); }
-  void clear_sign() { meta_ &= ~kSignBit; }
+  bool is_negative() const;
+  void set_negative(bool negative);
+  void clear_sign();
 
-  const std::uint32_t* begin() const { return data(); }
-  std::uint32_t* begin() { return data(); }
-  const std::uint32_t* end() const { return data() + size(); }
-  std::uint32_t* end() { return data() + size(); }
+  const std::uint32_t* begin() const;
+  std::uint32_t* begin();
+  const std::uint32_t* end() const;
+  std::uint32_t* end();
 
  private:
   static constexpr std::size_t kInlineCapacity = 2;          // ≤64 bits sem heap
@@ -87,11 +87,11 @@ class Limbs {
    * preenche, push_back grava a palavra nova) e nenhum caminho expõe bytes após end(). */
   std::uint32_t cap_ = static_cast<std::uint32_t>(kInlineCapacity);
 
-  std::uint32_t* data() { return heap_words_ ? heap_words_ : inline_words_; }
-  const std::uint32_t* data() const { return heap_words_ ? heap_words_ : inline_words_; }
+  std::uint32_t* data();
+  const std::uint32_t* data() const;
   void discard_heap();
   void grow_to(std::size_t count);
-};
+};;
 
 struct IntegerDivision;
 
@@ -113,11 +113,11 @@ class Integer {
   SYMMATH_API static Integer from_decimal(std::string_view digits);
 
   // --- consultas -------------------------------------------------------------
-  SYMMATH_API bool is_zero() const { return magnitude_.empty(); }
+  SYMMATH_API bool is_zero() const;
   // [INLINE-LIMBS] predicado keepsama nome/semântica; o sinal vive no meta-word dos Limbs.
-  SYMMATH_API bool is_negative() const { return magnitude_.is_negative(); }
+  SYMMATH_API bool is_negative() const;
   SYMMATH_API int sign() const;                          // -1, 0, +1
-  SYMMATH_API std::size_t limbs() const { return magnitude_.size(); }        // palavras de 32 bits
+  SYMMATH_API std::size_t limbs() const;        // palavras de 32 bits
   SYMMATH_API int bit_length() const;                    // quantidade de bits da magnitude
   SYMMATH_API bool fits_long_long() const;               // cabe em long long?
   SYMMATH_API long long to_long_long() const;            // LANÇA std::overflow_error se não couber
@@ -125,7 +125,7 @@ class Integer {
   // --- aritmética (sempre devolvendo novo valor) ------------------------------
   SYMMATH_API Integer operator-() const;                 // inverte sinal (zero continua zero)
   SYMMATH_API Integer operator+(const Integer& other) const;
-  SYMMATH_API Integer operator-(const Integer& other) const { return *this + (-other); }
+  SYMMATH_API Integer operator-(const Integer& other) const;
   SYMMATH_API Integer operator*(const Integer& other) const;
 
   // Quociente e resto juntos: a divisão inteira é a peça de que `gcd` e a redução de racionais
@@ -137,7 +137,7 @@ class Integer {
   SYMMATH_API Integer operator/(const Integer& divisor) const;
   SYMMATH_API Integer operator%(const Integer& divisor) const;
 
-  SYMMATH_API Integer abs() const { return magnitude_.is_negative() ? -(*this) : *this; }
+  SYMMATH_API Integer abs() const;
   SYMMATH_API Integer pow(unsigned exponent) const;      // exponenciação por quadrados binários
   SYMMATH_API friend Integer gcd(Integer a, Integer b);  // MDC de valores absolutos; gcd(0,0) = 0
   // Impressão decimal sem depender de fluxo — usada pelo formatador e por diagnotico.
@@ -145,12 +145,12 @@ class Integer {
   SYMMATH_API std::string to_decimal() const;
 
   // --- comparação ------------------------------------------------------------
-  SYMMATH_API friend bool operator==(const Integer& a, const Integer& b) { return a.compare(b) == 0; }
-  SYMMATH_API friend bool operator!=(const Integer& a, const Integer& b) { return !(a == b); }
-  SYMMATH_API friend bool operator<(const Integer& a, const Integer& b) { return a.compare(b) < 0; }
-  SYMMATH_API friend bool operator<=(const Integer& a, const Integer& b) { return a.compare(b) <= 0; }
-  SYMMATH_API friend bool operator>(const Integer& a, const Integer& b) { return b < a; }
-  SYMMATH_API friend bool operator>=(const Integer& a, const Integer& b) { return b <= a; }
+  SYMMATH_API friend bool operator==(const Integer& a, const Integer& b);
+  SYMMATH_API friend bool operator!=(const Integer& a, const Integer& b);
+  SYMMATH_API friend bool operator<(const Integer& a, const Integer& b);
+  SYMMATH_API friend bool operator<=(const Integer& a, const Integer& b);
+  SYMMATH_API friend bool operator>(const Integer& a, const Integer& b);
+  SYMMATH_API friend bool operator>=(const Integer& a, const Integer& b);
 
  private:
   int compare(const Integer& other) const;   // ordena primeiro por sinal, depois magnitude
@@ -158,7 +158,7 @@ class Integer {
   friend std::size_t hash_integer(const Integer& value) noexcept;
 
   Limbs magnitude_;    // [INLINE-LIMBS] palavras little-endian + sinal no meta-word; vazio == zero
-};
+};;
 
 // Impressão decimal (borda textual). Única forma de converter em string.
 #ifdef SYMMATH_NO_IO
@@ -171,7 +171,7 @@ SYMMATH_API std::ostream& operator<<(std::ostream& os, const Integer& value);
 SYMMATH_API std::size_t hash_integer(const Integer& value) noexcept;
 
 // Resultado de divisão inteira: quociente truncado e resto com o sinal do DIVIDENDO.
-struct IntegerDivision { Integer quotient; Integer remainder; };
+struct IntegerDivision { Integer quotient; Integer remainder; };;
 
 }  // namespace symmath
 
@@ -181,8 +181,6 @@ extern template class std::vector<symmath::Integer>;
 namespace std {
 template <>
 struct hash<symmath::Integer> {
-  SYMMATH_API std::size_t operator()(const symmath::Integer& value) const noexcept {
-    return symmath::hash_integer(value);
-  }
-};
+  SYMMATH_API std::size_t operator()(const symmath::Integer& value) const noexcept;
+};;
 }  // namespace std

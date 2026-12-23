@@ -865,4 +865,15 @@ RootOfComparison compare_root_of_families(const Expression& left, const Expressi
 }
 
 }  // namespace solver_detail
+
+// --- corpos inline extraídos do header (declarações ficam no .hpp) ---
+namespace solver_detail {
+
+std::optional<Rational> exact_sqrt(const Rational& value) {
+  return detail::exact_sqrt(value);
+}
+
+Integer isqrt_floor(const Integer& value) { return detail::isqrt_floor(value); }
+
+}  // namespace solver_detail
 }  // namespace symmath

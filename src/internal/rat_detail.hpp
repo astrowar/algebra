@@ -54,9 +54,7 @@ struct RrefResult {
 
 // Valor absoluto exato de um racional. Antes vivia como cópia idêntica em
 // linalg/solve.cpp e numeric/{ode,roots}.cpp.
-inline Rational rat_abs(const Rational& value) {
-  return value.is_negative() ? canon_rat_neg(value) : value;
-}
+Rational rat_abs(const Rational& value);
 
 // Subtração racional canônica única (unifica rsub replicado em solve/lp_detail/linear_programming).
 Rational rat_sub(const Rational& a, const Rational& b);

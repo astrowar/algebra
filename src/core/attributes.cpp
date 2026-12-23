@@ -44,4 +44,11 @@ SymbolAttributes attributes(std::initializer_list<Attribute> list) {
   return SymbolAttributes(list);
 }
 
+// --- construtores inline extraídos do header (declarações ficam no .hpp) ---
+SymbolAttributes::SymbolAttributes(std::vector<Attribute> attributes)
+    : attributes_(std::move(attributes)) {}
+
+SymbolAttributes::SymbolAttributes(std::initializer_list<Attribute> attributes)
+    : attributes_(attributes) {}
+
 }  // namespace symmath

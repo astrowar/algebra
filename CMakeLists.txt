@@ -87,6 +87,12 @@ add_library(symmath
   src/core/head.cpp
   src/core/complexity.cpp
   src/core/equivalence.cpp
+  src/internal/ast_args.cpp          # helpers de leitura da AST (movidos do header)
+  src/internal/gauss_detail.cpp      # aritmética gaussiana (movida do header)
+  src/internal/flat_hash_map.cpp     # tabela hash (instanciação explícita AtomId)
+  src/internal/input_guards.cpp      # guards de entrada (movidos do header)
+  src/internal/nonzero_canon.cpp     # canon de não-nulo (movido do header)
+  src/solver/ode_common.cpp          # helpers comuns de EDO (movidos do header)
   src/internal/poly_canon.cpp
   src/internal/fn_catalog.cpp
   src/internal/notable_angles.cpp

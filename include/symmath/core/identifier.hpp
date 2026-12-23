@@ -35,32 +35,24 @@ class Identifier {
   // Lança (via core/trap.hpp) se o texto exceder max_length oucontiver o marcador do gerador.
   SYMMATH_API Identifier(std::string_view text, Origin origin = Origin::User);
 
-  SYMMATH_API bool empty() const { return length_ == 0; }
-  SYMMATH_API Origin origin() const { return origin_; }
-  SYMMATH_API bool generated() const { return origin_ == Origin::Generated; }
-  SYMMATH_API std::uint16_t length() const { return length_; }
+  SYMMATH_API bool empty() const;
+  SYMMATH_API Origin origin() const;
+  SYMMATH_API bool generated() const;
+  SYMMATH_API std::uint16_t length() const;
 
   // Visões sem cópia: nada aqui aloca, logo nada aqui depende de heap.
-  SYMMATH_API std::string_view text() const { return std::string_view(data_, length_); }
-  SYMMATH_API const char* data() const { return data_; }        // sempre terminado em '\0'
+  SYMMATH_API std::string_view text() const;
+  SYMMATH_API const char* data() const;        // sempre terminado em '\0'
 
-  SYMMATH_API friend bool operator==(const Identifier& a, const Identifier& b) {
-    return a.length_ == b.length_ && a.origin_ == b.origin_ &&
-           std::string_view(a.data_, a.length_) == std::string_view(b.data_, b.length_);
-  }
-  SYMMATH_API friend bool operator!=(const Identifier& a, const Identifier& b) { return !(a == b); }
-  SYMMATH_API friend bool operator<(const Identifier& a, const Identifier& b) {
-    if (const int order = std::string_view(a.data_, a.length_).compare(
-                              std::string_view(b.data_, b.length_)); order != 0)
-      return order < 0;
-    return static_cast<int>(a.origin_) < static_cast<int>(b.origin_);
-  }
+  SYMMATH_API friend bool operator==(const Identifier& a, const Identifier& b);
+  SYMMATH_API friend bool operator!=(const Identifier& a, const Identifier& b);
+  SYMMATH_API friend bool operator<(const Identifier& a, const Identifier& b);
 
  private:
   char data_[max_length + 1]{};      // termina em '\0' mesmo vazio
   std::uint16_t length_ = 0;
   Origin origin_ = Origin::User;
-};
+};;
 
 // Nome diagnosticável (nunca consumido semanticamente).
 SYMMATH_API std::string_view identifier_text(const Identifier& id);
@@ -70,12 +62,6 @@ SYMMATH_API std::string_view identifier_text(const Identifier& id);
 namespace std {
 template <>
 struct hash<symmath::Identifier> {
-  SYMMATH_API std::size_t operator()(const symmath::Identifier& id) const noexcept {
-    std::size_t seed = static_cast<std::size_t>(id.length()) * 2654435761u +
-                       static_cast<std::size_t>(static_cast<int>(id.origin()));
-    for (const char c : std::string_view(id.data(), id.length()))
-      seed = seed * 31u + static_cast<unsigned char>(c);
-    return seed;
-  }
-};
+  SYMMATH_API std::size_t operator()(const symmath::Identifier& id) const noexcept;
+};;
 }  // namespace std

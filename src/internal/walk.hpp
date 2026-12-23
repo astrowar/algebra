@@ -40,9 +40,6 @@ std::vector<const Node*> linear_index(const Expression& root);
 
 // Pertinência estrutural numa lista de formas (igualdade de Expression).
 // Antes vivia como cópia idêntica em engine/{definitions,rules}.cpp.
-inline bool form_seen(const std::vector<Expression>& seen, const Expression& form) {
-  return std::any_of(seen.begin(), seen.end(),
-                     [&](const Expression& known) { return known == form; });
-}
+bool form_seen(const std::vector<Expression>& seen, const Expression& form);
 
 }  // namespace symmath

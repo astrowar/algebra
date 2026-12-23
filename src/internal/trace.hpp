@@ -42,15 +42,13 @@ namespace internal {
 
 // Rational -> Expression para os campos input/output do TraceStep (somente modo diagnostico;
 // no caminho shipped esta funcao nem existe — ver docs/trace_design.md).
-inline Expression trace_expression(const Rational& value) {
-  return canon_rat_expr(value);   // forma canônica única (inteiro vira number(Integer))
-}
+Expression trace_expression(const Rational& value);
 
 // Faceta identidade: Expression ja preenche o campo input/output de TraceStep como esta.
 // Reusa o Core existente (sem segunda representacao); resolve os call sites que ja tem
 // Expression pronto, ex.: src/linalg/solve.cpp determinant/det_symbolic. O overload de
 // Rational permanece por correspondencia exata,logo nenhum site existente muda.
-inline Expression trace_expression(const Expression& value) { return value; }
+Expression trace_expression(const Expression& value);
 
 // Ponto de gravacao usado pela macro. Nunca lancca: em modo diagnostico falhar ao tracer nao pode
 // derrubar a operacao auditada (contrato de ausencia explicita vale para o RESULTADO, nao o trace).

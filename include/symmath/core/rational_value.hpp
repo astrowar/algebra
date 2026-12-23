@@ -34,8 +34,8 @@ class Rational {
   // Acessores: agora devolvem INTEROS, não long long. Quem precisar de `long long` deve chamar
   // `to_long_long()` explicitamente e aceitar que ele LANÇA fora do intervalo — é melhor que
   // truncar em silêncio, que era exatamente o comportamento que esta decisão veio eliminar.
-  SYMMATH_API const Integer& numerator() const { return numerator_; }
-  SYMMATH_API const Integer& denominator() const { return denominator_; }
+  SYMMATH_API const Integer& numerator() const;
+  SYMMATH_API const Integer& denominator() const;
 
   SYMMATH_API bool is_zero() const;
   SYMMATH_API bool is_one() const;
@@ -47,9 +47,9 @@ class Rational {
   SYMMATH_API friend bool operator!=(const Rational& a, const Rational& b);
   // Conjunto completo, simétrico ao de Integer: ter só `<` obrigava o chamador a escrever
   // !(b < a), que é onde nascem os erros de sinal trocado.
-  SYMMATH_API friend bool operator<=(const Rational& a, const Rational& b) { return !(b < a); }
-  SYMMATH_API friend bool operator>(const Rational& a, const Rational& b) { return b < a; }
-  SYMMATH_API friend bool operator>=(const Rational& a, const Rational& b) { return !(a < b); }
+  SYMMATH_API friend bool operator<=(const Rational& a, const Rational& b);
+  SYMMATH_API friend bool operator>(const Rational& a, const Rational& b);
+  SYMMATH_API friend bool operator>=(const Rational& a, const Rational& b);
 
   // [ROM-01 C] Ordenacao por produto cruzado exato fora de linha (corpo em rational_value.cpp).
   SYMMATH_API friend bool operator<(const Rational& a, const Rational& b);
@@ -57,7 +57,7 @@ class Rational {
  private:
   Integer numerator_;
   Integer denominator_{1};
-};
+};;
 
 // MDC sobre inteiros arbitrários; mantém o nome histórico para os testes de normalização.
 SYMMATH_API Integer igcd(const Integer& a, const Integer& b);
@@ -78,9 +78,6 @@ extern template class std::vector<symmath::Rational>;
 namespace std {
 template <>
 struct hash<symmath::Rational> {
-  SYMMATH_API std::size_t operator()(const symmath::Rational& value) const noexcept {
-    return std::hash<symmath::Integer>{}(value.numerator()) ^
-           (std::hash<symmath::Integer>{}(value.denominator()) << 1u);
-  }
-};
+  SYMMATH_API std::size_t operator()(const symmath::Rational& value) const noexcept;
+};;
 }  // namespace std

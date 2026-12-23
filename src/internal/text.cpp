@@ -152,4 +152,19 @@ std::size_t write_unsigned(char* buffer, std::size_t capacity, unsigned long lon
 }
 
 }  // namespace text
+
+// --- métodos extraídos do header (declarações ficam no .hpp) ---
+namespace text {
+
+void Buffer::view(std::string_view value) { out_.append(value.data(), value.size()); }
+
+void Buffer::character(char value) { out_.push_back(value); }
+
+const std::string& Buffer::str() const { return out_; }
+
+std::string Buffer::take() { return std::move(out_); }
+
+std::size_t Buffer::size() const { return out_.size(); }
+
+}  // namespace text
 }  // namespace symmath

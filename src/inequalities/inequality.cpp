@@ -152,4 +152,13 @@ std::optional<Expression> system_to_expression(const InequalitySystem& system) {
                  std::move(nodes));
 }
 
+// --- operadores inline extraídos do header (declarações ficam no .hpp) ---
+bool operator==(const InequalityConstraint& a, const InequalityConstraint& b) {
+  return a.lhs == b.lhs && a.relation == b.relation && a.rhs == b.rhs;
+}
+
+bool operator!=(const InequalityConstraint& a, const InequalityConstraint& b) {
+  return !(a == b);
+}
+
 }  // namespace symmath

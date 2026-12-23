@@ -30,9 +30,8 @@ SYMMATH_API const char* attribute_name(Attribute attribute);  // diagnostico / r
 class SymbolAttributes {
  public:
   SYMMATH_API SymbolAttributes() = default;
-  SYMMATH_API explicit SymbolAttributes(std::vector<Attribute> attributes)
-      : attributes_(std::move(attributes)) {}
-  SYMMATH_API SymbolAttributes(std::initializer_list<Attribute> attributes) : attributes_(attributes) {}
+  SYMMATH_API explicit SymbolAttributes(std::vector<Attribute> attributes);
+  SYMMATH_API SymbolAttributes(std::initializer_list<Attribute> attributes);
 
   SYMMATH_API bool has(Attribute attribute) const;
 

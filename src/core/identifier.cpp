@@ -24,4 +24,42 @@ Identifier::Identifier(std::string_view text, Origin origin) {
 
 std::string_view identifier_text(const Identifier& id) { return id.text(); }
 
+
+// --- métodos extraídos do header (declarações ficam no .hpp) ---
+
+SYMMATH_API bool Identifier::empty() const { return length_ == 0; }
+
+SYMMATH_API Identifier::Origin Identifier::origin() const { return origin_; }
+
+SYMMATH_API bool Identifier::generated() const { return origin_ == Origin::Generated; }
+
+SYMMATH_API std::uint16_t Identifier::length() const { return length_; }
+
+SYMMATH_API std::string_view Identifier::text() const { return std::string_view(data_, length_); }
+
+SYMMATH_API const char* Identifier::data() const { return data_; }
+
+SYMMATH_API bool operator==(const Identifier& a, const Identifier& b) {
+    return a.length_ == b.length_ && a.origin_ == b.origin_ &&
+           std::string_view(a.data_, a.length_) == std::string_view(b.data_, b.length_);
+  }
+
+SYMMATH_API bool operator!=(const Identifier& a, const Identifier& b) { return !(a == b); }
+
+SYMMATH_API bool operator<(const Identifier& a, const Identifier& b) {
+    if (const int order = std::string_view(a.data_, a.length_).compare(
+                              std::string_view(b.data_, b.length_)); order != 0)
+      return order < 0;
+    return static_cast<int>(a.origin_) < static_cast<int>(b.origin_);
+  }
+
 }  // namespace symmath
+namespace std {
+SYMMATH_API std::size_t hash<symmath::Identifier>::operator()(const symmath::Identifier& id) const noexcept {
+    std::size_t seed = static_cast<std::size_t>(id.length()) * 2654435761u +
+                       static_cast<std::size_t>(static_cast<int>(id.origin()));
+    for (const char c : std::string_view(id.data(), id.length()))
+      seed = seed * 31u + static_cast<unsigned char>(c);
+    return seed;
+  }
+}  // namespace std

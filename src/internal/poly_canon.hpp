@@ -82,24 +82,10 @@ using MonoKey = std::vector<MonoEntry>;
 
 // Ordem léxica elementar idêntica à do vector<pair<string,int>> histórico: primeira diferença
 // decide (átomo por conteúdo de chave, depois expoente); prefixo mais curto vence.
-inline bool operator<(const MonoKey& left, const MonoKey& right) {
-  const std::size_t common = left.size() < right.size() ? left.size() : right.size();
-  for (std::size_t position = 0; position < common; ++position) {
-    if (left[position].first != right[position].first)
-      return atom_key_less(left[position].first, right[position].first);
-    if (left[position].second != right[position].second)
-      return left[position].second < right[position].second;
-  }
-  return left.size() < right.size();
-}
-inline bool operator==(const MonoKey& left, const MonoKey& right) {
-  if (left.size() != right.size()) return false;
-  for (std::size_t position = 0; position < left.size(); ++position)
-    if (left[position] != right[position]) return false;
-  return true;
-}
-inline bool operator!=(const MonoKey& left, const MonoKey& right) { return !(left == right); }
-inline bool operator>(const MonoKey& left, const MonoKey& right) { return right < left; }
+bool operator<(const MonoKey& left, const MonoKey& right);
+bool operator==(const MonoKey& left, const MonoKey& right);
+bool operator!=(const MonoKey& left, const MonoKey& right);
+bool operator>(const MonoKey& left, const MonoKey& right);
 // [ROM-09] Armazenamento plano ordenado no lugar da árvore rubro-negra de std::map:
 // iteração em ordem léxica idêntica, chaves únicas preservadas. Ver internal/canon_flat_map.hpp.
 using CanonPoly = flat_ordered_map<MonoKey, Rational>;              // monômio -> coeficiente
@@ -191,30 +177,13 @@ const MonoKey* canon_poly_lead_mono(const CanonPoly& poly);
 // coeficientes como esporio "-0" nem contamina o slot de lider quando o equation vem
 // de lhs - rhs. Antes: cópias idênticas is_zero_term (solver) e is_zero_term_local
 // (linear_form).
-inline bool is_zero_term(const Expression& term) {
-  if (term.type() == NodeType::Rational) return term.rational_value().is_zero();
-  if (term.type() == NodeType::Mul) {
-    std::vector<Expression> factors;
-    canon_flatten(term, NodeType::Mul, factors);
-    for (const Expression& factor : factors)
-      if (factor.type() == NodeType::Rational && factor.rational_value().is_zero()) return true;
-  }
-  return false;
-}
+bool is_zero_term(const Expression& term);
 
 // Atalhos de achatamento sobre canon_flatten (única verdade do achatamento):
 // achata SOMENTE nós Add (termos) / Mul (fatores). Antes viviam como cópias
 // idênticas em exp_rules/special_values/square_collapse/trig_identities.
-inline std::vector<Expression> flatten_add(const Expression& expr) {
-  std::vector<Expression> terms;
-  canon_flatten(expr, NodeType::Add, terms);
-  return terms;
-}
-inline std::vector<Expression> flatten_mul(const Expression& expr) {
-  std::vector<Expression> factors;
-  canon_flatten(expr, NodeType::Mul, factors);
-  return factors;
-}
+std::vector<Expression> flatten_add(const Expression& expr);
+std::vector<Expression> flatten_mul(const Expression& expr);
 
 // Renderização DETERMINÍSTICA de um CanonPoly concreto: uma única implementação compartilhada
 // por expand/factor e pela camada racional (antes havia duas cópias com ordens distintas).

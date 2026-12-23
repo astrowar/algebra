@@ -72,7 +72,26 @@ std::ostream& operator<<(std::ostream& os, const Rational& value) {
 #endif  // SYMMATH_NO_IO
 
 
+
+// --- métodos extraídos do header (declarações ficam no .hpp) ---
+
+SYMMATH_API const Integer& Rational::numerator() const { return numerator_; }
+
+SYMMATH_API const Integer& Rational::denominator() const { return denominator_; }
+
+SYMMATH_API bool operator<=(const Rational& a, const Rational& b) { return !(b < a); }
+
+SYMMATH_API bool operator>(const Rational& a, const Rational& b) { return b < a; }
+
+SYMMATH_API bool operator>=(const Rational& a, const Rational& b) { return !(a < b); }
+
 }  // namespace symmath
+namespace std {
+SYMMATH_API std::size_t hash<symmath::Rational>::operator()(const symmath::Rational& value) const noexcept {
+    return std::hash<symmath::Integer>{}(value.numerator()) ^
+           (std::hash<symmath::Integer>{}(value.denominator()) << 1u);
+  }
+}  // namespace std
 
 // [ROM-02] Instancia explicita de std::vector<Rational> (par com o extern template do header).
 template class std::vector<symmath::Rational>;

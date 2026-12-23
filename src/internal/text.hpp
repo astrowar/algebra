@@ -35,8 +35,8 @@ namespace text {
 // além do próprio buffer (que cresce como qualquer std::string — trocar por arena é decisão à parte).
 class Buffer {
  public:
-  void view(std::string_view value) { out_.append(value.data(), value.size()); }
-  void character(char value) { out_.push_back(value); }
+  void view(std::string_view value);
+  void character(char value);
 
   // Inteiros: signed vai por delegação ao Integer quando disponível (aritmética exata); o overload
   // de long long serve para contadores e diagnósticos, onde não há valor matemático envolvido.
@@ -50,13 +50,13 @@ class Buffer {
   // Decimal fixo com N casas: o mesmo caminho usado pelo visor de calculadora e pelo dump.
   void fixed(double value, unsigned decimals);
 
-  const std::string& str() const { return out_; }
-  std::string take() { return std::move(out_); }
-  std::size_t size() const { return out_.size(); }
+  const std::string& str() const;
+  std::string take();
+  std::size_t size() const;
 
  private:
   std::string out_;
-};
+};;
 
 // Decimal fixo em string, com falha explícita: retorno false significa "a facility não conseguiu",
 // e quem chama decide se devolve vazio ou reporta. Era regra escondida dentro de Numeric::to_string.

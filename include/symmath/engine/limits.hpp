@@ -28,10 +28,7 @@ inline constexpr std::size_t kFootprintSafetyFactor = 2;
 // Cobrança PRÉ-ALOCAÇÃO única por Expression: footprint × fator de segurança contra o
 // orçamento em bytes (0 = desligado). Antes vivia como três cópias (engine/composition,
 // engine/rules, engine/definitions) com as mesmas constantes.
-inline bool over_memory_estimate(const Expression& form, std::size_t memory_budget_bytes) {
-  return memory_budget_bytes != 0 &&
-         estimate_footprint(form) * kFootprintSafetyFactor > memory_budget_bytes;
-}
+SYMMATH_API bool over_memory_estimate(const Expression& form, std::size_t memory_budget_bytes);
 
 struct ResourceLimits {
   long long recursion_depth = 256;   // analogous a $RecursionLimit
@@ -44,19 +41,15 @@ struct ResourceLimits {
   // (desligamento EXPLÍCITO documentado); o default ligado é kDefaultMemoryBudgetBytes (R4(5)).
   std::size_t memory_budget_bytes = kDefaultMemoryBudgetBytes;
 
-  SYMMATH_API bool exceeds(std::size_t nodes) const { return nodes > max_nodes; }
+  SYMMATH_API bool exceeds(std::size_t nodes) const;
 
   // Checagem única para os dois tetos, com o motivo estruturado: quem aplica limites devolve
   // LimitExceeded + FailureKind::ResourceLimit em vez de decidir internamente qual estourou.
-  SYMMATH_API bool exceeds_memory(std::size_t estimated_bytes) const {
-    return memory_budget_bytes != 0 && estimated_bytes > memory_budget_bytes;
-  }
+  SYMMATH_API bool exceeds_memory(std::size_t estimated_bytes) const;
 
   // Entrada canônica da cobrança PRÉ-ALOCAÇÃO (R4(1)): quem tem um Expression em mãos cobra
   // estimate_footprint(form) × kFootprintSafetyFactor contra o orçamento ANTES de alocar.
-  SYMMATH_API bool exceeds_memory_estimate(std::size_t footprint_bytes) const {
-    return exceeds_memory(footprint_bytes * kFootprintSafetyFactor);
-  }
+  SYMMATH_API bool exceeds_memory_estimate(std::size_t footprint_bytes) const;
 };
 
 enum class LimitExceeded { None, RecursionDepth, Iterations, NodeBudget, MemoryBudget };

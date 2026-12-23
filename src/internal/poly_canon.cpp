@@ -1107,6 +1107,54 @@ bool canon_rat_functions_equal(const Expression& left, const Expression& right,
   return canon_is_zero(canon_poly_sub(*across, *back));
 }
 
+
+// --- corpos inline extraídos do header (declarações ficam no .hpp) ---
+
+bool operator<(const MonoKey& left, const MonoKey& right) {
+  const std::size_t common = left.size() < right.size() ? left.size() : right.size();
+  for (std::size_t position = 0; position < common; ++position) {
+    if (left[position].first != right[position].first)
+      return atom_key_less(left[position].first, right[position].first);
+    if (left[position].second != right[position].second)
+      return left[position].second < right[position].second;
+  }
+  return left.size() < right.size();
+}
+
+bool operator==(const MonoKey& left, const MonoKey& right) {
+  if (left.size() != right.size()) return false;
+  for (std::size_t position = 0; position < left.size(); ++position)
+    if (left[position] != right[position]) return false;
+  return true;
+}
+
+bool operator!=(const MonoKey& left, const MonoKey& right) { return !(left == right); }
+
+bool operator>(const MonoKey& left, const MonoKey& right) { return right < left; }
+
+bool is_zero_term(const Expression& term) {
+  if (term.type() == NodeType::Rational) return term.rational_value().is_zero();
+  if (term.type() == NodeType::Mul) {
+    std::vector<Expression> factors;
+    canon_flatten(term, NodeType::Mul, factors);
+    for (const Expression& factor : factors)
+      if (factor.type() == NodeType::Rational && factor.rational_value().is_zero()) return true;
+  }
+  return false;
+}
+
+std::vector<Expression> flatten_add(const Expression& expr) {
+  std::vector<Expression> terms;
+  canon_flatten(expr, NodeType::Add, terms);
+  return terms;
+}
+
+std::vector<Expression> flatten_mul(const Expression& expr) {
+  std::vector<Expression> factors;
+  canon_flatten(expr, NodeType::Mul, factors);
+  return factors;
+}
+
 }  // namespace symmath
 
 // --- [ALLOC-R1] Interner de átomos: IMPLEMENTAÇÃO ÚNICA (declaração em internal/atom_intern.hpp;

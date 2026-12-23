@@ -11,12 +11,7 @@ namespace symmath {
 
 // (num/den)·π na forma canônica da casa (zero vira numeral; num==den vira pi() nu).
 // Antes vivia como cópia idêntica em special_values.cpp e calculus/calc_detail.cpp.
-inline Expression pi_scaled(long long num, long long den) {
-  if (num == 0) return number(0);
-  if (num == den) return pi();
-  const Expression coeff = den == 1 ? number(num) : rational(num, den);
-  return make_mul({coeff, pi()});
-}
+Expression pi_scaled(long long num, long long den);
 
 std::optional<Expression> special_value_rule(const Expression& node);
 std::optional<Expression> pi_special_value_rule(const Expression& node);

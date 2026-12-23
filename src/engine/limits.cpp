@@ -30,4 +30,23 @@ void set_default_limits(const ResourceLimits& limits) { g_default_limits = limit
 // FailureKind::ResourceLimit quando um teto interrompe a busca; rewrite (definitions.cpp)
 // faz o mesmo via RewriteOutcome::failure.
 
+
+// --- métodos extraídos do header (declarações ficam no .hpp) ---
+
+SYMMATH_API bool ResourceLimits::exceeds(std::size_t nodes) const { return nodes > max_nodes; }
+
+SYMMATH_API bool ResourceLimits::exceeds_memory(std::size_t estimated_bytes) const {
+    return memory_budget_bytes != 0 && estimated_bytes > memory_budget_bytes;
+  }
+
+SYMMATH_API bool ResourceLimits::exceeds_memory_estimate(std::size_t footprint_bytes) const {
+    return exceeds_memory(footprint_bytes * kFootprintSafetyFactor);
+  }
+
+// --- funções inline extraídas do header (declarações ficam no .hpp) ---
+bool over_memory_estimate(const Expression& form, std::size_t memory_budget_bytes) {
+  return memory_budget_bytes != 0 &&
+         estimate_footprint(form) * kFootprintSafetyFactor > memory_budget_bytes;
+}
+
 }  // namespace symmath

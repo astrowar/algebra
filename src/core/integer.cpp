@@ -609,7 +609,63 @@ std::ostream& operator<<(std::ostream& os, const Integer& value) {
 #endif  // SYMMATH_NO_IO
 
 
+
+// --- métodos extraídos do header (declarações ficam no .hpp) ---
+
+bool Limbs::empty() const { return size() == 0; }
+
+std::size_t Limbs::size() const { return meta_ & kSizeMask; }
+
+std::uint32_t& Limbs::operator[](std::size_t index) { return at(index); }
+
+const std::uint32_t& Limbs::operator[](std::size_t index) const { return at(index); }
+
+bool Limbs::is_negative() const { return (meta_ & kSignBit) != 0; }
+
+void Limbs::set_negative(bool negative) { meta_ = (meta_ & ~kSignBit) | (negative ? kSignBit : 0u); }
+
+void Limbs::clear_sign() { meta_ &= ~kSignBit; }
+
+const std::uint32_t* Limbs::begin() const { return data(); }
+
+std::uint32_t* Limbs::begin() { return data(); }
+
+const std::uint32_t* Limbs::end() const { return data() + size(); }
+
+std::uint32_t* Limbs::end() { return data() + size(); }
+
+std::uint32_t* Limbs::data() { return heap_words_ ? heap_words_ : inline_words_; }
+
+const std::uint32_t* Limbs::data() const { return heap_words_ ? heap_words_ : inline_words_; }
+
+SYMMATH_API bool Integer::is_zero() const { return magnitude_.empty(); }
+
+SYMMATH_API bool Integer::is_negative() const { return magnitude_.is_negative(); }
+
+SYMMATH_API std::size_t Integer::limbs() const { return magnitude_.size(); }
+
+SYMMATH_API Integer Integer::operator-(const Integer& other) const { return *this + (-other); }
+
+SYMMATH_API Integer Integer::abs() const { return magnitude_.is_negative() ? -(*this) : *this; }
+
+SYMMATH_API bool operator==(const Integer& a, const Integer& b) { return a.compare(b) == 0; }
+
+SYMMATH_API bool operator!=(const Integer& a, const Integer& b) { return !(a == b); }
+
+SYMMATH_API bool operator<(const Integer& a, const Integer& b) { return a.compare(b) < 0; }
+
+SYMMATH_API bool operator<=(const Integer& a, const Integer& b) { return a.compare(b) <= 0; }
+
+SYMMATH_API bool operator>(const Integer& a, const Integer& b) { return b < a; }
+
+SYMMATH_API bool operator>=(const Integer& a, const Integer& b) { return b <= a; }
+
 }  // namespace symmath
+namespace std {
+SYMMATH_API std::size_t hash<symmath::Integer>::operator()(const symmath::Integer& value) const noexcept {
+    return symmath::hash_integer(value);
+  }
+}  // namespace std
 
 // [ROM-02] Instancia explicita de std::vector<Integer> (par com o extern template do header).
 template class std::vector<symmath::Integer>;

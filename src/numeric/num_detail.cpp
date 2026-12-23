@@ -534,4 +534,14 @@ std::optional<Rational> rational_of_double(double value, long long digits) {
 }
 
 }  // namespace num_detail
+
+// --- corpos inline extraídos do header (declarações ficam no .hpp) ---
+namespace num_detail {
+
+Rational decimal_unit(long long digits) {
+  const Integer scale = Integer(10).pow(static_cast<unsigned>(digits));
+  return Rational(Integer(1), scale);
+}
+
+}  // namespace num_detail
 }  // namespace symmath

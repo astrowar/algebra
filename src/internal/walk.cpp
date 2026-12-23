@@ -72,4 +72,12 @@ std::vector<const Node*> linear_index(const Expression& root) {
   return out;
 }
 
+
+// --- corpos inline extraídos do header (declarações ficam no .hpp) ---
+
+bool form_seen(const std::vector<Expression>& seen, const Expression& form) {
+  return std::any_of(seen.begin(), seen.end(),
+                     [&](const Expression& known) { return known == form; });
+}
+
 }  // namespace symmath

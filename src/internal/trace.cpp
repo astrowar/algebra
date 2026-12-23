@@ -37,6 +37,17 @@ void trace_record(std::string stage, const Expression& input, const Expression& 
 }
 
 }  // namespace internal
+
+// --- corpos inline extraídos do header (declarações ficam no .hpp) ---
+namespace internal {
+
+Expression trace_expression(const Rational& value) {
+  return canon_rat_expr(value);   // forma canônica única (inteiro vira number(Integer))
+}
+
+Expression trace_expression(const Expression& value) { return value; }
+
+}  // namespace internal
 }  // namespace symmath
 
 #endif

@@ -116,10 +116,7 @@ long long effective_digits(const NumericOptions& options);
 
 // 10^-digits como Rational exato (unidade decimal de digitalização de bordas).
 // Antes vivia como cópia idêntica em numeric/{integrate,ode,optimize,roots}.cpp.
-inline Rational decimal_unit(long long digits) {
-  const Integer scale = Integer(10).pow(static_cast<unsigned>(digits));
-  return Rational(Integer(1), scale);
-}
+Rational decimal_unit(long long digits);
 
 }  // namespace num_detail
 }  // namespace symmath

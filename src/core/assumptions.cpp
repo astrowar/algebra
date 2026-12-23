@@ -296,6 +296,11 @@ const char* condition_policy_name(ConditionPolicy policy) {
   return "?";
 }
 
+// --- construtores inline extraídos do header (declarações ficam no .hpp) ---
+Assumptions::Assumptions(std::vector<Assumption> items) : items_(std::move(items)) {}
+
+Assumptions::Assumptions(std::initializer_list<Assumption> items) : items_(items) {}
+
 }  // namespace symmath
 
 template class std::vector<symmath::Assumption>;
