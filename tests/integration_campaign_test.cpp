@@ -669,21 +669,22 @@ void campanha_log_bugs() {
           r.failure == FailureKind::NotSupported,
         "[BUG-INT-38] log013: recusa ATUAL documentada (pin de caracterizacao da campanha)");
   }
-  // [BUG-INT-39] log015 — log(x)/x^n — partes classico
-  // GT normalizado (WolframScript): -x^(-1) - Log[x]/x
+  // [FIXED-BUG-INT-39] log015 — log(x)/x^n: partes LIATE com rank de monômio x^{-2}
+  // (dv viável mesmo com expoente negativo). GT: -x^(-1) - Log[x]/x
   {
     const IntegrationResult r = integrar("log(x)/x^2");
-    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
-          r.failure == FailureKind::NotSupported,
-        "[BUG-INT-39] log015: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+    check(r.status == IntegrationStatus::Closed && r.resolved(),
+          "[FIXED-BUG-INT-39] log015: log(x)/x^2 fecha como Closed");
+    check_dump(r.value, "add(add(mul(-1,log(x),pow(x,-1)),mul(-1,pow(x,-1))),C)",
+               "[FIXED-BUG-INT-39] log015: primitiva = -(1+log x)/x (GT WolframScript)");
   }
-  // [BUG-INT-40] log016 — log(x)/x^n — partes classico
-  // GT normalizado (WolframScript): -1/4*1/x^2 - Log[x]/(2*x^2)
+  // [FIXED-BUG-INT-40] log016 — log(x)/x^n: GT -1/4*1/x^2 - Log[x]/(2*x^2)
   {
     const IntegrationResult r = integrar("log(x)/x^3");
-    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
-          r.failure == FailureKind::NotSupported,
-        "[BUG-INT-40] log016: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+    check(r.status == IntegrationStatus::Closed && r.resolved(),
+          "[FIXED-BUG-INT-40] log016: log(x)/x^3 fecha como Closed");
+    check_dump(r.value, "add(add(mul(-1/2,log(x),pow(x,-2)),mul(-1/4,pow(x,-2))),C)",
+               "[FIXED-BUG-INT-40] log016: primitiva = -(log x)/2x^2 - 1/4x^2 (GT WolframScript)");
   }
 }
 

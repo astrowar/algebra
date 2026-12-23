@@ -8,6 +8,8 @@
 #include "numeric/num_detail.hpp"   // tabela ÚNICA de pontos notáveis (compartilhada com calc_detail)
 #include "calc_detail.hpp"          // affine_shape: leitura ÚNICA da forma a·x+b
 #include "internal/trace.hpp"
+#include "solver/solve_detail.hpp"   // univariate_coeffs: expoente polinomial de grau >= 2
+#include "symmath/core/constants.hpp"   // is_constant_named: pi/e positivas por definição
 #include "symmath/algebra/rational.hpp"   // cancel():gcd real da camada algebraica
 #include "symmath/calculus/differentiate.hpp"   // [CPL-10] coeficientes assintóticos via o próprio motor
 
@@ -1022,12 +1024,26 @@ std::optional<Expression> exponential_tail(const Expression& expression, const E
     tail = &factor;
   }
   if (!tail) return std::nullopt;
-  const auto shape = calc_detail::affine_shape(ast_arg_at(*tail, 0), variable);
-  if (!shape || shape->slope.is_zero()) return std::nullopt;
   if (scale.is_zero()) return number(0);
   const int direction = kind == ExtendedKind::PosInfinity ? 1 : -1;
-  if (shape->slope.sign() * direction < 0) return number(0);      // expoente → −∞: e^t → 0
-  return extreme_for(scale.is_negative() ? -1 : 1);               // expoente → +∞: ±∞
+  if (const auto shape = calc_detail::affine_shape(ast_arg_at(*tail, 0), variable)) {
+    if (shape->slope.is_zero()) return std::nullopt;
+    if (shape->slope.sign() * direction < 0) return number(0);      // expoente → −∞: e^t → 0
+    return extreme_for(scale.is_negative() ? -1 : 1);               // expoente → +∞: ±∞
+  }
+  // Expoente POLINOMIAL de grau >= 2 (ex.: e^{−x²} dos momentos gaussianos): a direção em ±∞
+  // vem do sinal do coeficiente líder (grau par: mesmo sinal nos dois lados; grau ímpar:
+  // oposto). e^{poly} → 0 quando poly → −∞ — e domina TODO polinômio fator (n aplicações de
+  // l'Hôpital reduzem o grau até constante/e^{|poly|}); poly → +∞ ⇒ ±∞ pelo sinal da escala.
+  const auto dense = solver_detail::univariate_coeffs(ast_arg_at(*tail, 0), variable, Assumptions{});
+  if (!dense || dense->empty()) return std::nullopt;
+  const Rational lead = (*dense).back();
+  if (lead.is_zero()) return std::nullopt;
+  const std::size_t degree = dense->size() - 1;
+  if (degree < 2u) return std::nullopt;
+  const int poly_direction = lead.sign() * (degree % 2u == 0u ? 1 : direction);
+  if (poly_direction < 0) return number(0);                        // poly → −∞: e^{poly} → 0
+  return extreme_for(scale.is_negative() ? -1 : 1);                 // poly → +∞: ±∞
 }
 
 // [DEC-34-R1] cauda de arco-tangente: f = c·arctan(u) com u AFIM em x (inclinação ≠ 0). Em ±∞ o
@@ -1045,31 +1061,108 @@ std::optional<Expression> exponential_tail(const Expression& expression, const E
 // Real da injetividade exp (solve.cpp SOLV-F3): fora de ℝ não se publica limite de arctan.
 // Classe disjunta de exponential_tail ([DEF-INF]) pelo fn_kind (Exp × ArcTan); ordem registrada
 // mesmo assim depois dela.
+// Sinal de um fator constante: racional, constante pi/e (positivas por definição),
+// pow de base positiva com expoente racional (positivo), ou produto recursivo. Ausência
+// (nullopt) = sinal não decidível estruturalmente — nunca palpite.
+std::optional<int> constant_sign(const Expression& expr) {
+  if (const auto literal = expr.try_rational()) return literal->sign();
+  if (expr.type() == NodeType::Constant)
+    return is_constant_named(expr, "pi") || is_constant_named(expr, "e")
+               ? std::optional<int>{1}
+               : std::nullopt;
+  if (expr.type() == NodeType::Pow && ast_arg_count(expr) == 2) {
+    if (!ast_arg_at(expr, 1).try_rational()) return std::nullopt;
+    const auto base_sign = constant_sign(ast_arg_at(expr, 0));
+    if (!base_sign || *base_sign < 0) return std::nullopt;
+    return 1;
+  }
+  if (expr.type() == NodeType::Mul) {
+    int sign = 1;
+    for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
+      const auto factor_sign = constant_sign(ast_arg_at(expr, i));
+      if (!factor_sign || *factor_sign == 0) return std::nullopt;
+      sign *= *factor_sign;
+    }
+    return sign;
+  }
+  return std::nullopt;
+}
+
+// Sinal da inclinação de u = a·x + b: UM termo linear (x nua ou Mul com exatamente um fator x)
+// cujos demais fatores têm sinal decidível; b livre de x é irrelevante para a direção em ±∞.
+// Inclinações irracionais (2/√3 das quadráticas completadas) entram — só o SINAL é preciso.
+std::optional<int> affine_slope_sign(const Expression& argument, const Expression& variable) {
+  std::vector<Expression> parts;
+  canon_flatten(argument, NodeType::Add, parts);
+  std::optional<int> slope_sign;
+  for (const Expression& part : parts) {
+    if (!mentions(part, variable)) continue;
+    if (slope_sign.has_value()) return std::nullopt;   // dois termos lineares: soma não decidida
+    std::vector<Expression> factors;
+    if (part.type() == NodeType::Mul) {
+      canon_flatten(part, NodeType::Mul, factors);
+    } else {
+      factors.push_back(part);
+    }
+    int sign = 1;
+    bool saw_variable = false;
+    for (const Expression& factor : factors) {
+      if (expr_equal(factor, variable)) {
+        if (saw_variable) return std::nullopt;   // x² ou x·x: não é afim
+        saw_variable = true;
+        continue;
+      }
+      if (mentions(factor, variable)) {
+        // Fator afim aninhado (a·(x+b)): a inclinação é o produto pelo sinal interno.
+        const auto inner = affine_slope_sign(factor, variable);
+        if (!inner || *inner == 0) return std::nullopt;
+        saw_variable = true;
+        sign *= *inner;
+        continue;
+      }
+      const auto factor_sign = constant_sign(factor);
+      if (!factor_sign || *factor_sign == 0) return std::nullopt;
+      sign *= *factor_sign;
+    }
+    if (!saw_variable) return std::nullopt;   // termo não-linear em x
+    slope_sign = sign;
+  }
+  return slope_sign;
+}
+
+bool known_positive_constant(const Expression& expression);   // definido abaixo (erf_tail)
+
 std::optional<Expression> arctan_tail(const Expression& expression, const Expression& variable,
                                       ExtendedKind kind) {
   std::vector<Expression> factors;
   canon_flatten(expression, NodeType::Mul, factors);
   if (factors.empty()) factors.push_back(expression);
   Rational scale(1);
+  std::vector<Expression> rest;
   const Expression* tail = nullptr;
   for (const Expression& factor : factors) {
     const auto literal = factor.try_rational();
     if (literal) { scale = canon_rat_mul(scale, *literal); continue; }
+    if (known_positive_constant(factor)) { rest.push_back(factor); continue; }
     if (tail || factor.type() != NodeType::Fn || factor.fn_kind() != FnKind::ArcTan ||
         ast_arg_count(factor) != 1 || !factor.node()->fn_payload.identity.empty())
       return std::nullopt;   // segundo átomo ou forma estranha: fora da classe documentada
     tail = &factor;
   }
   if (!tail) return std::nullopt;
-  const auto shape = calc_detail::affine_shape(ast_arg_at(*tail, 0), variable);
-  if (!shape || shape->slope.is_zero()) return std::nullopt;   // opaco/invariante: ausência
+  // Inclinação de SINAL decidível (racional ou irracional, ex.: 2/√3 da quadrática
+  // completada de 1/(x²+x+1)) — affine_shape só lê inclinações racionais e deixava a cauda
+  // arctan fora mesmo com a direção provável.
+  const auto slope_sign = affine_slope_sign(ast_arg_at(*tail, 0), variable);
+  if (!slope_sign || *slope_sign == 0) return std::nullopt;   // opaco/invariante: ausência
   if (scale.is_zero()) return number(0);
   const int side = kind == ExtendedKind::PosInfinity ? 1 : -1;
   const auto signed_coeff =
-      canon_rat_div(canon_rat_mul(scale, Rational(shape->slope.sign() * side)), Rational(2));
+      canon_rat_div(canon_rat_mul(scale, Rational(*slope_sign * side)), Rational(2));
   if (!signed_coeff) return std::nullopt;   // inalcançável (denominador=2): guarda honesta
   std::vector<Expression> terms{canon_rat_expr(*signed_coeff), constant("pi")};
-  return combine_coefficients(std::move(terms));
+  for (const Expression& extra : rest) terms.push_back(extra);
+  return calc_detail::fold_exact(make_mul(terms));
 }
 
 // [DI-INTEG/gap-D02] c·log(a·x+b) com argumento AFIM crescendo em +∞ diverge para +∞ (log não
@@ -1101,16 +1194,18 @@ std::optional<Expression> log_tail(const Expression& expression, const Expressio
 }
 
 // [ERF/caudas] DONA ÚNICA do fato matemático "constante positiva conhecida": pi>0 e e>0 são
-// DEFINIDOS positivos — dado, não palpite. Escopo mínimo fechado: os próprios átomos e POTÊNCIAS
-// delas (base positiva elevada a qualquer expoente racional permanece positiva). Qualquer outra
-// forma cai fora (fail-closed). Consumido SOMENTE pela regra nova erf_tail abaixo — nenhuma regra
-// pré-existente de cauda é tocada (bytes estáveis preservados por decisão registrada).
+// DEFINIDOS positivos — dado, não palpite. Escopo fechado: racionais positivos, os átomos e
+// POTÊNCIAS de base positiva com expoente racional (base positiva elevada a expoente racional
+// permanece positiva no real). Qualquer outra forma cai fora (fail-closed). Consumido por
+// erf_tail e arctan_tail — nenhuma regra pré-existente de cauda é tocada além de arctan_tail.
 bool known_positive_constant(const Expression& expression) {
   if (expression.is_null()) return false;
+  if (const auto literal = expression.try_rational()) return literal->sign() > 0;
   if (expr_equal(expression, constant("pi")) || expr_equal(expression, constant("e")))
     return true;
   if (expression.type() == NodeType::Pow && ast_arg_count(expression) == 2u)
-    return known_positive_constant(ast_arg_at(expression, 0));
+    return ast_arg_at(expression, 1).try_rational().has_value() &&
+           known_positive_constant(ast_arg_at(expression, 0));
   return false;
 }
 
@@ -1274,15 +1369,19 @@ std::optional<Expression> composite_tail(const Expression& expression, const Exp
         return std::nullopt;
       limits.push_back(*part.value);
     }
-    int sign = 1;
     bool any_infinite = false;
+    for (const Expression& limit_value : limits)
+      if (is_extended(limit_value)) any_infinite = true;
+    if (!any_infinite) return calc_detail::fold_exact(make_mul(limits));
+    // Com infinito presente só o SINAL importa: racionais pelo sign; constantes positivas
+    // conhecidas (π, e, potências) valem +1; qualquer outro finito não-racional é indecidível.
+    int sign = 1;
     bool any_zero = false;
     for (const Expression& limit_value : limits) {
       if (is_extended(limit_value)) {
         const ExtendedKind this_kind = extended_kind_of(limit_value);
         if (this_kind != ExtendedKind::PosInfinity && this_kind != ExtendedKind::NegInfinity)
           return std::nullopt;
-        any_infinite = true;
         if (this_kind == ExtendedKind::NegInfinity) sign = -sign;
       } else if (const auto literal = limit_value.try_rational()) {
         if (literal->is_zero()) {
@@ -1290,14 +1389,14 @@ std::optional<Expression> composite_tail(const Expression& expression, const Exp
         } else if (literal->sign() < 0) {
           sign = -sign;
         }
+      } else if (known_positive_constant(limit_value)) {
+        continue;
       } else {
-        return std::nullopt;   // fator finito não-racional (ex.: π/2): sinal não decidido aqui
+        return std::nullopt;   // fator finito de sinal não decidível: ausência honesta
       }
     }
-    if (any_infinite && any_zero) return std::nullopt;   // ∞·0: indeterminado
-    if (any_infinite)
-      return sign > 0 ? positive_infinity() : negative_infinity();
-    return calc_detail::fold_exact(make_mul(limits));
+    if (any_zero) return std::nullopt;   // ∞·0: indeterminado
+    return sign > 0 ? positive_infinity() : negative_infinity();
   }
   if (expression.type() == NodeType::Pow && ast_arg_count(expression) == 2) {
     const auto exponent = ast_arg_at(expression, 1).try_rational();

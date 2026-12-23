@@ -675,6 +675,31 @@ void test_improper_duas_semiretas() {
   check_dump(r.value, "pi", "DUAS-SEMIRETAS: valor = π EXATO");
 }
 
+// Bordas múltiplas racionais de π (Wallis/trigonométricas sobre [0, π/2]) e momentos gaussianos
+// G&R 3.331 (recorrência por partes em row_gauss_moment + cauda exponencial polinomial em limit).
+void test_pi_frac_bounds_e_momentos_gaussianos() {
+  const IntegrationResult wallis = integrate_definite(
+      pow(sin(X()), 2), IteratedRange{X(), N(0), constant("pi") / N(2)});
+  check(status_is(wallis, IntegrationStatus::Closed),
+        "PI-FRAC: ∫₀^{π/2} sen² dx fecha como Closed (borda π/2 = múltiplo racional de π)");
+  check_dump(wallis.value, "mul(1/4,pi)",
+             "PI-FRAC: ∫₀^{π/2} sen² dx = π/4 EXATO (Wallis)");
+  const IntegrationResult moment2 = integrate_definite(
+      pow(X(), 2) * exp(mul({N(-1), pow(X(), 2)})),
+      IteratedRange{X(), N(0), positive_infinity()});
+  check(status_is(moment2, IntegrationStatus::Closed),
+        "GAUSS-MOM: ∫₀^∞ x²·e^{−x²} dx fecha (recorrência por partes + cauda e^{−x²})");
+  check_dump(moment2.value, "mul(1/4,pow(pi,1/2))",
+             "GAUSS-MOM: ∫₀^∞ x²·e^{−x²} dx = √π/4 EXATO (G&R 3.331.1)");
+  const IntegrationResult moment4 = integrate_definite(
+      pow(X(), 4) * exp(mul({N(-1), pow(X(), 2)})),
+      IteratedRange{X(), N(0), positive_infinity()});
+  check(status_is(moment4, IntegrationStatus::Closed),
+        "GAUSS-MOM: ∫₀^∞ x⁴·e^{−x²} dx fecha como Closed");
+  check_dump(moment4.value, "mul(3/8,pow(pi,1/2))",
+             "GAUSS-MOM: ∫₀^∞ x⁴·e^{−x²} dx = 3√π/8 EXATO (G&R 3.331)");
+}
+
 // BUG-C (rotulo de recusa contradiz a hipotese): com 'assume b != 0' o sinal de b esta INDETERMINADO
 // — nem positivo nem negativo declarado. A causa antiga caía em NegativeParameterBranch por
 // !has_positive, nomeando um sinal negativo que ninguem declarou (literal mente contra a tabela de
@@ -1086,6 +1111,7 @@ static int symmath_suite_calculus_pole_audit() {
   scenario("improper_classicas_cap3", test_improper_classicas_cap3);
   scenario("abs_split_aditividade", test_abs_split_aditividade);
   scenario("improper_duas_semiretas", test_improper_duas_semiretas);
+  scenario("pi_frac_bounds_e_momentos_gaussianos", test_pi_frac_bounds_e_momentos_gaussianos);
   scenario("diint_nonzero_declared_names_sign_undetermined",
            test_diint_nonzero_declared_names_sign_undetermined);
   scenario("diint_detector_parametrico_estavel", test_diint_detector_parametrico_estavel);

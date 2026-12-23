@@ -1565,6 +1565,51 @@ std::optional<Expression> row_sqrt_reciprocal_linear(const Expression& e, const 
   return primitive;
 }
 
+// Momentos gaussianos G&R 3.331: ∫ x^{2n}·e^{−x²} dx por partes (u = x^{2n−1}, dv = x·e^{−x²} dx):
+//   M_k = −(x^{2k−1}/2)·e^{−x²} + ((2k−1)/2)·M_{k−1},   M_0 = (√π/2)·erf(x).
+// Só mônico −x² (expoente racional exato) e potências pares não-negativas; n = 0 delega a
+// row_erf_gauss. A recorrência constrói a forma fechada sem recursão em integrate_node
+// (trilha/depth intactos); o oráculo confirma no topo como nas demais linhas.
+std::optional<Expression> row_gauss_moment(const Expression& e, const Expression& x) {
+  std::vector<Expression> factors;
+  canon_flatten(e, NodeType::Mul, factors);
+  if (factors.size() != 2u) return std::nullopt;
+  const Expression* power_factor = nullptr;
+  const Expression* exp_factor = nullptr;
+  for (const Expression& factor : factors) {
+    if (factor.type() == NodeType::Fn && factor.fn_kind() == FnKind::Exp && ast_arg_count(factor) == 1) {
+      if (exp_factor) return std::nullopt;
+      exp_factor = &factor;
+    } else if (factor.type() == NodeType::Pow && ast_arg_count(factor) == 2 &&
+               expr_equal(ast_arg_at(factor, 0), x)) {
+      if (power_factor) return std::nullopt;
+      power_factor = &factor;
+    } else {
+      return std::nullopt;
+    }
+  }
+  if (!exp_factor || !power_factor) return std::nullopt;
+  const auto exponent = ast_arg_at(*power_factor, 1).try_rational();
+  if (!exponent || !exponent->is_integer() || exponent->sign() < 0 ||
+      !exponent->numerator().fits_long_long() || exponent->numerator().to_long_long() % 2 != 0)
+    return std::nullopt;   // só potências pares não-negativas
+  const auto dense = solver_detail::univariate_coeffs(ast_arg_at(*exp_factor, 0), x, Assumptions{});
+  if (!dense || dense->size() != 3u || !(*dense)[0].is_zero() || !(*dense)[1].is_zero() ||
+      (*dense)[2] != Rational{-1})
+    return std::nullopt;   // expoente −x² mônico exato
+  const long long n = exponent->numerator().to_long_long() / 2;
+  if (n == 0) return std::nullopt;   // e^{−x²} puro: row_erf_gauss
+  Expression moment = fold_exact(make_mul({rational(1, 2), make_pow(constant("pi"), rational(1, 2)),
+                                           make_fn(FnKind::Erf, {x})}));
+  for (long long k = 1; k <= n; ++k) {
+    const Expression boundary =
+        make_mul({rational(-1, 2), make_pow(x, number(2 * k - 1)), *exp_factor});
+    moment = fold_exact(make_add({boundary,
+                                  calc_detail::scale_by(rational(2 * k - 1, 2), moment)}));
+  }
+  return moment;
+}
+
 // Dispositivo central: ordem das linhas por especialização (recíprocas antes do escalamento e da
 // regra de potência generalistas; quociente racional ANTES do núcleo composto — cancellation
 // x/x cai na divisão, não numa proposta log arbitrária) e limite de profundidade.
@@ -1587,6 +1632,7 @@ std::optional<Expression> integrate_node(const Expression& e_in, const Expressio
       if (const auto composite = row_composite(e, x)) return composite;
       if (const auto sqrt_row = row_sqrt_quadratic(e, x, depth, trail, options)) return sqrt_row;
       if (const auto pair = row_derivative_pair(e, x)) return pair;
+      if (const auto moment = row_gauss_moment(e, x)) return moment;
       if (const auto parts = row_parts(e, x, depth, trail, options)) return parts;
       if (const auto scaled = row_scaled(e, x, depth, trail, options)) return scaled;
       if (const auto closure = calc_integ::closure_antiderivative(e, x)) {
@@ -2763,6 +2809,13 @@ void absorb_audit(AlgebraicBaseAudit& target, const AlgebraicBaseAudit& child) {
 AlgebraicBaseAudit verdict_from_base(const DensePoly& base_asc, const Expression& numerator_expr,
                                      const Expression& var, const Rational& lo, const Rational& hi) {
   AlgebraicBaseAudit audit;
+  // Colocação da base PRIMEIRO: sem raiz no intervalo fechado não há polo, qualquer que seja o
+  // numerador (log(x)/x em [1,2]: raiz 0 fora do intervalo — o numerador transcendental NÃO
+  // torna a auditoria inconclusiva; a ordem antiga recusava o caso por precaução espúria).
+  const RootPlacementKind verdict = root_placement_verdict(base_asc, lo, hi);
+  if (verdict == RootPlacementKind::OutsideOrNone) return audit;
+  if (verdict == RootPlacementKind::Inconclusive) { audit.inconclusive = true; return audit; }
+  // Raiz DENTRO: só o numerador decide (cancela ⇒ removível; transcendental ⇒ indecidível).
   if (numerator_expr.is_null()) {                          // numerator not provably polynomial
     audit.inconclusive = true;                            // fail closed: publish only what was proven
     return audit;
@@ -2775,9 +2828,7 @@ AlgebraicBaseAudit verdict_from_base(const DensePoly& base_asc, const Expression
   const DensePoly base(strip_leading_zeros(DensePoly(base_asc.rbegin(), base_asc.rend())));
   const DensePoly num_desc(strip_leading_zeros(DensePoly(numerator->rbegin(), numerator->rend())));
   if (base_divides_numerator(num_desc, base)) return audit;   // removable: claim withheld honestly
-  const RootPlacementKind verdict = root_placement_verdict(base_asc, lo, hi);
-  if (verdict == RootPlacementKind::InsideOrOnEdge) audit.proven_pole = true;
-  if (verdict == RootPlacementKind::Inconclusive) audit.inconclusive = true;
+  audit.proven_pole = true;
   return audit;
 }
 
@@ -3130,8 +3181,24 @@ IntegrationResult integrate_definite(const Expression& expression, const Iterate
    * ASSUMIDA, nunca '[exato]' — sob primitiva confirmada pelo oráculo, guarda de colisão de borda
    * e recusa quando o integrandocarrega risco de polo de catálogo. Símbolos livres ('a','b') e
    * infinitas seguem nos caminhos anteriores intactos. Decisão fail-closed registrada no ledger. */
+  // Constante real conhecida: π ou e NU, ou múltiplo RACIONAL deles (π/2, 2π, −π/4...).
+  // Antes só a forma nua casava: π/2 caía em symbolic_bounds_not_rational e as integrais de
+  // Wallis/trigonométricas sobre [0, π/2] recusavam sem motivo — a FTC-formal (com o gate de
+  // continuidade) é o mesmo canal das bordas π/e.
   const auto known_real_constant = [](const Expression& bound) {
-    return expr_equal(bound, constant("pi")) || expr_equal(bound, constant("e"));
+    std::vector<Expression> factors;
+    if (bound.type() == NodeType::Mul) canon_flatten(bound, NodeType::Mul, factors);
+    else factors.push_back(bound);
+    bool saw_constant = false;
+    for (const Expression& factor : factors) {
+      if (expr_equal(factor, constant("pi")) || expr_equal(factor, constant("e"))) {
+        if (saw_constant) return false;
+        saw_constant = true;
+        continue;
+      }
+      if (!factor.try_rational()) return false;
+    }
+    return saw_constant;
   };
   const bool lower_formal = lower_bound.try_rational().has_value() ||
                             known_real_constant(lower_bound);

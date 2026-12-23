@@ -1085,10 +1085,36 @@ std::optional<int> radicate_rank(const Expression& factor, const Expression& /*v
   return Radicate;
 }
 
+// Monômio c·x^n (n inteiro ≠ -1): primitiva c·x^(n+1)/(n+1) na linha row_power — dv viável
+// mesmo com n negativo (x^{-2} etc.), que canon_polynomial rejeita por não ser polinômio.
+std::optional<int> monomial_rank(const Expression& factor, const Expression& var) {
+  std::vector<Expression> parts;
+  canon_flatten(factor, NodeType::Mul, parts);
+  bool saw_var = false;
+  for (const Expression& part : parts) {
+    if (expr_equal(part, var)) {
+      if (saw_var) return std::nullopt;
+      saw_var = true;
+      continue;
+    }
+    if (part.type() == NodeType::Pow && ast_arg_count(part) == 2 &&
+        expr_equal(ast_arg_at(part, 0), var)) {
+      if (saw_var) return std::nullopt;
+      const auto power = ast_arg_at(part, 1).try_rational();
+      if (!power || !power->is_integer() || *power == Rational{-1}) return std::nullopt;
+      saw_var = true;
+      continue;
+    }
+    if (!part.try_rational()) return std::nullopt;   // coeficiente não-racional: fora da classe
+  }
+  return saw_var ? std::optional<int>{Algebraic} : std::nullopt;
+}
+
 std::optional<int> liate_rank(const Expression& factor, const Expression& var) {
   if (factor.type() != NodeType::Fn) {
     CanonBudget budget{256};
     if (canon_polynomial(factor, Assumptions{}, budget)) return Algebraic;
+    if (const auto mono = monomial_rank(factor, var)) return mono;
     return radicate_rank(factor, var);
   }
   if (ast_arg_count(factor) != 1) return std::nullopt;
