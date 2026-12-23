@@ -16,8 +16,7 @@ derivada `lim(((x+h)^2−x^2)/h, h, 0)` devolve `<unknown>`: o motor de
 limites é mono-variável (`CanonPoly` com coeficientes `Rational`; `eval_at`
 rejeita qualquer símbolo que não seja a variável do limite), então
 diferenças quocientes com parâmetro livre `x` estão fora do alcance.
-`lim(exp(-t),t,inf)` agora resolve como `exp(-inf)`: `inf` é símbolo livre
-(≠ `infinity`/`oo`, que viram `+∞`), e a camada de continuidade simbólica
-devolve a forma parâmetro-dependente — mesma classe de `lim(x^2, x, a)` →
-`a^2`. Calcular derivada *só* com limites exigiria generalizar o motor de
-limites para coeficientes simbólicos — feature de lib, não de borda.
+`lim(exp(-t),t,inf)` resolve como `0`: `inf` é alias de `+∞` na borda
+(como `infinity`/`oo`), então a cauda exponencial decide — não é mais
+símbolo livre. Calcular derivada *só* com limites exigiria generalizar o
+motor de limites para coeficientes simbólicos — feature de lib, não de borda.

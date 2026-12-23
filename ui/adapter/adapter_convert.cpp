@@ -412,8 +412,8 @@ bool convert_symbol(const sm_parse_ctx& pc, const sm_node& nd, Expression* out) 
     *out = constant("gamma");   /* constante de Euler–Mascheroni (∫₀^∞ log(x)·e^{−x} = −γ) */
     return true;
   }
-  if (name == "infinity" || name == "oo") {
-    *out = positive_infinity();   /* literal Extended da casa; -infinity/-oo chegam como Mul(-1, infinity) */
+  if (name == "infinity" || name == "oo" || name == "inf") {
+    *out = positive_infinity();   /* literal Extended da casa; -infinity/-oo/-inf chegam como Mul(-1, infinity) */
     return true;
   }
   *out = symbol(name);
