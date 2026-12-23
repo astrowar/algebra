@@ -1,0 +1,17 @@
+diff(abs(x), x)recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(abs(x^2), x)recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(abs(x + 1), x)recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(sign(x), x)recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(floor(x), x)recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(abs(x), x, 2)recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(gamma(x), x)recusado: operacao nao suportada pelo motor <differentiate_absent>
+eval(diff(abs(x), x))recusado: entrada invalida para esta operacao <differentiate_absent>
+eval(diff(sign(x), x))recusado: entrada invalida para esta operacao <differentiate_absent>
+intg(abs(x), x)recusado: operacao nao suportada pelo motor <no_verified_primitive>
+intg(sign(x), x)recusado: operacao nao suportada pelo motor <no_verified_primitive>
+intg(floor(x), x)recusado: operacao nao suportada pelo motor <no_verified_primitive>
+intg(gamma(x), x)recusado: operacao nao suportada pelo motor <no_verified_primitive>
+intg(sin(x^2), x)recusado: operacao nao suportada pelo motor <no_verified_primitive>
+diff(sin(x), x)[exato] cos(x)
+diff(abs(x), x, 0)recusado: entrada invalida para esta operacao <diff_order_not_positive_int>
+diff(x, y)recusado: operacao nao suportada pelo motor <function_status_undeclared>

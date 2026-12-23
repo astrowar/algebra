@@ -492,9 +492,9 @@ bool convert_fn(const sm_parse_ctx& pc, const sm_node& nd, Expression* out) {
           return true;
         }
         if (rsn != nullptr) return conv_refuse(rsn);
-        Expression r = value_of(differentiate(func, variable, order));
-        if (r.is_null()) return conv_refuse("differentiate_absent");
-        *out = r;
+        const Result<Expression> diff_result = differentiate(func, variable, order);
+        if (!ok(diff_result)) return conv_refuse("differentiate_absent");
+        *out = value_of(diff_result);
         return true;
       }
     }

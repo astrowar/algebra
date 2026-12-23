@@ -2290,3 +2290,10 @@ em `ast_args.hpp` (π/e, potências de expoente ≥ 0; recusa base negativa frac
 `inf + sqrt(-2)` dobrava errado para +infinity antes) usado por `fold_sum`,
 `candidate_impl` (Add e Mul, qualquer número de infinitos); `∞ − ∞`, `0·∞`, `∞ + I`
 e `∞ + x` ficam indeterminados/honestos.
+
+## 440_diff_intg_recusas
+Recusas honestas de `diff`/`intg` que abortavam (rc=127, trap em value_of sobre
+Error): `diff(abs(x), x)`, `diff(sign(x), x)`, `diff(floor(x), x)`, `diff(gamma(x), x)`
+em forma-comando e `eval(diff(...))`. `differentiate` devolve Error{NotSupported}
+e o adapter agora publica `differentiate_absent` (comando) em vez de trapar.
+`intg(abs/sign/floor/gamma, x)` e `intg(sin(x^2), x)` seguem `no_verified_primitive`.

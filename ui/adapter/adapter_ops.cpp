@@ -370,7 +370,19 @@ sm_status op_diff(const char* const* argv, int argc, sm_result* out) {
         return SYM_OP_NOT_SUPPORTED;
       }
     }
-    result = value_of(differentiate(f, x, order));
+    const Result<Expression> diff_result = differentiate(f, x, order);
+    if (!ok(diff_result)) {
+      /* differentiate devolve Error (ex.: abs/sign/floor fora das regras): recusa
+       * nomeada, nunca value_of sobre Error (trap) nem o antigo is_null() morto. */
+      const Error& err = error_of(diff_result);
+      if (err.kind == FailureKind::InvalidArgument) {
+        copy_capped("diff_invalid_argument", out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+        return SYM_OP_INVALID_ARG;
+      }
+      copy_capped("differentiate_absent", out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+      return SYM_OP_NOT_SUPPORTED;
+    }
+    result = value_of(diff_result);
   out->n_entries = 1;
   out->exact = true;
   if (result.is_null()) {
