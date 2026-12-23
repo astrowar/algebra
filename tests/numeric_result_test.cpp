@@ -231,6 +231,24 @@ void scenario_nomes_status_e_guardas() {
         "[GUARDA] n_value_complex com digitos<0 => Error InvalidArgument");
 }
 
+// Maximização é minimização do negativo: find_maximum/n_maximize publicam o valor
+// no sinal original (SHC-214) e o escopo Local; tabela de OptimizationScope completa.
+void scenario_maximizacao_e_scope() {
+  const Expression x = symbol("x");
+  const OptimizationResult maximo =
+      find_maximum(make_add({make_mul({number(-1), make_pow(x, number(2))}), number(3)}),
+                     std::vector<StartPoint>{StartPoint{x, number(1)}});
+  check(maximo.status == NumericStatus::Converged && !maximo.point.empty(),
+        "[MAX] find_maximum(-x^2+3) converge a partir de 1");
+  if (maximo.status == NumericStatus::Converged)
+    check(maximo.value.value == Rational(3), "[MAX] valor publicado no sinal original (=3, não -3)");
+  const OptimizationResult n_max = n_maximize(make_add({make_mul({number(-1), make_pow(x, number(2))}), number(3)}), {x});
+  check(n_max.status == NumericStatus::Converged && n_max.value.value == Rational(3),
+        "[MAX] n_maximize(-x^2+3) = 3");
+  check(std::string(optimization_scope_name(OptimizationScope::Local)) == "local", "[NOME] local");
+  check(std::string(optimization_scope_name(OptimizationScope::GlobalAttempt)) == "global-attempt", "[NOME] global-attempt");
+}
+
 }  // namespace
 
 static int symmath_suite_numeric_result() {
@@ -241,6 +259,7 @@ static int symmath_suite_numeric_result() {
   scenario("rollout_faces", scenario_rollout_faces);
   scenario("n_sum_semi_infinito", scenario_n_sum_semi_infinito);
   scenario("nomes_status_e_guardas", scenario_nomes_status_e_guardas);
+  scenario("maximizacao_e_scope", scenario_maximizacao_e_scope);
   return report("numeric-result valida o contrato unificado");
 }
 

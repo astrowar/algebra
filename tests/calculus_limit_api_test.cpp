@@ -1,0 +1,91 @@
+// calculus_limit_api — cobertura de src/calculus/limit.cpp (porta pública `limit`):
+// nomes de DirectionKind/LimitStatus, guardas de entrada, forma-equação de alvo
+// (ambos os lados), política Always de condições e limit_nested vazio.
+#include "harness.hpp"
+
+#include <symmath/calculus/limit.hpp>
+#include <symmath/core/assumptions.hpp>
+#include <symmath/core/expression.hpp>
+
+using namespace symmath;
+using namespace symmath::testing;
+
+namespace {
+
+Expression X() { return symbol("x"); }
+
+void scenario_nomes() {
+  check(std::string(direction_kind_name(DirectionKind::TwoSided)) == "two-sided", "[NOME] two-sided");
+  check(std::string(direction_kind_name(DirectionKind::FromAbove)) == "from-above", "[NOME] from-above");
+  check(std::string(direction_kind_name(DirectionKind::FromBelow)) == "from-below", "[NOME] from-below");
+  check(std::string(direction_kind_name(DirectionKind::Complex)) == "complex", "[NOME] complex");
+  check(std::string(direction_kind_name(DirectionKind::Angle)) == "angle", "[NOME] angle");
+  check(std::string(limit_status_name(LimitStatus::Exists)) == "exists", "[NOME] exists");
+  check(std::string(limit_status_name(LimitStatus::DoesNotExist)) == "does-not-exist", "[NOME] does-not-exist");
+  check(std::string(limit_status_name(LimitStatus::Bounded)) == "bounded", "[NOME] bounded");
+  check(std::string(limit_status_name(LimitStatus::Unknown)) == "unknown", "[NOME] unknown");
+}
+
+void scenario_guardas_de_entrada() {
+  // Expressão nula ou variável não-Symbol: InvalidArgument tipado, nunca trap.
+  check(limit(Expression(), limit_point(X(), number(1))).failure == FailureKind::InvalidArgument,
+        "[GUARDA] limit com expressão nula => InvalidArgument");
+  check(limit(X(), limit_point(number(2), number(1))).failure == FailureKind::InvalidArgument,
+        "[GUARDA] limit com variável não-Symbol => InvalidArgument");
+  // Aproximado (~) como entrada: contrato "nunca aproxima" é validado.
+  check(limit(approximate(Numeric{1.5}), limit_point(X(), number(1))).failure ==
+            FailureKind::InvalidArgument,
+        "[GUARDA] limit de valor aproximado => InvalidArgument");
+  // Direções Complex/Angle sem algoritmo: Unknown honesto (ausência, não palpite).
+  Direction complex_dir; complex_dir.kind = DirectionKind::Complex;
+  const LimitResult r_complex = limit(X(), LimitPoint{X(), number(0), complex_dir});
+  check(r_complex.status == LimitStatus::Unknown && r_complex.failure == FailureKind::None,
+        "[DIRECAO] Complex sem algoritmo => Unknown honesto");
+  Direction angle_dir; angle_dir.kind = DirectionKind::Angle;
+  const LimitResult r_angle = limit(X(), LimitPoint{X(), number(0), angle_dir});
+  check(r_angle.status == LimitStatus::Unknown, "[DIRECAO] Angle sem algoritmo => Unknown honesto");
+}
+
+void scenario_forma_equacao_de_alvo() {
+  const Expression poly = make_add({make_pow(X(), number(2)), number(1)});
+  // x == a ≡ a (forma-equação normalizada na entrada de limit()).
+  const LimitResult via_eq = limit(poly, limit_point(X(), cond_equal(X(), number(3))));
+  check(via_eq.status == LimitStatus::Exists && expr_equal(via_eq.value, number(10)),
+        "[EQUACAO] lim(x^2+1, x, x==3) = 10");
+  // Lado trocado: a == x ≡ a.
+  const LimitResult via_eq_swapped = limit(poly, limit_point(X(), cond_equal(number(3), X())));
+  check(via_eq_swapped.status == LimitStatus::Exists && expr_equal(via_eq_swapped.value, number(10)),
+        "[EQUACAO] lim(x^2+1, x, 3==x) = 10 (lados trocados)");
+}
+
+void scenario_politica_always_condicoes() {
+  // Cancelamento com política Always registra var- != alvo como condição.
+  LimitOptions always;
+  always.conditions = ConditionPolicy::Always;
+  const Expression ratio = make_mul({make_add({make_pow(X(), number(2)), number(-1)}),
+                                     make_pow(make_add({X(), number(-1)}), number(-1))});
+  const LimitResult r = limit(ratio, limit_point(X(), number(1)), Assumptions{}, always);
+  check(r.status == LimitStatus::Exists && expr_equal(r.value, number(2)),
+        "[ALWAYS] lim((x^2-1)/(x-1), x, 1) = 2 com política Always");
+  check(!r.conditions.empty(), "[ALWAYS] cancelamento registra condição nonzero(x-1)");
+}
+
+void scenario_limit_nested_vazio() {
+  const LimitResult r = limit_nested(X(), std::vector<LimitPoint>{});
+  check(r.failure == FailureKind::InvalidArgument,
+        "[NESTED] limit_nested com lista vazia => InvalidArgument");
+}
+
+}  // namespace
+
+static int symmath_suite_calculus_limit_api() {
+  std::cout << "SymMath — CALCULUS-LIMIT-API (porta pública limit)\n";
+  scenario("nomes", scenario_nomes);
+  scenario("guardas_de_entrada", scenario_guardas_de_entrada);
+  scenario("forma_equacao_de_alvo", scenario_forma_equacao_de_alvo);
+  scenario("politica_always_condicoes", scenario_politica_always_condicoes);
+  scenario("limit_nested_vazio", scenario_limit_nested_vazio);
+  return report("calculus_limit_api valida a porta limit");
+}
+
+SYM_MATH_REGISTER("calculus_limit_api", "calculus", symmath_suite_calculus_limit_api)
