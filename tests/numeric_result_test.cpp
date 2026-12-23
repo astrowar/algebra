@@ -131,6 +131,56 @@ void scenario_rollout_faces() {
         "[F2/rollout] approximate não-confiável entra como ausência; status espelha a fonte");
 }
 
+// n_sum semi-infinito (accelerated_sum): métodos explícitos, gaps declarados e
+// publicações alternante/razão. Cobertura linha a linha de src/numeric/sum.cpp.
+void scenario_n_sum_semi_infinito() {
+  const Expression k = symbol("k");
+  const Expression oo = positive_infinity();
+  // Alternante decrescente: sum (-1)^k/k = -log(2) (valor dentro da cota 1/12).
+  const Expression alt = make_mul({make_pow(number(-1), k), make_pow(k, number(-1))});
+  const NSumResult alt_auto = n_sum(alt, k, number(1), oo);
+  check(alt_auto.converged() && alt_auto.method_used == SumMethod::AlternatingSigns,
+        "[NSUM] alternante decrescente publica AlternatingSigns (Auto)");
+  check(std::string(sum_method_name(alt_auto.method_used)) == "alternating-signs",
+        "[NSUM] nome diagnosticável do método alternante");
+  NSumOptions opt_alt; opt_alt.method = SumMethod::AlternatingSigns;
+  check(n_sum(alt, k, number(1), oo, number(1), opt_alt).method_used == SumMethod::AlternatingSigns,
+        "[NSUM] método AlternatingSigns explícito respeitado");
+  // Geométrica linear-recorrente: gap nulo degenera o ε de Wynn — publicação Direct cotada.
+  const Expression geo = make_pow(rational(1, 2), k);
+  const NSumResult geo_wynn = [&] {
+    NSumOptions o; o.method = SumMethod::WynnEpsilon;
+    return n_sum(geo, k, number(0), oo, number(1), o);
+  }();
+  check(geo_wynn.converged() && geo_wynn.method_used == SumMethod::Direct,
+        "[NSUM] geométrica degenera Wynn (gap nulo) e publica Direct cotada");
+  // Gaps declarados: EulerMaclaurin/Direct semi-infinitos recusam com status honesto.
+  NSumOptions opt_em; opt_em.method = SumMethod::EulerMaclaurin;
+  const NSumResult gap_em = n_sum(geo, k, number(0), oo, number(1), opt_em);
+  check(!gap_em.converged() && gap_em.method_used == SumMethod::Auto &&
+            std::string(sum_method_name(SumMethod::EulerMaclaurin)) == "euler-maclaurin",
+        "[NSUM] EulerMaclaurin semi-infinito é gap declarado (NotConverged, sem palpite)");
+  NSumOptions opt_direct; opt_direct.method = SumMethod::Direct;
+  check(!n_sum(geo, k, number(0), oo, number(1), opt_direct).converged(),
+        "[NSUM] Direct semi-infinito é gap declarado");
+  // Harmônica diverge: sem razão cotada e sem alternância — ausência (não Diverged: sem crescimento).
+  const NSumResult harm = n_sum(make_pow(k, number(-1)), k, number(1), oo);
+  check(!harm.converged() && harm.method_used == SumMethod::Auto,
+        "[NSUM] harmônica sem cotas não publica valor");
+  // Crescente (2^k): evidência de crescimento → Diverged.
+  const NSumResult growing = n_sum(make_pow(number(2), k), k, number(0), oo);
+  check(!growing.converged() && growing.status == NumericStatus::Diverged,
+        "[NSUM] série crescente é reportada Diverged");
+  // Finita segue a acumulação exata (55 = sum 1..10).
+  const NSumResult finite = n_sum(k, k, number(1), number(10));
+  check(finite.converged() && finite.value.value == Rational(55),
+        "[NSUM] soma finita exata 1+..+10 = 55");
+  // Nomes dos métodos (tabela completa).
+  check(std::string(sum_method_name(SumMethod::Auto)) == "auto", "[NSUM] nome auto");
+  check(std::string(sum_method_name(SumMethod::Direct)) == "direct", "[NSUM] nome direct");
+  check(std::string(sum_method_name(SumMethod::WynnEpsilon)) == "wynn-epsilon", "[NSUM] nome wynn-epsilon");
+}
+
 }  // namespace
 
 static int symmath_suite_numeric_result() {
@@ -139,6 +189,7 @@ static int symmath_suite_numeric_result() {
   scenario("ponte_find_root", scenario_ponte_find_root);
   scenario("ponte_roots_ausencia", scenario_ponte_roots_ausencia);
   scenario("rollout_faces", scenario_rollout_faces);
+  scenario("n_sum_semi_infinito", scenario_n_sum_semi_infinito);
   return report("numeric-result valida o contrato unificado");
 }
 
