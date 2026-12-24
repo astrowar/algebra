@@ -1497,11 +1497,13 @@ std::optional<std::pair<Expression, Expression>> affine_expr_coeffs(const Expres
 // [LAMBERT] log(a·x+b) == c·x+d  e  exp(a·x+b) == c·x+d  (a,b,c,d livres de var, a≠0, c≠0):
 //   log: a·x+b = e^(c·x+d)  ⇒  x = −W(−(c/a)·e^(d−(c/a)·b))/c − b/a
 //   exp: e^(a·x+b) = c·x+d  ⇒  x = −W(−(a/c)·e^(b−(a/c)·d))/a − d/c
-// W principal (ramo W_0): demais ramos (W_−1 real; infinitos sobre ℂ) ficam fora —
-// status Unknown (parcial honesto, precedente exp(x)==2). c==0 cai nas rotas de valor.
+// Sob Complex, publicam-se os dois ramos REAIS (W_0 e W_−1: qualquer ramo de W dá raiz
+// genuína da equação); sob Real, só W_0 — decidir se o argumento está em [−1/e, 0)
+// (existência do ramo W_−1 real) é indecidível em geral. Status Unknown nos dois casos
+// (réplicas complexas infinitas fora). c==0 cai nas rotas de valor.
 std::optional<SolutionSet> lambert_route(const Expression& equation, const Expression& var,
                                          const Expression& lhs, const Expression& rhs,
-                                         bool is_log) {
+                                         const SolveOptions& options, bool is_log) {
   const auto arg_coeffs = affine_expr_coeffs(ast_arg_at(lhs, 0), var);
   const auto rhs_coeffs = affine_expr_coeffs(rhs, var);
   if (!arg_coeffs || !rhs_coeffs) return std::nullopt;
@@ -1510,18 +1512,28 @@ std::optional<SolutionSet> lambert_route(const Expression& equation, const Expre
   if (A.is_null() || B.is_null() || C.is_null() || D.is_null() ||
       expr_equal(A, number(0)) || expr_equal(C, number(0)))
     return std::nullopt;
+  Expression w_arg;
   Expression root;
   if (is_log) {
-    const Expression w_arg = (-C / A) * make_fn(FnKind::Exp, {D - (C / A) * B});
+    w_arg = (-C / A) * make_fn(FnKind::Exp, {D - (C / A) * B});
     root = -make_fn(FnKind::LambertW, {w_arg}) / C;
     if (!expr_equal(B, number(0))) root = root - B / A;
   } else {
-    const Expression w_arg = (-A / C) * make_fn(FnKind::Exp, {B - (A / C) * D});
+    w_arg = (-A / C) * make_fn(FnKind::Exp, {B - (A / C) * D});
     root = -make_fn(FnKind::LambertW, {w_arg}) / A;
     if (!expr_equal(D, number(0))) root = root - D / C;
   }
-  SolutionSet solved = closed_set(wrap(var, {root}));
-  solved.status = SolveStatus::Unknown;   // ramo principal apenas: completude não provada
+  std::vector<Expression> roots{root};
+  if (options.domain != SolveDomain::Real) {
+    // Segundo ramo real W_−1: raiz genuína sobre ℂ (argumento nunca é 0: c≠0).
+    Expression root_m1 = is_log ? -make_fn(FnKind::LambertWm1, {w_arg}) / C
+                                : -make_fn(FnKind::LambertWm1, {w_arg}) / A;
+    if (is_log && !expr_equal(B, number(0))) root_m1 = root_m1 - B / A;
+    if (!is_log && !expr_equal(D, number(0))) root_m1 = root_m1 - D / C;
+    roots.push_back(root_m1);
+  }
+  SolutionSet solved = closed_set(wrap(var, roots));
+  solved.status = SolveStatus::Unknown;   // réplicas complexas infinitas: completude não provada
   TRACE_STEP(is_log ? "solve/lambert_log_affine" : "solve/lambert_exp_affine", equation,
              list({root}), "LAMBERT: log/exp afim vs afim ⇒ ramo principal W_0 (demais ramos fora)");
   return solved;
@@ -1542,10 +1554,10 @@ std::optional<SolutionSet> exp_log_equation_set(const Expression& equation, cons
     routed = exp_sum_route(equation, var, lhs, rhs, options);   // exp(A)+exp(−A)=c
   else if (is_outer_fn(lhs, FnKind::Exp)) {
     routed = exp_side_route(equation, var, lhs, rhs, assumptions, options);
-    if (!routed) routed = lambert_route(equation, var, lhs, rhs, false);
+    if (!routed) routed = lambert_route(equation, var, lhs, rhs, options, false);
   } else if (is_outer_fn(lhs, FnKind::Log)) {
     routed = log_side_route(equation, var, lhs, rhs, assumptions, options);
-    if (!routed) routed = lambert_route(equation, var, lhs, rhs, true);
+    if (!routed) routed = lambert_route(equation, var, lhs, rhs, options, true);
   }
   else if (lhs.type() == NodeType::Pow && ast_arg_count(lhs) == 2)
     routed = power_value_route(equation, var, lhs, rhs, assumptions, options);   // [SOLV-F3 fatia-2]
