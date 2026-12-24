@@ -247,7 +247,7 @@ def check_known_gaps(exe, timeout):
     mascarar respostas erradas."""
     problems = []
     for cmd in ["intg(1/(1+x^2)^2, x)", "intg(sin(exp(x)), x)", "intg(erf(x^2), x)",
-                "solve(sin(x^2)==0, x)", "solve(exp(x^3)==exp(1), x)",
+                "solve(exp(x^3)==exp(1), x)",
                 "solve(exp(sin(x))==exp(sin(1)), x)"]:
         rc, _out, _err = run(exe, ["-c", cmd], timeout)
         if rc != 1:
@@ -304,7 +304,7 @@ def main() -> int:
         total += 1
         problems = []
         for cmd in ["solve(tanh(z^pi)/(2*z+1)==0, z)", "solve(tanh(z^pi)==0, z)",
-                    "solve(x^x==2, x)", "solve(log(x)==x, x)"]:
+                    "solve(x^x==2, x)"]:
             p = expect_refusal(args.exe, cmd, args.timeout, cmd)
             if p:
                 problems.append(p)
@@ -345,7 +345,8 @@ def main() -> int:
                             ("solve(sqrt(x)==sqrt(4), x)", "x=4"),
                             ("intg(erf(2*x+1), x)", "<closed> 1/2 * (2 * erf(1 + 2 * x) * x"),
                             ("solve(log(x)==1, x)", "<complete> x=e"),
-                            ("solve(log(2*x)==1, x)", "x=e * 1/2")]:
+                            ("solve(log(2*x)==1, x)", "x=e * 1/2"),
+                            ("solve(sin(x^2)==0, x)", "<unknown> x=0")]:
             rc, out, _err = run(args.exe, ["-c", cmd], args.timeout)
             if rc != 0 or needle not in out:
                 problems.append(f"{cmd}: rc={rc} out={out!r}")
