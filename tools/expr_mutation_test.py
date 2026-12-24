@@ -359,7 +359,7 @@ def main() -> int:
         total += 1
         problems = []
         for cmd, needle in [
-                ("solve(log(x) == (x+1)/(e+1), x)", "W(-(e + 1)^(-1) * exp((e + 1)^(-1))")),
+                ("solve(log(x) == (x+1)/(e+1), x)", "W(-(e + 1)^(-1) * exp((e + 1)^(-1)))"),
                 ("solve(exp(x) == x+1, x)", "-W(-exp(-1)) - 1"),
                 ("solve(log(x) == x/2 + 1, x)", "-2 * W(-1/2 * e)"),
                 ("diff(W(x), x)", "W(x) * x^(-1) * (1 + W(x))^(-1)")]:
