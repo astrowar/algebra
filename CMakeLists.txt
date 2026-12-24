@@ -1,5 +1,36 @@
 cmake_minimum_required(VERSION 3.16)
+
+# Compilador padrão do projeto: GCC 13, quando disponível no PATH. Avaliado ANTES de
+# project() e só quando CMAKE_CXX_COMPILER ainda não está definido: um -D explícito
+# (cache ou CLI, ex.: clang++ ou MinGW) sempre vence, e sem g++-13 a detecção padrão
+# do CMake decide. Build-dirs já configurados mantêm o compilador em cache.
+if(NOT DEFINED CMAKE_CXX_COMPILER)
+  find_program(SYMMATH_GXX_13 g++-13)
+  if(SYMMATH_GXX_13)
+    set(CMAKE_CXX_COMPILER "${SYMMATH_GXX_13}" CACHE FILEPATH "C++ compiler" FORCE)
+  endif()
+endif()
+
 project(symmath VERSION 0.6.0 LANGUAGES CXX)
+
+# Paralelismo padrão de `cmake --build` sem -j/--parallel: sem CMAKE_BUILD_PARALLEL_LEVEL,
+# o default fica a cargo do gerador — Ninja paraleliza, mas Unix Makefiles (preset
+# wsl-embed) e MinGW Makefiles compilam em thread única. O valor acompanha os núcleos
+# lógicos, com piso 4 (mesmo critério do alvo check) e TETO FORÇADO de 8 jobs;
+# um -D explícito no cache resiste a reconfigure. Reconfigurar um build-dir existente
+# aplica o valor novo.
+cmake_host_system_information(RESULT SYMMATH_NCORES_BUILD QUERY NUMBER_OF_LOGICAL_CORES)
+if(NOT DEFINED CMAKE_BUILD_PARALLEL_LEVEL)
+  if(SYMMATH_NCORES_BUILD GREATER 8)
+    set(SYMMATH_DEFAULT_BUILD_JOBS 8)
+  elseif(SYMMATH_NCORES_BUILD GREATER 4)
+    set(SYMMATH_DEFAULT_BUILD_JOBS ${SYMMATH_NCORES_BUILD})
+  else()
+    set(SYMMATH_DEFAULT_BUILD_JOBS 4)
+  endif()
+  set(CMAKE_BUILD_PARALLEL_LEVEL ${SYMMATH_DEFAULT_BUILD_JOBS} CACHE STRING
+      "Paralelismo padrão de cmake --build (sem -j/--parallel)")
+endif()
 
 set(CMAKE_CXX_STANDARD 23)   # arbitragem do dono: recursos modernos (variant/conversões) na resolução da bagunça da API
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
