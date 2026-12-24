@@ -216,3 +216,26 @@ Correção (pins `nv11`/`nv12` em tests/transcendent_test.cpp):
   corrigidos em §7). Restantes conhecidos (não fatais): `numv_sum_bound` usa a fórmula
   do produto (conservadora, só infla bound), `fold_fn_trans` publica ilha sem bound por
   contrato D29, e as pontes de `result.cpp` perdem alguns avisos/métodos.
+
+## 8. Medição F6 (sizeof/align) — pré-requisito da decisão de união
+
+Medição executada (probe contra `build/libsymmath.a`, host binary64):
+
+```
+sizeof(Node)          = 88 B   alignof(Node)          = 8
+sizeof(Expression)    =  8 B   alignof(Expression)    = 8   (handle intrusivo, 1 ponteiro)
+sizeof(NumericValue)  = 56 B   alignof(NumericValue)  = 8
+sizeof(Rational)      = 48 B
+sizeof(Integer)       = 24 B
+```
+
+Implicação: o payload atual da união é `Rational` (48 B). Incorporar
+`NumericValue` (56 B) como membro da união elevaria o teto do payload para
+56 B e o `Node` para **96 B** — acima do pin vigente `[CONTRACT-NODE-BUDGET]
+sizeof(Node) <= 88 B` (histórico 192→96→104→88). Portanto F6, na forma
+"NumericValue no lugar de rational+double+extended", **custa +8 B/nó** e exige
+reabrir o pin com justificativa medida (RAM em expressões grandes: 8 B × N nós).
+Alternativa sem custo de layout: manter `NumericValue` como facade sobre o
+payload atual (estado vigente desde F1/F2). Decisão de layout segue pendente
+do dono; o teto Bernoulli 50 e o adiamento da união deixam de ser
+"provisórios por falta de medição" — a medição está acima.
