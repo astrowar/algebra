@@ -389,6 +389,11 @@ std::optional<Expression> lambert_self_identity(FnKind kind,
   if (arg.type() == NodeType::Constant && arg.symbol_identity().text() == "e")
     return kind == FnKind::LambertW ? std::optional<Expression>{number(1)} : std::nullopt;
     // W_0(e)=1; W_−1(e) não existe (domínio [−1/e, 0)).
+  // Ponto de ramificação compartilhado: W_0(−1/e) = W_−1(−1/e) = −1
+  // (as duas formas de −1/e: −exp(−1) e −e^(−1)).
+  if (equivalent(arg, number(-1) * make_fn(FnKind::Exp, {number(-1)})) ||
+      equivalent(arg, number(-1) * make_pow(euler(), number(-1))))
+    return std::optional<Expression>{number(-1)};
   if (arg.type() != NodeType::Mul) return std::nullopt;
   std::vector<Expression> factors;
   canon_flatten(arg, NodeType::Mul, factors);
