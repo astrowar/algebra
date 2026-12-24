@@ -76,6 +76,36 @@ FnDigitization fn_double(FnKind kind, double arg) {
       result = w;
       break;
     }
+    case FnKind::LambertWm1: {
+      // W_−1 (segundo ramo real): Newton-Raphson em f(w) = w·e^w − x com a
+      // salvaguarda w < −1 (iterada que cruza −1 volta para (w−1)/2). Domínio
+      // real [−1/e, 0); fora dele DomainError (nunca NaN). Chute: log(−x), refinado
+      // por log(−x) − log(−log(−x)) para x > −0.1.
+      const double minus_inv_e = -1.0 / std::exp(1.0);
+      if (arg < minus_inv_e || arg >= 0.0) return FnDigitization{FnDigitization::Status::DomainError};
+      if (arg == minus_inv_e) return FnDigitization{FnDigitization::Status::Value, -1.0};
+      double w = std::log(-arg);
+      if (arg > -0.1) w = std::log(-arg) - std::log(-std::log(-arg));
+      bool converged = false;
+      for (int iter = 0; iter < 100; ++iter) {
+        const double ew = std::exp(w);
+        const double df = ew * (w + 1.0);
+        if (!std::isfinite(ew) || df == 0.0) return FnDigitization{FnDigitization::Status::DomainError};
+        double w_new = w - (w * ew - arg) / df;
+        if (!std::isfinite(w_new)) return FnDigitization{FnDigitization::Status::DomainError};
+        if (w_new > -1.0) w_new = (w - 1.0) / 2.0;   // salvaguarda: ramo é (−∞, −1)
+        const double step = std::fabs(w_new - w);
+        w = w_new;
+        if (step <= 1e-13 * std::max(1.0, std::fabs(w)) &&
+            std::fabs(w * std::exp(w) - arg) <= 1e-12 * (1.0 + std::fabs(arg))) {
+          converged = true;
+          break;
+        }
+      }
+      if (!converged) return FnDigitization{FnDigitization::Status::DomainError};
+      result = w;
+      break;
+    }
     case FnKind::Floor: result = std::floor(arg); break;
     case FnKind::Sign: result = arg > 0.0 ? 1.0 : arg < 0.0 ? -1.0 : 0.0; break;
     default: return FnDigitization{FnDigitization::Status::Unsupported};

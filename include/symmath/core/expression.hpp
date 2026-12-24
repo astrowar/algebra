@@ -106,7 +106,11 @@ enum class FnKind {
   // [LAMBERT] APPEND-ONLY: W(x) = função de Lambert principal (ramo W_0: W·e^W = x).
   // Derivada W(u)/(u(1+W(u)))·u' (DerivShape::LambertW). Fecha log(A)==afim e
   // exp(A)==afim em solve (ramo principal; demais ramos ficam fora — status Unknown).
-  LambertW
+  LambertW,
+  // [LAMBERT] APPEND-ONLY: Wm1(x) = função de Lambert segundo ramo real (W_−1:
+  // W·e^W = x, domínio [−1/e, 0), W_−1(−1/e) = −1, W_−1 → −∞ em 0−). Mesma
+  // derivada de W_0 (DerivShape::LambertW); numérico via Newton-Raphson em fn_double.
+  LambertWm1
 };
 
 /// Borda de parsing: converte um nome externo no enumerador do catálogo.

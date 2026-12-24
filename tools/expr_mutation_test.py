@@ -372,6 +372,27 @@ def main() -> int:
             print("FALHOU lambert: " + "; ".join(problems))
         else:
             print("ok lambert (log/exp afim vs afim via W principal)")
+    if selected("lambert_notables"):
+        # Tabela de notaveis (W_0 e W_-1) + identidade W(x)*e^W(x) ~= x via numv.
+        # Correcao da tabela de referencia: W_-1(-2/e^2) = -2 (nao -1/e^2).
+        total += 1
+        problems = []
+        for cmd, needle in [
+                ("numv(W(1))", "~0.567143"), ("numv(W(e))", "~1.000000"),
+                ("numv(W(-0.3))", "~-0.489402"), ("numv(W(2*exp(2)))", "~2.000000"),
+                ("numv(Wm1(-0.1))", "~-3.577152"), ("numv(Wm1(-2/exp(2)))", "~-2.000000"),
+                ("numv(Wm1(-3/exp(3)))", "~-3.000000"), ("numv(Wm1(-0.01))", "~-6.472775"),
+                ("numv(W(3)*exp(W(3)))", "~3.000000"),
+                ("numv(W(2)*exp(W(2)))", "~2.000000"),
+                ("numv(Wm1(-0.1)*exp(Wm1(-0.1)))", "~-0.100000")]:
+            rc, out, _err = run(args.exe, ["-c", cmd], args.timeout)
+            if needle not in out:
+                problems.append(f"{cmd}: esperado {needle!r}, obtido out={out!r}")
+        if problems:
+            failures += 1
+            print("FALHOU lambert_notables: " + "; ".join(problems))
+        else:
+            print("ok lambert_notables (tabela W_0/W_-1 + identidade W*e^W)")
     if selected("inversion"):
         # Funcao no RHS (1==log(x)) e definicao fora (a=b-1, b=2): rotas leem o
         # LHS como lado funcional; o retry com lados trocados + dobra de value

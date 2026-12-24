@@ -996,6 +996,26 @@ std::optional<Expression> row_erf_primitive(const Expression& e, const Expressio
   return scale_by(canon_rat_expr(one_over(affine->slope)), body);
 }
 
+/* [LAMBERT-PRIM] ∫W(u) du = (u/W(u))·(W(u)² − W(u) + 1) — mesma primitiva de
+ * e^W·(W²−W+1) via e^W = u/W, na forma que o ORÁCULO verifica só com a regra de
+ * derivada (sem identidade W·e^W = u na camada canônica): d/du[(u/W)(W²−W+1)]
+ * = (W²−W+1)/(1+W) + (2W−1)/(1+W) = W. Vale para os dois ramos reais.
+ * Só argumento AFIM u = a·x+b (a≠0): escala por 1/a. u não-afim: ausência honesta. */
+std::optional<Expression> row_lambert(const Expression& e, const Expression& x) {
+  if (e.type() != NodeType::Fn || (e.fn_kind() != FnKind::LambertW && e.fn_kind() != FnKind::LambertWm1) ||
+      ast_arg_count(e) != 1)
+    return std::nullopt;
+  const Expression u = ast_arg_at(e, 0);
+  const auto affine = affine_shape(u, x);
+  if (!affine || affine->slope.is_zero()) return std::nullopt;
+  const Expression body = fold_exact(make_mul({
+      u / e,
+      make_add({make_pow(e, number(2)), number(-1) * e, number(1)})}));
+  TRACE_STEP("integrate/lambert", e, body,
+             "LAMBERT-PRIM: ∫W(u) = e^W(u)·(W(u)²−W(u)+1), escala 1/a p/ afim; oráculo confirma");
+  return scale_by(canon_rat_expr(one_over(affine->slope)), body);
+}
+
 // --- NÍVEL L4: substituição direta genérica u-sub f(g(x))·g′(x) --------------------------
 // Estratégia (docs/TODO.md §INT nível 4): TESTE DE FORMA estrutural, sem exigir
 // simplificação prévia. Um fator do produto é um NÚCLEO tabelado K(g) (Fn elementar ou Pow de
@@ -1831,6 +1851,7 @@ std::optional<Expression> integrate_node(const Expression& e_in, const Expressio
        * (não-elementar por natureza, com a função ESPECIAL no catálogo) responde nesta fatia. */
       if (const auto gauss = row_erf_gauss(e, x)) return gauss;
       if (const auto erf_prim = row_erf_primitive(e, x)) return erf_prim;
+      if (const auto lambert = row_lambert(e, x)) return lambert;
       if (ast_arg_count(e) != 1) return std::nullopt;
       const Expression fn_arg = ast_arg_at(e, 0);
       const auto body = elementary_primitive(e.fn_kind(), fn_arg);

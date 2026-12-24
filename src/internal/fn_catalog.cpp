@@ -43,6 +43,9 @@ const FnSpec kTable[] = {
     /* [LAMBERT] W principal (ramo W_0): W·e^W = x, W(0)=0 via NotableAtZero; derivada própria
      * W(u)/(u(1+W(u)))·u' (DerivShape::LambertW). Sem família/primitiva nesta fatia. */
     {FnKind::LambertW, kFamilyNone,       DerivShape::LambertW,           +1, FnKind::None, false, FnKind::None, PrimitiveOuter::None, +1, false, FnKind::None, +1, +1, NotableAtZero::Zero, false},
+    /* [LAMBERT] W_−1 (segundo ramo real): mesma derivada de W_0; W_−1(0−) → −∞
+     * (singularidade: NotableAtZero::Absent). */
+    {FnKind::LambertWm1, kFamilyNone,     DerivShape::LambertW,           +1, FnKind::None, false, FnKind::None, PrimitiveOuter::None, +1, false, FnKind::None, +1, +1, NotableAtZero::Absent, false},
 };
 
 }  // namespace
