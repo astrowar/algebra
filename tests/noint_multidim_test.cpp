@@ -308,6 +308,16 @@ static int symmath_suite_noint_multidim() {
     check(control.status == IntegrationStatus::Closed, "[E6][GAUSS] mesma forma em [-1,0] fecha Closed");
   });
 
+  // assemble_value falho (magnitude >= 1e12 fora da ilha rational_of_double) NÃO
+  // publica Converged com Approximation{} (zero-mágico): ausência GoalNotReached.
+  scenario("nint_magnitude_fora_da_ilha_recusa", [] {
+    const NIntegrationResult r = n_integrate(
+        rational(1152921504606846976LL, 3), {IteratedRange{X(), NN(0), NN(1)}});  // 2^60/3
+    check(!r.converged() && r.status == NumericStatus::GoalNotReached &&
+              r.failure == FailureKind::ResourceLimit && !r.value.trustworthy(),
+          "[n-int] magnitude >= 1e12: ausência GoalNotReached, nunca Converged+zero");
+  });
+
   return report("noint_multidim OK");
 }
 

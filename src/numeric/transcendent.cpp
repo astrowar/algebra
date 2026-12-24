@@ -577,7 +577,7 @@ bool numv_rational_is_double_exact(const Rational& value) {
     shifted = shifted / Integer{2};
     ++twos;
   }
-  if ((shifted * Integer{2}) != denominator) return false;   // não era potência de 2 pura
+  if (shifted != Integer{1}) return false;   // não era potência de 2 pura (resto ≠ 1)
   return numerator.bit_length() + twos <= static_cast<int>(mantissa);
 }
 

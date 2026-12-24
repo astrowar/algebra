@@ -473,10 +473,20 @@ double integer_ratio_double(const Integer& numerator, const Integer& denominator
   if (b.is_negative()) b = -b;
   if (a.is_zero()) return negative ? -0.0 : 0.0;
   const Integer quotient = a / b;
-  if (quotient.bit_length() > 53)
-    return std::numeric_limits<double>::quiet_NaN();   // magnitude fora do alcance útil
+  // Quociente com >53 bits ainda cabe em double (ex.: 2^60/3): escala por
+  // potência de 2 e recompõe com ldexp. NaN só quando o expoente sai do alcance.
+  int scale_exp = 0;
+  Integer scaled_quotient = quotient;
+  while (scaled_quotient.bit_length() > 53) {
+    scaled_quotient = scaled_quotient / Integer{2};
+    ++scale_exp;
+  }
+  if (scale_exp > 971) return std::numeric_limits<double>::quiet_NaN();
   const Integer remainder = a % b;
-  double accumulated = static_cast<double>(quotient.to_long_long());   // coube: ≤53 bits
+  double accumulated = static_cast<double>(scaled_quotient.to_long_long());   // ≤53 bits
+  // fração do quociente escalonado: remainder/b em [0,1) — mesmo laço de 60 passos;
+  // o expoente é aplicado ao final sobre (quociente + fração).
+  const double fraction_scale = std::ldexp(1.0, -scale_exp);
   Integer rest = remainder;
   const Integer two(2);
   double scale = 0.5;
@@ -497,7 +507,7 @@ double rational_double(const Rational& value) {
     // limitados): parte inteira truncada + fração truncada em 60 dígitos binários (erro <2^-60,
     // dominado pela unidade decimal já declarada na cota — contexto D7/D10: amostra jamais entra
     // em prova). Determinismo: aritmética inteira pura + IEEE. NaN apenas quando a magnitude sai
-    // do alcance útil de double (parte inteira >53 bits) ou denominador zero — ausência honesta.
+    // do alcance de double (quociente > 2^1024) ou denominador zero — ausência honesta.
     return integer_ratio_double(value.numerator(), value.denominator());
   return static_cast<double>(value.numerator().to_long_long()) /
          static_cast<double>(value.denominator().to_long_long());

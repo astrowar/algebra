@@ -381,7 +381,15 @@ NIntegrationResult edge_scan_result(Sampler sample, const Rational& lo, const Ra
   classify(result, carrier, options);
   if (verdict.halt == Halt::Ok) {
     result.value = assemble_value(verdict.acc, verdict.tail + verdict.inner_err, num_detail::effective_digits(options));
-    result.failure = FailureKind::None;
+    // assemble_value falho (magnitude fora da ilha 1e12) devolve Approximation{} —
+    // publicar Converged com zero-mágico seria a mentira que trustworthy() existe p/ barrar.
+    if (result.value.trustworthy()) {
+      result.failure = FailureKind::None;
+    } else {
+      result.status = NumericStatus::GoalNotReached;
+      result.warnings.push_back(NumericWarning::ConvergenceNotVerified);
+      result.failure = FailureKind::ResourceLimit;
+    }
   }
   result.evaluations = verdict.evals;
   return result;
@@ -431,7 +439,14 @@ NIntegrationResult integrate_kernel(Sampler sample, const Rational& lo, const Ra
       result.failure = FailureKind::ResourceLimit;
     } else {
       result.value = assemble_value(kernel.acc, kernel.err_sum, num_detail::effective_digits(options));
-      result.failure = FailureKind::None;
+      if (result.value.trustworthy()) {
+        result.failure = FailureKind::None;
+      } else {
+        // assemble_value falho (magnitude fora da ilha): ausência, nunca Converged+zero.
+        result.status = NumericStatus::GoalNotReached;
+        result.warnings.push_back(NumericWarning::ConvergenceNotVerified);
+        result.failure = FailureKind::ResourceLimit;
+      }
     }
   }
   result.evaluations = kernel.evaluations;
@@ -896,11 +911,18 @@ NIntegrationResult n_integrate_ndim(const Expression& integrand,
   if (state.shape_gap && !acc) return none;   // geometria/classe fora da fatia: ausência {}
   NIntegrationResult result;
   if (acc) {
-    result.status = NumericStatus::Converged;
     // Cota Estimada agregada: Σ cotas de TODOS os níveis (inclui testemunhas de digitalização e a
     // unidade decimal de cada nível) — monótona conservadora, nunca otimista.
     result.value = assemble_value(*acc, state.inner_err, num_detail::effective_digits(options));
-    result.failure = FailureKind::None;
+    if (result.value.trustworthy()) {
+      result.status = NumericStatus::Converged;
+      result.failure = FailureKind::None;
+    } else {
+      // assemble_value falho (magnitude fora da ilha): ausência, nunca Converged+zero.
+      result.status = NumericStatus::GoalNotReached;
+      result.warnings.push_back(NumericWarning::ConvergenceNotVerified);
+      result.failure = FailureKind::ResourceLimit;
+    }
   } else {
     QuadKernel carrier;
     carrier.halt = state.halt;
