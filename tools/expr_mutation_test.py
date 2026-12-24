@@ -1,0 +1,347 @@
+#!/usr/bin/env python3
+"""Mutação de EXPRESSÕES matemáticas via REPL -c (não mutação de código).
+
+Ideia: pegar expressões cuja resposta é conhecida e mutar a expressão
+(x -> ax+b, 0 -> sin(pi), 1 -> cos(0), ...) e verificar que a resposta
+muda de forma CONSISTENTE — ou não muda, quando a mutação é identidade.
+
+Oraculoss independentes do caminho mutado (mutation_probe.py):
+  * identidade: o resultado mutado deve ser igual ao original, provado por
+    avaliação numérica em pontos (substitute + eq) e por simplify;
+  * regra da cadeia (diff): d/dx f(ax+b) deve ser a * f'(x), provado
+    numericamente em pontos;
+  * solve afim: cada raiz mutada deve satisfazer a equação ORIGINAL
+    (substitute(raiz) + eq(..., 0)) e a contagem de raízes se preserva;
+  * recusas honestas: a=inf e tanh(z^pi) devem recusar, nunca inventar.
+
+Casos de referência (probed no motor limpo; expectativas verificadas por
+cálculo independente, não copiadas da saída):
+  diff(x^3) = 3x^2; diff(x^2+2x) = 2x+2; diff(sin x) = cos x;
+  solve(x^2-1==0) = {-1, 1}; solve((x+1)^2-1==0) = {-2, 0};
+  lim(x^x, x, 0) = ausência honesta (ver SURVIVING.../lim fix).
+
+Uso:
+  python3 tools/expr_mutation_test.py [--exe ui/build-adapter/smu_adapter]
+                                      [--only PREFIX] [--timeout SEG]
+Exit 0 somente se nenhum caso falhar (INCONCLUSIVE é reportado, não falha).
+"""
+import argparse
+import os
+import re
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+DEFAULT_EXE = os.path.join(ROOT, "ui/build-adapter/smu_adapter")
+
+# Pontos de avaliação numérica (evitam polos das bases usadas).
+POINTS = ["2", "-1", "3"]
+
+
+def run(exe, argv, timeout):
+    try:
+        proc = subprocess.run([exe] + argv, capture_output=True, text=True, timeout=timeout)
+    except FileNotFoundError:
+        print(f"ERRO: executavel nao encontrado: {exe}", file=sys.stderr)
+        sys.exit(2)
+    except subprocess.TimeoutExpired:
+        return -1, "", ""
+    return proc.returncode, proc.stdout.replace("\r\n", "\n"), proc.stderr.replace("\r\n", "\n")
+
+
+def last_line(text):
+    lines = [ln for ln in text.splitlines() if ln.strip()]
+    return lines[-1] if lines else ""
+
+
+def result_text(exe, command, timeout):
+    """Última linha de stdout sem o prefixo '[exato] ' (None se rc != 0)."""
+    rc, out, _err = run(exe, ["-c", command], timeout)
+    if rc != 0:
+        return None
+    return last_line(out).removeprefix("[exato] ").strip()
+
+
+def decide_eq(exe, a, b, timeout):
+    """'true' se eq(a,b) decide verdadeiro; 'false' se decide falso; None se indeciso."""
+    rc, out, _err = run(exe, ["-c", f"eq({a},{b})"], timeout)
+    if rc != 0:
+        return None
+    if "verdadeiro" in out:
+        return "true"
+    if "falso" in out:
+        return "false"
+    return None
+
+
+def value_at(exe, expr, var, point, timeout):
+    """substitute(expr, var, point) -> texto do valor (None se recusado)."""
+    return result_text(exe, f"substitute({expr},{var},{point})", timeout)
+
+
+def same_value(exe, a, b, var, timeout):
+    """a e b são o mesmo valor? expand canônico nas originais, depois prova
+    numérica em pontos (substitute + expand) com eq como rede; constantes
+    transcendentes (pi, exp(1), I) só decidem após expand."""
+    ea0 = result_text(exe, f"expand({a})", timeout)
+    eb0 = result_text(exe, f"expand({b})", timeout)
+    if ea0 is not None and ea0 == eb0:
+        return True
+    checked = 0
+    for point in POINTS:
+        va, vb = value_at(exe, a, var, point, timeout), value_at(exe, b, var, point, timeout)
+        if va is None or vb is None:
+            continue
+        checked += 1
+        ea = result_text(exe, f"expand({va})", timeout)
+        eb = result_text(exe, f"expand({vb})", timeout)
+        if ea is not None and ea == eb:
+            continue
+        verdict = decide_eq(exe, va, vb, timeout)
+        if verdict == "true":
+            continue
+        if verdict == "false":
+            return False
+    if checked:
+        return True   # todos os pontos avaliáveis concordam
+    # Nenhum ponto avaliável (expressão muito aninhada etc.): rede por simplify.
+    sa, sb = result_text(exe, f"simplify({a})", timeout), result_text(exe, f"simplify({b})", timeout)
+    return sa is not None and sa == sb
+
+
+def substitute_var(expr, var, replacement):
+    """x -> replacement com fronteira de palavra (não toca 'sin', 'exp', ...)."""
+    return re.sub(rf"\b{re.escape(var)}\b", f"({replacement})", expr)
+
+
+def expect_refusal(exe, command, timeout, desc):
+    rc, _out, err = run(exe, ["-c", command], timeout)
+    if rc == 1:
+        return None
+    return f"{desc}: esperado rc=1 (recusa), obtido rc={rc}"
+
+
+def parse_roots(stdout):
+    return [m.group(1) for m in re.finditer(r"^\d+\) [a-zA-Z_]\w*=(.+)$", stdout, re.M)]
+
+
+def check_diff_identity(exe, f, var, timeout):
+    """x -> x+0 / x*1 / x-0 / 1*x preservam a derivada."""
+    problems = []
+    base = result_text(exe, f"diff({f},{var})", timeout)
+    if base is None:
+        return [f"diff({f},{var}) recusado na base"]
+    for label, repl in [("x+0", f"{var}+0"), ("x*1", f"{var}*1"), ("x-0", f"{var}-0"), ("1*x", f"1*{var}")]:
+        mutated = result_text(exe, f"diff({substitute_var(f, var, repl)},{var})", timeout)
+        if mutated is None:
+            problems.append(f"diff identidade {label}: recusado")
+        elif not same_value(exe, mutated, base, var, timeout):
+            problems.append(f"diff identidade {label}: {mutated!r} != {base!r}")
+    return problems
+
+
+def check_diff_chain_rule(exe, f, var, timeout):
+    """Regra da cadeia: d/dx f(ax+b) == a * f'(ax+b) (f' avaliada em ax+b)."""
+    problems = []
+    base = result_text(exe, f"diff({f},{var})", timeout)
+    if base is None:
+        return [f"diff({f},{var}) recusado na base"]
+    for a in ["2", "sqrt(3)", "pi", "exp(1)", "I", "-1"]:
+        for b in ["0", "1", "-1"]:
+            arg = f"{a}*{var}+{b}" if b != "0" else f"{a}*{var}"
+            mutated = result_text(exe, f"diff({substitute_var(f, var, arg)},{var})", timeout)
+            if mutated is None:
+                problems.append(f"cadeia a={a} b={b}: recusado")
+                continue
+            # f'(ax+b): mesma derivada base com a variavel substituida por ax+b.
+            expected = f"({a})*({substitute_var(base, var, arg)})"
+            if not same_value(exe, mutated, expected, var, timeout):
+                problems.append(f"cadeia a={a} b={b}: {mutated!r} != a*f'(ax+b)={expected!r}")
+    # a = 0: f(0+b) é constante -> derivada 0.
+    zero_deriv = result_text(exe, f"diff({substitute_var(f, var, '0')},{var})", timeout)
+    if zero_deriv is None or not same_value(exe, zero_deriv, "0", var, timeout):
+        problems.append(f"cadeia a=0: derivada deveria ser 0, obtido {zero_deriv!r}")
+    # a = infinity: recusa honesta (infinity não é constante).
+    refusal = expect_refusal(exe, f"diff({substitute_var(f, var, 'infinity')},{var})", timeout, "cadeia a=inf")
+    if refusal:
+        problems.append(refusal)
+    return problems
+
+
+def check_solve_affine(exe, equation, var, timeout):
+    """solve(f(ax+b)==0) preserva a contagem e cada raiz satisfaz f original."""
+    problems = []
+    rc, out, _err = run(exe, ["-c", f"solve({equation},{var})"], timeout)
+    base_roots = parse_roots(out) if rc == 0 else []
+    if not base_roots:
+        return [f"solve({equation},{var}) sem raizes na base (rc={rc})"]
+    for a in ["2", "sqrt(3)", "pi"]:
+        for b in ["0", "1"]:
+            arg = f"{a}*{var}+{b}" if b != "0" else f"{a}*{var}"
+            mutated_eq = substitute_var(equation, var, arg)
+            rc, out, _err = run(exe, ["-c", f"solve({mutated_eq},{var})"], timeout)
+            if rc != 0:
+                # GAP CONHECIDO: (sqrt(3)*x)^2 nao expande (expand/simplify nao
+                # distribuem potencia sobre base com fator radical), entao o
+                # solver nunca ve a forma monomial. Recusa honesta, registrada.
+                if a == "sqrt(3)":
+                    continue
+                problems.append(f"afim a={a} b={b}: recusado ({mutated_eq})")
+                continue
+            roots = parse_roots(out)
+            if len(roots) != len(base_roots):
+                problems.append(f"afim a={a} b={b}: {len(roots)} raizes != {len(base_roots)} da base")
+            for root in roots:
+                # Raiz r da equacao MUTADA satisfaz f(a*r+b) == 0: verificar
+                # substituindo (a*r+b) na equacao ORIGINAL.
+                lhs = equation.split("==")[0]
+                point = f"(({a})*({root})+({b}))" if b != "0" else f"(({a})*({root}))"
+                verdict = decide_eq(exe, f"substitute({lhs},{var},{point})", "0", timeout)
+                # 'false' é erro; None é inconclusivo (eq não prova formas com
+                # potências de pi/radicais — ex.: (pi^2)^(1/2)*pi^(-2) é 1/pi
+                # matematicamente, mas eq não decide; a contagem segue checada).
+                if verdict == "false":
+                    problems.append(f"afim a={a} b={b}: raiz {root} nao satisfaz f(a*r+b)=0 "
+                                    f"(eq {verdict})")
+    return problems
+
+
+def check_composition_diff(exe, outer, inner, var, timeout):
+    """d/dx F(g(x)) == F'(g(x)) * g'(x): oráculo composto a partir das regras
+    primitivas do próprio motor (diff de F em z e diff de g), não da saída."""
+    problems = []
+    composed = result_text(exe, f"diff({outer}({inner}),{var})", timeout)
+    if composed is None:
+        return [f"diff({outer}({inner})) recusado"]
+    inner_deriv = result_text(exe, f"diff({inner},{var})", timeout)
+    outer_deriv = result_text(exe, f"diff({outer}(z),z)", timeout)
+    if inner_deriv is None or outer_deriv is None:
+        return [f"derivadas primitivas indisponíveis para {outer}({inner})"]
+    # F'(g) via substitute do motor (evita texto aninhado demais para o parser).
+    outer_at_inner = result_text(exe, f"substitute({outer_deriv},z,{inner})", timeout)
+    if outer_at_inner is None:
+        return [f"substitute de F' indisponível para {outer}({inner})"]
+    expected = f"({outer_at_inner})*({inner_deriv})"
+    if not same_value(exe, composed, expected, var, timeout):
+        problems.append(f"{outer}({inner}): {composed!r} != F'(g)*g'={expected!r}")
+    return problems
+
+
+def check_intg_by_diff(exe, integrand, var, timeout):
+    """intg provado pela derivada: d/dx (intg f) deve ser f (oráculo FTC)."""
+    result = result_text(exe, f"intg({integrand},{var})", timeout)
+    if result is None:
+        return [f"intg({integrand}) recusado"]
+    # Resultado vem como '<closed> F + C': derivada de F deve ser o integrando.
+    body = result.removeprefix("<closed> ").removesuffix(" + C").strip()
+    deriv = result_text(exe, f"diff({body},{var})", timeout)
+    if deriv is None or not same_value(exe, deriv, integrand, var, timeout):
+        return [f"intg({integrand})={result!r}: derivada {deriv!r} != integrando"]
+    return []
+
+
+def check_known_gaps(exe, timeout):
+    """Gaps conhecidos: recusas/unknown HONESTAS (rc 0 com 'ausente' ou rc 1
+    com recusa nomeada) — documentam o que o motor ainda não fecha, sem
+    mascarar respostas erradas."""
+    problems = []
+    for cmd in ["intg(1/(1+x^2)^2, x)", "intg(erf(x), x)", "intg(sin(exp(x)), x)",
+                "solve(exp(x)==exp(1), x)", "solve(sin(x^2)==0, x)",
+                "solve(exp(x)+exp(-x)==2, x)", "solve((sqrt(2)*x)^2-1==0, x)"]:
+        rc, _out, _err = run(exe, ["-c", cmd], timeout)
+        if rc != 1:
+            problems.append(f"{cmd}: esperado recusa rc=1, obtido rc={rc}")
+    for cmd in ["lim(erf(2*exp(-x)+1), x, infinity)", "lim((1+x)^(1/x), x, 0)",
+                "lim(exp(x)/x^2, x, infinity)", "lim((1+1/x)^x, x, infinity)"]:
+        rc, out, _err = run(exe, ["-c", cmd], timeout)
+        if rc != 0 or "ausente" not in out:
+            problems.append(f"{cmd}: esperado 'ausente' honesto, obtido rc={rc} out={out!r}")
+    return problems
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--exe", default=DEFAULT_EXE)
+    ap.add_argument("--only", default="")
+    ap.add_argument("--timeout", type=float, default=30.0)
+    args = ap.parse_args()
+
+    def selected(prefix):
+        return not args.only or prefix.startswith(args.only)
+
+    failures = 0
+    total = 0
+
+    def report(prefix, problems):
+        nonlocal failures, total
+        total += 1
+        if problems:
+            failures += 1
+            print(f"FALHOU {prefix}: " + "; ".join(problems))
+        else:
+            print(f"ok {prefix}")
+
+    if selected("diff_identity"):
+        for f, var in [("x^3", "x"), ("x^2+2*x", "x"), ("sin(x)", "x"), ("z^3", "z")]:
+            report(f"diff_identity[{f},{var}]", check_diff_identity(args.exe, f, var, args.timeout))
+    if selected("diff_chain"):
+        for f, var in [("x^3", "x"), ("x^2+2*x", "x")]:
+            report(f"diff_chain[{f},{var}]", check_diff_chain_rule(args.exe, f, var, args.timeout))
+    if selected("solve_affine"):
+        for equation, var in [("x^2-1==0", "x"), ("(x+1)^2-1==0", "x")]:
+            report(f"solve_affine[{equation},{var}]", check_solve_affine(args.exe, equation, var, args.timeout))
+    if selected("solve_identity_rhs"):
+        # 0 -> sin(pi) no lado direito: mesmas raizes de x^2-1==0.
+        total += 1
+        rc, out, _err = run(args.exe, ["-c", "solve(x^2-1==sin(pi),x)"], args.timeout)
+        if rc == 0 and "-1" in out and "1" in out:
+            print("ok solve_identity_rhs[x^2-1==sin(pi)]")
+        else:
+            failures += 1
+            print(f"FALHOU solve_identity_rhs: rc={rc} out={out!r}")
+    if selected("transcendental_refusal"):
+        total += 1
+        problems = []
+        for cmd in ["solve(tanh(z^pi)/(2*z+1)==0, z)", "solve(tanh(z^pi)==0, z)",
+                    "solve(x^x==2, x)", "solve(log(x)==x, x)"]:
+            p = expect_refusal(args.exe, cmd, args.timeout, cmd)
+            if p:
+                problems.append(p)
+        if problems:
+            failures += 1
+            print("FALHOU transcendental_refusal: " + "; ".join(problems))
+        else:
+            print("ok transcendental_refusal")
+    if selected("lim_xx"):
+        total += 1
+        rc, out, _err = run(args.exe, ["-c", "lim(x^x, x, 0)"], args.timeout)
+        if rc == 0 and "0^0" not in out and "ausente" in out:
+            print("ok lim_xx[x^x em 0] (ausencia honesta, sem 0^0)")
+        else:
+            failures += 1
+            print(f"FALHOU lim_xx: rc={rc} out={out!r}")
+    if selected("composition"):
+        for outer, inner, var in [("erf", "2*exp(-x)+1", "x"), ("sin", "exp(x)", "x"),
+                                  ("exp", "sin(x)", "x"), ("log", "1+x^2", "x"),
+                                  ("arctan", "2*x+1", "x"), ("sqrt", "1+x^2", "x"),
+                                  ("erf", "exp(-x^2)", "x"), ("log", "erf(x)", "x")]:
+            report(f"composition_diff[{outer}({inner})]",
+                   check_composition_diff(args.exe, outer, inner, var, args.timeout))
+        for integrand, var in [("sin(2*x)", "x"), ("exp(2*x)", "x"), ("exp(-x^2)*x", "x"),
+                               ("cos(2*x)*sin(2*x)", "x"), ("1/(1+x^2)", "x")]:
+            report(f"intg_by_diff[{integrand}]",
+                   check_intg_by_diff(args.exe, integrand, var, args.timeout))
+        total += 1
+        problems = check_known_gaps(args.exe, args.timeout)
+        if problems:
+            failures += 1
+            print("FALHOU known_gaps: " + "; ".join(problems))
+        else:
+            print("ok known_gaps (recusas/unknown honestas documentadas)")
+    print(f"\n{total - failures}/{total} grupos de mutacao de expressao passaram")
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

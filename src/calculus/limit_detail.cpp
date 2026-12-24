@@ -948,8 +948,14 @@ bool domain_hazard_free(const Expression& expr) {
   if (expr.type() == NodeType::RootOf) return true;   // valor atomico: polinomio interno e ligado
   if (expr.type() == NodeType::Fn && is_relational_kind(expr.fn_kind())) return false;
   if (expr.type() == NodeType::Pow && ast_arg_count(expr) == 2) {
-    if (const auto exp = ast_arg_at(expr, 1).try_rational())
+    if (const auto exp = ast_arg_at(expr, 1).try_rational()) {
       if (exp->is_negative() && !provably_nonzero(ast_arg_at(expr, 0))) return false;
+      // 0^0 é indeterminado (DEC-09/DEC-13): nunca publicável como valor de limite
+      // (lim(x^x, x, 0) chegava aqui via substituição e publicava <exists> 0^0).
+      if (exp->is_zero())
+        if (const auto base = ast_arg_at(expr, 0).try_rational())
+          if (base->is_zero()) return false;
+    }
   }
   if (expr.type() == NodeType::Fn && ast_arg_count(expr) == 1) {
     if (expr.fn_kind() == FnKind::Log && !provably_positive(ast_arg_at(expr, 0))) return false;
