@@ -12,6 +12,10 @@ Oraculoss independentes do caminho mutado (mutation_probe.py):
     numericamente em pontos;
   * solve afim: cada raiz mutada deve satisfazer a equação ORIGINAL
     (substitute(raiz) + eq(..., 0)) e a contagem de raízes se preserva;
+  * troca de ordem (orientação): solve(B==A) devolve o MESMO conjunto de
+    raízes de solve(A==B) — insensível à ordem de listagem e à
+    reparametrização k -> -k das famílias paramétricas — e cada raiz da
+    forma trocada satisfaz a equação ORIGINAL (eq(lhs(r), rhs(r)) != falso);
   * recusas honestas: a=inf e tanh(z^pi) devem recusar, nunca inventar.
 
 Casos de referência (probed no motor limpo; expectativas verificadas por
@@ -124,6 +128,66 @@ def expect_refusal(exe, command, timeout, desc):
 
 def parse_roots(stdout):
     return [m.group(1) for m in re.finditer(r"^\d+\) [a-zA-Z_]\w*=(.+)$", stdout, re.M)]
+
+
+def parse_all_roots(stdout):
+    """Raízes numeradas OU forma única '<complete>/<unknown> x=...' (sem número)."""
+    roots = parse_roots(stdout)
+    if roots:
+        return roots
+    m = re.search(r"<(?:complete|unknown)> [a-zA-Z_]\w*=(.+)$", stdout, re.M)
+    return [m.group(1)] if m else []
+
+
+def root_equiv(exe, a, b, timeout):
+    """a e b são a mesma raiz (função de k)? Aceita reparametrização k -> -k:
+    solve(B==A) pode publicar a família com o sinal de k invertido."""
+    if a == b:
+        return True
+    if same_value(exe, a, b, "k", timeout):
+        return True
+    return same_value(exe, a, substitute_var(b, "k", "(-k)"), "k", timeout)
+
+
+def check_solve_orientation(exe, equation, var, timeout):
+    """Metamórfica: solve(B==A) == solve(A==B) como CONJUNTO de raízes.
+    Cobre o caso 0==F(x) (troca de F(x)==0) e equações A==B genéricas."""
+    problems = []
+    lhs, sep, rhs = equation.partition("==")
+    if not sep:
+        return [f"{equation}: sem '=='"]
+    swapped = f"{rhs}=={lhs}"
+    rc, out_base, _ = run(exe, ["-c", f"solve({equation},{var})"], timeout)
+    rc2, out_swap, _ = run(exe, ["-c", f"solve({swapped},{var})"], timeout)
+    if rc != 0 or rc2 != 0:
+        return [f"{equation} / {swapped}: rc={rc}/{rc2} (esperado 0 nos dois)"]
+    empty_base, empty_swap = "sem solucoes" in out_base, "sem solucoes" in out_swap
+    if empty_base != empty_swap:
+        return [f"{equation} / {swapped}: vazio={empty_base} vs {empty_swap}"]
+    if empty_base:
+        return problems
+    base_roots, swap_roots = parse_all_roots(out_base), parse_all_roots(out_swap)
+    if not base_roots or not swap_roots:
+        return [f"{equation} / {swapped}: sem raizes parseaveis "
+                f"({base_roots} vs {swap_roots})"]
+    if len(base_roots) != len(swap_roots):
+        problems.append(f"{equation} / {swapped}: {len(swap_roots)} raizes != "
+                        f"{len(base_roots)} da base")
+    unmatched = list(base_roots)
+    for root in swap_roots:
+        hit = next((b for b in unmatched if root_equiv(exe, root, b, timeout)), None)
+        if hit is None:
+            problems.append(f"{swapped}: raiz {root!r} sem correspondente em {equation} "
+                            f"(base={base_roots})")
+        else:
+            unmatched.remove(hit)
+    # Oráculo independente: cada raiz da forma trocada satisfaz a ORIGINAL.
+    for root in swap_roots:
+        verdict = decide_eq(exe, f"substitute({lhs},{var},{root})",
+                            f"substitute({rhs},{var},{root})", timeout)
+        if verdict == "false":
+            problems.append(f"{swapped}: raiz {root} nao satisfaz {equation} (eq falso)")
+    return problems
 
 
 def check_diff_identity(exe, f, var, timeout):
@@ -291,6 +355,17 @@ def main() -> int:
     if selected("solve_affine"):
         for equation, var in [("x^2-1==0", "x"), ("(x+1)^2-1==0", "x")]:
             report(f"solve_affine[{equation},{var}]", check_solve_affine(args.exe, equation, var, args.timeout))
+    if selected("solve_orientation"):
+        for equation, var in [
+                ("x^2-1==0", "x"), ("x^2==4", "x"), ("x^3-2*x==0", "x"),
+                ("2*x+1==0", "x"), ("x^2-2*x+1==0", "x"), ("(x+1)^2-1==0", "x"),
+                ("exp(x)==1", "x"), ("exp(2*x)==exp(1)", "x"), ("exp(x)==exp(1)", "x"),
+                ("2^x==8", "x"), ("log(x)==1", "x"), ("log(2*x)==1", "x"),
+                ("sqrt(x)==4", "x"), ("x/(x+1)==2", "x"), ("1/(x-1)==1", "x"),
+                ("sin(x)==0", "x"), ("sin(x)==1", "x"), ("cos(x)==0", "x"),
+                ("log(x)==(x+1)/(e+1)", "x"), ("x==x+1", "x")]:
+            report(f"solve_orientation[{equation},{var}]",
+                   check_solve_orientation(args.exe, equation, var, args.timeout))
     if selected("solve_identity_rhs"):
         # 0 -> sin(pi) no lado direito: mesmas raizes de x^2-1==0.
         total += 1
