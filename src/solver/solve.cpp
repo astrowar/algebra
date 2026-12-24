@@ -873,8 +873,9 @@ bool branch_ambiguous_equation(const Expression& difference, const Expression& u
 //   R1 exp(A)=c      ⇒ A−log(c)=0 sob positive(c) declarado (símblico, hipótese viajante)
 //                      ou c∈Q>0 decidido por aritmética (precedente RAD-01). c∈Q<0: AUSÊNCIA
 //                      NOMEADA; c=0: exp nunca anula ⇒ PROVA de vazias em qualquer domínio.
-//   R2 exp(A)=exp(B) ⇒ A=B — injetividade exp é REAL-only; em Complex o núcleo 2πk impede o
-//                      fechamento ⇒ recusa nomeada (Real-first honesto do catálogo F3).
+//   R2 exp(A)=exp(B) ⇒ A=B sob Real; sob Complex, diferença afim ⇒ família x = −c0/c1 +
+//                      2πi·k/c1 (núcleo 2πiℤ do exp, geradores + integer(k), Complete);
+//                      diferença não-afim sob Complex ⇒ recusa nomeada.
 //   R3 log(A)=c      ⇒ A−exp(c)=0 sob positive(A) DECLARADO — o domínio do log é a hipótese
 //                      que viaja fiel em conditions (precedente SLD-08.b/ca6cc11).
 //   R4 log(A)=log(B) ⇒ A=B sob positive(A)∧positive(B) declarados (injeção do log).
@@ -1031,17 +1032,49 @@ std::optional<SolutionSet> rational_degenerate_set(
 // constante ≠ 0 ⇒ vazio provado); grau ≥ 2 genuíno herda o machinery poly por completo
 // [DEC-37]; grau-1 segue o fast-path landed intacto. Para o log os positivos declarados nos
 // DOIS argumentos são pré-condição e viagem em conditions.
+// Família de exp sob Complex (R2 estendida): exp(A)=exp(B) com diferença afim c1·var+c0
+// (c1,c0 ∈ Q, c1≠0) tem, sobre ℂ, exatamente as raízes x = −c0/c1 + 2πi·k/c1 (k∈ℤ) — o
+// núcleo 2πiℤ do exp, análogo às famílias trig de trig_solve.cpp (geradores + integer(k),
+// status Complete sob coeficientes racionais decididos por aritmética). Diferença não-afim
+// sobre ℂ (ex.: exp(x²)=exp(1)) exigiria raízes em k — fora desta fatia: recusa nomeada.
+std::optional<SolutionSet> exp_complex_family(const Expression& equation, const Expression& var,
+                                              const solver_detail::DensePoly& coeffs) {
+  if (coeffs.size() != 2 || coeffs[1].is_zero()) return std::nullopt;
+  const auto quotient = canon_rat_div(coeffs[0], coeffs[1]);
+  if (!quotient) return std::nullopt;
+  const Expression param = (var == symbol("k")) ? symbol("n") : symbol("k");
+  const Expression base = canon_rat_expr(canon_rat_neg(*quotient));
+  const Expression step = (number(2) * pi() * imaginary_unit() * param) / canon_rat_expr(coeffs[1]);
+  SolutionSet family;
+  family.solutions = wrap(var, {base + step});
+  family.conditions = Assumptions{}.with(integer(param));
+  family.status = SolveStatus::Complete;   // rede 2πiℤ/c1 enumera TODAS as raízes sobre ℂ
+  TRACE_STEP("solve/injectivity_exp_complex", equation, list({family.solutions.front()[0].to}),
+             "SOLV-F3 R2/Complex: exp(A)=exp(B) afim ⇒ raiz + 2πi·k/c1 (núcleo do exp sobre ℂ)");
+  return family;
+}
+
 std::optional<SolutionSet> injectivity_route(const Expression& equation, const Expression& var,
                                              const Expression& arg_a, const Expression& arg_b,
                                              const Assumptions& assumptions,
                                              const SolveOptions& options, bool log_injection) {
-  if (!log_injection && options.domain != SolveDomain::Real)
-    return refuse_exp_log_route(
-        equation,
-        "SOLV-F3: injetividade exp(A)=exp(B)⇔A=B vale sob REAL apenas: em Complex o nucleo "
-        "2·pi·k mantiene a familia aberta => ausencia nomeada (sem canal de familias)");
+  const Expression difference = arg_a - arg_b;
+  const auto coeffs = solver_detail::univariate_coeffs(difference, var, Assumptions{});
   Assumptions traveled;
-  if (log_injection) {
+  if (!log_injection) {
+    // Casos degenerados (A≡B identidade; A−B constante ≠ 0 ⇒ vazio) valem em qualquer domínio.
+    if (const auto degenerate = rational_degenerate_set(equation, coeffs, traveled))
+      return *degenerate;
+    if (options.domain != SolveDomain::Real) {
+      if (coeffs) {
+        if (const auto family = exp_complex_family(equation, var, *coeffs)) return *family;
+      }
+      return refuse_exp_log_route(
+          equation,
+          "SOLV-F3: injetividade exp(A)=exp(B) com diferença não-afim sob Complex: o núcleo "
+          "2·pi·k exige raízes em k => ausência nomeada (fatia afim fechada; demais ficam fora)");
+    }
+  } else {
     const auto domain = log_domain_travel(assumptions, arg_a, arg_b);
     if (!domain)
       return refuse_exp_log_route(
@@ -1049,11 +1082,9 @@ std::optional<SolutionSet> injectivity_route(const Expression& equation, const E
           "SOLV-F3: log(A)=log(B) sem positive(A)∧positive(B) declarados: a injecao do log "
           "exige dominio => ausencia nomeada (DEC-09 coerencia: sem hypothesis nao colapsa)");
     traveled = *domain;
+    if (const auto degenerate = rational_degenerate_set(equation, coeffs, traveled))
+      return *degenerate;
   }
-  const Expression difference = arg_a - arg_b;
-  const auto coeffs = solver_detail::univariate_coeffs(difference, var, Assumptions{});
-  if (const auto degenerate = rational_degenerate_set(equation, coeffs, traveled))
-    return *degenerate;
   if (coeffs && coeffs->size() >= 2)
     return polynomial_difference_set(equation, var, *coeffs, traveled, options);   // DEC-37
   auto solved = affine_target_set(difference, var);
@@ -1225,8 +1256,14 @@ std::optional<SolutionSet> exp_log_equation_set(const Expression& equation, cons
     routed = power_value_route(equation, var, lhs, rhs, assumptions);   // [SOLV-F3 fatia-2]
   if (!routed.has_value()) return std::nullopt;
   SolutionSet solved = *routed;
+  // Degradação Complete→Unknown sob não-Real vale para rotas de VALOR (ex.: x=log(2) é o
+  // ramo principal; as demais réplicas 2πik ficam fora). Famílias com integer(k) já
+  // enumeram TODOS os ramos (ex.: exp(A)=exp(B) afim sob Complex) — completude preservada.
+  bool is_family = false;
+  for (const Assumption& item : solved.conditions.items())
+    if (item.kind == PredicateKind::Integer) is_family = true;
   if (!solved.solutions.empty() && solved.status == SolveStatus::Complete &&
-      options.domain != SolveDomain::Real)
+      options.domain != SolveDomain::Real && !is_family)
     solved.status = SolveStatus::Unknown;
   return solved;
 }

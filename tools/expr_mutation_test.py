@@ -247,7 +247,7 @@ def check_known_gaps(exe, timeout):
     mascarar respostas erradas."""
     problems = []
     for cmd in ["intg(1/(1+x^2)^2, x)", "intg(erf(x), x)", "intg(sin(exp(x)), x)",
-                "solve(exp(x)==exp(1), x)", "solve(sin(x^2)==0, x)",
+                "solve(sin(x^2)==0, x)", "solve(exp(x^2)==exp(1), x)",
                 "solve(exp(x)+exp(-x)==2, x)", "solve((sqrt(2)*x)^2-1==0, x)"]:
         rc, _out, _err = run(exe, ["-c", cmd], timeout)
         if rc != 1:
@@ -321,6 +321,22 @@ def main() -> int:
         else:
             failures += 1
             print(f"FALHOU lim_xx: rc={rc} out={out!r}")
+    if selected("exp_injectivity"):
+        # F(x)==F(y) -> x==y + nucleo 2pi*i*k sob Complex (famiglia afim).
+        total += 1
+        problems = []
+        for cmd, needle in [("solve(exp(x)==exp(1), x)", "x=1 + 2 * I * pi * k"),
+                            ("solve(exp(2*x)==exp(1), x)", "x=1/2 + I * pi * k"),
+                            ("solve(exp(x+1)==exp(2*x), x)", "x=1 - 2 * I * pi * k"),
+                            ("solve(exp(x)==exp(-1), x)", "x=-1 + 2 * I * pi * k")]:
+            rc, out, _err = run(args.exe, ["-c", cmd], args.timeout)
+            if rc != 0 or needle not in out or "<complete>" not in out or "integer(k)" not in out:
+                problems.append(f"{cmd}: rc={rc} out={out!r}")
+        if problems:
+            failures += 1
+            print("FALHOU exp_injectivity: " + "; ".join(problems))
+        else:
+            print("ok exp_injectivity (familia 2*pi*i*k sob Complex)")
     if selected("composition"):
         for outer, inner, var in [("erf", "2*exp(-x)+1", "x"), ("sin", "exp(x)", "x"),
                                   ("exp", "sin(x)", "x"), ("log", "1+x^2", "x"),
