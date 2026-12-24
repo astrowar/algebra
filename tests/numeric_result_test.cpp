@@ -276,6 +276,31 @@ void scenario_maximizacao_e_scope() {
   check(std::string(optimization_scope_name(OptimizationScope::GlobalAttempt)) == "global-attempt", "[NOME] global-attempt");
 }
 
+// Sistemas diagonais: produto cartesiano de varreduras por coordenada; o caso
+// de UMA coordenada delega ao univariado (raízes em .roots, .points vazio —
+// contrato documentado no header). Sistema vazio é ausência tipada.
+void scenario_n_roots_system_diagonal() {
+  const Expression x = symbol("x");
+  const Expression y = symbol("y");
+  const RootsResult system = n_roots_system(
+      {add({pow(x, number(2)), number(-1)}), add({pow(y, number(2)), number(-4)})}, {x, y});
+  check(system.status == NumericStatus::Converged && system.complete && system.points.size() == 4,
+        "[SYSTEM] x²=1, y²=4: 4 pontos completos (produto cartesiano)");
+  bool has_pm12 = false;
+  for (const auto& point : system.points) {
+    const double xv = NumericValue(point[0].re.value).to_double().value_or(0.0);
+    const double yv = NumericValue(point[1].re.value).to_double().value_or(0.0);
+    if (std::fabs(xv - 1.0) < 1e-9 && std::fabs(yv + 2.0) < 1e-9) has_pm12 = true;
+  }
+  check(has_pm12, "[SYSTEM] ponto (1,-2) presente entre os 4");
+  const RootsResult single = n_roots_system({add({pow(x, number(2)), number(-1)})}, {x});
+  check(single.points.empty() && single.roots.size() == 2,
+        "[SYSTEM] sistema de 1 coordenada delega ao univariado (raízes em .roots)");
+  const RootsResult empty = n_roots_system({}, {});
+  check(empty.points.empty() && empty.status == NumericStatus::NotConverged,
+        "[SYSTEM] sistema vazio é ausência tipada");
+}
+
 // Fallback double de n_sum/n_product: termo não-exato em Q (e^k) acumula em
 // double com raio de arredondamento sequencial Estimated — nunca ausência fingida.
 void scenario_n_sum_fallback_double() {
@@ -302,6 +327,7 @@ static int symmath_suite_numeric_result() {
   scenario("nomes_status_e_guardas", scenario_nomes_status_e_guardas);
   scenario("maximizacao_e_scope", scenario_maximizacao_e_scope);
   scenario("n_sum_fallback_double", scenario_n_sum_fallback_double);
+  scenario("n_roots_system_diagonal", scenario_n_roots_system_diagonal);
   return report("numeric-result valida o contrato unificado");
 }
 
