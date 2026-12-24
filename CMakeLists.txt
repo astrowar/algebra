@@ -396,20 +396,21 @@ add_test(NAME math_algebra_piecewise_expand COMMAND symmath_math_algebra algebra
 # inequalities/reduce_inequality: API publica de desigualdades racionais (append-only)
 target_sources(symmath_math_algebra PRIVATE tests/inequalities_reduce_test.cpp)
 add_test(NAME math_algebra_inequalities_reduce COMMAND symmath_math_algebra inequalities_reduce)
+# consolidation_characterization: pins de caracterizacao do baseline (T0.4) —
+# comportamentos que consolidacoes nao podem mudar (append-only)
+target_sources(symmath_math_algebra PRIVATE tests/consolidation_characterization_test.cpp)
+add_test(NAME math_algebra_consolidation_characterization COMMAND symmath_math_algebra consolidation_characterization)
 # algebra/refine_literal: refine sob hipoteses com expoentes na forma do REPL (append-only)
 target_sources(symmath_math_algebra PRIVATE tests/algebra_refine_literal_test.cpp)
 add_test(NAME math_algebra_refine_literal COMMAND symmath_math_algebra algebra_refine_literal)
 # algebra/evaluate_at: evaluate_at_replacements (at() do REPL -> lib) + fábrica coth (P0/small, append-only)
 target_sources(symmath_math_algebra PRIVATE tests/algebra_evaluate_at_test.cpp)
 add_test(NAME math_algebra_evaluate_at COMMAND symmath_math_algebra algebra_evaluate_at)
-# pattern_match: módulo interno DESATIVADO por padrão (define
-# SYMMATH_PATTERN_MATCH_ENABLED). Ligar com -DSYMMATH_PATTERN_MATCH_ENABLED=ON
-# inclui o módulo + a suíte; até lá, o motor de produção não depende dele.
-if(SYMMATH_PATTERN_MATCH_ENABLED)
-  target_sources(symmath PRIVATE src/internal/pattern_match.cpp)
-  target_sources(symmath_math_algebra PRIVATE tests/pattern_match_test.cpp)
-  add_test(NAME math_algebra_pattern_match COMMAND symmath_math_algebra pattern_match)
-endif()
+# pattern_match REMOVIDO (consolidação T2, audit SC-22): módulo de unificação
+# desativado por padrão, sem nenhum consumidor em produção (apenas seu próprio
+# teste, também gated). engine/patterns.cpp é o único motor de padrões.
+# A opção SYMMATH_PATTERN_MATCH_ENABLED fica declarada por compatibilidade de
+# configure, mas já não compila nada.
 
 set_tests_properties(math_algebra_rational_reduce PROPERTIES
                      FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
@@ -622,7 +623,8 @@ if(SYMMATH_EMBEDDED_PROFILE AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     # options are appended after configuration flags. Owner directive R2: code-size reduction is
     # the primary objective; any runtime cost of the extra size pass is acceptable.
     -Oz
-    $<$<BOOL:${SYMMATH_NO_EXCEPTIONS}>:-fno-enforce-eh-specs>)
+    # GCC-only flag (Clang 14 rejects it); NO_EXCEPTIONS path already excludes exceptions.
+    $<$<AND:$<BOOL:${SYMMATH_NO_EXCEPTIONS}>,$<CXX_COMPILER_ID:GNU>>:-fno-enforce-eh-specs>)
   # Shim EH de link sob NO_EXCEPTIONS: força a resolução de __cxa_demangle ANTES do archive da
   # libstdc++, para que src/internal/embedded_eh_shim.cpp (definição forte) vença cp-demangle.o.
   # Medido (EMBED-EST, docs/size_ledger.md §9.9): −58.880 B nos DOIS binários estáticos

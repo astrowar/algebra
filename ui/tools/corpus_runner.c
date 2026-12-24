@@ -186,9 +186,16 @@ int main(int argc, char** argv) {
   /* Redirecao literal pedida pela missao: stdin <- arquivo de entrada do caso.
    * O par de quotes EXTERNAS extras e obrigatorio sob Windows: system() entrega a string a
    * "cmd /c", que descarta a primeira e a ultima quote da linha; sem esta camada os
-   * caminhos quoted viram sintaxe invalida (medido: 'sintaxe de nome de arquivo incorreta'). */
+   * caminhos quoted viram sintaxe invalida (medido: 'sintaxe de nome de arquivo incorreta').
+   * Sob POSIX (sh), as quotes duplas fundem a linha inteira num unico nome de arquivo
+   * ("not found"); la usa-se a forma simples com quotes simples. */
+#if defined(_WIN32)
   sprintf(cmd, "\"\"%s\" < \"%s\" > \"%s\" 2> \"%s\"\"",
           exe_path, in_path, out_path, err_path);
+#else
+  sprintf(cmd, "\"%s\" < \"%s\" > \"%s\" 2> \"%s\"",
+          exe_path, in_path, out_path, err_path);
+#endif
   rc = system(cmd);
   if (rc != 0) {
     printf("FALHA: processo terminou com codigo %d (esperado 0)\n", rc);
@@ -230,8 +237,13 @@ int main(int argc, char** argv) {
     int rc2;
     sprintf(out2_path, "corpus_out2_%s.tmp", suffix);
     sprintf(err2_path, "corpus_err2_%s.tmp", suffix);
+#if defined(_WIN32)
     sprintf(cmd2, "\"\"%s\" < \"%s\" > \"%s\" 2> \"%s\"\"",
             exe_path, in_path, out2_path, err2_path);
+#else
+    sprintf(cmd2, "\"%s\" < \"%s\" > \"%s\" 2> \"%s\"",
+            exe_path, in_path, out2_path, err2_path);
+#endif
     rc2 = system(cmd2);
     got2 = read_file(out2_path);
     err2 = read_file(err2_path);

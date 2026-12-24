@@ -757,18 +757,6 @@ std::optional<Expression> row_atan_radical(const Expression& e, const Expression
  * Sem declaracao de sinal nada sai: as duas familias (atan e log) trocam de forma conforme o sinal, e
  * escolher por palpite publicaria a errada. Coeficiente nao-mônico fica FORA desta fatia (ausência
  * nomeada permanece), registrado em ui/docs/grammar.md. */
-bool assumption_declares_negative(const Expression& expr, const Assumptions& assumptions) {
-  const Expression zero = number(0);
-  for (const Assumption& item : assumptions.items()) {
-    if (item.kind != PredicateKind::Less) continue;
-    if (!item.lhs.is_null() && expr_equal(item.lhs, expr) && !item.rhs.is_null() &&
-        expr_equal(item.rhs, zero)) {
-      return true;
-    }
-  }
-  return false;
-}
-
 struct LogDifferenceDen {
   Expression base;    /* u afim/quadrático ao quadrado (coeficiente 1 nesta fatia) */
   Expression root_base;  /* q > 0 conhecido: a raiz é sqrt(q) */
@@ -805,7 +793,7 @@ std::optional<LogDifferenceDen> read_log_difference_den(const Expression& den, c
       }
     }
     /* forma B: u² + p  com p declarado MENOR que zero → q = −p (positivo por declaração) */
-    if (assumption_declares_negative(other, assumptions)) {
+    if (assumptions.has_negative(other)) {
       return LogDifferenceDen{quad->first, calc_detail::fold_exact(make_mul({number(-1), other}))};
     }
     return std::nullopt;
@@ -2333,7 +2321,7 @@ IntegrationRefusal classify_primitive_failure(const Expression& e, const Express
    * de ui/docs/grammar.md ('sinal negativo DECLARADO'). Só a declaração explícita < 0 ganha o nome
    * próprio; predicado que menciona o parâmetro sem determinar o sinal (nonzero etc.) deixa o sinal
    * INDETERMINADO — fato honesto e ação acionável idêntica ao caso sem declaração. */
-  if (assumption_declares_negative(parameter, assumptions))
+  if (assumptions.has_negative(parameter))
     return IntegrationRefusal::NegativeParameterBranch;
   /* Hipótese POSITIVA DECLARADA: o que falta é regra proponente para este formato
    * (medido: o provador de radicais verifica essas formas), não verificação. */

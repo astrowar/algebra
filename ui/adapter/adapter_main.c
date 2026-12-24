@@ -13,6 +13,9 @@
  *
  * Portabilidade: em plataforma nova troque apenas fgets/printf daqui; o nucleo
  * continua sem stdio. */
+#if !defined(_WIN32)
+#define _POSIX_C_SOURCE 200809L   /* fileno/isatty sob -std=c99 estrito */
+#endif
 #include "sym/engine.h"
 #include "sym/session.h"
 #include <stdio.h>
@@ -44,6 +47,7 @@
  * termios; o efeito eh apenas o comportamento historico (linha repetida no ENTER), nunca mudez. */
 #if defined(_WIN32)
 #include <windows.h>
+#endif
 
 /* Copia uma linha para heap com a mesma semantica de strdup, sem extensao de toolset.
  * Retorna NULL quando a capacidade falha — quem chama trata ausencia, nunca palpite. */
@@ -57,7 +61,6 @@ static char* dup_line(const char* text) {
   return copy;
 }
 
-#endif
 static bool host_terminal_echoes(void) {
 #if defined(_WIN32)
   HANDLE hin = GetStdHandle(STD_INPUT_HANDLE);

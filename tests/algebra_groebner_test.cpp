@@ -49,7 +49,7 @@ void test_monomial_ops() {
   check(monomial_lcm({2, 0, 1}, {1, 3, 0}) == std::vector<long long>({2, 3, 1}), "U01 lcm");
   check(monomial_divides({1, 0, 1}, {2, 3, 1}), "U02 divides verdadeiro");
   check(!monomial_divides({3, 0, 0}, {2, 3, 1}), "U03 divides falso");
-  check(monomial_quotient({2, 3, 1}, {1, 0, 1}).value_or({}) == std::vector<long long>({1, 3, 0}),
+  check(monomial_quotient({2, 3, 1}, {1, 0, 1}).value_or(std::vector<long long>{}) == std::vector<long long>({1, 3, 0}),
         "U04 quotient (2,3,1)/(1,0,1)=(1,3,0)");
   check(!monomial_quotient({2, 3, 1}, {3, 0, 0}).has_value(), "quotient sem divisibilidade e nullopt");
   check(monomials_coprime({2, 0}, {0, 3}), "U05 coprimos");

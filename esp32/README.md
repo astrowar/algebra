@@ -8,7 +8,7 @@ As armadilhas medidas nesta plataforma (flags, stack, serial, flash) estão em
 | Sketch | O que é |
 |---|---|
 | `repl_cardputer_slim/` | REPL COMPLETO: teclado+tela, parser/sessão do `ui/` + lib `symmath/`. Tiering Round 1: EDO simbólico, recorrência, `n_minimize`, eigen e LP foram EXCLUÍDOS e viram recusas nomeadas em `src/glue/slim_stubs.cpp` (ver `repl_cardputer_slim.ino`). |
-| `repl_nolib/` | Mesma casca UI mas engine stub: toda operação matemática é recusada com nome (`src/engine_stub.cpp`). Serve para bissecionar a camada de UI sem biblioteca. |
+| `repl_nolib/` | Mesma casca UI mas engine stub: toda operação matemática é recusada com nome (`src/engine_stub.cpp`). Serve para bissecionar a camada de UI sem biblioteca. A cópia de `ui/` em `src/ui/` é **gerada** por `sync_nolib_ui.sh` — nunca editar à mão. |
 
 ## Toolchain (medido)
 
@@ -46,8 +46,13 @@ arduino-cli compile ^
 arduino-cli compile ^
   --fqbn "esp32:esp32:m5stack_cardputer:USBMode=default,CDCOnBoot=cdc" ^
   --build-property "compiler.optimization_flags=-Os" ^
-  --build-property "build.extra_flags=-I%REPO%/esp32/repl_nolib/src/ui/inc" ^
+  --build-property "build.extra_flags=-I%REPO%/esp32/repl_nolib/src/ui/inc -DSYM_UI_MAX_TEXT=256" ^
   "%REPO%/esp32/repl_nolib"
+
+> Antes de compilar pela primeira vez (ou após qualquer mudança em `ui/`):
+> `sh esp32/sync_nolib_ui.sh` — regenera `src/ui/` a partir de `ui/`.
+> O teto de 256 B do ESP32 é o flag `-DSYM_UI_MAX_TEXT=256` acima (guarda
+> `#ifndef` em `config.h`), não uma edição da cópia.
 ```
 
 Artefatos saem em `<sketch>/build/` (cópias de `*.ino.bin/.bootloader.bin/.partitions.bin`

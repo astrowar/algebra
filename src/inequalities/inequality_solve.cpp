@@ -136,6 +136,14 @@ struct CriticalBoundary {
   bool discontinuity = false;
 };
 
+// Ordem total deterministica das fronteiras criticas (dedupe por posicao
+// certificada: localizacoes disjuntas tornam a ordenacao total). Versao unica:
+// os dois sitios de ordenacao (numerador e denominador) chamam esta funcao.
+bool boundary_less(const CriticalBoundary& a, const CriticalBoundary& b) {
+  if (a.sort_lo != b.sort_lo) return a.sort_lo < b.sort_lo;
+  return !a.point_exact && b.point_exact;   // desempate deterministico defensivo
+}
+
 /* Fronteiras criticas EXATAS de um POLINOMIO univariado (Passo 4 da face de
  * desigualdades): solve() da casa + prova de rootness por substituicao, com
  * re-rodada incremental Radicals e isolamento Sturm certificado para
@@ -307,11 +315,7 @@ bool collect_critical_boundaries(const Expression& poly,
   }
   /* ordem determinística + dedupe por posição certificada (raízes múltiplas não duplicam fronteira;
    * localizações disjuntas tornam a ordenação total e livre de ambiguidade). */
-  std::sort(boundaries.begin(), boundaries.end(),
-            [](const CriticalBoundary& a, const CriticalBoundary& b) {
-              if (a.sort_lo != b.sort_lo) return a.sort_lo < b.sort_lo;
-              return !a.point_exact && b.point_exact;   // desempate determinístico defensivo
-            });
+  std::sort(boundaries.begin(), boundaries.end(), boundary_less);
   {
     std::vector<CriticalBoundary> unique;
     for (const CriticalBoundary& boundary : boundaries) {
@@ -594,11 +598,7 @@ bool inequality_solve_impl(const Expression& relation_node, const Expression& va
       return false;
     for (CriticalBoundary& b : den_boundaries) b.discontinuity = true;
     boundaries.insert(boundaries.end(), den_boundaries.begin(), den_boundaries.end());
-    std::sort(boundaries.begin(), boundaries.end(),
-              [](const CriticalBoundary& a, const CriticalBoundary& b) {
-                if (a.sort_lo != b.sort_lo) return a.sort_lo < b.sort_lo;
-                return !a.point_exact && b.point_exact;
-              });
+    std::sort(boundaries.begin(), boundaries.end(), boundary_less);
     std::vector<CriticalBoundary> unique;
     for (const CriticalBoundary& boundary : boundaries) {
       bool merged = false;

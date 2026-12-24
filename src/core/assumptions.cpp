@@ -68,6 +68,19 @@ bool Assumptions::has_positive(const Expression& x) const {
   });
 }
 
+bool Assumptions::has_negative(const Expression& x) const {
+  // Semântica EXATA do scan local que este método substitui (T11/SC-03): somente a
+  // declaração explícita x < 0 (item Less com rhs zero). x < c com c < 0 NÃO conta
+  // (DI-INTEG/BUG-C: sinal negativo não declarado explicitamente fica INDETERMINADO,
+  // nunca nomeado). Literais racionais também ficam fora: os chamadores passam
+  // parâmetros simbólicos e a generalização mudaria o veredito publicado.
+  const Expression zero = number(0);
+  return std::any_of(items_.begin(), items_.end(), [&](const Assumption& a) {
+    return a.kind == PredicateKind::Less && !a.lhs.is_null() && expr_equal(a.lhs, x) &&
+           !a.rhs.is_null() && expr_equal(a.rhs, zero);
+  });
+}
+
 bool Assumptions::has_nonzero(const Expression& x) const {
   // Só declaração: literal racional é decidido pelo ramo exato dos chamadores
   // (ex.: sign_from_hypotheses -> Rational), e responder true aqui desviaria

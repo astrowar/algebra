@@ -121,6 +121,18 @@ void sm_banner(char* buf, size_t cap);
  * (test_universal_expr) percorrer a tabela sem duplicar nomes. Nenhum accessor
  * adiciona ou remove comandos — a tabela continua fechada. */
 unsigned sm_command_count(void);
+
+/* [BIND-DESIGNATOR] modo designador de um nome de chamada na expansao de
+ * bindings: 0 = sem designador; 1 = segundo argumento denota a variavel
+ * (diff/intg/lim/D/...); 2 = ultimo argumento (solve). Exportado para o
+ * guard de paridade (test_universal_expr); a tabela vive em session.c. */
+unsigned sm_designator_mode(const char* name, unsigned len);
+/* Aridade do designador (fonte unica em session_expand.c): devolve o modo e
+ * preenche min/max/only_when; 0 se o nome nao tem designador. */
+unsigned sm_designator_arity(const char* name, unsigned len, unsigned* min_args,
+                             unsigned* max_args, unsigned* only_when);
+/* Aridade da tabela CMD: 1 e preenche min/max; 0 se i fora da tabela. */
+unsigned sm_command_arity(unsigned i, unsigned* min_args, unsigned* max_args);
 const char* sm_command_name(unsigned i);
 
 void sm_session_init(sm_session* s, const sm_engine* engine, sm_io io);

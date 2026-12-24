@@ -6,6 +6,7 @@
 #include <algorithm>
 
 #include "internal/poly_canon.hpp"   // canon_rat_add/mul/neg/div/expr — aritmética canônica ÚNICA
+#include "internal/poly_divrem.hpp"   // laço euclidiano denso ÚNICO (compartilhado com pv_divrem)
 
 namespace symmath {
 namespace densepoly {
@@ -140,28 +141,21 @@ Dense poly_gcd_monic(Dense a, Dense b) {
   return monic(a);
 }
 
-std::optional<DivWithRemainder> poly_div(Dense a, const Dense& b_source) {
-  trim_high(a);
-  Dense bb = b_source;
-  trim_high(bb);
-  if (bb.empty()) return std::nullopt;
-  if (a.size() < bb.size()) return std::nullopt;
-  const std::size_t degree_b = bb.size() - 1;
-  Dense work = a;
-  Dense quotient(a.size() - bb.size() + 1, Rational(0LL));
-  for (long long i = static_cast<long long>(a.size()) - 1; i >= static_cast<long long>(degree_b); --i) {
-    // bb.back() não-nulo (trim): divisão sempre definida.
-    const Rational coeff = *canon_rat_div(work[static_cast<std::size_t>(i)], bb.back());
-    const std::size_t k = static_cast<std::size_t>(i) - degree_b;
-    quotient[k] = coeff;
-    for (std::size_t j = 0; j <= degree_b; ++j)
-      work[k + j] = canon_rat_sub(work[k + j], canon_rat_mul(coeff, bb[j]));
-  }
+std::optional<DivWithRemainder> poly_div(const Dense& a, const Dense& b_source) {
+  // Laço euclidiano ÚNICO em internal/poly_divrem.hpp (compartilhado com
+  // polynomial.cpp::pv_divrem sobre KFrac). Contrato histórico preservado:
+  // divisor zero ou deg(a) < deg(b) -> nullopt (o núcleo devolve quociente
+  // vazio nesse caso; quociente vazio legítimo é impossível com deg(a) >= deg(b)).
+  const auto result = internal::poly_divrem_dense(
+      a, b_source,
+      [](const Rational& x, const Rational& y) { return canon_rat_div(x, y); },
+      [](const Rational& x, const Rational& y) { return std::optional<Rational>{canon_rat_sub(x, y)}; },
+      [](const Rational& x, const Rational& y) { return std::optional<Rational>{canon_rat_mul(x, y)}; },
+      [](const Rational& x) { return x.is_zero(); }, Rational(0LL));
+  if (!result || result->first.empty()) return std::nullopt;
   DivWithRemainder out;
-  out.quotient = quotient;
-  trim_high(out.quotient);
-  out.remainder.assign(work.begin(), work.begin() + static_cast<long long>(degree_b) + 1);
-  trim_high(out.remainder);
+  out.quotient = std::move(result->first);
+  out.remainder = std::move(result->second);
   return out;
 }
 

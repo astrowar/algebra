@@ -11,6 +11,7 @@
 // *_report por ADICAO pura: as APIs puras ficam textualmente intactas e cada nucleo
 // nomeia a propria ausencia (FailureKind + reason ASCII); ver include/.../composition.hpp.
 #include "internal/ast_args.hpp"
+#include "internal/iterate.hpp"   // núcleo de ponto fixo compartilhado com patterns
 #include "engine/term_apply.hpp"
 
 #include "internal/walk.hpp"
@@ -90,43 +91,40 @@ bool map_thread_classify(const std::initializer_list<Expression>& operands, cons
 //   (nenhuma categoria da casa descreve orbita periodica; o veredito vive em `converged`).
 CompositionOutcome fixed_point_core(const Expression& expression, const ExprFunction& function) {
   const ResourceLimits limits = default_limits();
-  std::vector<Expression> seen{expression};
-  Expression current = expression;
   CompositionOutcome outcome;
-  for (long long step = 0; step < limits.iterations; ++step) {
-    if (over_memory_estimate(current, limits.memory_budget_bytes)) {  // ANTES de alocar dentro do functor (R4(1))
-      outcome.failure = FailureKind::ResourceLimit;
-      outcome.reason = "fixed_point_memory_budget_exceeded";
-      return outcome;
-    }
-    Expression next = function(current);
-    outcome.expression = next;
-    outcome.steps_used = step + 1;
-    if (next.is_null()) {
+  const auto result = internal::iterate_until_stable(
+      expression, limits.iterations, function,
+      [&](const Expression& form) { return over_memory_estimate(form, limits.memory_budget_bytes); },
+      [&](const Expression& form) { return limits.exceeds(count_nodes(form)); },
+      [&](const Expression& form) { return over_memory_estimate(form, limits.memory_budget_bytes); },
+      /*detect_cycles=*/true, /*null_is_failure=*/true);
+  outcome.expression = result.value;
+  outcome.steps_used = result.passes;
+  switch (result.status) {
+    case internal::IterateStatus::FixedPoint:
+      outcome.converged = true;
+      break;
+    case internal::IterateStatus::Cycle:
+      outcome.reason = "fixed_point_structural_cycle";  // failure permanece None (ver cabeçalho)
+      break;
+    case internal::IterateStatus::NullStep:
       outcome.failure = FailureKind::InvalidArgument;
       outcome.reason = "fixed_point_functor_returns_absence";
-      return outcome;
-    }
-    if (next == current) { outcome.converged = true; return outcome; }
-    if (limits.exceeds(count_nodes(next))) {
+      break;
+    case internal::IterateStatus::NodeCeiling:
       outcome.failure = FailureKind::ResourceLimit;
       outcome.reason = "fixed_point_node_ceiling_exceeded";
-      return outcome;
-    }
-    // Cobranca tambem na ADOCAO: um unico passo pode explodir alem do orcamento mesmo partindo
-    // de uma forma dentro dele — adotar sem cobrar publicaria resultado estourado como sucesso.
-    if (over_memory_estimate(next, limits.memory_budget_bytes)) {
+      break;
+    case internal::IterateStatus::PreStepBudget:
+    case internal::IterateStatus::AdoptionMemory:
       outcome.failure = FailureKind::ResourceLimit;
       outcome.reason = "fixed_point_memory_budget_exceeded";
-      return outcome;
-    }
-    for (const Expression& form : seen)
-      if (form == next) { outcome.reason = "fixed_point_structural_cycle"; return outcome; }
-    seen.push_back(next);
-    current = next;
+      break;
+    case internal::IterateStatus::IterationCeiling:
+      outcome.failure = FailureKind::ResourceLimit;
+      outcome.reason = "fixed_point_iteration_ceiling_exceeded";
+      break;
   }
-  outcome.failure = FailureKind::ResourceLimit;
-  outcome.reason = "fixed_point_iteration_ceiling_exceeded";
   return outcome;
 }
 

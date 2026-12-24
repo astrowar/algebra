@@ -2,6 +2,7 @@
 #include "symmath/core/numeric_core.hpp"
 
 #include "internal/poly_canon.hpp"   // canon_rat_* — única aritmética canônica (reuso §2 do audit)
+#include "numeric/num_detail.hpp"   // num_detail::rational_to_double — dono único Rational→double
 #include "symmath/core/expression.hpp"
 #include "symmath/core/machine_precision.hpp"   // tolerâncias/cortes derivam da config única
 
@@ -70,29 +71,13 @@ std::optional<Rational> NumericValue::to_rational() const {
   return std::get<Rational>(storage_);
 }
 
-// Rational→double SEM truncamento silencioso: cabendo os dois lados em long long, divisão dupla
-// direta; fora disso, via decimal EXATO (Integer::to_decimal + strtod) — precisão de double é a
-// borda declarationada do tipo, mas a MAGNITUDE nunca se perde em overflow prematuro de inteiros.
-static std::optional<double> rational_to_double(const Rational& value) {
-  const bool num_fits = value.numerator().fits_long_long();
-  const bool den_fits = value.denominator().fits_long_long();
-  if (num_fits && den_fits) {
-    return static_cast<double>(value.numerator().to_long_long()) /
-           static_cast<double>(value.denominator().to_long_long());
-  }
-  const std::string numerator_text = value.numerator().to_decimal();
-  const std::string denominator_text = value.denominator().to_decimal();
-  const double numerator_value = std::strtod(numerator_text.c_str(), nullptr);
-  const double denominator_value = std::strtod(denominator_text.c_str(), nullptr);
-  if (!std::isfinite(numerator_value) || !std::isfinite(denominator_value) ||
-      denominator_value == 0.0)
-    return std::nullopt;
-  return numerator_value / denominator_value;
-}
-
+// Rational→double: dono ÚNICO é num_detail::rational_to_double (num_detail.cpp) —
+// cobre magnitudes além de long long via integer_ratio_double; a cópia local
+// anterior (to_decimal + strtod) foi removida (T9/SC-07: segunda verdade, contrato
+// mais fraco). Sem truncamento silencioso: não-finito vira nullopt, nunca palpite.
 std::optional<double> NumericValue::to_double() const {
   if (const double* machine_value = std::get_if<double>(&storage_)) return *machine_value;
-  return rational_to_double(std::get<Rational>(storage_));
+  return num_detail::rational_to_double(std::get<Rational>(storage_));
 }
 
 namespace {

@@ -1377,8 +1377,10 @@ bool sld05_split_row(const CanonPoly& poly, const std::vector<std::string>& keys
     int column = -1;
     for (const auto& [atom, exponent] : mono) {
       // [ALLOC-R1] chaves seguem strings na borda desta funcao; o monomio guarda AtomId:
+      // copia nomeada: captura de membro de structured binding nao e suportada pelo Clang 14.
+      const auto atom_id = atom;
       const auto hit = std::find_if(keys.begin(), keys.end(),
-                                     [&atom](const std::string& key) { return atom_key_text(atom) == key; });
+                                     [&atom_id](const std::string& key) { return atom_key_text(atom_id) == key; });
       if (hit == keys.end()) {
         free_part.push_back({atom, exponent});
         continue;

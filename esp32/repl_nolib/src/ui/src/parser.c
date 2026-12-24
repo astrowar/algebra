@@ -31,6 +31,7 @@ typedef enum {
    * arbitragem é do dono (docs/spec_desigualdades.md + missão ordenada): a porta antiga
    * recusava '<'/'>' por ausência de binding publicado — agora existe (infix no nível cmp). */
   TK_LT, TK_GT, TK_LE, TK_GE,
+  TK_BANG,   /* [FACT] postfix '!' (fatorial) */
   TK_BAD
 } tk_type;
 
@@ -47,6 +48,9 @@ typedef enum {
 static const char* const catalog_fns[] = {
   "sin", "cos", "tan", "exp", "log", "gamma", "abs",
   "arcsin", "arccos", "arctan", "sinh", "cosh", "tanh", "erf", "floor", "sign",
+  /* [SI/EI/BETA] integrais especiais (FnKind append-only): Si = ∫ sin(t)/t, Ei = ∫ e^t/t,
+   * Beta(a,b) = Γ(a)Γ(b)/Γ(a+b) (G&R 3.381). Conversão via fn_kind_of (mesma bijeção). */
+  "si", "ei", "beta",
   /* [LN-ALIAS] Arbitragem do dono (dois relatos na tela): a notação matemática corrente para logaritmo
    * natural é ln, e o catálogo fechado só conhecia 'log'. Recusar ali obriga o usuário a traduzir na
    * cabeça; aceitar como ALIAS de log remove um atrito sem inventar semântica nova — mesmo objeto,
@@ -63,7 +67,7 @@ static const char* const catalog_fns[] = {
    * eval_expression_op chama a MESMA face C++ que o CMD usa) — aqui no parser só entra o NOME para
    * a tabela fechada admitir a chamada. Os CMDs de topo permanecem funcionais como açúcar de aridade
    * fixa; a paridade comando↔expressão é cobrada pelo guard test_universal_expr (anti-regressão). */
-  "diff", "intg", "lim", "series",
+  "diff", "intg", "lim", "taylor", "sum", "product",
   /* [REPL-UNIVERSAL/SOLVAL] prioridade máxima do dono: guardar a saída de um solve e aplicá-la a
    * uma função. solve vira FORMA-EXPRESSÃO (lista canônica de regras xi==valor reparseáveis) e 'at'
    * aplica uma expressão em cada regra — um valor por solução (cf. 'f /@ (x /. Solve[eq,x])'). */
@@ -72,6 +76,14 @@ static const char* const catalog_fns[] = {
    * FORMA-EXPRESSÃO (dispatch genérico no tradutor; CMDs seguem como açúcar). substitute entra como
    * superfície EXPRESSÃO-PRÓPRIA (não tem CMD histórico — whitelist do guard registra o porquê). */
   "simplify", "expand", "factor", "together", "apart", "cancel", "texp", "treduce", "numv",
+  /* [EXPAND-SIMPLIFY] família expand/simplify como forma-expressão (mesmas faces dos CMDs). */
+  "full_simplify", "expand_all", "trig_factor", "function_expand", "power_expand",
+  "complex_expand", "refine", "piecewise_expand",
+  /* [REDUCE] Reduce como forma-expressão (mesmo núcleo do CMD). */
+  "reduce",
+  /* [EXPAND-SIMPLIFY] construtor de nó Piecewise: piecewise(cond, valor, ...)
+   * com `otherwise` opcional no fim; o conversor monta o nó da lib. */
+  "piecewise",
   /* [SPEC-A4/LN-ALIAS] alias LONGO de numv (docs/design/repl_evolution_spec.md §5-alt-1): a forma
    * OFICIAL permanece numv (canônica, laudo superior ao da WL); 'numeric' é o alias longo append-only
    * no padrão [LN-ALIAS] — mesmo alvo, zero semântica nova. 'N[…]' NÃO entra: recusa NOMEADA
@@ -84,7 +96,7 @@ static const char* const catalog_fns[] = {
    * (docs/livros/insights_algebra_features.md P1): vetores são listas literais [a,b,c];
    * dimensões/tamanhos são contrato da face C++ (recusas nomeadas no tradutor). Sem CMD
    * histórico: vivem só na rota EXPRESSÃO (toda linha avulsa já é eval(expressao)). */
-  "cross", "norm_sq", "norm", "angle_cos", "project_onto",
+  "cross", "norm_sq", "norm", "angle_cos", "project_onto", "vadd", "vsub",
   /* [SPRINT-1/F2 PARITY] paridade provada + classificação de continuidade em ponto como
    * FORMA-EXPRESSÃO (docs/livros/insights_analise_escola_features.md P-E/P-F): vereditos saem
    * como átomo-símbolo estável (parity_name/continuity_class_name); unknown/undetermined são
@@ -121,9 +133,20 @@ static const char* const catalog_fns[] = {
    * admitir a chamada; a costura (validação de vars/point + faces da lib) vive no tradutor
    * (symmath_adapter.cpp eval_expression_op, bloco UI-R1/MULTIVAR). Sem CMD histórico —
    * superfície Expressão-própria como cross/norm/matriz. */
-  "grad", "jac", "hess", "divergence", "curl", "scalar_curl", "classify_critical_point"
+  "grad", "jac", "hess", "divergence", "curl", "scalar_curl", "classify_critical_point",
+  /* [TAYLOR-RENAME] taylor(f,x,x0,n): série de Taylor em torno de x0 (a lib chama de
+   * series(); x0=0 é o caso Maclaurin). Só aqui no parser entra o NOME para a tabela
+   * fechada admitir a chamada — o corpo vive no tradutor. */
+  "taylor",
+  /* [AUDIT-a11/FACES-CX] conjugado/módulo de complexos exatos em Q(i) como FORMA-EXPRESSÃO
+   * (docs/design/repl_gap_audit.md §2 linha a11: 'Faces de complexos — nó Complex já circula'):
+   * conj(z) ≅ Conjugate[] da WL; abs_c(z) = |z| ≅ Abs[] sobre complexos. Só aqui no parser entra
+   * o NOME para a tabela fechada admitir a chamada; as faces pontuais da lib
+   * (algebra/complex.hpp) vivem no tradutor. Sem CMD histórico — Expressão-própria como
+   * grad/det; ausências da lib viram recusa nomeada na borda (nunca silêncio). */
+  "conj", "abs_c"
 };
-static const char* const catalog_consts[] = { "pi", "e", "i" };
+static const char* const catalog_consts[] = { "pi", "e", "I" };  /* unidade imaginaria: I (WL); i eh simbolo livre (indice) */
 
 #define NFNS ((int)(sizeof(catalog_fns) / sizeof(catalog_fns[0])))
 #define NCONSTS ((int)(sizeof(catalog_consts) / sizeof(catalog_consts[0])))
@@ -283,6 +306,7 @@ static void tokenize(sm_parse_ctx* ctx) {
         case '*': t = TK_STAR; break;
         case '/': t = TK_SLASH; break;
         case '^': t = TK_CARET; break;
+        case '!': t = TK_BANG; break;   /* [FACT] postfix: 5! ≡ gamma(6) */
         case '(': t = TK_LP; break;
         case ')': t = TK_RP; break;
         case '[': t = TK_LB; break;
@@ -600,6 +624,16 @@ static sm_u16 parse_power(P* p, unsigned d) {
   sm_u16 base = parse_primary(p, d);
   if (p->failed) {
     return (sm_u16)-1;
+  }
+  /* [FACT] postfix '!' liga MAIS forte que '^': 3!^2 = (3!)^2 e 2^3! = 2^(3!)
+   * (o expoente passa por parse_unary → parse_power, que aplica o postfix). */
+  while (cur(p) == TK_BANG) {
+    unsigned off = tok_off(p);
+    advance(p);
+    base = mk_node(p, SYM_N_FACT, off, 1u, base, (sm_u16)-1);
+    if (p->failed) {
+      return (sm_u16)-1;
+    }
   }
   if (cur(p) == TK_CARET) {
     unsigned off = tok_off(p);

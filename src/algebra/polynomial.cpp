@@ -16,6 +16,7 @@
 #include <algorithm>
 
 #include "internal/ast_args.hpp"
+#include "internal/poly_divrem.hpp"   // laço euclidiano denso ÚNICO (compartilhado com densepoly::poly_div)
 #include "algebra/simplify_detail.hpp"
 #include "internal/rat_detail.hpp"   // [ROAD-008] Bareiss racional da matriz de Sylvester (dono único)
 #include "internal/small_sort.hpp"
@@ -229,31 +230,18 @@ std::optional<PVoly> pv_split(const CanonPoly& poly, AtomId var, CanonBudget& bu
 }
 
 // Divisão euclidiana COMUM sobre o corpo K: quociente/resto com deg(resto) < deg(den).
+// Laço ÚNICO em internal/poly_divrem.hpp (compartilhado com densepoly::poly_div sobre
+// Rational); aqui as operações de coeficiente são kf_div/kf_mul/kf_sub, que carregam
+// o CanonBudget. Semântica preservada: divisor zero -> nullopt; deg(num) < deg(den) ->
+// quociente vazio + resto = numerador (sem trim, como antes).
 std::optional<std::pair<PVoly, PVoly>> pv_divrem(const PVoly& numerator, const PVoly& denominator,
                                                 CanonBudget& budget) {
-  const long long top = pv_degree(numerator);
-  const long long bottom = pv_degree(denominator);
-  if (bottom < 0) return std::nullopt;                        // divisor zero: ausência honesta
-  PVoly remainder = numerator;
-  if (top < bottom) return std::make_pair(PVoly{}, remainder);
-  PVoly quotient(static_cast<std::size_t>(top - bottom) + 1, kf_zero());
-  for (long long power = top; power >= bottom; --power) {
-    const auto factor = kf_div(remainder[static_cast<std::size_t>(power)],
-                               denominator[static_cast<std::size_t>(bottom)], budget);
-    if (!factor) return std::nullopt;
-    quotient[static_cast<std::size_t>(power - bottom)] = *factor;
-    for (long long j = 0; j <= bottom; ++j) {
-      const auto term = kf_mul(*factor, denominator[static_cast<std::size_t>(j)], budget);
-      const auto next = term ? kf_sub(remainder[static_cast<std::size_t>(power - bottom + j)],
-                                      *term, budget)
-                             : std::nullopt;
-      if (!next) return std::nullopt;
-      remainder[static_cast<std::size_t>(power - bottom + j)] = *next;
-    }
-  }
-  pv_trim(quotient);
-  pv_trim(remainder);
-  return std::make_pair(quotient, remainder);
+  return internal::poly_divrem_dense(
+      numerator, denominator,
+      [&](const KFrac& x, const KFrac& y) { return kf_div(x, y, budget); },
+      [&](const KFrac& x, const KFrac& y) { return kf_sub(x, y, budget); },
+      [&](const KFrac& x, const KFrac& y) { return kf_mul(x, y, budget); },
+      [](const KFrac& x) { return kf_is_zero(x); }, kf_zero());
 }
 
 std::optional<PVoly> pv_monic(const PVoly& poly, CanonBudget& budget) {

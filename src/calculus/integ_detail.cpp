@@ -5,6 +5,7 @@
 // coeficientes por cover-up (G&R 2.102), quadrática por 2.103-5, classificação LIATE pura.
 // Nenhuma função daqui FECHA resultado: tudo é proposta confirmada pelo oráculo em integrate.cpp.
 #include "internal/ast_args.hpp"
+#include "internal/rat_detail.hpp"   // detail::rat_abs (dono único do |·| racional)
 #include "integ_detail.hpp"
 
 #include "calc_detail.hpp"
@@ -1321,15 +1322,11 @@ std::optional<ScaledReciprocal> match_scaled_reciprocal(const Expression& integr
   return ScaledReciprocal{scale, (*dense)[1], (*dense)[0]};
 }
 
-Rational abs_ratio(const Rational& value) {
-  return value.is_negative() ? canon_rat_neg(value) : value;
-}
-
 Expression build_pv_value(const ScaledReciprocal& slice, const Rational& lower,
                           const Rational& upper) {
   const auto lin_hi = canon_rat_add(canon_rat_mul(slice.slope, upper), slice.shift);
   const auto lin_lo = canon_rat_add(canon_rat_mul(slice.slope, lower), slice.shift);
-  const auto ratio = canon_rat_div(abs_ratio(lin_hi), abs_ratio(lin_lo));
+  const auto ratio = canon_rat_div(detail::rat_abs(lin_hi), detail::rat_abs(lin_lo));
   if (!ratio) return Expression();   // lin_lo anula em uma borda: já barrado pela auditoria
   const auto scale_total = canon_rat_div(slice.scale, slice.slope);
   if (!scale_total) return Expression();
@@ -1387,10 +1384,6 @@ std::optional<Expression> principal_value_form(const Expression& integrand,
 // perfeitamente (1/(x−1)+2/(x+1) em [-2,2] => Log[3]); o que QUEBRA a PV é ordem/borda, não
 // o pareamento de resíduos — pin decfut01_pv_unequal_residues_closes fixa isso.
 namespace {
-
-Rational pv_abs(const Rational& value) {   // |v| exato (mesma convenção de abs_ratio acima)
-  return value.is_negative() ? canon_rat_neg(value) : value;
-}
 
 // Potência inteira EXATA de racional: expoente >= 0 por produto iterado (base zero permitida);
 // expoente < 0 exige base não-nula (recusa honesta; boundary/já filtrado a montante).
@@ -1588,8 +1581,8 @@ PvVerdict pv_term_contribution(const PvTermParts& parts, const Expression& var,
     if (element->power == 1) {
       // Valor telescópico A·log(|hi−r| / |lo−r|): cancelamento ±log(e) no polo interno,
       // FTC direta no externo — mesma fórmula nos dois casos (bases de sinais iguais lá fora).
-      const auto high_span = pv_abs(canon_rat_add(upper, canon_rat_neg(element->root)));
-      const auto low_span = pv_abs(canon_rat_add(lower, canon_rat_neg(element->root)));
+      const auto high_span = detail::rat_abs(canon_rat_add(upper, canon_rat_neg(element->root)));
+      const auto low_span = detail::rat_abs(canon_rat_add(lower, canon_rat_neg(element->root)));
       if (high_span.is_zero() || low_span.is_zero()) return PvVerdict::Divergent;   // defesa
       const auto ratio = canon_rat_div(high_span, low_span);
       if (!ratio) return PvVerdict::Unsupported;

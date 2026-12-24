@@ -27,7 +27,7 @@ typedef enum {
   SYM_OP_DIFF,          /* derivar                                       diff(f,x[,n])  */
   SYM_OP_INTEGRATE,     /* integrar; a/b nulos => indefinida             intg(f,x,a,b)  */
   SYM_OP_LIMIT,         /* limite                                        lim(f,x,a)     */
-  SYM_OP_SERIES,        /* serie/taylor                                  series(f,x,a,n)*/
+  SYM_OP_TAYLOR,        /* serie de Taylor                               taylor(f,x,x0,n)*/
   SYM_OP_SIMPLIFY,      /* simplificar                                   simplify(e)    */
   SYM_OP_EXPAND,        /* expand                                        expand(e)      */
   SYM_OP_FACTOR,        /* factor                                        factor(e)      */
@@ -87,6 +87,38 @@ typedef enum {
   * rotule a procedência (fonte:session) em vez de agir em silêncio (§5-alt-2 do autor da spec).
   * Motores sem este op seguem NOT_SUPPORTED por contrato. Append-only antes do marcafim. */
   SYM_OP_SET_PRECISION,
+  /* [PATTERNS-REPL] Réplica do tutorial Wolfram "Patterns" na superfície do
+   * REPL (docs/patterns_wolfram_replica.md): o argv de padrão viaja como TEXTO
+   * CRU (sem passar pelo parser C99 — cabeças arbitrárias f(x_), `..`, `|` não
+   * existem na gramática de expressões) e é lido por um parser dedicado do
+   * adaptador sobre engine/patterns.hpp. Comando-único como dsolve (sem
+   * forma-expressão aninhável). Append-only antes do marcafim. */
+  SYM_OP_MATCHQ,        /* matchq(expr, pattern) -> verdadeiro/falso (MatchQ) */
+  SYM_OP_MATCH,         /* match(expr, pattern) -> list(name==valor) (Match) */
+  SYM_OP_CASES,         /* cases(expr, pattern) -> elementos da lista que casam (Cases) */
+  SYM_OP_REPLACE_PAT,   /* replace(expr, pattern, template) -> replace_all (/. com template) */
+  /* [EXPAND-SIMPLIFY] Família expand/simplify (docs/expand_simplify_replica.md):
+   * expõe faces já públicas da lib que o REPL não alcançava. Append-only antes
+   * do marcafim. As portas que tomam Assumptions aceitam o slot extra de
+   * hipóteses da sessão (mesmo transporte do intg); forma-expressão usa
+   * Assumptions{} (sem hipótese declarada, nada é inventado). */
+  SYM_OP_FULL_SIMPLIFY, /* full_simplify(e) — escopo Extended (FullSimplify) */
+  SYM_OP_EXPAND_ALL,    /* expand_all(e) — expansão recursiva (ExpandAll) */
+  SYM_OP_TRIG_FACTOR,   /* trig_factor(e) — fatoração trigonométrica */
+  SYM_OP_FUNCTION_EXPAND, /* function_expand(e) — adição trig + distribuição */
+  SYM_OP_POWER_EXPAND,  /* power_expand(e) — guardada por hipóteses (powdenest) */
+  SYM_OP_COMPLEX_EXPAND, /* complex_expand(e) — fechamento em Q(i) */
+  SYM_OP_REFINE,        /* refine(e) — avaliação condicional sob hipóteses */
+  SYM_OP_PIECEWISE_EXPAND, /* piecewise_expand(e) — distribui sobre Piecewise */
+  /* [REDUCE] Reduce do Wolfram sobre o núcleo existente: desigualdade pura ->
+   * enunciado disjuntivo único (mesma amostragem entre críticos do solve);
+   * equação(s) -> reduce_equations da lib. Append-only antes do marcafim. */
+  SYM_OP_REDUCE,        /* reduce(expr, x) -> enunciado lógico (Reduce) */
+  /* [SUM-PROD] Somatório/produtório SIMBÓLICO (evaluate_sum/evaluate_product da lib):
+   * limites podem ser simbólicos (HarmonicNumber) ou infinitos; fora das famílias
+   * prováveis o nó Sum/Product é PRESERVADO, nunca expandido. Append-only. */
+  SYM_OP_SUM,           /* sum(termo,idx,inf,sup)   — Somatório simbólico */
+  SYM_OP_PRODUCT,       /* product(fator,idx,inf,sup) — Produtório simbólico */
   SYM_OP_COUNT          /* marcafim (nao usar como operacao) */
 } sm_op;
 

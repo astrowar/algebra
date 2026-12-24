@@ -25,6 +25,7 @@
 // custom_function(nome, args); demais termos (lambda, termo qualquer) caem em apply_function.
 // replace_part exige índice linear pré-order VÁLIDO e substituto não-nulo: fora disso é entrada
 // inválida → reject(). Nada lança exceção próprio: toda falta vira reject()/ausência (C1/D8/D17).
+#include "internal/iterate.hpp"   // núcleo de ponto fixo compartilhado com composition
 #include "internal/walk.hpp"
 
 #include "symmath/core/complexity.hpp"  // [MEM-BUDGET] estimate_footprint da cobrança pré-alocação
@@ -502,30 +503,37 @@ Expression rewrite_pass(const Expression& root, const std::vector<RewriteRule>& 
 Expression rewrite_to_stable(const Expression& root, const std::vector<RewriteRule>& rules,
                              const LevelSpec& levels) {
   const ResourceLimits limits = default_limits();
-  Expression current = root;
-  for (long long pass = 0; pass < limits.iterations; ++pass) {
-    // [MEM-BUDGET/R4(1)] Cobranca PREFEITURA da passada (footprint × fator de seguranca): o mesmo
-    // vocabulário dos tetos de nos/iteracoes desta rota — recusa nomeada, nunca forma parcial.
-    if (limits.exceeds_memory_estimate(estimate_footprint(current)))
+  // Núcleo de ponto fixo compartilhado com composition::fixed_point_core (internal/iterate.hpp).
+  // Ordem preservada: orçamento pré-passo (footprint × fator de segurança), ponto fixo, teto
+  // ABSOLUTO de nós ANTES de adotar (F2/qa-s152: qualquer forma intermediária que difira e
+  // exceda max_nodes dispara, mesmo nunca-crescente). Sem detecção de ciclo nem cobrança de
+  // memória na adoção — esta rota nunca teve os dois (política da face, não do núcleo).
+  const auto result = internal::iterate_until_stable(
+      root, limits.iterations,
+      [&](const Expression& current) { return rewrite_pass(current, rules, levels); },
+      [&](const Expression& current) { return limits.exceeds_memory_estimate(estimate_footprint(current)); },
+      [&](const Expression& next) { return limits.exceeds(count_nodes(next)); },
+      [](const Expression&) { return false; },
+      /*detect_cycles=*/false, /*null_is_failure=*/false);
+  switch (result.status) {
+    case internal::IterateStatus::FixedPoint:
+      return result.value;
+    case internal::IterateStatus::PreStepBudget:
       reject_overflow("replace_all/replace_at_levels: memory_budget_exceeded — estimativa de"
                       " footprint x fator de seguranca excedeu o orcamento de memoria de"
                       " ResourceLimits antes da alocacao da pasada");
-    Expression next = rewrite_pass(current, rules, levels);
-    if (next == current) return next;
-    // Teto ABSOLUTO verificado ANTES de adotar (correção-documental do fix-forward F2, medido pelo
-    // qa-s152): dispara-se QUALQUER forma-intermediária que difira da atual E exceda max_nodes —
-    // não apenas formas CRESCENTES. Regra modificadora convergente sobre entrada-grande (>teto)
-    // DISPARA node_ceiling_exceeded mesmo nunca-crescendo (pré-fix devolvia a ENTRADA intacta sem
-    // sinal). Refinar para exigir crescimento seria mudança-de-policy-semântica = decisão-do-dono,
-    // deliberadamente NÃO tomada aqui (registrado em evidence/orch-integration/frag-s152ff.md).
-    if (limits.exceeds(count_nodes(next)))
+      break;
+    case internal::IterateStatus::NodeCeiling:
       reject_overflow("replace_all/replace_at_levels: node_ceiling_exceeded — teto de nos de"
                       " ResourceLimits excedido por forma intermediaria (o canal-geral rewrite()"
                       " reporta o mesmo limite como ResourceLimit)");
-    current = std::move(next);
+      break;
+    default:  // IterationCeiling (Cycle/AdoptionMemory/NullStep inatingíveis: flags acima)
+      reject_overflow("replace_all/replace_at_levels: iteration_ceiling_exceeded — iteracoes de"
+                      " ResourceLimits esgotadas sem convergencia");
+      break;
   }
-  reject_overflow("replace_all/replace_at_levels: iteration_ceiling_exceeded — iteracoes de"
-                  " ResourceLimits esgotadas sem convergencia");
+  return result.value;  // inatingível: reject_overflow não retorna
 }
 
 // Troca de cabeçalho: operandos preservados; identidade extraída do termo quando existir.

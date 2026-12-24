@@ -54,7 +54,7 @@ Dense poly_gcd_monic(Dense a, Dense b);
 struct DivWithRemainder { Dense quotient; Dense remainder; };
 
 /// Divisão polinomial com resto (deg a >= deg b exigido pelo chamador; nullopt senão).
-std::optional<DivWithRemainder> poly_div(Dense a, const Dense& b);
+std::optional<DivWithRemainder> poly_div(const Dense& a, const Dense& b);
 
 /// Quociente EXATO (resto deve zerar). nullopt quando não divide exatamente.
 std::optional<Dense> poly_exact_quotient(const Dense& a, const Dense& b);

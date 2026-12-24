@@ -12,6 +12,7 @@
 #include <string>
 #include <vector>
 
+#include "internal/dense_rat_poly.hpp"   // densepoly::Dense — dono único do polinômio denso em Q
 #include "internal/sqrt_detail.hpp"   // [D6-move] shared exact-sqrt primitives (forwarding below)
 #include "symmath/core/assumptions.hpp"
 #include "symmath/core/expression.hpp"
@@ -22,7 +23,9 @@ namespace symmath {
 namespace solver_detail {
 
 // Polinomio univariado denso: coeficientes em grau CRESCENTE; vazio == identicamente zero.
-using DensePoly = std::vector<Rational>;
+// Alias do tipo ÚNICO (densepoly::Dense): antes era um typedef duplicado idêntico aqui e em
+// dense_rat_poly.hpp — identidade de tipo agora, não apenas igualdade estrutural (T6/SC-01).
+using DensePoly = densepoly::Dense;
 
 // Raiz de um polinomio de grau >= 1 com todos os coeficientes racionais.
 struct RootFinding {

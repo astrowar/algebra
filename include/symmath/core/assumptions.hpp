@@ -65,6 +65,9 @@ class Assumptions {
   SYMMATH_API bool has_real(const Expression& x) const;
   SYMMATH_API bool has_integer(const Expression& n) const;
   SYMMATH_API bool has_positive(const Expression& x) const;
+  // Negativo declarado: somente a declaração explícita x < 0 (item Less com rhs zero).
+  // Semântica exata do scan local de integrate.cpp que substitui (additive-only, T11/SC-03).
+  SYMMATH_API bool has_negative(const Expression& x) const;
   SYMMATH_API bool has_nonzero(const Expression& x) const;
   // [ABSTRACT] Paridade por IDENTIDADE DE FUNÇÃO ABSTRATA ([ABSTRACT-S2F P1]: símbolo comum
   // e função nativa do catálogo são RECUSADOS na fábrica — ambiguidade com "inteiros pares"

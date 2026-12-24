@@ -17,8 +17,6 @@ struct Ctx {
   const Assumptions* hyp;
 };
 
-bool same_var(const Expression& a, const Expression& b) { return expr_equal(a, b); }
-
 Rational one_rational() { return Rational(1); }
 
 Rational rational_minus_one(const Rational& r) {   // [CONSTREF] corpo só lê; cópia do param eliminada
@@ -183,14 +181,14 @@ Expression reciprocal_of(const Expression& expression) { return pow(expression, 
 // (não só racional). Fora da dobra (u símbolo-composto, offset afim, u≠0 não provado pela
 // hipótese) permanece AUSÊNCIA honesta — nonzero(x) sozinho NÃO prova x·y≠0 nem qx+b≠0.
 std::optional<Rational> rational_slope_of(const Expression& u, const Expression& var) {
-  if (same_var(u, var)) return one_rational();
+  if (expr_equal(u, var)) return one_rational();
   if (u.type() != NodeType::Mul) return std::nullopt;
   Rational factor{1};
   std::size_t atom_count = 0;
   const std::size_t arg_count = ast_arg_count(u);
   for (std::size_t i = 0; i < arg_count; ++i) {
     const Expression child = ast_arg_at(u, i);
-    if (same_var(child, var)) { ++atom_count; continue; }
+    if (expr_equal(child, var)) { ++atom_count; continue; }
     const auto piece = child.try_rational();
     if (!piece) return std::nullopt;
     factor = canon_rat_mul(factor, *piece);
@@ -215,7 +213,7 @@ std::optional<Expression> diff_abs(const Expression& u, const Ctx& ctx) {
                "hipotese nonzero: d|q*x| = sign(q*x)*q (SHC-DIF-01; q=1 colapsa p/ sign(x))");
     return result;
   }
-  if (ctx.hyp->has_positive(var) && same_var(u, var)) {
+  if (ctx.hyp->has_positive(var) && expr_equal(u, var)) {
     TRACE_STEP("differentiate/abs", u, number(1), "hipotese positive: d|x| = 1");
     return number(1);
   }
@@ -362,7 +360,7 @@ std::optional<Expression> diff_derivative_atom(const Expression& expression, con
       const auto order = ast_arg_at(element, 1).try_rational();
       if (!order || !order->is_integer() || !order->numerator().fits_long_long())
         return std::nullopt;   // ordem não-inteira: mesma recusa das leitoras existentes
-      if (same_var(ast_arg_at(element, 0), *ctx.var)) {
+      if (expr_equal(ast_arg_at(element, 0), *ctx.var)) {
         matched = true;
         const Integer bumped = order->numerator() + Integer(1);
         elements.push_back(list({ast_arg_at(element, 0), number(bumped.to_long_long())}));
@@ -431,7 +429,7 @@ std::optional<Expression> diff_core(const Expression& expression, const Expressi
       // pelo chamador e deriva a si próprio como nó formal (y' — espelho do que o gate ui já
       // publicava via declaration registry; agora a lib é a dona da regra). SEM hypothesis o
       // default permanece IDÊNTICO byte-a-byte (símbolo livre = constante; goldens!).
-      if (same_var(expression, variable)) return number(1);
+      if (expr_equal(expression, variable)) return number(1);
       if (assumptions.has_function_of(expression, variable))
         return derivative_term(expression, {1});
       return number(0);
@@ -462,7 +460,7 @@ namespace {
 
 bool abs_fold_available(const Expression& u, const Expression& var, const Assumptions& hyp) {
   if (hyp.has_nonzero(var)) return rational_slope_of(u, var).has_value();
-  return hyp.has_positive(var) && same_var(u, var);
+  return hyp.has_positive(var) && expr_equal(u, var);
 }
 
 ComponentBlockCause classify_node(const Expression& expression, const Expression& variable,

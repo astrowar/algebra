@@ -18,8 +18,6 @@ namespace limit_detail {
 
 namespace {
 
-bool same_var(const Expression& a, const Expression& b) { return expr_equal(a, b); }
-
 EvVal ev_value(const Rational& value) { return EvVal{EvStatus::Value, value}; }
 EvVal unsupported() { return EvVal{}; }
 
@@ -106,7 +104,7 @@ EvVal eval_at(const Expression& expression, const Expression& variable, const Ra
       return ev_value(expression.rational_value());
     case NodeType::Symbol:
     case NodeType::Constant:
-      return same_var(expression, variable) ? ev_value(target) : unsupported();
+      return expr_equal(expression, variable) ? ev_value(target) : unsupported();
     case NodeType::Add:
       return eval_add(expression.args(), variable, target);
     case NodeType::Mul:
@@ -148,7 +146,7 @@ std::optional<Parts> parts_of(const Expression& expression, const Expression& va
                               AtomId var_atom, CanonBudget& budget) {
   if (expression.type() == NodeType::Rational)
     return Parts{poly_const(expression.rational_value()), poly_one()};
-  if (expression.type() == NodeType::Symbol && same_var(expression, var)) {
+  if (expression.type() == NodeType::Symbol && expr_equal(expression, var)) {
     CanonPoly poly;
     poly[MonoKey{{var_atom, 1u}}] = Rational(1);   // [POLÍTICA-STRINGS] id transportado direto
     return Parts{poly, poly_one()};
@@ -433,10 +431,10 @@ struct FactorMono {
 
 // Consome o fator como potencia inteira da propria variavel; falso => candidato a coeficiente.
 bool take_var_power(const Expression& factor, const Expression& var, long long* power) {
-  if (same_var(factor, var)) { *power += 1; return true; }
+  if (expr_equal(factor, var)) { *power += 1; return true; }
   if (factor.type() == NodeType::Pow && ast_arg_count(factor) == 2) {
     const auto exponent = ast_arg_at(factor, 1).try_rational();
-    if (exponent && exponent->is_integer() && same_var(ast_arg_at(factor, 0), var) &&
+    if (exponent && exponent->is_integer() && expr_equal(ast_arg_at(factor, 0), var) &&
         exponent->numerator().fits_long_long()) {
       *power += exponent->numerator().to_long_long();
       return true;
