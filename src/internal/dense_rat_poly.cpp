@@ -6,12 +6,23 @@
 #include <algorithm>
 
 #include "internal/poly_canon.hpp"   // canon_rat_add/mul/neg/div/expr — aritmética canônica ÚNICA
+#include "internal/rat_detail.hpp"    // detail::rat_abs (dono único do |·| racional)
 #include "internal/poly_divrem.hpp"   // laço euclidiano denso ÚNICO (compartilhado com pv_divrem)
 
 namespace symmath {
 namespace densepoly {
 
 void trim_high(Dense& poly) { while (!poly.empty() && poly.back().is_zero()) poly.pop_back(); }
+
+std::optional<Rational> cauchy_bound(const Dense& coeffs) {
+  if (coeffs.empty() || coeffs.back().is_zero()) return std::nullopt;
+  Rational worst(0LL);
+  for (std::size_t i = 0; i + 1 < coeffs.size(); ++i) {
+    const std::optional<Rational> quot = canon_rat_div(coeffs[i], coeffs.back());
+    if (quot && detail::rat_abs(*quot) > worst) worst = detail::rat_abs(*quot);
+  }
+  return canon_rat_add(worst, Rational(1LL));   // |raiz| ≤ 1 + max|c_i/c_n|
+}
 
 Rational horner(const Dense& coeffs, const Rational& point) {
   if (coeffs.empty()) return Rational(0LL);

@@ -36,6 +36,12 @@ Rational horner(const Dense& coeffs, const Rational& point);
 /// Deflação por Ruffini: quociente de coeffs por (x − r); exige horner(coeffs,r)==0.
 Dense ruffini_deflate(const Dense& coeffs, const Rational& root);
 
+/// Cota de Cauchy: toda raiz satisfaz |x| ≤ 1 + max|c_i/c_n| (coeficientes ascendentes).
+/// nullopt se vazio ou líder zero. Dona única — antes havia cópias em numeric/roots
+/// (mapa esparso) e solver/root_isolation (denso); a correção do |·| (SHC-239) só
+/// estava comentada numa delas.
+std::optional<Rational> cauchy_bound(const Dense& coeffs);
+
 struct RootScanResult {
   bool complete = false;   ///< varredura FEBOU sem cota (restante não tem mais raiz racional)
   bool aborted = false;    ///< cota/tipo estourou: sem veredicto de completude

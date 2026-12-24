@@ -105,8 +105,10 @@ class Isolator {
     std::vector<IsolatedRealRoot> irrational_leaves;
     if (residual.size() >= 2u) {
       target = &residual;
-      Rational lower = canon_rat_neg(cauchy_bound(*target));
-      Rational upper = cauchy_bound(*target);
+      const auto bound = densepoly::cauchy_bound(*target);   // [R7] dona única da cota
+      if (!bound) return refused(RootIsolationRefusal::SturmOverBudget, FailureKind::ResourceLimit, evals);
+      Rational lower = canon_rat_neg(*bound);
+      Rational upper = *bound;
       std::vector<SturmNode> stack;
       stack.push_back({lower, upper, 0});
       while (!stack.empty()) {
@@ -172,19 +174,6 @@ class Isolator {
   Rational half_of(const Rational& value) {
     const std::optional<Rational> half = canon_rat_div(value, Rational(2LL));
     return half.value_or(value);   // divisor 2 nunca é zero: fallback apenas defensivo
-  }
-
-  Rational cauchy_bound(const Dense& coeffs) {
-    Rational worst(0LL);
-    const Rational leading = coeffs.back();
-    for (std::size_t i = 0; i + 1 < coeffs.size(); ++i) {
-      const std::optional<Rational> quot = canon_rat_div(coeffs[i], leading);
-      if (quot) {
-        const Rational magnitude = quot->is_negative() ? canon_rat_neg(*quot) : *quot;
-        if (magnitude > worst) worst = magnitude;
-      }
-    }
-    return canon_rat_add(worst, Rational(1LL));   // Cauchy: |raiz| <= 1 + max|c_i/c_n|
   }
 
   std::size_t variations_at(const Rational& point) {

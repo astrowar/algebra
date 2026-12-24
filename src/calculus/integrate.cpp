@@ -3550,6 +3550,25 @@ std::optional<IntegrationResult> euler_gamma_definite(const Expression& expressi
   return outcome;
 }
 
+// [R4] Semi-reta imprópria unilaterais: primitiva de oráculo primeiro, depois a cauda via
+// improper_upper/lower_limit — o corpo idêntico dos dois gates de integrate_definite,
+// unificado sem mover a ORDEM dos gates (contrato DEC-FUT-01 intacto).
+IntegrationResult half_line_via_primitive(const Expression& expression, const Expression& variable,
+                                          const IntegRun& run, const IteratedRange& half_line,
+                                          bool upper) {
+  const auto primitive = verified_primitive(expression, variable, run);
+  if (!primitive) {
+    const IntegrationRefusal why =
+        classify_primitive_failure(expression, variable, run.assumptions);
+    return missing(FailureKind::NotSupported,
+                   why == IntegrationRefusal::None ? IntegrationRefusal::NoVerifiedPrimitive : why);
+  }
+  const auto improper = upper ? improper_upper_limit(expression, *primitive, half_line)
+                              : improper_lower_limit(expression, *primitive, half_line);
+  if (improper) return *improper;
+  return missing(FailureKind::NotSupported);   // cauda não fecha em ℝ: ausência honesta
+}
+
 IntegrationResult integrate_definite(const Expression& expression, const IteratedRange& range,
                                      const Assumptions& assumptions, const IntegrateOptions& options) {
   const IntegRun run{options, assumptions};
@@ -3608,34 +3627,16 @@ IntegrationResult integrate_definite(const Expression& expression, const Iterate
    * ausência honesta inalterada. */
   if (is_extended(upper_bound) && extended_kind_of(upper_bound) == ExtendedKind::PosInfinity &&
       (range.lower.try_rational() || pi_coefficient_of(range.lower))) {
-    const auto half_line_primitive = verified_primitive(expression, range.variable, run);
-    if (!half_line_primitive) {
-      const IntegrationRefusal why =
-          classify_primitive_failure(expression, range.variable, run.assumptions);
-      return missing(FailureKind::NotSupported,
-                     why == IntegrationRefusal::None ? IntegrationRefusal::NoVerifiedPrimitive : why);
-    }
-    const IteratedRange half_line{range.variable, lower_bound, range.upper};
-    if (const auto improper = improper_upper_limit(expression, *half_line_primitive, half_line))
-      return *improper;
-    return missing(FailureKind::NotSupported);   // cauda não fecha em ℝ: ausência honesta
+    return half_line_via_primitive(expression, range.variable, run,
+                                   IteratedRange{range.variable, lower_bound, range.upper}, true);
   }
   /* [DEF-INF/−∞] Semi-reta (−∞, b] com b racional: espelho de improper_upper_limit (mesma
    * ordem dos gates — primitiva de oráculo primeiro, depois a cauda via limit() público).
    * Borda superior infinita segue no gate anterior; duas bordas infinitas seguem fora
    * (ausência honesta: cada semi-reta é provada independentemente, sem compor provas). */
   if (limit_detail::is_negative_infinity_bound(range.lower) && range.upper.try_rational()) {
-    const auto half_line_primitive = verified_primitive(expression, range.variable, run);
-    if (!half_line_primitive) {
-      const IntegrationRefusal why =
-          classify_primitive_failure(expression, range.variable, run.assumptions);
-      return missing(FailureKind::NotSupported,
-                     why == IntegrationRefusal::None ? IntegrationRefusal::NoVerifiedPrimitive : why);
-    }
-    const IteratedRange half_line{range.variable, range.lower, upper_bound};
-    if (const auto improper = improper_lower_limit(expression, *half_line_primitive, half_line))
-      return *improper;
-    return missing(FailureKind::NotSupported);   // cauda não fecha em ℝ: ausência honesta
+    return half_line_via_primitive(expression, range.variable, run,
+                                   IteratedRange{range.variable, range.lower, upper_bound}, false);
   }
   /* [DEF-INF/±∞] Duas semi-retas: aditividade (3.011) em 0 — ∫_{−∞}^{∞} = ∫_{−∞}^{0} + ∫_{0}^{∞},
    * cada metade pela sua porta de semi-reta sobre a MESMA primitiva de oráculo. Divergência em

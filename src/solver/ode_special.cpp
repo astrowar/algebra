@@ -1195,8 +1195,11 @@ std::pair<SymbolicOdeResult, bool> solve_airy_layer(const OdeSpec& spec) {
     if (mentions_identity(slope_used, variable)) return std::make_pair(result, false);
     // λ = −K^(1/3): qualquer raiz de λ³=−K resolve a EDO; a casa escolhe a raiz PRINCIPAL e a
     // documentação fixa a escolha (condicionante (c)) — nenhuma ambiguidade silenciosa.
-    argument = make_mul(
-        {number(-1), pow(slope_used, number_of_rational(Rational(1, 3))), variable});
+    // Canonicaliza o argumento na construção: quando K é cubo perfeito racional, a dobra de
+    // potência exata (A2) vira o argumento literal (ex.: −(−8)^(1/3)·x → 2x) — a MESMA forma
+    // que special_derivative produz, sem a qual o auditório de resíduo não casa os átomos.
+    argument = full_simplify(make_mul(
+        {number(-1), pow(slope_used, number_of_rational(Rational(1, 3))), variable}));
   }
   const auto constants = fresh_constants(spec.coeffs, 2);
   std::vector<Expression> terms{

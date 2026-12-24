@@ -130,7 +130,9 @@ void fronteira_cob_bugs() {
   checa_recusa_atual({"lg1003", "log(2*x+1)^2"}, "[BUG-COB-24] log²afim");
   checa_recusa_atual({"lg2002", "log(2*x+1)/x^2"}, "[BUG-COB-28] log/x² partes");
   // Causa RA2 — numerador grau ≥ denominador sobre racional linear elevado:
-  checa_recusa_atual({"ra2012", "x^2/((2*x-1)^2)"}, "[BUG-COB-33] x²/(ax+b)²");
+  // [B2] CORRIGIDO: expansão do denominador em row_rational entrega (2x−1)² expandido à via
+  // INT-03 — pin invertido para assert da primitiva + prova de resíduo.
+  checa_passa_provado({"ra2012", "x^2/((2*x-1)^2)"});
   // Causa RL2 — radical linear no numerador sobre x:
   checa_recusa_atual({"rl2001", "sqrt(2*x+1)/x"}, "[BUG-COB-34] sqrt(ax+b)/x");
   // Causa EX4 — folds de produtos/potências de exponenciais:

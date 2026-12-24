@@ -834,13 +834,16 @@ void test_diint_nonzero_declared_names_sign_undetermined() {
             std::string(integration_refusal_name(r.refusal)) == "quadratic_sign_undetermined",
         "DI-INTEG C: b!=0 nao declara sinal — a recusa diz sign_undetermined, jamais "
         "negative_parameter_branch (que afirmaria uma declaracao inexistente)");
-  /* Contraste: a declaracao explicita NEGATIVA continua ganhando o nome proprio. */
+  /* Contraste: a declaracao explicita NEGATIVA continua ganhando o nome proprio — OU FECHA:
+   * [A3] com sinal de b provado negativo, a linha 1/(C+a·x²) publica a forma logaritmica
+   * (antes: recusa da familia). Fechamento com primitiva e o desfecho correto; o que segue
+   * proibido e o diagnostico sign_undetermined (sinal declarado nao e indeterminado). */
   const IntegrationResult neg =
       integrate(N(1) / (X()*X() + b), X(), Assumptions{less(b, N(0))},
                 IntegrateOptions{});
-  check(neg.refusal == DefiniteRefusal::NegativeParameterBranch ||
+  check(neg.resolved() || neg.refusal == DefiniteRefusal::NegativeParameterBranch ||
             neg.refusal == DefiniteRefusal::QuadraticRuleAbsent,
-        "DI-INTEG C': a<0 declarado mantem diagnostico da propria familia (nao sign_undetermined)");
+        "DI-INTEG C': b<0 declarado fecha (A3 log) ou mantem diagnostico da propria familia");
 }
 
 // BUG-D (UAF no detector QUAD-PARAM): quadratic_reciprocal_with_parameter empilhava ponteiros para

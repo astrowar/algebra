@@ -30,6 +30,7 @@
 #include "internal/trace.hpp"
 #include "num_detail.hpp"
 #include "internal/sqrt_detail.hpp"   // [D6-move] exact_sqrt migrated to shared internal code (called, not edited)
+#include "internal/dense_rat_poly.hpp"   // [R7] densepoly::cauchy_bound (dona única da cota)
 #include "symmath/algebra/polynomial.hpp"   // polynomial_gcd/polynomial_quotient (chamados, não editados)
 #include "symmath/calculus/differentiate.hpp"
 #include "symmath/core/assumptions.hpp"
@@ -162,24 +163,16 @@ univariate_view(const Expression& polynomial, const Expression& variable) {
   return std::make_pair(coeffs.rbegin()->first, coeffs);
 }
 
-// Cota de Cauchy: toda raiz satisfaz |x| <= 1 + max|a_i/a_n|. Delimita a varredura de sinais.
+// [R7] Cota de Cauchy via a dona única densepoly::cauchy_bound: o mapa esparso vira
+// vetor denso de grau+1 (grau limitado pelo CanonBudget 4096 de univariate_view).
 std::optional<Rational> cauchy_bound(long long degree, const flat_ordered_map<long long, Rational>& coeffs) {
-  const auto lead = coeffs.find(degree);
-  if (lead == coeffs.end() || lead->second.is_zero()) return std::nullopt;
-  // [SHC-239] The stated theorem is |x| <= 1 + max |a_i / a_n|; the old loop compared SIGNED ratios,
-  // so negative coefficient ratios could never win the maximum and the bound collapsed below its own
-  // declared value (measured: n_roots(x^2 - 10^6) published zero roots although +-1000 are exact;
-  // n_roots(x^2 - 3x - 4) dropped integer root 4). Taking rat_abs BEFORE the comparison aligns the
-  // implementation with the function's own contract; rat_abs is this TU's existing helper.
-  Rational spread;
+  if (degree < 0 || degree > 4096) return std::nullopt;
+  densepoly::Dense dense(static_cast<std::size_t>(degree) + 1, Rational(0LL));
   for (const auto& entry : coeffs) {
-    if (entry.first == degree) continue;
-    const auto ratio = canon_rat_div(entry.second, lead->second);
-    if (!ratio) continue;
-    const Rational magnitude = detail::rat_abs(*ratio);
-    if (magnitude > spread) spread = magnitude;
+    if (entry.first < 0 || entry.first > degree) return std::nullopt;
+    dense[static_cast<std::size_t>(entry.first)] = entry.second;
   }
-  return canon_rat_add(Rational(1), spread);
+  return densepoly::cauchy_bound(dense);
 }
 
 // ---- View polinomial para aritmética exata (deflation e multiplicidade) ----

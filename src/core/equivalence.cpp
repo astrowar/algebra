@@ -113,8 +113,8 @@ Expression fold_principal_powers(const Expression& expr) {
   if (rebuilt.type() == NodeType::Pow && ast_arg_count(rebuilt) == 2) {
     const auto base = literal_rational_of(ast_arg_at(rebuilt, 0));
     const auto power = literal_rational_of(ast_arg_at(rebuilt, 1));
-    if (base && power && power->is_integer() && power->numerator().fits_long_long() &&
-        !(base->is_zero() && power->is_zero()))   // 0^0: política DEC-09 (indeterminado)
+    if (base && power && base->is_zero() && power->is_zero()) return rebuilt;   // 0^0: DEC-09
+    if (base && power && power->is_integer() && power->numerator().fits_long_long())
       if (const auto value = num_detail::exact_power(*base, power->numerator().to_long_long()))
         return canon_rat_expr(*value);
     if (base && power && base->sign() >= 0)
