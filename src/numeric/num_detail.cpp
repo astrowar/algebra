@@ -28,6 +28,35 @@ std::optional<double> si_taylor(double arg) {
   return std::nullopt;
 }
 
+// ζ(s) por Euler–Maclaurin: soma até N−1 + cauda assintótica com B_{2m} até m=8.
+// N=20 dá erro de máquina para todo s≠1 (medido contra SymPy: ζ(2), ζ(3), ζ(1.5),
+// ζ(1/2), ζ(-1/2) exatos ao ulp). A expansão é assintótica na cauda e vale pela
+// continuação analítica — a série DEFINITÓRIA só converge p/ s>1, mas a fórmula
+// de Euler–Maclaurin não é a série: é a função. Domínio: s finito, s≠1 (polo).
+std::optional<double> zeta_euler_maclaurin(double s) {
+  if (!std::isfinite(s) || s == 1.0) return std::nullopt;
+  constexpr int kN = 20;
+  constexpr double kBernoulli[8] = {1.0 / 6, -1.0 / 30, 1.0 / 42, -1.0 / 30,
+                                    5.0 / 66, -691.0 / 2730, 7.0 / 6, -3617.0 / 510};
+  double sum = 0.0;
+  for (int k = 1; k < kN; ++k) sum += std::pow(static_cast<double>(k), -s);
+  /* Polo separado (decisão do dono): N^{1-s}/(s-1) = 1/h + expm1(-h·ln N)/h
+   * com h = s-1. A parte regular usa expm1 — sem subtrair dois números
+   * enormes perto de h=0; em h->0 o segundo termo tende a -ln N. */
+  const double h = s - 1.0;
+  sum += 1.0 / h + std::expm1(-h * std::log(static_cast<double>(kN))) / h +
+         0.5 * std::pow(static_cast<double>(kN), -s);
+  double rising = s;  // (s)_{2m-1}: m=1 -> s; cada passo multiplica por dois fatores
+  for (int m = 1; m <= 8; ++m) {
+    if (m > 1) rising *= (s + 2.0 * m - 3.0) * (s + 2.0 * m - 2.0);
+    double factorial = 1.0;
+    for (int i = 2; i <= 2 * m; ++i) factorial *= static_cast<double>(i);
+    sum += kBernoulli[m - 1] * rising / factorial *
+           std::pow(static_cast<double>(kN), -s - 2.0 * m + 1.0);
+  }
+  return std::isfinite(sum) ? std::optional<double>(sum) : std::nullopt;
+}
+
 FnDigitization fn_double(FnKind kind, double arg) {
   if (kind == FnKind::Log && arg <= 0.0) return FnDigitization{FnDigitization::Status::DomainError};
   const double magnitude = std::fabs(arg);
@@ -114,6 +143,28 @@ FnDigitization fn_double(FnKind kind, double arg) {
     }
     case FnKind::Floor: result = std::floor(arg); break;
     case FnKind::Sign: result = arg > 0.0 ? 1.0 : arg < 0.0 ? -1.0 : 0.0; break;
+    case FnKind::Zeta: {
+      // Zeros triviais: ζ(-2m) = 0 exatamente (equação funcional: seno se anula).
+      // A expansão assintótica deixaria resíduo ~1e-13 fora da cota — zero exato.
+      if (arg < 0.0 && arg == std::floor(arg) && std::fmod(arg, 2.0) == 0.0) {
+        result = 0.0;
+        break;
+      }
+      const auto value = zeta_euler_maclaurin(arg);
+      if (!value) return FnDigitization{FnDigitization::Status::DomainError};
+      result = *value;
+      break;
+    }
+    case FnKind::HarmonicNumber: {
+      // H(n) = Σ_{k=1}^n 1/k só para inteiro n em [0, 10^6] (soma direta exata
+      // em double); n não-inteiro/negativo usa digamma — fora da fatia.
+      if (!std::isfinite(arg) || arg < 0.0 || arg != std::floor(arg) || arg > 1000000.0)
+        return FnDigitization{FnDigitization::Status::DomainError};
+      double harmonic = 0.0;
+      for (long long k = 1; k <= static_cast<long long>(arg); ++k) harmonic += 1.0 / k;
+      result = harmonic;
+      break;
+    }
     default: return FnDigitization{FnDigitization::Status::Unsupported};
   }
   if (!std::isfinite(result)) return FnDigitization{FnDigitization::Status::DomainError};
@@ -196,6 +247,138 @@ std::optional<Rational> exact_rational_power(const Rational& base, const Rationa
   if (!raised || !target || *raised != *target) return std::nullopt;
   return root;
 }
+
+// ζ'(s) pela DERIVADA da Euler–Maclaurin (não diferença finita): derivar cada
+// termo de zeta_euler_maclaurin. O termo do polo usa a separação 1/h + expm1(-h·L)/h
+// (L=ln N); a derivada de expm1(-hL)/h usa série de Taylor p/ |h|<0.01 (estável).
+std::optional<double> zeta_prime_euler_maclaurin(double s) {
+  if (!std::isfinite(s) || s == 1.0) return std::nullopt;
+  constexpr int kN = 20;
+  constexpr double kBernoulli[8] = {1.0 / 6, -1.0 / 30, 1.0 / 42, -1.0 / 30,
+                                    5.0 / 66, -691.0 / 2730, 7.0 / 6, -3617.0 / 510};
+  const double log_n = std::log(static_cast<double>(kN));
+  double result = 0.0;
+  for (int k = 1; k < kN; ++k) result -= std::log(static_cast<double>(k)) * std::pow(static_cast<double>(k), -s);
+  const double h = s - 1.0;
+  if (std::fabs(h) < 0.01) {
+    // d/dh[1/h] + d/dh[expm1(-hL)/h] = -1/h² + Σ_{j>=2} (-L)^j (j-1) h^{j-2}/j!
+    result -= 1.0 / (h * h);
+    double power = 1.0;  // (-L)^j
+    double fact = 1.0;
+    for (int j = 1; j <= 6; ++j) {
+      power *= -log_n;
+      fact *= static_cast<double>(j);
+      if (j >= 2) result += power * static_cast<double>(j - 1) / fact * std::pow(h, j - 2);
+    }
+  } else {
+    result += -1.0 / (h * h) +
+              (-log_n * std::exp(-h * log_n) * h - std::expm1(-h * log_n)) / (h * h);
+  }
+  result -= 0.5 * log_n * std::pow(static_cast<double>(kN), -s);
+  for (int m = 1; m <= 8; ++m) {
+    // (s)_{2m-1} e sua derivada SEM fator 1/(s+j): a soma sobre j exclui o fator
+    // (s+j) de cada termo — em s=0, (s)_{2m-1}·Σ1/(s+j) seria 0·∞ (medido).
+    double rising = 1.0, rising_deriv = 0.0;
+    for (int i = 0; i <= 2 * m - 2; ++i) rising *= (s + i);
+    for (int j = 0; j <= 2 * m - 2; ++j) {
+      double term = 1.0;
+      for (int i = 0; i <= 2 * m - 2; ++i)
+        if (i != j) term *= (s + i);
+      rising_deriv += term;
+    }
+    double factorial = 1.0;
+    for (int i = 2; i <= 2 * m; ++i) factorial *= static_cast<double>(i);
+    result += kBernoulli[m - 1] / factorial * std::pow(static_cast<double>(kN), -s - 2.0 * m + 1.0) *
+              (rising_deriv - rising * log_n);
+  }
+  return std::isfinite(result) ? std::optional<double>(result) : std::nullopt;
+}
+
+// ψ(z) = Γ′(z)/Γ(z) p/ z>0 real: recorrência ψ(z+1)=ψ(z)+1/z até z>=8 e
+// assintótica ψ(z) ~ ln z − 1/(2z) − Σ_{m=1}^{8} B_{2m}/(2m·z^{2m}).
+std::optional<double> digamma_positive(double z) {
+  if (!std::isfinite(z) || z <= 0.0) return std::nullopt;
+  constexpr double kBernoulli[8] = {1.0 / 6, -1.0 / 30, 1.0 / 42, -1.0 / 30,
+                                    5.0 / 66, -691.0 / 2730, 7.0 / 6, -3617.0 / 510};
+  double shift = 0.0;
+  while (z < 8.0) { shift += 1.0 / z; z += 1.0; }
+  double value = std::log(z) - 1.0 / (2.0 * z);
+  double power = 1.0 / (z * z);
+  for (int m = 1; m <= 8; ++m) {
+    value -= kBernoulli[m - 1] / (2.0 * m) * power;
+    power /= (z * z);
+  }
+  return std::isfinite(value) ? std::optional<double>(value - shift) : std::nullopt;
+}
+
+// ζ′(s) p/ s<0 via REFLEXÃO (DLMF 25.2.2): ζ(s) = 2^s π^{s-1} sin(πs/2) Γ(1-s) ζ(1-s).
+// Zeros triviais (s=-2n) usam a fórmula fechada (-1)^n (2n)!/(2(2π)^{2n})·ζ(2n+1);
+// demais s<0 derivam o log: ζ′/ζ = ln2+lnπ+(π/2)cot(πs/2)−ψ(1-s)+ζ′(1-s)/ζ(1-s),
+// com 1-s>1 na EM (precisa). A EM derivada direta em s<0 cancela ~1e5:1 (medido).
+std::optional<double> zeta_prime_reflected(double s) {
+  if (!std::isfinite(s) || s >= 0.0) return std::nullopt;
+  const double t = 1.0 - s;
+  if (s == std::floor(s) && std::fmod(s, 2.0) == 0.0) {  // s = -2n
+    const long long n = static_cast<long long>(-s / 2.0);
+    if (n < 1 || n > 100) return std::nullopt;
+    const auto zeta_odd = zeta_euler_maclaurin(2.0 * n + 1.0);
+    if (!zeta_odd) return std::nullopt;
+    double factorial = 1.0, two_pow = 1.0;
+    for (long long k = 2; k <= 2 * n; ++k) factorial *= static_cast<double>(k);
+    for (long long k = 0; k < 2 * n; ++k) two_pow *= 2.0;
+    const double coeff = ((n % 2 == 1) ? -1.0 : 1.0) * factorial / (2.0 * two_pow);
+    return coeff * std::pow(M_PI, -2.0 * n) * *zeta_odd;
+  }
+  const auto zeta_t = zeta_euler_maclaurin(t);
+  const auto zeta_prime_t = zeta_prime_euler_maclaurin(t);
+  const auto psi_t = digamma_positive(t);
+  if (!zeta_t || !zeta_prime_t || !psi_t || *zeta_t == 0.0) return std::nullopt;
+  const double zeta_s = std::pow(2.0, s) * std::pow(M_PI, s - 1.0) *
+                        std::sin(M_PI * s / 2.0) * std::tgamma(t) * *zeta_t;
+  const double log_deriv = std::log(2.0) + std::log(M_PI) +
+                           (M_PI / 2.0) / std::tan(M_PI * s / 2.0) - *psi_t -
+                           *zeta_prime_t / *zeta_t;
+  return std::isfinite(zeta_s * log_deriv) ? std::optional<double>(zeta_s * log_deriv)
+                                            : std::nullopt;
+}
+
+FnDigitization fn_double_2arg(FnKind kind, double a, double b) {
+  switch (kind) {
+    case FnKind::ZetaDeriv: {
+      // Só k=1 digitizado; k>=2 fora da fatia. s<0 via reflexão; s>=0 via EM derivada.
+      if (a != 1.0 || std::floor(a) != a) return FnDigitization{FnDigitization::Status::Unsupported};
+      const auto value = b < 0.0 ? zeta_prime_reflected(b) : zeta_prime_euler_maclaurin(b);
+      if (!value) return FnDigitization{FnDigitization::Status::DomainError};
+      return FnDigitization{FnDigitization::Status::Value, *value};
+    }
+    case FnKind::Beta: {
+      const double ga = std::tgamma(a);
+      const double gb = std::tgamma(b);
+      const double gab = std::tgamma(a + b);
+      if (!std::isfinite(ga) || !std::isfinite(gb) || !std::isfinite(gab) || gab == 0.0)
+        return FnDigitization{FnDigitization::Status::DomainError};  // polo de Γ
+      const double value = ga * gb / gab;
+      return std::isfinite(value) ? FnDigitization{FnDigitization::Status::Value, value}
+                                  : FnDigitization{FnDigitization::Status::DomainError};
+    }
+    case FnKind::Binomial: {
+      if (!std::isfinite(a) || !std::isfinite(b) || a != std::floor(a) || b != std::floor(b) ||
+          a < 0.0 || b < 0.0 || b > a || a > 1000.0)
+        return FnDigitization{FnDigitization::Status::DomainError};
+      const long long n = static_cast<long long>(a);
+      long long k = static_cast<long long>(b);
+      if (k > n - k) k = n - k;
+      double value = 1.0;
+      for (long long i = 1; i <= k; ++i) {
+        value = value * static_cast<double>(n - k + i) / static_cast<double>(i);
+        if (!std::isfinite(value)) return FnDigitization{FnDigitization::Status::DomainError};
+      }
+      return FnDigitization{FnDigitization::Status::Value, value};
+    }
+    default: return FnDigitization{FnDigitization::Status::Unsupported};
+  }
+}
+
 
 namespace {
 
@@ -292,7 +475,15 @@ std::optional<double> fn_double(FnKind kind, double arg) {
     case FnKind::Erf: return std::erf(arg);
     case FnKind::Floor: return std::floor(arg);
     case FnKind::Si: return si_series(arg);
-    default: return std::nullopt;   // Ei/Beta: 2-arg ou sem avaliação numérica nesta fatia
+    case FnKind::Zeta: return zeta_euler_maclaurin(arg);
+    case FnKind::HarmonicNumber: {
+      if (!std::isfinite(arg) || arg < 0.0 || arg != std::floor(arg) || arg > 1000000.0)
+        return std::nullopt;
+      double harmonic = 0.0;
+      for (long long k = 1; k <= static_cast<long long>(arg); ++k) harmonic += 1.0 / k;
+      return harmonic;
+    }
+    default: return std::nullopt;   // Ei/PolyGamma: sem avaliação numérica nesta fatia
   }
 }
 
@@ -391,8 +582,17 @@ std::optional<double> bound_value_of(const Expression& expr,
 std::optional<double> sample_fn(const Expression& expr, const Expression& var,
                                 const Rational& point,
                                 const std::vector<std::pair<Expression, Rational>>* bindings) {
-  if (expr.type() != NodeType::Fn || ast_arg_count(expr) != 1 ||
-      !expr.node()->fn_payload.identity.empty()) return std::nullopt;
+  if (expr.type() != NodeType::Fn || !expr.node()->fn_payload.identity.empty()) return std::nullopt;
+  if (ast_arg_count(expr) == 2) {
+    const auto first = sample_node(ast_arg_at(expr, 0), var, point, bindings);
+    const auto second = sample_node(ast_arg_at(expr, 1), var, point, bindings);
+    if (!first || !second) return std::nullopt;
+    const FnDigitization digitized = fn_double_2arg(expr.fn_kind(), *first, *second);
+    return digitized.status == FnDigitization::Status::Value
+               ? std::optional<double>(digitized.value)
+               : std::nullopt;
+  }
+  if (ast_arg_count(expr) != 1) return std::nullopt;
   const auto inner = sample_node(ast_arg_at(expr, 0), var, point, bindings);
   if (!inner) return std::nullopt;
   return fn_double(expr.fn_kind(), *inner);

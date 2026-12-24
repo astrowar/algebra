@@ -264,6 +264,7 @@ class ExprParser {
     if (name == "arccos") return one(symmath::arccos);
     if (name == "arctan") return one(symmath::arctan);
     if (name == "abs") return one(symmath::abs);
+    if (name == "zeta") return one([](const Expression& e) { return value_of(symmath::zeta(e)); });
     parse_error(name, "função fora do subconjunto documentado da DSL");
   }
 };

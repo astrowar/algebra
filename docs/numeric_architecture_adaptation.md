@@ -160,3 +160,33 @@ Medição completa (suite `solver_numeric_injection`, alvo `math_solver` reativa
 
 Veredicto final para a pergunta do dono: injeção NÃO corrompe — cada canal decide seu papel
 (recusa nomeada / propagação rotulada / aceitação estrutural com obrigação declarada).
+
+## 7. Contrato de erro `EvalResult` — DECIDIDO agora, união do `Node` adiada (decisão do dono)
+
+Separação explícita: o **contrato** de erro numérico é decidido agora; a **implementação**
+intervalar (F5) e a mudança na união do `Node` (F6) vêm DEPOIS de `zeta_deriv` e `gamma`.
+Interface independente da AST:
+
+```cpp
+struct EvalResult {
+    NumericValue value;      // valor (exato ou aproximação rotulada)
+    double abs_error;        // cota absoluta declarada
+    ErrorKind error_kind;    // estimated | certified | unknown
+    EvalStatus status;       // ok | pole | precision_not_met | overflow
+};
+```
+
+Regras do contrato (vigentes desde já, sem tocar o `Node`):
+- Até haver controle rigoroso de arredondamento E do resto da aproximação, `abs_error` é
+  `estimated` (piso de acumulação medido, como ζ/ζ′/H hoje) ou `unknown` — nunca `certified`
+  por presunção. Aritmética intervalar entra depois sem mudar o significado da API.
+- `pole` distingue polo (ζ(1), ζ′(1)) de ausência genérica; `precision_not_met` cobre o caso
+  em que o algoritmo não justifica a precisão pedida (perto de polo, a quantização do
+  argumento double amplifica por |ζ′|~1/h² — hoje expressa por `effective_digits` reduzido
+  e cota inflada pela propagação; `status` é a forma futura desse sinal).
+- Antes de incorporar `NumericValue` a todos os nós (F6): medir `sizeof(Node)`, alinhamento
+  e RAM em expressões grandes. Sem essa medição, o teto Bernoulli 20 e o adiamento da
+  união são decisões PROVISÓRIAS, não permanentes.
+- Medição feita nesta fatia: a cota `32·eps`/`64·eps` das somas (ζ, ζ′) é meta de projeto,
+  não prova — ζ′(0) difere 54 ulps da referência e é coberto pelo piso 64·eps, não por
+  certificação.

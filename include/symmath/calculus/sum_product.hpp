@@ -46,6 +46,10 @@ SYMMATH_API Result<Expression> harmonic_number(const Expression& x, const Expres
 /// Função zeta de Riemann Zeta(p) = Σ_{k=1}^{∞} 1/k^p (p > 1), como átomo FnKind::Zeta
 /// (sem avaliação; as pares fecham em π na lib via zeta_even).
 SYMMATH_API Result<Expression> zeta(const Expression& p);
+/// Derivada de ordem k (inteiro >= 0 literal) de ζ(s): representação canônica
+/// de d^k/ds^k ζ(s). k=0 dobra para zeta(s); k não-inteiro/negativo é recusa
+/// nomeada. k>=1 numérico só p/ k=1 (derivada da Euler–Maclaurin).
+SYMMATH_API Result<Expression> zeta_deriv(const Expression& k, const Expression& s);
 /// Função poligama PolyGamma(n, z); `digamma(z)` é o caso n == 0, ψ(z) — forma
 /// fechada de Σ c/(k+a) e de quadráticas irredutíveis (sem avaliação).
 SYMMATH_API Result<Expression> polygamma(const Expression& n, const Expression& z);

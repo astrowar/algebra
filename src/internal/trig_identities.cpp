@@ -126,7 +126,14 @@ std::optional<Expression> trig_id_node_rule(const Expression& node, const Assump
   if (auto hit = pythagorean_rule(node)) return hit;   // casa em nós Pow
   if (auto hit = exp_power_rule(node, assumptions, budget)) return hit;
   if (auto hit = exp_product_rule(node, budget)) return hit;   // casa em nós Mul
-  if (node.type() != NodeType::Fn || !covered_kind(node.fn_kind())) return std::nullopt;
+  if (node.type() != NodeType::Fn) return std::nullopt;
+  /* ζ/ζ′ não têm família (kFamilyNone), mas têm regra própria em special_value_rule
+   * (Bernoulli/reflexão): consultar ANTES do gate de família. */
+  if (node.fn_kind() == FnKind::Zeta || node.fn_kind() == FnKind::ZetaDeriv) {
+    if (auto hit = special_value_rule(node)) return hit;
+    return std::nullopt;
+  }
+  if (!covered_kind(node.fn_kind())) return std::nullopt;
   if (auto hit = special_value_rule(node)) return hit;
   if (auto hit = pi_special_value_rule(node)) return hit;   // TRG-03: antes da Quociente de tan
   if (auto hit = extended_value_rule(node)) return hit;     // exp/log(±infinito)

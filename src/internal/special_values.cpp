@@ -27,12 +27,90 @@ bool canonically_is(const Expression& expr, long long value) {
 // provado — exp(0*x) ≡ 1, sin(x-x) ≡ 0). Os múltiplos racionais de π
 // (π/2, π, π/4…) vivem em pi_special_value_rule mais abaixo (TRG-03): ali o átomo pi() é
 // reconhecido estruturalmente, sem valor numérico no nó.
+// Números de Bernoulli exatos (Akiyama–Tanigawa sobre Rational). B_0=1, B_1=-1/2,
+// B_{2m+1}=0 (m>=1). Cap |n|<=20 no chamador: a tabela é computada sob demanda,
+// sem tabela estática duplicada.
+Rational bernoulli_number(long long n) {
+  std::vector<Rational> a(static_cast<std::size_t>(n) + 1);
+  for (long long m = 0; m <= n; ++m) {
+    a[static_cast<std::size_t>(m)] = Rational(1, m + 1);
+    for (long long j = m; j >= 1; --j)
+      a[static_cast<std::size_t>(j - 1)] = canon_rat_mul(
+          Rational(j), canon_rat_sub(a[static_cast<std::size_t>(j - 1)], a[static_cast<std::size_t>(j)]));
+  }
+  return a[0];
+}
+
+// zeta(s) em inteiro s, s!=1 (polo: ausência honesta). ORÇAMENTO (decisão do
+// dono): 20 é o padrão provisório para regras que precisam de Bernoulli — não
+// é limite da função. Pares negativos viram 0 SEM consultar Bernoulli (vale
+// p/ qualquer magnitude); demais inteiros além de |s|<=20 preservam o átomo.
+std::optional<Expression> zeta_integer_value(const Rational& s) {
+  if (!s.is_integer() || !s.numerator().fits_long_long()) return std::nullopt;
+  const long long value = s.numerator().to_long_long();
+  if (value == 1) return std::nullopt;
+  if (value < 0 && value % 2 == 0) return number(0);  // zero trivial, sem Bernoulli
+  if (value < -20 || value > 20) return std::nullopt;
+  if (value == 0) return canon_rat_expr(Rational(-1, 2));
+  if (value < 0) {
+    const long long n = -value;
+    const Rational numerator = canon_rat_neg(bernoulli_number(n + 1));
+    const auto quotient = canon_rat_div(numerator, Rational(n + 1));
+    return quotient ? std::optional<Expression>(canon_rat_expr(*quotient)) : std::nullopt;
+  }
+  if (value % 2 != 0) return std::nullopt;
+  const long long m = value / 2;
+  Rational factorial(1);
+  for (long long k = 2; k <= value; ++k) factorial = canon_rat_mul(factorial, Rational(k));
+  Rational two_pow(1);
+  for (long long k = 0; k < value; ++k) two_pow = canon_rat_mul(two_pow, Rational(2));  // 2^{2m}
+  const auto coeff = canon_rat_div(canon_rat_mul(bernoulli_number(value), two_pow),
+                                    canon_rat_mul(Rational(2), factorial));
+  if (!coeff) return std::nullopt;
+  const Rational signed_coeff = (m % 2 == 1) ? *coeff : canon_rat_neg(*coeff);  // (-1)^{m+1}
+  return make_mul({canon_rat_expr(signed_coeff), pow(pi(), number(value))});
+}
+
 std::optional<Expression> special_value_rule(const Expression& node) {
   // [CAT-C] valores notáveis VIA CATÁLOGO (TRA-11 ≡ TRA-43 fundidos em fn_catalog): o dado
   // (Zero/One em 0, log_at_one) tem UM dono; a lógica de matching permanece aqui uma só vez.
-  const auto spec = internal::fn_spec(node.fn_kind());
-  if (ast_arg_count(node) != 1 || !spec) return std::nullopt;
+  if (node.fn_kind() == FnKind::ZetaDeriv && ast_arg_count(node) == 2) {
+    // ζ'(0) = -½·ln(2π); ζ'(-2n) = (-1)^n (2n)!/(2·(2π)^{2n}) · ζ(2n+1)
+    // (derivada da equação funcional; só o termo do seno sobrevive).
+    const auto order = ast_arg_at(node, 0).try_rational();
+    const auto s_lit = ast_arg_at(node, 1).try_rational();
+    if (order && s_lit && order->is_integer() && order->numerator().fits_long_long() &&
+        order->numerator().to_long_long() == 1 && s_lit->is_integer() &&
+        s_lit->numerator().fits_long_long()) {
+      const long long sv = s_lit->numerator().to_long_long();
+      if (sv == 0) return make_mul({canon_rat_expr(Rational(-1, 2)), log(make_mul({number(2), pi()}))});
+      if (sv < 0 && sv % 2 == 0 && sv >= -20) {
+        const long long n = -sv / 2;  // s = -2n, n>=1
+        Rational factorial(1);
+        for (long long k = 2; k <= 2 * n; ++k) factorial = canon_rat_mul(factorial, Rational(k));
+        Rational two_pow(1);
+        for (long long k = 0; k < 2 * n; ++k) two_pow = canon_rat_mul(two_pow, Rational(2));
+        const auto coeff = canon_rat_div(factorial, canon_rat_mul(two_pow, Rational(2)));
+        if (coeff) {
+          const Rational signed_coeff = (n % 2 == 1) ? canon_rat_neg(*coeff) : *coeff;  // (-1)^n
+          return make_mul({canon_rat_expr(signed_coeff), pow(pi(), number(-2 * n)),
+                           make_fn(FnKind::Zeta, {number(2 * n + 1)})});
+        }
+      }
+    }
+    return std::nullopt;
+  }
+  if (ast_arg_count(node) != 1) return std::nullopt;
   const Expression arg = ast_arg_at(node, 0);
+  // zeta/zeta_deriv não vivem no catálogo (fn_spec ausente): regras próprias.
+  if (node.fn_kind() == FnKind::Zeta) {
+    if (const auto literal = arg.try_rational()) {
+      if (const auto folded = zeta_integer_value(*literal)) return folded;
+    }
+    return std::nullopt;
+  }
+  const auto spec = internal::fn_spec(node.fn_kind());
+  if (!spec) return std::nullopt;
   if (spec->at_zero != internal::NotableAtZero::Absent &&
       (is_number(arg, 0) || canonically_is(arg, 0)))
     return number(spec->at_zero == internal::NotableAtZero::Zero ? 0 : 1);

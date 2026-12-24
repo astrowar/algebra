@@ -98,6 +98,7 @@ std::string_view fn_kind_name(FnKind kind) {
     case FnKind::Ei: return "ei";
     case FnKind::LambertW: return "W";
     case FnKind::LambertWm1: return "Wm1";
+    case FnKind::ZetaDeriv: return "zeta_deriv";
   }
   return "?";
 }
@@ -106,7 +107,7 @@ std::vector<std::string_view> catalog_fn_names() {
   // Lista derivada do mesmo switch que imprime: não há uma segunda verdade sobre nomes.
   std::vector<std::string_view> names;
   for (int k = static_cast<int>(FnKind::None) + 1;   // pula None (sem nome)
-       k <= static_cast<int>(FnKind::LambertWm1); ++k) {   // [LAMBERT] ultimo do catalogo
+       k <= static_cast<int>(FnKind::ZetaDeriv); ++k) {   // [ZETA-DERIV] ultimo do catalogo
     const std::string_view text = fn_kind_name(static_cast<FnKind>(k));
     if (!text.empty()) names.push_back(text);
   }
@@ -120,7 +121,7 @@ FnKind fn_kind_of(std::string_view name) {
   // sentidos contra tudo que format()/catalog_fn_names() emitem. Com a inversao, a bijecao
   // nome<->kind vale por construcao; nomes fora do catalogo seguem mapeando para None.
   for (int k = static_cast<int>(FnKind::None) + 1;   // pula None (sem nome)
-       k <= static_cast<int>(FnKind::LambertWm1); ++k) {   // [LAMBERT] ate o fim do catalogo
+       k <= static_cast<int>(FnKind::ZetaDeriv); ++k) {   // [ZETA-DERIV] ate o fim do catalogo
     const std::string_view text = fn_kind_name(static_cast<FnKind>(k));
     if (!text.empty() && text == name) return static_cast<FnKind>(k);
   }

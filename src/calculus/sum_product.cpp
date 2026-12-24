@@ -957,6 +957,17 @@ Result<Expression> zeta(const Expression& p) {
   return make_fn(FnKind::Zeta, {p});
 }
 
+Result<Expression> zeta_deriv(const Expression& k, const Expression& s) {
+  if (k.is_null() || s.is_null())
+    return Error{FailureKind::InvalidArgument, "zeta_deriv: argumentos não-nulos exigidos"};
+  const auto order = k.try_rational();
+  if (!order || !order->is_integer() || !order->numerator().fits_long_long() ||
+      order->numerator().to_long_long() < 0)
+    return Error{FailureKind::InvalidArgument, "zeta_deriv: ordem k deve ser inteiro >= 0"};
+  if (order->numerator().to_long_long() == 0) return zeta(s);
+  return make_fn(FnKind::ZetaDeriv, {k, s});
+}
+
 Result<Expression> polygamma(const Expression& n, const Expression& z) {
   if (n.is_null() || z.is_null())
     return Error{FailureKind::InvalidArgument, "polygamma: argumentos não-nulos exigidos"};

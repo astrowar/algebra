@@ -64,6 +64,7 @@ enum class DerivShape : std::uint8_t {
   SinOverU,                      // f′(u) = (sin u / u)·u′    (Si+: primitiva do sinc)
   ExpOverU,                      // f′(u) = (e^u / u)·u′      (Ei+)
   LambertW,                      // f′(u) = (W(u) / (u(1+W(u))))·u′  (W+)
+  ZetaDeriv,                     // ζ′(u) = zeta_deriv(1, u)·u′; zeta_deriv(k,u) sobe k -> k+1
 };
 
 // Outer wrapper da primitiva elementar (TRA-17): ∫tan = −log(cos), ∫tanh = +log(cosh).

@@ -301,6 +301,11 @@ std::optional<Expression> catalog_derivative(const internal::FnSpec& spec, const
       const Expression w = make_fn(spec.kind, {u});   // kind do próprio spec (W_0 ou W_−1)
       return mul({w, reciprocal_of(u), reciprocal_of(add({number(1), w})), inner});
     }
+    case internal::DerivShape::ZetaDeriv: {
+      // ζ′(u) = zeta_deriv(1, u)·u′ (só o nó Zeta chega aqui; ZetaDeriv é
+      // tratado em diff_fn, que lê a ordem k do primeiro argumento).
+      return mul({make_fn(FnKind::ZetaDeriv, {number(1), u}), inner});
+    }
     case internal::DerivShape::None:
       return std::nullopt;
   }
@@ -312,6 +317,20 @@ std::optional<Expression> catalog_derivative(const internal::FnSpec& spec, const
 // tabela (gamma/floor/sign/relacionais) mantêm a ausência honesta do default:nullopt antigo.
 std::optional<Expression> diff_fn(const Expression& expression, const Ctx& ctx) {
   if (!expression.node()->fn_payload.identity.empty()) return diff_abstract_fn(expression, ctx);
+  /* zeta_deriv(k, u) é bivariado: d/dx = zeta_deriv(k+1, u)·u′ (ordem sobe,
+   * sem rebaixar k=0 — a fábrica já dobra k=0 para zeta). Ordem não-inteira
+   * literal é ausência honesta. */
+  if (expression.fn_kind() == FnKind::ZetaDeriv && ast_arg_count(expression) == 2) {
+    const auto order = ast_arg_at(expression, 0).try_rational();
+    if (!order || !order->is_integer() || !order->numerator().fits_long_long()) return std::nullopt;
+    const Expression s = ast_arg_at(expression, 1);
+    const auto inner = diff_child(ctx, s);
+    if (!inner) return std::nullopt;
+    return fn_rule_result(expression,
+                          mul({make_fn(FnKind::ZetaDeriv,
+                                       {number(order->numerator().to_long_long() + 1), s}),
+                               *inner}));
+  }
   if (ast_arg_count(expression) != 1) return std::nullopt;
   const Expression u = ast_arg_at(expression, 0);
   const auto inner = diff_child(ctx, u);

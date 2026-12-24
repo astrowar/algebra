@@ -46,6 +46,10 @@ const FnSpec kTable[] = {
     /* [LAMBERT] W_−1 (segundo ramo real): mesma derivada de W_0; W_−1(0−) → −∞
      * (singularidade: NotableAtZero::Absent). */
     {FnKind::LambertWm1, kFamilyNone,     DerivShape::LambertW,           +1, FnKind::None, false, FnKind::None, PrimitiveOuter::None, +1, false, FnKind::None, +1, +1, NotableAtZero::Absent, false},
+    /* [ZETA-DERIV] ζ e sua derivada: derivada sobe a ordem (ζ -> zeta_deriv(1,·),
+     * zeta_deriv(k,·) -> zeta_deriv(k+1,·)). Sem primitiva/zero notável nesta fatia. */
+    {FnKind::Zeta,       kFamilyNone,     DerivShape::ZetaDeriv,          +1, FnKind::None, false, FnKind::None, PrimitiveOuter::None, +1, false, FnKind::None, +1, +1, NotableAtZero::Absent, false},
+    {FnKind::ZetaDeriv,  kFamilyNone,     DerivShape::ZetaDeriv,          +1, FnKind::None, false, FnKind::None, PrimitiveOuter::None, +1, false, FnKind::None, +1, +1, NotableAtZero::Absent, false},
 };
 
 }  // namespace

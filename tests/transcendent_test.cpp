@@ -328,10 +328,78 @@ void test_nv08_funcao_fora_da_rota_motivo_nomeado() {
             std::strcmp(ei_one.refusal_name_or_empty(), "function_outside_route") == 0 &&
             ei_one.fn_name != nullptr && std::strcmp(ei_one.fn_name, "ei") == 0,
         "[NUMV-DISTRIB] ei(1): fora da tabela ⇒ function_outside_route, fn_name='ei'");
+  /* Beta/Binomial bivariados digitizam via fn_double_2arg (Γ·Γ/Γ e produto
+   * inteiro com teto); o resíduo FunctionOutsideRoute fica para Ei/PolyGamma. */
   const NumvEvaluated beta_pair = numv_eval(make_fn(FnKind::Beta, {number(1), number(1)}), 16);
-  check(!beta_pair.available && beta_pair.fn_name != nullptr &&
-            std::strcmp(beta_pair.fn_name, "beta") == 0,
-        "[NUMV-DISTRIB] beta(1,1): aridade 2 ⇒ function_outside_route, fn_name='beta'");
+  check(beta_pair.available &&
+            std::fabs(beta_pair.value.to_double().value_or(0.0) - 1.0) <= beta_pair.absolute_error_bound,
+        "[NUMV-2ARG] beta(1,1) == 1 (digitização bivariada via Γ)");
+  const NumvEvaluated beta_23 = numv_eval(make_fn(FnKind::Beta, {number(2), number(3)}), 16);
+  check(beta_23.available &&
+            std::fabs(beta_23.value.to_double().value_or(0.0) - 1.0 / 12.0) <= beta_23.absolute_error_bound,
+        "[NUMV-2ARG] beta(2,3) == 1/12");
+  const NumvEvaluated beta_pole = numv_eval(make_fn(FnKind::Beta, {number(0), number(1)}), 16);
+  check(!beta_pole.available, "[NUMV-2ARG] beta(0,1): polo de Γ ⇒ ausência nomeada");
+  const NumvEvaluated binom = numv_eval(make_fn(FnKind::Binomial, {number(10), number(3)}), 16);
+  check(binom.available && binom.value.to_double() == std::optional<double>(120.0),
+        "[NUMV-2ARG] binomial(10,3) == 120");
+  const NumvEvaluated binom_bad = numv_eval(make_fn(FnKind::Binomial, {number(5), number(7)}), 16);
+  check(!binom_bad.available, "[NUMV-2ARG] binomial(5,7): k>n ⇒ ausência nomeada");
+  const NumvEvaluated zeta_2 = numv_eval(make_fn(FnKind::Zeta, {number(2)}), 16);
+  check(zeta_2.available &&
+            std::fabs(zeta_2.value.to_double().value_or(0.0) - kPiRef * kPiRef / 6.0) <=
+                zeta_2.absolute_error_bound,
+        "[NUMV-ZETA] zeta(2) == pi^2/6 (Euler–Maclaurin, erro de máquina)");
+  const NumvEvaluated zeta_3 = numv_eval(make_fn(FnKind::Zeta, {number(3)}), 16);
+  check(zeta_3.available &&
+            std::fabs(zeta_3.value.to_double().value_or(0.0) - 1.2020569031595942) <=
+                zeta_3.absolute_error_bound,
+        "[NUMV-ZETA] zeta(3) == 1.2020569031595942 (Euler–Maclaurin)");
+  const NumvEvaluated zeta_pole = numv_eval(make_fn(FnKind::Zeta, {number(1)}), 16);
+  check(!zeta_pole.available, "[NUMV-ZETA] zeta(1): polo ⇒ ausência nomeada");
+  const NumvEvaluated harmonic = numv_eval(make_fn(FnKind::HarmonicNumber, {number(10)}), 16);
+  check(harmonic.available &&
+            std::fabs(harmonic.value.to_double().value_or(0.0) - 2.9289682539682538) <=
+                harmonic.absolute_error_bound,
+        "[NUMV-HARMONIC] H(10) == 2.9289682539682538 (soma direta)");
+  const NumvEvaluated harmonic_frac = numv_eval(make_fn(FnKind::HarmonicNumber, {rational(3, 2)}), 16);
+  check(!harmonic_frac.available, "[NUMV-HARMONIC] H(3/2): digamma fora da fatia ⇒ ausência");
+  /* Continuação analítica: a mesma Euler–Maclaurin vale p/ todo s≠1 (função, não
+   * a série). Zeros triviais são exatos; 1/2 e -1/2 via continuação. */
+  const NumvEvaluated zeta_half = numv_eval(make_fn(FnKind::Zeta, {rational(1, 2)}), 16);
+  check(zeta_half.available &&
+            std::fabs(zeta_half.value.to_double().value_or(0.0) + 1.4603545088095868) <=
+                zeta_half.absolute_error_bound,
+        "[NUMV-ZETA] zeta(1/2) == -1.4603545088095868 (continuação analítica)");
+  const NumvEvaluated zeta_trivial = numv_eval(make_fn(FnKind::Zeta, {number(-2)}), 16);
+  check(zeta_trivial.available && zeta_trivial.value.to_double() == std::optional<double>(0.0),
+        "[NUMV-ZETA] zeta(-2) == 0 exato (zero trivial)");
+  const NumvEvaluated zeta_neg_half = numv_eval(make_fn(FnKind::Zeta, {rational(-1, 2)}), 16);
+  check(zeta_neg_half.available &&
+            std::fabs(zeta_neg_half.value.to_double().value_or(0.0) + 0.20788622497735457) <=
+                zeta_neg_half.absolute_error_bound,
+        "[NUMV-ZETA] zeta(-1/2) == -0.20788622497735457");
+  /* ζ′(s) (DLMF 25.2.10–11): k=1 via derivada da Euler–Maclaurin (s>=0) e
+   * reflexão p/ s<0; zeros triviais pela fórmula fechada. k>=2 fora da fatia. */
+  const auto zeta_prime_int = [](long long s) {
+    return numv_eval(value_of(zeta_deriv(number(1), number(s))), 16);
+  };
+  const NumvEvaluated zp0 = zeta_prime_int(0);
+  check(zp0.available && std::fabs(zp0.value.to_double().value_or(0.0) + 0.9189385332046727) <= zp0.absolute_error_bound,
+        "[NUMV-ZETA] zeta'(0) == -0.9189385332046727 (-1/2·ln(2π), DLMF 25.2.10)");
+  const NumvEvaluated zp2 = zeta_prime_int(2);
+  check(zp2.available && std::fabs(zp2.value.to_double().value_or(0.0) + 0.9375482543158437) <= zp2.absolute_error_bound,
+        "[NUMV-ZETA] zeta'(2) == -0.9375482543158437 (derivada da Euler–Maclaurin)");
+  const NumvEvaluated zp_neg2 = zeta_prime_int(-2);
+  check(zp_neg2.available && std::fabs(zp_neg2.value.to_double().value_or(0.0) + 0.03044845705839327) <= zp_neg2.absolute_error_bound,
+        "[NUMV-ZETA] zeta'(-2) == -0.03044845705839327 (fórmula fechada -ζ(3)/(4π²))");
+  const NumvEvaluated zp_neg1 = zeta_prime_int(-1);
+  check(zp_neg1.available && std::fabs(zp_neg1.value.to_double().value_or(0.0) + 0.1654211437004509) <= zp_neg1.absolute_error_bound,
+        "[NUMV-ZETA] zeta'(-1) == -0.1654211437004509 (reflexão)");
+  const NumvEvaluated zp_pole = zeta_prime_int(1);
+  check(!zp_pole.available, "[NUMV-ZETA] zeta'(1): polo ⇒ ausência nomeada");
+  const NumvEvaluated zp_k2 = numv_eval(value_of(zeta_deriv(number(2), number(2))), 16);
+  check(!zp_k2.available, "[NUMV-ZETA] zeta_deriv(2, ·): k>=2 fora da fatia ⇒ ausência");
   /* Símbolo livre: ausência mantida (causa própria, não 'transcendental'). */
   const NumvEvaluated log_x = numv_eval(make_fn(FnKind::Log, {symbol("x")}), 16);
   check(!log_x.available,

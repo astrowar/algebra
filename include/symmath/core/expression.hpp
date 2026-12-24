@@ -110,7 +110,12 @@ enum class FnKind {
   // [LAMBERT] APPEND-ONLY: Wm1(x) = função de Lambert segundo ramo real (W_−1:
   // W·e^W = x, domínio [−1/e, 0), W_−1(−1/e) = −1, W_−1 → −∞ em 0−). Mesma
   // derivada de W_0 (DerivShape::LambertW); numérico via Newton-Raphson em fn_double.
-  LambertWm1
+  LambertWm1,
+  // [ZETA-DERIV] APPEND-ONLY: zeta_deriv(k, s) = d^k/ds^k ζ(s), k inteiro >= 0.
+  // Representação canônica da derivada (differentiate(zeta(u)) produz
+  // zeta_deriv(1, u)·u'); k=0 dobra para zeta(s) na fábrica. Numérico: k=1 via
+  // derivada da Euler–Maclaurin (fn_double_2arg); k>=2 fora da fatia.
+  ZetaDeriv
 };
 
 /// Borda de parsing: converte um nome externo no enumerador do catálogo.

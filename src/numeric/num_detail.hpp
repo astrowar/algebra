@@ -31,13 +31,18 @@ namespace num_detail {
 // DIGITIZAÇÃO DOUBLE ÚNICA de FnKind(kind) em arg (cmath + série de Taylor de Si):
 // o núcleo que n_evaluate (fold_fn_trans) e numv_eval (transcendent) partilham — antes
 // só o primeiro tinha tabela e o segundo recusava todo nó Fn. Tri-estado: Value (valor
-// finito), Unsupported (Ei/Beta/PolyGamma/relacionais: fora da tabela), DomainError
+// finito), Unsupported (Ei/PolyGamma/relacionais: fora da tabela), DomainError
 // (log<=0, |arg|>1 em arcsin/arccos, resultado não-finito).
 struct FnDigitization {
   enum class Status { Value, Unsupported, DomainError } status = Status::Unsupported;
   double value = 0.0;
 };
 FnDigitization fn_double(FnKind kind, double arg);
+
+// DIGITIZAÇÃO DOUBLE bivariada (Beta via Γ·Γ/Γ e Binomial inteiro): mesmo
+// tri-estado de fn_double. DomainError em polo/argumento fora do domínio
+// (Beta com Γ em polo; Binomial não-inteiro, k<0 ou k>n, ou |n| além do teto).
+FnDigitization fn_double_2arg(FnKind kind, double a, double b);
 
 // PONTO NOTÁVEIS ÚNICO do projeto: valor EXATO e RACIONAL de FnKind(kind) em argument quando o par
 // está no catálogo demonstrável {sen/tan/sinh/tanh/arcsen/arctan/abs/piso em 0 = 0; cos/cosh/exp em

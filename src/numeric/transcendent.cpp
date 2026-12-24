@@ -834,10 +834,52 @@ NumvStep numv_evaluate_node(const Expression& node, NumvContext& ctx) {
        * argumento entram como folhas digitadas) e aplica a digitização double ÚNICA
        * (num_detail::fn_double, mesma de n_evaluate) — antes este caso recusava todo
        * nó Fn e numv(sin(7)*pi) caía em FunctionOutsideRoute. Espécies fora da tabela
-       * (Ei/Beta/PolyGamma...) seguem recusa nomeada via fn_name; argumento complexo
+       * (Ei/PolyGamma...) seguem recusa nomeada via fn_name; argumento complexo
        * ou domínio violado -> ausência nomeada. */
       const auto kind = node.try_fn_kind();
       const bool builtin = kind.has_value() && node.node()->fn_payload.identity.empty();
+      /* Fn de 2 argumentos na tabela bivariada (Beta/Binomial): avalia os dois
+       * argumentos recursivamente e digitiza via fn_double_2arg (mesma dona da
+       * amostragem). Argumento complexo ou domínio violado -> ausência nomeada. */
+      if (builtin && kind && ast_arg_count(node) == 2u &&
+          (*kind == FnKind::Beta || *kind == FnKind::Binomial || *kind == FnKind::ZetaDeriv)) {
+        const NumvStep first = numv_evaluate_node(ast_arg_at(node, 0), ctx);
+        if (!first.ok) return first;
+        const NumvStep second = numv_evaluate_node(ast_arg_at(node, 1), ctx);
+        if (!second.ok) return second;
+        if (first.track.complex_ok || second.track.complex_ok || !first.track.approx_ok ||
+            !second.track.approx_ok)
+          return numv_step_fail(NumvRefusal::UnsupportedForm);
+        const num_detail::FnDigitization digitized =
+            num_detail::fn_double_2arg(*kind, first.track.approx_value, second.track.approx_value);
+        if (digitized.status == num_detail::FnDigitization::Status::Unsupported) {
+          const std::string_view name = fn_kind_name(node.fn_kind());
+          return numv_step_fail(NumvRefusal::FunctionOutsideRoute,
+                                name.empty() ? nullptr : name.data());
+        }
+        if (digitized.status == num_detail::FnDigitization::Status::DomainError)
+          return numv_step_fail(NumvRefusal::UnsupportedForm);
+        NumvTrack out;
+        out.exact_ok = false;
+        out.approx_ok = true;
+        out.approx_value = digitized.value;
+        out.approx_error = std::max(first.track.approx_error, second.track.approx_error) +
+                            machine_eps() * (1.0 + std::fabs(digitized.value));
+        /* ζ′ via EM/reflexão: ~40 operações com cancelamento parcial (medido:
+         * ζ′(0) difere 54 ulps da referência). Piso de acumulação honesto. */
+        if (*kind == FnKind::ZetaDeriv) {
+          out.approx_error = std::max(out.approx_error,
+                                      64.0 * machine_eps() * (1.0 + std::fabs(digitized.value)));
+          /* ζ′ perto do polo amplifica por |ζ″| ~ 2/h³: mesma propagação honesta. */
+          const double h = second.track.approx_value - 1.0;
+          if (std::fabs(h) > 0.0 && std::fabs(h) < 0.01)
+            out.approx_error = std::max(out.approx_error,
+                                        2.0 * machine_eps() * (1.0 + std::fabs(second.track.approx_value)) /
+                                            (std::fabs(h) * std::fabs(h) * std::fabs(h)));
+        }
+        out.method = "folha_digitada_2arg";
+        return numv_step_ok(out);
+      }
       if (!builtin || ast_arg_count(node) != 1u || !kind || *kind == FnKind::None) {
         const std::string_view name = fn_kind_name(node.fn_kind());
         return numv_step_fail(NumvRefusal::FunctionOutsideRoute,
@@ -880,6 +922,23 @@ NumvStep numv_evaluate_node(const Expression& node, NumvContext& ctx) {
        * menor que o erro do argumento, honesta como pior caso. */
       out.approx_error = machine_eps() * std::fabs(digitized.value) +
                          arg_track.approx_error * (1.0 + std::fabs(digitized.value));
+      /* Digitização por SOMA (ζ via Euler–Maclaurin com ~30 operações; H(n)
+       * soma direta de n parcelas): o arredondamento ACUMULADO excede
+       * eps·|valor| (medido: ζ(3) difere 2 ulps da referência). Piso honesto
+       * de acumulação — sem ele a cota mentiria por fator ~2. */
+      if (*kind == FnKind::Zeta) {
+        out.approx_error = std::max(out.approx_error, 32.0 * machine_eps() * (1.0 + std::fabs(digitized.value)));
+        /* Perto do polo a quantização do argumento double amplifica por |ζ′(s)| ~ 1/h²
+         * (medido: ζ(1+1e-6) difere 8e-5 do decimal — é o double, não a fórmula).
+         * Cota honesta inclui a propagação; effective_digits cai em vez de mentir. */
+        const double h = arg_track.approx_value - 1.0;
+        if (std::fabs(h) > 0.0 && std::fabs(h) < 0.01)
+          out.approx_error = std::max(out.approx_error,
+                                      2.0 * machine_eps() * (1.0 + std::fabs(arg_track.approx_value)) / (h * h));
+      }
+      if (*kind == FnKind::HarmonicNumber)
+        out.approx_error = std::max(out.approx_error,
+                                    (arg_track.approx_value + 2.0) * machine_eps() * (1.0 + std::fabs(digitized.value)));
       out.method = "fn_digitizada";
       return numv_step_ok(out);
     }
