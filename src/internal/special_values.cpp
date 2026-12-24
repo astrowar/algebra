@@ -30,7 +30,7 @@ bool canonically_is(const Expression& expr, long long value) {
 std::optional<Expression> special_value_rule(const Expression& node) {
   // [CAT-C] valores notáveis VIA CATÁLOGO (TRA-11 ≡ TRA-43 fundidos em fn_catalog): o dado
   // (Zero/One em 0, log_at_one) tem UM dono; a lógica de matching permanece aqui uma só vez.
-  const auto* spec = internal::fn_spec(node.fn_kind());
+  const auto spec = internal::fn_spec(node.fn_kind());
   if (ast_arg_count(node) != 1 || !spec) return std::nullopt;
   const Expression arg = ast_arg_at(node, 0);
   if (spec->at_zero != internal::NotableAtZero::Absent &&

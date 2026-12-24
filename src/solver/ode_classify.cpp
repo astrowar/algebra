@@ -93,14 +93,17 @@ bool ode_classify_is_dependent(const Expression& e, const Expression& dependent)
 /* Achatar produtos aninhados ANTES de classificar fatores. Medido: 'dsolve(D(y,x,2)==4*y,y)' guardava
  * mul(-1,mul(4,y)) e o laço via UM fator (o Mul interno), que contém a dependente — caía em
  * nonlinear_dependent_term sem razão. Achatar é identidade algébrica (associação), não decisão nova. */
-void ode_classify_collect_factors(const Expression& node, std::vector<Expression>* out) {
-  if (node.is_null()) return;
+std::vector<Expression> ode_classify_collect_factors(const Expression& node) {
+  if (node.is_null()) return {};
   if (node.type() == NodeType::Mul) {
-    for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i)
-      ode_classify_collect_factors(ast_arg_at(node, ast_arg_i), out);
-    return;
+    std::vector<Expression> out;
+    for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i) {
+      auto sub = ode_classify_collect_factors(ast_arg_at(node, ast_arg_i));
+      out.insert(out.end(), sub.begin(), sub.end());
+    }
+    return out;
   }
-  out->push_back(node);
+  return {node};
 }
 
 /* [DSOLVE/D-COEF] Reconhecimento ESTRUTURAL do monômio c·y^(m) com cadeias D-aninhadas e coeficientes
@@ -115,47 +118,40 @@ void ode_classify_collect_factors(const Expression& node, std::vector<Expression
  * (sin(y), y*y, soma com y…) ⇒ false — o chamador publica a recusa nomeada existente.
  * Limite honesto do formato (registrado no lote anterior): o nó Derivative não guarda a variável
  * independente; o reconhecimento usa a `variable` declarada da Equação — mesmo contrato de D(y,x,n). */
-bool ode_classify_monomial(const Expression& node, const Expression& dependent, const Expression& variable,
-                  bool constants_only, Expression* coeff, long long* order) {
-  if (node.is_null()) return false;
+std::optional<std::pair<Expression, long long>> ode_classify_monomial(
+    const Expression& node, const Expression& dependent, const Expression& variable,
+    bool constants_only) {
+  if (node.is_null()) return std::nullopt;
   if (!mentions_symbol(node, dependent)) {
-    if (constants_only && mentions_symbol(node, variable)) return false;
-    *coeff = node;
-    *order = 0;
-    return true;
+    if (constants_only && mentions_symbol(node, variable)) return std::nullopt;
+    return std::make_pair(node, 0);
   }
   if (node.type() == NodeType::Symbol) { /* == dependente */
-    *coeff = number(1);
-    *order = 0;
-    return true;
+    return std::make_pair(number(1), 0);
   }
   if (is_derivative(node)) {
-    if (ast_arg_count(node) != 2u) return false;
+    if (ast_arg_count(node) != 2u) return std::nullopt;
     const Expression orders = ast_arg_at(node, 1);
-    if (!is_list(orders) || ast_arg_count(orders) == 0) return false;
+    if (!is_list(orders) || ast_arg_count(orders) == 0) return std::nullopt;
     const auto k = ast_arg_at(orders, 0).try_rational();
-    if (!k || !k->is_integer() || !k->numerator().fits_long_long()) return false;
+    if (!k || !k->is_integer() || !k->numerator().fits_long_long()) return std::nullopt;
     const long long kk = k->numerator().to_long_long();
-    if (kk < 0) return false;
-    Expression head_coeff;
-    long long head_order = 0;
-    if (!ode_classify_monomial(ast_arg_at(node, 0), dependent, variable, constants_only, &head_coeff, &head_order))
-      return false;
-    if (head_order > LLONG_MAX - kk) return false; /* overflow adversarial ⇒ recusa nomeada */
-    *coeff = head_coeff;
-    *order = head_order + kk;
-    return true;
+    if (kk < 0) return std::nullopt;
+    const auto head = ode_classify_monomial(ast_arg_at(node, 0), dependent, variable, constants_only);
+    if (!head) return std::nullopt;
+    if (head->second > LLONG_MAX - kk) return std::nullopt; /* overflow adversarial ⇒ recusa nomeada */
+    return std::make_pair(head->first, head->second + kk);
   }
   if (node.type() == NodeType::Mul) {
-    std::vector<Expression> factors;
-    ode_classify_collect_factors(node, &factors);
+    const auto factors = ode_classify_collect_factors(node);
     Expression acc;
     long long total = 0;
     int cores = 0;
     for (const Expression& factor : factors) {
-      Expression fc;
-      long long fo = 0;
-      if (!ode_classify_monomial(factor, dependent, variable, constants_only, &fc, &fo)) return false;
+      const auto part = ode_classify_monomial(factor, dependent, variable, constants_only);
+      if (!part) return std::nullopt;
+      const Expression& fc = part->first;
+      const long long fo = part->second;
       const bool touches = fo > 0 ||
                            (factor.type() == NodeType::Symbol &&
                             factor.symbol_identity() == dependent.symbol_identity());
@@ -163,20 +159,18 @@ bool ode_classify_monomial(const Expression& node, const Expression& dependent, 
       total += fo;
       if (!fc.is_null()) acc = acc.is_null() ? fc : ode_classify_fold(make_mul({acc, fc}));
     }
-    if (cores != 1) return false; /* y², sin(y)·y'…: não-monomial em y ⇒ recusa */
-    *coeff = acc.is_null() ? number(1) : acc;
-    *order = total;
-    return true;
+    if (cores != 1) return std::nullopt; /* y², sin(y)·y'…: não-monomial em y ⇒ recusa */
+    return std::make_pair(acc.is_null() ? number(1) : acc, total);
   }
-  return false;
+  return std::nullopt;
 }
 
 /* Termo derivado com coeficiente transportado: o nó TOPO é um Derivative e a base é reconhecida
  * em MODO ESTRICTO (coeficiente sob D precisa ser constante em x — ver ode_classify_monomial). */
-bool ode_classify_derivative_term(const Expression& term, const Expression& dependent,
-                         const Expression& variable, Expression* coeff, long long* order) {
-  if (!is_derivative(term)) return false;
-  return ode_classify_monomial(term, dependent, variable, true, coeff, order);
+std::optional<std::pair<Expression, long long>> ode_classify_derivative_term(
+    const Expression& term, const Expression& dependent, const Expression& variable) {
+  if (!is_derivative(term)) return std::nullopt;
+  return ode_classify_monomial(term, dependent, variable, true);
 }
 
 /* [DECL-FIRST/cadeia] CONSTRUÇÃO formal de d^extra/dx^extra sobre expressões compostas
@@ -207,38 +201,39 @@ long long ode_classify_binomial_small(long long n, long long k) {
 
 /* Expande d^k(base) pela decomposição (fatores suaves livres-de-y) × (cadeia da dependente) —
  * Leibniz generalizado. Retorna false quando não há decomposição legítima (mantém a recusa antiga). */
-bool ode_classify_expand_from_base(const Expression& base, long long k, const Expression& dependent,
-                          const Expression& variable, Expression* out) {
-  std::vector<Expression> factors;
-  ode_classify_collect_factors(base, &factors);
+std::optional<Expression> ode_classify_expand_from_base(const Expression& base, long long k,
+                                                       const Expression& dependent,
+                                                       const Expression& variable) {
+  const auto factors = ode_classify_collect_factors(base);
   Expression core;
   std::vector<Expression> smooth;
   for (const Expression& f : factors) {
     if (mentions_symbol(f, dependent)) {
-      if (!core.is_null()) return false; /* dois núcleos: fora do desenho */
+      if (!core.is_null()) return std::nullopt; /* dois núcleos: fora do desenho */
       core = f;
     } else {
       smooth.push_back(f);
     }
   }
-  if (core.is_null()) return false;
+  if (core.is_null()) return std::nullopt;
   /* Peel da cadeia: cur desce até o símbolo dependente; ordens somam (m = altura do núcleo,
    * possivelmente 0 quando o núcleo É o próprio símbolo). */
   Expression cur = core;
   long long m = 0;
   while (is_derivative(cur)) {
     if (ast_arg_count(cur) != 2u || !is_list(ast_arg_at(cur, 1)) ||
-        ast_arg_count(ast_arg_at(cur, 1)) == 0) return false;
+        ast_arg_count(ast_arg_at(cur, 1)) == 0)
+      return std::nullopt;
     const auto ki = ast_arg_at(ast_arg_at(cur, 1), 0).try_rational();
-    if (!ki || !ki->is_integer() || !ki->numerator().fits_long_long()) return false;
+    if (!ki || !ki->is_integer() || !ki->numerator().fits_long_long()) return std::nullopt;
     const long long vi = ki->numerator().to_long_long();
-    if (vi < 0 || m > LLONG_MAX - vi) return false;
+    if (vi < 0 || m > LLONG_MAX - vi) return std::nullopt;
     m += vi;
     cur = ast_arg_at(cur, 0);
   }
   if (!(cur.type() == NodeType::Symbol &&
         cur.symbol_identity() == dependent.symbol_identity())) {
-    return false; /* núcleo não cala no símbolo dependente (sin(y), y²…) */
+    return std::nullopt; /* núcleo não cala no símbolo dependente (sin(y), y²…) */
   }
   Expression c;
   for (const Expression& f : smooth) {
@@ -251,108 +246,93 @@ bool ode_classify_expand_from_base(const Expression& base, long long k, const Ex
     Expression dc = c;
     for (long long t = 0; t < j; ++t) {
       dc = full_simplify(differentiate(dc, variable));
-      if (dc.is_null()) return false; /* ausência tipada: aborta e mantém a recusa antiga */
+      if (dc.is_null()) return std::nullopt; /* ausência tipada: aborta e mantém a recusa antiga */
     }
     const long long binom = ode_classify_binomial_small(k, j);
     Expression ypart = derivative_term(cur, {m + k - j}); /* ordem 0 cai no próprio cur */
     terms.push_back(ode_classify_fold(make_mul({number(binom), dc, ypart})));
   }
-  *out = ode_classify_fold(make_add(terms));
-  return true;
+  return ode_classify_fold(make_add(terms));
 }
 
 /* Tenta-expandir UM nó Derivative cujos rasts falham no modo estrito. Bases MUL decompõem direto;
  * bases ADD distribuem pela linearidade (d^k(a+b)=d^k a+d^k b) — medido no triplamente-aninhado
  * 'D(D(D(y,x)*x,x),x)': o filho interno já expandido vira soma no base do externo. Qualquer forma
  * sem decomposição legítima retorna false e segue na recusa nomeada antiga. */
-bool ode_classify_expand_deriv_node(const Expression& node, const Expression& dependent,
-                           const Expression& variable, Expression* out) {
-  if (!is_derivative(node)) return false;
-  if (ast_arg_count(node) != 2u) return false;
+std::optional<Expression> ode_classify_expand_deriv_node(const Expression& node,
+                                                        const Expression& dependent,
+                                                        const Expression& variable) {
+  if (!is_derivative(node)) return std::nullopt;
+  if (ast_arg_count(node) != 2u) return std::nullopt;
   const Expression orders = ast_arg_at(node, 1);
-  if (!is_list(orders) || ast_arg_count(orders) == 0) return false;
+  if (!is_list(orders) || ast_arg_count(orders) == 0) return std::nullopt;
   const auto ko = ast_arg_at(orders, 0).try_rational();
-  if (!ko || !ko->is_integer() || !ko->numerator().fits_long_long()) return false;
+  if (!ko || !ko->is_integer() || !ko->numerator().fits_long_long()) return std::nullopt;
   const long long k = ko->numerator().to_long_long();
-  if (k < 1 || k > 64) return false;
+  if (k < 1 || k > 64) return std::nullopt;
   /* Gate cirúrgico: nó que JÁ classifica limpo nunca é tocado (goldens byte-a-byte por construção). */
-  Expression lc;
-  long long lo;
-  if (ode_classify_monomial(node, dependent, variable, true, &lc, &lo)) return false;
+  if (ode_classify_monomial(node, dependent, variable, true)) return std::nullopt;
   const Expression base = ast_arg_at(node, 0);
   if (base.type() == NodeType::Add) {
     /* distributividade: cada parcela expansível individualmente; qualquer uma irrecuperável
      * aborta tudo (ausência ≠ meio-caminho publicado). */
     std::vector<Expression> pieces;
     for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(base); ++ast_arg_i) {
-      const Expression part = ast_arg_at(base, ast_arg_i);
-      Expression p;
-      if (!ode_classify_expand_from_base(part, k, dependent, variable, &p)) return false;
-      pieces.push_back(p);
+      const auto p = ode_classify_expand_from_base(ast_arg_at(base, ast_arg_i), k, dependent, variable);
+      if (!p) return std::nullopt;
+      pieces.push_back(*p);
     }
-    *out = ode_classify_fold(make_add(pieces));
-    return true;
+    return ode_classify_fold(make_add(pieces));
   }
-  return ode_classify_expand_from_base(base, k, dependent, variable, out);
+  return ode_classify_expand_from_base(base, k, dependent, variable);
 }
 
 /* Percorre a árvore reescrevendo os nós Derivative expansíveis (bottom-up nos contêineres que
  * aparecem em equações: Add/Mul). Formas fora disso seguem INTACTAS — a pré-expansão nunca muda
  * uma equação que já classifica (goldens byte-a-bytes por construção). */
-bool ode_classify_preexpand_tree(const Expression& in, const Expression& dependent,
-                        const Expression& variable, Expression* out) {
-  if (in.is_null()) {
-    *out = in;
-    return false;
-  }
+std::pair<Expression, bool> ode_classify_preexpand_tree(const Expression& in,
+                                                       const Expression& dependent,
+                                                       const Expression& variable) {
+  if (in.is_null()) return std::make_pair(in, false);
   switch (in.type()) {
     case NodeType::Add:
     case NodeType::Mul: {
       bool changed = false;
       std::vector<Expression> kids;
       for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(in); ++ast_arg_i) {
-        Expression c;
-        if (ode_classify_preexpand_tree(ast_arg_at(in, ast_arg_i), dependent, variable, &c)) changed = true;
+        const auto [c, kid_changed] =
+            ode_classify_preexpand_tree(ast_arg_at(in, ast_arg_i), dependent, variable);
+        changed = changed || kid_changed;
         kids.push_back(c);
       }
-      *out = (in.type() == NodeType::Add) ? make_add(kids) : make_mul(kids);
-      return changed;
+      return std::make_pair((in.type() == NodeType::Add) ? make_add(kids) : make_mul(kids),
+                            changed);
     }
     case NodeType::Derivative: {
       /* BOTTOM-UP primeiro: filhos são processados ANTES da tentativa de expansão deste nó —
        * medido no triplamente-aninhado: o filho interno expandido vira SOMA no base do externo,
        * que então distribui pela linearidade (ode_classify_expand_deriv_node, ramo Add). */
-      if (ast_arg_count(in) != 2u || !is_list(ast_arg_at(in, 1))) {
-        *out = in;
-        return false;
-      }
-      Expression head;
-      bool changed = false;
-      if (ode_classify_preexpand_tree(ast_arg_at(in, 0), dependent, variable, &head)) changed = true;
-      else head = ast_arg_at(in, 0);
+      if (ast_arg_count(in) != 2u || !is_list(ast_arg_at(in, 1)))
+        return std::make_pair(in, false);
+      const auto [head, head_changed] =
+          ode_classify_preexpand_tree(ast_arg_at(in, 0), dependent, variable);
+      bool changed = head_changed;
       std::vector<long long> orders;
       const Expression order_list = ast_arg_at(in, 1);
       for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(order_list); ++ast_arg_i) {
         const Expression o = ast_arg_at(order_list, ast_arg_i);
         const auto q = o.try_rational();
-        if (!q || !q->is_integer() || !q->numerator().fits_long_long()) {
-          *out = in;
-          return changed;
-        }
+        if (!q || !q->is_integer() || !q->numerator().fits_long_long())
+          return std::make_pair(in, changed);
         orders.push_back(q->numerator().to_long_long());
       }
-      Expression cand = derivative_term(head, orders);
-      Expression expanded;
-      if (ode_classify_expand_deriv_node(cand, dependent, variable, &expanded)) {
-        *out = expanded;
-        return true;
-      }
-      *out = cand;
-      return changed;
+      const Expression cand = derivative_term(head, orders);
+      if (const auto expanded = ode_classify_expand_deriv_node(cand, dependent, variable))
+        return std::make_pair(*expanded, true);
+      return std::make_pair(cand, changed);
     }
     default:
-      *out = in;
-      return false;
+      return std::make_pair(in, false);
   }
 }
 
@@ -380,8 +360,7 @@ OdeClassificationResult classify_ode_equation(const Expression& eq, const Expres
   /* [DSOLVE/PRE-EXPANSAO] regra do produto sob D ANTES de classificar (lote 188–190 do dono):
    * 'D(D(y,x)*x,x)' vira x·y''+y' structuralmente; o que NÃO expande segue na recusa antiga —
    * equações já limpas são reescritas IDENTICAS por construção (goldens byte-a-byte). */
-  Expression eq_norm = eq;
-  ode_classify_preexpand_tree(eq, dependent, variable, &eq_norm);
+  const Expression eq_norm = ode_classify_preexpand_tree(eq, dependent, variable).first;
   /* [DSOLVE/UAF] args() devolve o vector POR VALOR: empilhar &arg guardava ponteiros para heap já
    * destruído no fim de cada iteração — a mesma armadilha corrigida em b39742f e reproduzida aqui por
    * mimicria. Sintoma medido: veredicto oscilando entre execuções (mesma equação resolvia num processo e
@@ -407,10 +386,9 @@ OdeClassificationResult classify_ode_equation(const Expression& eq, const Expres
   bool product_rule_gap = false; /* termo derivado com fator NÃO-constante sob D: recusa nomeada própria */
 
   for (const Expression& term : flat) {
-    long long order = 0;
-    Expression tcoeff;
-    if (ode_classify_derivative_term(term, dependent, variable, &tcoeff, &order)) {
-      terms.push_back(OdeClassifyTerm{true, order, tcoeff.is_null() ? number(1) : tcoeff});
+    if (const auto part = ode_classify_derivative_term(term, dependent, variable)) {
+      terms.push_back(OdeClassifyTerm{true, part->second,
+                                      part->first.is_null() ? number(1) : part->first});
       continue;
     }
     if (ode_classify_is_dependent(term, dependent)) {
@@ -418,8 +396,7 @@ OdeClassificationResult classify_ode_equation(const Expression& eq, const Expres
       continue;
     }
     if (term.type() == NodeType::Mul) {
-      std::vector<Expression> factors;
-      ode_classify_collect_factors(term, &factors);
+      const auto factors = ode_classify_collect_factors(term);
       Expression coefficient;
       bool kind_set = false;
       long long factor_order = 0;
@@ -427,12 +404,10 @@ OdeClassificationResult classify_ode_equation(const Expression& eq, const Expres
       bool factor_ok = true;
       Expression deriv_coeff; /* coeficiente que viajava DENTRO do fator derivado (lote 180–185) */
       for (const Expression& factor : factors) {
-        long long fo = 0;
-        Expression fcoeff;
-        if (ode_classify_derivative_term(factor, dependent, variable, &fcoeff, &fo)) {
+        if (const auto part = ode_classify_derivative_term(factor, dependent, variable)) {
           if (kind_set) { factor_ok = false; break; }
-          kind_set = true; factor_order = fo; factor_is_y = false;
-          deriv_coeff = fcoeff;
+          kind_set = true; factor_order = part->second; factor_is_y = false;
+          deriv_coeff = part->first;
           continue;
         }
         if (ode_classify_is_dependent(factor, dependent)) {
@@ -472,12 +447,9 @@ OdeClassificationResult classify_ode_equation(const Expression& eq, const Expres
       /* [DSOLVE/D-COEF/RECUSA] distinguindo a CAUSA: um termo derivado que SERIA monômio solto
        * (reconhecido no modo permissivo) mas falha no modo estrito carrega fator NÃO-constante sob D —
        * a regra do produto não está expandida; dizer 'nonlinear' ali seria FALSO (é linear!). */
-      if (is_derivative(term)) {
-        Expression loose_coeff;
-        long long loose_order = 0;
-        if (ode_classify_monomial(term, dependent, variable, false, &loose_coeff, &loose_order)) {
-          product_rule_gap = true;
-        }
+      if (is_derivative(term) &&
+          ode_classify_monomial(term, dependent, variable, false)) {
+        product_rule_gap = true;
       }
       unrecognized = true;             /* dependente fora de forma linear reconhecida (sin(y), y^2…) */
       continue;

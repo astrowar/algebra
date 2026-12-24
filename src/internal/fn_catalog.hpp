@@ -11,13 +11,14 @@
 // NÃO é API pública: vive em src/internal/ (precedente internal/text.*, internal/walk.*).
 // Autocontido quanto a dependências (apenas core: Expression/FnKind), como poly_canon.hpp.
 //
-// FAIL-CLOSED PRESERVADO: kinds fora da tabela devolvem nullptr/predicados falsos — exatamente
+// FAIL-CLOSED PRESERVADO: kinds fora da tabela devolvem std::nullopt/predicados falsos — exatamente
 // a semântica dos `default: return nullopt` que os switches especializados tinham. Um kind novo
 // no enum não quebra build em consumidor algum; ele simplesmente permanece sem regras até
 // receber UMA entrada aqui (teste de trivalidez: tests/internal_fn_catalog_test.cpp).
 #pragma once
 
 #include <cstdint>
+#include <optional>
 
 #include "symmath/core/expression.hpp"
 
@@ -89,8 +90,8 @@ struct FnSpec {
   bool log_at_one;                   // Log(1) = 0 (único caso além de zero)
 };
 
-// Dona única da tabela: nullptr = kind fora do catálogo (ausência honesta fail-closed).
-const FnSpec* fn_spec(FnKind kind);
+// Dona única da tabela: std::nullopt = kind fora do catálogo (ausência honesta fail-closed).
+std::optional<FnSpec> fn_spec(FnKind kind);
 
 // Predicado de pertinência: kind ∈ máscara declarada? (substitui os gates hardcoded)
 bool fn_in_family(FnKind kind, std::uint8_t mask);

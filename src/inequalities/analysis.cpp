@@ -227,19 +227,19 @@ std::optional<double> eval_double(const Expression& expression) {
 }
 
 // Mapeia a ordenação canônica para o veredicto de UMA relação dados os três casos comparáveis.
-bool decide_by_order(OrderResult order, Relation relation, RelationVerdict* out) {
-  if (order == OrderResult::NotComparable) return false;   // sem prova de ordem: cai de camada
+std::optional<RelationVerdict> decide_by_order(OrderResult order, Relation relation) {
+  if (order == OrderResult::NotComparable) return std::nullopt;   // sem prova de ordem: cai de camada
   const bool less = order == OrderResult::Less;
   const bool equal = order == OrderResult::Equal;
   switch (relation) {
-    case Relation::Equal: *out = equal ? RelationVerdict::True_ : RelationVerdict::False_; return true;
-    case Relation::NotEqual: *out = equal ? RelationVerdict::False_ : RelationVerdict::True_; return true;
-    case Relation::Less: *out = less ? RelationVerdict::True_ : RelationVerdict::False_; return true;
-    case Relation::LessEqual: *out = less || equal ? RelationVerdict::True_ : RelationVerdict::False_; return true;
-    case Relation::Greater: *out = !less && !equal ? RelationVerdict::True_ : RelationVerdict::False_; return true;
-    case Relation::GreaterEqual: *out = !less ? RelationVerdict::True_ : RelationVerdict::False_; return true;
+    case Relation::Equal: return equal ? RelationVerdict::True_ : RelationVerdict::False_;
+    case Relation::NotEqual: return equal ? RelationVerdict::False_ : RelationVerdict::True_;
+    case Relation::Less: return less ? RelationVerdict::True_ : RelationVerdict::False_;
+    case Relation::LessEqual: return less || equal ? RelationVerdict::True_ : RelationVerdict::False_;
+    case Relation::Greater: return !less && !equal ? RelationVerdict::True_ : RelationVerdict::False_;
+    case Relation::GreaterEqual: return !less ? RelationVerdict::True_ : RelationVerdict::False_;
   }
-  return false;
+  return std::nullopt;
 }
 
 // Combinação conservadora de sinais em somas/produtos (§13: UNKNOWN = não determinado).
@@ -451,12 +451,11 @@ RelationWitness verify_relation(const Expression& relation,
   // CAMADA 1 — EXATA: ambos os lados dobram em ℚ ⇒ ordem canônica decide (com prova).
   if (const auto left = eval_exact(lhs)) {
     if (const auto right = eval_exact(rhs)) {
-      RelationVerdict verdict;
       // A ordenação recai sobre os VALORES avaliados (nós racionais canônicos), nunca sobre
       // as formas simbólicas — sin(π/6) e 1/2 são o MESMO valor para compare_values.
-      if (decide_by_order(compare_values(canon_rat_expr(*left), canon_rat_expr(*right)), parsed,
-                          &verdict)) {
-        witness.verdict = verdict;
+      if (const auto verdict = decide_by_order(
+              compare_values(canon_rat_expr(*left), canon_rat_expr(*right)), parsed)) {
+        witness.verdict = *verdict;
         witness.exact = true;
         return witness;
       }

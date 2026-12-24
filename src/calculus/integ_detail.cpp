@@ -1122,7 +1122,7 @@ std::optional<int> liate_rank(const Expression& factor, const Expression& var) {
   if (!calc_detail::affine_shape(ast_arg_at(factor, 0), var)) return std::nullopt;   // arg não afim: fora
   // [CAT-C] classe LIATE derivada da PERTINÊNCIA canônica (TRA-24): rótulos locais mantidos;
   // quem diz quais kinds existem é o catálogo — sets disjointes, ordem de teste irrelevante.
-  const auto* spec = internal::fn_spec(factor.fn_kind());
+  const auto spec = internal::fn_spec(factor.fn_kind());
   const unsigned family = spec ? static_cast<unsigned>(spec->family) : 0u;
   if (family & internal::kLogarithmic) return Log;
   if (family & (internal::kInverseCircular | internal::kInverseTangent)) return InverseTrig;

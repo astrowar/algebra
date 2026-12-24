@@ -96,9 +96,9 @@ double frac_to_double(const Integer& num, const Integer& den) {
 
 double frac_to_double(const Frac& f) { return frac_to_double(f.num, f.den); }
 
-// arctan(1/x) truncado na soglia 10^-scale. Série ALTERNANTE decrescente (Leibniz): ao parar,
-// *tail recebe o PRIMEIRO termo não somado e |série−truncada| < |tail| (critério de Leibniz).
-Frac arctan_inverse(long long x, unsigned scale, Frac* tail) {
+// arctan(1/x) truncado na soglia 10^-scale. Série ALTERNANTE decrescente (Leibniz): devolve
+// {soma, PRIMEIRO termo não somado} e |série−truncada| < |tail| (critério de Leibniz).
+std::pair<Frac, Frac> arctan_inverse(long long x, unsigned scale) {
   const Integer ten_scale = Integer(10).pow(scale);
   const Integer base(x);
   Frac sum = frac_of(0);
@@ -107,17 +107,15 @@ Frac arctan_inverse(long long x, unsigned scale, Frac* tail) {
     const Integer den = xp * Integer(static_cast<long long>(2 * k + 1));
     Frac term{(k % 2 == 0) ? Integer(1) : Integer(-1), den};
     if (term.num.abs() * ten_scale < term.den) {   // |term| < 10^-scale ⇒ para (resto < |term|)
-      *tail = term;
-      break;
+      return std::make_pair(sum, term);
     }
     sum = fadd(sum, term);
   }
-  return sum;
 }
 
-// e = soma_k 1/k!: devolve a soma truncada; *bound = cota rigorosa do resto (geométrica:
+// e = soma_k 1/k!: devolve {soma truncada, cota rigorosa do resto} (geométrica:
 // rest < u·(k+1)/k com u = 1/k! o primeiro termo omitido — razões subsequentes ≤ 1/(k+1)).
-Frac exp_series(unsigned scale, Frac* bound) {
+std::pair<Frac, Frac> exp_series(unsigned scale) {
   const Integer ten_scale = Integer(10).pow(scale);
   Frac sum = frac_of(1);            // termo k=0: 1
   Integer factorial(1);             // k! corrente
@@ -126,14 +124,12 @@ Frac exp_series(unsigned scale, Frac* bound) {
     factorial = factorial * Integer(static_cast<long long>(k));
     Frac term{Integer(1), factorial};           // 1/k!
     if (term.num * ten_scale < term.den) {      // 1/k! < 10^-scale ⇒ primeiro omitido é u = 1/k!
-      *bound = make_frac(term.num * Integer(static_cast<long long>(k + 1)),
-                         term.den * Integer(static_cast<long long>(k)));
-      break;
+      return std::make_pair(sum, make_frac(term.num * Integer(static_cast<long long>(k + 1)),
+                                          term.den * Integer(static_cast<long long>(k))));
     }
     sum = fadd(sum, term);
     ++k;
   }
-  return sum;
 }
 
 // Arredondamento binário CORRETO (round-nearest) de uma fração positiva p/q para double,
@@ -198,17 +194,15 @@ TranscendentDigits transcendental_digits(const Expression& expression, long long
   Frac reference{};
   Frac truncation_bound{};
   if (is_pi) {
-    Frac tail_five{};
-    Frac tail_239{};
-    const Frac a5 = arctan_inverse(5, scale, &tail_five);
-    const Frac a239 = arctan_inverse(239, scale, &tail_239);
+    const auto [a5, tail_five] = arctan_inverse(5, scale);
+    const auto [a239, tail_239] = arctan_inverse(239, scale);
     reference = fsub(fmul(frac_of(16), a5), fmul(frac_of(4), a239));
     truncation_bound = fadd(fmul(frac_of(16), tail_five), fmul(frac_of(4), tail_239));
     out.symbol = "pi";
     out.method = "machin_leibniz";
   } else {
-    Frac bound{};
-    reference = exp_series(scale, &bound);
+    const auto [e_sum, bound] = exp_series(scale);
+    reference = e_sum;
     truncation_bound = bound;
     out.symbol = "e";
     out.method = "series_fatorial";

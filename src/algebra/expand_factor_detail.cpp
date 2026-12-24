@@ -20,6 +20,7 @@
 
 #include <cstddef>
 #include <algorithm>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -119,23 +120,24 @@ bool leader_is_replaced_by(const CanonPoly::value_type& current,
   return candidate.first > current.first;
 }
 
-const CanonPoly::value_type* select_leader(const CanonPoly& poly) {
-  const CanonPoly::value_type* leader = nullptr;
+std::optional<CanonPoly::value_type> select_leader(const CanonPoly& poly) {
+  const CanonPoly::value_type* leader = nullptr;  // busca interna sobre o contêiner; ausência vira nullopt
   for (auto it = poly.begin(); it != poly.end(); ++it)
-    if (leader == nullptr || leader_is_replaced_by(*leader, *it)) leader = &*it;
-  return leader;
+    if (!leader || leader_is_replaced_by(*leader, *it)) leader = &*it;
+  if (!leader) return std::nullopt;
+  return *leader;
 }
 
-void split_content_and_primitive(const CanonPoly& poly, Rational* content, CanonPoly* primitive) {
-  const Rational c = content_of(poly);
-  *content = c;
-  *primitive = scale_poly(poly, reciprocal_of(c));
+std::pair<Rational, CanonPoly> split_content_and_primitive(const CanonPoly& poly) {
+  Rational content = content_of(poly);
+  CanonPoly primitive = scale_poly(poly, reciprocal_of(content));
   // Convenção de sinal: o coeficiente do monômio líder fica positivo; o sinal vive no conteúdo.
-  const CanonPoly::value_type* lead = select_leader(*primitive);
-  if (lead != nullptr && lead->second.sign() < 0) {
-    *content = canon_rat_neg(*content);
-    *primitive = negate_poly(*primitive);
+  const auto lead = select_leader(primitive);
+  if (lead && lead->second.sign() < 0) {
+    content = canon_rat_neg(content);
+    primitive = negate_poly(primitive);
   }
+  return {content, primitive};
 }
 
 // --- Reconstrução concreta a partir do CanonPoly ----------------------------------------------
@@ -232,27 +234,23 @@ struct DivisorCursor {
   // sign pass and once per p; generation cost is charged only when newly generated.
   void rewind() { head = 0; }
 
-  bool next(long long* out) {
-    if (head < emitted.size()) {
-      *out = emitted[head++];
-      return true;
-    }
+  std::optional<long long> next() {
+    if (head < emitted.size()) return emitted[head++];
     while (i <= m / i) {
       if (used >= kDivisorEnumerationUnits) {
         failed = true;   // teto declarado de geração estourado [SHC-196]
-        return false;
+        return std::nullopt;
       }
       ++used;
       if (m % i == 0) {
         emitted.push_back(i);
         if (i != m / i) emitted.push_back(m / i);
         ++i;
-        *out = emitted[head++];
-        return true;
+        return emitted[head++];
       }
       ++i;
     }
-    return false;
+    return std::nullopt;
   }
 };
 
@@ -281,8 +279,8 @@ RootScanVerdict run_sign_pass(const std::vector<Rational>& trimmed, int sign, Di
                               std::pair<long long, long long>* pq, bool* truncated,
                               const char** abort) {
   for (;;) {
-    long long p = 0;
-    if (!pc.next(&p)) {
+    const auto p = pc.next();
+    if (!p) {
       if (pc.failed) {
         fail_scan(truncated, abort, "divisor_enumeration_over_budget");
         return RootScanVerdict::Interrupted;
@@ -290,8 +288,7 @@ RootScanVerdict run_sign_pass(const std::vector<Rational>& trimmed, int sign, Di
       return RootScanVerdict::NotFound;
     }
     qc.rewind();   // legacy nesting: every p replays the full q list
-    long long q = 0;
-    while (qc.next(&q)) {
+    while (const auto q = qc.next()) {
       if (candidate_cap_crossed(pc, qc)) {
         mark_abort(abort, "root_candidate_cap_exceeded");   // [SHC-195] named count-cap class
         return RootScanVerdict::Interrupted;
@@ -308,11 +305,11 @@ RootScanVerdict run_sign_pass(const std::vector<Rational>& trimmed, int sign, Di
         fail_scan(truncated, abort, "total_scan_work_over_budget");
         return RootScanVerdict::Interrupted;
       }
-      const auto root_opt = canon_rat_div(rr(static_cast<long long>(sign) * p), rr(q));
+      const auto root_opt = canon_rat_div(rr(static_cast<long long>(sign) * *p), rr(*q));
       if (!root_opt) return RootScanVerdict::Interrupted;  // q > 0 por construção: inalcançável
       const Rational root = *root_opt;
       if (horner(trimmed, root).is_zero()) {
-        *pq = {sign * p, q};
+        *pq = {sign * *p, *q};
         return RootScanVerdict::Found;
       }
     }
@@ -388,20 +385,20 @@ struct SquarePair {
   Rational right_coeff;
 };
 
-bool square_monomial(const MonoKey& mono, const Rational& coeff, MonoKey* half, Rational* root) {
-  *half = mono;
-  for (auto& pair : *half) {
-    if (pair.second % 2 != 0) return false;
+std::optional<std::pair<MonoKey, Rational>> square_monomial(const MonoKey& mono,
+                                                            const Rational& coeff) {
+  MonoKey half = mono;
+  for (auto& pair : half) {
+    if (pair.second % 2 != 0) return std::nullopt;
     pair.second /= 2;
   }
   const auto exact = detail::exact_sqrt(coeff);
-  if (!exact) return false;
-  *root = *exact;
-  return true;
+  if (!exact) return std::nullopt;
+  return std::make_pair(std::move(half), *exact);
 }
 
-bool try_diff_squares(const CanonPoly& poly, SquarePair* out) {
-  if (poly.size() != 2) return false;
+std::optional<SquarePair> try_diff_squares(const CanonPoly& poly) {
+  if (poly.size() != 2) return std::nullopt;
   const CanonPoly::value_type* positive = nullptr;
   const CanonPoly::value_type* negative = nullptr;
   for (auto it = poly.begin(); it != poly.end(); ++it) {
@@ -410,17 +407,16 @@ bool try_diff_squares(const CanonPoly& poly, SquarePair* out) {
     else if (it->second.sign() < 0)
       negative = &*it;
     else
-      return false;
+      return std::nullopt;
   }
-  if (positive == nullptr || negative == nullptr) return false;
-  Rational lc, rc;
-  if (!square_monomial(positive->first, positive->second, &out->left, &lc)) return false;
+  if (positive == nullptr || negative == nullptr) return std::nullopt;
+  const auto left = square_monomial(positive->first, positive->second);
+  if (!left) return std::nullopt;
   // o termo negativo entra como (−v²): a raiz é de|magnitude|; o sinal vive em diff_minus.
   const Rational magnitude = canon_rat_neg(negative->second);
-  if (!square_monomial(negative->first, magnitude, &out->right, &rc)) return false;
-  out->left_coeff = lc;
-  out->right_coeff = rc;
-  return true;
+  const auto right = square_monomial(negative->first, magnitude);
+  if (!right) return std::nullopt;
+  return SquarePair{left->first, left->second, right->first, right->second};
 }
 
 CanonPoly diff_plus(const SquarePair& sq) {
@@ -494,11 +490,12 @@ void recurse_factor(const CanonPoly& poly, CanonBudget& budget, ScanWorkAccount&
     univariate_factor(poly, atoms.front().first, budget, work, pieces, truncated, abort);
     return;
   }
-  SquarePair sq;
-  if (depth < kMaxRecDepth && try_diff_squares(poly, &sq)) {
-    recurse_factor(diff_plus(sq), budget, work, pieces, depth + 1, truncated, abort);
-    recurse_factor(diff_minus(sq), budget, work, pieces, depth + 1, truncated, abort);
-    return;
+  if (depth < kMaxRecDepth) {
+    if (const auto sq = try_diff_squares(poly)) {
+      recurse_factor(diff_plus(*sq), budget, work, pieces, depth + 1, truncated, abort);
+      recurse_factor(diff_minus(*sq), budget, work, pieces, depth + 1, truncated, abort);
+      return;
+    }
   }
   pieces->push_back({poly, 1});   // irredutível sobre Q dentro deste escopo: forma honesta
 }
@@ -560,8 +557,8 @@ std::optional<FactorResult> factorize(const CanonPoly& poly, CanonBudget& budget
                                       const char** abort_reason) {
   FactorResult result;
   if (canon_is_zero(poly)) return std::nullopt;
-  CanonPoly primitive;
-  split_content_and_primitive(poly, &result.content, &primitive);
+  const auto [content, primitive] = split_content_and_primitive(poly);
+  result.content = content;
   const bool unit = primitive.size() == 1 && primitive.begin()->first.empty() &&
                     primitive.begin()->second.is_one();
   if (!unit) {

@@ -247,8 +247,8 @@ sm_status op_diff(const char* const* argv, int argc, sm_result* out) {
   if (!text_to_expr(argv[0], &f, &cat) || !text_to_expr(argv[1], &x, &cat)) {
     return SYM_OP_INVALID_ARG;
   }
-  if (const char* var_refusal = unbound_variable_refusal(x)) {
-    copy_capped(var_refusal, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+  if (const auto var_refusal = unbound_variable_refusal(x)) {
+    copy_capped(*var_refusal, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
     return SYM_OP_INVALID_ARG;
   }
   if (argc == 3) {
@@ -592,8 +592,8 @@ sm_status op_integrate(const char* const* argv, int argc, sm_result* out) {
   if (!text_to_expr(argv[0], &f, &cat) || !text_to_expr(argv[1], &x, &cat)) {
     return SYM_OP_INVALID_ARG;
   }
-  if (const char* var_refusal = unbound_variable_refusal(x)) {
-    copy_capped(var_refusal, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+  if (const auto var_refusal = unbound_variable_refusal(x)) {
+    copy_capped(*var_refusal, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
     return SYM_OP_INVALID_ARG;
   }
 
@@ -679,8 +679,8 @@ sm_status op_limit(const char* const* argv, int argc, sm_result* out) {
       !text_to_expr(argv[2], &at, &cat)) {
     return SYM_OP_INVALID_ARG;
   }
-  if (const char* var_refusal = unbound_variable_refusal(x)) {
-    copy_capped(var_refusal, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+  if (const auto var_refusal = unbound_variable_refusal(x)) {
+    copy_capped(*var_refusal, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
     return SYM_OP_INVALID_ARG;
   }
 
@@ -719,8 +719,8 @@ sm_status op_taylor(const char* const* argv, int argc, sm_result* out) {
       !text_to_expr(argv[2], &at, &cat)) {
     return SYM_OP_INVALID_ARG;
   }
-  if (const char* var_refusal = unbound_variable_refusal(x)) {
-    copy_capped(var_refusal, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+  if (const auto var_refusal = unbound_variable_refusal(x)) {
+    copy_capped(*var_refusal, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
     return SYM_OP_INVALID_ARG;
   }
   {
@@ -774,8 +774,8 @@ sm_status op_sum_product(const char* const* argv, int argc, sm_result* out, bool
   if (!text_to_expr(argv[0], &term, &cat) || !text_to_expr(argv[1], &index, &cat) ||
       !text_to_expr(argv[2], &first, &cat) || !text_to_expr(argv[3], &last, &cat))
     return SYM_OP_INVALID_ARG;
-  if (const char* var_refusal = unbound_variable_refusal(index)) {
-    copy_capped(var_refusal, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+  if (const auto var_refusal = unbound_variable_refusal(index)) {
+    copy_capped(*var_refusal, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
     return SYM_OP_INVALID_ARG;
   }
 
@@ -1110,8 +1110,8 @@ sm_status op_roots(const char* const* argv, int argc, sm_result* out) {
   if (!text_to_expr(argv[0], &poly, &cat) || !text_to_expr(argv[1], &var, &cat)) {
     return SYM_OP_INVALID_ARG;
   }
-  if (const char* var_refusal = unbound_variable_refusal(var)) {
-    copy_capped(var_refusal, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+  if (const auto var_refusal = unbound_variable_refusal(var)) {
+    copy_capped(*var_refusal, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
     return SYM_OP_INVALID_ARG;
   }
   RootsResult r;
@@ -1175,8 +1175,8 @@ sm_status op_find_root(const char* const* argv, int argc, sm_result* out) {
       !text_to_expr(argv[2], &lo_e, &cat) || !text_to_expr(argv[3], &hi_e, &cat)) {
     return SYM_OP_INVALID_ARG;
   }
-  if (const char* var_refusal = unbound_variable_refusal(var)) {
-    copy_capped(var_refusal, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+  if (const auto var_refusal = unbound_variable_refusal(var)) {
+    copy_capped(*var_refusal, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
     return SYM_OP_INVALID_ARG;
   }
   const auto lo = expand(lo_e).try_rational();
@@ -1233,8 +1233,8 @@ sm_status op_n_series(const char* const* argv, int argc, sm_result* out, bool is
   first = fold_if_pure_numeric(first);
   last = fold_if_pure_numeric(last);
   step = fold_if_pure_numeric(step);
-  if (const char* var_refusal = unbound_variable_refusal(index)) {
-    copy_capped(var_refusal, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+  if (const auto var_refusal = unbound_variable_refusal(index)) {
+    copy_capped(*var_refusal, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
     return SYM_OP_INVALID_ARG;
   }
   /* Limite SIMBÓLICO (ex.: n_sum(1/k^3,k,1,n)) não é caso da ilha numérica:
@@ -1334,8 +1334,8 @@ sm_status op_n_integrate(const char* const* argv, int argc, sm_result* out) {
           return SYM_OP_INVALID_ARG;
         }
         const std::vector<Expression> items = a.args(); /* cópia nomeada: lição FIX-UAF */
-        if (const char* var_refusal = unbound_variable_refusal(items[0])) {
-          copy_capped(var_refusal, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+        if (const auto var_refusal = unbound_variable_refusal(items[0])) {
+          copy_capped(*var_refusal, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
           return SYM_OP_INVALID_ARG;
         }
         /* [UIW/G3/BORDAS] mesma dobra de bordas da forma-expressão (paridade CMD≡expr): bordas
@@ -1354,8 +1354,8 @@ sm_status op_n_integrate(const char* const* argv, int argc, sm_result* out) {
           !text_to_expr(argv[2], &lo, &cat) || !text_to_expr(argv[3], &hi, &cat)) {
         return SYM_OP_INVALID_ARG;
       }
-      if (const char* var_refusal = unbound_variable_refusal(var)) {
-        copy_capped(var_refusal, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+      if (const auto var_refusal = unbound_variable_refusal(var)) {
+        copy_capped(*var_refusal, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
         return SYM_OP_INVALID_ARG;
       }
       /* [UIW/G3/BORDAS] paridade com o modo ranges: bordas numéricas dobradas antes da porta
@@ -1415,8 +1415,8 @@ sm_status op_optimize(const char* const* argv, int argc, sm_result* out) {
   if (!text_to_expr(argv[0], &obj, &cat) || !text_to_expr(argv[1], &var, &cat)) {
     return SYM_OP_INVALID_ARG;
   }
-  if (const char* var_refusal = unbound_variable_refusal(var)) {
-    copy_capped(var_refusal, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+  if (const auto var_refusal = unbound_variable_refusal(var)) {
+    copy_capped(*var_refusal, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
     return SYM_OP_INVALID_ARG;
   }
   OptimizationResult r;
@@ -1730,8 +1730,8 @@ sm_status op_solve(const char* const* argv, int argc, sm_result* out) {
     return SYM_OP_INVALID_ARG;
   }
   for (const Expression& unknown : unk) {
-    if (const char* var_refusal = unbound_variable_refusal(unknown)) {
-      copy_capped(var_refusal, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+    if (const auto var_refusal = unbound_variable_refusal(unknown)) {
+      copy_capped(*var_refusal, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
       return SYM_OP_INVALID_ARG;
     }
   }

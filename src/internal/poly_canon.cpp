@@ -45,22 +45,20 @@ Rational rat_mul(const Rational& a, const Rational& b) {
   return Rational(a.numerator() * b.numerator(), a.denominator() * b.denominator());
 }
 
-bool rat_is_nonneg_integer(const Rational& r, long long* out) {
-  if (r.denominator() != rat_one()) return false;
+std::optional<long long> rat_is_nonneg_integer(const Rational& r) {
+  if (r.denominator() != rat_one()) return std::nullopt;
   const Integer& n = r.numerator();
-  if (n.sign() < 0 || !n.fits_long_long()) return false;
-  *out = n.to_long_long();
-  return true;
+  if (n.sign() < 0 || !n.fits_long_long()) return std::nullopt;
+  return n.to_long_long();
 }
 
 // Expoente INTEIRO (sinal livre): expoente negativo de base literal é ARITMÉTICA em Q, não regra de
 // domínio — por isso aqui NÃO se consulta Assumptions (diferente de fold_power_of_power).
-bool rat_is_integer(const Rational& r, long long* out) {
-  if (r.denominator() != rat_one()) return false;
+std::optional<long long> rat_is_integer(const Rational& r) {
+  if (r.denominator() != rat_one()) return std::nullopt;
   const Integer& n = r.numerator();
-  if (!n.fits_long_long()) return false;
-  *out = n.to_long_long();
-  return true;
+  if (!n.fits_long_long()) return std::nullopt;
+  return n.to_long_long();
 }
 
 // Potência inteira exata de uma base RATIONAL literal (2^-3 -> 1/8; (-2)^3 -> -8).
@@ -328,9 +326,9 @@ std::optional<Expression> fold_power_of_power(const Expression& base, const Rati
   const Expression inner_exp = ast_arg_at(base, 1);
   if (!assumptions.has_positive(inner_base)) return std::nullopt;
   const Rational combined = rat_mul(inner_exp.rational_value(), outer);
-  long long exponent = 0;
-  if (!rat_is_nonneg_integer(combined, &exponent)) return std::nullopt;
-  return make_pow(inner_base, number(exponent));
+  const auto exponent = rat_is_nonneg_integer(combined);
+  if (!exponent) return std::nullopt;
+  return make_pow(inner_base, number(*exponent));
 }
 
 std::optional<std::pair<Expression, long long>> pow_normalized(const Expression& expr,
@@ -338,18 +336,18 @@ std::optional<std::pair<Expression, long long>> pow_normalized(const Expression&
   if (ast_arg_count(expr) != 2) return std::nullopt;
   const Expression base = ast_arg_at(expr, 0);
   const Expression exponent = ast_arg_at(expr, 1);
-  long long direct = 0;
-  if (exponent.type() == NodeType::Rational && rat_is_nonneg_integer(exponent.rational_value(), &direct)) {
-    if (direct > kMaxMonomialExponent) return std::nullopt;   // trava anti-soufflement
-    return std::make_pair(base, direct);
+  const auto direct = rat_is_nonneg_integer(exponent.rational_value());
+  if (exponent.type() == NodeType::Rational && direct) {
+    if (*direct > kMaxMonomialExponent) return std::nullopt;   // trava anti-soufflement
+    return std::make_pair(base, *direct);
   }
   if (exponent.type() != NodeType::Rational) return std::nullopt;
   const auto folded = fold_power_of_power(base, exponent.rational_value(), assumptions);
   if (!folded) return std::nullopt;
-  long long merged = 0;
-  if (!rat_is_nonneg_integer(ast_arg_at(*folded, 1).rational_value(), &merged)) return std::nullopt;
-  if (merged > kMaxMonomialExponent) return std::nullopt;
-  return std::make_pair(ast_arg_at(*folded, 0), merged);
+  const auto merged = rat_is_nonneg_integer(ast_arg_at(*folded, 1).rational_value());
+  if (!merged) return std::nullopt;
+  if (*merged > kMaxMonomialExponent) return std::nullopt;
+  return std::make_pair(ast_arg_at(*folded, 0), *merged);
 }
 
 std::optional<CanonPoly> int_pow(const CanonPoly& base, long long exponent, CanonBudget& budget) {
@@ -387,9 +385,9 @@ std::optional<Rational> literal_exponent(const Expression& expr) {
   // valeria 2). Ausência honesta quando o expoente interno não é Rational direto.
   const auto inner_exp = ast_arg_at(expr, 1).try_rational();
   if (!inner_exp) return std::nullopt;
-  long long exponent = 0;
-  if (!rat_is_integer(*inner_exp, &exponent)) return std::nullopt;
-  return rat_pow_integer(ast_arg_at(expr, 0).rational_value(), exponent);
+  const auto exponent = rat_is_integer(*inner_exp);
+  if (!exponent) return std::nullopt;
+  return rat_pow_integer(ast_arg_at(expr, 0).rational_value(), *exponent);
 }
 
 // pow(base literal, expoente inteiro) é CONSTANTE exata: sai direto como polinômio constante,
@@ -403,9 +401,9 @@ std::optional<CanonPoly> constant_pow(const Expression& expr, CanonBudget& budge
     return std::nullopt;
   const auto evaluated = literal_exponent(ast_arg_at(expr, 1));
   if (!evaluated) return std::nullopt;
-  long long exponent = 0;
-  if (!rat_is_integer(*evaluated, &exponent)) return std::nullopt;
-  const auto value = rat_pow_integer(ast_arg_at(expr, 0).rational_value(), exponent);
+  const auto exponent = rat_is_integer(*evaluated);
+  if (!exponent) return std::nullopt;
+  const auto value = rat_pow_integer(ast_arg_at(expr, 0).rational_value(), *exponent);
   if (!value) return std::nullopt;
   CanonPoly poly;
   if (!value->is_zero()) poly.emplace(MonoKey{}, *value);
@@ -522,12 +520,12 @@ std::optional<CanonPoly> canon_poly_mul(const CanonPoly& left, const CanonPoly& 
 
 // Termo líder: máximo MonoKey na ordem léxica do vetor (para univariado é o maior expoente).
 // Exportado (dona única — antes espelhado como lead_mono_local em simplify_detail.cpp).
-const MonoKey* canon_poly_lead_mono(const CanonPoly& poly) {
-  if (poly.empty()) return nullptr;
+std::optional<MonoKey> canon_poly_lead_mono(const CanonPoly& poly) {
+  if (poly.empty()) return std::nullopt;
   const MonoKey* best = &poly.begin()->first;
   for (const auto& [mono, coeff] : poly)
     if (*best < mono) best = &mono;
-  return best;
+  return *best;
 }
 
 namespace {
@@ -693,9 +691,9 @@ canon_tower_read(const Expression& expr, const Rational& outer_exponent) {
 // Falso quando o líder de den não divide o de remainder (a divisão para aí).
 bool division_step(CanonPoly& quotient, CanonPoly& remainder, const CanonPoly& denominator,
                    CanonBudget& budget) {
-  const MonoKey* rest_lead = canon_poly_lead_mono(remainder);
-  const MonoKey* den_lead = canon_poly_lead_mono(denominator);
-  if (rest_lead == nullptr || den_lead == nullptr) return false;
+  const auto rest_lead = canon_poly_lead_mono(remainder);
+  const auto den_lead = canon_poly_lead_mono(denominator);
+  if (!rest_lead || !den_lead) return false;
   if (!mono_divides(*den_lead, *rest_lead)) return false;
   const Rational scale = rat_div(remainder.at(*rest_lead), denominator.at(*den_lead));
   const MonoKey shift = mono_quotient(*rest_lead, *den_lead);
@@ -819,12 +817,13 @@ std::optional<Expression> canon_render(const CanonPoly& poly, const CanonAtoms& 
 namespace {
 
 // Expoente inteiro cabível em monômio (sinal livre; trava anti-soufflement como canon).
-bool rat_is_integer_exp(const Rational& value, long long* out) {
-  if (!(value.denominator() == rat_one())) return false;
+std::optional<long long> rat_is_integer_exp(const Rational& value) {
+  if (!(value.denominator() == rat_one())) return std::nullopt;
   const Integer& n = value.numerator();
-  if (!n.fits_long_long()) return false;
-  *out = n.to_long_long();
-  return *out >= -kMaxMonomialExponent && *out <= kMaxMonomialExponent;
+  if (!n.fits_long_long()) return std::nullopt;
+  const long long exponent = n.to_long_long();
+  if (exponent < -kMaxMonomialExponent || exponent > kMaxMonomialExponent) return std::nullopt;
+  return exponent;
 }
 
 // Nó não-decomponível como átomo opaco: falha quando a chave estrutural esgota o budget.
@@ -979,13 +978,16 @@ std::optional<CanonRatForm> rat_of_pow(const Expression& expr, const Assumptions
     const auto value = ast_arg_at(expr, 1).try_rational();
     if (value && value->sign() > 0) return CanonRatForm{CanonPoly{}, poly_one()};
   }
-  long long exponent = 0;
-  if (ast_arg_count(expr) != 2 || ast_arg_at(expr, 1).type() != NodeType::Rational ||
-      !rat_is_integer_exp(ast_arg_at(expr, 1).rational_value(), &exponent)) {
+  const auto exponent_opt = ast_arg_count(expr) == 2 &&
+                                ast_arg_at(expr, 1).type() == NodeType::Rational
+                                ? rat_is_integer_exp(ast_arg_at(expr, 1).rational_value())
+                                : std::nullopt;
+  if (!exponent_opt) {
     const auto atom = opaque_atom(expr, budget, registry);
     if (!atom) return std::nullopt;
     return CanonRatForm{*atom, poly_one()};   // expoente fracionário: átomo opaco
   }
+  long long exponent = *exponent_opt;
   // Fusão de torre ((u^r)^n ≡ u^{r·n}): sound INCONDICIONAL porque n é INTEIRO (não cruza
   // cortes de ramo). Expoente fundido inteiro reescreve a base; o fracionário vira átomo com a
   // MESMA chave estrutural de pow(u, r·n) direto — fecha a prova (√Q)^{-1} ≡ Q^{-1/2} que as

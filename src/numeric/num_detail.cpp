@@ -120,13 +120,13 @@ std::optional<Rational> fn_notable_value(FnKind kind, const Rational& argument) 
   // são folds estruturais fora da noção de família transcendental (inventário §7.3).
   if (argument.is_zero()) {
     if (kind == FnKind::Abs || kind == FnKind::Floor) return Rational(0);
-    const auto* spec = internal::fn_spec(kind);
+    const auto spec = internal::fn_spec(kind);
     if (!spec) return std::nullopt;   // arccos(0)=pi/2 nao é racional: ausencia honesta
     if (spec->at_zero == internal::NotableAtZero::Zero) return Rational(0);
     if (spec->at_zero == internal::NotableAtZero::One) return Rational(1);
     return std::nullopt;
   }
-  const auto* spec = internal::fn_spec(kind);
+  const auto spec = internal::fn_spec(kind);
   if (spec && spec->log_at_one && argument.is_one()) return Rational(0);   // log(1) = 0
   return std::nullopt;
 }

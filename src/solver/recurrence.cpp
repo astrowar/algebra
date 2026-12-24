@@ -73,10 +73,9 @@ Rational rational_pow(const Rational& base, long long exponent) {
 // potência acumulada por multiplicação canônica — nenhum double em lugar nenhum). Quando
 // `search_period`, estende até o limite da busca e preenche `period` na primeira repetição
 // da janela inicial (prova por determinismo para frente).
-std::vector<Rational> generate_terms(const RecurrenceSpec& spec,
-                                     const std::vector<Rational>& initials,
-                                     std::size_t count, bool search_period,
-                                     std::optional<long long>* period_out) {
+std::pair<std::vector<Rational>, std::optional<long long>> generate_terms(
+    const RecurrenceSpec& spec, const std::vector<Rational>& initials, std::size_t count,
+    bool search_period) {
   const std::size_t order = spec.coefficients.size();
   std::vector<Rational> terms = initials;
   const std::size_t limit =
@@ -95,6 +94,7 @@ std::vector<Rational> generate_terms(const RecurrenceSpec& spec,
       if (!(terms[start + j] == terms[j])) return false;
     return true;
   };
+  std::optional<long long> period;
 
   while (terms.size() < limit) {
     const std::size_t n = terms.size();
@@ -107,13 +107,13 @@ std::vector<Rational> generate_terms(const RecurrenceSpec& spec,
     }
     terms.push_back(value);
 
-    if (search_period && period_out && !period_out->has_value() && terms.size() > order) {
+    if (search_period && !period.has_value() && terms.size() > order) {
       for (std::size_t p = 1; p <= kMaxPeriodSearch && p + order <= terms.size(); ++p)
-        if (window_matches_start(p)) { *period_out = static_cast<long long>(p); break; }
+        if (window_matches_start(p)) { period = static_cast<long long>(p); break; }
     }
   }
   if (terms.size() > count) terms.resize(count);
-  return terms;
+  return std::make_pair(std::move(terms), period);
 }
 
 }  // namespace
@@ -147,8 +147,7 @@ RecurrenceSolutionResult solve_linear_recurrence(const RecurrenceSpec& spec) {
 
   // --- geração exata + detecção de período (roda SEMPRE: pin ω precisa mesmo sem forma) --
   const std::size_t verify_len = order + kVerifyTerms;
-  std::optional<long long> period;
-  std::vector<Rational> terms = generate_terms(spec, initials, verify_len, true, &period);
+  const auto [terms, period] = generate_terms(spec, initials, verify_len, true);
 
   RecurrenceSolutionResult result;
   result.generated_terms = terms;

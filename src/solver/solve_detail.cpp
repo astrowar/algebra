@@ -477,31 +477,34 @@ bool contains_numeric_leaf(const Expression& node) {
 }
 
 // Conditions da classificacao real: cada Symbol livre dos coeficientes DEVE ser Real declarado
-// (D ≷ 0 pressoe corpo REAL) e vai publicado em real(...). Falta alguma => false (ausencia).
-bool real_coefficient_conditions(const std::vector<Expression>& coeffs,
-                                 const Assumptions& assumptions, Assumptions* conditions) {
+// (D ≷ 0 pressoe corpo REAL) e vai publicado em real(...). Devolve o DELTA de Assumptions a
+// conjugar ao chamador; nullopt quando falta alguma (ausencia).
+std::optional<Assumptions> real_coefficient_conditions(
+    const std::vector<Expression>& coeffs, const Assumptions& assumptions) {
   std::vector<Expression> symbols;
   for (const Expression& coeff : coeffs)
     if (!coeff.is_null()) collect_symbol_leaves(coeff, symbols);
+  Assumptions delta;
   for (const Expression& sym : symbols) {
-    if (!assumptions.has_real(sym)) return false;
-    *conditions = conditions->with(real(sym));
+    if (!assumptions.has_real(sym)) return std::nullopt;
+    delta = delta.with(real(sym));
   }
-  return true;
+  return delta;
 }
 
 // Contribui Nonzero(lider) SOMENTE quando o lider menciona simbolo livre: lider racional
 // nao-nulo ja e nao-nulo por aritmetica — sem hypothesis espuria exigida nem publicada.
-bool leading_nonzero_condition(const Expression& leading, const Assumptions& assumptions,
-                               Assumptions* conditions) {
+// Devolve o DELTA de Assumptions a conjugar (vazio quando o líder é racional);
+// nullopt quando falta a hipótese declarada.
+std::optional<Assumptions> leading_nonzero_condition(const Expression& leading,
+                                                     const Assumptions& assumptions) {
   std::vector<Expression> symbols;
   collect_symbol_leaves(leading, symbols);
-  if (symbols.empty()) return true;
-  if (!assumptions.has_nonzero(leading)) return false;
+  if (symbols.empty()) return Assumptions{};
+  if (!assumptions.has_nonzero(leading)) return std::nullopt;
   // [CANON-NONZERO] publica a forma canônica dos zeros do líder (b^e -> b); o portão acima
   // continua lendo a forma DECLARADA pelo chamador (hipóteses não são reescritas aqui).
-  *conditions = conditions->with(detail::nonzero_canonical(leading));
-  return true;
+  return Assumptions{}.with(detail::nonzero_canonical(leading));
 }
 
 // Um lado da claim normalizado como CanonPoly (literal zero => polinomio nulo).
@@ -577,8 +580,14 @@ std::optional<CasedQuadratic> cased_quadratic_roots(const Expression& expr, cons
   const Expression& leading = (*coeffs)[2];
   if (leading.is_null() || is_structural_zero(leading)) return std::nullopt;
   Assumptions base_conditions;
-  if (!real_coefficient_conditions(*coeffs, assumptions, &base_conditions)) return std::nullopt;
-  if (!leading_nonzero_condition(leading, assumptions, &base_conditions)) return std::nullopt;
+  if (const auto delta = real_coefficient_conditions(*coeffs, assumptions))
+    base_conditions = base_conditions && *delta;
+  else
+    return std::nullopt;
+  if (const auto delta = leading_nonzero_condition(leading, assumptions))
+    base_conditions = base_conditions && *delta;
+  else
+    return std::nullopt;
   const Expression b = (*coeffs)[1].is_null() ? number(0) : (*coeffs)[1];   // SOLV-001: B ausente = 0
   const BhaskaraParts parts = bhaskara_parts(*coeffs);
   CanonBudget budget{4096};
@@ -730,22 +739,32 @@ namespace {
 constexpr std::size_t kMaxRationalDenominators = 64;
 
 // Coleta genérica (anti-SOLV-003): toda base de potência de expoente INTEIRO NEGATIVO na AST é
-// um denominador original; dedup estrutural, ordem de primeira aparição, teto honesto.
-void collect_denominator_bases(const Expression& node, std::vector<Expression>& out,
-                               bool* overflow) {
+// um denominador original; dedup estrutural, ordem de primeira aparição, teto honesto
+// (nullopt quando o teto estoura — ausência, nunca truncamento silencioso).
+std::optional<std::vector<Expression>> collect_denominator_bases(const Expression& node) {
+  std::vector<Expression> out;
   if (node.type() == NodeType::Pow && ast_arg_count(node) == 2) {
     const auto exponent = ast_arg_at(node, 1).try_rational();
     if (exponent && exponent->is_integer() && exponent->is_negative()) {
       const Expression base = ast_arg_at(node, 0);   // cópia: args() devolve vetor temporário
       const bool seen = std::find(out.begin(), out.end(), base) != out.end();
       if (!seen) {
-        if (out.size() >= kMaxRationalDenominators) *overflow = true;
-        else out.push_back(base);
+        if (out.size() >= kMaxRationalDenominators) return std::nullopt;
+        out.push_back(base);
       }
     }
   }
-  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i)
-    collect_denominator_bases(ast_arg_at(node, ast_arg_i), out, overflow);
+  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i) {
+    const auto sub = collect_denominator_bases(ast_arg_at(node, ast_arg_i));
+    if (!sub) return std::nullopt;
+    out.insert(out.end(), sub->begin(), sub->end());
+  }
+  // dedup GLOBAL entre níveis: bases coletadas nos filhos já cobrem os níveis abaixo;
+  // o chamador dedup por primeira aparição é preservado por este filtro final.
+  std::vector<Expression> deduped;
+  for (const Expression& base : out)
+    if (std::find(deduped.begin(), deduped.end(), base) == deduped.end()) deduped.push_back(base);
+  return deduped;
 }
 
 }  // namespace
@@ -755,12 +774,10 @@ std::optional<RationalEquationForm> rational_equation_form(const Expression& dif
   CanonBudget budget{4096};
   const auto var_key = canon_atom_key(var, budget);
   if (!var_key) return std::nullopt;
-  std::vector<Expression> denominators;
-  bool overflow = false;
-  collect_denominator_bases(difference, denominators, &overflow);
-  if (overflow) return std::nullopt;   // teto estourado: ausência honesta, nunca truncamento
+  const auto denominators = collect_denominator_bases(difference);
+  if (!denominators) return std::nullopt;   // teto estourado: ausência honesta, nunca truncamento
   RationalEquationForm result;
-  result.denominators = std::move(denominators);
+  result.denominators = *denominators;
   for (const Expression& denom : result.denominators)
     if (is_structural_zero(denom)) result.zero_denominator = true;   // domínio vazio por construção
   const auto form = canon_rational_form(difference, Assumptions{}, budget);

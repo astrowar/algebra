@@ -77,10 +77,11 @@ Expression differentiate(const Expression& expression, const Expression& variabl
 // [DIFF-OP] Classificador de AUSÊNCIA NOMEADA: espelha a decisão do átomo em diff_detail
 // (leitura das MESMAS formas — nenhuma segunda verdade aritmética; só estrutura e hipótese).
 // Devolve o literal da failure_matrix para o primeiro Derivative indeterminável encontrado em
-// pré-ordem, ou nullptr quando a ausência não tem literal dedicado (domínio geral das regras).
-const char* derivative_gap_reason(const Expression& expression, const Expression& variable,
-                                  const Assumptions& assumptions) {
-  if (expression.is_null()) return nullptr;
+// pré-ordem, ou std::nullopt quando a ausência não tem literal dedicado (domínio geral das regras).
+std::optional<const char*> derivative_gap_reason(const Expression& expression,
+                                                 const Expression& variable,
+                                                 const Assumptions& assumptions) {
+  if (expression.is_null()) return std::nullopt;
   if (is_derivative(expression)) {
     if (ast_arg_count(expression) != 2 || !is_list(ast_arg_at(expression, 1)))
       return "derivative_chain_undetermined";
@@ -92,7 +93,7 @@ const char* derivative_gap_reason(const Expression& expression, const Expression
       if (!is_list(element)) continue;
       pair_form = true;
       if (ast_arg_count(element) == 2 && expr_equal(ast_arg_at(element, 0), variable))
-        return nullptr;   // par casado: não é gap
+        return std::nullopt;   // par casado: não é gap
     }
     if (pair_form) return "derivative_chain_undetermined";   // par wrt outra variável
     // forma só-de-ordens: gap salvo FunctionOf(raiz-da-cadeia, var) declarado + ordens inteiras.
@@ -110,14 +111,14 @@ const char* derivative_gap_reason(const Expression& expression, const Expression
     }
     if (!orders_ok) return "derivative_chain_undetermined";
     if (!assumptions.has_function_of(root, variable)) return "derivative_chain_undetermined";
-    return nullptr;   // cadeia declarada: este átomo FECHA; eventual null vem de outro lugar
+    return std::nullopt;   // cadeia declarada: este átomo FECHA; eventual null vem de outro lugar
   }
   const std::size_t arg_count = ast_arg_count(expression);
   for (std::size_t i = 0; i < arg_count; ++i) {
-    const char* reason = derivative_gap_reason(ast_arg_at(expression, i), variable, assumptions);
+    const auto reason = derivative_gap_reason(ast_arg_at(expression, i), variable, assumptions);
     if (reason) return reason;
   }
-  return nullptr;
+  return std::nullopt;
 }
 
 Expression differentiate_with_reason(const Expression& expression, const Expression& variable,
@@ -125,7 +126,7 @@ Expression differentiate_with_reason(const Expression& expression, const Express
   if (reason) *reason = nullptr;   // contrato: sem recusa dedicada o ponteiro sai limpo
   const std::optional<Expression> result = diff_core(expression, variable, assumptions);
   if (!result && reason)
-    *reason = derivative_gap_reason(expression, variable, assumptions);
+    *reason = derivative_gap_reason(expression, variable, assumptions).value_or(nullptr);
   return or_null(result);
 }
 

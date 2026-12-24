@@ -201,7 +201,7 @@ IntegrationResult resolved(Expression primitive, const IntegRun& options) {
 // kinds sem has_primitive mantêm o default:nullopt antigo (ausência honesta). A identidade
 // tanh ≡ sinh/cosh é entregue pelo motor de identidades ao oráculo oficial (G&R 2.01-24/2.41).
 std::optional<Expression> elementary_primitive(FnKind kind, const Expression& arg) {
-  const auto* spec = internal::fn_spec(kind);
+  const auto spec = internal::fn_spec(kind);
   if (!spec || !spec->has_primitive) return std::nullopt;
   const FnKind target = spec->prim_target == FnKind::None ? kind : spec->prim_target;
   Expression result = make_fn(target, {arg});
@@ -2054,7 +2054,7 @@ std::optional<ReductionFrame> reduction_frame(const Expression& e) {
   // canônico do anti-padrão citado pelo dono): Sin↔Cos com primeiro=−1, Sinh↔Cosh com
   // cauda=−1 são DADOS (linha da tabela); a recorrência em row_power_reduction é a técnica
   // genérica já escrita uma vez. Kinds sem par mantêm a ausência honesta do default antigo.
-  const auto* spec = internal::fn_spec(base.fn_kind());
+  const auto spec = internal::fn_spec(base.fn_kind());
   if (!spec || !spec->has_reduction_pair) return std::nullopt;
   frame.partner = make_fn(spec->reduction_partner, {ast_arg_at(base, 0)});
   frame.first_sign = Rational{static_cast<int>(spec->reduction_first_sign)};

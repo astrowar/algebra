@@ -168,9 +168,9 @@ std::optional<std::vector<Expression>> canon_flatten_range(const Expression& exp
                                                            std::size_t min, std::size_t max);
 
 // Termo líder de um CanonPoly: máximo MonoKey na ordem léxica do vetor
-// (para univariado é o maior expoente). null se vazio. Dona única — antes
+// (para univariado é o maior expoente). std::nullopt se vazio. Dona única — antes
 // espelhado como lead_mono_local em simplify_detail.cpp.
-const MonoKey* canon_poly_lead_mono(const CanonPoly& poly);
+std::optional<MonoKey> canon_poly_lead_mono(const CanonPoly& poly);
 
 // Termo estruturalmente nulo (0 puro ou produto com fator literal zero em QUALQUER
 // profundidade aninhada — push_operand preserva Mul{Mul{0,x},x}): nao vaza para os

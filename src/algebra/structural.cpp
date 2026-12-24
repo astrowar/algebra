@@ -434,31 +434,32 @@ std::optional<Expression> fold_fn_trans(FnKind kind, const Expression& arg) {
 // Filhos avaliados bottom-up. false + null child = poison propagado para o topo.
 Expression eval_numeric_node(const Expression& expression);
 
-bool eval_children(const Expression& source, std::vector<Expression>& children,
-                   bool* changed) {
-  *changed = false;
+std::optional<std::pair<std::vector<Expression>, bool>> eval_children(
+    const Expression& source) {
+  std::vector<Expression> children;
+  bool changed = false;
   for (std::size_t i = 0; i < ast_arg_count(source); ++i) {
     const Expression child = ast_arg_at(source, i);
     const Expression evaluated = eval_numeric_node(child);
-    if (evaluated.is_null()) return false;
-    *changed = *changed || !(evaluated == child);
+    if (evaluated.is_null()) return std::nullopt;
+    changed = changed || !(evaluated == child);
     children.push_back(evaluated);
   }
-  return true;
+  return std::make_pair(std::move(children), changed);
 }
 
 Expression eval_add_or_mul(const Expression& source) {
-  std::vector<Expression> children;
-  bool changed = false;
-  if (!eval_children(source, children, &changed)) return Expression();
+  const auto evaluated = eval_children(source);
+  if (!evaluated) return Expression();
+  const auto& [children, changed] = *evaluated;
   if (auto folded = fold_linear(source.type() == NodeType::Add, children)) return *folded;
   return changed ? Expression(rebuild_node(source, children, "n_evaluate")) : source;
 }
 
 Expression eval_pow_node(const Expression& source) {
-  std::vector<Expression> children;
-  bool changed = false;
-  if (!eval_children(source, children, &changed)) return Expression();
+  const auto evaluated = eval_children(source);
+  if (!evaluated) return Expression();
+  const auto& [children, changed] = *evaluated;
   if (children.size() == 2) {
     if (auto folded = fold_pow(children[0], children[1])) return *folded;
   }
@@ -466,9 +467,9 @@ Expression eval_pow_node(const Expression& source) {
 }
 
 Expression eval_fn_node(const Expression& source) {
-  std::vector<Expression> children;
-  bool changed = false;
-  if (!eval_children(source, children, &changed)) return Expression();
+  const auto evaluated = eval_children(source);
+  if (!evaluated) return Expression();
+  const auto& [children, changed] = *evaluated;
   const auto kind = source.try_fn_kind();
   /* [NODE-UNION] identity só existe em nó Fn: o portão por tipo agora é OBRIGATÓRIO (antes a
    * leitura sem guarda tocava bytes alheios na união). Semântica preservada: kind presente
@@ -482,9 +483,9 @@ Expression eval_fn_node(const Expression& source) {
 }
 
 Expression eval_complex_node(const Expression& source) {
-  std::vector<Expression> children;
-  bool changed = false;
-  if (!eval_children(source, children, &changed)) return Expression();
+  const auto evaluated = eval_children(source);
+  if (!evaluated) return Expression();
+  const auto& [children, changed] = *evaluated;
   // Sem aritmética ENTRE Complex (gap registrado): só as partes internas dobram.
   return changed ? Expression(rebuild_node(source, children, "n_evaluate")) : source;
 }

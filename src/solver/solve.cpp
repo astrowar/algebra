@@ -413,15 +413,14 @@ Expression replace_variable_node(const Expression& node, const Expression& var,
 }
 
 // Polo IDENTICAMENTE zero em root (como função racional nos átomos restantes): prova que o
-// candidato está fora do domínio publicado. nullopt do canon ⇒ indecidido (*decided=false —
-// o chamador degrada o status, nunca sobrepinta).
-bool root_at_pole(const Expression& root, const Expression& denom, const Expression& var,
-                  bool* decided) {
-  *decided = true;
+// candidato está fora do domínio publicado. nullopt do canon ⇒ indecidido (nullopt — o
+// chamador degrada o status, nunca sobrepinta).
+std::optional<bool> root_at_pole(const Expression& root, const Expression& denom,
+                                 const Expression& var) {
   CanonBudget budget{4096};
   const auto form = canon_rational_form(replace_variable_node(denom, var, root), Assumptions{},
                                         budget);
-  if (!form) { *decided = false; return false; }
+  if (!form) return std::nullopt;
   return canon_is_zero(form->num);
 }
 
@@ -438,21 +437,23 @@ void publish_domain_condition(Assumptions* conditions, const Expression& denom) 
 }
 
 // Filtra candidatos que caem IDENTICAMENTE no locus polo de algum denominador (raiz estranha
-// de domínio). Indecidido em algum polo ⇒ *all_decided=false (quem chama degrada p/ Unknown).
-std::vector<Expression> exclude_poles(const std::vector<Expression>& roots,
-                                      const std::vector<Expression>& denominators,
-                                      const Expression& var, bool* all_decided) {
+// de domínio). Devolve {mantidos, todos decididos}: indecidido em algum polo ⇒ false
+// (quem chama degrada p/ Unknown).
+std::pair<std::vector<Expression>, bool> exclude_poles(
+    const std::vector<Expression>& roots, const std::vector<Expression>& denominators,
+    const Expression& var) {
   std::vector<Expression> kept;
+  bool all_decided = true;
   for (const Expression& root : roots) {
     bool pole = false;
     for (const Expression& denom : denominators) {
-      bool decided = true;
-      if (root_at_pole(root, denom, var, &decided)) pole = true;
-      *all_decided = *all_decided && decided;
+      const auto decided = root_at_pole(root, denom, var);
+      if (!decided) all_decided = false;
+      else if (*decided) pole = true;
     }
     if (!pole) kept.push_back(root);
   }
-  return kept;
+  return std::make_pair(std::move(kept), all_decided);
 }
 
 // Desfecho único do numerador P(x): vazio ⇒ identidade racional (canal SOLV-D1 intacto +
@@ -472,9 +473,7 @@ SolutionSet rational_numerator_set(const solver_detail::RationalEquationForm& fo
     const RootFinding found =
         find_roots(*form.numerator, var, options.domain, options.closed_form, trial_limit);
     if (found.failure != FailureKind::None) return failed_set(found.failure);
-    bool all_decided = true;
-    const std::vector<Expression> kept =
-        exclude_poles(found.roots, form.denominators, var, &all_decided);
+    const auto [kept, all_decided] = exclude_poles(found.roots, form.denominators, var);
     outcome = closed_set(wrap(var, kept));
     if (!all_decided || found.partial)   // domínio indecidido em algum polo: ausência ≠ fato
       outcome.status = SolveStatus::Unknown;

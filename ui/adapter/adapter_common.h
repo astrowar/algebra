@@ -10,6 +10,7 @@
 #include <climits>
 #include <cstdlib>
 #include <cmath>
+#include <optional>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -123,11 +124,11 @@ bool conv_ranges_from_call_args(const std::vector<Expression>& range_args,
 bool is_expression_op_name(const std::string& n);
 bool conv_matrix_arg(const Expression& e, Matrix* out, const char** refusal);
 bool conv_vars_arg(const Expression& vars_node, std::vector<DiffVar>* out_vars, const char** refusal);
-/* Slot de VARIÁVEL (símbolo não-ligado): devolve nullptr se `candidate` é Symbol;
+/* Slot de VARIÁVEL (símbolo não-ligado): std::nullopt se `candidate` é Symbol;
  * senão o literal nomeado da espécie recebida — constante reservada (pi/e/i), valor
  * (racional/numérico/estendido), função (Fn) ou operador/composto. Antes, esses casos
  * caíam em trap genérico da lib e a tela mostrava só 'entrada invalida' sem causa. */
-const char* unbound_variable_refusal(const Expression& candidate);
+std::optional<const char*> unbound_variable_refusal(const Expression& candidate);
 Expression matrix_as_nested_list(const Matrix& m);
 bool carries_approximate(const Expression& e);
 bool eval_at_core(const Expression& target, const Expression& sol,

@@ -22,8 +22,9 @@ namespace {
 // separa fatores de expoente inteiro negativo (denominador) do restante (numerador). Add/Pow/
 // símbolo/racional são numerador puro. Falha (nullopt) quando um Add mistura termos com e sem
 // denominador — together() deveria ter recolhido; se não recolheu, ausência honesta.
-bool decompose_fraction(const Expression& normalized, Expression* numerator, Expression* denominator) {
-  if (normalized.is_null()) return false;
+std::optional<std::pair<Expression, Expression>> decompose_fraction(
+    const Expression& normalized) {
+  if (normalized.is_null()) return std::nullopt;
   std::vector<Expression> num_factors;
   std::vector<Expression> den_factors;
   const bool is_mul = normalized.type() == NodeType::Mul;
@@ -47,18 +48,18 @@ bool decompose_fraction(const Expression& normalized, Expression* numerator, Exp
     if (!sent_to_denominator) {
       if (factor.type() == NodeType::Add) {
         // soma solta dentro de fator: só legítima como NUMERADOR quando não há denominador
-        if (!den_factors.empty()) return false;
+        if (!den_factors.empty()) return std::nullopt;
       }
       num_factors.push_back(factor);
     } else if (normalized.type() != NodeType::Mul && !num_factors.empty()) {
-      return false;   // forma única com denominador não pode ter outro numerador solto
+      return std::nullopt;   // forma única com denominador não pode ter outro numerador solto
     }
   }
-  *numerator = num_factors.empty() ? number(1) : (num_factors.size() == 1 ? num_factors.front()
-                                                                         : make_mul(num_factors));
-  *denominator = den_factors.empty() ? number(1) : (den_factors.size() == 1 ? den_factors.front()
-                                                                            : make_mul(den_factors));
-  return true;
+  return std::make_pair(
+      num_factors.empty() ? number(1)
+                          : (num_factors.size() == 1 ? num_factors.front() : make_mul(num_factors)),
+      den_factors.empty() ? number(1)
+                          : (den_factors.size() == 1 ? den_factors.front() : make_mul(den_factors)));
 }
 
 }  // namespace
@@ -84,12 +85,15 @@ ParityReport parity(const Expression& f, const Expression& variable) {
   // together recolhe somas/racionais em fração única (num/den visíveis à decomposição).
   const Expression at_x = together(expand(f));
   const Expression at_neg_x = together(expand(substitute(f, variable, negated(variable))));
-  Expression n_a, d_a, n_b, d_b;
-  if (!decompose_fraction(at_x, &n_a, &d_a) || !decompose_fraction(at_neg_x, &n_b, &d_b)) {
+  const auto frac_a = decompose_fraction(at_x);
+  const auto frac_b = decompose_fraction(at_neg_x);
+  if (!frac_a || !frac_b) {
     report.kind = Parity::Unknown;
     report.reason = "parity_form_outside_rational_domain";
     return report;
   }
+  const Expression n_a = frac_a->first, d_a = frac_a->second;
+  const Expression n_b = frac_b->first, d_b = frac_b->second;
   // Provas por produto cruzado (domínio onde o poly_canon decide de verdade):
   //   par : N_B·D_A ≡ N_A·D_B       ímpar: N_B·D_A ≡ −(N_A·D_B)
   const Expression cross_b_a = make_mul({n_b, d_a});

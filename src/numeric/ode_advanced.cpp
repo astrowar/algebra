@@ -71,10 +71,11 @@ bool has_rational_bounds(const OdeRange& range) {
 
 // Falta de sistema -> motivo. Distingue "não há nada" de "não há variável": quem depura precisa
 // saber qual campo vazio recusou, e o literal é canal estável (comparado por teste).
-const char* system_absence_reason(const OdeSystem& system) {
+// std::nullopt = sistema declarado (nenhuma falta a nomear).
+std::optional<const char*> system_absence_reason(const OdeSystem& system) {
   if (system.equations.empty() || system.unknowns.empty()) return "system_without_unknowns";
   if (system.variable.is_null()) return "system_without_variable";
-  return nullptr;
+  return std::nullopt;
 }
 
 }  // namespace
@@ -99,10 +100,10 @@ OdeEventsOutcome locate_ode_events(const OdeSystem& system, const OdeRange& rang
       return outcome;
     }
   }
-  const char* missing = system_absence_reason(system);
-  if (missing != nullptr) {
+  const auto missing = system_absence_reason(system);
+  if (missing) {
     outcome.failure = FailureKind::InvalidArgument;
-    outcome.reason = missing;
+    outcome.reason = *missing;
     return outcome;
   }
   if (!has_rational_bounds(range)) {
@@ -124,7 +125,7 @@ ShootingOutcome bvp_shooting(const BvpProblem& problem, const OdeOptions& option
   const bool declared = system_is_declared(problem.system);
   if (!declared) {
     outcome.failure = FailureKind::InvalidArgument;
-    outcome.reason = system_absence_reason(problem.system);
+    outcome.reason = system_absence_reason(problem.system).value_or(nullptr);
     return outcome;
   }
   if (problem.conditions.empty()) {
@@ -157,10 +158,10 @@ ShootingOutcome bvp_shooting(const BvpProblem& problem, const OdeOptions& option
 
 StiffnessDiagnosis stiffness_diagnosis(const OdeSystem& system, const OdeRange& range) {
   StiffnessDiagnosis diagnosis;   // stiff_declared=false, sampled_nodes=0, opcionais vazios
-  const char* missing = system_absence_reason(system);
-  if (missing != nullptr) {
+  const auto missing = system_absence_reason(system);
+  if (missing) {
     diagnosis.failure = FailureKind::InvalidArgument;
-    diagnosis.reason = missing;
+    diagnosis.reason = *missing;
     return diagnosis;
   }
   if (!has_rational_bounds(range)) {
@@ -178,10 +179,10 @@ StiffnessDiagnosis stiffness_diagnosis(const OdeSystem& system, const OdeRange& 
 JacobianOutcome ode_jacobian(const OdeSystem& system) {
   JacobianOutcome outcome;   // rows vazio, components 0, failure de ausência
   outcome.components = system.unknowns.size();
-  const char* missing = system_absence_reason(system);
-  if (missing != nullptr) {
+  const auto missing = system_absence_reason(system);
+  if (missing) {
     outcome.failure = FailureKind::InvalidArgument;
-    outcome.reason = missing;
+    outcome.reason = *missing;
     return outcome;
   }
   // Sem corpo: ∂g_i/∂y_j exige a conversão internal-state -> símbolo livre ainda sem face pública.

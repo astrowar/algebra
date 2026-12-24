@@ -317,7 +317,7 @@ std::optional<Expression> diff_fn(const Expression& expression, const Ctx& ctx) 
   const auto inner = diff_child(ctx, u);
   if (!inner) return std::nullopt;
   if (expression.fn_kind() == FnKind::Abs) return diff_abs(u, ctx);   // rota estrutural própria
-  const internal::FnSpec* spec = internal::fn_spec(expression.fn_kind());
+  const auto spec = internal::fn_spec(expression.fn_kind());
   if (!spec || spec->derivative == internal::DerivShape::None) return std::nullopt;
   return fn_rule_result(expression, catalog_derivative(*spec, u, *inner));
 }
@@ -485,7 +485,7 @@ ComponentBlockCause classify_node(const Expression& expression, const Expression
           return ComponentBlockCause::SignHypothesisUndeclared;   // falta nonzero/positive
         break;                                                     // fold existe: desce aos filhos
       }
-      const internal::FnSpec* spec = internal::fn_spec(expression.fn_kind());
+      const auto spec = internal::fn_spec(expression.fn_kind());
       if (!spec || spec->derivative == internal::DerivShape::None)
         return ComponentBlockCause::OutsideDerivationRules;       // família sem regra no catálogo
       break;

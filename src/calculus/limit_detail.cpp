@@ -270,52 +270,54 @@ CanonPoly linear_factor(AtomId var_atom, const Rational& target) {
   return factor;
 }
 
-bool divides_exactly(const CanonPoly& numerator, const CanonPoly& factor, CanonBudget& budget,
-                     CanonPoly* quotient) {
+std::optional<CanonPoly> divides_exactly(const CanonPoly& numerator, const CanonPoly& factor,
+                                         CanonBudget& budget) {
   auto division = canon_poly_div(numerator, factor, budget);
-  if (!division || !canon_is_zero(division->second)) return false;
-  *quotient = division->first;
-  return true;
+  if (!division || !canon_is_zero(division->second)) return std::nullopt;
+  return division->first;
 }
 
 constexpr int kMaxCancellationRounds = 32;
 constexpr int kMaxPoleMultiplicity = 64;
 
-// Remove raizes comuns de num e den em t (cancelamento interno, exato). Falso quando o
-// processo excede o teto ou esbarra em divisao nao exata — ausencia honesta.
-bool cancel_common_roots(CanonPoly& num, CanonPoly& den, const CanonPoly& factor,
-                         const Rational& target, CanonBudget& budget, bool* cancelled) {
+// Remove raizes comuns de num e den em t (cancelamento interno, exato). Devolve se houve
+// pelo menos um cancelamento; nullopt quando o processo excede o teto ou esbarra em
+// divisao nao exata — ausencia honesta.
+std::optional<bool> cancel_common_roots(CanonPoly& num, CanonPoly& den, const CanonPoly& factor,
+                                        const Rational& target, CanonBudget& budget) {
+  bool cancelled = false;
   for (int round = 0; round < kMaxCancellationRounds; ++round) {
     const auto nv = up_eval(num, target);
     const auto dv = up_eval(den, target);
-    if (!nv || !dv || !nv->is_zero() || !dv->is_zero()) return true;
-    CanonPoly next_num, next_den;
-    if (!divides_exactly(num, factor, budget, &next_num)) return false;
-    if (!divides_exactly(den, factor, budget, &next_den)) return false;
-    num = next_num;
-    den = next_den;
-    *cancelled = true;
+    if (!nv || !dv || !nv->is_zero() || !dv->is_zero()) return cancelled;
+    const auto next_num = divides_exactly(num, factor, budget);
+    const auto next_den = divides_exactly(den, factor, budget);
+    if (!next_num || !next_den) return std::nullopt;
+    num = *next_num;
+    den = *next_den;
+    cancelled = true;
   }
-  return false;
+  return std::nullopt;
 }
 
 Expression extreme_for(int sign) { return sign > 0 ? positive_infinity() : negative_infinity(); }
 
 // Polo de multiplicidade m em t: remove todas as raizes (x-t) do denominador e devolve o
-// resto com resto(t) != 0; nullopt quando o teto de multiplicidade estoura.
-std::optional<CanonPoly> strip_pole_roots(const CanonPoly& den, const CanonPoly& factor,
-                                          const Rational& target, CanonBudget& budget,
-                                          int* multiplicity) {
+// resto com resto(t) != 0 junto de m; nullopt quando o teto de multiplicidade estoura.
+std::optional<std::pair<CanonPoly, int>> strip_pole_roots(const CanonPoly& den,
+                                                          const CanonPoly& factor,
+                                                          const Rational& target,
+                                                          CanonBudget& budget) {
   CanonPoly rest = den;
-  *multiplicity = 0;
+  int multiplicity = 0;
   for (int step = 0; step < kMaxPoleMultiplicity; ++step) {
     const auto value = up_eval(rest, target);
     if (!value) return std::nullopt;
-    if (!value->is_zero()) return rest;
-    CanonPoly next;
-    if (!divides_exactly(rest, factor, budget, &next)) return std::nullopt;
-    rest = next;
-    ++(*multiplicity);
+    if (!value->is_zero()) return std::make_pair(rest, multiplicity);
+    const auto next = divides_exactly(rest, factor, budget);
+    if (!next) return std::nullopt;
+    rest = *next;
+    ++multiplicity;
   }
   return std::nullopt;
 }
@@ -350,10 +352,10 @@ PointResult pole_route(const CanonPoly& numerator, const CanonPoly& denominator,
                        AtomId var_atom, const Rational& target, DirectionKind direction,
                        CanonBudget& budget) {
   PointResult result;
-  bool cancelled = false;
   const CanonPoly factor = linear_factor(var_atom, target);
   CanonPoly num = numerator, den = denominator;
-  if (!cancel_common_roots(num, den, factor, target, budget, &cancelled)) return result;
+  const auto cancelled = cancel_common_roots(num, den, factor, target, budget);
+  if (!cancelled) return result;
   const auto nv = up_eval(num, target);
   const auto dv = up_eval(den, target);
   if (!nv || !dv) return result;
@@ -361,19 +363,19 @@ PointResult pole_route(const CanonPoly& numerator, const CanonPoly& denominator,
   if (value) {
     result.status = LimitStatus::Exists;
     result.value = canon_rat_expr(*value);
-    result.used_cancellation = cancelled;
+    result.used_cancellation = *cancelled;
     return result;
   }
   if (nv->is_zero()) {
     result.status = LimitStatus::Exists;
     result.value = number(0);
-    result.used_cancellation = cancelled;
+    result.used_cancellation = *cancelled;
     return result;
   }
-  int multiplicity = 0;
-  const auto rest = strip_pole_roots(den, factor, target, budget, &multiplicity);
+  const auto rest = strip_pole_roots(den, factor, target, budget);
   if (!rest) return result;
-  const auto rv = up_eval(*rest, target);
+  const int multiplicity = rest->second;
+  const auto rv = up_eval(rest->first, target);
   if (!rv || rv->is_zero()) return result;
   TRACE_STEP("limit/pole_parity", internal::trace_expression(target), Expression(),
              std::string("polo de multiplicidade ") + std::to_string(multiplicity) +
@@ -429,44 +431,42 @@ struct FactorMono {
   long long power = 0;
 };
 
-// Consome o fator como potencia inteira da propria variavel; falso => candidato a coeficiente.
-bool take_var_power(const Expression& factor, const Expression& var, long long* power) {
-  if (expr_equal(factor, var)) { *power += 1; return true; }
+// Consome o fator como potencia inteira da propria variavel: devolve o DELTA de expoente;
+// nullopt => candidato a coeficiente.
+std::optional<long long> take_var_power(const Expression& factor, const Expression& var) {
+  if (expr_equal(factor, var)) return 1;
   if (factor.type() == NodeType::Pow && ast_arg_count(factor) == 2) {
     const auto exponent = ast_arg_at(factor, 1).try_rational();
     if (exponent && exponent->is_integer() && expr_equal(ast_arg_at(factor, 0), var) &&
-        exponent->numerator().fits_long_long()) {
-      *power += exponent->numerator().to_long_long();
-      return true;
-    }
+        exponent->numerator().fits_long_long())
+      return exponent->numerator().to_long_long();
   }
-  return false;
+  return std::nullopt;
 }
 
 std::optional<FactorMono> collapse_factors(const std::vector<Expression>& factors,
                                            const Expression& var);
 
-// Absorve um fator achatando produto aninhado (sin(mul(3,x)) chega com o argumento Mul);
-// falso => conteudo com a variavel fora do padrão monomial (gate de variável livre).
-bool absorb_factor(const Expression& factor, const Expression& var, FactorMono* mono) {
-  if (factor.type() == NodeType::Mul) {
-    auto nested = collapse_factors(factor.args(), var);
-    if (!nested) return false;
-    mono->power += nested->power;
-    for (const Expression& coeff : nested->coeff) mono->coeff.push_back(coeff);
-    return true;
-  }
-  if (take_var_power(factor, var, &mono->power)) return true;
-  if (mentions(factor, var)) return false;   // gate de variavel livre
-  mono->coeff.push_back(factor);
-  return true;
+// Contribuição de UM fator ao monômio (achatando produto aninhado: sin(mul(3,x)) chega com
+// o argumento Mul); nullopt => conteúdo com a variável fora do padrão monomial
+// (gate de variável livre).
+std::optional<FactorMono> absorb_factor(const Expression& factor, const Expression& var) {
+  if (factor.type() == NodeType::Mul) return collapse_factors(factor.args(), var);
+  if (const auto delta = take_var_power(factor, var))
+    return FactorMono{std::vector<Expression>{}, *delta};
+  if (mentions(factor, var)) return std::nullopt;   // gate de variavel livre
+  return FactorMono{std::vector<Expression>{factor}, 0};
 }
 
 std::optional<FactorMono> collapse_factors(const std::vector<Expression>& factors,
                                            const Expression& var) {
   FactorMono mono;
-  for (const Expression& factor : factors)
-    if (!absorb_factor(factor, var, &mono)) return std::nullopt;
+  for (const Expression& factor : factors) {
+    const auto part = absorb_factor(factor, var);
+    if (!part) return std::nullopt;
+    mono.power += part->power;
+    mono.coeff.insert(mono.coeff.end(), part->coeff.begin(), part->coeff.end());
+  }
   return mono;
 }
 

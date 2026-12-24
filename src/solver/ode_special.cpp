@@ -1165,15 +1165,15 @@ Expression assemble_family(const MatchProposal& proposal, const OdeSpec& spec,
 //   (b) K PROVADAMENTE nulo nunca entra aqui — o degenerado pertence ao CAS separado y''=0;
 //   (c) ramos da potência fracionária preservados honestamente: pow(K,1/3) permanece como nó
 //       EXATO da raiz canônica (principal), jamais avaliado nem promovido (docs/quantico_1d.md).
-SymbolicOdeResult solve_airy_layer(const OdeSpec& spec, bool* shape_matched) {
-  *shape_matched = false;
+std::pair<SymbolicOdeResult, bool> solve_airy_layer(const OdeSpec& spec) {
   SymbolicOdeResult result;
   const Expression variable = spec.variable ? spec.variable : symbol("x");
   LaurentMap p_map;
   LaurentMap q_map;
   if (!spec.qx.is_null() || spec.coeffs.size() != 3u || !monic_system(spec, variable, p_map, q_map))
-    return result;                                   // forma fora ⇒ chamador mantém contrato antigo
-  if (!p_map.empty() || q_map.size() != 1u || !q_map.count(1)) return result;
+    return std::make_pair(result, false);                                   // forma fora ⇒ chamador mantém contrato antigo
+  if (!p_map.empty() || q_map.size() != 1u || !q_map.count(1))
+    return std::make_pair(result, false);
   const Expression slope_expr = q_map.at(1);         // Q = K·x lido por Laurent (K ∈ Q(átomos))
   const auto slope = rational_coefficient(slope_expr);
   const bool literal_unit =
@@ -1186,19 +1186,18 @@ SymbolicOdeResult solve_airy_layer(const OdeSpec& spec, bool* shape_matched) {
     argument = slope->is_negative() ? variable : make_mul({number(-1), variable});
   } else {
     // Condicionante (b): o degenerado NUNCA é engolido pela rota paramétrica — ausência honesta.
-    if (coefficient_is_provably_zero(slope_expr)) return result;
+    if (coefficient_is_provably_zero(slope_expr)) return std::make_pair(result, false);
     // Limpeza de spelling do leitor Laurent: a monização carrega cascas de unidade (medido:
     // mul(1,mul(1,k))) — identidades do anel, não matemática nova; canonicalização pura.
     const Expression cleaned = full_simplify(slope_expr);
     slope_used = cleaned.is_null() ? slope_expr : cleaned;
     // Classe exige K independente de x: a cadeia do resíduo deriva potências de K como constantes.
-    if (mentions_identity(slope_used, variable)) return result;
+    if (mentions_identity(slope_used, variable)) return std::make_pair(result, false);
     // λ = −K^(1/3): qualquer raiz de λ³=−K resolve a EDO; a casa escolhe a raiz PRINCIPAL e a
     // documentação fixa a escolha (condicionante (c)) — nenhuma ambiguidade silenciosa.
     argument = make_mul(
         {number(-1), pow(slope_used, number_of_rational(Rational(1, 3))), variable});
   }
-  *shape_matched = true;
   const auto constants = fresh_constants(spec.coeffs, 2);
   std::vector<Expression> terms{
       make_mul({constants[0].second, airy_function(SpecialFunction::AiryAi, argument)}),
@@ -1212,11 +1211,11 @@ SymbolicOdeResult solve_airy_layer(const OdeSpec& spec, bool* shape_matched) {
     result.constants.clear();
     result.conditions = Assumptions();
     result.failure = FailureKind::ResourceLimit;
-    return result;
+    return std::make_pair(result, true);   // forma casou; só a prova do resíduo falhou
   }
   result.residual_verified = true;
   result.status = SolveStatus::Generic;   // independência da base é teorema clássico não-provado máquina
-  return result;
+  return std::make_pair(result, true);
 }
 
 SymbolicOdeResult solve_special_ode(const OdeSpec& spec) {
@@ -1225,8 +1224,7 @@ SymbolicOdeResult solve_special_ode(const OdeSpec& spec) {
    * de aridade 1). Fora da forma Airy o contrato anterior é preservado byte a byte:
    * InvalidArgument por ausência de parâmetro — nenhuma capacidade existente muda de comportamento. */
   if (spec.parameter.is_null()) {
-    bool shape_matched = false;
-    const SymbolicOdeResult airy = solve_airy_layer(spec, &shape_matched);
+    const auto [airy, shape_matched] = solve_airy_layer(spec);
     if (shape_matched || !airy.family.is_null()) return airy;
     result.failure = FailureKind::InvalidArgument;
     return result;

@@ -211,8 +211,8 @@ bool conv_ranges_from_call_args(const std::vector<Expression>& range_args,
     for (std::size_t k = 0u; k < range_args.size(); k++) {
       if (!is_list(range_args[k]) || range_args[k].args().size() != 3u) return false;
       const std::vector<Expression> items = range_args[k].args(); /* cópia nomeada: lição FIX-UAF */
-      if (const char* var_refusal = unbound_variable_refusal(items[0])) {
-        if (refusal != nullptr) *refusal = var_refusal;
+      if (const auto var_refusal = unbound_variable_refusal(items[0])) {
+        if (refusal != nullptr) *refusal = *var_refusal;
         return false;
       }
       ranges->push_back(IteratedRange{items[0], items[1], items[2]});
@@ -227,8 +227,8 @@ bool conv_ranges_from_call_args(const std::vector<Expression>& range_args,
         range_args[k + 1u].args().size() != 2u) {
       return false;
     }
-    if (const char* var_refusal = unbound_variable_refusal(range_args[k])) {
-      if (refusal != nullptr) *refusal = var_refusal;
+    if (const auto var_refusal = unbound_variable_refusal(range_args[k])) {
+      if (refusal != nullptr) *refusal = *var_refusal;
       return false;
     }
     const std::vector<Expression> bounds = range_args[k + 1u].args();
@@ -351,9 +351,9 @@ bool conv_vars_arg(const Expression& vars_node, std::vector<DiffVar>* out_vars, 
   return true;
 }
 
-const char* unbound_variable_refusal(const Expression& candidate) {
+std::optional<const char*> unbound_variable_refusal(const Expression& candidate) {
   switch (candidate.type()) {
-    case NodeType::Symbol: return nullptr;
+    case NodeType::Symbol: return std::nullopt;
     case NodeType::Constant: return "variable_expected_got_constant";
     case NodeType::Rational:
     case NodeType::Numeric:

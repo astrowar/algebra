@@ -464,12 +464,15 @@ struct DigitizedBounds {
   bool transcendental = false;
 };
 
-std::optional<std::pair<Rational, double>> digitize_bound(const Expression& edge,
-                                                         long long digits,
-                                                         bool* transcendental) {
+struct DigitizedBound {
+  Rational value;
+  double shift = 0.0;  // cota de |borda_verdadeira − borda_digitalizada| (0 = exata)
+  bool transcendental = false;
+};
+
+std::optional<DigitizedBound> digitize_bound(const Expression& edge, long long digits) {
   const auto exact = edge.try_rational();
-  if (exact) return std::make_pair(*exact, 0.0);   // caminho exato vigente: intocado
-  *transcendental = true;
+  if (exact) return DigitizedBound{*exact, 0.0, false};   // caminho exato vigente: intocado
   const TranscendentDigits td = transcendental_digits(edge, digits);
   if (!td.available) return std::nullopt;          // composto (pi*e…) etc.: recusa nomeada própria
   const auto quantized = num_detail::rational_of_double(td.value, digits);
@@ -477,15 +480,14 @@ std::optional<std::pair<Rational, double>> digitize_bound(const Expression& edge
   // δ conservador: resto da série + erro de representação (ambos medidos em Q EXATO pela infra)
   // + um inteiro da unidade decimal (llround do passo de quantização arredonda para cima).
   const double quantization = 1.0 / std::pow(10.0, static_cast<double>(digits));
-  return std::make_pair(*quantized, td.achieved_error + quantization);
+  return DigitizedBound{*quantized, td.achieved_error + quantization, true};
 }
 
 std::optional<DigitizedBounds> constant_bounds(const IteratedRange& range, long long digits) {
-  bool transcendental = false;
-  const auto lo = digitize_bound(range.lower, digits, &transcendental);
-  const auto hi = digitize_bound(range.upper, digits, &transcendental);
-  if (!lo || !hi || !(lo->first < hi->first)) return std::nullopt;
-  return DigitizedBounds{lo->first, hi->first, lo->second, hi->second, transcendental};
+  const auto lo = digitize_bound(range.lower, digits);
+  const auto hi = digitize_bound(range.upper, digits);
+  if (!lo || !hi || !(lo->value < hi->value)) return std::nullopt;
+  return DigitizedBounds{lo->value, hi->value, lo->shift, hi->shift, lo->transcendental || hi->transcendental};
 }
 
 }  // namespace
@@ -677,9 +679,8 @@ PrepVerdict prepare_range(const IteratedRange& range, const std::vector<Iterated
   // verificação de forma racional-composicional vale SOMENTE para a classe dependent — bordas já
   // digitalizadas não passam por ela (medido: pi em borda caía em ShapeGap indevido).
   auto classify_edge = [&](const Expression& edge, BoundSlot& slot) -> PrepVerdict {
-    bool transcendental = false;
-    if (const auto value = digitize_bound(edge, digits, &transcendental)) {
-      slot = BoundSlot{true, value->first, value->second, Expression()};
+    if (const auto value = digitize_bound(edge, digits)) {
+      slot = BoundSlot{true, value->value, value->shift, Expression()};
       return PrepVerdict::Ok;
     }
     if (!bound_is_rational_shape(edge)) return PrepVerdict::ShapeGap;

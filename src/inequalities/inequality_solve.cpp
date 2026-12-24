@@ -25,6 +25,7 @@
 #include <cstdint>
 #include <optional>
 #include <string_view>
+#include <variant>
 #include <vector>
 
 #include "symmath/algebra/expand.hpp"
@@ -150,10 +151,9 @@ bool boundary_less(const CriticalBoundary& a, const CriticalBoundary& b) {
  * irracionais. Usado para o numerador E para o denominador (raizes do
  * denominador viram fronteiras de descontinuidade: nunca ponto de solucao,
  * nunca fusao de runs). Devolve false com *refusal nomeado em qualquer falha. */
-bool collect_critical_boundaries(const Expression& poly,
-                                        const Expression& variable,
-                                        std::vector<CriticalBoundary>* out,
-                                        const char** refusal) {
+std::optional<const char*> collect_critical_boundaries(const Expression& poly,
+                                                       const Expression& variable,
+                                                       std::vector<CriticalBoundary>* out) {
   std::vector<CriticalBoundary> boundaries;
   /* Passo 4 [STORM]: pontos críticos EXATOS via solve() da casa; completidade exigida. Racionais
    * seguem a rota histórica; reais-irracionais (±√d) ganham ISOLAMENTO CERTIFICADO
@@ -166,8 +166,7 @@ bool collect_critical_boundaries(const Expression& poly,
     roots = solve({cond_equal(poly, number(0))}, std::vector<Expression>{variable},
                   Assumptions(), SolveOptions());
     if (roots.failure != FailureKind::None) {
-      *refusal = "inequality_roots_absent";
-      return false;
+      return "inequality_roots_absent";
     }
     /* [STORM] Coleta das soluções do solver em três classes: racionais (Q), complexos
      * genuínos (ignorados no eixo real — pin do dono) e algébricos NÃO-racionais candidatos.
@@ -223,11 +222,10 @@ bool collect_critical_boundaries(const Expression& poly,
     };
     if (!roots.proven_empty()) {
       if (roots.status != SolveStatus::Complete) {
-        *refusal = "critical_points_not_complete";
-        return false;
+        return "critical_points_not_complete";
       }
       std::vector<Expression> unverified;
-      if (!collect(roots, critical, algebraic_irrational, unverified)) return false;
+      collect(roots, critical, algebraic_irrational, unverified);
       if (!unverified.empty()) {
         /* Re-rodada INCREMENTAL: mesma equação, política Radicals (Solve vs Roots da Wolfram).
          * Só roda onde a rota default publicaria objeatos RootOf — antes desta fatia, recusa. */
@@ -240,14 +238,12 @@ bool collect_critical_boundaries(const Expression& poly,
                          Assumptions(), radical_policy);
         if (radicals.failure != FailureKind::None ||
             (!radicals.proven_empty() && radicals.status != SolveStatus::Complete)) {
-          *refusal = "critical_points_not_complete";
-          return false;
+          return "critical_points_not_complete";
         }
         unverified.clear();   // a re-rodada SUBSTITUI a lista: candidatos da rota default não herdam
-        if (!collect(radicals, critical, algebraic_irrational, unverified)) return false;
+        collect(radicals, critical, algebraic_irrational, unverified);
         if (!unverified.empty()) {
-          *refusal = "critical_root_not_verified";
-          return false;
+          return "critical_root_not_verified";
         }
       }
     }
@@ -259,14 +255,12 @@ bool collect_critical_boundaries(const Expression& poly,
   if (!algebraic_irrational.empty()) {
     const RootIsolationResult iso = isolate_real_roots(poly, variable);
     if (!iso.ok()) {
-      *refusal = iso.refusal == RootIsolationRefusal::SturmOverBudget
+      return iso.refusal == RootIsolationRefusal::SturmOverBudget
                      ? "critical_isolation_over_budget"
                      : "critical_isolation_refused";
-      return false;
     }
     if (!iso.complete) {
-      *refusal = "critical_isolation_incomplete";
-      return false;
+      return "critical_isolation_incomplete";
     }
     /* Folhas ABERTAS = raízes irracionais certificadas; os singletons do isolamento já estão na
      * lista racional (mesma varredura de raíz racional por baixo) — contagem tem de CASAR com as
@@ -275,8 +269,7 @@ bool collect_critical_boundaries(const Expression& poly,
     for (const IsolatedRealRoot& leaf : iso.roots)
       if (!leaf.point_exact) open_leaves.push_back(&leaf);
     if (open_leaves.size() != algebraic_irrational.size()) {
-      *refusal = "critical_isol_count_mismatch";
-      return false;
+      return "critical_isol_count_mismatch";
     }
     /* Matching por chave aproximada ~ (ORDEM entre raízes não existe como álgebra em Q; a
      * certificação vem de rootness simbólica + disjunção dos certificados — o double indexa,
@@ -286,8 +279,7 @@ bool collect_critical_boundaries(const Expression& poly,
     for (size_t i = 0; i < algebraic_irrational.size(); i++) {
       const Expression approximated = n_evaluate(algebraic_irrational[i]);
       if (approximated.type() != NodeType::Numeric) {
-        *refusal = "critical_value_not_digitizable";
-        return false;
+        return "critical_value_not_digitizable";
       }
       const double probe = approximated.numeric_payload();
       size_t found = SIZE_MAX;
@@ -295,14 +287,13 @@ bool collect_critical_boundaries(const Expression& poly,
       for (size_t j = 0; j < open_leaves.size(); j++) {
         const char* overflow = nullptr;
         const double lo = rat_to_double_checked(open_leaves[j]->interval.lower(), &overflow);
-        if (overflow) { *refusal = overflow; return false; }
+        if (overflow) return overflow;
         const double hi = rat_to_double_checked(open_leaves[j]->interval.upper(), &overflow);
-        if (overflow) { *refusal = overflow; return false; }
+        if (overflow) return overflow;
         if (probe > lo && probe < hi) { found = j; ++hits; }
       }
       if (hits != 1u || found == std::size_t(-1) || leaf_user[found] != std::size_t(-1)) {
-        *refusal = "critical_isol_match_ambiguous";
-        return false;
+        return "critical_isol_match_ambiguous";
       }
       leaf_user[found] = i;
       assignment[i] = found;
@@ -328,7 +319,7 @@ bool collect_critical_boundaries(const Expression& poly,
   }
 
   *out = std::move(boundaries);
-  return true;
+  return std::nullopt;
 }
 
 /* Fracao unica p/q extraida de uma forma together(): Pow(base, inteiro < 0)
@@ -338,73 +329,56 @@ struct RationalForm {
   Expression denominator;
 };
 
-bool split_rational_form(const Expression& f, RationalForm* out) {
-  auto negative_integer_exp = [](const Expression& e, long long* exp_out) -> bool {
+std::optional<RationalForm> split_rational_form(const Expression& f) {
+  auto negative_integer_exp = [](const Expression& e) -> std::optional<long long> {
     const auto v = e.try_rational();
-    if (!v.has_value() || !v->is_integer()) return false;
-    *exp_out = v->numerator().to_long_long();
-    return true;
+    if (!v.has_value() || !v->is_integer()) return std::nullopt;
+    return v->numerator().to_long_long();
   };
   if (f.type() == NodeType::Pow && ast_arg_count(f) == 2u) {
-    long long e = 0;
-    if (negative_integer_exp(ast_arg_at(f, 1), &e) && e < 0) {
-      out->numerator = number(1);
-      out->denominator = pow(ast_arg_at(f, 0), number(-e));
-      return true;
-    }
-    out->numerator = f;  /* expoente >= 0 ou nao inteiro: numerador (degree decide) */
-    out->denominator = number(1);
-    return true;
+    if (const auto e = negative_integer_exp(ast_arg_at(f, 1)); e && *e < 0)
+      return RationalForm{number(1), pow(ast_arg_at(f, 0), number(-*e))};
+    return RationalForm{f, number(1)};  /* expoente >= 0 ou nao inteiro: numerador (degree decide) */
   }
-  if (f.type() != NodeType::Mul) {
-    out->numerator = f;
-    out->denominator = number(1);
-    return true;
-  }
+  if (f.type() != NodeType::Mul) return RationalForm{f, number(1)};
   std::vector<Expression> num_factors, den_bases;
   for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(f); ++ast_arg_i) {
     const Expression factor = ast_arg_at(f, ast_arg_i);
     if (factor.type() == NodeType::Pow && ast_arg_count(factor) == 2u) {
-      long long e = 0;
-      if (negative_integer_exp(ast_arg_at(factor, 1), &e)) {
-        if (e < 0) {
-          den_bases.push_back(pow(ast_arg_at(factor, 0), number(-e)));
+      if (const auto e = negative_integer_exp(ast_arg_at(factor, 1))) {
+        if (*e < 0) {
+          den_bases.push_back(pow(ast_arg_at(factor, 0), number(-*e)));
           continue;
         }
       } else if (const auto v = ast_arg_at(factor, 1).try_rational(); v && v->sign() < 0) {
-        return false;  /* expoente negativo nao inteiro: fora da familia racional */
+        return std::nullopt;  /* expoente negativo nao inteiro: fora da familia racional */
       }
     }
     num_factors.push_back(factor);
   }
-  out->numerator = num_factors.empty() ? number(1)
-                    : (num_factors.size() == 1u ? num_factors[0] : make_mul(num_factors));
-  out->denominator = den_bases.empty() ? number(1)
-                     : (den_bases.size() == 1u ? den_bases[0] : make_mul(den_bases));
-  return true;
+  return RationalForm{
+      num_factors.empty() ? number(1)
+                          : (num_factors.size() == 1u ? num_factors[0] : make_mul(num_factors)),
+      den_bases.empty() ? number(1)
+                        : (den_bases.size() == 1u ? den_bases[0] : make_mul(den_bases))};
 }
 
-bool inequality_solve_impl(const Expression& relation_node, const Expression& variable,
-                           InequalityReductionResult* out_sol, const char** refusal) {
-  *refusal = nullptr;
-  out_sol->pieces.clear();
-  out_sol->empty_proven = false;
+std::variant<InequalityReductionResult, const char*> inequality_solve_impl(
+    const Expression& relation_node, const Expression& variable) {
+  InequalityReductionResult result;
 
   InequalityConstraint constraint;
   if (!constraint_from_expression(relation_node, &constraint)) {
-    *refusal = "relation_not_an_atom";
-    return false;
+    return "relation_not_an_atom";
   }
   const Relation relation = constraint.relation;
   if (relation == Relation::Equal) {
     /* forma de EQUAÇÃO segue a rota solve histórica (nunca interceptada por engano) */
-    *refusal = "relation_is_equation_use_solve";
-    return false;
+    return "relation_is_equation_use_solve";
   }
   if (relation == Relation::NotEqual) {
     /* != é complemento — fora da fatia 1; ausência HONESTA nomeada (gramática nem emite '!') */
-    *refusal = "relation_neq_unsupported";
-    return false;
+    return "relation_neq_unsupported";
   }
 
   /* Fronteira estendida (±∞): qualquer expressão finita é < +∞ e > -∞ sempre.
@@ -464,15 +438,14 @@ bool inequality_solve_impl(const Expression& relation_node, const Expression& va
       default: holds = false; break;
     }
     if (holds) {
-      out_sol->pieces.push_back(ineq_full_line_piece(variable));
+      result.pieces.push_back(ineq_full_line_piece(variable));
     } else {
-      out_sol->empty_proven = true;
+      result.empty_proven = true;
     }
-    return true;
+    return std::move(result);
   }
   if (is_extended(constraint.lhs) || is_extended(constraint.rhs)) {
-    *refusal = "non_polynomial_inequality";
-    return false;
+    return "non_polynomial_inequality";
   }
 
   /* Fronteira constante: variável isolada de um lado e expressão sem a
@@ -490,8 +463,8 @@ bool inequality_solve_impl(const Expression& relation_node, const Expression& va
     return has_variable_impl(side, variable, has_variable_impl);
   };
   if (expr_equal(constraint.lhs, variable) && !has_variable(constraint.rhs)) {
-    out_sol->pieces.push_back(relation_node);
-    return true;
+    result.pieces.push_back(relation_node);
+    return std::move(result);
   }
   if (expr_equal(constraint.rhs, variable) && !has_variable(constraint.lhs)) {
     // Inverte a relação para a forma canônica (variável à esquerda).
@@ -505,11 +478,10 @@ bool inequality_solve_impl(const Expression& relation_node, const Expression& va
     }
     const auto normalized = relation_to_expression(flipped, variable, constraint.lhs);
     if (!normalized) {
-      *refusal = "relation_form_lost";
-      return false;
+      return "relation_form_lost";
     }
-    out_sol->pieces.push_back(*normalized);
-    return true;
+    result.pieces.push_back(*normalized);
+    return std::move(result);
   }
 
   /* Passo 1: f = together(lhs - rhs). SEM simplify: simplify cancela fatores
@@ -517,8 +489,7 @@ bool inequality_solve_impl(const Expression& relation_node, const Expression& va
    * fracao unica SEM cancelar. */
   Expression f = together(add({constraint.lhs, mul({number(-1), constraint.rhs})}));
   if (f.is_null()) {
-    *refusal = "relation_form_lost";
-    return false;
+    return "relation_form_lost";
   }
 
   /* Passo 1b: SEM símbolos livres => relação constante: decidida POR EVALUAÇÃO EXATA
@@ -546,42 +517,38 @@ bool inequality_solve_impl(const Expression& relation_node, const Expression& va
     } else if (order == OrderResult::Equal) {
       holds = relation_includes_zero(relation);
     } else {
-      *refusal = "constant_order_not_decidable";
-      return false;
+      return "constant_order_not_decidable";
     }
     if (holds) {
-      out_sol->pieces.push_back(ineq_full_line_piece(variable));
+      result.pieces.push_back(ineq_full_line_piece(variable));
     } else {
-      out_sol->empty_proven = true;
+      result.empty_proven = true;
     }
-    return true;
+    return std::move(result);
   }
 
   /* Passo 2: a desconhecida PEDIDA precisa aparecer na relação (ausência nomeada). */
   if (!ineq_mentions(f, variable)) {
-    *refusal = "variable_not_in_relation";
-    return false;
+    return "variable_not_in_relation";
   }
 
   /* Passo 3: família = FUNÇÃO RACIONAL univariada (numerador e denominador
    * polinomiais). together() já coletou; split_rational_form separa p/q.
    * Zeros do denominador viram fronteiras de descontinuidade (Passo 4): nunca
    * ponto de solução, nunca fusão de runs — a descontinuidade divide o eixo. */
-  RationalForm form;
-  if (!split_rational_form(f, &form)) {
-    *refusal = "non_polynomial_inequality";
-    return false;
+  const auto form = split_rational_form(f);
+  if (!form) {
+    return "non_polynomial_inequality";
   }
-  const DegreeResult num_deg = degree(form.numerator, variable);
-  const DegreeResult den_deg = degree(form.denominator, variable);
+  const DegreeResult num_deg = degree(form->numerator, variable);
+  const DegreeResult den_deg = degree(form->denominator, variable);
   if (!num_deg.is_polynomial || !den_deg.is_polynomial) {
-    *refusal = "non_polynomial_inequality";
-    return false;
+    return "non_polynomial_inequality";
   }
   if (den_deg.is_zero) {
     /* denominador identicamente zero: f indefinida em todo o eixo */
-    out_sol->empty_proven = true;
-    return true;
+    result.empty_proven = true;
+    return std::move(result);
   }
   const bool numerator_zero = num_deg.is_zero;
   const bool denominator_const = den_deg.degree == 0;
@@ -589,13 +556,13 @@ bool inequality_solve_impl(const Expression& relation_node, const Expression& va
   /* Passo 4: fronteiras críticas do numerador (+ denominador, se houver). */
   std::vector<CriticalBoundary> boundaries;
   if (!numerator_zero) {
-    if (!collect_critical_boundaries(form.numerator, variable, &boundaries, refusal))
-      return false;
+    if (const auto refusal = collect_critical_boundaries(form->numerator, variable, &boundaries))
+      return *refusal;
   }
   if (!denominator_const) {
     std::vector<CriticalBoundary> den_boundaries;
-    if (!collect_critical_boundaries(form.denominator, variable, &den_boundaries, refusal))
-      return false;
+    if (const auto refusal = collect_critical_boundaries(form->denominator, variable, &den_boundaries))
+      return *refusal;
     for (CriticalBoundary& b : den_boundaries) b.discontinuity = true;
     boundaries.insert(boundaries.end(), den_boundaries.begin(), den_boundaries.end());
     std::sort(boundaries.begin(), boundaries.end(), boundary_less);
@@ -644,8 +611,7 @@ bool inequality_solve_impl(const Expression& relation_node, const Expression& va
     const std::optional<Rational> value = expand(at_sample).try_rational();
     if (!value) {
       /* impossível para polinômio sobre Q — defesa honesta: ausência tipada, nunca chute */
-      *refusal = "sample_sign_not_decidable";
-      return false;
+      return "sample_sign_not_decidable";
     }
     /* numerador identicamente zero: f ≡ 0 onde definida — todos os segmentos
      * valem sse a relacao inclui zeros (pontos de descontinuidade excluidos). */
@@ -659,7 +625,7 @@ bool inequality_solve_impl(const Expression& relation_node, const Expression& va
     for (size_t t = 0; t < k; t++) {
       /* descontinuidade nunca e ponto isolado: f e indefinida ali */
       if (!boundaries[t].discontinuity && !selected[t] && !selected[t + 1]) {
-        out_sol->pieces.push_back(cond_equal(variable, bounds[t]));
+        result.pieces.push_back(cond_equal(variable, bounds[t]));
       }
     }
   }
@@ -706,16 +672,16 @@ bool inequality_solve_impl(const Expression& relation_node, const Expression& va
         piece = has_a ? conj_a : conj_b;
       }
     }
-    out_sol->pieces.push_back(piece);
+    result.pieces.push_back(piece);
     i = end + 1;
   }
 
-  if (out_sol->pieces.empty()) {
+  if (result.pieces.empty()) {
     /* nenhum segmento selecionado e nenhuma raiz isolada: conjunto vazio provado pela
      * partição completa (cada ponto da reta foi coberto por algum teste acima). */
-    out_sol->empty_proven = true;
+    result.empty_proven = true;
   }
-  return true;
+  return std::move(result);
 }
 
 }  // namespace
@@ -925,20 +891,19 @@ InequalityReductionResult reduce_inequality_system(
 }
 
 InequalityReductionResult reduce_inequality(const Expression& relation, const Expression& variable) {
-  InequalityReductionResult result;
-  const char* refusal = nullptr;
-  if (!inequality_solve_impl(relation, variable, &result, &refusal)) {
-    // Recusa: o impl já limpou pieces/empty_proven na entrada e só nomeia o
-    // motivo; aqui o literal vira FailureKind tipado. reason nunca fica nulo
-    // sob recusa (todo caminho de `return false` do impl nomeia um literal).
-    result.pieces.clear();
-    result.empty_proven = false;
-    result.failure = failure_kind_for_reason(refusal);
-    result.reason = refusal != nullptr ? refusal : "inequality_solve_refused";
+  auto outcome = inequality_solve_impl(relation, variable);
+  if (const auto* found = std::get_if<InequalityReductionResult>(&outcome)) {
+    InequalityReductionResult result = *found;
+    result.failure = FailureKind::None;
+    result.reason = nullptr;
     return result;
   }
-  result.failure = FailureKind::None;
-  result.reason = nullptr;
+  // Recusa: o impl nomeia o motivo; aqui o literal vira FailureKind tipado.
+  // reason nunca fica nulo sob recusa (toda variante de falha nomeia um literal).
+  const char* refusal = std::get<const char*>(outcome);
+  InequalityReductionResult result;
+  result.failure = failure_kind_for_reason(refusal);
+  result.reason = refusal != nullptr ? refusal : "inequality_solve_refused";
   return result;
 }
 

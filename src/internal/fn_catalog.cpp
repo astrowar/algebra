@@ -50,15 +50,15 @@ const FnSpec kTable[] = {
 
 }  // namespace
 
-const FnSpec* fn_spec(FnKind kind) {
+std::optional<FnSpec> fn_spec(FnKind kind) {
   for (const FnSpec& spec : kTable)
-    if (spec.kind == kind) return &spec;
-  return nullptr;
+    if (spec.kind == kind) return spec;
+  return std::nullopt;
 }
 
 bool fn_in_family(FnKind kind, std::uint8_t mask) {
-  const FnSpec* spec = fn_spec(kind);
-  return spec != nullptr && (spec->family & mask) != 0;
+  const auto spec = fn_spec(kind);
+  return spec && (spec->family & mask) != 0;
 }
 
 }  // namespace internal

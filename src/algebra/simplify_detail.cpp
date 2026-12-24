@@ -145,8 +145,8 @@ namespace {
 
 // Reduz o líder a unidade: gcd mônico (coeficiente líder == 1).
 CanonPoly monic_scale(const CanonPoly& poly) {
-  const MonoKey* lead = canon_poly_lead_mono(poly);
-  if (lead == nullptr) return poly;
+  const auto lead = canon_poly_lead_mono(poly);
+  if (!lead) return poly;
   const auto inverse = canon_rat_div(Rational(1), poly.at(*lead));
   if (!inverse) return poly;
   CanonPoly scaled;

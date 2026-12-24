@@ -331,36 +331,37 @@ void append_imaginary_pair(std::vector<Expression>& out, const Rational& magnitu
 
 // Uma raiz y da resolvente em x²: devolve os dois x correspondentes. Racional negativo vira
 // par imaginario puro (filtrado em real_only); nao-racional segue como sqrt(x²)=±√y formal.
-void append_y_roots(std::vector<Expression>& out, const Expression& y, bool real_only,
-                    bool* sign_unknown) {
+// Devolve se o sinal do radical ficou INDECIDIDO nesta raiz (acumulador do chamador).
+bool append_y_roots(std::vector<Expression>& out, const Expression& y, bool real_only) {
   const auto rational_y = detail::try_rational_entry(y);
   if (!rational_y) {
     const auto sign = decide_radical_sign(y);
-    if (!sign) { *sign_unknown = true; return; }
-    if (real_only && *sign < 0) return;
+    if (!sign) return true;
+    if (real_only && *sign < 0) return false;
     out.push_back(sqrt(y));
     out.push_back(-sqrt(y));
-    return;
+    return false;
   }
   const Rational value = *rational_y;
   if (value.is_zero()) {
     out.push_back(number(0));
-    return;
+    return false;
   }
   if (value.is_negative()) {
     if (!real_only) append_imaginary_pair(out, canon_rat_neg(value));
-    return;
+    return false;
   }
   const auto root = detail::exact_sqrt(value);
   if (root) {
     out.push_back(canon_rat_expr(*root));
     out.push_back(canon_rat_expr(canon_rat_neg(*root)));
-    return;
+    return false;
   }
   const auto radical = signed_sqrt(Rational{1}, value);
-  if (!radical) return;
+  if (!radical) return false;
   out.push_back(*radical);
   out.push_back(-*radical);
+  return false;
 }
 
 }  // namespace
@@ -374,7 +375,8 @@ std::optional<std::vector<Expression>> even_quartic_roots(const DensePoly& coeff
       return std::nullopt;   // y complexo: fechamento exige radicais complexos — gap honesto
   std::vector<Expression> out;
   bool sign_unknown = false;
-  for (const Expression& y : y_roots) append_y_roots(out, y, real_only, &sign_unknown);
+  for (const Expression& y : y_roots)
+    sign_unknown = append_y_roots(out, y, real_only) || sign_unknown;
   // Sob Real, y de sinal INDECIDIDO pode esconder raizes reais: recusa em vez de Complete dudoso.
   if (sign_unknown && real_only) return std::nullopt;
   out.erase(std::unique(out.begin(), out.end()), out.end());
