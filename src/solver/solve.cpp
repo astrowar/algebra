@@ -37,6 +37,9 @@
 #include "solver/solve_detail.hpp"
 #include "solver/trig_solve.hpp"   // F2 sub-lotes B+C: famílias trig n∈ℤ (unidade privada)
 #include "symmath/algebra/expand.hpp"   /* [SOLV-PREEXPAND] retry do canon sobre a forma expandida */
+#include "calculus/calc_detail.hpp"   /* [LAMBERT] calc_detail::fold_exact p/ coeficientes afins */
+#include "symmath/algebra/structural.hpp"   /* [SOLV-PARTIAL] substitute p/ verificação exata */
+#include "symmath/core/equivalence.hpp"   /* [SOLV-PARTIAL] equivalent p/ prova de raiz */
 #include "symmath/linalg/solve.hpp"
 #include "internal/small_sort.hpp"
 #include "internal/nonzero_canon.hpp"   /* [CANON-NONZERO] forma canônica do sujeito nonzero(...) */
@@ -1450,6 +1453,80 @@ std::optional<SolutionSet> exp_sum_route(const Expression& equation, const Expre
   return solved;
 }
 
+// Coeficientes afins em EXPRESSIONS livres de var: (slope, intercepto), slope ≠ 0.
+// Aceita Add/Mul com um único fator carregando var — cobre (x+1)/(e+1) =
+// (x+1)·(e+1)^(−1), cuja constante não é racional (univariate_coeffs exige Q).
+std::optional<std::pair<Expression, Expression>> affine_expr_coeffs(const Expression& expr,
+                                                                    const Expression& var) {
+  if (!mentions(expr, var)) return std::make_pair(number(0), expr);
+  if (expr_equal(expr, var)) return std::make_pair(number(1), number(0));
+  if (expr.type() == NodeType::Add) {
+    std::vector<Expression> terms;
+    canon_flatten(expr, NodeType::Add, terms);
+    Expression slope = number(0), intercept = number(0);
+    for (const Expression& term : terms) {
+      const auto part = affine_expr_coeffs(term, var);
+      if (!part) return std::nullopt;
+      slope = calc_detail::fold_exact(make_add({slope, part->first}));
+      intercept = calc_detail::fold_exact(make_add({intercept, part->second}));
+    }
+    return std::make_pair(slope, intercept);
+  }
+  if (expr.type() == NodeType::Mul) {
+    std::vector<Expression> factors;
+    canon_flatten(expr, NodeType::Mul, factors);
+    const Expression* var_factor = nullptr;
+    Expression const_product = number(1);
+    for (const Expression& factor : factors) {
+      if (mentions(factor, var)) {
+        if (var_factor) return std::nullopt;   // mais de um fator com var: não-afim
+        var_factor = &factor;
+      } else {
+        const_product = calc_detail::fold_exact(make_mul({const_product, factor}));
+      }
+    }
+    if (!var_factor) return std::nullopt;
+    const auto part = affine_expr_coeffs(*var_factor, var);
+    if (!part) return std::nullopt;
+    return std::make_pair(calc_detail::fold_exact(make_mul({const_product, part->first})),
+                          calc_detail::fold_exact(make_mul({const_product, part->second})));
+  }
+  return std::nullopt;
+}
+
+// [LAMBERT] log(a·x+b) == c·x+d  e  exp(a·x+b) == c·x+d  (a,b,c,d livres de var, a≠0, c≠0):
+//   log: a·x+b = e^(c·x+d)  ⇒  x = −W(−(c/a)·e^(d−(c/a)·b))/c − b/a
+//   exp: e^(a·x+b) = c·x+d  ⇒  x = −W(−(a/c)·e^(b−(a/c)·d))/a − d/c
+// W principal (ramo W_0): demais ramos (W_−1 real; infinitos sobre ℂ) ficam fora —
+// status Unknown (parcial honesto, precedente exp(x)==2). c==0 cai nas rotas de valor.
+std::optional<SolutionSet> lambert_route(const Expression& equation, const Expression& var,
+                                         const Expression& lhs, const Expression& rhs,
+                                         bool is_log) {
+  const auto arg_coeffs = affine_expr_coeffs(ast_arg_at(lhs, 0), var);
+  const auto rhs_coeffs = affine_expr_coeffs(rhs, var);
+  if (!arg_coeffs || !rhs_coeffs) return std::nullopt;
+  const Expression A = arg_coeffs->first, B = arg_coeffs->second;
+  const Expression C = rhs_coeffs->first, D = rhs_coeffs->second;
+  if (A.is_null() || B.is_null() || C.is_null() || D.is_null() ||
+      expr_equal(A, number(0)) || expr_equal(C, number(0)))
+    return std::nullopt;
+  Expression root;
+  if (is_log) {
+    const Expression w_arg = (-C / A) * make_fn(FnKind::Exp, {D - (C / A) * B});
+    root = -make_fn(FnKind::LambertW, {w_arg}) / C;
+    if (!expr_equal(B, number(0))) root = root - B / A;
+  } else {
+    const Expression w_arg = (-A / C) * make_fn(FnKind::Exp, {B - (A / C) * D});
+    root = -make_fn(FnKind::LambertW, {w_arg}) / A;
+    if (!expr_equal(D, number(0))) root = root - D / C;
+  }
+  SolutionSet solved = closed_set(wrap(var, {root}));
+  solved.status = SolveStatus::Unknown;   // ramo principal apenas: completude não provada
+  TRACE_STEP(is_log ? "solve/lambert_log_affine" : "solve/lambert_exp_affine", equation,
+             list({root}), "LAMBERT: log/exp afim vs afim ⇒ ramo principal W_0 (demais ramos fora)");
+  return solved;
+}
+
 // Porta ÚNICA do roteador (chamada só para equação simples): dispatch por função externa do
 // LHS; qualquer forma fora das quatro rotas devolve nullopt e o desfecho legado permanece
 // byte-idêntico. Real-first honesto: publicação de valor fora de Real rebaixa Complete →
@@ -1463,10 +1540,13 @@ std::optional<SolutionSet> exp_log_equation_set(const Expression& equation, cons
   std::optional<SolutionSet> routed;
   if (lhs.type() == NodeType::Add)
     routed = exp_sum_route(equation, var, lhs, rhs, options);   // exp(A)+exp(−A)=c
-  else if (is_outer_fn(lhs, FnKind::Exp))
+  else if (is_outer_fn(lhs, FnKind::Exp)) {
     routed = exp_side_route(equation, var, lhs, rhs, assumptions, options);
-  else if (is_outer_fn(lhs, FnKind::Log))
+    if (!routed) routed = lambert_route(equation, var, lhs, rhs, false);
+  } else if (is_outer_fn(lhs, FnKind::Log)) {
     routed = log_side_route(equation, var, lhs, rhs, assumptions, options);
+    if (!routed) routed = lambert_route(equation, var, lhs, rhs, true);
+  }
   else if (lhs.type() == NodeType::Pow && ast_arg_count(lhs) == 2)
     routed = power_value_route(equation, var, lhs, rhs, assumptions, options);   // [SOLV-F3 fatia-2]
   if (!routed.has_value()) return std::nullopt;
@@ -1515,6 +1595,47 @@ SolutionSet refusal_solution(const std::vector<Expression>& refused, const Expre
     return limited;   // failure None por default; solutions vazio: ausência != prova de vazias
   }
   return failed_set(FailureKind::NotSupported);
+}
+
+// Última porta aditiva (equação única): raízes VERIFICADAS-PARCIALMENTE. Candidatos =
+// constantes da própria equação (Constant) ∪ {0, ±1, ±2, ±1/2, e, π, −π}; publica só
+// quando a substituição no lado esquerdo − direito decide EXATAMENTE 0 (equivalent) —
+// não é adivinhação de forma famosa: cada raiz publicada é um fato verificado. Status
+// Unknown (completude NÃO provada: ex. log(x)=(x+1)/(e+1) tem segunda raiz via W, fora
+// do catálogo) — precedente exp(x)==2 → <unknown> x=log(2). Sem candidato verificado,
+// o fluxo de recusa legado permanece intacto.
+std::optional<SolutionSet> verified_partial_roots(const Expression& equation, const Expression& var,
+                                                  const SolveOptions& options) {
+  (void)options;
+  if (ast_arg_count(equation) != 2) return std::nullopt;
+  std::vector<Expression> candidates;
+  const auto consider = [&](const Expression& c) {
+    if (c.is_null() || expr_equal(c, var)) return;
+    for (const Expression& existing : candidates)
+      if (expr_equal(existing, c)) return;
+    candidates.push_back(c);
+  };
+  std::function<void(const Expression&)> walk = [&](const Expression& node) {
+    if (node.type() == NodeType::Constant) consider(node);
+    for (std::size_t i = 0; i < ast_arg_count(node); ++i) walk(ast_arg_at(node, i));
+  };
+  walk(equation);
+  for (const Expression& c : {number(0), number(1), number(-1), number(2), number(-2),
+                              canon_rat_expr(Rational(1, 2)), canon_rat_expr(Rational(-1, 2)),
+                              constant("e"), pi(), number(-1) * pi()})
+    consider(c);
+  const Expression difference = ast_arg_at(equation, 0) - ast_arg_at(equation, 1);
+  std::vector<Expression> roots;
+  for (const Expression& candidate : candidates) {
+    const Expression value = substitute(difference, var, candidate);
+    if (!value.is_null() && equivalent(value, number(0))) roots.push_back(candidate);
+  }
+  if (roots.empty()) return std::nullopt;
+  SolutionSet partial = closed_set(wrap(var, roots));
+  partial.status = SolveStatus::Unknown;   // parcial: completude não provada
+  TRACE_STEP("solve/verified_partial", equation, list(roots),
+             "SOLV-PARTIAL: raiz verificada por substituição exata; completude não provada (Unknown)");
+  return partial;
 }
 
 SolutionSet solve_single_unknown(const std::vector<Expression>& equations, const Expression& var,
@@ -1581,6 +1702,14 @@ SolutionSet solve_single_unknown(const std::vector<Expression>& equations, const
         if (const auto r = radical_rhs_set(swapped, var, assumptions, options)) return *r;
         if (const auto r = exp_log_equation_set(swapped, var, assumptions, options)) return *r;
       }
+      // Última porta: raízes verificadas-parciais (Unknown) — só quando a recusa
+      // genérica é NotSupported; famílias trig/Bhaskara paramétrica (failure None)
+      // já fecham COMPLETAMENTE e nunca devem ser preemptadas por um chute parcial.
+      SolutionSet refusal = refusal_solution(refused, var, assumptions, options);
+      if (refusal.failure == FailureKind::None) return refusal;
+      if (const auto partial = verified_partial_roots(equations.front(), var, options))
+        return *partial;
+      return refusal;
     }
     return refusal_solution(refused, var, assumptions, options);
   }

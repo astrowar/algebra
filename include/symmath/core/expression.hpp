@@ -102,7 +102,11 @@ enum class FnKind {
   // [EI] APPEND-ONLY: Ei(x) = −∫_{−x}^{∞} e^{−t}/t dt (x<0: −∫_x^0 e^t/t dt).
   // Derivada e^u/u·u' (DerivShape::ExpOverU); primitiva de e^{−x}/x e de
   // log(x)·e^{−x} (Ei(1−x)). Numérico fora desta fatia (ausência honesta).
-  Ei
+  Ei,
+  // [LAMBERT] APPEND-ONLY: W(x) = função de Lambert principal (ramo W_0: W·e^W = x).
+  // Derivada W(u)/(u(1+W(u)))·u' (DerivShape::LambertW). Fecha log(A)==afim e
+  // exp(A)==afim em solve (ramo principal; demais ramos ficam fora — status Unknown).
+  LambertW
 };
 
 /// Borda de parsing: converte um nome externo no enumerador do catálogo.

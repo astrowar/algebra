@@ -354,6 +354,23 @@ def main() -> int:
             print("FALHOU exp_injectivity: " + "; ".join(problems))
         else:
             print("ok exp_injectivity (familia 2*pi*i*k sob Complex)")
+    if selected("lambert"):
+        # log(A)==afim / exp(A)==afim via ramo principal W; derivada de W.
+        total += 1
+        problems = []
+        for cmd, needle in [
+                ("solve(log(x) == (x+1)/(e+1), x)", "W(-(e + 1)^(-1) * exp((e + 1)^(-1))")),
+                ("solve(exp(x) == x+1, x)", "-W(-exp(-1)) - 1"),
+                ("solve(log(x) == x/2 + 1, x)", "-2 * W(-1/2 * e)"),
+                ("diff(W(x), x)", "W(x) * x^(-1) * (1 + W(x))^(-1)")]:
+            rc, out, _err = run(args.exe, ["-c", cmd], args.timeout)
+            if rc != 0 or needle not in out:
+                problems.append(f"{cmd}: rc={rc} out={out!r}")
+        if problems:
+            failures += 1
+            print("FALHOU lambert: " + "; ".join(problems))
+        else:
+            print("ok lambert (log/exp afim vs afim via W principal)")
     if selected("inversion"):
         # Funcao no RHS (1==log(x)) e definicao fora (a=b-1, b=2): rotas leem o
         # LHS como lado funcional; o retry com lados trocados + dobra de value

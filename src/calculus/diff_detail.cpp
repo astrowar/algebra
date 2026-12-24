@@ -295,6 +295,11 @@ std::optional<Expression> catalog_derivative(const internal::FnSpec& spec, const
       return mul({make_fn(FnKind::Sin, {u}), reciprocal_of(u), inner});
     case internal::DerivShape::ExpOverU:
       return mul({exp(u), reciprocal_of(u), inner});
+    /* [LAMBERT] forma própria: W'(u) = W(u)/(u·(1+W(u)))·u' (derivação de W·e^W = u). */
+    case internal::DerivShape::LambertW: {
+      const Expression w = make_fn(FnKind::LambertW, {u});
+      return mul({w, reciprocal_of(u), reciprocal_of(add({number(1), w})), inner});
+    }
     case internal::DerivShape::None:
       return std::nullopt;
   }

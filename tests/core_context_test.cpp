@@ -260,7 +260,9 @@ std::vector<std::pair<FnKind, Expression>> shc024_corpus() {
           // [BETA/SI/EI] append-only: fábricas de Beta(a,b), Si(x), Ei(x).
           {FnKind::Beta, beta(x, N(2))},
           {FnKind::Si, si(x)},
-          {FnKind::Ei, ei(x)}};
+          {FnKind::Ei, ei(x)},
+          // [LAMBERT] append-only: W(x) via make_fn (sem fábrica pública declarada).
+          {FnKind::LambertW, make_fn(FnKind::LambertW, {x})}};
 }
 
 // Cabeçalho impresso de um nó Fn: prefixo até o primeiro '(' (format emite "nome(args,...)").
@@ -278,7 +280,7 @@ void test_shc024_bijecao_nome_kind() {
   for (const auto name : emitted) {
     int hits = 0;
     FnKind found = FnKind::None;
-    for (int k = static_cast<int>(FnKind::None) + 1; k <= static_cast<int>(FnKind::Ei); ++k) {   // [BETA/SI/EI] fim do catálogo cresceu
+    for (int k = static_cast<int>(FnKind::None) + 1; k <= static_cast<int>(FnKind::LambertW); ++k) {   // [LAMBERT] fim do catálogo cresceu
       const std::string_view text = fn_kind_name(static_cast<FnKind>(k));
       if (!text.empty() && text == name) { ++hits; found = static_cast<FnKind>(k); }
     }
