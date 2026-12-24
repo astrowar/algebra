@@ -202,6 +202,34 @@ void test_explicita_sobre_goal_no_mesmo_canal() {
         "[CONTRACT] testemunha continua publicada quando o controlador usa a explícita");
 }
 
+// Adams multistep (PECE, bootstrap RK4): caminho sem nenhum teste antes desta
+// rodada de cobertura. y'=y, y(0)=1 → y(1)=e, y(2)=e² (GT mpmath, bandas 1e-4/1e-3).
+void test_adams_multistep_y_prima_y() {
+  group("ndsp08_adams_multistep_y_prima_y");
+  const Expression y = symbol("y");
+  OdeSystem system;
+  system.equations = {cond_equal(derivative_term(y, {1}),
+                                 custom_function(y.symbol_identity(), {var_x()}))};
+  system.conditions = {cond_equal(custom_function(y.symbol_identity(), {number(0)}), number(1))};
+  system.unknowns = {y};
+  system.variable = var_x();
+  OdeOptions options;
+  options.method = OdeMethod::Adams;
+  const OdeSolution solution = n_ode_solve(system, OdeRange{number(0), number(1)}, options);
+  check(solution.status == NumericStatus::Converged && solution.failure == FailureKind::None &&
+            !solution.branches.empty(),
+        "[CONTRACT] Adams (PECE multistep) converge em y'=y [0,1]");
+  const Approximation endpoint = value_of(interpolate(solution.branches[0], 0, Rational(1)));
+  check(within_band(endpoint.value, Rational(2718281828459045LL, 1000000000000000LL), pow10(4)),
+        "[CONTRACT] Adams y(1) dentro de 1e-4 do GT e (medido: erro ~1.8e-6)");
+  const OdeSolution longer = n_ode_solve(system, OdeRange{number(0), number(2)}, options);
+  check(longer.status == NumericStatus::Converged && !longer.branches.empty(),
+        "[CONTRACT] Adams converge em y'=y [0,2]");
+  const Approximation endpoint2 = value_of(interpolate(longer.branches[0], 0, Rational(2)));
+  check(within_band(endpoint2.value, Rational(7389056098930650LL, 1000000000000000LL), pow10(3)),
+        "[CONTRACT] Adams y(2) dentro de 1e-3 do GT e² (medido: erro ~1.4e-5)");
+}
+
 }  // namespace
 
 int symmath_suite_ndsolve_parity() {
@@ -212,6 +240,7 @@ int symmath_suite_ndsolve_parity() {
   scenario("rotulo_trajetoria_origin_e_testemunha", test_rotulo_trajetoria_origin_e_testemunha);
   scenario("goals_invalidos_recusam_tipados", test_goals_invalidos_recusam_tipados);
   scenario("explicita_sobre_goal_no_mesmo_canal", test_explicita_sobre_goal_no_mesmo_canal);
+  scenario("adams_multistep_y_prima_y", test_adams_multistep_y_prima_y);
   return report("paridade NDSolve (tolerâncias nomeadas + GT bands) valido");
 }
 

@@ -17,6 +17,7 @@
 #include <symmath/numeric/integrate.hpp>
 
 #include <cmath>
+#include <limits>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -306,6 +307,29 @@ static int symmath_suite_noint_multidim() {
     const IntegrationResult control =
         integrate_definite(NN(1) / add({pow(x, 2), NN(1)}), IteratedRange{x, NN(-1), NN(0)});
     check(control.status == IntegrationStatus::Closed, "[E6][GAUSS] mesma forma em [-1,0] fecha Closed");
+  });
+
+  // INT-10 escada de singularidade de borda (caixa-preta): log(x) em [0,1] converge
+  // a -1 pela certificação geométrica; raiz profunda 1/√x é ausência declarada
+  // (cauda ~√eps acima do gatilho em MAX_SCAN_LEVEL — gap nomeado no código).
+  scenario("nint_escada_borda_log_e_raiz", [] {
+    const auto log_fn = [](const std::vector<Numeric>& point) -> Numeric {
+      const double t = point[0].value();
+      return Numeric{t > 0.0 ? std::log(t) : -std::numeric_limits<double>::infinity()};
+    };
+    const NIntegrationResult log_result =
+        n_integrate_black_box(log_fn, {IteratedRange{X(), NN(0), NN(1)}});
+    check(approx_near(log_result, -1.0),
+          "[INT-10] caixa-preta ∫₀¹ log(x) dx == -1 via escada de borda");
+    const auto inv_sqrt = [](const std::vector<Numeric>& point) -> Numeric {
+      const double t = point[0].value();
+      return Numeric{t > 0.0 ? 1.0 / std::sqrt(t) : std::numeric_limits<double>::infinity()};
+    };
+    const NIntegrationResult root_result =
+        n_integrate_black_box(inv_sqrt, {IteratedRange{X(), NN(0), NN(1)}});
+    check(!root_result.converged() && root_result.status == NumericStatus::EvaluationLimit &&
+              !root_result.value.trustworthy(),
+          "[INT-10] ∫₀¹ 1/√x: raiz profunda é ausência honesta (EvaluationLimit), nunca valor fingido");
   });
 
   // assemble_value falho (magnitude >= 1e12 fora da ilha rational_of_double) NÃO
