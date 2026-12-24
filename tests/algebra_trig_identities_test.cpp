@@ -331,8 +331,9 @@ void test_dec06_fabricas_host() {
 
 // Piragórica EXTENDIDA a formas COM RECÍPROCO (cosh²−sinh²=1 dividida por cosh²): prova sai do
 // motor via equivalent(), sem resposta pré-programada. GAP DEC-06: tan²=sec²−1 NÃO é provado
-// (piragórica circular com recíproco fora do lote). Convenção de polos-excerados pinada; herança:
-// sqrt(4)=2 não dobra (ramos/raízes fora do escopo).
+// (piragórica circular com recíproco fora do lote). Convenção de polos-excerados pinada.
+// [A2] sqrt(4)=2 DOBRA desde a dobra de potências racionais exatas (fold_rational_powers /
+// pré-passo de equivalent) — o pin negativo histórico foi invertido abaixo.
 void test_dec06_pitagorica_reciproca() {
   group("dec06_pitagorica_reciproca");
   const Expression t2 = pow(tanh(X()), number(2));
@@ -346,8 +347,16 @@ void test_dec06_pitagorica_reciproca() {
         "GAP DEC-06: tan² = sec² − 1 não provado (piragórica circular c/ recíproco fora do lote)");
   check(equivalent(mul({sec(X()), cos(X())}), number(1)),
         "POLOS: sec(x)·cos(x)=1 sob convenção de polos-excerados (x·x⁻¹≡1 da U7b)");
-  check(!equivalent(sqrt(number(4)), number(2)),
-        "GAP: sqrt(4)=2 não dobra (ramos/raízes fora do escopo — ausência honesta)");
+  check(equivalent(sqrt(number(4)), number(2)),
+        "[A2] sqrt(4)=2 dobra (potência perfeita racional exata)");
+  check(!equivalent(sqrt(number(2)), number(2)),
+        "[A2 adversarial] sqrt(2) não é 2 (potência perfeita exigida — ausência honesta)");
+  check(equivalent(sqrt(number(-1)), constant("I")),
+        "[A5] sqrt(-1)=I no ramo principal");
+  check(equivalent(exp(mul({rational(1, 2), constant("I"), constant("pi")})), constant("I")),
+        "[A5] exp(I·pi/2)=I (Euler, ramo principal)");
+  check(!equivalent(exp(mul({rational(1, 3), constant("I"), constant("pi")})), constant("I")),
+        "[A5 adversarial] exp(I·pi/3) não é I (fora da grade pi/2 — ausência honesta)");
   for (const double point : safe_points()) {
     check_numeric(neval(t2, point), std::pow(std::tanh(point), 2), "tanh² confere com o host");
     check_numeric(neval(s2, point), std::pow(1.0 / std::cosh(point), 2),

@@ -25,6 +25,10 @@ struct OptimizationResult {
   OptimizationScope scope = OptimizationScope::Local;
   NumericStatus status = NumericStatus::NotConverged;
   FailureKind failure = FailureKind::NotSupported;
+  // [B1] Motivo nomeado da ausência quando a recusa é específica (ex.: restrições
+  // enviadas a um método que não as implementa). nullptr = ausência sem motivo
+  // específico — distinto de "não convergido": a busca nem começou. Additive-only.
+  const char* reason = nullptr;
   // [follow-up] avisos viram DADOS (§princípio 4): estimativa sem prova viaja rotulada.
   std::vector<NumericWarning> warnings;
 

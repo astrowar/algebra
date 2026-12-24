@@ -246,11 +246,6 @@ def check_solve_affine(exe, equation, var, timeout):
             mutated_eq = substitute_var(equation, var, arg)
             rc, out, _err = run(exe, ["-c", f"solve({mutated_eq},{var})"], timeout)
             if rc != 0:
-                # GAP CONHECIDO: (sqrt(3)*x)^2 nao expande (expand/simplify nao
-                # distribuem potencia sobre base com fator radical), entao o
-                # solver nunca ve a forma monomial. Recusa honesta, registrada.
-                if a == "sqrt(3)":
-                    continue
                 problems.append(f"afim a={a} b={b}: recusado ({mutated_eq})")
                 continue
             roots = parse_roots(out)
@@ -305,12 +300,154 @@ def check_intg_by_diff(exe, integrand, var, timeout):
     return []
 
 
+def _intg_body(exe, integrand, var, timeout):
+    """Corpo de intg(f,var) sem o sufixo ' + C' (None se recusado)."""
+    result = result_text(exe, f"intg({integrand},{var})", timeout)
+    if result is None:
+        return None
+    return result.removeprefix("<closed> ").removesuffix(" + C").strip()
+
+
+def check_intg_affine(exe, f, var, timeout):
+    """Regra da substituição: intg(f(a*x+b),x) deriva de volta para f(a*x+b)
+    (oráculo FTC). Identidade x+0 preserva o primitivo."""
+    problems = []
+    base = _intg_body(exe, f, var, timeout)
+    if base is None:
+        return [f"intg({f},{var}) recusado na base"]
+    ident = _intg_body(exe, substitute_var(f, var, f"{var}+0"), var, timeout)
+    if ident is None or not same_value(exe, ident, base, var, timeout):
+        problems.append(f"identidade x+0: intg={ident!r} != base={base!r}")
+    for a in ["2", "pi", "cos(2)"]:
+        for b in ["0", "1"]:
+            arg = f"{a}*{var}+{b}" if b != "0" else f"{a}*{var}"
+            mutated = substitute_var(f, var, arg)
+            body = _intg_body(exe, mutated, var, timeout)
+            if body is None:
+                problems.append(f"afim a={a} b={b}: intg({mutated}) recusado")
+                continue
+            deriv = result_text(exe, f"diff({body},{var})", timeout)
+            if deriv is None or not same_value(exe, deriv, mutated, var, timeout):
+                problems.append(f"afim a={a} b={b}: d/dx intg({mutated})={deriv!r} "
+                                f"!= integrando")
+    return problems
+
+
+def check_intg_diff_roundtrip(exe, f, var, timeout):
+    """intg(diff(f,x),x) deriva de volta para diff(f,x) (FTC nos dois sentidos)."""
+    deriv = result_text(exe, f"diff({f},{var})", timeout)
+    if deriv is None:
+        return [f"diff({f},{var}) recusado na base"]
+    body = _intg_body(exe, deriv, var, timeout)
+    if body is None:
+        return [f"intg(diff({f}),{var}) recusado"]
+    back = result_text(exe, f"diff({body},{var})", timeout)
+    if back is None or not same_value(exe, back, deriv, var, timeout):
+        return [f"intg(diff({f}))={body!r}: derivada {back!r} != diff(f)={deriv!r}"]
+    return []
+
+
+def check_intg_linear(exe, f, g, var, timeout):
+    """Linearidade: intg(f+g) e intg(2*f) provados pela derivada (FTC)."""
+    problems = []
+    for label, integrand in [(f"{f}+{g}", f"{f}+{g}"), (f"2*({f})", f"2*({f})")]:
+        body = _intg_body(exe, integrand, var, timeout)
+        if body is None:
+            problems.append(f"intg({integrand},{var}) recusado")
+            continue
+        deriv = result_text(exe, f"diff({body},{var})", timeout)
+        if deriv is None or not same_value(exe, deriv, integrand, var, timeout):
+            problems.append(f"intg({integrand})={body!r}: derivada {deriv!r} != integrando")
+    return problems
+
+
+def check_var_rename(exe, f, timeout):
+    """Renomear x -> z preserva diff e intg (mesma forma, variável trocada)."""
+    problems = []
+    for op in ["diff", "intg"]:
+        base = result_text(exe, f"{op}({f},x)", timeout)
+        renamed = result_text(exe, f"{op}({substitute_var(f, 'x', 'z')},z)", timeout)
+        if base is None or renamed is None:
+            problems.append(f"{op}({f}): base/renomeada recusada ({base!r} / {renamed!r})")
+            continue
+        if op == "intg":
+            base = base.removeprefix("<closed> ").removesuffix(" + C")
+            renamed = renamed.removeprefix("<closed> ").removesuffix(" + C")
+        expected = substitute_var(base, "x", "z")
+        if not same_value(exe, renamed, expected, "z", timeout):
+            problems.append(f"{op}({f}): renomeada {renamed!r} != esperada {expected!r}")
+    return problems
+
+
+def check_nested_diff(exe, f, var, timeout):
+    """diff dentro de diff: diff(diff(f,x),x) == diff(f,x,2) e, sob mutação
+    afim, d²/dx² f(ax+b) == a²·f''(ax+b) (regra da cadeia aplicada duas vezes)."""
+    problems = []
+    nested = result_text(exe, f"diff(diff({f},{var}),{var})", timeout)
+    direct = result_text(exe, f"diff({f},{var},2)", timeout)
+    if nested is None or direct is None:
+        return [f"diff aninhado/ordem de {f}: recusado ({nested!r} / {direct!r})"]
+    if not same_value(exe, nested, direct, var, timeout):
+        problems.append(f"diff(diff({f}))={nested!r} != diff({f},2)={direct!r}")
+    # f'' em z (variável muda) como oráculo independente da cadeia dupla.
+    f2_z = result_text(exe, f"diff(diff({substitute_var(f, var, 'z')},z),z)", timeout)
+    if f2_z is None:
+        problems.append(f"f''({f}) em z indisponível")
+        return problems
+    for a in ["2", "pi", "cos(2)"]:
+        for b in ["0", "1"]:
+            arg = f"{a}*{var}+{b}" if b != "0" else f"{a}*{var}"
+            mutated = substitute_var(f, var, arg)
+            second = result_text(exe, f"diff(diff({mutated},{var}),{var})", timeout)
+            expected = f"(({a})*({a}))*({substitute_var(f2_z, 'z', arg)})"
+            if second is None or not same_value(exe, second, expected, var, timeout):
+                problems.append(f"cadeia dupla a={a} b={b}: {second!r} != a²f''(ax+b)={expected!r}")
+    return problems
+
+
+def check_number_mutation(exe, timeout):
+    """Mutação de NÚMEROS: literais trocados por formas equivalentes —
+    raízes, I, e, 999, cos(0), sin(pi), cos(2) como coeficiente. (a) eq
+    decide as equivalências nuas; (b) diff/intg devolvem o mesmo resultado
+    sob a mutação. Gaps conhecidos FORA do critério: sqrt(4) e sqrt(-1) /
+    exp(I*pi/2) não dobram no motor (mesma classe do gap de bases com
+    pi/radical em solve_affine) — intg(sqrt(4)*x^3) fecha, diff não."""
+    problems = []
+    for literal, form in [("0", "sin(pi)"), ("1", "cos(0)"), ("1", "999/999"),
+                          ("1", "exp(0)"), ("2", "exp(log(2))"), ("2", "1+1"),
+                          ("999", "1000-1"), ("999", "sqrt(999^2)"),
+                          ("e", "exp(1)"), ("pi", "arccos(-1)"), ("-1", "I*I")]:
+        # eq direto quando decide; senão same_value (expand -> pontos -> eq ->
+        # simplify: ex. I*I só dobra em simplify, não em eq).
+        if decide_eq(exe, literal, form, timeout) != "true" and \
+                not same_value(exe, literal, form, "x", timeout):
+            problems.append(f"{literal} != {form} (eq/same_value não provam)")
+    for op, original, mutated in [
+            ("diff", "x^3+1", "x^3+cos(0)"), ("diff", "x^3+1", "x^3+999/999"),
+            ("diff", "x^3+1", "x^3+sin(pi)"), ("diff", "e*x", "exp(1)*x"),
+            ("diff", "I*I*x^2", "-x^2"),
+            ("intg", "2*x^3", "sqrt(4)*x^3"), ("intg", "x^3+1", "x^3+cos(0)")]:
+        base = result_text(exe, f"{op}({original},x)", timeout)
+        mut = result_text(exe, f"{op}({mutated},x)", timeout)
+        if base is None or mut is None:
+            problems.append(f"{op}({original}) / {op}({mutated}): recusado "
+                            f"({base!r} / {mut!r})")
+            continue
+        if op == "intg":
+            base = base.removeprefix("<closed> ").removesuffix(" + C")
+            mut = mut.removeprefix("<closed> ").removesuffix(" + C")
+        if not same_value(exe, mut, base, "x", timeout):
+            problems.append(f"{op}({mutated})={mut!r} != {op}({original})={base!r}")
+    return problems
+
+
 def check_known_gaps(exe, timeout):
     """Gaps conhecidos: recusas/unknown HONESTAS (rc 0 com 'ausente' ou rc 1
     com recusa nomeada) — documentam o que o motor ainda não fecha, sem
     mascarar respostas erradas."""
     problems = []
     for cmd in ["intg(1/(1+x^2)^2, x)", "intg(sin(exp(x)), x)", "intg(erf(x^2), x)",
+                "intg(1/(1+cos(2)*x^2), x)",  # coeficiente racional fecha; transcendental recusa
                 "solve(exp(x^3)==exp(1), x)",
                 "solve(exp(sin(x))==exp(sin(1)), x)"]:
         rc, _out, _err = run(exe, ["-c", cmd], timeout)
@@ -494,6 +631,40 @@ def main() -> int:
             print("FALHOU inversion: " + "; ".join(problems))
         else:
             print("ok inversion (funcao no RHS e definicao fora)")
+    if selected("intg_affine"):
+        # 1/(1+x^2) fora daqui: base com pi/radical não expande (gap conhecido,
+        # como sqrt(3) em solve_affine) e a derivada do primitivo estoura o
+        # teto de profundidade do oráculo; já coberto em intg_by_diff.
+        for f, var in [("sin(x)", "x"), ("x^3", "x"), ("exp(x)", "x"),
+                       ("x^2+2*x", "x"), ("cos(x)", "x")]:
+            report(f"intg_affine[{f},{var}]",
+                   check_intg_affine(args.exe, f, var, args.timeout))
+    if selected("intg_diff_roundtrip"):
+        for f, var in [("x^3", "x"), ("sin(x)", "x"), ("x^2+2*x", "x"),
+                       ("exp(x)", "x"), ("z^3", "z")]:
+            report(f"intg_diff_roundtrip[{f},{var}]",
+                   check_intg_diff_roundtrip(args.exe, f, var, args.timeout))
+    if selected("intg_linear"):
+        for f, g, var in [("sin(x)", "cos(x)", "x"), ("x^2", "exp(x)", "x"),
+                          ("sin(x)", "x^3", "x")]:
+            report(f"intg_linear[{f}+{g},{var}]",
+                   check_intg_linear(args.exe, f, g, var, args.timeout))
+    if selected("var_rename"):
+        for f in ["x^3", "sin(x)", "exp(x)", "x^2+2*x"]:
+            report(f"var_rename[{f}]", check_var_rename(args.exe, f, args.timeout))
+    if selected("number_mutation"):
+        total += 1
+        problems = check_number_mutation(args.exe, args.timeout)
+        if problems:
+            failures += 1
+            print("FALHOU number_mutation: " + "; ".join(problems))
+        else:
+            print("ok number_mutation (raizes, I, e, 999, cos(0)/sin(pi))")
+    if selected("nested_diff"):
+        for f, var in [("x^3", "x"), ("sin(x)", "x"), ("exp(x)", "x"),
+                       ("x^2+2*x", "x"), ("z^3", "z")]:
+            report(f"nested_diff[{f},{var}]",
+                   check_nested_diff(args.exe, f, var, args.timeout))
     if selected("composition"):
         for outer, inner, var in [("erf", "2*exp(-x)+1", "x"), ("sin", "exp(x)", "x"),
                                   ("exp", "sin(x)", "x"), ("log", "1+x^2", "x"),

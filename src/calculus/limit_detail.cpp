@@ -1040,6 +1040,14 @@ std::optional<PointResult> lhopital_symbolic(const Expression& expression, const
                                              const Expression& target, DirectionKind direction,
                                              CanonBudget& budget, int depth);
 
+// [B4] Indeterminada 1^∞ por log-exp: base → 1 exato e lim(g·log(base)) FINITO ⇒
+// lim base^g = exp(lim g·log(base)). Cobre (1+x)^(1/x) → e: (1/x)·log(1+x) → 1 pelo
+// L'Hôpital recursivo. Só dispara quando o limite da base é PROVADO 1 (avaliação exata ou
+// continuidade simbólica) — base → 1 não provado segue ausência honesta.
+std::optional<PointResult> log_exp_power_limit(const Expression& expression, const Expression& variable,
+                                               const Rational& target, DirectionKind direction,
+                                               CanonBudget& budget, int depth);
+
 PointResult finite_limit(const Expression& expression, const Expression& variable,
                          const Rational& target, DirectionKind direction, CanonBudget& budget,
                          int lhopital_depth) {
@@ -1122,6 +1130,10 @@ PointResult finite_limit(const Expression& expression, const Expression& variabl
     leading_result.value = *leading;
     return leading_result;
   }
+  // [B4] 1^∞ via log-exp (base → 1 provado, g·log(base) finito): (1+x)^(1/x) → e.
+  if (const auto log_exp = log_exp_power_limit(expression, variable, target, direction, budget,
+                                               lhopital_depth))
+    return *log_exp;
   // L'Hôpital: 0/0 com derivadas computáveis (num'/den') — fecha 0/0 transcendentais em
   // pontos não-notáveis que cancel/squeeze/leading não cobrem. nullopt = segue o pipeline.
   if (const auto lhopital = lhopital_rational(expression, variable, target, direction, budget,
@@ -1135,6 +1147,41 @@ PointResult finite_limit(const Expression& expression, const Expression& variabl
   const auto key = canon_atom_key(variable, budget);
   if (!key) return result;
   return pole_route(parts->num, parts->den, atom_intern(*key), target, direction, budget);
+}
+
+std::optional<PointResult> log_exp_power_limit(const Expression& expression,
+                                               const Expression& variable, const Rational& target,
+                                               DirectionKind direction, CanonBudget& budget,
+                                               int depth) {
+  if (depth >= 3 || expression.type() != NodeType::Pow || ast_arg_count(expression) != 2)
+    return std::nullopt;
+  const Expression base = ast_arg_at(expression, 0);
+  const Expression exponent = ast_arg_at(expression, 1);
+  if (calc_detail::free_of(base, variable) || calc_detail::free_of(exponent, variable))
+    return std::nullopt;
+  const bool base_to_one =
+      [&] {
+        if (const EvVal v = eval_at(base, variable, target);
+            v.status == EvStatus::Value && v.value.is_one())
+          return true;
+        if (const auto sym = symbolic_continuity(base, variable, canon_rat_expr(target)))
+          return expr_equal(*sym, number(1));
+        return false;
+      }();
+  if (!base_to_one) return std::nullopt;
+  const Expression inner = calc_detail::fold_exact(
+      make_mul({exponent, make_fn(FnKind::Log, {base})}));
+  const PointResult inner_limit =
+      finite_limit(inner, variable, target, direction, budget, depth + 1);
+  if (inner_limit.status != LimitStatus::Exists || !inner_limit.value.has_value() ||
+      is_extended(*inner_limit.value))
+    return std::nullopt;   // lim g·log(base) infinito/inexistente: fora desta regra
+  PointResult result;
+  result.status = LimitStatus::Exists;
+  result.value = calc_detail::fold_exact(make_fn(FnKind::Exp, {*inner_limit.value}));
+  TRACE_STEP("limit/log_exp", expression, *result.value,
+             "1^inf via log-exp: base->1 provado e lim g*log(base) finito => exp(lim)");
+  return result;
 }
 
 // [DEF-INF] cauda exponencial fechada: f = c·e^{a·x+b} com u afim em x (a ≠ 0). Em ±∞ o expoente
@@ -1197,6 +1244,15 @@ std::optional<Expression> exponential_tail(const Expression& expression, const E
      * só converte ausências em fatos provados. Log de argumento afim também é dominado pela
      * exponencial (log(x)·e^{−x} -> 0): aceito na mesma classe de fator dominado. */
     if (polynomial_factor(factor, variable)) continue;
+    /* [B4] Recíproca de polinômio (x⁻², (1+x²)⁻¹): também dominada pela exponencial
+     * crescente — exp(x)/x² → +∞ em +∞. Sem isto, só o numerador polinômio era aceito
+     * e a razão caía em Unknown apesar de o teorema ser o mesmo. */
+    if (factor.type() == NodeType::Pow && ast_arg_count(factor) == 2) {
+      const auto pw = ast_arg_at(factor, 1).try_rational();
+      if (pw && pw->is_integer() && pw->is_negative() &&
+          polynomial_factor(ast_arg_at(factor, 0), variable))
+        continue;
+    }
     if (factor.type() == NodeType::Fn && factor.fn_kind() == FnKind::Log &&
         ast_arg_count(factor) == 1 && affine_slope_sign(ast_arg_at(factor, 0), variable))
       continue;

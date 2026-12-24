@@ -241,13 +241,11 @@ capturado atual até a correção ser decidida).
   ilha numérica é aproximada por contrato). GT `N[E,7]=2.7182818...` ⇒ arredondamento
   2.718282 confere dígito a dígito. PASS.
 - **32_numv_sen1** — sen(1 rad) ≈ 0.841471. GT `N[Sin[1],7]=0.84147098...` ⇒ 0.841471. PASS.
-- **33_numv_recusa_racional** — numv(1/3) → RECUSADO. ESPERADO: o motor devolve o próprio
-  racional exato; rotulá-lo como aproximado afirmaria mais do que o motor disse — recusa
-  honesta é a saída correta (cf. op_numeric: "Rotular como aproximado afirmaria mais do
-  que o motor disse"). no-gt. Nota: find_root/n_sum existem na biblioteca mas NÃO estão na
-  superfície de dispatch do REPL (grep em symmath_adapter.cpp) — cobertos aqui pela ilha
-  numv; expectativa falsa evitada por registro. PASS (recusa esperada).
-- **69_numv_pi_e_recusa** — numv(pi)/numv(e): golden ATUALIZADO na missão [TRANSCENDENTES]
+- **33_numv_recusa_racional** — RE-PIN (dez/2026): numv é para TUDO avaliável (decisão do
+  dono): numv(1/3) agora publica `~0.333333` rotulado `[aproximado] <machine-approximation>`
+  (trilha double da lib, cota de erro 0.0 — o racional é exato por construção; a conversão
+  para double é rotulada, sem promoção silenciosa). A recusa histórica ("puro-exato não
+  publica") foi erro de design da porta, não ausência do motor. no-gt. PASS.
   (passo 3 do roadmap, decisão do dono "Digitação de transcendentes: Aprovar com restrições", ver
   docs/transcendentes_digitados.md). O expect HISTÓRICO era a recusa `<transcendent_not_digitized>`
   ([NUMV/NOME]) — semântica honesta da época: MEDIDO (evidence/probe_pi.cpp) n_value(pi,16)/n_value(e,16)
@@ -257,7 +255,7 @@ capturado atual até a correção ser decidida).
   inteiros, cotas rigorosas), publicada rotulada `[aproximado] <machine-approximation>` com
   precisão solicitada-vs-efetiva, arredondamento e cota de erro nas condições. A promoção para
   [exato] continua PROIBIDA (exact=false por construção; pins td08 da lib). Fronteiras intactas:
-  numv(1/3) segue recusado com qualificador vazio (corpus 33); numv(exp(1)) segue ~2.718282
+  numv(1/3) agora publica `~0.333333` rotulado (re-pin [NUMV-TUDO], corpus 33); numv(exp(1)) segue ~2.718282
   (rota própria de n_evaluate); COMPOSTAS seguem com a recusa histórica (caso 111).
   GT medido pelo oráculo local: N[Pi,7]/N[E,7] (arquivo .gt.txt do caso irmão 110) confere os 7
   dígitos publicados dígito a dígito (mesma convenção do caso 31). PASS.
@@ -677,7 +675,7 @@ deq_drop_zero_terms), de modo que y″+0·x·y==0 chega como y″=0; o golden an
   nem chama de aproximado o exato). no-gt (recusa de contrato; WL daria -1.. sem rótulo da casa).
   RE-PIN (2026-12): numv_eval passou a avaliar Complex (partes re/im com cota em módulo) e
   potência fracionária real; `numv(i*i)` agora publica `~-1.000000+~0.000000i` rotulado
-  `[aproximado]` (capacidade nova). O par `numv(-1)` segue recusando (exato puro).
+  `[aproximado]` (capacidade nova). RE-PIN [NUMV-TUDO]: o par `numv(-1)` também publica `~-1.000000` (puro-exato via trilha double rotulada).
 - **122_numv_gaussiano_aninhado** — Q(i) com argumento COMPOSTO (potência de soma complexa):
   `numv((1+i)^2)` → `[exato] 2 * i` <trajetoria_exata_qi> — (1+i)² = 1+2i+i² = 2i (hand-check ✓);
   re/im Rigorous erro zero autoriza [exato] (regra da ilha do 106). O oráculo local dá aproximação

@@ -172,8 +172,14 @@ OptimizationResult assemble_result(const SearchState& state, bool converged) {
 OptimizationResult find_minimum(const Expression& objective, const std::vector<StartPoint>& starts,
                                 const std::vector<Expression>& constraints,
                                 const NumericOptions& options) {
-  // GAP: restrições não implementadas — ignorá-las produziria ótimo inviável; ausência declarada.
-  if (!constraints.empty()) return OptimizationResult{};
+  // [B1] Restrições não implementadas — ignorá-las produziria ótimo inviável. A ausência
+  // agora carrega o motivo nomeado "unsupported_constraints", distinto de NotConverged
+  // (a busca não rodou) e de outras ausências (partida/objetivo fora do amostrável).
+  if (!constraints.empty()) {
+    OptimizationResult refused;
+    refused.reason = "unsupported_constraints";
+    return refused;
+  }
   const auto state = run_pattern_search(objective, starts, options);
   if (!state) return OptimizationResult{};        // ausência: partida/objetivo fora do amostrável
   return assemble_result(*state, below_resolution(*state));

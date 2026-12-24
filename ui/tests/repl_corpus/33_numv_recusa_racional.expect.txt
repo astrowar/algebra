@@ -1,1 +1,6 @@
-numv(1/3)recusado: operacao nao suportada pelo motor
+numv(1/3)[aproximado] <machine-approximation> ~0.333333
+condicoes:
+metodo:produto_valores_parciais
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=0.0e+00

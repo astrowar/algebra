@@ -60,6 +60,7 @@
 #include <cstdio>
 #include "symmath/calculus/limit.hpp"
 #include "symmath/core/trap.hpp"
+#include "symmath/numeric/transcendent.hpp"   // [A3] numv_eval: sinal rigoroso de coeficientes
 
 #include <optional>
 #include <vector>
@@ -571,30 +572,11 @@ std::optional<std::pair<Expression, Rational>> quadratic_term_shape(const Expres
   return std::make_pair(*base, coefficient);
 }
 
-// Raiz quadrada inteira EXATA por busca binária em inteiros (determinística, sem float).
-std::optional<long long> exact_isqrt(long long value) {
-  if (value < 0) return std::nullopt;
-  long long low = 0;
-  long long high = value;
-  while (low < high) {
-    const long long mid = low + (high - low + 1) / 2;
-    if (mid > 0 && mid > value / mid) high = mid - 1;
-    else low = mid;
-  }
-  return low * low == value ? std::optional<long long>{low} : std::nullopt;
-}
-
-// Raiz racional exata de r ≥ 0: numerador e denominador ambos quadrados perfeitos. O que não
-// dobra exatamente devolve ausência — nunca aproximação float (política fold_exact do módulo).
+// [R2] Raiz racional exata: delega ao dono único detail::exact_sqrt (internal/sqrt_detail) —
+// antes havia reimplementação local com teto long long; a delegação remove o teto sem mudar
+// o contrato (negativo ⇒ nullopt, não quadrado perfeito ⇒ nullopt, zero ⇒ 0).
 std::optional<Rational> rational_square_root(const Rational& value) {
-  if (value.is_negative()) return std::nullopt;
-  const auto& num = value.numerator();
-  const auto& den = value.denominator();
-  if (!num.fits_long_long() || !den.fits_long_long()) return std::nullopt;
-  const auto root_num = exact_isqrt(num.to_long_long());
-  const auto root_den = exact_isqrt(den.to_long_long());
-  if (!root_num || !root_den || *root_den == 0) return std::nullopt;
-  return Rational{*root_num, *root_den};   // construtor explícito (long long, long long)
+  return detail::exact_sqrt(value);
 }
 
 // --- [DEC-29] Discriminante simbólico NEGATIVO: rota atan da soma-de-quadrados ---------------------
@@ -883,6 +865,110 @@ std::optional<Expression> row_atan_declared_square(const Expression& e, const Ex
   TRACE_STEP("integrate/row_atan_declared_square", e, primitive,
              "BUG-INT grupo 6: A·u²+b² com positive(b) no canal de hipoteses → N·atan(k·u/b)/(k·m·b)");
   return primitive;
+}
+
+// --- [A3] 1/(C + a·x²) com a/C NÃO-racionais (transcendentais): a rota quadrática racional
+// (row_rational) só admite coeficientes em Q. Para a, C livres de x com SINAIS PROVADOS:
+//   sinais iguais:  ∫dx/(C + a·x²) = s/√(A·Cc) · atan(√(A/Cc)·x),  A=|a|, Cc=|C|, s=sign(a)
+//   sinais opostos: ∫dx/(C + a·x²) = s/(2√(A·Cc)) · log((√A·x − √Cc)/(√A·x + √Cc))
+// (ambas verificadas por derivação: a forma logarítmica evita artanh, ausente do catálogo).
+// O sinal vem de: racional exato, hipótese declarada, ou numv_eval com cota de erro
+// (|valor| > cota ⇒ sinal provado — mesmo critério de inequality_solve.cpp). Símbolo sem
+// declaração segue ausência honesta: escolher atan vs log por palpite seria afirmação falsa.
+// A proposta passa pelo oráculo de confirmação no topo (verified_primitive).
+int proven_sign(const Expression& e, const Assumptions& assumptions) {
+  if (const auto rat = e.try_rational()) return rat->sign();
+  if (assumptions.has_positive(e)) return 1;
+  if (assumptions.has_negative(e)) return -1;
+  if (has_free_symbol(e)) return 0;   // símbolo só decide por declaração
+  const NumvEvaluated eval = numv_eval(e, 20);
+  if (eval.available && !eval.is_complex && eval.value.is_machine()) {
+    if (const auto v = eval.value.to_double(); v && std::fabs(*v) > eval.absolute_error_bound)
+      return *v < 0.0 ? -1 : 1;
+  }
+  return 0;
+}
+
+// Lê um termo quadrático em x: Pow(x,2) (coeficiente 1), x·x, ou Mul{a, Pow(x,2)} com a livre
+// de x. Devolve a (coeficiente, expressão) ou nullopt.
+std::optional<Expression> quadratic_coeff_in_x(const Expression& term, const Expression& x) {
+  const Rational two{2};
+  if (term.type() == NodeType::Pow && ast_arg_count(term) == 2) {
+    if (const auto power = ast_arg_at(term, 1).try_rational();
+        power && *power == two && expr_equal(ast_arg_at(term, 0), x))
+      return number(1);
+    return std::nullopt;
+  }
+  if (term.type() != NodeType::Mul) return std::nullopt;
+  std::vector<Expression> factors;
+  canon_flatten(term, NodeType::Mul, factors);
+  Expression coeff = number(1);
+  int x_count = 0;
+  for (const Expression& factor : factors) {
+    if (expr_equal(factor, x)) { ++x_count; continue; }
+    if (factor.type() == NodeType::Pow && ast_arg_count(factor) == 2) {
+      if (const auto power = ast_arg_at(factor, 1).try_rational();
+          power && *power == two && expr_equal(ast_arg_at(factor, 0), x)) { x_count += 2; continue; }
+    }
+    if (!free_of(factor, x)) return std::nullopt;
+    coeff = fold_exact(make_mul({coeff, factor}));
+  }
+  if (x_count != 2) return std::nullopt;
+  return coeff;
+}
+
+std::optional<Expression> row_atan_transcendental_coeff(const Expression& e, const Expression& x,
+                                                        const IntegRun& options) {
+  const auto reciprocal = split_reciprocal(e, &options.assumptions);
+  if (!reciprocal || reciprocal->denominator.type() != NodeType::Add ||
+      ast_arg_count(reciprocal->denominator) != 2)
+    return std::nullopt;
+  Expression numerator = number(1);
+  for (const Expression& factor : reciprocal->numerators) {
+    if (!free_of(factor, x)) return std::nullopt;
+    numerator = fold_exact(make_mul({numerator, factor}));
+  }
+  for (int slot = 0; slot < 2; ++slot) {
+    const Expression quad_term = ast_arg_at(reciprocal->denominator, static_cast<std::size_t>(slot));
+    const Expression constant_term =
+        ast_arg_at(reciprocal->denominator, static_cast<std::size_t>(1 - slot));
+    const auto a = quadratic_coeff_in_x(quad_term, x);
+    if (!a || !free_of(constant_term, x) || constant_term.type() == NodeType::Symbol &&
+        expr_equal(constant_term, x))
+      continue;
+    const int sign_a = proven_sign(*a, options.assumptions);
+    const int sign_c = proven_sign(constant_term, options.assumptions);
+    if (sign_a == 0 || sign_c == 0) continue;
+    const Expression magnitude_a =
+        sign_a > 0 ? *a : fold_exact(make_mul({number(-1), *a}));
+    const Expression magnitude_c =
+        sign_c > 0 ? constant_term : fold_exact(make_mul({number(-1), constant_term}));
+    const Expression ac = fold_exact(make_mul({magnitude_a, magnitude_c}));
+    const Expression ac_inv_sqrt = make_pow(ac, rational(-1, 2));
+    /* UMA só família de radical (base A·Cc): √(A/Cc) = A/√(A·Cc) e o quociente logarítmico
+     * divide-se por √Cc — o provador de radicais vigente prova identidades de uma família;
+     * com √(A) e √(Cc) separados a confirmação do oráculo falhava (medido em pi+2x²). */
+    const Expression scaled_x = fold_exact(make_mul({magnitude_a, ac_inv_sqrt, x}));
+    Expression primitive;
+    if (sign_a == sign_c) {
+      const Expression coeff = fold_exact(make_mul({number(sign_a), ac_inv_sqrt}));
+      primitive = fold_exact(make_mul({coeff, make_fn(FnKind::ArcTan, {scaled_x})}));
+    } else {
+      const Expression minus = fold_exact(make_add({scaled_x, number(-1)}));
+      const Expression plus = fold_exact(make_add({scaled_x, number(1)}));
+      const Expression body = fold_exact(make_add({make_fn(FnKind::Log, {minus}),
+                                                   make_mul({number(-1), make_fn(FnKind::Log, {plus})})}));
+      const Expression coeff =
+          fold_exact(make_mul({number(sign_a), rational(1, 2), ac_inv_sqrt}));
+      primitive = fold_exact(make_mul({coeff, body}));
+    }
+    primitive = fold_exact(make_mul({primitive, numerator}));
+    TRACE_STEP("integrate/A3_transcendental_coeff", e, primitive,
+               "1/(C + a·x²) com sinais provados: atan (sinais iguais) ou log (opostos); "
+               "confirmação pelo oráculo no topo");
+    return primitive;
+  }
+  return std::nullopt;
 }
 
 /* [EXEC-fusao-row §14.3-passo-2 / REVERTIDO-MEDIDO] A perna SQ-CIRCLE estava marcada para
@@ -1281,10 +1367,44 @@ std::optional<Expression> proper_primitive(const calc_integ::ProperPlan& plan, c
 }
 
 std::optional<Expression> row_rational(const Expression& e, const Expression& x, int depth,
+                                       const calc_integ::IntegrationTrail& trail, const IntegRun& options);
+
+// [B2] Denominador elevado a potência negativa ≥2, ex.: (1+x²)^(−2): split_reciprocal só
+// reconhece Pow(base, −1) (o ramo genérico exige nonzero(base) declarado). Expandir a base
+// uma vez — (1+x²)² = 1+2x²+x⁴ — entrega o denominador polinomial à via INT-03
+// (square_quadratic_candidate), que já provava a recorrência de redução. Recursão única:
+// a forma expandida é Pow(polynomial, −1), fora do padrão desta expansão.
+std::optional<Expression> expand_reciprocal_power(const Expression& e, const Expression& x,
+                                                  int depth, const calc_integ::IntegrationTrail& trail,
+                                                  const IntegRun& options) {
+  std::vector<Expression> factors;
+  if (e.type() == NodeType::Mul) canon_flatten(e, NodeType::Mul, factors);
+  else factors.push_back(e);
+  for (std::size_t i = 0; i < factors.size(); ++i) {
+    if (factors[i].type() != NodeType::Pow || ast_arg_count(factors[i]) != 2u) continue;
+    const auto expo = ast_arg_at(factors[i], 1).try_rational();
+    if (!expo || !expo->is_integer() || !expo->is_negative() ||
+        !expo->numerator().fits_long_long())
+      continue;
+    const long long k = -expo->numerator().to_long_long();
+    if (k < 2 || k > 8) continue;
+    const Expression base = ast_arg_at(factors[i], 0);
+    if (free_of(base, x)) continue;
+    const Expression expanded_den = expand(make_pow(base, number(k)));
+    if (expanded_den.is_null() || expr_equal(expanded_den, make_pow(base, number(k))))
+      continue;
+    factors[i] = make_pow(expanded_den, number(-1));
+    return row_rational(factors.size() == 1 ? factors.front() : make_mul(factors), x, depth + 1,
+                        trail, options);
+  }
+  return std::nullopt;
+}
+
+std::optional<Expression> row_rational(const Expression& e, const Expression& x, int depth,
                                        const calc_integ::IntegrationTrail& trail, const IntegRun& options) {
   // [SR-14] hipóteses-plumbadas: a rota-de-parciais-também-consume-a-estrutura-recíproca-generic.
   const auto reciprocal = split_reciprocal(e, &options.assumptions);
-  if (!reciprocal) return std::nullopt;
+  if (!reciprocal) return expand_reciprocal_power(e, x, depth, trail, options);
   const Expression numer = reciprocal->numerators.empty()
                                ? number(1)
                                : fold_exact(make_mul(reciprocal->numerators));
@@ -1807,6 +1927,9 @@ std::optional<Expression> integrate_node(const Expression& e_in, const Expressio
     case NodeType::Mul:
       if (const auto atan_row = row_atan(e, x, options)) return atan_row;
       if (const auto rational = row_rational(e, x, depth, trail, options)) return rational;
+      /* [A3] coeficientes transcendentes: depois de row_rational, para os racionais
+         * manterem a forma histórica. */
+      if (const auto trans = row_atan_transcendental_coeff(e, x, options)) return trans;
       if (const auto param_quad = row_param_quadratic(e, x)) return param_quad;
       if (const auto split = row_reciprocal_split(e, x, depth, trail, options)) return split;
       if (const auto combined = row_exponent_combine(e, x, depth, trail, options)) return combined;
@@ -1830,6 +1953,9 @@ std::optional<Expression> integrate_node(const Expression& e_in, const Expressio
     case NodeType::Pow:   // mesma precedência das recíprocas em forma Pow pura (x^-1 etc.)
       if (const auto atan_row = row_atan(e, x, options)) return atan_row;
       if (const auto rational = row_rational(e, x, depth, trail, options)) return rational;
+      /* [A3] coeficientes transcendentes: depois de row_rational, para os racionais
+         * manterem a forma histórica. */
+      if (const auto trans = row_atan_transcendental_coeff(e, x, options)) return trans;
       if (const auto param_quad = row_param_quadratic(e, x)) return param_quad;
       if (const auto split = row_reciprocal_split(e, x, depth, trail, options)) return split;
       if (const auto sqrt_row = row_sqrt_quadratic(e, x, depth, trail, options)) return sqrt_row;

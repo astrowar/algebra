@@ -7,7 +7,7 @@ As armadilhas medidas nesta plataforma (flags, stack, serial, flash) estão em
 
 | Sketch | O que é |
 |---|---|
-| `repl_cardputer_slim/` | REPL COMPLETO: teclado+tela, parser/sessão do `ui/` + lib `symmath/`. Tiering Round 1: EDO simbólico, recorrência, `n_minimize`, eigen e LP foram EXCLUÍDOS e viram recusas nomeadas em `src/glue/slim_stubs.cpp` (ver `repl_cardputer_slim.ino`). |
+| `repl_cardputer_slim/` | REPL COMPLETO: teclado+tela, parser/sessão do `ui/` + lib `symmath/`. Tiering Round 1: EDO simbólico, recorrência, `n_minimize`, eigen e LP foram EXCLUÍDOS e viram recusas nomeadas em `src/glue/slim_stubs.cpp` (ver `repl_cardputer_slim.ino`). **A cópia de lib em `src/lib/` é um snapshot vendorizado CONGELADO e já divergente de `src/`** (ex.: falta Si/Ei/Beta e Lambert W) — não é gerada por `sync_nolib_ui.sh` (que só sincroniza `repl_nolib/src/ui/`); sincronizar à mão quando necessário, nunca presumir paridade. |
 | `repl_nolib/` | Mesma casca UI mas engine stub: toda operação matemática é recusada com nome (`src/engine_stub.cpp`). Serve para bissecionar a camada de UI sem biblioteca. A cópia de `ui/` em `src/ui/` é **gerada** por `sync_nolib_ui.sh` — nunca editar à mão. |
 
 ## Toolchain (medido)

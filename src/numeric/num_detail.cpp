@@ -14,6 +14,20 @@
 namespace symmath {
 namespace num_detail {
 
+// [R3] Si(x) por série de Taylor: Σ (−1)^k x^{2k+1}/((2k+1)(2k+1)!), recorrência de termos;
+// teto de 80 termos com critério de convergência (termo < 1e-14·(1+|soma|)). nullopt =
+// não-convergência ⇒ DomainError no chamador (ausência honesta, nunca valor parcial).
+std::optional<double> si_taylor(double arg) {
+  double term = arg;
+  double result = term;
+  for (int k = 0; k < 80; ++k) {
+    term = -term * (arg * arg) / ((2.0 * k + 2.0) * (2.0 * k + 3.0));
+    result += term;
+    if (std::fabs(term) < 1e-14 * (1.0 + std::fabs(result))) return result;
+  }
+  return std::nullopt;
+}
+
 FnDigitization fn_double(FnKind kind, double arg) {
   if (kind == FnKind::Log && arg <= 0.0) return FnDigitization{FnDigitization::Status::DomainError};
   const double magnitude = std::fabs(arg);
@@ -35,17 +49,9 @@ FnDigitization fn_double(FnKind kind, double arg) {
     case FnKind::Gamma: result = std::tgamma(arg); break;   // polo em inteiros <= 0 -> inf -> DomainError
     case FnKind::Erf: result = std::erf(arg); break;
     case FnKind::Si: {
-      // Si(x) por série de Taylor: Σ (−1)^k x^{2k+1}/((2k+1)(2k+1)!), recorrência de termos;
-      // teto de 80 termos com critério de convergência (termo < 1e-14·(1+|soma|)).
-      double term = arg;
-      result = term;
-      bool converged = false;
-      for (int k = 0; k < 80; ++k) {
-        term = -term * (arg * arg) / ((2.0 * k + 2.0) * (2.0 * k + 3.0));
-        result += term;
-        if (std::fabs(term) < 1e-14 * (1.0 + std::fabs(result))) { converged = true; break; }
-      }
-      if (!converged) return FnDigitization{FnDigitization::Status::DomainError};
+      const auto si = si_taylor(arg);
+      if (!si) return FnDigitization{FnDigitization::Status::DomainError};
+      result = *si;
       break;
     }
     case FnKind::LambertW: {

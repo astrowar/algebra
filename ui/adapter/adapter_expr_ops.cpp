@@ -786,7 +786,9 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
       }
       const NumvEvaluated rec =
           numv_eval(args[0], requested_digits);
-      if (rec.available && rec.origin == NumericOrigin::MachineApproximation) {
+      /* [NUMV-TUDO] numv é para tudo avaliável (decisão do dono): inclusive o puro-exato
+       * (999 -> ~999, 1/2 -> ~0.5) — publica-se a trilha double de qualquer rec disponível. */
+      if (rec.available && (rec.is_complex || rec.value.to_double().has_value())) {
         *out = rec.is_complex
                    ? complex_number(approximate(Numeric{rec.complex_re}),
                                     approximate(Numeric{rec.complex_im}))

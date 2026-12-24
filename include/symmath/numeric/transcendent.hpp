@@ -128,8 +128,9 @@ struct NumvEvaluated {
 
 // Avalia root estruturalmente. `bindings` (opcional, molde Replacement {from=símbolo, to=valor})
 // transporta os símbolos da sessão com binding numérico; omissos ⇒ TODO símbolo é livre e recusa
-// nomeada. O chamador decide o QUE publicar: a face REPL publica SOMENTE a trilha aproximada
-// rotulada (puro-exato segue a recusa histórica de numv); a trilha exata é contrato p/ consumers.
+// nomeada. O chamador decide o QUE publicar: a face REPL publica a trilha double de TUDO
+// avaliável (inclusive o puro-exato, convertido com cota de erro — decisão do dono,
+// dez/2026: numv é para tudo); a trilha exata segue contrato p/ consumers.
 SYMMATH_API NumvEvaluated numv_eval(const Expression& root, long long requested_digits,
                                     const std::vector<Replacement>* bindings = nullptr);
 

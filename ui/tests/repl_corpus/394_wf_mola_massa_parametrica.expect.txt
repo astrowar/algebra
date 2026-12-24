@@ -1,6 +1,6 @@
 m=2[exato] 2
 k=8[exato] 8
-w=sqrt(k/m)[exato] 4^(1/2)
+w=sqrt(k/m)[exato] 2
 numv(w)[aproximado] ~2.000000
 w=2[exato] 2
 dsolve(D(y,t,2)+w^2*y==0,y,t)[exato] <constcoef> cos(2 * t) * C1 + sin(2 * t) * C2

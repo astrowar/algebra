@@ -42,6 +42,14 @@ Expression fold_exact(const Expression& expr);
 std::optional<Expression> lambert_self_identity(FnKind kind,
                                                 const std::vector<Expression>& children);
 
+// [A2] Dobra de potências de base RACIONAL com expoente RACIONAL exato (4^(1/2) -> 2,
+// 8^(1/3) -> 2, (1/4)^(1/2) -> 1/2, (-8)^(1/3) -> -2): percurso bottom-up que só substitui
+// um nó Pow quando num_detail::exact_power/exact_rational_power PROVA o valor (raiz n-ésima
+// inteira auto-conferida; base negativa só com índice ímpar — ramo real). Expoentes na forma
+// do parser (1/2 = mul(1, pow(2,-1))) são lidos como racional literal. Não dobra o que não é
+// potência perfeita (2^(1/2) fica) nem base negativa com índice par (ramo complexo: A4/A5).
+Expression fold_rational_powers(const Expression& expr);
+
 // Folds por cabeça (chamados por fold_exact; uso geral quando só a cabeça Add/Mul/Pow é
 // necessária — ex.: soma de expoentes em integrate.cpp usa fold_sum direto, sem montar Add).
 Expression fold_sum(const std::vector<Expression>& terms);

@@ -4,6 +4,9 @@ cmake_minimum_required(VERSION 3.16)
 # project() e só quando CMAKE_CXX_COMPILER ainda não está definido: um -D explícito
 # (cache ou CLI, ex.: clang++ ou MinGW) sempre vence, e sem g++-13 a detecção padrão
 # do CMake decide. Build-dirs já configurados mantêm o compilador em cache.
+# Host Clang: o clang 14 pega os headers do libstdc++ 13 (C++23 que ele não
+# suporta) — usar -nostdinc++ com headers do libstdc++ 11 (precedente em
+# build-embed-clang); por isso GCC 13 é o padrão no host.
 if(NOT DEFINED CMAKE_CXX_COMPILER)
   find_program(SYMMATH_GXX_13 g++-13)
   if(SYMMATH_GXX_13)
@@ -395,10 +398,20 @@ add_executable(symmath_math_solver
   tests/solver_recurrence_test.cpp        # [SPRINT-2/F3] solve_linear_recurrence (pins D1 cap 6)
   tests/solver_canon_nonzero_test.cpp)    # [CANON-NONZERO-SOLVER] forma canônica nonzero(b) no canal de condições
 target_sources(symmath_math_solver PRIVATE
-  tests/solver_cardano_test.cpp)           # [CARDANO] ramos Trig/Multiple/Real sob Radicals
+  tests/solver_cardano_test.cpp           # [CARDANO] ramos Trig/Multiple/Real sob Radicals
+  tests/solver_exp_family_test.cpp)        # [B3] famílias de injetividade exp (afim/quad/cúbica-p0)
 target_link_libraries(symmath_math_solver PRIVATE symmath)
 add_test(NAME math_solver COMMAND symmath_math_solver solver)
 set_tests_properties(math_solver PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
+
+# Paridade SymPy: análogos C++ dos testes do SymPy (docs/sympy_parity_tracker.md;
+# não-equivalências em FUTURE.md). Família própria: cobre algebra+calculus+solver.
+add_executable(symmath_sympy_parity
+  tests/runner_sympy_parity.cpp
+  tests/sympy_parity_test.cpp)
+target_link_libraries(symmath_sympy_parity PRIVATE symmath)
+add_test(NAME sympy_parity COMMAND symmath_sympy_parity sympy)
+set_tests_properties(sympy_parity PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
 
 # Família algebra — REATIVADA pela fatia F4 (domínio AlgebraicNumber). O alvo ctest histórico
 # `math_algebra` é âncora R3; as demais suítes algebra_* seguem na fila de reescrita e entram NESTE

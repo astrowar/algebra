@@ -5,5 +5,10 @@ metodo:produto_complexo
 precisao:solicitada=16;efetiva=15
 arredondamento:ieee754-round-nearest
 erro_acotado:max=0.0e+00
-numv(-1)recusado: operacao nao suportada pelo motor
+numv(-1)[aproximado] <machine-approximation> ~-1.000000
+condicoes:
+metodo:folha_exata
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=0.0e+00
 q[exato] q

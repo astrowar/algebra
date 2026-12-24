@@ -480,6 +480,60 @@ Expression fold_product(const std::vector<Expression>& factors) {   // [CONSTREF
   return rest.size() == 1 ? rest.front() : make_mul(rest);
 }
 
+// Racional literal de uma forma FECHADA em aritmética racional pura (Rational, Add/Mul de
+// literais, Pow de inteiro por inteiro): lê a forma do parser sem tocar símbolos/constantes.
+// Usada só para reconhecer expoente/base literais em fold_rational_powers.
+std::optional<Rational> literal_rational_of(const Expression& expr) {
+  if (const auto value = expr.try_rational()) return value;
+  if (expr.type() == NodeType::Add || expr.type() == NodeType::Mul) {
+    Rational acc{expr.type() == NodeType::Add ? 1 : 0};
+    bool first = true;
+    for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
+      const auto part = literal_rational_of(ast_arg_at(expr, i));
+      if (!part) return std::nullopt;
+      acc = first ? *part
+                  : expr.type() == NodeType::Add ? canon_rat_add(acc, *part)
+                                                 : canon_rat_mul(acc, *part);
+      first = false;
+    }
+    return acc;
+  }
+  if (expr.type() == NodeType::Pow && ast_arg_count(expr) == 2) {
+    const auto base = literal_rational_of(ast_arg_at(expr, 0));
+    const auto power = literal_rational_of(ast_arg_at(expr, 1));
+    if (!base || !power || !power->is_integer() ||
+        !power->numerator().fits_long_long())
+      return std::nullopt;
+    return num_detail::exact_power(*base, power->numerator().to_long_long());
+  }
+  return std::nullopt;
+}
+
+Expression fold_rational_powers(const Expression& expr) {
+  if (expr.is_null() || ast_arg_count(expr) == 0) return expr;
+  std::vector<Expression> children;
+  children.reserve(ast_arg_count(expr));
+  bool changed = false;
+  for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
+    const Expression child = ast_arg_at(expr, i);
+    const Expression folded = fold_rational_powers(child);
+    if (!folded.is_null() && folded != child) changed = true;
+    children.push_back(folded.is_null() ? child : folded);
+  }
+  Expression rebuilt = changed ? Expression(rebuild_node(expr, children, "fold_rational_powers"))
+                               : expr;
+  if (rebuilt.type() != NodeType::Pow || ast_arg_count(rebuilt) != 2) return rebuilt;
+  const auto base = literal_rational_of(ast_arg_at(rebuilt, 0));
+  const auto power = literal_rational_of(ast_arg_at(rebuilt, 1));
+  if (!base || !power) return rebuilt;
+  if (base->is_zero() && power->is_zero()) return rebuilt;   // 0^0: política DEC-09 (indeterminado)
+  if (power->is_integer() && !power->numerator().fits_long_long()) return rebuilt;
+  const std::optional<Rational> value = power->is_integer()
+      ? num_detail::exact_power(*base, power->numerator().to_long_long())
+      : num_detail::exact_rational_power(*base, *power);
+  return value ? canon_rat_expr(*value) : rebuilt;
+}
+
 Expression fold_pow(const Expression& expr) {
   if (ast_arg_count(expr) != 2) return expr;
   const Expression base = fold_exact(ast_arg_at(expr, 0));

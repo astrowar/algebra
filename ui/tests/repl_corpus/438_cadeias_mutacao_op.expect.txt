@@ -433,7 +433,7 @@ eval(sin(-z))[exato] sin(4)
 eval(cos(z))[exato] cos(-4)
 eval(cos(-z))[exato] cos(4)
 eval(sqrt(z))[exato] (-4)^(1/2)
-eval(sqrt(-z))[exato] 4^(1/2)
+eval(sqrt(-z))[exato] 2
 eval(erf(z))[exato] erf(-4)
 eval(erf(-z))[exato] erf(4)
 eval(si(z))[exato] si(-4)
@@ -785,7 +785,7 @@ eval(exp(z) * log(z))[exato] exp(11) * log(11)
 eval(log(exp(z)))[exato] 11
 eval(exp(log(z)))[exato] 11
 eval(sin(z^2))[exato] sin(121)
-eval(sqrt(z^2))[exato] 121^(1/2)
+eval(sqrt(z^2))[exato] 11
 eval(abs(z - z))[exato] 0
 eval(sin(z) * cos(z))[exato] sin(11) * cos(11)
 eval(exp(z) / exp(z))[exato] 1

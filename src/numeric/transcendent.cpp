@@ -603,6 +603,45 @@ NumvStep numv_fractional_power(const NumvTrack& base, const Rational& exponent) 
   return numv_step_ok(out);
 }
 
+/* Potência fracionária de RAMO PRINCIPAL z^a = exp(a·Log z), Log com arg ∈ (−π, π]: cobre base
+ * NEGATIVA real (sqrt(-1)=I, (-4)^(1/2)=2I) e base complexa geral — o caso que
+ * numv_fractional_power recusa. Exige o disco de erro inteiro longe de 0 (r − δ > 0): em 0 o
+ * argumento é indeterminado e a recusa nomeada permanece. Cota: |d/dz z^a| = |a|·|z|^{a−1} =
+ * |a|·|y|/|z| ⇒ Δy ≤ |a|·|y|/|z|·δ + ε·|y| (pior caso radial; o ângulo entra pelo mesmo fator,
+ * pois |d z^a| = |a|·|z|^{a−1}·|dz| em módulo). */
+NumvStep numv_principal_complex_power(const NumvTrack& base, const Rational& exponent) {
+  double re = 0.0;
+  double im = 0.0;
+  double delta = 0.0;
+  if (base.complex_ok) {
+    re = base.approx_re;
+    im = base.approx_im;
+    delta = base.complex_error;
+  } else if (base.approx_ok) {
+    re = base.approx_value;
+    delta = base.approx_error;
+  } else {
+    return numv_step_fail(NumvRefusal::UnsupportedForm);
+  }
+  const double r = std::hypot(re, im);
+  if (!(r - delta > 0.0) || !std::isfinite(r))
+    return numv_step_fail(NumvRefusal::UnsupportedForm);   // disco toca 0: arg indeterminado
+  if (!exponent.numerator().fits_long_long() || !exponent.denominator().fits_long_long())
+    return numv_step_fail(NumvRefusal::ExponentBeyondCap);
+  const double a = static_cast<double>(exponent.numerator().to_long_long()) /
+                   static_cast<double>(exponent.denominator().to_long_long());
+  const double magnitude = std::pow(r, a);
+  if (!std::isfinite(magnitude)) return numv_step_fail(NumvRefusal::MagnitudeOutsideDouble);
+  const double phi = a * std::atan2(im, re);
+  const double out_re = magnitude * std::cos(phi);
+  const double out_im = magnitude * std::sin(phi);
+  if (!std::isfinite(out_re) || !std::isfinite(out_im))
+    return numv_step_fail(NumvRefusal::MagnitudeOutsideDouble);
+  const double error = std::fabs(a) * magnitude / r * delta + machine_eps() * magnitude;
+  return numv_step_ok(numv_complex_track(out_re, out_im, 0.0, error,
+                                         "potencia_fracionaria_principal"));
+}
+
 /* Folha decidida por quem a POSSUI: Rational dobra exato; π/e vêm da infra de digitação
  * (machine_precision consultada — commit bdf3f2f, nunca hardcoded); ilha Numeric entra pela
  * convenção ulp; símbolo resolve pelos bindings recebidos (ciclo ⇒ ausência nomeada; livre ⇒
@@ -759,7 +798,12 @@ NumvStep numv_evaluate_node(const Expression& node, NumvContext& ctx) {
       if (expo && !expo->is_integer()) {
         const NumvStep base_step = numv_evaluate_node(ast_arg_at(node, 0), ctx);
         if (!base_step.ok) return base_step;
-        return numv_fractional_power(base_step.track, *expo);
+        /* [A4] Base positiva real segue a cota real (perna antiga); base negativa ou complexa
+         * usa o ramo principal z^a = exp(a·Log z) — sqrt(-1)=I deixa de ser ausência. */
+        const bool real_positive = !base_step.track.complex_ok && base_step.track.approx_ok &&
+                                   base_step.track.approx_value > 0.0;
+        return real_positive ? numv_fractional_power(base_step.track, *expo)
+                             : numv_principal_complex_power(base_step.track, *expo);
       }
       const NumvStep exponent_step = numv_integer_exponent(ast_arg_at(node, 1));
       if (!exponent_step.ok) return exponent_step;
@@ -802,6 +846,20 @@ NumvStep numv_evaluate_node(const Expression& node, NumvContext& ctx) {
       const NumvStep arg_step = numv_evaluate_node(ast_arg_at(node, 0), ctx);
       if (!arg_step.ok) return arg_step;
       const NumvTrack& arg_track = arg_step.track;
+      /* [A4] exp de argumento complexo por Euler: exp(re + i·im) = e^re·(cos im + i·sin im).
+       * Cota: |d exp(z)/dz| = |exp(z)| ⇒ Δy ≤ |y|·(δ_z + ε). Demais Fn complexas seguem
+       * recusa nomeada (fora desta fatia — ausência honesta, não chute). */
+      if (*kind == FnKind::Exp && arg_track.complex_ok) {
+        const double magnitude = std::exp(arg_track.approx_re);
+        if (!std::isfinite(magnitude))
+          return numv_step_fail(NumvRefusal::MagnitudeOutsideDouble);
+        const double out_re = magnitude * std::cos(arg_track.approx_im);
+        const double out_im = magnitude * std::sin(arg_track.approx_im);
+        if (!std::isfinite(out_re) || !std::isfinite(out_im))
+          return numv_step_fail(NumvRefusal::MagnitudeOutsideDouble);
+        const double error = magnitude * (arg_track.complex_error + machine_eps());
+        return numv_step_ok(numv_complex_track(out_re, out_im, 0.0, error, "exp_complexo_euler"));
+      }
       if (arg_track.complex_ok || !arg_track.approx_ok)
         return numv_step_fail(NumvRefusal::UnsupportedForm);
       const num_detail::FnDigitization digitized =

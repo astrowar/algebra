@@ -1116,8 +1116,9 @@ std::optional<SolutionSet> rational_degenerate_set(
 // (f = exp: period = 2πi, núcleo do exp; f = a^·: period = 2πi/ln(a), núcleo de a^·).
 // Diferença afim c1·var+c0 (c1,c0 ∈ Q, c1≠0) ⇒ x = −c0/c1 + period·k/c1 (k∈ℤ); diferença
 // quadrática a·var²+b·var+c ⇒ Bhaskara parametrizada por k: x = (−b ± √(b²−4a(c−period·k)))/(2a)
-// — ambos geradores + integer(k), Complete sob coeficientes racionais. Grau ≥ 3 ou diferença
-// não-polinomial (ex.: exp(sin x)=exp(sin 1)) ⇒ recusa nomeada (raízes em k fora desta fatia).
+// — ambos geradores + integer(k), Complete sob coeficientes racionais. Cúbica deprimida com
+// p==0 ⇒ ω^j·(−q−period·k/a)^(1/3) − shift. Cúbica com p≠0 ou diferença não-polinomial
+// (ex.: exp(sin x)=exp(sin 1)) ⇒ recusa nomeada (Cardano com ramos principais inseguro).
 std::optional<SolutionSet> exp_complex_family(const Expression& equation, const Expression& var,
                                               const solver_detail::DensePoly& coeffs,
                                               const Expression& period) {
@@ -1150,6 +1151,33 @@ std::optional<SolutionSet> exp_complex_family(const Expression& equation, const 
     TRACE_STEP("solve/injectivity_exp_complex_quad", equation,
                list({family.solutions.front()[0].to}),
                "SOLV-F3 R2/Complex: exp(A)=exp(B) quadrática ⇒ Bhaskara com c−2πik (núcleo do exp)");
+    return family;
+  }
+  /* [B3] Cúbica deprimida com p == 0 (x = t − shift ⇒ t³ + q' = 0, q' = q − period·k/a):
+   * as três raízes são ω^j·(−q')^(1/3) com ω = e^{2πi/3} — enumeração EXATA via raiz cúbica
+   * principal vezes as raízes da unidade. Somente p==0: para p≠0, Cardano com ramos principais
+   * pode trocar de folha (u·v ≠ −p/3) e publicar raiz errada — segue recusa nomeada. */
+  if (coeffs.size() == 4 && !coeffs[3].is_zero()) {
+    const auto form = depress_cubic(coeffs);
+    if (!form || !form->p.is_zero()) return std::nullopt;
+    const Expression a = canon_rat_expr(coeffs[3]);
+    const Expression shift = canon_rat_expr(form->shift);
+    const Expression base = calc_detail::fold_exact(make_add(
+        {canon_rat_expr(canon_rat_neg(form->q)), period * param / a}));
+    const Expression cube_root = make_pow(base, rational(1, 3));
+    const Expression sqrt3 = make_pow(number(3), rational(1, 2));
+    const Expression omega = complex_number(rational(-1, 2), sqrt3);
+    const Expression omega_sq = complex_number(rational(-1, 2),
+                                               calc_detail::fold_exact(make_mul({number(-1), sqrt3})));
+    SolutionSet family;
+    family.solutions = wrap(var, {calc_detail::fold_exact(cube_root - shift),
+                                  calc_detail::fold_exact(omega * cube_root - shift),
+                                  calc_detail::fold_exact(omega_sq * cube_root - shift)});
+    family.conditions = Assumptions{}.with(integer(param));
+    family.status = SolveStatus::Complete;
+    TRACE_STEP("solve/injectivity_exp_complex_cubic_p0", equation,
+               list({family.solutions.front()[0].to}),
+               "B3: exp(A)=exp(B) cúbica deprimida p=0 ⇒ ω^j·(−q−2πik/a)^(1/3) − shift, k∈ℤ");
     return family;
   }
   return std::nullopt;

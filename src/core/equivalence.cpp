@@ -6,8 +6,11 @@
 #include "symmath/core/equivalence.hpp"
 
 #include "internal/ast_args.hpp"
+#include "internal/node_build.hpp"
 #include "internal/poly_canon.hpp"
 #include "internal/trig_identities.hpp"
+#include "numeric/num_detail.hpp"   // num_detail::exact_power/exact_rational_power (dono da exatidão)
+#include "symmath/core/constants.hpp"   // imaginary_unit, is_constant_named
 
 #include <cmath>
 #include <cstdint>
@@ -32,6 +35,128 @@ bool within_work_budget(const Expression& left, const Expression& right, std::si
 // Prova por diferença: canonicaliza os dois lados e verifica se l - r é identicamente nulo.
 // Qualquer lado não polynomializável (divisões, aproximados, operadores...) resulta em false:
 // "não provado" é a única resposta honesta disponível nesta API booleana.
+// --- [A2/A5] Dobra de potências literais exatas no pré-passo de equivalent ---------------------
+// O normalizador polinomial trata expoente fracionário como ÁTOMO opaco, logo sqrt(4) e 2 não
+// colidem sem uma dobra prévia. Aqui dobra-se o que num_detail PROVA: base/expoente racionais
+// (expoente na forma do parser mul(1, pow(2,-1)) é lido como racional literal). Base NEGATIVA
+// usa o RAMO PRINCIPAL (Log(-|b|) = ln|b| + iπ): só publica quando a raiz de |base| é racional
+// exata E o ângulo (expoente·π) cai em múltiplo de π/2 (cos/sin racionais) — ex.: (-1)^(1/2)=I,
+// (-4)^(1/2)=2I, (-1)^(-1/2)=-I. Ângulo fora da grade (ex.: (-8)^(1/3) = 1 + i√3) permanece
+// ausência honesta. exp(I·c·π) principal segue a mesma grade: exp(I·π/2)=I, exp(I·π)=-1.
+std::optional<Rational> literal_rational_of(const Expression& expr) {
+  if (const auto value = expr.try_rational()) return value;
+  if (expr.type() == NodeType::Add || expr.type() == NodeType::Mul) {
+    Rational acc{expr.type() == NodeType::Add ? 1 : 0};
+    bool first = true;
+    for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
+      const auto part = literal_rational_of(ast_arg_at(expr, i));
+      if (!part) return std::nullopt;
+      acc = first ? *part
+                  : expr.type() == NodeType::Add ? canon_rat_add(acc, *part)
+                                                 : canon_rat_mul(acc, *part);
+      first = false;
+    }
+    return acc;
+  }
+  if (expr.type() == NodeType::Pow && ast_arg_count(expr) == 2) {
+    const auto base = literal_rational_of(ast_arg_at(expr, 0));
+    const auto power = literal_rational_of(ast_arg_at(expr, 1));
+    if (!base || !power || !power->is_integer() ||
+        !power->numerator().fits_long_long())
+      return std::nullopt;
+    return num_detail::exact_power(*base, power->numerator().to_long_long());
+  }
+  return std::nullopt;
+}
+
+// Resíduo de c módulo 2 em aritmética racional exata (piso via divisão de Integer).
+Rational angle_residue_mod2(const Rational& c) {
+  const Integer num = c.numerator();
+  const Integer den = c.denominator();
+  const Integer two_den = den * Integer{2};
+  Integer k = num.is_negative() ? -((-num + two_den - Integer{1}) / two_den) : num / two_den;
+  return canon_rat_add(c, canon_rat_mul(Rational{-1}, Rational(k * Integer{2}, Integer{1})));
+}
+
+// (cos, sin) de ângulo múltiplo de π/2, chaveado pelo resíduo mod 2; nullopt fora da grade.
+std::optional<std::pair<Rational, Rational>> half_pi_cos_sin(const Rational& c) {
+  const Rational residue = angle_residue_mod2(c);
+  if (residue.is_zero()) return std::make_pair(Rational{1}, Rational{0});
+  if (residue == Rational{1, 2}) return std::make_pair(Rational{0}, Rational{1});
+  if (residue == Rational{1}) return std::make_pair(Rational{-1}, Rational{0});
+  if (residue == Rational{3, 2}) return std::make_pair(Rational{0}, Rational{-1});
+  return std::nullopt;
+}
+
+Expression normalized_complex_value(const Rational& re, const Rational& im) {
+  if (im.is_zero()) return canon_rat_expr(re);
+  if (re.is_zero()) {
+    if (im.is_one()) return imaginary_unit();
+    return make_mul({canon_rat_expr(im), imaginary_unit()});
+  }
+  return complex_number(canon_rat_expr(re), canon_rat_expr(im));
+}
+
+Expression fold_principal_powers(const Expression& expr) {
+  if (expr.is_null() || ast_arg_count(expr) == 0) return expr;
+  std::vector<Expression> children;
+  children.reserve(ast_arg_count(expr));
+  bool changed = false;
+  for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
+    const Expression child = ast_arg_at(expr, i);
+    const Expression folded = fold_principal_powers(child);
+    if (!folded.is_null() && folded != child) changed = true;
+    children.push_back(folded.is_null() ? child : folded);
+  }
+  Expression rebuilt = changed ? Expression(rebuild_node(expr, children, "fold_principal"))
+                               : expr;
+  if (rebuilt.type() == NodeType::Pow && ast_arg_count(rebuilt) == 2) {
+    const auto base = literal_rational_of(ast_arg_at(rebuilt, 0));
+    const auto power = literal_rational_of(ast_arg_at(rebuilt, 1));
+    if (base && power && power->is_integer() && power->numerator().fits_long_long() &&
+        !(base->is_zero() && power->is_zero()))   // 0^0: política DEC-09 (indeterminado)
+      if (const auto value = num_detail::exact_power(*base, power->numerator().to_long_long()))
+        return canon_rat_expr(*value);
+    if (base && power && base->sign() >= 0)
+      if (const auto value = num_detail::exact_rational_power(*base, *power))
+        return canon_rat_expr(*value);
+    if (base && power && base->sign() < 0) {
+      const Rational magnitude = canon_rat_neg(*base);
+      if (const auto root = num_detail::exact_rational_power(magnitude, *power)) {
+        if (const auto cs = half_pi_cos_sin(*power))
+          return normalized_complex_value(canon_rat_mul(*root, cs->first),
+                                          canon_rat_mul(*root, cs->second));
+      }
+    }
+    return rebuilt;
+  }
+  if (rebuilt.type() == NodeType::Fn && rebuilt.fn_kind() == FnKind::Exp &&
+      ast_arg_count(rebuilt) == 1) {
+    const Expression arg = ast_arg_at(rebuilt, 0);
+    std::vector<Expression> factors;
+    if (arg.type() == NodeType::Mul) canon_flatten(arg, NodeType::Mul, factors);
+    else factors.push_back(arg);
+    Rational coefficient{1};
+    bool saw_i = false;
+    bool saw_pi = false;
+    bool ok = !factors.empty();
+    for (const Expression& factor : factors) {
+      if (is_constant_named(factor, "I")) { saw_i = true; continue; }
+      if (is_constant_named(factor, "pi")) { saw_pi = true; continue; }
+      if (const auto literal = literal_rational_of(factor)) {
+        coefficient = canon_rat_mul(coefficient, *literal);
+        continue;
+      }
+      ok = false;
+      break;
+    }
+    if (ok && saw_i && saw_pi && !coefficient.is_zero())
+      if (const auto cs = half_pi_cos_sin(coefficient))
+        return normalized_complex_value(cs->first, cs->second);
+  }
+  return rebuilt;
+}
+
 bool polynomial_equivalence(const Expression& left, const Expression& right,
                             const EquivalenceQuery& query) {
   CanonBudget budget{query.max_nodes};
@@ -65,10 +190,15 @@ bool equivalent(const Expression& left, const Expression& right, const Equivalen
   if (expr_equal(left, right)) return true;          // identidade estrutural já é prova
   if (left.is_null() || right.is_null()) return false;
   if (!within_work_budget(left, right, query.max_nodes)) return false;
+  // [A2/A5] Pré-dobra de potências literais exatas (incl. ramo principal complexo) — o
+  // normalizador trata expoente fracionário como átomo opaco e jamais colidiria sqrt(4) com 2.
+  const Expression folded_left = fold_principal_powers(left);
+  const Expression folded_right = fold_principal_powers(right);
+  if (expr_equal(folded_left, folded_right)) return true;
   // Hipóteses simples (positive/nonzero) habilitam regras seguras DENTRO do normalizador
   // (ex.: (b^m)^q -> b^(m*q) só com positive(b)); sem elas a mesma pergunta devolve false.
-  if (polynomial_equivalence(left, right, query)) return true;
-  return transcendental_equivalence(left, right, query);
+  if (polynomial_equivalence(folded_left, folded_right, query)) return true;
+  return transcendental_equivalence(folded_left, folded_right, query);
 }
 
 OrderResult compare_values(const Expression& left, const Expression& right) {

@@ -61,106 +61,109 @@ std::vector<Operation> declared_operations() {
 }
 
 const char* operation_name(Operation operation) {
-  switch (operation) {
-    case Operation::Expand: return "expand";
-    case Operation::ExpandAll: return "expand_all";
-    case Operation::Factor: return "factor";
-    case Operation::FactorTerms: return "factor_terms";
-    case Operation::FactorList: return "factor_list";
-    case Operation::FactorComplete: return "factor_complete";
-    case Operation::FactorContentAndPrimitive: return "factor_content_and_primitive";
-    case Operation::Simplify: return "simplify";
-    case Operation::FullSimplify: return "full_simplify";
-    case Operation::Refine: return "refine";
-    case Operation::CandidateForms: return "candidate_forms";
-    case Operation::BestCandidate: return "best_candidate";
-    case Operation::Together: return "together";
-    case Operation::Apart: return "apart";
-    case Operation::Cancel: return "cancel";
-    case Operation::DomainRestrictions: return "domain_restrictions";
-    case Operation::Collect: return "collect";
-    case Operation::Coefficient: return "coefficient";
-    case Operation::CoefficientList: return "coefficient_list";
-    case Operation::CoefficientRules: return "coefficient_rules";
-    case Operation::MonomialList: return "monomial_list";
-    case Operation::TermsList: return "terms_list";
-    case Operation::Exponent: return "exponent";
-    case Operation::Degree: return "degree";
-    case Operation::PolynomialQuotient: return "polynomial_quotient";
-    case Operation::PolynomialRemainder: return "polynomial_remainder";
-    case Operation::PolynomialGcd: return "polynomial_gcd";
-    case Operation::Numerator: return "numerator";
-    case Operation::Denominator: return "denominator";
-    case Operation::Part: return "part";
-    case Operation::First: return "first";
-    case Operation::Last: return "last";
-    case Operation::PartPath: return "part_path";
-    case Operation::Length: return "length";
-    case Operation::Substitute: return "substitute";
-    case Operation::TrigExpand: return "trig_expand";
-    case Operation::TrigFactor: return "trig_factor";
-    case Operation::TrigReduce: return "trig_reduce";
-    case Operation::TrigToExp: return "trig_to_exp";
-    case Operation::ExpToTrig: return "exp_to_trig";
-    case Operation::FunctionExpand: return "function_expand";
-    case Operation::ComplexExpand: return "complex_expand";
-    case Operation::PowerExpand: return "power_expand";
-    case Operation::MatchQ: return "match_q";
-    case Operation::ReplaceAll: return "replace_all";
-    case Operation::ReplacePart: return "replace_part";
-    case Operation::ReplaceAtLevels: return "replace_at_levels";
-    case Operation::HeadOf: return "expression_head";
-    case Operation::Hold: return "hold";
-    case Operation::IsHeld: return "is_held";
-    case Operation::MapTerms: return "map_terms";
-    case Operation::ComposeFunctions: return "compose_functions";
-    case Operation::RebuildNode: return "rebuild";
-    case Operation::MapAtLevels: return "map_at_levels";
-    case Operation::MapThread: return "map_thread";
-    case Operation::ApplyToArgs: return "apply_to_args";
-    case Operation::ApplyAtLevels: return "apply_at_levels";
-    case Operation::Nest: return "nest";
-    case Operation::NestList: return "nest_list";
-    case Operation::NestWhile: return "nest_while";
-    case Operation::FoldLeft: return "fold_left";
-    case Operation::SelectSubexpressions: return "select_subexpressions";
-    case Operation::ExtendedValue: return "positive_infinity/indeterminate/...";
-    case Operation::CustomFunction: return "custom_function";
-    case Operation::InactiveTerm: return "inactive";
-    case Operation::PiecewiseTerm: return "piecewise";
-    case Operation::DifferentiateMixed: return "differentiate(mistas)";
-    case Operation::LimitNested: return "limit_nested";
-    case Operation::LimitMultivariate: return "limit_multivariate";
-    case Operation::IntegrateIterated: return "integrate_iterated";
-    case Operation::Solve: return "solve";
-    case Operation::SolveValues: return "solve_values";
-    case Operation::ReduceEquations: return "reduce_equations";
-    case Operation::FindInstance: return "find_instance";
-    case Operation::NRoots: return "n_roots";
-    case Operation::RootOf: return "root_of";
-    case Operation::NIntegrate: return "n_integrate";
-    case Operation::Differentiate: return "differentiate";
-    case Operation::DerivativeOperator: return "derivative_operator";
-    case Operation::IsDerivative: return "is_derivative_operator";
-    case Operation::DerivativeOrders: return "derivative_orders";
-    case Operation::TotalOrder: return "total_order";
-    case Operation::OperatorForm: return "operator_form";
-    case Operation::Integrate: return "integrate";
-    case Operation::IntegrateWithOptions: return "integrate(options)";
-    case Operation::IntegrateOverRegion: return "integrate_over";
-    case Operation::DefiniteIntegral: return "integrate_definite";
-    case Operation::Limit: return "limit";
-    case Operation::TaylorSeries: return "taylor";
-    case Operation::NormalSeries: return "normal_series";
-    case Operation::ComposeSeries: return "compose_series";
-    case Operation::HasResidualTerm: return "has_residual_term";
-    case Operation::SeriesExpansion: return "series";
-    case Operation::EvaluateNumeric: return "n_evaluate";
-    case Operation::Transform: return "transform";
-  }
-  return "?";
+  // [R1] Tabela indexada pelo enum (antes: switch de 95 casos, pura consulta).
+  // static_assert fixa o tamanho ao enum: um enumerador novo sem entrada quebra o build.
+  static const char* const kNames[] = {
+    "expand",  // Operation::Expand
+    "expand_all",  // Operation::ExpandAll
+    "factor",  // Operation::Factor
+    "factor_terms",  // Operation::FactorTerms
+    "factor_list",  // Operation::FactorList
+    "factor_complete",  // Operation::FactorComplete
+    "factor_content_and_primitive",  // Operation::FactorContentAndPrimitive
+    "simplify",  // Operation::Simplify
+    "refine",  // Operation::Refine
+    "candidate_forms",  // Operation::CandidateForms
+    "best_candidate",  // Operation::BestCandidate
+    "full_simplify",  // Operation::FullSimplify
+    "together",  // Operation::Together
+    "apart",  // Operation::Apart
+    "cancel",  // Operation::Cancel
+    "domain_restrictions",  // Operation::DomainRestrictions
+    "collect",  // Operation::Collect
+    "coefficient",  // Operation::Coefficient
+    "coefficient_list",  // Operation::CoefficientList
+    "coefficient_rules",  // Operation::CoefficientRules
+    "monomial_list",  // Operation::MonomialList
+    "terms_list",  // Operation::TermsList
+    "exponent",  // Operation::Exponent
+    "degree",  // Operation::Degree
+    "polynomial_quotient",  // Operation::PolynomialQuotient
+    "polynomial_remainder",  // Operation::PolynomialRemainder
+    "polynomial_gcd",  // Operation::PolynomialGcd
+    "numerator",  // Operation::Numerator
+    "denominator",  // Operation::Denominator
+    "part",  // Operation::Part
+    "first",  // Operation::First
+    "last",  // Operation::Last
+    "part_path",  // Operation::PartPath
+    "length",  // Operation::Length
+    "substitute",  // Operation::Substitute
+    "trig_expand",  // Operation::TrigExpand
+    "trig_factor",  // Operation::TrigFactor
+    "trig_reduce",  // Operation::TrigReduce
+    "trig_to_exp",  // Operation::TrigToExp
+    "exp_to_trig",  // Operation::ExpToTrig
+    "function_expand",  // Operation::FunctionExpand
+    "complex_expand",  // Operation::ComplexExpand
+    "power_expand",  // Operation::PowerExpand
+    "match_q",  // Operation::MatchQ
+    "replace_all",  // Operation::ReplaceAll
+    "replace_part",  // Operation::ReplacePart
+    "replace_at_levels",  // Operation::ReplaceAtLevels
+    "expression_head",  // Operation::HeadOf
+    "hold",  // Operation::Hold
+    "is_held",  // Operation::IsHeld
+    "map_at_levels",  // Operation::MapAtLevels
+    "map_thread",  // Operation::MapThread
+    "apply_to_args",  // Operation::ApplyToArgs
+    "apply_at_levels",  // Operation::ApplyAtLevels
+    "rebuild",  // Operation::RebuildNode
+    "nest",  // Operation::Nest
+    "nest_list",  // Operation::NestList
+    "nest_while",  // Operation::NestWhile
+    "fold_left",  // Operation::FoldLeft
+    "select_subexpressions",  // Operation::SelectSubexpressions
+    "map_terms",  // Operation::MapTerms
+    "compose_functions",  // Operation::ComposeFunctions
+    "derivative_operator",  // Operation::DerivativeOperator
+    "is_derivative_operator",  // Operation::IsDerivative
+    "derivative_orders",  // Operation::DerivativeOrders
+    "total_order",  // Operation::TotalOrder
+    "operator_form",  // Operation::OperatorForm
+    "positive_infinity/indeterminate/...",  // Operation::ExtendedValue
+    "custom_function",  // Operation::CustomFunction
+    "inactive",  // Operation::InactiveTerm
+    "piecewise",  // Operation::PiecewiseTerm
+    "differentiate(mistas)",  // Operation::DifferentiateMixed
+    "limit_nested",  // Operation::LimitNested
+    "limit_multivariate",  // Operation::LimitMultivariate
+    "integrate_iterated",  // Operation::IntegrateIterated
+    "solve",  // Operation::Solve
+    "solve_values",  // Operation::SolveValues
+    "reduce_equations",  // Operation::ReduceEquations
+    "find_instance",  // Operation::FindInstance
+    "n_roots",  // Operation::NRoots
+    "root_of",  // Operation::RootOf
+    "n_integrate",  // Operation::NIntegrate
+    "differentiate",  // Operation::Differentiate
+    "integrate(options)",  // Operation::IntegrateWithOptions
+    "integrate_over",  // Operation::IntegrateOverRegion
+    "integrate",  // Operation::Integrate
+    "integrate_definite",  // Operation::DefiniteIntegral
+    "limit",  // Operation::Limit
+    "taylor",  // Operation::TaylorSeries
+    "normal_series",  // Operation::NormalSeries
+    "compose_series",  // Operation::ComposeSeries
+    "has_residual_term",  // Operation::HasResidualTerm
+    "series",  // Operation::SeriesExpansion
+    "n_evaluate",  // Operation::EvaluateNumeric
+    "transform",  // Operation::Transform
+  };
+  static_assert(sizeof(kNames) / sizeof(kNames[0]) == 95, "operation_name: tabela fora de sincronia com Operation");
+  const std::size_t index = static_cast<std::size_t>(operation);
+  return index < sizeof(kNames) / sizeof(kNames[0]) ? kNames[index] : "?";
 }
-
 bool operation_is_stub(Operation operation) {
   // [META-LEGACY] Tabela MEDIDA por probe executavel por operacao (resolve ou nao?) na arvore
   // atual, substituindo a tabela da era esqueleto. Dupla origem independente: todo-audit /

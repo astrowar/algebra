@@ -158,3 +158,17 @@ redesenha com CR/espaços/backspace — funciona em terminal burro).
   buffer é pequeno (mesma filosofia do `format_into` da biblioteca).
 - Ausência sempre como ausência nomeada; aproximado nunca exibido como exato;
   condições do motor nunca descartadas; recusa fala só o que o motor disse.
+## Estado medido (dez/2026) — drift de goldens do adapter
+
+`ctest --test-dir ui/build-adapter` (adapter ligado contra a lib atual): 7 falhas
+**pré-existentes, de goldens defasados — não de regressão do motor** (o motor
+melhorou depois dos goldens: `intg(erf)`, contagem de funções do banner, etc.).
+Atualizar as expectativas exige o fluxo de corpus, não edição de código:
+
+- `test_session` (banner espera "86 funcs")
+- `test_regressions_c45`
+- `repl_corpus_359_bigint_recusa_nomeada`
+- `repl_corpus_393_wf_projetil_encadeado`
+- `repl_corpus_400_wf_equilibrio_estrutura`
+- `repl_corpus_441_calc_especiais`
+- `repl_corpus_444_solve_trig_coeficiente`

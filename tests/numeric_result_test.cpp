@@ -135,6 +135,16 @@ void scenario_rollout_faces() {
     aviso_de_estimativa |= (aviso == NumericWarning::ConvergenceNotVerified);
   check(!minimo.value.trustworthy() || aviso_de_estimativa,
         "[follow-up] estimativa sem prova viaja com ConvergenceNotVerified — nunca silêncio");
+  // [B1] Restrições enviadas a método sem viabilidade: ausência NOMEADA, não NotConverged
+  // genérico — a busca nem começa; o motivo viaja no campo reason (additive-only).
+  const OptimizationResult com_restricao = find_minimum(
+      make_mul({X(), X()}), std::vector<StartPoint>{StartPoint{X(), number(1)}},
+      std::vector<Expression>{make_mul({number(-1), X()})} /* -x < 0 i.e. x > 0 */);
+  check(!com_restricao.converged() && com_restricao.failure == FailureKind::NotSupported &&
+            com_restricao.reason != nullptr &&
+            std::string(com_restricao.reason) == "unsupported_constraints" &&
+            com_restricao.point.empty(),
+        "[B1] restrições recusadas com motivo nomeado unsupported_constraints (não not_converged mudo)");
 
   // Soma: convergence_verified=false vira aviso DADO automático na ponte.
   NSumResult soma_nao_verificada;

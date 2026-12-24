@@ -48,6 +48,13 @@ Expression collect_canonical_transform(const Expression& expression, void* /*con
   return rendered ? *rendered : expression;
 }
 
+// [A2] Potências de base/expoente racionais exatos (4^(1/2) -> 2): a dobra já existia em
+// calc_detail::fold_exact (integração), mas nenhuma transformação do simplify a invocava —
+// simplify/eq viam a forma bruta. Dobra só o que num_detail prova (potência perfeita).
+Expression fold_rational_power_transform(const Expression& expression, void* /*context*/) {
+  return calc_detail::fold_rational_powers(expression);
+}
+
 Expression expand_transform(const Expression& expression, void* /*context*/) {
   return expand(expression);
 }
@@ -427,12 +434,14 @@ std::vector<Expression> ordered_candidates(const SimplifyOptions& options,
 // preset historico). A rota quente (build_candidates) liga-se a referencia estatica em vez
 // de reconstruir o vector a cada chamada; a face publica por valor copia deste cache.
 const std::vector<RewriteFunctor>& default_rewrite_functors_cached(TransformationScope scope) {
-  static const std::vector<RewriteFunctor> automatic{{collect_canonical_transform, nullptr},
+  static const std::vector<RewriteFunctor> automatic{{fold_rational_power_transform, nullptr},
+                                                     {collect_canonical_transform, nullptr},
                                                      {expand_transform, nullptr},
                                                      {factor_transform, nullptr},
                                                      {identity_transform, nullptr},
                                                      {rational_canonical_transform, nullptr}};
-  static const std::vector<RewriteFunctor> extended{{collect_canonical_transform, nullptr},
+  static const std::vector<RewriteFunctor> extended{{fold_rational_power_transform, nullptr},
+                                                    {collect_canonical_transform, nullptr},
                                                     {expand_transform, nullptr},
                                                     {factor_transform, nullptr},
                                                     {identity_transform, nullptr},

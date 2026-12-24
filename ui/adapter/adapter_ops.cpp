@@ -952,10 +952,11 @@ sm_status op_numeric(const char* const* argv, int argc, sm_result* out) {
       copy_capped("metodo:trajetoria_exata_qi", out->conditions, sizeof(out->conditions), NULL_BOOL());
       return SYM_OP_OK;
     }
-    if (val.is_null()) {
-      return SYM_OP_ABSENT;
-    }
-    if (!is_approximate(val)) {
+    /* [A4] n_evaluate nulo NÃO é ausência final: o avaliador recursivo numv_eval cobre formas
+     * que n_evaluate não fecha (potência fracionária de base negativa/complexa, exp de
+     * argumento complexo). Só depois dele falhar a ausência é declarada — antes, sqrt(-1)
+     * caía aqui sem sequer tentar o avaliador que já sabia respondê-la. */
+    if (val.is_null() || !is_approximate(val)) {
       /* o motor devolveu a propria entrada: nao houve avaliacao numerica.
        * Rotular como aproximado afirmaria mais do que o motor disse. */
       /* [TRANSCENDENTES] R2 do dono (roadmap passo 3): π/e BRUTOS ganham DIGITIZAÇÃO na lib
@@ -963,8 +964,9 @@ sm_status op_numeric(const char* const* argv, int argc, sm_result* out) {
        * e solicitada-vs-efetiva/arredondamento/cota de erro nas condicoes (§4). A promoção
        * silenciosa para [exato] continua PROIBIDA: exact=false por construção. Compostas
        * (pi*pi, 2*pi…) seguem com a recusa nomeada histórica ([ADIADO] documentado). */
-      const TranscendentDigits dig =
-          transcendental_digits(val, requested_digits);
+      const TranscendentDigits dig = val.is_null()
+                                         ? TranscendentDigits{}
+                                         : transcendental_digits(val, requested_digits);
       if (dig.available) {
         Expression pub = approximate(Numeric{dig.value});
         char line_prec[96];
@@ -993,12 +995,14 @@ sm_status op_numeric(const char* const* argv, int argc, sm_result* out) {
        * distributivas muito simples'): o AVALIADOR RECURSIVO ESTRUTURAL da lib fecha as COMPOSTAS
        * com π/e como aproximação ROTULADA (promoção composition-wise do passo 3: qualquer folha
        * aproximada torna o resultado aproximado — R3 nos dois sentidos nunca promociona).
-       * Aqui só se publica a trilha MachineApproximation; o puro-exato continua na recusa
-       * histórica acima (corpus 33: qualificador vazio é OUTRA causa) e o símbolo livre ganha
-       * nome próprio (symbol_not_bound — ausência legítima). */
+       * [NUMV-TUDO] decisão do dono (dez/2026): numv é para TUDO avaliável — inclusive o
+       * puro-exato (999 -> ~999, 1/2 -> ~0.5): publica-se a trilha DOUBLE de qualquer
+       * rec disponível (a trilha exata já é exata por construção; a conversão para double
+       * carrega cota de erro e rótulo de máquina-aproximação, sem promoção silenciosa).
+       * Só o símbolo livre ganha nome próprio (symbol_not_bound — ausência legítima). */
       const NumvEvaluated rec =
           numv_eval(e, requested_digits);
-      if (rec.available && rec.origin == NumericOrigin::MachineApproximation) {
+      if (rec.available && (rec.is_complex || rec.value.to_double().has_value())) {
         Expression pub = rec.is_complex
                              ? complex_number(approximate(Numeric{rec.complex_re}),
                                               approximate(Numeric{rec.complex_im}))
@@ -1019,7 +1023,7 @@ sm_status op_numeric(const char* const* argv, int argc, sm_result* out) {
         out->n_entries = 1;
         out->approximate = true;   /* ilha Numeric sempre APROXIMADO na apresentacao */
         out->exact = false;        /* REGRA INEGOCIÁVEL (R3): aprox. jamais publica [exato] */
-        copy_capped(numeric_origin_name(rec.origin), out->qualifier, sizeof(out->qualifier),
+        copy_capped("machine-approximation", out->qualifier, sizeof(out->qualifier),
                     NULL_BOOL());
         copy_capped(conds, out->conditions, sizeof(out->conditions), NULL_BOOL());
         if (!expr_to_text(pub, out, &too_big)) return SYM_OP_RESOURCE_LIMIT;
@@ -1055,6 +1059,7 @@ sm_status op_numeric(const char* const* argv, int argc, sm_result* out) {
         /* [NUMV/NOME] π/e simbólicos: a causa tipada viaja no canal qualifier (27+NUL cabe nos 32). */
         copy_capped("transcendent_not_digitized", out->qualifier, sizeof(out->qualifier), NULL_BOOL());
       }
+      if (val.is_null()) return SYM_OP_ABSENT;   /* [A4] nenhum avaliador fechou: ausência honesta */
       return SYM_OP_NOT_SUPPORTED;
     }
     out->approximate = true; /* ilha Numeric sempre APROXIMADO na apresentacao */
