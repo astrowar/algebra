@@ -354,6 +354,28 @@ def main() -> int:
             print("FALHOU exp_injectivity: " + "; ".join(problems))
         else:
             print("ok exp_injectivity (familia 2*pi*i*k sob Complex)")
+    if selected("inversion"):
+        # Funcao no RHS (1==log(x)) e definicao fora (a=b-1, b=2): rotas leem o
+        # LHS como lado funcional; o retry com lados trocados + dobra de value
+        # (bindings textuais) deve fechar os mesmos casos.
+        total += 1
+        problems = []
+        for cmd, needle in [("solve(1==log(x), x)", "<complete> x=e"),
+                            ("solve(1==exp(x), x)", "x=0"),
+                            ("solve(2==2^x, x)", "x=1"),
+                            ("solve(4==sqrt(x), x)", "x=16"),
+                            ("solve(0==sqrt(x), x)", "x=0"),
+                            ("b = 2; a = b - 1; solve(a == log(x), x)", "<complete> x=e"),
+                            ("b = 2; a = b - 1; solve(log(x) == a, x)", "<complete> x=e"),
+                            ("a = 1 + 1; solve(exp(x) == a, x)", "x=log(2)")]:
+            rc, out, _err = run(args.exe, ["-c", cmd], args.timeout)
+            if rc != 0 or needle not in out:
+                problems.append(f"{cmd}: rc={rc} out={out!r}")
+        if problems:
+            failures += 1
+            print("FALHOU inversion: " + "; ".join(problems))
+        else:
+            print("ok inversion (funcao no RHS e definicao fora)")
     if selected("composition"):
         for outer, inner, var in [("erf", "2*exp(-x)+1", "x"), ("sin", "exp(x)", "x"),
                                   ("exp", "sin(x)", "x"), ("log", "1+x^2", "x"),

@@ -985,7 +985,10 @@ std::optional<SolutionSet> affine_target_set(const Expression& difference, const
 std::optional<SolutionSet> exp_value_route(const Expression& equation, const Expression& var,
                                            const Expression& arg, const Expression& value,
                                            const Assumptions& assumptions) {
-  const auto literal = value.try_rational();
+  // Dobrar o valor antes do teste de literal: bindings textuais do REPL inserem
+  // expressões não-avaliadas (solve(exp(x)==1+1) chegava como Add, não Rational).
+  const Expression folded_value = expand(value);
+  const auto literal = folded_value.try_rational();
   if (literal && literal->is_zero()) {
     TRACE_STEP("solve/exp_nonzero_rhs", equation, Expression(),
                "SOLV-F3: exp(A)=0 não tem solução em NENHUM domínio — exp nunca anula "
@@ -997,15 +1000,15 @@ std::optional<SolutionSet> exp_value_route(const Expression& equation, const Exp
         equation,
         "SOLV-F3: exp(A)=c com c NEGATIVO literal: exp é positiva em toda parte real => "
         "ausencia nomeada (nao ha logaritmo real de negativo; nenhum valor publicado)");
-  if (!literal && !assumptions.has_positive(value))
+  if (!literal && !assumptions.has_positive(folded_value))
     return refuse_exp_log_route(
         equation,
         "SOLV-F3: exp(A)=c com c SIMBOLICO sem positive(c) declarado: sinal indecidivel => "
         "ausencia nomeada (nunca valor silencioso sob hypothese nao declarada)");
-  auto solved = affine_target_set(arg - make_fn(FnKind::Log, {value}), var);
+  auto solved = affine_target_set(arg - make_fn(FnKind::Log, {folded_value}), var);
   if (!solved) return std::nullopt;
   if (!literal)
-    merge_travel_conditions(&solved->conditions, traveling_symbol_hypotheses(assumptions, value));
+    merge_travel_conditions(&solved->conditions, traveling_symbol_hypotheses(assumptions, folded_value));
   TRACE_STEP("solve/exp_value_route", equation, list({solved->solutions.front()[0].to}),
              "SOLV-F3 R1: exp(A)=c ⇒ A−log(c)=0 pelo grau-1 parametric_linear_root landed "
              "(positive(c) declarado viaja; c∈Q>0 decidido por aritmetica)");
@@ -1020,13 +1023,15 @@ std::optional<SolutionSet> exp_value_route(const Expression& equation, const Exp
 std::optional<SolutionSet> log_value_route(const Expression& equation, const Expression& var,
                                            const Expression& arg, const Expression& value,
                                            const Assumptions& assumptions) {
-  const bool literal_value = value.try_rational().has_value();
+  // Dobrar o valor antes do teste de literal (bindings textuais: log(x)==1+1).
+  const Expression folded_value = expand(value);
+  const bool literal_value = folded_value.try_rational().has_value();
   if (!literal_value && !assumptions.has_positive(arg))
     return refuse_exp_log_route(
         equation,
         "SOLV-F3: log(A)=c com c SIMBOLICO sem positive(A) DECLARADO: o dominio do log e hipotese "
         "que precisa viajar (DEC-28 fatia-1) => ausencia nomeada, nunca valor sob dominio presumido");
-  auto solved = affine_target_set(arg - make_fn(FnKind::Exp, {value}), var);
+  auto solved = affine_target_set(arg - make_fn(FnKind::Exp, {folded_value}), var);
   if (!solved) return std::nullopt;
   if (!literal_value)
     merge_travel_conditions(&solved->conditions, traveling_symbol_hypotheses(assumptions, arg));
@@ -1474,7 +1479,8 @@ std::optional<SolutionSet> exp_log_equation_set(const Expression& equation, cons
   bool is_family = false;
   for (const Assumption& item : solved.conditions.items())
     if (item.kind == PredicateKind::Integer) is_family = true;
-  const bool log_literal = is_outer_fn(lhs, FnKind::Log) && rhs.try_rational().has_value();
+  const bool log_literal = is_outer_fn(lhs, FnKind::Log) &&
+                           (rhs.try_rational().has_value() || expand(rhs).try_rational().has_value());
   if (!solved.solutions.empty() && solved.status == SolveStatus::Complete &&
       options.domain != SolveDomain::Real && !is_family && !log_literal)
     solved.status = SolveStatus::Unknown;
@@ -1565,6 +1571,16 @@ SolutionSet solve_single_unknown(const std::vector<Expression>& equations, const
       const auto transcendental =
           exp_log_equation_set(equations.front(), var, assumptions, options);
       if (transcendental.has_value()) return *transcendental;
+      // Inversão: função no RHS (1==log(x), 4==sqrt(x), 0==sqrt(x)) — as rotas leem o
+      // LHS como lado funcional. Tenta a equação com os lados trocados somente quando
+      // o fluxo direto devolveu nullopt; recusas nomeadas do fluxo direto ficam intactas.
+      if (is_equation(equations.front()) && ast_arg_count(equations.front()) == 2) {
+        const Expression swapped = make_fn(FnKind::EvEqual, {ast_arg_at(equations.front(), 1),
+                                                              ast_arg_at(equations.front(), 0)});
+        if (const auto r = radical_zero_set(swapped, var, options)) return *r;
+        if (const auto r = radical_rhs_set(swapped, var, assumptions, options)) return *r;
+        if (const auto r = exp_log_equation_set(swapped, var, assumptions, options)) return *r;
+      }
     }
     return refusal_solution(refused, var, assumptions, options);
   }
