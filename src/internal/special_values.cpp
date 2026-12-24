@@ -71,6 +71,78 @@ std::optional<Expression> zeta_integer_value(const Rational& s) {
   return make_mul({canon_rat_expr(signed_coeff), pow(pi(), number(value))});
 }
 
+// Fatorial exato em Rational (n >= 0; cap de orçamento no chamador).
+Rational factorial_rat(long long n) {
+  Rational result(1);
+  for (long long k = 2; k <= n; ++k) result = canon_rat_mul(result, Rational(k));
+  return result;
+}
+
+// gamma em racional: inteiro n >= 1 → (n-1)!; meia-inteiro k+1/2 (k >= 0) →
+// (2k)!/(4^k·k!)·√π. Polo (inteiro <= 0) e demais racionais: átomo preservado.
+// Orçamento provisório 20 (mesmo padrão de Bernoulli — fatorial é barato, mas o
+// teto segue a política de dobra até medição de ROM).
+std::optional<Expression> gamma_rational_value(const Rational& arg) {
+  if (!arg.numerator().fits_long_long() || !arg.denominator().fits_long_long()) return std::nullopt;
+  const long long num = arg.numerator().to_long_long();
+  const long long den = arg.denominator().to_long_long();
+  if (den == 1) {
+    if (num < 1 || num > 20) return std::nullopt;  // polo em num <= 0
+    return canon_rat_expr(factorial_rat(num - 1));
+  }
+  if (den == 2 && num >= 1 && num % 2 == 1 && num <= 41) {  // k+1/2, k = (num-1)/2 <= 20
+    const long long k = (num - 1) / 2;
+    Rational four_pow(1);
+    for (long long i = 0; i < k; ++i) four_pow = canon_rat_mul(four_pow, Rational(4));
+    const auto coeff = canon_rat_div(factorial_rat(2 * k),
+                                     canon_rat_mul(four_pow, factorial_rat(k)));
+    if (!coeff) return std::nullopt;
+    return make_mul({canon_rat_expr(*coeff), pow(pi(), rational(1, 2))});
+  }
+  return std::nullopt;
+}
+
+// beta(m, n): inteiros positivos → (m-1)!(n-1)!/(m+n-1)!; um argumento 1/2 e o
+// outro inteiro n >= 1 → racional puro (√π cancela); Beta(1/2,1/2) = π.
+// Demais racionais/polos: átomo preservado. Orçamento provisório: argumentos <= 20.
+std::optional<Expression> beta_rational_value(const Rational& a, const Rational& b) {
+  if (!a.numerator().fits_long_long() || !a.denominator().fits_long_long() ||
+      !b.numerator().fits_long_long() || !b.denominator().fits_long_long())
+    return std::nullopt;
+  const auto is_pos_int = [](const Rational& r, long long& out) {
+    if (!r.is_integer() || r.numerator().to_long_long() < 1 || r.numerator().to_long_long() > 20)
+      return false;
+    out = r.numerator().to_long_long();
+    return true;
+  };
+  const auto is_half = [](const Rational& r) {
+    return r.denominator().to_long_long() == 2 && r.numerator().to_long_long() % 2 == 1 &&
+           r.numerator().to_long_long() >= 1 && r.numerator().to_long_long() <= 41;
+  };
+  if (a == Rational(1, 2) && b == Rational(1, 2)) return pi();  // Beta(1/2, 1/2) = π
+  long long ma = 0, mb = 0;
+  if (is_pos_int(a, ma) && is_pos_int(b, mb)) {
+    const auto value = canon_rat_div(canon_rat_mul(factorial_rat(ma - 1), factorial_rat(mb - 1)),
+                                     factorial_rat(ma + mb - 1));
+    return value ? std::optional<Expression>(canon_rat_expr(*value)) : std::nullopt;
+  }
+  long long n = 0;
+  long long k = -1;  // meia-inteiro k+1/2 no outro argumento
+  if (is_half(a) && is_pos_int(b, n)) k = (a.numerator().to_long_long() - 1) / 2;
+  else if (is_half(b) && is_pos_int(a, n)) k = (b.numerator().to_long_long() - 1) / 2;
+  if (k < 0) return std::nullopt;
+  // Beta(k+1/2, n) = (2k)!·4^n·(n+k)!·(n-1)! / (4^k·k!·(2n+2k)!) — RACIONAL:
+  // os √π de Γ(k+1/2) e Γ(n+k+1/2) se cancelam (medido: Beta(1/2,2)=4/3).
+  // Razão das potências de 4: 4^(n+k)/4^k = 4^n (não 4^(n-k) — medido).
+  Rational four_pow(1);
+  for (long long i = 0; i < n; ++i) four_pow = canon_rat_mul(four_pow, Rational(4));
+  const auto coeff = canon_rat_div(
+      canon_rat_mul(canon_rat_mul(factorial_rat(2 * k), factorial_rat(n + k)), factorial_rat(n - 1)),
+      canon_rat_mul(factorial_rat(2 * n + 2 * k), factorial_rat(k)));
+  if (!coeff) return std::nullopt;
+  return canon_rat_expr(canon_rat_mul(*coeff, four_pow));
+}
+
 std::optional<Expression> special_value_rule(const Expression& node) {
   // [CAT-C] valores notáveis VIA CATÁLOGO (TRA-11 ≡ TRA-43 fundidos em fn_catalog): o dado
   // (Zero/One em 0, log_at_one) tem UM dono; a lógica de matching permanece aqui uma só vez.
@@ -100,9 +172,21 @@ std::optional<Expression> special_value_rule(const Expression& node) {
     }
     return std::nullopt;
   }
+  if (node.fn_kind() == FnKind::Beta && ast_arg_count(node) == 2) {
+    const auto a_lit = ast_arg_at(node, 0).try_rational();
+    const auto b_lit = ast_arg_at(node, 1).try_rational();
+    if (a_lit && b_lit)
+      if (const auto folded = beta_rational_value(*a_lit, *b_lit)) return folded;
+    return std::nullopt;
+  }
   if (ast_arg_count(node) != 1) return std::nullopt;
   const Expression arg = ast_arg_at(node, 0);
-  // zeta/zeta_deriv não vivem no catálogo (fn_spec ausente): regras próprias.
+  // zeta/gamma não vivem no catálogo (fn_spec ausente): regras próprias.
+  if (node.fn_kind() == FnKind::Gamma) {
+    if (const auto literal = arg.try_rational())
+      if (const auto folded = gamma_rational_value(*literal)) return folded;
+    return std::nullopt;
+  }
   if (node.fn_kind() == FnKind::Zeta) {
     if (const auto literal = arg.try_rational()) {
       if (const auto folded = zeta_integer_value(*literal)) return folded;

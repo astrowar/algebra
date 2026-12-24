@@ -797,6 +797,29 @@ void scenario_zeta_values() {
         "[SYMPY test_zeta_functions] zeta(-1000) == 0 (zero trivial sem Bernoulli)");
   check(expr_equal(simplify(zeta_of("-21")), zeta_of("-21")),
         "[SYMPY test_zeta_functions] zeta(-21) preservado (orçamento Bernoulli 20)");
+  /* gamma/beta em racionais (special_value_rule, orçamento 20): inteiros via
+   * fatorial, meios-inteiros via √π; polos e demais racionais preservados. */
+  const auto gamma_of = [](const Expression& a) { return simplify(make_fn(FnKind::Gamma, {a})); };
+  const auto beta_of = [](const Expression& a, const Expression& b) {
+    return simplify(make_fn(FnKind::Beta, {a, b}));
+  };
+  check(equiv(gamma_of(number(5)), number(24)), "[SYMPY test_gamma_functions] gamma(5) == 24");
+  check(equiv(gamma_of(rational(1, 2)), parse("sqrt(pi)")),
+        "[SYMPY test_gamma_functions] gamma(1/2) == sqrt(pi)");
+  check(equiv(gamma_of(rational(5, 2)), parse("3/4*sqrt(pi)")),
+        "[SYMPY test_gamma_functions] gamma(5/2) == 3/4·sqrt(pi)");
+  check(expr_equal(gamma_of(number(0)), make_fn(FnKind::Gamma, {number(0)})),
+        "[SYMPY test_gamma_functions] gamma(0) preservado (polo)");
+  check(expr_equal(gamma_of(number(21)), make_fn(FnKind::Gamma, {number(21)})),
+        "[SYMPY test_gamma_functions] gamma(21) preservado (orçamento 20)");
+  check(equiv(beta_of(number(2), number(3)), rational(1, 12)), "[SYMPY test_beta_functions] beta(2,3) == 1/12");
+  check(equiv(beta_of(rational(1, 2), rational(1, 2)), pi()),
+        "[SYMPY test_beta_functions] beta(1/2,1/2) == pi");
+  check(equiv(beta_of(rational(3, 2), number(2)), rational(4, 15)),
+        "[SYMPY test_beta_functions] beta(3/2,2) == 4/15 (√π cancela)");
+  check(expr_equal(beta_of(rational(1, 3), number(1)),
+                   make_fn(FnKind::Beta, {rational(1, 3), number(1)})),
+        "[SYMPY test_beta_functions] beta(1/3,1) preservado (átomo)");
 }
 
 }  // namespace
