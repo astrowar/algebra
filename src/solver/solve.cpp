@@ -36,6 +36,7 @@
 #include "solver/cardano_detail.hpp"
 #include "solver/solve_detail.hpp"
 #include "solver/trig_solve.hpp"   // F2 sub-lotes B+C: famílias trig n∈ℤ (unidade privada)
+#include "symmath/algebra/expand.hpp"   /* [SOLV-PREEXPAND] retry do canon sobre a forma expandida */
 #include "symmath/linalg/solve.hpp"
 #include "internal/small_sort.hpp"
 #include "internal/nonzero_canon.hpp"   /* [CANON-NONZERO] forma canônica do sujeito nonzero(...) */
@@ -602,6 +603,47 @@ struct PureRootCase {
 // is a declared resource ceiling instead of letting it fall into the anonymous generic route.
 enum class PureRootRead { NotPureRoot, IndexAboveIterationCeiling };
 
+// Expoente racional de um nó: Rational direto (sqrt(x) desugariza p/ 1/2) OU torre
+// literal Pow(q, m) com q, m racionais e m inteiro (x^(1/2) chega como Pow(2, -1)
+// pela convenção divisão=potência −1 — CONS-01). Sem isto, x^(1/2)==2 recusava
+// enquanto sqrt(x)==2 fechava: mesmo termo, duas representações do expoente.
+std::optional<Rational> literal_rational_exponent(const Expression& node) {
+  if (const auto direct = node.try_rational()) return direct;
+  // Divisão 1/q dentro de ^ chega como Mul(1, Pow(q, -1)) (o parser não dobra o 1):
+  // produto de fatores racionais == 1 com UMA torre literal Pow(q, inteiro) restante.
+  if (node.type() == NodeType::Mul) {
+    std::vector<Expression> factors;
+    canon_flatten(node, NodeType::Mul, factors);
+    const Expression non_rational = [&] {
+      const Expression* only = nullptr;
+      Rational product(1);
+      for (const Expression& factor : factors) {
+        if (const auto rat = factor.try_rational()) {
+          product = canon_rat_mul(product, *rat);
+        } else if (only == nullptr) {
+          only = &factor;
+        } else {
+          return Expression();
+        }
+      }
+      return (!only || !product.is_one()) ? Expression() : *only;
+    }();
+    if (!non_rational.is_null()) return literal_rational_exponent(non_rational);
+    return std::nullopt;
+  }
+  if (node.type() != NodeType::Pow || ast_arg_count(node) != 2) return std::nullopt;
+  const auto base = ast_arg_at(node, 0).try_rational();
+  const auto power = ast_arg_at(node, 1).try_rational();
+  if (!base || !power || !power->is_integer() || !power->numerator().fits_long_long())
+    return std::nullopt;
+  const long long exponent = power->numerator().to_long_long();
+  if (base->is_zero() && exponent < 0) return std::nullopt;
+  const unsigned magnitude = static_cast<unsigned>(exponent < 0 ? -exponent : exponent);
+  const Integer num = base->numerator().pow(magnitude);
+  const Integer den = base->denominator().pow(magnitude);
+  return exponent < 0 ? Rational(den, num) : Rational(num, den);
+}
+
 std::optional<PureRootCase> read_pure_root_case(const Expression& equation, const Expression& var,
                                                 const ResourceLimits& limits,
                                                 PureRootRead* ceiling = nullptr) {
@@ -609,7 +651,7 @@ std::optional<PureRootCase> read_pure_root_case(const Expression& equation, cons
   if (ast_arg_count(equation) != 2) return std::nullopt;
   const Expression lhs = ast_arg_at(equation, 0);
   if (lhs.type() != NodeType::Pow || ast_arg_count(lhs) != 2) return std::nullopt;
-  const auto exponent = ast_arg_at(lhs, 1).try_rational();
+  const auto exponent = literal_rational_exponent(ast_arg_at(lhs, 1));
   if (!exponent || exponent->sign() <= 0) return std::nullopt;   // expoente nao-fracionario positivo
   const Integer denominator = exponent->denominator();
   if (denominator < Integer{2} || !denominator.fits_long_long()) return std::nullopt;
@@ -751,6 +793,30 @@ std::optional<SolutionSet> radical_rhs_set(const Expression& equation, const Exp
     return std::nullopt;   // outra forma: desfecho anterior permanece intacto
   }
   if (!matched->rhs) {
+    // Injetividade da raiz principal: pow(u,r)=pow(w,r) ⇔ u=w (mesmo expoente fracionario
+    // positivo). Reduz para a igualdade dos radicandos pelo canon polinomial (mesma porta
+    // aditiva). RHS nao-Pow ou expoente diferente: fluxo de hypothesis abaixo intacto.
+    const Expression rhs_expr = ast_arg_at(equation, 1);
+    if (rhs_expr.type() == NodeType::Pow && ast_arg_count(rhs_expr) == 2) {
+      const auto rhs_exponent = literal_rational_exponent(ast_arg_at(rhs_expr, 1));
+      if (rhs_exponent && *rhs_exponent == Rational(matched->numerator, matched->index)) {
+        const Expression reduced =
+            make_fn(FnKind::EvEqual, {ast_arg_at(ast_arg_at(equation, 0), 0), ast_arg_at(rhs_expr, 0)});
+        if (const auto poly = normalize_equation(reduced, var, assumptions)) {
+          if (poly->empty()) return identity_system_set({equation});
+          const std::size_t trial_limit = static_cast<std::size_t>(
+              std::max<long long>(options.limits.max_nodes, 64));
+          const RootFinding found = find_roots(*poly, var, options.domain, options.closed_form,
+                                               trial_limit);
+          if (found.failure == FailureKind::None) {
+            SolutionSet solved = closed_set(wrap(var, found.roots));
+            if (found.partial) solved.status = SolveStatus::Unknown;
+            return solved;
+          }
+        }
+        return std::nullopt;   // radicandos nao-polinomiais: recusa generica, sem palpite
+      }
+    }
     const auto hypothesized = symbolic_hypothesis_root_set(*matched, equation, var, assumptions);
     if (hypothesized) return *hypothesized;
     return refuse_radical_rhs(
@@ -1032,20 +1098,21 @@ std::optional<SolutionSet> rational_degenerate_set(
 // constante ≠ 0 ⇒ vazio provado); grau ≥ 2 genuíno herda o machinery poly por completo
 // [DEC-37]; grau-1 segue o fast-path landed intacto. Para o log os positivos declarados nos
 // DOIS argumentos são pré-condição e viagem em conditions.
-// Família de exp sob Complex (R2 estendida): exp(A)=exp(B) ⇔ A−B ∈ 2πiℤ (núcleo do exp).
-// Diferença afim c1·var+c0 (c1,c0 ∈ Q, c1≠0) ⇒ x = −c0/c1 + 2πi·k/c1 (k∈ℤ); diferença
-// quadrática a·var²+b·var+c ⇒ Bhaskara parametrizada por k: x = (−b ± √(b²−4a(c−2πik)))/(2a)
+// Família de injetividade sob Complex (R2 estendida): f(A)=f(B) ⇔ A−B ∈ period·ℤ
+// (f = exp: period = 2πi, núcleo do exp; f = a^·: period = 2πi/ln(a), núcleo de a^·).
+// Diferença afim c1·var+c0 (c1,c0 ∈ Q, c1≠0) ⇒ x = −c0/c1 + period·k/c1 (k∈ℤ); diferença
+// quadrática a·var²+b·var+c ⇒ Bhaskara parametrizada por k: x = (−b ± √(b²−4a(c−period·k)))/(2a)
 // — ambos geradores + integer(k), Complete sob coeficientes racionais. Grau ≥ 3 ou diferença
 // não-polinomial (ex.: exp(sin x)=exp(sin 1)) ⇒ recusa nomeada (raízes em k fora desta fatia).
 std::optional<SolutionSet> exp_complex_family(const Expression& equation, const Expression& var,
-                                              const solver_detail::DensePoly& coeffs) {
+                                              const solver_detail::DensePoly& coeffs,
+                                              const Expression& period) {
   const Expression param = (var == symbol("k")) ? symbol("n") : symbol("k");
   if (coeffs.size() == 2 && !coeffs[1].is_zero()) {
     const auto quotient = canon_rat_div(coeffs[0], coeffs[1]);
     if (!quotient) return std::nullopt;
     const Expression base = canon_rat_expr(canon_rat_neg(*quotient));
-    const Expression step =
-        (number(2) * pi() * imaginary_unit() * param) / canon_rat_expr(coeffs[1]);
+    const Expression step = (period * param) / canon_rat_expr(coeffs[1]);
     SolutionSet family;
     family.solutions = wrap(var, {base + step});
     family.conditions = Assumptions{}.with(integer(param));
@@ -1057,7 +1124,7 @@ std::optional<SolutionSet> exp_complex_family(const Expression& equation, const 
   if (coeffs.size() == 3 && !coeffs[2].is_zero()) {
     const Expression a = canon_rat_expr(coeffs[2]);
     const Expression b = canon_rat_expr(coeffs[1]);
-    const Expression c_shifted = canon_rat_expr(coeffs[0]) - number(2) * pi() * imaginary_unit() * param;
+    const Expression c_shifted = canon_rat_expr(coeffs[0]) - period * param;
     const Expression discriminant = b * b - number(4) * a * c_shifted;
     const Expression half = canon_rat_expr(Rational(1, 2));
     const Expression root = (-b + (discriminant ^ half)) / (number(2) * a);
@@ -1087,7 +1154,9 @@ std::optional<SolutionSet> injectivity_route(const Expression& equation, const E
       return *degenerate;
     if (options.domain != SolveDomain::Real) {
       if (coeffs) {
-        if (const auto family = exp_complex_family(equation, var, *coeffs)) return *family;
+        if (const auto family =
+                exp_complex_family(equation, var, *coeffs, number(2) * pi() * imaginary_unit()))
+          return *family;
       }
       return refuse_exp_log_route(
           equation,
@@ -1209,11 +1278,67 @@ std::optional<SolutionSet> power_rhs_decision(const Expression& equation, const 
   return std::nullopt;
 }
 
+// Injetividade de potência: a^u == a^v ⇔ u−v ∈ (2πi/ln a)·ℤ (núcleo de a^· sob Complex;
+// sob Real, a>0 injetiva ⇒ u==v). Mesmos gates de base da rota de valor (base 1 ⇒ identidade;
+// 0/negativa ⇒ recusa nomeada; simbólica ⇒ positive(a)∧nonzero(a−1) declarados e viajantes).
+std::optional<SolutionSet> power_injectivity_route(const Expression& equation, const Expression& var,
+                                                   const Expression& base, const Expression& exponent,
+                                                   const Expression& rhs_exponent,
+                                                   const Assumptions& assumptions,
+                                                   const SolveOptions& options) {
+  const auto base_literal = base.try_rational();
+  Assumptions traveled;
+  if (base_literal) {
+    if (base_literal->is_zero() || base_literal->is_negative())
+      return refuse_exp_log_route(
+          equation,
+          "SOLV-F3: a^u==a^v com base literal 0 ou negativa: domínio multivalorado => "
+          "recusa nomeada (mesmos gates da rota de valor)");
+    if (base_literal->is_one()) return identity_system_set({equation});   // 1^u ≡ 1^v ≡ 1
+  } else {
+    if (!assumptions.has_positive(base) || !assumptions.has_nonzero(base - number(1)))
+      return refuse_exp_log_route(
+          equation,
+          "SOLV-F3: a^u==a^v com base SIMBOLICA exige positive(a)∧nonzero(a-1) DECLARADOS "
+          "(mesmo contrato da rota de valor; nada inferido)");
+    merge_travel_conditions(&traveled, traveling_symbol_hypotheses(assumptions, base));
+    merge_travel_conditions(&traveled, Assumptions({detail::nonzero_canonical(base - number(1))}));
+  }
+  const Expression difference = exponent - rhs_exponent;
+  const auto coeffs = solver_detail::univariate_coeffs(difference, var, Assumptions{});
+  if (const auto degenerate = rational_degenerate_set(equation, coeffs, traveled))
+    return *degenerate;
+  if (options.domain != SolveDomain::Real) {
+    if (coeffs) {
+      const Expression period =
+          (number(2) * pi() * imaginary_unit()) / make_fn(FnKind::Log, {base});
+      if (const auto family = exp_complex_family(equation, var, *coeffs, period)) return *family;
+    }
+    return refuse_exp_log_route(
+        equation,
+        "SOLV-F3: a^u==a^v com diferença não-afim/quadrática sob Complex: raízes em "
+        "period·k fora desta fatia => ausência nomeada");
+  }
+  if (coeffs && coeffs->size() >= 2)
+    return polynomial_difference_set(equation, var, *coeffs, traveled, options);
+  auto solved = affine_target_set(difference, var);
+  if (!solved) return std::nullopt;
+  merge_travel_conditions(&solved->conditions, traveled);
+  return solved;
+}
+
 std::optional<SolutionSet> power_value_route(const Expression& equation, const Expression& var,
                                              const Expression& lhs, const Expression& rhs,
-                                             const Assumptions& assumptions) {
+                                             const Assumptions& assumptions,
+                                             const SolveOptions& options) {
   const Expression base = ast_arg_at(lhs, 0);
   const Expression exponent = ast_arg_at(lhs, 1);
+  // RHS Pow da MESMA base: injetividade a^u==a^v (antes do gate de RHS livre da incógnita:
+  // ambos os expoentes podem conter var).
+  if (rhs.type() == NodeType::Pow && ast_arg_count(rhs) == 2 &&
+      expr_equal(ast_arg_at(rhs, 0), base))
+    return power_injectivity_route(equation, var, base, exponent, ast_arg_at(rhs, 1), assumptions,
+                                   options);
   // Fora da fatia: RHS com a incógnita ou expoente constante (igualdade numérica, não exponencial).
   if (mentions(rhs, var) || !mentions(exponent, var)) return std::nullopt;
   const auto base_literal = base.try_rational();
@@ -1257,6 +1382,63 @@ std::optional<SolutionSet> power_value_route(const Expression& equation, const E
   return solved;
 }
 
+// Soma exp(A)+exp(−A)=c com A afim c1·var+c0 (c1,c0 ∈ Q, c1≠0) e c livre de var:
+// t=exp(A) satisfaz t+1/t=c ⇔ t²−c·t+1=0, Bhaskara t_±=(c±√(c²−4))/2.
+// Sob Complex: A = log(t_±)+2πik (periodo do exp) — família com integer(k), Complete.
+// Sob Real: t>0 é necessário (imagem de exp); c<2 ⇒ conjunto vazio PROVADO (c<−2: t_±<0;
+// |c|<2: discriminante <0); c≥2 ⇒ A=log(t_±) único por ramo.
+std::optional<SolutionSet> exp_sum_route(const Expression& equation, const Expression& var,
+                                         const Expression& lhs, const Expression& rhs,
+                                         const SolveOptions& options) {
+  std::vector<Expression> terms;
+  canon_flatten(lhs, NodeType::Add, terms);
+  if (terms.size() != 2 || mentions(rhs, var)) return std::nullopt;
+  const Expression* exp_a = nullptr;
+  const Expression* exp_b = nullptr;
+  if (is_outer_fn(terms[0], FnKind::Exp) && is_outer_fn(terms[1], FnKind::Exp)) {
+    exp_a = &terms[0];
+    exp_b = &terms[1];
+  } else {
+    return std::nullopt;
+  }
+  const Expression arg_a = ast_arg_at(*exp_a, 0);
+  const Expression arg_b = ast_arg_at(*exp_b, 0);
+  // exp_b deve ser exp(−arg_a): prova por expand(arg_a + arg_b) ≡ 0 (forma canonica de −A).
+  if (expand(make_add({arg_a, arg_b})) != number(0)) return std::nullopt;
+  const auto coeffs = solver_detail::univariate_coeffs(arg_a, var, Assumptions{});
+  if (!coeffs || coeffs->size() != 2 || (*coeffs)[1].is_zero()) return std::nullopt;   // A afim
+  const Expression slope = canon_rat_expr((*coeffs)[1]);
+  const auto c_literal = rhs.try_rational();
+  if (!c_literal) return std::nullopt;   // c simbolico: log(t_±) exigiria positive(c²−4) etc.
+  const Rational disc = canon_rat_add(canon_rat_mul(*c_literal, *c_literal), Rational(-4));
+  const Expression sqrt_disc = canon_rat_expr(disc) ^ canon_rat_expr(Rational(1, 2));
+  const Expression t_plus = (rhs + sqrt_disc) / number(2);
+  const Expression t_minus = (rhs - sqrt_disc) / number(2);
+  const Expression intercept = canon_rat_expr((*coeffs)[0]);
+  if (options.domain != SolveDomain::Real) {
+    const Expression param = (var == symbol("k")) ? symbol("n") : symbol("k");
+    const Expression period = number(2) * pi() * imaginary_unit() * param;
+    SolutionSet family;
+    if (disc.is_zero())   // c=±2: t único (raiz dupla) — um gerador basta
+      family.solutions = wrap(var, {(make_fn(FnKind::Log, {t_plus}) + period - intercept) / slope});
+    else
+      family.solutions = wrap(var, {(make_fn(FnKind::Log, {t_plus}) + period - intercept) / slope,
+                                    (make_fn(FnKind::Log, {t_minus}) + period - intercept) / slope});
+    family.conditions = Assumptions{}.with(integer(param));
+    family.status = SolveStatus::Complete;
+    return family;
+  }
+  if (c_literal->is_negative() || c_literal->is_zero() || *c_literal < Rational(2)) {
+    SolutionSet empty;
+    empty.status = SolveStatus::Complete;   // prova: t>0 exige c≥2 (ver cabecalho)
+    return empty;
+  }
+  // c ≥ 2: dois ramos reais positivos (t_± > 0); A = log(t_±) unico por ramo.
+  SolutionSet solved = closed_set(wrap(var, {(make_fn(FnKind::Log, {t_plus}) - intercept) / slope,
+                                             (make_fn(FnKind::Log, {t_minus}) - intercept) / slope}));
+  return solved;
+}
+
 // Porta ÚNICA do roteador (chamada só para equação simples): dispatch por função externa do
 // LHS; qualquer forma fora das quatro rotas devolve nullopt e o desfecho legado permanece
 // byte-idêntico. Real-first honesto: publicação de valor fora de Real rebaixa Complete →
@@ -1268,12 +1450,14 @@ std::optional<SolutionSet> exp_log_equation_set(const Expression& equation, cons
   const Expression lhs = ast_arg_at(equation, 0);
   const Expression rhs = ast_arg_at(equation, 1);
   std::optional<SolutionSet> routed;
-  if (is_outer_fn(lhs, FnKind::Exp))
+  if (lhs.type() == NodeType::Add)
+    routed = exp_sum_route(equation, var, lhs, rhs, options);   // exp(A)+exp(−A)=c
+  else if (is_outer_fn(lhs, FnKind::Exp))
     routed = exp_side_route(equation, var, lhs, rhs, assumptions, options);
   else if (is_outer_fn(lhs, FnKind::Log))
     routed = log_side_route(equation, var, lhs, rhs, assumptions, options);
   else if (lhs.type() == NodeType::Pow && ast_arg_count(lhs) == 2)
-    routed = power_value_route(equation, var, lhs, rhs, assumptions);   // [SOLV-F3 fatia-2]
+    routed = power_value_route(equation, var, lhs, rhs, assumptions, options);   // [SOLV-F3 fatia-2]
   if (!routed.has_value()) return std::nullopt;
   SolutionSet solved = *routed;
   // Degradação Complete→Unknown sob não-Real vale para rotas de VALOR (ex.: x=log(2) é o
@@ -1322,10 +1506,32 @@ SolutionSet solve_single_unknown(const std::vector<Expression>& equations, const
                                  const Assumptions& assumptions, const SolveOptions& options) {
   std::vector<DensePoly> active;
   std::vector<Expression> refused;   // SLD-02: recusas do canon polinomial (candidatas parametricas)
+  Expression expanded_difference;    // [SOLV-PREEXPAND] diferença expandida pendente p/ refused
   for (const Expression& equation : equations) {
-    const auto poly = normalize_equation(equation, var, assumptions);
+    auto poly = normalize_equation(equation, var, assumptions);
+    if (!poly && equations.size() == 1) {
+      // [SOLV-PREEXPAND] Forma nao-canonizavel pode ser polinomial apos expand:
+      // (√2·x)^2-1 nao entra no canon (fator 2^(1/2)), mas expand distribui a
+      // potencia inteira sobre o produto -> 2x²-1. expand é preservador de
+      // semantica (contrato da API); sistemas multi-equacao mantem o fluxo legado.
+      // expand() não desce em relações (Fn/EvEqual cai no default), logo os lados
+      // são expandidos separadamente e a igualdade remontada.
+      if (is_equation(equation) && ast_arg_count(equation) == 2) {
+        const Expression lhs = expand(ast_arg_at(equation, 0), assumptions);
+        const Expression rhs = expand(ast_arg_at(equation, 1), assumptions);
+        if (lhs != ast_arg_at(equation, 0) || rhs != ast_arg_at(equation, 1)) {
+          poly = normalize_equation(make_fn(FnKind::EvEqual, {lhs, rhs}), var, assumptions);
+          // Sem canon mesmo expandido, a Bhaskara paramétrica pode fechar a diferença
+          // EXPANDIDA (coeficientes radicais, ex.: 3x²+2√3·x) — empurra-se ela, não a crua.
+          if (!poly) expanded_difference = lhs - rhs;
+        }
+      }
+    }
     if (!poly) {   // parametrica/transcendental: adiado para a camada quadratica parametrica abaixo
-      refused.push_back(ast_arg_at(equation, 0) - ast_arg_at(equation, 1));
+      refused.push_back(expanded_difference.is_null()
+                            ? ast_arg_at(equation, 0) - ast_arg_at(equation, 1)
+                            : expanded_difference);
+      expanded_difference = Expression();
       continue;
     }
     if (!poly->empty()) active.push_back(*poly);   // 0 = 0 nao impoe restricao

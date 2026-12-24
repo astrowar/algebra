@@ -20,6 +20,35 @@ namespace symmath {
 
 namespace {
 
+// Binomial de potência inteira >= 2 sobre soma: (a + resto)^n = Σ_k C(n,k)·a^k·resto^(n−k),
+// recursivo em resto. Produto iterado — identidade incondicional; só roda no fallback quando
+// o canon recusa a base (ex.: fator radical √3·x em (√3·x+1)^2, que poly_canon não polinômializa).
+std::optional<Expression> expand_binomial_pow(const Expression& base, const Expression& exponent,
+                                              const Assumptions& assumptions) {
+  const auto n = exponent.try_rational();
+  if (!n || !n->is_integer() || n->is_negative() || !n->numerator().fits_long_long())
+    return std::nullopt;
+  const long long count = n->numerator().to_long_long();
+  if (count < 2 || count > 64) return std::nullopt;   // teto anti-soufflement (mesma classe do canon)
+  std::vector<Expression> terms;
+  canon_flatten(base, NodeType::Add, terms);
+  if (terms.size() < 2) return std::nullopt;
+  std::vector<Expression> sum_terms;
+  Integer coeff = Integer{1};   // C(count, k), iterado com divisão exata
+  for (long long k = 0; k <= count; ++k) {
+    std::vector<Expression> factors;
+    if (coeff != Integer{1}) factors.push_back(number(coeff));
+    if (k > 0) factors.push_back(expand(make_pow(terms.front(), number(k)), assumptions));
+    if (count - k > 0) {
+      Expression rest = terms.size() == 2 ? terms.back() : make_add(std::vector<Expression>(terms.begin() + 1, terms.end()));
+      factors.push_back(expand(make_pow(rest, number(count - k)), assumptions));
+    }
+    sum_terms.push_back(factors.size() == 1 ? factors.front() : make_mul(factors));
+    coeff = coeff * Integer{count - k} / Integer{k + 1};   // C(n,k+1) = C(n,k)·(n−k)/(k+1)
+  }
+  return expand(make_add(sum_terms), assumptions);
+}
+
 // Fallback honesto quando o polinômio inteiro não canonicaliza: desce nos filhos e reconstrói
 // apenas cabeças cujos payloads são preservados sem ambiguidade (Add/Mul/Pow). Fn/Lambda e demais
 // formas ficam intactas — corpos de função não são tocados pela expansão (decisão documentada).
@@ -39,7 +68,21 @@ Expression expand_children(const Expression& expression, const Assumptions& assu
     }
     case NodeType::Pow: {
       if (ast_arg_count(expression) != 2) return expression;
-      return make_pow(expand(ast_arg_at(expression, 0), assumptions), ast_arg_at(expression, 1));
+      const Expression base = expand(ast_arg_at(expression, 0), assumptions);
+      const Expression exponent = ast_arg_at(expression, 1);
+      // Mesma distribuição do expand_node: potência inteira >= 0 sobre produto
+      // (fallback do expand quando o canon recusa o fator radical, ex. (√2·x)^2).
+      if (const auto n = exponent.try_rational();
+          n && n->is_integer() && !n->is_negative() && base.type() == NodeType::Mul) {
+        std::vector<Expression> factors;
+        canon_flatten(base, NodeType::Mul, factors);
+        std::vector<Expression> raised;
+        for (const Expression& factor : factors)
+          raised.push_back(expand(make_pow(factor, exponent), assumptions));
+        return expand(make_mul(raised), assumptions);
+      }
+      if (const auto binomial = expand_binomial_pow(base, exponent, assumptions)) return *binomial;
+      return make_pow(base, exponent);
     }
     default:
       return expression;   // átomo honesto: nada a distribuir aqui
@@ -64,9 +107,23 @@ Expression expand_node(const Expression& expression, const Assumptions& assumpti
     }
     case NodeType::Pow: {
       if (ast_arg_count(expression) != 2) return expression;
-      return expand(make_pow(expand_node(ast_arg_at(expression, 0), assumptions),
-                             ast_arg_at(expression, 1)),
-                    assumptions);
+      const Expression base = expand_node(ast_arg_at(expression, 0), assumptions);
+      const Expression exponent = ast_arg_at(expression, 1);
+      // Potência inteira >= 0 sobre produto: (a·b)^n = a^n·b^n é produto iterado —
+      // identidade incondicional (mesma classe da torre de fold_pow). Sem isto,
+      // expand((√2·x)^2) ficava intacto (poly_canon recusa 2^(1/2) como fator),
+      // e solve((√2·x)^2-1==0) caía em recusa sem ver a forma monomial 2x²-1.
+      if (const auto n = exponent.try_rational();
+          n && n->is_integer() && !n->is_negative() && base.type() == NodeType::Mul) {
+        std::vector<Expression> factors;
+        canon_flatten(base, NodeType::Mul, factors);
+        std::vector<Expression> raised;
+        for (const Expression& factor : factors)
+          raised.push_back(expand_node(make_pow(factor, exponent), assumptions));
+        return expand(make_mul(raised), assumptions);
+      }
+      if (const auto binomial = expand_binomial_pow(base, exponent, assumptions)) return *binomial;
+      return expand(make_pow(base, exponent), assumptions);
     }
     default:
       return expression;

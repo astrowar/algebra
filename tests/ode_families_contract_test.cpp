@@ -112,15 +112,17 @@ void suite_ode_families_homogeneous() {
   });
 
   run([] {
-    // [CHARACTERIZATION] Fronteira MEDIDA: primitiva impossivel para o oraculo espelha a ausencia do
-    // integrador (NotSupported) — a reducao existe, o calculo nao fecha; nada é publicado.
+    // [CHARACTERIZATION] F(v)=(v^2+1)/(v^2+v): a integral racional ∫(v²+v)/(1−v³)dv fecha por
+    // frações parciais desde que expand distribui potências inteiras sobre produtos/somas com
+    // fator radical (fix de expand); a família é publicada COM prova local residual_verified.
+    // (Antes do fix, a ausência era a fronteira medida do integrador — pin atualizado com o
+    // fato verificado, não para forçar verde.)
     const Expression v = symbol("v");
     OdeHomogeneousSpec spec{(make_pow(v, number(2)) + number(1)) /
                                 (make_add({make_pow(v, number(2)), v})), Expression(), Expression()};
     const SymbolicOdeResult result = ode_solve_homogeneous(spec);
-    check(is_failure(result.failure),
-          "[CHARACTERIZATION] F(v)=(v^2+1)/(v^2+v) devolve ausencia tipada (oraculo nao fecha)");
-    check(result.family.is_null(), "[CHARACTERIZATION] ausencia nao carrega familia");
+    check(!is_failure(result.failure) && result.residual_verified && !result.family.is_null(),
+          "[CHARACTERIZATION] F(v)=(v^2+1)/(v^2+v) publica familia verificada (integral racional fecha)");
   });
 
   run([] {
