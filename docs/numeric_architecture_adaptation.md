@@ -190,3 +190,29 @@ Regras do contrato (vigentes desde já, sem tocar o `Node`):
 - Medição feita nesta fatia: a cota `32·eps`/`64·eps` das somas (ζ, ζ′) é meta de projeto,
   não prova — ζ′(0) difere 54 ulps da referência e é coberto pelo piso 64·eps, não por
   certificação.
+
+## 8. Defeito de cota: propagação com fator fixo em vez de derivada (corrigido)
+
+Defeito (medido contra mpmath): a cota de erro de `numv_eval` para funções usava
+`arg_error · (1 + |f|)`, afirmando ser majorante — falso perto de singularidades, onde
+`f′ → ∞` enquanto `1+|f|` fica finito (a quantização do argumento double amplifica por
+`f′`, não por `1+|f|`). Casos medidos: `asin(1−2⁻⁵³)` errava 1.5e-8 com bound 1.5e-15;
+`tan(π/2)` errava 3.6e16 com bound 13; `Γ(1e-8)` errava 2e-6 com bound 4.4e-8;
+`Beta(1e-8,1)` errava ~2 com bound 2.2e-8; `exp(-745)` publicava bound 0.0 (subtransbordo
+de `eps·|v|`) e `eff=15`.
+
+Correção (pins `nv11`/`nv12` em tests/transcendent_test.cpp):
+- Cota por derivada sobre o intervalo de erro do argumento: `L·δ` com `L = max|f′|` nas
+  pontas (`fn_error_bound` em transcendent.cpp), na disciplina do endpoint de
+  `numv_fractional_power`. Intervalo que toca polo/borda ⇒ recusa nomeada. `Γ` usa
+  `L = 2·max|ψ·Γ|` com `digamma_real` (nova, num_detail); `Beta` usa
+  `∂log Beta = ψ(a) − ψ(a+b)` e digitiza via `lgamma` (não `tgamma`: `Beta(200,200)`
+  era recusado por overflow de `Γ`).
+- `W`/`Wm1`: Newton com critério em `w` (`residual/|f′(w)|`), não residual cru — perto
+  da ramificação `f′ → 0`, residual pequeno não limita o erro em `w`.
+- Piso de 1 ulp em `numv_finish_approx`: bound 0.0 em trilha aproximada afirmaria
+  exatidão; meio-ulp não serve (subtransborda no menor denormal).
+- `ζ`/`HarmonicNumber` mantêm o caminho legacy com pisos próprios (pole floors já
+  corrigidos em §7). Restantes conhecidos (não fatais): `numv_sum_bound` usa a fórmula
+  do produto (conservadora, só infla bound), `fold_fn_trans` publica ilha sem bound por
+  contrato D29, e as pontes de `result.cpp` perdem alguns avisos/métodos.

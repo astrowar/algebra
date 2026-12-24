@@ -44,6 +44,11 @@ FnDigitization fn_double(FnKind kind, double arg);
 // (Beta com Γ em polo; Binomial não-inteiro, k<0 ou k>n, ou |n| além do teto).
 FnDigitization fn_double_2arg(FnKind kind, double a, double b);
 
+// ψ(z) = Γ′(z)/Γ(z) para z real finito fora dos polos (inteiros ≤ 0 ⇒ nullopt):
+// assintótica + recorrência ψ(z+1) = ψ(z) + 1/z (dona única, num_detail.cpp).
+// Consumida pela cota de Lipschitz de Γ em numv (derivada = ψ·Γ).
+std::optional<double> digamma_real(double z);
+
 // PONTO NOTÁVEIS ÚNICO do projeto: valor EXATO e RACIONAL de FnKind(kind) em argument quando o par
 // está no catálogo demonstrável {sen/tan/sinh/tanh/arcsen/arctan/abs/piso em 0 = 0; cos/cosh/exp em
 // 0 = 1; log em 1 = 0}. Fora do catálogo => nullopt (arccos(0)=pi/2 não é racional: fica de fora).

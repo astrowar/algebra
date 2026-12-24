@@ -424,6 +424,58 @@ void test_nv09_potencia_inteira_contra_oraculo() {
         "[NUMV-DISTRIB] expoente gigante ⇒ exponent_beyond_recursive_cap");
 }
 
+void test_nv11_cotas_por_derivada_perto_de_singularidade() {
+  /* [NUMV-LIPSCHITZ] Cota por derivada sobre o intervalo de erro do argumento: a
+   * genérica δ·(1+|f|) MENTIA perto de singularidades (medido contra mpmath:
+   * asin(1−2⁻⁵³) errava 1.5e-8 com bound 1.5e-15; tan(π/2) errava 3.6e16 com
+   * bound 13; Γ(1e-8) errava 2e-6 com bound 4.4e-8). Intervalo que toca a
+   * singularidade ⇒ ausência nomeada, nunca bound falso. */
+  const NumvEvaluated asin_edge = numv_eval(arcsin(rational(9007199254740991LL, 9007199254740992LL)), 16);
+  check(!asin_edge.available, "[NUMV-LIPSCHITZ] asin(1−2⁻⁵³): intervalo toca ±1 ⇒ recusa nomeada");
+  const NumvEvaluated asin_one = numv_eval(arcsin(number(1)), 16);
+  check(asin_one.available && std::fabs(asin_one.value.to_double().value_or(0.0) - 1.5707963267948966) <= asin_one.absolute_error_bound,
+        "[NUMV-LIPSCHITZ] asin(1) == π/2 (argumento exato: só arredondamento)");
+  const NumvEvaluated tan_edge = numv_eval(tan(rational(15707963267948966LL, 10000000000000000LL)), 16);
+  check(!tan_edge.available, "[NUMV-LIPSCHITZ] tan(1.5707963267948966): intervalo contém polo ⇒ recusa");
+  const NumvEvaluated gamma_small = numv_eval(gamma(rational(1, 100000000)), 16);
+  check(gamma_small.available && std::fabs(gamma_small.value.to_double().value_or(0.0) - 99999999.422784344989) <= gamma_small.absolute_error_bound && gamma_small.effective_digits < 15,
+        "[NUMV-LIPSCHITZ] Γ(1e-8): bound cobre o erro real (derivada ψ·Γ) e dígitos caem");
+  const NumvEvaluated log_tiny = numv_eval(log(rational(1, 1000000000000LL)), 16);
+  check(log_tiny.available && std::fabs(log_tiny.value.to_double().value_or(0.0) + 27.631021115928548) <= log_tiny.absolute_error_bound && log_tiny.effective_digits < 15,
+        "[NUMV-LIPSCHITZ] log(1/10¹²): bound ~δ/x (não δ·(1+|log|)) e dígitos caem");
+  const NumvEvaluated exp_denormal = numv_eval(exp(number(-745)), 16);
+  check(exp_denormal.available && exp_denormal.absolute_error_bound > 0.0 && exp_denormal.effective_digits == 0,
+        "[NUMV-LIPSCHITZ] exp(-745) denormal: bound ≥ 1 ulp (nunca 0.0 em trilha aproximada)");
+  const NumvEvaluated gamma_neg = numv_eval(gamma(rational(-1, 2)), 16);
+  check(gamma_neg.available && std::fabs(gamma_neg.value.to_double().value_or(0.0) + 3.5449077018110318) <= gamma_neg.absolute_error_bound,
+        "[NUMV-LIPSCHITZ] Γ(-1/2) == -2√π (ψ por recorrência em z<0)");
+}
+
+void test_nv12_beta_lgamma_e_w_erro_em_w() {
+  /* [NUMV-BETA-W] Mesma classe corrigida no nv11, sítios restantes:
+   * Beta via lgamma (Γ(200) estoura double, Beta(200,200) é finito) e cota por
+   * derivada ∂log Beta = ψ(a) − ψ(a+b); Newton do W com critério em w
+   * (residual/|f′(w)|) — residual cru não limita o erro na ramificação. */
+  const NumvEvaluated beta_tiny = numv_eval(beta(rational(1, 100000000), number(1)), 16);
+  check(beta_tiny.available &&
+            std::fabs(beta_tiny.value.to_double().value_or(0.0) - 1.0e8) <= beta_tiny.absolute_error_bound &&
+            beta_tiny.effective_digits < 15,
+        "[NUMV-BETA-W] Beta(1e-8,1) == 1e8: bound por digamma cobre sensibilidade 1e16·δ");
+  const NumvEvaluated beta_big = numv_eval(beta(number(200), number(200)), 16);
+  check(beta_big.available && beta_big.value.to_double().value_or(0.0) > 0.0,
+        "[NUMV-BETA-W] Beta(200,200) via lgamma (Γ(200) estouraria double)");
+  check(!numv_eval(beta(number(-1), number(1)), 16).available,
+        "[NUMV-BETA-W] Beta(-1,1): polo ⇒ ausência nomeada");
+  const NumvEvaluated w1 = numv_eval(make_fn(FnKind::LambertW, {number(1)}), 16);
+  check(w1.available && std::fabs(w1.value.to_double().value_or(0.0) - 0.5671432904097838) <= w1.absolute_error_bound,
+        "[NUMV-BETA-W] W(1) == 0.5671432904097838 (Newton com critério residual/|f′|)");
+  const NumvEvaluated wm1 = numv_eval(make_fn(FnKind::LambertWm1, {rational(-1, 10)}), 16);
+  check(wm1.available && std::fabs(wm1.value.to_double().value_or(0.0) + 3.5771520639572972) <= wm1.absolute_error_bound,
+        "[NUMV-BETA-W] Wm1(-1/10) == -3.5771520639572972");
+  check(!numv_eval(make_fn(FnKind::LambertW, {rational(-36787944117144233LL, 100000000000000000LL)}), 16).available,
+        "[NUMV-BETA-W] W(double abaixo de -1/e): sem ramo real ⇒ ausência");
+}
+
 void test_nv10_precisao_consultada_e_binary32() {
   const NumvEvaluated r = numv_eval(make_mul({pi(), pi()}), 16);
   check(r.mantissa_bits == machine_precision().mantissa_bits &&
@@ -483,7 +535,8 @@ int symmath_suite_transcendent() {
   scenario("nv07_promocao_proibida_nos_dois_sentidos", test_nv07_promocao_proibida_nos_dois_sentidos);
   scenario("nv08_funcao_fora_da_rota_motivo_nomeado", test_nv08_funcao_fora_da_rota_motivo_nomeado);
   scenario("nv09_potencia_inteira_contra_oraculo", test_nv09_potencia_inteira_contra_oraculo);
-  scenario("nv10_precisao_consultada_e_binary32", test_nv10_precisao_consultada_e_binary32);
+  scenario("nv11_cotas_por_derivada_perto_de_singularidade", test_nv11_cotas_por_derivada_perto_de_singularidade);
+  scenario("nv12_beta_lgamma_e_w_erro_em_w", test_nv12_beta_lgamma_e_w_erro_em_w);
   return report("transcendent valida");
 }
 

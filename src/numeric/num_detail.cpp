@@ -99,10 +99,14 @@ FnDigitization fn_double(FnKind kind, double arg) {
         if (!std::isfinite(ew) || df == 0.0) return FnDigitization{FnDigitization::Status::DomainError};
         const double w_new = w - (w * ew - arg) / df;
         if (!std::isfinite(w_new)) return FnDigitization{FnDigitization::Status::DomainError};
-        const double step = std::fabs(w_new - w);
         w = w_new;
-        if (step <= 1e-13 * std::max(1.0, std::fabs(w)) &&
-            std::fabs(w * std::exp(w) - arg) <= 1e-12 * (1.0 + std::fabs(arg))) {
+        /* Critério em w, não em residual: erro ≈ residual/|f′(w)|. Perto da
+         * ramificação f′(w)=e^w(w+1) → 0 e residual pequeno NÃO limita o erro
+         * em w (o critério antigo publicava w errado com confiança). */
+        const double ew2 = std::exp(w);
+        const double df2 = ew2 * (w + 1.0);
+        if (std::isfinite(ew2) && df2 != 0.0 &&
+            std::fabs(w * ew2 - arg) / std::fabs(df2) <= 1e-13 * std::max(1.0, std::fabs(w))) {
           converged = true;
           break;
         }
@@ -129,10 +133,13 @@ FnDigitization fn_double(FnKind kind, double arg) {
         double w_new = w - (w * ew - arg) / df;
         if (!std::isfinite(w_new)) return FnDigitization{FnDigitization::Status::DomainError};
         if (w_new > -1.0) w_new = (w - 1.0) / 2.0;   // salvaguarda: ramo é (−∞, −1)
-        const double step = std::fabs(w_new - w);
         w = w_new;
-        if (step <= 1e-13 * std::max(1.0, std::fabs(w)) &&
-            std::fabs(w * std::exp(w) - arg) <= 1e-12 * (1.0 + std::fabs(arg))) {
+        /* Critério em w, não em residual: erro ≈ residual/|f′(w)| (mesma
+         * correção do ramo principal — perto da ramificação f′ → 0). */
+        const double ew2 = std::exp(w);
+        const double df2 = ew2 * (w + 1.0);
+        if (std::isfinite(ew2) && df2 != 0.0 &&
+            std::fabs(w * ew2 - arg) / std::fabs(df2) <= 1e-13 * std::max(1.0, std::fabs(w))) {
           converged = true;
           break;
         }
@@ -311,6 +318,16 @@ std::optional<double> digamma_positive(double z) {
   return std::isfinite(value) ? std::optional<double>(value - shift) : std::nullopt;
 }
 
+std::optional<double> digamma_real(double z) {
+  if (!std::isfinite(z) || (z == std::floor(z) && z <= 0.0)) return std::nullopt;  // polo de Γ
+  if (z > 0.0) return digamma_positive(z);
+  // z<0 não-polo: sobe por recorrência ψ(z) = ψ(z+n) − Σ_{k=0}^{n−1} 1/(z+k) até z+n>0.
+  double shift = 0.0;
+  while (z <= 0.0) { shift += 1.0 / z; z += 1.0; }
+  const auto value = digamma_positive(z);
+  return value ? std::optional<double>(*value - shift) : std::nullopt;
+}
+
 // ζ′(s) p/ s<0 via REFLEXÃO (DLMF 25.2.2): ζ(s) = 2^s π^{s-1} sin(πs/2) Γ(1-s) ζ(1-s).
 // Zeros triviais (s=-2n) usam a fórmula fechada (-1)^n (2n)!/(2(2π)^{2n})·ζ(2n+1);
 // demais s<0 derivam o log: ζ′/ζ = ln2+lnπ+(π/2)cot(πs/2)−ψ(1-s)+ζ′(1-s)/ζ(1-s),
@@ -352,12 +369,16 @@ FnDigitization fn_double_2arg(FnKind kind, double a, double b) {
       return FnDigitization{FnDigitization::Status::Value, *value};
     }
     case FnKind::Beta: {
-      const double ga = std::tgamma(a);
-      const double gb = std::tgamma(b);
-      const double gab = std::tgamma(a + b);
-      if (!std::isfinite(ga) || !std::isfinite(gb) || !std::isfinite(gab) || gab == 0.0)
-        return FnDigitization{FnDigitization::Status::DomainError};  // polo de Γ
-      const double value = ga * gb / gab;
+      // Via lgamma: Γ(200) já estoura double, mas Beta(200,200) é finito (~1e-119).
+      // Polos: a, b ou a+b inteiro ≤ 0 (lgamma devolve ±inf lá — guard explícito).
+      auto nonpos_integer = [](double v) { return v == std::floor(v) && v <= 0.0; };
+      if (!std::isfinite(a) || !std::isfinite(b) || !std::isfinite(a + b) ||
+          nonpos_integer(a) || nonpos_integer(b) || nonpos_integer(a + b))
+        return FnDigitization{FnDigitization::Status::DomainError};
+      const double la = std::lgamma(a), lb = std::lgamma(b), lab = std::lgamma(a + b);
+      if (!std::isfinite(la) || !std::isfinite(lb) || !std::isfinite(lab))
+        return FnDigitization{FnDigitization::Status::DomainError};
+      const double value = std::exp(la + lb - lab);
       return std::isfinite(value) ? FnDigitization{FnDigitization::Status::Value, value}
                                   : FnDigitization{FnDigitization::Status::DomainError};
     }

@@ -373,6 +373,14 @@ NumvEvaluated numv_finish_exact(NumvContext& ctx, const Rational& exact_value, c
 }
 
 NumvEvaluated numv_finish_approx(NumvContext& ctx, double value, double error, const char* method) {
+  /* Piso de 1 ULP: bound 0.0 em trilha aproximada afirmaria exatidão (medido:
+   * exp(-745) denormal — eps·|v| subtransbordava para 0 e publicava eff=15).
+   * Meio-ulp não serve: no menor denormal, 0.5·ulp subtransborda para 0. */
+  if (value != 0.0 && std::isfinite(value)) {
+    const double magnitude = std::fabs(value);
+    const double ulp = std::nextafter(magnitude, HUGE_VAL) - magnitude;
+    error = std::max(error, ulp);
+  }
   NumvEvaluated out;
   out.available = true;
   out.value = NumericValue::machine(value);
@@ -781,6 +789,87 @@ NumvStep numv_power(const NumvTrack& base, long long exponent) {
   return numv_combine('/', one, accumulator);
 }
 
+/* Cota de erro de f(x) quando o argumento carrega erro δ: |f(x±δ) − f(x)| ≤ L·δ,
+ * com L = máximo de |f′| sobre o INTERVALO [x−δ, x+δ] (mesma disciplina do endpoint
+ * de numv_fractional_power). A cota genérica antiga `δ·(1+|f|)` MENTIA perto de
+ * singularidades (medido: asin(1−2⁻⁵³) errava 1.5e-8 com bound 1.5e-15; tan perto
+ * de π/2 errava 3.6e16 com bound 13) — a derivada é ilimitada ali, não 1+|f|.
+ * Intervalo que toca polo/borda de domínio ⇒ refuse (erro ilimitado, ausência
+ * nomeada); floor/sign descontínuos ⇒ step (erro ≤ 1 se o salto está no intervalo).
+ * Zeta/HarmonicNumber mantêm o caminho legacy (pisos próprios abaixo). */
+struct FnErrorBound {
+  bool refuse = false;
+  bool step = false;
+  bool legacy = false;
+  double lipschitz = 0.0;
+};
+
+FnErrorBound fn_error_bound(FnKind kind, double x, double delta) {
+  if (delta == 0.0) return FnErrorBound{false, false, false, 0.0};  // argumento exato: só arredondamento
+  const double lo = x - delta, hi = x + delta;
+  const double max_abs = std::max(std::fabs(lo), std::fabs(hi));
+  auto lipschitz = [](double value) { FnErrorBound b; b.lipschitz = value; return b; };
+  switch (kind) {
+    case FnKind::Sin: case FnKind::Cos: case FnKind::ArcTan: case FnKind::Tanh:
+    case FnKind::Abs: case FnKind::Si:
+      return lipschitz(1.0);
+    case FnKind::Tan: {
+      // polo em π/2 + kπ: intervalo que contém um polo ⇒ erro ilimitado.
+      const double half_pi = std::acos(-1.0) / 2.0;
+      if (std::floor((hi - half_pi) / std::acos(-1.0)) !=
+          std::floor((lo - half_pi) / std::acos(-1.0))) return FnErrorBound{true};
+      return lipschitz(1.0 + std::max(std::tan(lo) * std::tan(lo), std::tan(hi) * std::tan(hi)));
+    }
+    case FnKind::ArcSin: case FnKind::ArcCos:
+      if (max_abs >= 1.0) return FnErrorBound{true};  // derivada ilimitada em ±1
+      return lipschitz(1.0 / std::sqrt(1.0 - max_abs * max_abs));
+    case FnKind::Sinh: return lipschitz(std::cosh(max_abs));
+    case FnKind::Cosh: return lipschitz(std::sinh(max_abs));
+    case FnKind::Exp: return lipschitz(std::exp(hi));
+    case FnKind::Log:
+      if (!(lo > 0.0)) return FnErrorBound{true};  // intervalo toca 0: derivada ilimitada
+      return lipschitz(1.0 / lo);
+    case FnKind::Erf: return lipschitz(2.0 / std::sqrt(std::acos(-1.0)));
+    case FnKind::Gamma: {
+      // Polo em inteiro ≤ 0 dentro do intervalo (ceil(lo) é o menor inteiro ≥ lo)
+      // ⇒ refuse; senão L = 2·max|ψ·Γ| nas pontas (fator 2: |Γ′| não é monotônico —
+      // cota ESTIMADA, mesma disciplina de ζ).
+      if (std::ceil(lo) <= 0.0 && std::ceil(lo) <= hi) return FnErrorBound{true};
+      double worst = 0.0;
+      for (const double endpoint : {lo, hi}) {
+        const auto psi = num_detail::digamma_real(endpoint);
+        const double gamma = std::tgamma(endpoint);
+        if (!psi || !std::isfinite(gamma) || !std::isfinite(*psi)) return FnErrorBound{true};
+        worst = std::max(worst, std::fabs(*psi * gamma));
+      }
+      return lipschitz(2.0 * worst);
+    }
+    case FnKind::Floor:
+      return FnErrorBound{false, std::floor(lo) != std::floor(hi), false, 0.0};
+    case FnKind::Sign:
+      return FnErrorBound{false, lo <= 0.0 && hi >= 0.0, false, 0.0};
+    case FnKind::LambertW: case FnKind::LambertWm1: {
+      // W′(x) = W(x)/(x·(1+W(x))): ilimitada na ramificação x = −1/e e, p/ Wm1, em 0.
+      const double branch = -1.0 / std::exp(1.0);
+      if (lo <= branch && hi >= branch) return FnErrorBound{true};
+      if (kind == FnKind::LambertWm1 && hi >= 0.0) return FnErrorBound{true};
+      double worst = 0.0;
+      for (const double endpoint : {lo, hi}) {
+        if (endpoint == 0.0) return FnErrorBound{true};
+        const auto digitized = num_detail::fn_double(kind, endpoint);
+        if (digitized.status != num_detail::FnDigitization::Status::Value || digitized.value == -1.0)
+          return FnErrorBound{true};
+        worst = std::max(worst, std::fabs(digitized.value / (endpoint * (1.0 + digitized.value))));
+      }
+      return lipschitz(worst);
+    }
+    case FnKind::Zeta: case FnKind::HarmonicNumber: {
+      FnErrorBound b; b.legacy = true; return b;
+    }
+    default: return FnErrorBound{true};
+  }
+}
+
 NumvStep numv_evaluate_node(const Expression& node, NumvContext& ctx) {
   if (node.is_null()) return numv_step_fail(NumvRefusal::UnsupportedForm);
   switch (node.type()) {
@@ -859,6 +948,33 @@ NumvStep numv_evaluate_node(const Expression& node, NumvContext& ctx) {
         }
         if (digitized.status == num_detail::FnDigitization::Status::DomainError)
           return numv_step_fail(NumvRefusal::UnsupportedForm);
+        /* Beta: cota por DERIVADA (mesma classe corrigida no 1-arg):
+         * ∂log Beta/∂a = ψ(a) − ψ(a+b), ∂log Beta/∂b = ψ(b) − ψ(a+b) — ilimitada
+         * perto de polos de Γ (medido: Beta(1e-8,1) publicava bound 2.2e-8 com
+         * sensibilidade 1e16·δ ≈ 2.2). Intervalo que contém polo ⇒ recusa. */
+        if (*kind == FnKind::Beta) {
+          const double a = first.track.approx_value, b = second.track.approx_value;
+          const double da = first.track.approx_error, db = second.track.approx_error;
+          auto pole_inside = [](double lo, double hi) {
+            return std::ceil(lo) <= 0.0 && std::ceil(lo) <= hi;  // inteiro ≤ 0 em [lo, hi]
+          };
+          if (pole_inside(a - da, a + da) || pole_inside(b - db, b + db) ||
+              pole_inside(a + b - da - db, a + b + da + db))
+            return numv_step_fail(NumvRefusal::UnsupportedForm);
+          const auto pa = num_detail::digamma_real(a);
+          const auto pb = num_detail::digamma_real(b);
+          const auto pab = num_detail::digamma_real(a + b);
+          if (!pa || !pb || !pab) return numv_step_fail(NumvRefusal::UnsupportedForm);
+          NumvTrack out;
+          out.exact_ok = false;
+          out.approx_ok = true;
+          out.approx_value = digitized.value;
+          out.approx_error = std::fabs(digitized.value) *
+                                  (std::fabs(*pa - *pab) * da + std::fabs(*pb - *pab) * db) +
+                              machine_eps() * std::fabs(digitized.value);
+          out.method = "folha_digitada_2arg";
+          return numv_step_ok(out);
+        }
         NumvTrack out;
         out.exact_ok = false;
         out.approx_ok = true;
@@ -913,15 +1029,26 @@ NumvStep numv_evaluate_node(const Expression& node, NumvContext& ctx) {
       }
       if (digitized.status == num_detail::FnDigitization::Status::DomainError)
         return numv_step_fail(NumvRefusal::UnsupportedForm);  // log<=0, |x|>1, não-finito
+      /* Cota por DERIVADA sobre o intervalo de erro do argumento (fn_error_bound):
+       * a cota genérica δ·(1+|f|) mentia perto de singularidades (log→0, tan→π/2,
+       * asin→±1, Γ→polo) — a derivada lá é ilimitada, não 1+|f|. Intervalo que toca
+       * singularidade ⇒ ausência nomeada em vez de bound falso. */
+      const FnErrorBound fb = fn_error_bound(*kind, arg_track.approx_value, arg_track.approx_error);
+      if (fb.refuse) return numv_step_fail(NumvRefusal::UnsupportedForm);
       NumvTrack out;
       out.exact_ok = false;
       out.approx_ok = true;
       out.approx_value = digitized.value;
-      /* Cota: erro de arredondamento + propagação do erro do argumento com fator
-       * (1+|resultado|) — majorante para sin/cos/log e o formato certo para exp; nunca
-       * menor que o erro do argumento, honesta como pior caso. */
-      out.approx_error = machine_eps() * std::fabs(digitized.value) +
-                         arg_track.approx_error * (1.0 + std::fabs(digitized.value));
+      if (fb.legacy) {
+        out.approx_error = machine_eps() * std::fabs(digitized.value) +
+                           arg_track.approx_error * (1.0 + std::fabs(digitized.value));
+      } else if (fb.step) {
+        // salto (floor/sign) dentro do intervalo: o valor verdadeiro difere em ≤ 1.
+        out.approx_error = 1.0 + machine_eps() * std::fabs(digitized.value);
+      } else {
+        out.approx_error = machine_eps() * std::fabs(digitized.value) +
+                           fb.lipschitz * arg_track.approx_error;
+      }
       /* Digitização por SOMA (ζ via Euler–Maclaurin com ~30 operações; H(n)
        * soma direta de n parcelas): o arredondamento ACUMULADO excede
        * eps·|valor| (medido: ζ(3) difere 2 ulps da referência). Piso honesto
