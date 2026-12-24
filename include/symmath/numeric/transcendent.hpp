@@ -67,7 +67,8 @@ SYMMATH_API TranscendentDigits transcendental_digits(const Expression& expressio
 //   * propagação de ERRO pior-caso afim DOCUMENTADA por operador (o passo de arredondamento da
 //     máquina entra como eps·|saída| em cada lançamento — consulta machine_precision(), nunca
 //     literal solto):
-//       soma/produto : Δsaída = |a|·Δb + |b|·Δa + Δa·Δb + eps·|saída|   (produto: cota via
+//       soma         : Δsaída = Δa + Δb + eps·|saída|;
+//       produto      : Δsaída = |a|·Δb + |b|·Δa + Δa·Δb + eps·|saída|   (cota via
 //                      valores parciais — dono pediu exatamente este molde);
 //       quociente    : Δsaída = (|a|·Δb + |b|·Δa + Δa·Δb)/q² + eps·|saída|, com GUARDA HONESTA de
 //                      denominador≈0 (|q| abaixo da resolução distinguível ⇒ recusa nomeada;

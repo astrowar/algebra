@@ -334,8 +334,11 @@ NumvEvaluated numv_refuse_eval(NumvRefusal refusal, const char* fn_name = nullpt
  * + passo de arredondamento da máquina eps·|saída| em cada lançamento (config consultada, nunca
  * literal solto). */
 double numv_sum_bound(double a_value, double b_value, double a_error, double b_error) {
-  return std::fabs(a_value) * b_error + std::fabs(b_value) * a_error + a_error * b_error +
-         machine_eps() * std::fabs(a_value + b_value);
+  /* Soma: Δ(a+b) = Δa + Δb (triangular) + arredondamento. A forma antiga
+   * reutilizava a fórmula do PRODUTO (|a|·Δb + |b|·Δa) — conservadora, mas
+   * superestimava até ~1000× quando as magnitudes diferiam e derrubava
+   * effective_digits sem motivo (medido em audit; header documentava o erro). */
+  return a_error + b_error + machine_eps() * std::fabs(a_value + b_value);
 }
 
 /* produto: cota VIA VALORES PARCIAIS (molde pedido pelo dono na missão). */

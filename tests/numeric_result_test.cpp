@@ -157,6 +157,23 @@ void scenario_rollout_faces() {
     aviso_presente |= (aviso == NumericWarning::ConvergenceNotVerified);
   check(aviso_presente,
         "[F2/rollout] n_sum sem prova de convergência viaja com ConvergenceNotVerified como DADO");
+  // Pontes não perdem dados: otimização transporta os warnings do witness e
+  // n_sum rotula o método EFETIVO (Direct ≠ WynnEpsilon — presunção corrigida).
+  bool otimo_aviso = false;
+  for (const NumericWarning& aviso : otimo.warnings)
+    otimo_aviso |= (aviso == NumericWarning::ConvergenceNotVerified);
+  check(otimo.warnings == minimo.warnings && otimo_aviso == aviso_de_estimativa,
+        "[F2/rollout] ponte de otimização transporta warnings do witness (sem perda)");
+  NSumResult soma_direta;
+  soma_direta.value = Approximation{Rational(3, 2), Rational(), BoundKind::Rigorous};
+  soma_direta.method_used = SumMethod::Direct;
+  soma_direta.convergence_verified = true;
+  soma_direta.status = NumericStatus::Converged;
+  check(result_from_n_sum(soma_direta).method == NumericalMethod::Unspecified,
+        "[F2/rollout] n_sum Direct não é rotulado WynnEpsilon (método efetivo)");
+  soma_direta.method_used = SumMethod::WynnEpsilon;
+  check(result_from_n_sum(soma_direta).method == NumericalMethod::WynnEpsilon,
+        "[F2/rollout] n_sum WynnEpsilon mantém o rótulo real");
 
   // Ponte genérica: default Approximation NÃO é confiável → ausência tipada no contrato.
   const NumericalResult mudo = result_from_approximation(Approximation{}, NumericStatus::Diverged);

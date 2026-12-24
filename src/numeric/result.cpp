@@ -94,6 +94,7 @@ NumericalResult result_from_optimization(const OptimizationResult& witness) {
   result.method = NumericalMethod::PatternSearch;
   result.status = witness.status;
   result.failure = witness.failure;
+  result.warnings = witness.warnings;   // ConvergenceNotVerified viaja como DADO (não se perde)
   return result;
 }
 
@@ -103,7 +104,10 @@ NumericalResult result_from_n_sum(const NSumResult& witness) {
   // convergence_verified=false vira aviso DADO — a ausência de prova NÃO é silêncio (§princípio 4).
   if (!witness.convergence_verified)
     result.warnings.push_back(NumericWarning::ConvergenceNotVerified);
-  result.method = NumericalMethod::WynnEpsilon;   // aceleração ε é o caminho forte da face
+  // Método EFETIVO do witness (não presunção): só WynnEpsilon é rotulado assim;
+  // Direct/EulerMaclaurin/AlternatingSigns/Auto → Unspecified (sem rótulo paralelo).
+  result.method = witness.method_used == SumMethod::WynnEpsilon ? NumericalMethod::WynnEpsilon
+                                                                : NumericalMethod::Unspecified;
   result.status = witness.status;
   result.failure = witness.failure;
   result.warnings.insert(result.warnings.end(), witness.warnings.begin(), witness.warnings.end());
