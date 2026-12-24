@@ -36,6 +36,12 @@ Expression subst_var(const Expression& expr, const Expression& var, const Expres
 // docs/TODO.md §INT-PAR / docs/trace_design.md §4).
 Expression fold_exact(const Expression& expr);
 
+// [LAMBERT] Identidade própria W(u·e^u) = u com guarda de faixa por aritmética exata
+// (u racional literal: W_0 exige u ≥ −1, W_−1 exige u ≤ −1). nullopt fora do padrão
+// ou da faixa. Usada por fold_fn e por identity_transform (simplify).
+std::optional<Expression> lambert_self_identity(FnKind kind,
+                                                const std::vector<Expression>& children);
+
 // Folds por cabeça (chamados por fold_exact; uso geral quando só a cabeça Add/Mul/Pow é
 // necessária — ex.: soma de expoentes em integrate.cpp usa fold_sum direto, sem montar Add).
 Expression fold_sum(const std::vector<Expression>& terms);

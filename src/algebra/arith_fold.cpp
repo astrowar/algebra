@@ -15,6 +15,7 @@
 
 #include "symmath/core/assumptions.hpp"
 #include "symmath/core/constants.hpp"
+#include "symmath/core/equivalence.hpp"   /* [LAMBERT] equivalent p/ u == v a menos de forma */
 #include "symmath/core/expression.hpp"
 #include "symmath/core/rational_value.hpp"
 #include "symmath/core/trap.hpp"
@@ -347,6 +348,7 @@ std::optional<Expression> local_identity_fold(FnKind kind, const std::vector<Exp
     }
   if (const auto value = trig_pi_value(kind, children.front())) return value;    // [SER-NOTABLE]
   if (const auto value = inverse_trig_value(kind, children.front())) return value;  // [SER-NOTABLE]
+  if (const auto value = lambert_self_identity(kind, children)) return *value;
   return std::nullopt;
 }
 
@@ -371,6 +373,52 @@ Expression fold_fn(const Expression& expr) {
 }
 
 }  // namespace
+
+// [LAMBERT] W(u·e^u) = u só na faixa do ramo: W_0 exige u ≥ −1; W_−1 exige u ≤ −1.
+// Padrão AMPLIO: o argumento é um produto com exatamente UM fator exp(v) e os demais
+// fatores formam u (dobrado); u == v é decidido por equivalent() (não por igualdade
+// estrutural — 4·(a+1) e 4a+4 casam). Guarda de faixa: u racional literal decide por
+// aritmética exata; caso contrário, finite_real_sign(u+1) decide quando a forma o
+// permite (produto/potência de literais). Indecidível (ex.: u = −e/(e+1)) => fora.
+std::optional<Expression> lambert_self_identity(FnKind kind,
+                                                const std::vector<Expression>& children) {
+  if ((kind != FnKind::LambertW && kind != FnKind::LambertWm1) || children.size() != 1)
+    return std::nullopt;
+  const Expression& arg = children.front();
+  // u = 1: o argumento é exp(1) sozinho (1·e¹ colapsa na canonicalização).
+  if (arg.type() == NodeType::Fn && arg.fn_kind() == FnKind::Exp && ast_arg_count(arg) == 1 &&
+      equivalent(ast_arg_at(arg, 0), number(1)))
+    return kind == FnKind::LambertW ? number(1) : std::nullopt;   // W_0(1)=1; W_−1(1) não existe
+  if (arg.type() != NodeType::Mul) return std::nullopt;
+  std::vector<Expression> factors;
+  canon_flatten(arg, NodeType::Mul, factors);
+  Expression v;
+  bool have_exp = false;
+  std::vector<Expression> rest;
+  for (const Expression& factor : factors) {
+    if (factor.type() == NodeType::Fn && factor.fn_kind() == FnKind::Exp &&
+        ast_arg_count(factor) == 1) {
+      if (have_exp) return std::nullopt;   // mais de um exp: não é u·e^u
+      v = ast_arg_at(factor, 0);
+      have_exp = true;
+    } else {
+      rest.push_back(factor);
+    }
+  }
+  if (!have_exp || rest.empty()) return std::nullopt;
+  const Expression u = rest.size() == 1 ? rest.front() : fold_exact(make_mul(rest));
+  if (!equivalent(u, v)) return std::nullopt;
+  if (const auto literal = u.try_rational()) {
+    if (kind == FnKind::LambertW && *literal >= Rational(-1)) return u;
+    if (kind == FnKind::LambertWm1 && *literal <= Rational(-1)) return u;
+    return std::nullopt;
+  }
+  if (const auto sign = finite_real_sign(make_add({u, number(1)}))) {
+    if (kind == FnKind::LambertW && *sign >= 0) return u;
+    if (kind == FnKind::LambertWm1 && *sign <= 0) return u;
+  }
+  return std::nullopt;
+}
 
 Expression fold_sum(const std::vector<Expression>& terms) {   // [CONSTREF] só lê os termos
   // Dobra cada termo UMA vez; a decisão de infinito (±∞ + só finitos reais) é o bloco

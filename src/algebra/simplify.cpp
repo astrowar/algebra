@@ -6,6 +6,7 @@
 // contrario a forma permanece como esta (S05/D01). refine aplica regras sob hipoteses
 // (abs/sqrt/cancelamento segurado). Tudo puro e deterministico (C1).
 #include "symmath/algebra/simplify.hpp"
+#include "algebra/arith_fold.hpp"   /* [LAMBERT] calc_detail::lambert_self_identity */
 
 #include <algorithm>
 
@@ -144,6 +145,12 @@ Expression together_transform(const Expression& expression, void* /*context*/) {
 // Pacote de identidades transcendentes (motor interno único): colapso piragráfico,
 // valores especiais e regras incondicionais seguras. O custo de nós decide se vence.
 Expression identity_transform(const Expression& expression, void* /*context*/) {
+  // [LAMBERT] W(u·e^u) = u (guarda racional exata) antes do motor trig de identidades.
+  if (expression.type() == NodeType::Fn && ast_arg_count(expression) == 1) {
+    if (const auto folded =
+            calc_detail::lambert_self_identity(expression.fn_kind(), {ast_arg_at(expression, 0)}))
+      return *folded;
+  }
   CanonBudget budget{kWorkBudget};
   const auto candidate = trig_id_candidate(expression, budget);
   return candidate ? *candidate : expression;
