@@ -163,13 +163,21 @@ FnDigitization fn_double(FnKind kind, double arg) {
       break;
     }
     case FnKind::HarmonicNumber: {
-      // H(n) = Σ_{k=1}^n 1/k só para inteiro n em [0, 10^6] (soma direta exata
-      // em double); n não-inteiro/negativo usa digamma — fora da fatia.
-      if (!std::isfinite(arg) || arg < 0.0 || arg != std::floor(arg) || arg > 1000000.0)
+      // H(n) = Σ_{k=1}^n 1/k para inteiro n em [0, 10^6] (soma direta);
+      // fracionário x >= 0 via H(x) = ψ(x+1) + γ = ψ(x+1) − ψ(1) (digamma_real).
+      if (!std::isfinite(arg) || arg < 0.0) return FnDigitization{FnDigitization::Status::DomainError};
+      if (arg == std::floor(arg)) {
+        if (arg > 1000000.0) return FnDigitization{FnDigitization::Status::DomainError};
+        double harmonic = 0.0;
+        for (long long k = 1; k <= static_cast<long long>(arg); ++k) harmonic += 1.0 / k;
+        result = harmonic;
+        break;
+      }
+      const auto psi_next = digamma_real(arg + 1.0);
+      const auto psi_one = digamma_real(1.0);
+      if (!psi_next || !psi_one || !std::isfinite(*psi_next - *psi_one))
         return FnDigitization{FnDigitization::Status::DomainError};
-      double harmonic = 0.0;
-      for (long long k = 1; k <= static_cast<long long>(arg); ++k) harmonic += 1.0 / k;
-      result = harmonic;
+      result = *psi_next - *psi_one;
       break;
     }
     default: return FnDigitization{FnDigitization::Status::Unsupported};
@@ -328,6 +336,23 @@ std::optional<double> digamma_real(double z) {
   return value ? std::optional<double>(*value - shift) : std::nullopt;
 }
 
+std::optional<double> trigamma_real(double z) {
+  if (!std::isfinite(z) || (z == std::floor(z) && z <= 0.0)) return std::nullopt;  // polo de Γ
+  double shift = 0.0;
+  while (z <= 0.0) { shift += 1.0 / (z * z); z += 1.0; }  // ψ₁(z) = ψ₁(z+1) + 1/z²
+  while (z < 8.0) { shift += 1.0 / (z * z); z += 1.0; }
+  // assintótica: 1/z + 1/(2z²) + Σ B_{2m}/z^{2m+1} (B₂=1/6, B₄=-1/30, B₆=1/42, ...)
+  constexpr double kBernoulli[6] = {1.0 / 6, -1.0 / 30, 1.0 / 42, -1.0 / 30,
+                                    5.0 / 66, -691.0 / 2730};
+  double value = 1.0 / z + 1.0 / (2.0 * z * z);
+  double power = 1.0 / (z * z * z);  // 1/z³
+  for (int m = 0; m < 6; ++m) {
+    value += kBernoulli[m] * power;
+    power /= (z * z);
+  }
+  return std::isfinite(value) ? std::optional<double>(value + shift) : std::nullopt;
+}
+
 // ζ′(s) p/ s<0 via REFLEXÃO (DLMF 25.2.2): ζ(s) = 2^s π^{s-1} sin(πs/2) Γ(1-s) ζ(1-s).
 // Zeros triviais (s=-2n) usam a fórmula fechada (-1)^n (2n)!/(2(2π)^{2n})·ζ(2n+1);
 // demais s<0 derivam o log: ζ′/ζ = ln2+lnπ+(π/2)cot(πs/2)−ψ(1-s)+ζ′(1-s)/ζ(1-s),
@@ -395,6 +420,14 @@ FnDigitization fn_double_2arg(FnKind kind, double a, double b) {
         if (!std::isfinite(value)) return FnDigitization{FnDigitization::Status::DomainError};
       }
       return FnDigitization{FnDigitization::Status::Value, value};
+    }
+    case FnKind::PolyGamma: {
+      // Só ordem 0 (digamma ψ(z)); ordens >= 1 fora da fatia.
+      if (a != 0.0 || std::floor(a) != a || !std::isfinite(b))
+        return FnDigitization{FnDigitization::Status::Unsupported};
+      const auto value = digamma_real(b);
+      if (!value) return FnDigitization{FnDigitization::Status::DomainError};  // polo de Γ
+      return FnDigitization{FnDigitization::Status::Value, *value};
     }
     default: return FnDigitization{FnDigitization::Status::Unsupported};
   }
@@ -498,11 +531,18 @@ std::optional<double> fn_double(FnKind kind, double arg) {
     case FnKind::Si: return si_series(arg);
     case FnKind::Zeta: return zeta_euler_maclaurin(arg);
     case FnKind::HarmonicNumber: {
-      if (!std::isfinite(arg) || arg < 0.0 || arg != std::floor(arg) || arg > 1000000.0)
-        return std::nullopt;
-      double harmonic = 0.0;
-      for (long long k = 1; k <= static_cast<long long>(arg); ++k) harmonic += 1.0 / k;
-      return harmonic;
+      if (!std::isfinite(arg) || arg < 0.0) return std::nullopt;
+      if (arg == std::floor(arg)) {
+        if (arg > 1000000.0) return std::nullopt;
+        double harmonic = 0.0;
+        for (long long k = 1; k <= static_cast<long long>(arg); ++k) harmonic += 1.0 / k;
+        return harmonic;
+      }
+      const auto psi_next = digamma_real(arg + 1.0);
+      const auto psi_one = digamma_real(1.0);
+      if (!psi_next || !psi_one) return std::nullopt;
+      return std::isfinite(*psi_next - *psi_one) ? std::optional<double>(*psi_next - *psi_one)
+                                                 : std::nullopt;
     }
     default: return std::nullopt;   // Ei/PolyGamma: sem avaliação numérica nesta fatia
   }

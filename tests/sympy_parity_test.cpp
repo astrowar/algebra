@@ -820,6 +820,17 @@ void scenario_zeta_values() {
   check(expr_equal(beta_of(rational(1, 3), number(1)),
                    make_fn(FnKind::Beta, {rational(1, 3), number(1)})),
         "[SYMPY test_beta_functions] beta(1/3,1) preservado (átomo)");
+  /* HarmonicNumber: inteiro Σ 1/k; meia-inteiro Σ 2/(2j-1) − 2·ln 2. */
+  const auto harmonic_of = [](const Expression& a) {
+    return simplify(value_of(harmonic_number(a)));
+  };
+  check(equiv(harmonic_of(number(3)), rational(11, 6)),
+        "[SYMPY test_harmonic_functions] harmonic(3) == 11/6");
+  check(equiv(harmonic_of(rational(1, 2)),
+              make_add({number(2), make_mul({number(-2), log(number(2))})})),
+        "[SYMPY test_harmonic_functions] harmonic(1/2) == 2 − 2·ln 2");
+  check(expr_equal(harmonic_of(number(21)), value_of(harmonic_number(number(21)))),
+        "[SYMPY test_harmonic_functions] harmonic(21) preservado (orçamento 20)");
 }
 
 }  // namespace

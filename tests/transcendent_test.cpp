@@ -363,7 +363,27 @@ void test_nv08_funcao_fora_da_rota_motivo_nomeado() {
                 harmonic.absolute_error_bound,
         "[NUMV-HARMONIC] H(10) == 2.9289682539682538 (soma direta)");
   const NumvEvaluated harmonic_frac = numv_eval(make_fn(FnKind::HarmonicNumber, {rational(3, 2)}), 16);
-  check(!harmonic_frac.available, "[NUMV-HARMONIC] H(3/2): digamma fora da fatia ⇒ ausência");
+  check(harmonic_frac.available &&
+            std::fabs(harmonic_frac.value.to_double().value_or(0.0) - 1.280372305546776) <=
+                harmonic_frac.absolute_error_bound,
+        "[NUMV-HARMONIC] H(3/2) == 1.280372305546776 (via ψ(x+1) − ψ(1), digamma_real)");
+  const NumvEvaluated harmonic_half = numv_eval(make_fn(FnKind::HarmonicNumber, {rational(1, 2)}), 16);
+  check(harmonic_half.available &&
+            std::fabs(harmonic_half.value.to_double().value_or(0.0) - 0.6137056388801094) <=
+                harmonic_half.absolute_error_bound,
+        "[NUMV-HARMONIC] H(1/2) == 2 − 2·ln 2 == 0.6137056388801094");
+  const NumvEvaluated digamma_one = numv_eval(value_of(polygamma(number(0), number(1))), 16);
+  check(digamma_one.available &&
+            std::fabs(digamma_one.value.to_double().value_or(0.0) + 0.5772156649015329) <=
+                digamma_one.absolute_error_bound,
+        "[NUMV-POLYGAMMA] polygamma(0,1) == -γ == -0.5772156649015329");
+  const NumvEvaluated digamma_half = numv_eval(value_of(polygamma(number(0), rational(1, 2))), 16);
+  check(digamma_half.available &&
+            std::fabs(digamma_half.value.to_double().value_or(0.0) + 1.9635100260214235) <=
+                digamma_half.absolute_error_bound,
+        "[NUMV-POLYGAMMA] polygamma(0,1/2) == -γ − 2·ln 2 == -1.9635100260214235");
+  check(!numv_eval(value_of(polygamma(number(1), number(1))), 16).available,
+        "[NUMV-POLYGAMMA] polygamma(1,1): ordem >= 1 fora da fatia ⇒ ausência");
   /* Continuação analítica: a mesma Euler–Maclaurin vale p/ todo s≠1 (função, não
    * a série). Zeros triviais são exatos; 1/2 e -1/2 via continuação. */
   const NumvEvaluated zeta_half = numv_eval(make_fn(FnKind::Zeta, {rational(1, 2)}), 16);

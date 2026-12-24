@@ -934,7 +934,8 @@ NumvStep numv_evaluate_node(const Expression& node, NumvContext& ctx) {
        * argumentos recursivamente e digitiza via fn_double_2arg (mesma dona da
        * amostragem). Argumento complexo ou domínio violado -> ausência nomeada. */
       if (builtin && kind && ast_arg_count(node) == 2u &&
-          (*kind == FnKind::Beta || *kind == FnKind::Binomial || *kind == FnKind::ZetaDeriv)) {
+          (*kind == FnKind::Beta || *kind == FnKind::Binomial || *kind == FnKind::ZetaDeriv ||
+           *kind == FnKind::PolyGamma)) {
         const NumvStep first = numv_evaluate_node(ast_arg_at(node, 0), ctx);
         if (!first.ok) return first;
         const NumvStep second = numv_evaluate_node(ast_arg_at(node, 1), ctx);
@@ -975,6 +976,27 @@ NumvStep numv_evaluate_node(const Expression& node, NumvContext& ctx) {
           out.approx_error = std::fabs(digitized.value) *
                                   (std::fabs(*pa - *pab) * da + std::fabs(*pb - *pab) * db) +
                               machine_eps() * std::fabs(digitized.value);
+          out.method = "folha_digitada_2arg";
+          return numv_step_ok(out);
+        }
+        /* polygamma(0, z): cota por derivada |ψ′(z)|·δz (trigamma) — a genérica
+         * mente perto de polos (medido: ψ(1/2) errava 8.9e-16 com bound 6.6e-16). */
+        if (*kind == FnKind::PolyGamma) {
+          const double z = second.track.approx_value;
+          const double dz = second.track.approx_error;
+          if (std::ceil(z - dz) <= 0.0 && std::ceil(z - dz) <= z + dz)
+            return numv_step_fail(NumvRefusal::UnsupportedForm);  // polo de Γ no intervalo
+          const auto tri = num_detail::trigamma_real(z);
+          if (!tri) return numv_step_fail(NumvRefusal::UnsupportedForm);
+          NumvTrack out;
+          out.exact_ok = false;
+          out.approx_ok = true;
+          out.approx_value = digitized.value;
+          /* Piso de acumulação do digamma (shift de recorrência + assintótica):
+           * com argumento exato (dz=0) a cota só de derivada mentia — medido:
+           * ψ(-1/2) errava 8.2e-16 com bound 8.1e-18. */
+          out.approx_error = std::max(std::fabs(*tri) * dz + machine_eps() * std::fabs(digitized.value),
+                                      16.0 * machine_eps() * (1.0 + std::fabs(digitized.value)));
           out.method = "folha_digitada_2arg";
           return numv_step_ok(out);
         }

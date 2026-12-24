@@ -49,6 +49,11 @@ FnDigitization fn_double_2arg(FnKind kind, double a, double b);
 // Consumida pela cota de Lipschitz de Γ em numv (derivada = ψ·Γ).
 std::optional<double> digamma_real(double z);
 
+// ψ₁(z) = Γ″(z)/Γ(z) − ψ(z)² (trigamma) para z real fora dos polos:
+// recorrência ψ₁(z) = ψ₁(z+1) + 1/z² até z>=8 e assintótica. Consumida pela
+// cota de Lipschitz de polygamma(0, z) em numv.
+std::optional<double> trigamma_real(double z);
+
 // PONTO NOTÁVEIS ÚNICO do projeto: valor EXATO e RACIONAL de FnKind(kind) em argument quando o par
 // está no catálogo demonstrável {sen/tan/sinh/tanh/arcsen/arctan/abs/piso em 0 = 0; cos/cosh/exp em
 // 0 = 1; log em 1 = 0}. Fora do catálogo => nullopt (arccos(0)=pi/2 não é racional: fica de fora).

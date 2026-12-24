@@ -187,6 +187,31 @@ std::optional<Expression> special_value_rule(const Expression& node) {
       if (const auto folded = gamma_rational_value(*literal)) return folded;
     return std::nullopt;
   }
+  if (node.fn_kind() == FnKind::HarmonicNumber && ast_arg_count(node) == 1) {
+    // H(n) inteiro: Σ 1/k exato (orçamento 20). H(k+1/2) = Σ_{j=1}^{k+1} 2/(2j-1) − 2·ln 2.
+    if (const auto literal = arg.try_rational()) {
+      if (literal->is_integer() && literal->numerator().fits_long_long()) {
+        const long long n = literal->numerator().to_long_long();
+        if (n >= 0 && n <= 20) {
+          Rational sum(0);
+          for (long long k = 1; k <= n; ++k) sum = canon_rat_add(sum, Rational(1, k));
+          return canon_rat_expr(sum);
+        }
+        return std::nullopt;
+      }
+      if (literal->denominator().fits_long_long() && literal->numerator().fits_long_long() &&
+          literal->denominator().to_long_long() == 2) {
+        const long long num = literal->numerator().to_long_long();
+        if (num >= 1 && num % 2 == 1 && (num - 1) / 2 <= 20) {
+          const long long k = (num - 1) / 2;
+          Rational sum(0);
+          for (long long j = 1; j <= k + 1; ++j) sum = canon_rat_add(sum, Rational(2, 2 * j - 1));
+          return make_add({canon_rat_expr(sum), make_mul({number(-2), log(number(2))})});
+        }
+      }
+    }
+    return std::nullopt;
+  }
   if (node.fn_kind() == FnKind::Zeta) {
     if (const auto literal = arg.try_rational()) {
       if (const auto folded = zeta_integer_value(*literal)) return folded;
