@@ -48,6 +48,34 @@ FnDigitization fn_double(FnKind kind, double arg) {
       if (!converged) return FnDigitization{FnDigitization::Status::DomainError};
       break;
     }
+    case FnKind::LambertW: {
+      // W principal (ramo W_0): Newton-Raphson em f(w) = w·e^w − x, f'(w) = e^w·(w+1).
+      // Domínio real: x ≥ −1/e; abaixo disso não há ramo real (DomainError, nunca NaN).
+      // Chute inicial robusto: x ≥ e → log(x) − log(log(x)); caso contrário w = x.
+      // Não-convergência em 100 iterações ou passo não-finito → DomainError (ausência
+      // honesta, mesmo padrão do Si acima).
+      if (arg < -1.0 / std::exp(1.0)) return FnDigitization{FnDigitization::Status::DomainError};
+      if (arg == 0.0) return FnDigitization{FnDigitization::Status::Value, 0.0};
+      double w = (arg >= std::exp(1.0)) ? std::log(arg) - std::log(std::log(arg)) : arg;
+      bool converged = false;
+      for (int iter = 0; iter < 100; ++iter) {
+        const double ew = std::exp(w);
+        const double df = ew * (w + 1.0);
+        if (!std::isfinite(ew) || df == 0.0) return FnDigitization{FnDigitization::Status::DomainError};
+        const double w_new = w - (w * ew - arg) / df;
+        if (!std::isfinite(w_new)) return FnDigitization{FnDigitization::Status::DomainError};
+        const double step = std::fabs(w_new - w);
+        w = w_new;
+        if (step <= 1e-13 * std::max(1.0, std::fabs(w)) &&
+            std::fabs(w * std::exp(w) - arg) <= 1e-12 * (1.0 + std::fabs(arg))) {
+          converged = true;
+          break;
+        }
+      }
+      if (!converged) return FnDigitization{FnDigitization::Status::DomainError};
+      result = w;
+      break;
+    }
     case FnKind::Floor: result = std::floor(arg); break;
     case FnKind::Sign: result = arg > 0.0 ? 1.0 : arg < 0.0 ? -1.0 : 0.0; break;
     default: return FnDigitization{FnDigitization::Status::Unsupported};
