@@ -436,12 +436,16 @@ def main() -> int:
         problems = []
         for cmd, needle in [
                 ("solve(log(x) == (x+1)/(e+1), x)", "Wm1(-(e + 1)^(-1) * exp((e + 1)^(-1)))"),
-                ("solve(exp(x) == x+1, x)", "-W(-exp(-1)) - 1"),
                 ("solve(log(x) == x/2 + 1, x)", "-2 * W(-1/2 * e)"),
                 ("diff(W(x), x)", "W(x) * x^(-1) * (1 + W(x))^(-1)")]:
             rc, out, _err = run(args.exe, ["-c", cmd], args.timeout)
             if rc != 0 or needle not in out:
                 problems.append(f"{cmd}: rc={rc} out={out!r}")
+        # exp(x)==x+1: ponto de ramificação (w_arg = -1/e) — W_0 e W_-1 coincidem
+        # em x=0 (raiz tangente única); publicar UMA só vez (antes: x=0 duplicado).
+        rc, out, _err = run(args.exe, ["-c", "solve(exp(x) == x+1, x)"], args.timeout)
+        if rc != 0 or out.count("x=0") != 1:
+            problems.append(f"solve(exp(x) == x+1, x): esperado x=0 uma vez, rc={rc} out={out!r}")
         if problems:
             failures += 1
             print("FALHOU lambert: " + "; ".join(problems))

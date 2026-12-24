@@ -39,6 +39,7 @@
 #include "symmath/algebra/expand.hpp"   /* [SOLV-PREEXPAND] retry do canon sobre a forma expandida */
 #include "calculus/calc_detail.hpp"   /* [LAMBERT] calc_detail::fold_exact p/ coeficientes afins */
 #include "symmath/algebra/structural.hpp"   /* [SOLV-PARTIAL] substitute p/ verificação exata */
+#include "symmath/algebra/simplify.hpp"     /* [LAMBERT] dedup dos ramos no ponto de ramificação */
 #include "symmath/core/equivalence.hpp"   /* [SOLV-PARTIAL] equivalent p/ prova de raiz */
 #include "symmath/linalg/solve.hpp"
 #include "internal/small_sort.hpp"
@@ -1529,7 +1530,10 @@ std::optional<SolutionSet> lambert_route(const Expression& equation, const Expre
                                 : -make_fn(FnKind::LambertWm1, {w_arg}) / A;
     if (is_log && !expr_equal(B, number(0))) root_m1 = root_m1 - B / A;
     if (!is_log && !expr_equal(D, number(0))) root_m1 = root_m1 - D / C;
-    roots.push_back(root_m1);
+    // Ponto de ramificação (w_arg = −1/e): W_0 e W_−1 coincidem, logo as duas
+    // formas dobram para a MESMA raiz — publicar uma só (senão o mesmo valor
+    // aparece duplicado na lista de resultados).
+    if (!expr_equal(simplify(root), simplify(root_m1))) roots.push_back(root_m1);
   }
   SolutionSet solved = closed_set(wrap(var, roots));
   solved.status = SolveStatus::Unknown;   // réplicas complexas infinitas: completude não provada
