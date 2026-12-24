@@ -942,8 +942,9 @@ bool branch_ambiguous_equation(const Expression& difference, const Expression& u
 //   R2 exp(A)=exp(B) ⇒ A=B sob Real; sob Complex, diferença afim ⇒ família x = −c0/c1 +
 //                      2πi·k/c1 (núcleo 2πiℤ do exp, geradores + integer(k), Complete);
 //                      diferença não-afim sob Complex ⇒ recusa nomeada.
-//   R3 log(A)=c      ⇒ A−exp(c)=0 sob positive(A) DECLARADO — o domínio do log é a hipótese
-//                      que viaja fiel em conditions (precedente SLD-08.b/ca6cc11).
+//   R3 log(A)=c      ⇒ A−exp(c)=0: c literal real dispensa positive(A) (exp(c)>0 por
+//                      aritmética, log principal injetivo); c simbólico exige positive(A)
+//                      DECLARADO, que viaja fiel em conditions (precedente SLD-08.b).
 //   R4 log(A)=log(B) ⇒ A=B sob positive(A)∧positive(B) declarados (injeção do log).
 //   R5 (fatia-2) pow(a,n)=c ⇒ n=log(c)/log(a) sob positive(a)∧nonzero(a−1); casuística de
 //        base NOMEADA: base-1 decide por aritmética, base-0/base-negativa recusam nomeadamente.
@@ -1011,19 +1012,24 @@ std::optional<SolutionSet> exp_value_route(const Expression& equation, const Exp
   return solved;
 }
 
-// R3: log(A)=c — o domínio do log (positive(A)) é HIPÓTESE declarada que viaja em conditions.
-// Sem declaração mantém-se a ausência nomeada: publicar A=exp(c) exigiria presumir o domínio.
+// R3: log(A)=c — sob o log PRINCIPAL da casa (convenção log: log(exp(1))→1, exp(log(2))→2),
+// log é injetiva em ℂ\{0}: log(A)=c ⇔ A=exp(c) UNICAMENTE. Para c RACIONAL literal (real),
+// exp(c)>0 é decidido por ARITMÉTICA (precedente RAD-01) — o domínio é provado, não presumido,
+// logo o gate de positive(A) NÃO se aplica. Para c simbólico, Im(c)∈(−π,π] é indecidível:
+// mantém-se o gate DEC-28 (positive(A) declarado viaja em conditions).
 std::optional<SolutionSet> log_value_route(const Expression& equation, const Expression& var,
                                            const Expression& arg, const Expression& value,
                                            const Assumptions& assumptions) {
-  if (!assumptions.has_positive(arg))
+  const bool literal_value = value.try_rational().has_value();
+  if (!literal_value && !assumptions.has_positive(arg))
     return refuse_exp_log_route(
         equation,
-        "SOLV-F3: log(A)=c sem positive(A) DECLARADO: o dominio do log e hipotese que precisa "
-        "viajar (DEC-28 fatia-1) => ausencia nomeada, nunca valor sob dominio presumido");
+        "SOLV-F3: log(A)=c com c SIMBOLICO sem positive(A) DECLARADO: o dominio do log e hipotese "
+        "que precisa viajar (DEC-28 fatia-1) => ausencia nomeada, nunca valor sob dominio presumido");
   auto solved = affine_target_set(arg - make_fn(FnKind::Exp, {value}), var);
   if (!solved) return std::nullopt;
-  merge_travel_conditions(&solved->conditions, traveling_symbol_hypotheses(assumptions, arg));
+  if (!literal_value)
+    merge_travel_conditions(&solved->conditions, traveling_symbol_hypotheses(assumptions, arg));
   TRACE_STEP("solve/log_value_route", equation, list({solved->solutions.front()[0].to}),
              "SOLV-F3 R3: log(A)=c ∧ positive(A) ⇒ A−exp(c)=0 (grau-1 landed; dominio do log "
              "viaja fiel em conditions — precedentes SLD-08.b)");
@@ -1463,11 +1469,14 @@ std::optional<SolutionSet> exp_log_equation_set(const Expression& equation, cons
   // Degradação Complete→Unknown sob não-Real vale para rotas de VALOR (ex.: x=log(2) é o
   // ramo principal; as demais réplicas 2πik ficam fora). Famílias com integer(k) já
   // enumeram TODOS os ramos (ex.: exp(A)=exp(B) afim sob Complex) — completude preservada.
+  // log(A)=c com c literal real também é COMPLETO sob ℂ: log principal é injetiva e
+  // A=exp(c) é a única solução (assimetria real vs exp: exp tem núcleo 2πiℤ, log não).
   bool is_family = false;
   for (const Assumption& item : solved.conditions.items())
     if (item.kind == PredicateKind::Integer) is_family = true;
+  const bool log_literal = is_outer_fn(lhs, FnKind::Log) && rhs.try_rational().has_value();
   if (!solved.solutions.empty() && solved.status == SolveStatus::Complete &&
-      options.domain != SolveDomain::Real && !is_family)
+      options.domain != SolveDomain::Real && !is_family && !log_literal)
     solved.status = SolveStatus::Unknown;
   return solved;
 }

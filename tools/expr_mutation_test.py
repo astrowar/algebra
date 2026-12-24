@@ -248,8 +248,7 @@ def check_known_gaps(exe, timeout):
     problems = []
     for cmd in ["intg(1/(1+x^2)^2, x)", "intg(sin(exp(x)), x)", "intg(erf(x^2), x)",
                 "solve(sin(x^2)==0, x)", "solve(exp(x^3)==exp(1), x)",
-                "solve(exp(sin(x))==exp(sin(1)), x)",
-                "solve(log(x)==1, x)"]:
+                "solve(exp(sin(x))==exp(sin(1)), x)"]:
         rc, _out, _err = run(exe, ["-c", cmd], timeout)
         if rc != 1:
             problems.append(f"{cmd}: esperado recusa rc=1, obtido rc={rc}")
@@ -344,7 +343,9 @@ def main() -> int:
                             ("solve(exp(x)+exp(-x)==3, x)", "log((3 + 5^(1/2)) * 1/2)"),
                             ("solve(2^x==2^1, x)", "x=1 + 2 * I * pi * k * log(2)^(-1)"),
                             ("solve(sqrt(x)==sqrt(4), x)", "x=4"),
-                            ("intg(erf(2*x+1), x)", "<closed> 1/2 * (2 * erf(1 + 2 * x) * x")]:
+                            ("intg(erf(2*x+1), x)", "<closed> 1/2 * (2 * erf(1 + 2 * x) * x"),
+                            ("solve(log(x)==1, x)", "<complete> x=e"),
+                            ("solve(log(2*x)==1, x)", "x=e * 1/2")]:
             rc, out, _err = run(args.exe, ["-c", cmd], args.timeout)
             if rc != 0 or needle not in out:
                 problems.append(f"{cmd}: rc={rc} out={out!r}")
