@@ -385,10 +385,10 @@ std::optional<Expression> lambert_self_identity(FnKind kind,
   if ((kind != FnKind::LambertW && kind != FnKind::LambertWm1) || children.size() != 1)
     return std::nullopt;
   const Expression& arg = children.front();
-  // u = 1: o argumento é exp(1) sozinho (1·e¹ colapsa na canonicalização).
-  if (arg.type() == NodeType::Fn && arg.fn_kind() == FnKind::Exp && ast_arg_count(arg) == 1 &&
-      equivalent(ast_arg_at(arg, 0), number(1)))
-    return kind == FnKind::LambertW ? number(1) : std::nullopt;   // W_0(1)=1; W_−1(1) não existe
+  // u = 1: o argumento chega como constante e (exp(1) colapsa antes da dobra).
+  if (arg.type() == NodeType::Constant && arg.symbol_identity().text() == "e")
+    return kind == FnKind::LambertW ? std::optional<Expression>{number(1)} : std::nullopt;
+    // W_0(e)=1; W_−1(e) não existe (domínio [−1/e, 0)).
   if (arg.type() != NodeType::Mul) return std::nullopt;
   std::vector<Expression> factors;
   canon_flatten(arg, NodeType::Mul, factors);
