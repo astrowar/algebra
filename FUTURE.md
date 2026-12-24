@@ -238,12 +238,13 @@ Inventário completo e progresso: `docs/sympy_parity_tracker.md`.
   `zeta(0)=-1/2`, zeros triviais; `zeta(1)` (polo) e ímpares positivos
   (`zeta(3)`, `zeta(5)`) permanecem átomos. Numérico: Euler–Maclaurin vale
   p/ todo s≠1 (função, não a série).
-- Natureza: `CAPABILITY_GAP` restante. **Futuro:** dobra de `gamma` em
-  inteiros e meios-inteiros, `beta` em inteiros, equação funcional como
-  regra de simplificação orientada (só p/ levar a valor conhecido — nunca
-  nos dois sentidos), `zeta_deriv(k>=2)`, e catálogo de polinômios especiais/Bessel.
-  (`zeta_deriv(k,s)` implementado: API canônica, `differentiate` pela regra
-  da cadeia, valores simbólicos de ζ′(0) e ζ′(-2n), numérico k=1 — §29.)
+- Natureza: `CAPABILITY_GAP` restante. **Feito desde então:** dobras de
+  `gamma`/`beta` em racionais (inteiros e meios-inteiros), `zeta_deriv`
+  simbólico e numérico k=1 e k=2, `digamma` simbólico e numérico
+  (`polygamma(0, z)`), `HarmonicNumber` fracionário via ψ. **Futuro:**
+  equação funcional como regra de simplificação orientada (só p/ levar a
+  valor conhecido — nunca nos dois sentidos), `zeta_deriv(k>=3)`, ordens
+  >=1 de `polygamma`, e catálogo de polinômios especiais/Bessel.
 
 ## 22. `powdenest` / distribuição de potências sobre produtos
 
@@ -369,6 +370,6 @@ reabrir só se o SymMath ganhar a superfície correspondente.
   `Node` e a aritmética intervalar vêm depois de `zeta_deriv` e `gamma`.
   Erro é `estimated`/`unknown` até certificação rigorosa — o piso 64·eps
   de ζ′ é meta de projeto, não prova.
-- Natureza: `DONE` (exceto k≥2 e dobras de gamma/beta — §21). **Futuro:**
-  `zeta_deriv(k>=2)` numérico; dobras de `gamma`/`beta` em inteiros;
-  equação funcional orientada só p/ valor conhecido.
+- Natureza: `DONE` (exceto `zeta_deriv(k>=3)` e ordens >=1 de `polygamma`).
+  **Futuro:** `zeta_deriv(k>=3)` numérico; equação funcional orientada só
+  p/ valor conhecido.
