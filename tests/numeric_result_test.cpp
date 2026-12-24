@@ -276,6 +276,20 @@ void scenario_maximizacao_e_scope() {
   check(std::string(optimization_scope_name(OptimizationScope::GlobalAttempt)) == "global-attempt", "[NOME] global-attempt");
 }
 
+// Fallback double de n_sum/n_product: termo não-exato em Q (e^k) acumula em
+// double com raio de arredondamento sequencial Estimated — nunca ausência fingida.
+void scenario_n_sum_fallback_double() {
+  const Expression k = symbol("k");
+  const NSumResult soma = n_sum(pow(euler(), k), k, number(0), number(3));
+  check(soma.converged() && soma.method_used == SumMethod::Direct && soma.value.trustworthy(),
+        "[FALLBACK] Σ_{k=0}^{3} e^k converge por acumulação double (Estimated)");
+  if (soma.value.trustworthy()) {
+    const double valor = NumericValue(soma.value.value).to_double().value_or(-1.0);
+    check(std::fabs(valor - 31.1928748505774) <= 1e-9,
+          "[FALLBACK] Σ e^k == 31.1928748505774 (1+e+e²+e³) dentro da cota Estimated");
+  }
+}
+
 }  // namespace
 
 static int symmath_suite_numeric_result() {
@@ -287,6 +301,7 @@ static int symmath_suite_numeric_result() {
   scenario("n_sum_semi_infinito", scenario_n_sum_semi_infinito);
   scenario("nomes_status_e_guardas", scenario_nomes_status_e_guardas);
   scenario("maximizacao_e_scope", scenario_maximizacao_e_scope);
+  scenario("n_sum_fallback_double", scenario_n_sum_fallback_double);
   return report("numeric-result valida o contrato unificado");
 }
 

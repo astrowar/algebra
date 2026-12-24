@@ -510,6 +510,33 @@ void test_nv12_beta_lgamma_e_w_erro_em_w() {
         "[NUMV-BETA-W] W(double abaixo de -1/e): sem ramo real ⇒ ausência");
 }
 
+void test_nv13_numv_complexo() {
+  /* Aritmética complexa do numv (numv_combine + exp por Euler): cotas em módulo
+   * por derivada (|d exp/dz| = |exp(z)|; produto/quociente em módulo). Fn complexas
+   * fora de exp seguem recusa nomeada. */
+  const NumvEvaluated prod = numv_eval(complex_number(number(1), number(2)) * complex_number(number(3), number(4)), 16);
+  check(prod.available && prod.is_complex && prod.complex_re == -5.0 && prod.complex_im == 10.0,
+        "[NUMV-COMPLEX] (1+2i)·(3+4i) == -5+10i");
+  const NumvEvaluated quo = numv_eval(complex_number(number(1), number(2)) / complex_number(number(3), number(4)), 16);
+  check(quo.available && quo.is_complex && std::fabs(quo.complex_re - 0.44) <= quo.complex_error_bound +
+            1e-15 && std::fabs(quo.complex_im - 0.08) <= quo.complex_error_bound + 1e-15,
+        "[NUMV-COMPLEX] (1+2i)/(3+4i) == 0.44+0.08i com cota em módulo");
+  const NumvEvaluated exp_i = numv_eval(exp(imaginary_unit()), 16);
+  check(exp_i.available && exp_i.is_complex &&
+            std::fabs(exp_i.complex_re - 0.5403023058681397) <= exp_i.complex_error_bound +
+            1e-15 &&
+            std::fabs(exp_i.complex_im - 0.8414709848078965) <= exp_i.complex_error_bound + 1e-15,
+        "[NUMV-COMPLEX] exp(i) == cos(1)+i·sin(1) por Euler");
+  const NumvEvaluated sqrt_neg = numv_eval(sqrt(number(-1)), 16);
+  check(sqrt_neg.available && sqrt_neg.is_complex && std::fabs(sqrt_neg.complex_im - 1.0) <= sqrt_neg.complex_error_bound + 1e-15,
+        "[NUMV-COMPLEX] sqrt(-1) == i (ramo principal)");
+  const NumvEvaluated neg_pow = numv_eval(make_pow(number(-4), rational(1, 2)), 16);
+  check(neg_pow.available && neg_pow.is_complex && std::fabs(neg_pow.complex_im - 2.0) <= neg_pow.complex_error_bound + 1e-15,
+        "[NUMV-COMPLEX] (-4)^(1/2) == 2i (ramo principal)");
+  check(!numv_eval(sin(imaginary_unit()), 16).available,
+        "[NUMV-COMPLEX] sin(i): Fn complexa fora de exp ⇒ ausência nomeada");
+}
+
 void test_nv10_precisao_consultada_e_binary32() {
   const NumvEvaluated r = numv_eval(make_mul({pi(), pi()}), 16);
   check(r.mantissa_bits == machine_precision().mantissa_bits &&
@@ -571,6 +598,7 @@ int symmath_suite_transcendent() {
   scenario("nv09_potencia_inteira_contra_oraculo", test_nv09_potencia_inteira_contra_oraculo);
   scenario("nv11_cotas_por_derivada_perto_de_singularidade", test_nv11_cotas_por_derivada_perto_de_singularidade);
   scenario("nv12_beta_lgamma_e_w_erro_em_w", test_nv12_beta_lgamma_e_w_erro_em_w);
+  scenario("nv13_numv_complexo", test_nv13_numv_complexo);
   return report("transcendent valida");
 }
 
