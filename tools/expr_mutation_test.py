@@ -247,7 +247,8 @@ def check_known_gaps(exe, timeout):
     mascarar respostas erradas."""
     problems = []
     for cmd in ["intg(1/(1+x^2)^2, x)", "intg(erf(x), x)", "intg(sin(exp(x)), x)",
-                "solve(sin(x^2)==0, x)", "solve(exp(x^2)==exp(1), x)",
+                "solve(sin(x^2)==0, x)", "solve(exp(x^3)==exp(1), x)",
+                "solve(exp(sin(x))==exp(sin(1)), x)",
                 "solve(exp(x)+exp(-x)==2, x)", "solve((sqrt(2)*x)^2-1==0, x)"]:
         rc, _out, _err = run(exe, ["-c", cmd], timeout)
         if rc != 1:
@@ -332,6 +333,12 @@ def main() -> int:
             rc, out, _err = run(args.exe, ["-c", cmd], args.timeout)
             if rc != 0 or needle not in out or "<complete>" not in out or "integer(k)" not in out:
                 problems.append(f"{cmd}: rc={rc} out={out!r}")
+        # Composicao F(x)==F(y) com F quadratica: Bhaskara parametrizada por k.
+        for cmd in ["solve(exp(x^2)==exp(1), x)", "solve(exp(x^2+1)==exp(2*x), x)",
+                    "solve(exp(2*x^2)==exp(x^2+1), x)"]:
+            rc, out, _err = run(args.exe, ["-c", cmd], args.timeout)
+            if rc != 0 or "<complete>" not in out or "integer(k)" not in out or "^(1/2)" not in out:
+                problems.append(f"{cmd} (Bhaskara em k): rc={rc} out={out!r}")
         if problems:
             failures += 1
             print("FALHOU exp_injectivity: " + "; ".join(problems))

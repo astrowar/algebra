@@ -1032,26 +1032,46 @@ std::optional<SolutionSet> rational_degenerate_set(
 // constante ≠ 0 ⇒ vazio provado); grau ≥ 2 genuíno herda o machinery poly por completo
 // [DEC-37]; grau-1 segue o fast-path landed intacto. Para o log os positivos declarados nos
 // DOIS argumentos são pré-condição e viagem em conditions.
-// Família de exp sob Complex (R2 estendida): exp(A)=exp(B) com diferença afim c1·var+c0
-// (c1,c0 ∈ Q, c1≠0) tem, sobre ℂ, exatamente as raízes x = −c0/c1 + 2πi·k/c1 (k∈ℤ) — o
-// núcleo 2πiℤ do exp, análogo às famílias trig de trig_solve.cpp (geradores + integer(k),
-// status Complete sob coeficientes racionais decididos por aritmética). Diferença não-afim
-// sobre ℂ (ex.: exp(x²)=exp(1)) exigiria raízes em k — fora desta fatia: recusa nomeada.
+// Família de exp sob Complex (R2 estendida): exp(A)=exp(B) ⇔ A−B ∈ 2πiℤ (núcleo do exp).
+// Diferença afim c1·var+c0 (c1,c0 ∈ Q, c1≠0) ⇒ x = −c0/c1 + 2πi·k/c1 (k∈ℤ); diferença
+// quadrática a·var²+b·var+c ⇒ Bhaskara parametrizada por k: x = (−b ± √(b²−4a(c−2πik)))/(2a)
+// — ambos geradores + integer(k), Complete sob coeficientes racionais. Grau ≥ 3 ou diferença
+// não-polinomial (ex.: exp(sin x)=exp(sin 1)) ⇒ recusa nomeada (raízes em k fora desta fatia).
 std::optional<SolutionSet> exp_complex_family(const Expression& equation, const Expression& var,
                                               const solver_detail::DensePoly& coeffs) {
-  if (coeffs.size() != 2 || coeffs[1].is_zero()) return std::nullopt;
-  const auto quotient = canon_rat_div(coeffs[0], coeffs[1]);
-  if (!quotient) return std::nullopt;
   const Expression param = (var == symbol("k")) ? symbol("n") : symbol("k");
-  const Expression base = canon_rat_expr(canon_rat_neg(*quotient));
-  const Expression step = (number(2) * pi() * imaginary_unit() * param) / canon_rat_expr(coeffs[1]);
-  SolutionSet family;
-  family.solutions = wrap(var, {base + step});
-  family.conditions = Assumptions{}.with(integer(param));
-  family.status = SolveStatus::Complete;   // rede 2πiℤ/c1 enumera TODAS as raízes sobre ℂ
-  TRACE_STEP("solve/injectivity_exp_complex", equation, list({family.solutions.front()[0].to}),
-             "SOLV-F3 R2/Complex: exp(A)=exp(B) afim ⇒ raiz + 2πi·k/c1 (núcleo do exp sobre ℂ)");
-  return family;
+  if (coeffs.size() == 2 && !coeffs[1].is_zero()) {
+    const auto quotient = canon_rat_div(coeffs[0], coeffs[1]);
+    if (!quotient) return std::nullopt;
+    const Expression base = canon_rat_expr(canon_rat_neg(*quotient));
+    const Expression step =
+        (number(2) * pi() * imaginary_unit() * param) / canon_rat_expr(coeffs[1]);
+    SolutionSet family;
+    family.solutions = wrap(var, {base + step});
+    family.conditions = Assumptions{}.with(integer(param));
+    family.status = SolveStatus::Complete;   // rede 2πiℤ/c1 enumera TODAS as raízes sobre ℂ
+    TRACE_STEP("solve/injectivity_exp_complex", equation, list({family.solutions.front()[0].to}),
+               "SOLV-F3 R2/Complex: exp(A)=exp(B) afim ⇒ raiz + 2πi·k/c1 (núcleo do exp sobre ℂ)");
+    return family;
+  }
+  if (coeffs.size() == 3 && !coeffs[2].is_zero()) {
+    const Expression a = canon_rat_expr(coeffs[2]);
+    const Expression b = canon_rat_expr(coeffs[1]);
+    const Expression c_shifted = canon_rat_expr(coeffs[0]) - number(2) * pi() * imaginary_unit() * param;
+    const Expression discriminant = b * b - number(4) * a * c_shifted;
+    const Expression half = canon_rat_expr(Rational(1, 2));
+    const Expression root = (-b + (discriminant ^ half)) / (number(2) * a);
+    const Expression root_neg = (-b - (discriminant ^ half)) / (number(2) * a);
+    SolutionSet family;
+    family.solutions = wrap(var, {root, root_neg});
+    family.conditions = Assumptions{}.with(integer(param));
+    family.status = SolveStatus::Complete;   // Bhaskara em k enumera as duas raízes p/ cada k
+    TRACE_STEP("solve/injectivity_exp_complex_quad", equation,
+               list({family.solutions.front()[0].to}),
+               "SOLV-F3 R2/Complex: exp(A)=exp(B) quadrática ⇒ Bhaskara com c−2πik (núcleo do exp)");
+    return family;
+  }
+  return std::nullopt;
 }
 
 std::optional<SolutionSet> injectivity_route(const Expression& equation, const Expression& var,
