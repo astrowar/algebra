@@ -976,6 +976,26 @@ std::optional<Expression> row_erf_gauss(const Expression& e, const Expression& x
   return primitive;
 }
 
+/* [ERF-PRIM] ∫erf(u) du = u·erf(u) + e^(−u²)/√π (integração por partes com a derivada
+ * do catálogo d/du erf(u) = (2/√π)·e^(−u²)). Só argumento AFIM u = a·x+b (a,b ∈ Q, a≠0):
+ * dx = du/a escala a primitiva por 1/a. u não-afim (∫erf(x²)) não tem forma fechada nesta
+ * fatia — ausência honesta. A confirmação é do ORÁCULO no topo (verified_primitive): a
+ * derivada da proposta fecha por parts + regra GaussianExp do catálogo, sem confiança própria. */
+std::optional<Expression> row_erf_primitive(const Expression& e, const Expression& x) {
+  if (e.type() != NodeType::Fn || e.fn_kind() != FnKind::Erf || ast_arg_count(e) != 1)
+    return std::nullopt;
+  const Expression u = ast_arg_at(e, 0);
+  const auto affine = affine_shape(u, x);
+  if (!affine || affine->slope.is_zero()) return std::nullopt;
+  const Expression body = fold_exact(make_add({
+      make_mul({u, e}),
+      make_mul({make_fn(FnKind::Exp, {number(-1) * make_pow(u, number(2))}),
+                make_pow(constant("pi"), rational(-1, 2))})}));
+  TRACE_STEP("integrate/erf_primitive", e, body,
+             "ERF-PRIM: ∫erf(a·x+b) = (u·erf(u) + e^(−u²)/√π)/a; oráculo confirma por derivação");
+  return scale_by(canon_rat_expr(one_over(affine->slope)), body);
+}
+
 // --- NÍVEL L4: substituição direta genérica u-sub f(g(x))·g′(x) --------------------------
 // Estratégia (docs/TODO.md §INT nível 4): TESTE DE FORMA estrutural, sem exigir
 // simplificação prévia. Um fator do produto é um NÚCLEO tabelado K(g) (Fn elementar ou Pow de
@@ -1810,6 +1830,7 @@ std::optional<Expression> integrate_node(const Expression& e_in, const Expressio
       /* [ERF] antes da primitiva elementar: e^(−x²) NÃO tem primitiva elementar — a linha erf
        * (não-elementar por natureza, com a função ESPECIAL no catálogo) responde nesta fatia. */
       if (const auto gauss = row_erf_gauss(e, x)) return gauss;
+      if (const auto erf_prim = row_erf_primitive(e, x)) return erf_prim;
       if (ast_arg_count(e) != 1) return std::nullopt;
       const Expression fn_arg = ast_arg_at(e, 0);
       const auto body = elementary_primitive(e.fn_kind(), fn_arg);

@@ -246,7 +246,7 @@ def check_known_gaps(exe, timeout):
     com recusa nomeada) — documentam o que o motor ainda não fecha, sem
     mascarar respostas erradas."""
     problems = []
-    for cmd in ["intg(1/(1+x^2)^2, x)", "intg(erf(x), x)", "intg(sin(exp(x)), x)",
+    for cmd in ["intg(1/(1+x^2)^2, x)", "intg(sin(exp(x)), x)", "intg(erf(x^2), x)",
                 "solve(sin(x^2)==0, x)", "solve(exp(x^3)==exp(1), x)",
                 "solve(exp(sin(x))==exp(sin(1)), x)",
                 "solve(log(x)==1, x)"]:
@@ -343,7 +343,8 @@ def main() -> int:
         for cmd, needle in [("solve(exp(x)+exp(-x)==2, x)", "x=2 * I * pi * k"),
                             ("solve(exp(x)+exp(-x)==3, x)", "log((3 + 5^(1/2)) * 1/2)"),
                             ("solve(2^x==2^1, x)", "x=1 + 2 * I * pi * k * log(2)^(-1)"),
-                            ("solve(sqrt(x)==sqrt(4), x)", "x=4")]:
+                            ("solve(sqrt(x)==sqrt(4), x)", "x=4"),
+                            ("intg(erf(2*x+1), x)", "<closed> 1/2 * (2 * erf(1 + 2 * x) * x")]:
             rc, out, _err = run(args.exe, ["-c", cmd], args.timeout)
             if rc != 0 or needle not in out:
                 problems.append(f"{cmd}: rc={rc} out={out!r}")
@@ -360,7 +361,7 @@ def main() -> int:
             report(f"composition_diff[{outer}({inner})]",
                    check_composition_diff(args.exe, outer, inner, var, args.timeout))
         for integrand, var in [("sin(2*x)", "x"), ("exp(2*x)", "x"), ("exp(-x^2)*x", "x"),
-                               ("cos(2*x)*sin(2*x)", "x"), ("1/(1+x^2)", "x")]:
+                               ("cos(2*x)*sin(2*x)", "x"), ("1/(1+x^2)", "x"), ("erf(x)", "x")]:
             report(f"intg_by_diff[{integrand}]",
                    check_intg_by_diff(args.exe, integrand, var, args.timeout))
         total += 1
