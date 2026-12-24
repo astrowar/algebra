@@ -831,6 +831,20 @@ void scenario_zeta_values() {
         "[SYMPY test_harmonic_functions] harmonic(1/2) == 2 − 2·ln 2");
   check(expr_equal(harmonic_of(number(21)), value_of(harmonic_number(number(21)))),
         "[SYMPY test_harmonic_functions] harmonic(21) preservado (orçamento 20)");
+  /* digamma ψ(z) = polygamma(0, z): inteiro → H(n-1) − γ; meia-inteiro →
+   * Σ 2/(2j-1) − γ − 2·ln 2. Polos e ordem >= 1 preservados. */
+  const auto digamma_of = [](const Expression& a) {
+    return simplify(value_of(polygamma(number(0), a)));
+  };
+  check(equiv(digamma_of(number(1)), make_mul({number(-1), constant("gamma")})),
+        "[SYMPY test_polygamma_functions] polygamma(0,1) == -γ");
+  check(equiv(digamma_of(number(3)), make_add({rational(3, 2), make_mul({number(-1), constant("gamma")})})),
+        "[SYMPY test_polygamma_functions] polygamma(0,3) == 3/2 − γ");
+  check(equiv(digamma_of(rational(1, 2)),
+              make_add({make_mul({number(-2), log(number(2))}), make_mul({number(-1), constant("gamma")})})),
+        "[SYMPY test_polygamma_functions] polygamma(0,1/2) == -γ − 2·ln 2");
+  check(expr_equal(digamma_of(number(0)), value_of(polygamma(number(0), number(0)))),
+        "[SYMPY test_polygamma_functions] polygamma(0,0) preservado (polo)");
 }
 
 }  // namespace

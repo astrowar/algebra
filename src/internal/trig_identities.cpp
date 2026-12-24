@@ -127,9 +127,11 @@ std::optional<Expression> trig_id_node_rule(const Expression& node, const Assump
   if (auto hit = exp_power_rule(node, assumptions, budget)) return hit;
   if (auto hit = exp_product_rule(node, budget)) return hit;   // casa em nós Mul
   if (node.type() != NodeType::Fn) return std::nullopt;
-  /* ζ/ζ′ não têm família (kFamilyNone), mas têm regra própria em special_value_rule
-   * (Bernoulli/reflexão): consultar ANTES do gate de família. */
-  if (node.fn_kind() == FnKind::Zeta || node.fn_kind() == FnKind::ZetaDeriv) {
+  /* ζ/ζ′/Γ/β/ψ/H não têm família (kFamilyNone), mas têm regra própria em
+   * special_value_rule (Bernoulli/fatorial/digamma): consultar ANTES do gate. */
+  if (node.fn_kind() == FnKind::Zeta || node.fn_kind() == FnKind::ZetaDeriv ||
+      node.fn_kind() == FnKind::Gamma || node.fn_kind() == FnKind::Beta ||
+      node.fn_kind() == FnKind::PolyGamma || node.fn_kind() == FnKind::HarmonicNumber) {
     if (auto hit = special_value_rule(node)) return hit;
     return std::nullopt;
   }

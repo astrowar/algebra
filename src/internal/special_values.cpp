@@ -143,6 +143,34 @@ std::optional<Expression> beta_rational_value(const Rational& a, const Rational&
   return canon_rat_expr(canon_rat_mul(*coeff, four_pow));
 }
 
+// digamma ψ(z) = Γ′(z)/Γ(z) em racional positivo: inteiro n >= 1 → H(n-1) − γ;
+// meia-inteiro k+1/2 → Σ_{j=1}^{k} 2/(2j-1) − γ − 2·ln 2. Polos (inteiro <= 0) e
+// demais racionais: átomo preservado. Orçamento provisório 20.
+std::optional<Expression> digamma_rational_value(const Rational& arg) {
+  if (!arg.numerator().fits_long_long() || !arg.denominator().fits_long_long() ||
+      arg.numerator().to_long_long() < 1)
+    return std::nullopt;
+  const long long num = arg.numerator().to_long_long();
+  const long long den = arg.denominator().to_long_long();
+  std::vector<Expression> terms;
+  if (den == 1) {
+    if (num > 20) return std::nullopt;
+    Rational harmonic(0);
+    for (long long k = 1; k < num; ++k) harmonic = canon_rat_add(harmonic, Rational(1, k));
+    if (!harmonic.is_zero()) terms.push_back(canon_rat_expr(harmonic));
+  } else if (den == 2 && num % 2 == 1 && (num - 1) / 2 <= 20) {
+    const long long k = (num - 1) / 2;
+    Rational odd_sum(0);
+    for (long long j = 1; j <= k; ++j) odd_sum = canon_rat_add(odd_sum, Rational(2, 2 * j - 1));
+    if (!odd_sum.is_zero()) terms.push_back(canon_rat_expr(odd_sum));
+    terms.push_back(make_mul({number(-2), log(number(2))}));
+  } else {
+    return std::nullopt;
+  }
+  terms.push_back(make_mul({number(-1), constant("gamma")}));
+  return make_add(terms);
+}
+
 std::optional<Expression> special_value_rule(const Expression& node) {
   // [CAT-C] valores notáveis VIA CATÁLOGO (TRA-11 ≡ TRA-43 fundidos em fn_catalog): o dado
   // (Zero/One em 0, log_at_one) tem UM dono; a lógica de matching permanece aqui uma só vez.
@@ -170,6 +198,14 @@ std::optional<Expression> special_value_rule(const Expression& node) {
         }
       }
     }
+    return std::nullopt;
+  }
+  if (node.fn_kind() == FnKind::PolyGamma && ast_arg_count(node) == 2) {
+    const auto order = ast_arg_at(node, 0).try_rational();
+    const auto z_lit = ast_arg_at(node, 1).try_rational();
+    if (order && z_lit && order->is_integer() && order->numerator().fits_long_long() &&
+        order->numerator().to_long_long() == 0)
+      if (const auto folded = digamma_rational_value(*z_lit)) return folded;
     return std::nullopt;
   }
   if (node.fn_kind() == FnKind::Beta && ast_arg_count(node) == 2) {
