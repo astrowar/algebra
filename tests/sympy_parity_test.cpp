@@ -795,8 +795,22 @@ void scenario_zeta_values() {
         "[SYMPY test_zeta_functions] zeta'(-2) == -zeta(3)/(4π²) (numérico)");
   check(equiv(simplify(zeta_of("-1000")), number(0)),
         "[SYMPY test_zeta_functions] zeta(-1000) == 0 (zero trivial sem Bernoulli)");
-  check(expr_equal(simplify(zeta_of("-21")), zeta_of("-21")),
-        "[SYMPY test_zeta_functions] zeta(-21) preservado (orçamento Bernoulli 20)");
+  check(expr_equal(simplify(zeta_of("-51")), zeta_of("-51")),
+        "[SYMPY test_zeta_functions] zeta(-51) preservado (orçamento Bernoulli 50)");
+  check(expr_equal(simplify(zeta_of("52")), zeta_of("52")),
+        "[SYMPY test_zeta_functions] zeta(52) preservado (orçamento Bernoulli 50)");
+  /* Numérico p/ s<0 via REFLEXÃO (a EM cancela catastróficamente: ζ(-9) errava
+   * 2.3e-3 com bound 7e-15 antes da correção). */
+  const NumvEvaluated zeta_neg9 = numv_eval(zeta_of("-9"), 16);
+  check(zeta_neg9.available &&
+            std::fabs(zeta_neg9.value.to_double().value_or(0.0) + 0.007575757575757576) <=
+                zeta_neg9.absolute_error_bound,
+        "[SYMPY test_zeta_functions] numv zeta(-9) == -0.007575757575757576 (reflexão)");
+  const NumvEvaluated zeta_neg31 = numv_eval(zeta_of("-31"), 16);
+  check(zeta_neg31.available &&
+            std::fabs(zeta_neg31.value.to_double().value_or(0.0) - 472384867.7216299) <=
+                zeta_neg31.absolute_error_bound,
+        "[SYMPY test_zeta_functions] numv zeta(-31) == 472384867.7216299 (reflexão)");
   /* gamma/beta em racionais (special_value_rule, orçamento 20): inteiros via
    * fatorial, meios-inteiros via √π; polos e demais racionais preservados. */
   const auto gamma_of = [](const Expression& a) { return simplify(make_fn(FnKind::Gamma, {a})); };

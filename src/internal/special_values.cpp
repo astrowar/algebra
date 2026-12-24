@@ -42,15 +42,17 @@ Rational bernoulli_number(long long n) {
 }
 
 // zeta(s) em inteiro s, s!=1 (polo: ausência honesta). ORÇAMENTO (decisão do
-// dono): 20 é o padrão provisório para regras que precisam de Bernoulli — não
-// é limite da função. Pares negativos viram 0 SEM consultar Bernoulli (vale
-// p/ qualquer magnitude); demais inteiros além de |s|<=20 preservam o átomo.
+// dono): teto para regras que precisam de Bernoulli — não é limite da função.
+// Subido de 20 para 50 após medição: Akiyama–Tanigawa até B_50 custa ~32 ms
+// (caminho raro, sob demanda — SEM tabela estática, logo ROM não é o custo) e
+// intermediários têm ≤ 89 bits. Pares negativos viram 0 SEM consultar Bernoulli
+// (vale p/ qualquer magnitude); demais inteiros além de |s|<=50 preservam o átomo.
 std::optional<Expression> zeta_integer_value(const Rational& s) {
   if (!s.is_integer() || !s.numerator().fits_long_long()) return std::nullopt;
   const long long value = s.numerator().to_long_long();
   if (value == 1) return std::nullopt;
   if (value < 0 && value % 2 == 0) return number(0);  // zero trivial, sem Bernoulli
-  if (value < -20 || value > 20) return std::nullopt;
+  if (value < -50 || value > 50) return std::nullopt;
   if (value == 0) return canon_rat_expr(Rational(-1, 2));
   if (value < 0) {
     const long long n = -value;
@@ -184,7 +186,7 @@ std::optional<Expression> special_value_rule(const Expression& node) {
         s_lit->numerator().fits_long_long()) {
       const long long sv = s_lit->numerator().to_long_long();
       if (sv == 0) return make_mul({canon_rat_expr(Rational(-1, 2)), log(make_mul({number(2), pi()}))});
-      if (sv < 0 && sv % 2 == 0 && sv >= -20) {
+      if (sv < 0 && sv % 2 == 0 && sv >= -50) {
         const long long n = -sv / 2;  // s = -2n, n>=1
         Rational factorial(1);
         for (long long k = 2; k <= 2 * n; ++k) factorial = canon_rat_mul(factorial, Rational(k));

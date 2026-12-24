@@ -152,9 +152,23 @@ FnDigitization fn_double(FnKind kind, double arg) {
     case FnKind::Sign: result = arg > 0.0 ? 1.0 : arg < 0.0 ? -1.0 : 0.0; break;
     case FnKind::Zeta: {
       // Zeros triviais: ζ(-2m) = 0 exatamente (equação funcional: seno se anula).
-      // A expansão assintótica deixaria resíduo ~1e-13 fora da cota — zero exato.
       if (arg < 0.0 && arg == std::floor(arg) && std::fmod(arg, 2.0) == 0.0) {
         result = 0.0;
+        break;
+      }
+      if (arg < 0.0) {
+        // s<0 via REFLEXÃO (DLMF 25.2.2): a EM é assintótica e cancela
+        // catastróficamente para s<<0 (medido: ζ(-9) errava 2.3e-3 com bound
+        // 7e-15; ζ(-31) dava 1.4e27 vs 4.7e8). A reflexão move para 1-s>1,
+        // onde a EM é precisa. Γ(1-s) estoura p/ s<-170 ⇒ ausência honesta.
+        const double t = 1.0 - arg;
+        const auto zeta_t = zeta_euler_maclaurin(t);
+        const double gamma_t = std::tgamma(t);
+        if (!zeta_t || !std::isfinite(gamma_t)) return FnDigitization{FnDigitization::Status::DomainError};
+        const double reflected = std::pow(2.0, arg) * std::pow(M_PI, arg - 1.0) *
+                                 std::sin(M_PI * arg / 2.0) * gamma_t * *zeta_t;
+        if (!std::isfinite(reflected)) return FnDigitization{FnDigitization::Status::DomainError};
+        result = reflected;
         break;
       }
       const auto value = zeta_euler_maclaurin(arg);
