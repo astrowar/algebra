@@ -123,6 +123,7 @@ static const char* const catalog_fns[] = {
    * test_universal_expr cobre a paridade comando↔expressão; estas não-comando seguem fora da tabela
    * exportada comando-espelho). */
   "det", "dot", "matmul", "inverse", "transpose",
+  "rank", "permanent", "adjugate", "minor", "cofactor", "nullspace", "columnspace", "rowspace",
   /* [SQRT-ALIAS] gap b9 audit: alias definicional sqrt(a) ≡ a^(1/2) (padrão [LN-ALIAS]/[HYP-ALIAS];
    * a conversão dobra em Pow na borda — nada de semântica paralela nem enum novo). */
   "sqrt",

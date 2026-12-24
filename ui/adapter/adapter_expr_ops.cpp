@@ -1159,6 +1159,81 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
       *out = matrix_as_nested_list(m.transpose());
       return true;
     }
+    /* rank/permanent/adjugate/minor/cofactor/nullspace/columnspace/rowspace — espelho
+     * das APIs de src/linalg/solve.cpp; falhas da lib propagam como recusa nomeada. */
+    if (name == "rank") {
+      if (args.size() != 1u) return conv_refuse("rank_arity");
+      const char* why = nullptr;
+      Matrix m;
+      if (!conv_matrix_arg(args[0], &m, &why)) return conv_refuse(why);
+      const RowReduceResult reduced = symmath::row_reduce(m);
+      if (reduced.failed())
+        return conv_refuse(reduced.failure == FailureKind::NotSupported ? "rank_not_decidable"
+                                                                        : failure_kind_name(reduced.failure));
+      if (!reduced.conditions.is_null())
+        return conv_refuse("rank_conditions_unverified"); /* posto condicional (ex.: x != 3/2):
+                                                          * valor condicional mudo não sai */
+      *out = number(static_cast<long long>(reduced.pivot_columns.size()));
+      return true;
+    }
+    if (name == "permanent") {
+      if (args.size() != 1u) return conv_refuse("permanent_arity");
+      const char* why = nullptr;
+      Matrix m;
+      if (!conv_matrix_arg(args[0], &m, &why)) return conv_refuse(why);
+      if (m.rows() != m.cols()) return conv_refuse("permanent_requires_square");
+      const auto r = symmath::permanent(m);
+      if (!ok(r)) return conv_refuse(failure_kind_name(error_of(r).kind));
+      *out = value_of(r);
+      return true;
+    }
+    if (name == "adjugate") {
+      if (args.size() != 1u) return conv_refuse("adjugate_arity");
+      const char* why = nullptr;
+      Matrix m;
+      if (!conv_matrix_arg(args[0], &m, &why)) return conv_refuse(why);
+      if (m.rows() != m.cols()) return conv_refuse("adjugate_requires_square");
+      const auto r = symmath::adjugate(m);
+      if (!ok(r)) return conv_refuse(failure_kind_name(error_of(r).kind));
+      *out = matrix_as_nested_list(value_of(r));
+      return true;
+    }
+    if (name == "minor" || name == "cofactor") {
+      if (args.size() != 3u) return conv_refuse("minor_arity");
+      const char* why = nullptr;
+      Matrix m;
+      if (!conv_matrix_arg(args[0], &m, &why)) return conv_refuse(why);
+      const auto row = args[1].try_rational();
+      const auto col = args[2].try_rational();
+      if (!row || !col || !row->is_integer() || !col->is_integer() ||
+          !row->numerator().fits_long_long() || !col->numerator().fits_long_long())
+        return conv_refuse("minor_index_not_integer");
+      if (name == "minor") {
+        const auto r = symmath::minor(m, row->numerator().to_long_long(), col->numerator().to_long_long());
+        if (!ok(r)) return conv_refuse(failure_kind_name(error_of(r).kind));
+        *out = matrix_as_nested_list(value_of(r));
+        return true;
+      }
+      const auto r = symmath::cofactor(m, row->numerator().to_long_long(), col->numerator().to_long_long());
+      if (!ok(r)) return conv_refuse(failure_kind_name(error_of(r).kind));
+      *out = value_of(r);
+      return true;
+    }
+    if (name == "nullspace" || name == "columnspace" || name == "rowspace") {
+      if (args.size() != 1u) return conv_refuse("subspace_arity");
+      const char* why = nullptr;
+      Matrix m;
+      if (!conv_matrix_arg(args[0], &m, &why)) return conv_refuse(why);
+      const auto r = name == "nullspace"    ? symmath::nullspace(m)
+                  : name == "columnspace" ? symmath::columnspace(m)
+                                          : symmath::rowspace(m);
+      if (!ok(r)) return conv_refuse(failure_kind_name(error_of(r).kind));
+      std::vector<Expression> rows;
+      for (const Vector& vec : value_of(r))
+        rows.push_back(list(std::vector<Expression>(vec.begin(), vec.end())));
+      *out = list(rows);
+      return true;
+    }
     /* [SPRINT-1/F2 PARITY] paridade provada + continuidade em ponto como FORMA-EXPRESSÃO.
      * Vereditos publicam o átomo canônico da lib (parity_name/continuity_class_name): even/odd /
      * unknown e continuous/removable/jump/infinite/undetermined. UNKNOWN/UNDETERMINED são

@@ -266,6 +266,8 @@ bool is_expression_op_name(const std::string& n) {
                                           * MESMA classificação de cross/norm/geometria (não-comando ⇒ fora da tabela
                                           * exportada comando-espelho; visível no doc ui/docs/grammar.md). */
                                          "det", "dot", "matmul", "inverse", "transpose",
+                                         "rank", "permanent", "adjugate", "minor", "cofactor",
+                                         "nullspace", "columnspace", "rowspace",
                                          /* [UI-R1/MULTIVAR] ondas R1: as 8 portas multivariadas do SPRINT-1
                                           * (vector_ops.hpp) como FORMA-EXPRESSÃO própria — mesma classificação
                                           * de cross/norm/matriz (não-comando ⇒ fora da tabela exportada

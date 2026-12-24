@@ -446,15 +446,15 @@ def check_known_gaps(exe, timeout):
     com recusa nomeada) — documentam o que o motor ainda não fecha, sem
     mascarar respostas erradas."""
     problems = []
-    for cmd in ["intg(1/(1+x^2)^2, x)", "intg(sin(exp(x)), x)", "intg(erf(x^2), x)",
-                "intg(1/(1+cos(2)*x^2), x)",  # coeficiente racional fecha; transcendental recusa
-                "solve(exp(x^3)==exp(1), x)",
+    # Fechados desde a rodada anterior (movidos para casos fechados):
+    # intg(1/(1+x^2)^2), intg(1/(1+cos(2)*x^2)) (forma log), solve(exp(x^3)==exp(1)),
+    # lim((1+x)^(1/x),x,0)=e, lim(exp(x)/x^2,x,inf)=+inf.
+    for cmd in ["intg(sin(exp(x)), x)", "intg(erf(x^2), x)",
                 "solve(exp(sin(x))==exp(sin(1)), x)"]:
         rc, _out, _err = run(exe, ["-c", cmd], timeout)
         if rc != 1:
             problems.append(f"{cmd}: esperado recusa rc=1, obtido rc={rc}")
-    for cmd in ["lim(erf(2*exp(-x)+1), x, infinity)", "lim((1+x)^(1/x), x, 0)",
-                "lim(exp(x)/x^2, x, infinity)", "lim((1+1/x)^x, x, infinity)"]:
+    for cmd in ["lim(erf(2*exp(-x)+1), x, infinity)", "lim((1+1/x)^x, x, infinity)"]:
         rc, out, _err = run(exe, ["-c", cmd], timeout)
         if rc != 0 or "ausente" not in out:
             problems.append(f"{cmd}: esperado 'ausente' honesto, obtido rc={rc} out={out!r}")
