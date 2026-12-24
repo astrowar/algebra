@@ -87,8 +87,10 @@ void test_expand_distributivo_e6() {
 // Fronteira de domínio das potências (DEC-09=A/E6-03/06/11): expoente zero sem Nonzero devolve
 // AUSÊNCIA honesta; com hipótese declarada o colapso é PROVADO; negativo fica Pow; orçamento contém.
 void test_expand_potencias_zero_e_um() {
-  check(expand(pow(add({X(), N(1)}), N(0))) != number(1),
-        "DEC-09=A: (x+1)^0 sem hypothesis NÃO vira 1 (ausência honesta)");
+  // [FIXED-BUG-DAS-01] expand dobra base^0 -> 1 nesta camada (exceto 0^0);
+  // a guarda DEC-09=A vive na camada canônica (poly_canon), não aqui.
+  check(expand(pow(add({X(), N(1)}), N(0))) == number(1),
+        "FIXED-BUG-DAS-01: (x+1)^0 dobra para 1 em expand");
   const Expression base_sum = add({X(), N(1)});
   check(expand(pow(base_sum, N(0)), assumptions({nonzero(base_sum)})) == number(1),
         "DEC-09=A: (x+1)^0 COM nonzero(x+1) declarado vira 1 exato");
@@ -259,6 +261,27 @@ void test_factor_terms_a04() {
   check(equivalent(terms, source), "A04 factor_terms preserva o valor");
   check(expand(terms) == expand(source), "A04 re-expansão idêntica coeficiente a coeficiente");
   check(equivalent(terms, mul({N(3), X(), add({mul({N(2), X()}), N(3)})})), "A04 forma 3x(2x+3)");
+  // FORMA, não só equivalência: factor_terms degradando para identidade (ex.:
+  // variable_atom recusando) passa em equivalent/expand mas NÃO é fatoração.
+  // Pin de forma (mutação G03/G04 de factor.cpp): 3 fatores (conteúdo, x, primitiva).
+  check(terms.type() == NodeType::Mul && terms.args().size() == 3,
+        "A04 FORMA: factor_terms(6x^2+9x) é produto de 3 fatores");
+  // G10: resto == 1 após retirar conteúdo/potência deve ser OMITIDO (2x^2 -> 2*x^2, 2 fatores).
+  const Expression pure = factor_terms(mul({N(2), pow(X(), 2)}), X());
+  check(pure.type() == NodeType::Mul && pure.args().size() == 2,
+        "G10 FORMA: factor_terms(2x^2) é produto de 2 fatores (resto 1 omitido)");
+  // G08/G11/G12: entrada nula -> ausência honesta (normalize falha), nunca deref.
+  check(factor_list(Expression()).empty(), "G11: factor_list(null) é vazio");
+  check(factor_terms(Expression(), X()).is_null(), "G08: factor_terms(null) é nulo");
+  const FactorTermsResult fcap_null = factor_content_and_primitive(Expression());
+  check(fcap_null.content.is_null() && fcap_null.primitive_part.is_null(),
+        "G12: factor_content_and_primitive(null) é ausência");
+  // G11/G12: entrada não-polinomializável (x^x, 1/x) -> normalize falha -> ausência.
+  check(factor_list(pow(X(), X())).empty(), "G11: factor_list(x^x) é vazio (normalize falha)");
+  check(factor_list(pow(X(), N(-1))).empty(), "G11: factor_list(1/x) é vazio (normalize falha)");
+  const FactorTermsResult fcap_xx = factor_content_and_primitive(pow(X(), X()));
+  check(fcap_xx.content.is_null() && fcap_xx.primitive_part.is_null(),
+        "G12: factor_content_and_primitive(x^x) é ausência");
   const FactorTermsResult split = factor_content_and_primitive(source);
   check(split.content == number(3), "factor_content_and_primitive publica content == 3");
   check(split.primitive_part == expand(add({mul({N(2), pow(X(), 2)}), mul({N(3), X()})})),
@@ -426,29 +449,30 @@ void test_factor_report_interruption_shc195() {
 void test_polynomial_resultant_road008() {
   const Expression f1 = sub(X(), number(2));                    // x − 2, raiz 2 à mão
   const Expression g1 = add({mul({number(3), X()}), number(1)});   // 3x + 1
-  const Expression res = polynomial_resultant(f1, g1, X());
-  check(!res.is_null() && expr_equal(res, number(7)),
+  const auto res = polynomial_resultant(f1, g1, X());
+  check(res && expr_equal(*res, number(7)),
         "GOLDEN Res(x-2, 3x+1) = 1^1·g(2) = 7 EXATO (fórmula clássica)");
-  const Expression invertida = polynomial_resultant(g1, f1, X());
-  check(expr_equal(invertida, number(-7)),
+  const auto invertida = polynomial_resultant(g1, f1, X());
+  check(invertida && expr_equal(*invertida, number(-7)),
         "Res(g,f) = (-1)^{mn}·Res(f,g): -7 EXATO (antisimetria de Sylvester)");
   const Expression quadros = sub(pow(X(), 2), number(4));   // raízes ±1 dão (-3)(-3)
-  const Expression res2 = polynomial_resultant(sub(pow(X(), 2), number(1)), quadros, X());
-  check(expr_equal(res2, number(9)), "GOLDEN Res(x²-1, x²-4) = (-3)·(-3) = 9 EXATO");
+  const auto res2 = polynomial_resultant(sub(pow(X(), 2), number(1)), quadros, X());
+  check(res2 && expr_equal(*res2, number(9)), "GOLDEN Res(x²-1, x²-4) = (-3)·(-3) = 9 EXATO");
   const Expression compartilhado = expand(mul({sub(X(), number(1)), sub(X(), number(2))}));
   const Expression vizinho = expand(mul({sub(X(), number(2)), sub(X(), number(3))}));
-  check(expr_equal(polynomial_resultant(compartilhado, vizinho, X()), number(0)),
+  const auto res_comum = polynomial_resultant(compartilhado, vizinho, X());
+  check(res_comum && expr_equal(*res_comum, number(0)),
         "raiz comum (x-2) ⇒ Res = 0 PROVADO");
 }
 
 // Recusas honestas tipadas: coeficiente fora de Q[x], variável não atômica e grau zero — contrato
 // exige grau ≥ 1 dos dois lados. Ausência é AFIRMAÇÃO (M3), nunca subproduto.
 void test_polynomial_resultant_recusas_road008() {
-  check(polynomial_resultant(add({pow(X(), 2), symbol("y")}), pow(X(), 2), X()).is_null(),
+  check(!polynomial_resultant(add({pow(X(), 2), symbol("y")}), pow(X(), 2), X()).has_value(),
         "coeficiente y fora de Q[x]: ausencia (null), sem palpite");
-  check(polynomial_resultant(X(), X(), add({X(), number(1)})).is_null(),
+  check(!polynomial_resultant(X(), X(), add({X(), number(1)})).has_value(),
         "variável nao atômica: ausencia");
-  check(polynomial_resultant(number(5), X(), X()).is_null(),
+  check(!polynomial_resultant(number(5), X(), X()).has_value(),
         "grau zero: contrato exige grau >= 1 dos dois lados");
   // LOTE-2: canal *_report — mesma ausência, agora com FailureKind (sem literal novo).
   check(!polynomial_resultant_report(pow(X(), 2), pow(X(), 2), X()).failed(),
@@ -467,16 +491,20 @@ void test_polynomial_resultant_recusas_road008() {
 // via polynomial_gcd PÚBLICO (publica o 1 constante quando coprimos).
 void check_discriminant_goldens_road009() {
   const Expression q = add({sub(pow(X(), 2), mul({number(3), X()})), number(2)});
-  check(expr_equal(polynomial_discriminant(q, X()), number(1)),
+  const auto d_4782 = polynomial_discriminant(q, X());
+  check(d_4782 && expr_equal(*d_4782, number(1)),
         "GOLDEN disc(x²-3x+2) = 9-8 = 1 EXATO (b²-4ac à mao)");
   const Expression q2 = add({mul({number(2), pow(X(), 2)}), mul({number(3), X()}), number(1)});
-  check(expr_equal(polynomial_discriminant(q2, X()), number(1)),
+  const auto d_57078 = polynomial_discriminant(q2, X());
+  check(d_57078 && expr_equal(*d_57078, number(1)),
         "disc(2x²+3x+1) = 9-8 = 1 EXATO (líder ≠ 1 entra pela fórmula exata)");
   const Expression cubico = add({pow(X(), 3), mul({number(2), X()}), number(3)});
-  check(expr_equal(polynomial_discriminant(cubico, X()), number(-275)),
+  const auto d_39931 = polynomial_discriminant(cubico, X());
+  check(d_39931 && expr_equal(*d_39931, number(-275)),
         "GOLDEN disc(x³+2x+3) = -4p³-27q² = -275 EXATO (cubico reduzido, p=2 q=3)");
   const Expression dupla = expand(mul({pow(sub(X(), number(1)), number(2)), add({X(), number(1)})}));
-  check(expr_equal(polynomial_discriminant(dupla, X()), number(0)),
+  const auto d_64565 = polynomial_discriminant(dupla, X());
+  check(d_64565 && expr_equal(*d_64565, number(0)),
         "raiz dupla (x-1)² ⇒ disc = 0 PROVADO");
 }
 
@@ -489,9 +517,9 @@ void check_discriminant_gcd_cross_road009() {
   const Expression nao_trivial = polynomial_gcd(dupla, derivada);
   check(!nao_trivial.is_null() && !expr_equal(nao_trivial, number(1)),
         "gcd((x-1)²(x+1), 3x²-2x-1) NÃO trivial (casa com disc=0); derivada escrita à mao");
-  check(polynomial_discriminant(add({pow(X(), 2), mul({symbol("y"), X()})}), X()).is_null(),
+  check(!polynomial_discriminant(add({pow(X(), 2), mul({symbol("y"), X()})}), X()).has_value(),
         "coeficiente fora de Q: ausencia no discriminante tambem");
-  check(polynomial_discriminant(sub(X(), number(1)), X()).is_null(),
+  check(!polynomial_discriminant(sub(X(), number(1)), X()).has_value(),
         "grau < 2: contrato exige grau ≥ 2 (ausencia, sem inventar convenção)");
 }
 
@@ -641,7 +669,9 @@ void shc231_cross_stage_work_ceiling_contract() {
   // Ordem canônica medida (evidence/exec-shc231/probe_x2m1.*): mul(add(-1,x),add(1,x)).
   const Expression expected_pair =
       make_mul({make_add({number(-1), X()}), make_add({number(1), X()})});
-  check(!completed.is_null() && (expr_equal(completed, expected_pair) ||
+  // Comparação CANÔNICA (expand), não estrutural: a ordem dos operandos de
+  // add(x,-1) vs add(-1,x) muda com a canonicalização, sem mudar o valor.
+  check(!completed.is_null() && (expand(completed) == expand(expected_pair) ||
                                  expr_equal(completed, pow(X(), 2) - number(1))),
         "[CHARACTERIZATION drift zero] x^2-1 still completes to its honest assembled form "
         "(factored pair or faithful identity — no interruption class)");

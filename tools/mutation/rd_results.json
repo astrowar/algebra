@@ -1,0 +1,55 @@
+{
+  "generated_at": "2026-12-24T02:19:37.562976+00:00",
+  "build_dir": "build",
+  "results": [
+    {
+      "id": "RD01_eliminate_add_instead_of_subtract",
+      "file": "src/internal/rat_detail.cpp",
+      "description": "eliminate_column adiciona em vez de subtrair (Gauss-Jordan quebra)",
+      "verdict": "KILLED",
+      "suite": "^math_algebra_consolidation_characterization$"
+    },
+    {
+      "id": "RD02_normalize_multiplies_by_pivot",
+      "file": "src/internal/rat_detail.cpp",
+      "description": "normalize_pivot_row multiplica pelo pivo em vez de dividir",
+      "verdict": "KILLED",
+      "suite": "^math_algebra_consolidation_characterization$"
+    },
+    {
+      "id": "RD03_find_pivot_picks_zero",
+      "file": "src/internal/rat_detail.cpp",
+      "description": "find_pivot_row escolhe linha com pivo zero",
+      "verdict": "KILLED",
+      "suite": "^math_algebra_consolidation_characterization$"
+    },
+    {
+      "id": "RD04_nullspace_sign_flip",
+      "file": "src/internal/rat_detail.cpp",
+      "description": "base do nucleo perde o sinal negativo do coeficiente",
+      "verdict": "SURVIVED",
+      "suite": "^math_algebra_consolidation_characterization$"
+    },
+    {
+      "id": "RD05_half_divides_by_one",
+      "file": "src/internal/rat_detail.cpp",
+      "description": "rat_half divide por 1 em vez de 2 (identidade)",
+      "verdict": "KILLED",
+      "suite": "^math_algebra_consolidation_characterization$"
+    },
+    {
+      "id": "RD06_lcm_without_gcd",
+      "file": "src/internal/rat_detail.cpp",
+      "description": "integer_lcm sem reducao por gcd (produto em vez de mmc) \u2014 candidato a equivalente",
+      "verdict": "SURVIVED",
+      "suite": "^math_algebra_consolidation_characterization$"
+    },
+    {
+      "id": "RD08_rat_sub_becomes_add",
+      "file": "src/internal/rat_detail.cpp",
+      "description": "rat_sub vira adicao",
+      "verdict": "KILLED",
+      "suite": "^math_algebra_consolidation_characterization$"
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "generated_at": "2026-12-24T02:37:25.669507+00:00",
+  "build_dir": "build",
+  "results": [
+    {
+      "id": "G12_or_to_and_L213",
+      "file": "src/algebra/factor.cpp",
+      "description": "or_to_and em linha 213: if (!normalized || canon_is_zero(normalized->poly)) return result;",
+      "verdict": "KILLED",
+      "suite": "^math_algebra_expand_factor$"
+    }
+  ]
+}

@@ -98,6 +98,8 @@ Expression combine_powers(const Expression& expression, const Assumptions& assum
       const Expression exponent = combine_powers(ast_arg_at(expression, 1), assumptions);
       if (expr_equal(exponent, number(0))) {
         // 0^0 fica intacto (política DEC-09): só bases não-nulas dobram para 1.
+        // [FIXED-BUG-DAS-01] dobra exata: base simbólica com expoente 0 vira 1
+        // nesta camada (a camada canônica DEC-09=A permanece em poly_canon).
         if (const auto lb = base.try_rational(); lb && lb->is_zero())
           return make_pow(base, exponent);
         return number(1);

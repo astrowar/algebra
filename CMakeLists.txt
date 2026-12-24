@@ -396,6 +396,11 @@ add_test(NAME math_algebra_piecewise_expand COMMAND symmath_math_algebra algebra
 # inequalities/reduce_inequality: API publica de desigualdades racionais (append-only)
 target_sources(symmath_math_algebra PRIVATE tests/inequalities_reduce_test.cpp)
 add_test(NAME math_algebra_inequalities_reduce COMMAND symmath_math_algebra inequalities_reduce)
+# algebra_expand_factor: suite de factor() ORFA (91 checks, nunca referenciada no
+# CMakeLists — mutantes de factor.cpp sobreviviam porque nenhum teste corria).
+# Ligada aqui (append-only) pela campanha de mutacao Phase 10.
+target_sources(symmath_math_algebra PRIVATE tests/algebra_expand_factor_test.cpp)
+add_test(NAME math_algebra_expand_factor COMMAND symmath_math_algebra algebra_expand_factor)
 # consolidation_characterization: pins de caracterizacao do baseline (T0.4) —
 # comportamentos que consolidacoes nao podem mudar (append-only)
 target_sources(symmath_math_algebra PRIVATE tests/consolidation_characterization_test.cpp)

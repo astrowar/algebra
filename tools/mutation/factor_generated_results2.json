@@ -1,0 +1,90 @@
+{
+  "generated_at": "2026-12-24T02:33:07.298818+00:00",
+  "build_dir": "build",
+  "results": [
+    {
+      "id": "G01_eq1_to_ne1_L23",
+      "file": "src/algebra/factor.cpp",
+      "description": "eq1_to_ne1 em linha 23: if (factors.size() == 1) return factors[0];",
+      "verdict": "KILLED",
+      "suite": "^math_algebra_expand_factor$"
+    },
+    {
+      "id": "G02_or_to_and_L39",
+      "file": "src/algebra/factor.cpp",
+      "description": "or_to_and em linha 39: if (base.is_null() || base == number(1)) continue;   // unit: never appears in t",
+      "verdict": "KILLED",
+      "suite": "^math_algebra_expand_factor$"
+    },
+    {
+      "id": "G03_ne1_to_eq1_L95",
+      "file": "src/algebra/factor.cpp",
+      "description": "ne1_to_eq1 em linha 95: if (!poly || poly->size() != 1) return std::nullopt;",
+      "verdict": "SURVIVED",
+      "suite": "^math_algebra_expand_factor$"
+    },
+    {
+      "id": "G04_ne1_to_eq1_L97",
+      "file": "src/algebra/factor.cpp",
+      "description": "ne1_to_eq1 em linha 97: if (entry.first.size() != 1 || entry.second != Rational(static_cast<long long>(1",
+      "verdict": "SURVIVED",
+      "suite": "^math_algebra_expand_factor$"
+    },
+    {
+      "id": "G05_lt0_to_le0_L111",
+      "file": "src/algebra/factor.cpp",
+      "description": "lt0_to_le0 em linha 111: if (minimum < 0 || exponent < minimum) minimum = exponent;",
+      "verdict": "KILLED",
+      "suite": "^math_algebra_expand_factor$"
+    },
+    {
+      "id": "G06_lt0_to_le0_L113",
+      "file": "src/algebra/factor.cpp",
+      "description": "lt0_to_le0 em linha 113: return minimum < 0 ? 0 : minimum;",
+      "verdict": "SURVIVED",
+      "suite": "^math_algebra_expand_factor$"
+    },
+    {
+      "id": "G07_ne0_to_eq0_L128",
+      "file": "src/algebra/factor.cpp",
+      "description": "ne0_to_eq0 em linha 128: if (exponent != 0)",
+      "verdict": "KILLED",
+      "suite": "^math_algebra_expand_factor$"
+    },
+    {
+      "id": "G08_or_to_and_L139",
+      "file": "src/algebra/factor.cpp",
+      "description": "or_to_and em linha 139: if (!normalized || canon_is_zero(normalized->poly)) return expression;",
+      "verdict": "SURVIVED",
+      "suite": "^math_algebra_expand_factor$"
+    },
+    {
+      "id": "G09_gt0_to_ge0_L146",
+      "file": "src/algebra/factor.cpp",
+      "description": "gt0_to_ge0 em linha 146: if (power > 0) {",
+      "verdict": "KILLED",
+      "suite": "^math_algebra_expand_factor$"
+    },
+    {
+      "id": "G10_or_to_and_L155",
+      "file": "src/algebra/factor.cpp",
+      "description": "or_to_and em linha 155: if (rest_expr.is_null() || rest_expr == number(1)) return assemble(factors);",
+      "verdict": "SURVIVED",
+      "suite": "^math_algebra_expand_factor$"
+    },
+    {
+      "id": "G11_or_to_and_L196",
+      "file": "src/algebra/factor.cpp",
+      "description": "or_to_and em linha 196: if (!normalized || canon_is_zero(normalized->poly)) return entries;   // aus\u00eanci",
+      "verdict": "SURVIVED",
+      "suite": "^math_algebra_expand_factor$"
+    },
+    {
+      "id": "G12_or_to_and_L213",
+      "file": "src/algebra/factor.cpp",
+      "description": "or_to_and em linha 213: if (!normalized || canon_is_zero(normalized->poly)) return result;",
+      "verdict": "SURVIVED",
+      "suite": "^math_algebra_expand_factor$"
+    }
+  ]
+}

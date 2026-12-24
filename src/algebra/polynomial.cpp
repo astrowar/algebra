@@ -914,7 +914,7 @@ std::optional<Expression> polynomial_discriminant(const Expression& poly,
   for (std::size_t k = 1; k < coeffs.size(); ++k)
     derivative.push_back(canon_rat_mul(coeffs[k], Rational(static_cast<long long>(k))));
   const auto resultant = rational_resultant_value(coeffs, derivative);
-  if (!resultant) return Expression();
+  if (!resultant) return std::nullopt;   // ausência tipada: nunca Expression() dentro de optional
   // disc(f) = (-1)^{n(n-1)/2}·Res(f,f')/lc(f) — definição clássica exata sobre Q.
   Rational disc = *resultant;
   if ((n * (n - 1) / 2) % 2 == 1) disc = canon_rat_neg(disc);

@@ -1,0 +1,13 @@
+{
+  "generated_at": "2026-12-24T02:21:57.905351+00:00",
+  "build_dir": "build",
+  "results": [
+    {
+      "id": "R04_sem_guarda_positive",
+      "file": "src/algebra/simplify.cpp",
+      "description": "power_radical_rule colapsa sem positive(x) (sqrt(x^2) -> x sem hipotese)",
+      "verdict": "KILLED",
+      "suite": "^math_algebra_refine_literal$"
+    }
+  ]
+}

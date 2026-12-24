@@ -1,0 +1,130 @@
+{
+  "generated_at": "2026-12-24T02:22:51.100685+00:00",
+  "build_dir": "build",
+  "results": [
+    {
+      "id": "G01_rat1_to_rat0_L17",
+      "file": "src/internal/rat_detail.cpp",
+      "description": "rat1_to_rat0 em linha 17: const auto inverse = canon_rat_div(Rational{1}, row[pivot_column]);",
+      "verdict": "KILLED",
+      "suite": "^math_algebra_consolidation_characterization$"
+    },
+    {
+      "id": "G02_or_to_and_L25",
+      "file": "src/internal/rat_detail.cpp",
+      "description": "or_to_and em linha 25: if (row == source || matrix[row][pivot_column].is_zero()) continue;",
+      "verdict": "KILLED",
+      "suite": "^math_algebra_consolidation_characterization$"
+    },
+    {
+      "id": "G03_rat1_to_rat0_L53",
+      "file": "src/internal/rat_detail.cpp",
+      "description": "rat1_to_rat0 em linha 53: basis[column] = Rational{1};",
+      "verdict": "KILLED",
+      "suite": "^math_algebra_consolidation_characterization$"
+    },
+    {
+      "id": "G04_or_to_and_L64",
+      "file": "src/internal/rat_detail.cpp",
+      "description": "or_to_and em linha 64: if (value.is_null() || value.type() != NodeType::Rational) return std::nullopt;",
+      "verdict": "SURVIVED",
+      "suite": "^math_algebra_consolidation_characterization$"
+    },
+    {
+      "id": "G05_and_to_or_L127",
+      "verdict": "INVALID",
+      "reason": "build failure"
+    },
+    {
+      "id": "G06_lt0_to_le0_L130",
+      "file": "src/internal/rat_detail.cpp",
+      "description": "lt0_to_le0 em linha 130: if (pivot < 0) {",
+      "verdict": "KILLED",
+      "suite": "^math_algebra_consolidation_characterization$"
+    },
+    {
+      "id": "G07_or_to_and_L156",
+      "file": "src/internal/rat_detail.cpp",
+      "description": "or_to_and em linha 156: if (a.empty() || a[0].empty()) return result;",
+      "verdict": "SURVIVED",
+      "suite": "^math_algebra_consolidation_characterization$"
+    },
+    {
+      "id": "G08_plus1_to_plus2_L188",
+      "file": "src/internal/rat_detail.cpp",
+      "description": "plus1_to_plus2 em linha 188: for (std::size_t row = k + 1; row < n; ++row)",
+      "verdict": "SURVIVED",
+      "suite": "^math_algebra_consolidation_characterization$"
+    },
+    {
+      "id": "G09_lt0_to_le0_L190",
+      "file": "src/internal/rat_detail.cpp",
+      "description": "lt0_to_le0 em linha 190: if (replacement < 0) return false;",
+      "verdict": "SURVIVED",
+      "suite": "^math_algebra_consolidation_characterization$"
+    },
+    {
+      "id": "G10_plus1_to_plus2_L194",
+      "file": "src/internal/rat_detail.cpp",
+      "description": "plus1_to_plus2 em linha 194: for (std::size_t row = k + 1; row < n; ++row) {",
+      "verdict": "KILLED",
+      "suite": "^math_algebra_consolidation_characterization$"
+    },
+    {
+      "id": "G11_plus1_to_plus2_L195",
+      "file": "src/internal/rat_detail.cpp",
+      "description": "plus1_to_plus2 em linha 195: for (std::size_t column = k + 1; column < n; ++column) {",
+      "verdict": "KILLED",
+      "suite": "^math_algebra_consolidation_characterization$"
+    },
+    {
+      "id": "G12_true_to_false_L200",
+      "file": "src/internal/rat_detail.cpp",
+      "description": "true_to_false em linha 200: return true;",
+      "verdict": "KILLED",
+      "suite": "^math_algebra_consolidation_characterization$"
+    },
+    {
+      "id": "G13_gt0_to_ge0_L214",
+      "file": "src/internal/rat_detail.cpp",
+      "description": "gt0_to_ge0 em linha 214: return sign > 0 ? matrix[n - 1][n - 1] : -matrix[n - 1][n - 1];",
+      "verdict": "SURVIVED",
+      "suite": "^math_algebra_consolidation_characterization$"
+    },
+    {
+      "id": "G14_rat1_to_rat0_L218",
+      "file": "src/internal/rat_detail.cpp",
+      "description": "rat1_to_rat0 em linha 218: if (matrix.empty()) return Rational{1};",
+      "verdict": "SURVIVED",
+      "suite": "^math_algebra_consolidation_characterization$"
+    },
+    {
+      "id": "G15_plus1_to_plus2_L239",
+      "file": "src/internal/rat_detail.cpp",
+      "description": "plus1_to_plus2 em linha 239: RatVec product(poly.size() + 1, Rational{});",
+      "verdict": "SURVIVED",
+      "suite": "^math_algebra_consolidation_characterization$"
+    },
+    {
+      "id": "G16_plus1_to_plus2_L241",
+      "file": "src/internal/rat_detail.cpp",
+      "description": "plus1_to_plus2 em linha 241: product[index + 1] = canon_rat_add(product[index + 1], poly[index]);",
+      "verdict": "SURVIVED",
+      "suite": "^math_algebra_consolidation_characterization$"
+    },
+    {
+      "id": "G17_rat1_to_rat0_L252",
+      "file": "src/internal/rat_detail.cpp",
+      "description": "rat1_to_rat0 em linha 252: RatVec basis{Rational{1}};",
+      "verdict": "SURVIVED",
+      "suite": "^math_algebra_consolidation_characterization$"
+    },
+    {
+      "id": "G18_rat1_to_rat0_L259",
+      "file": "src/internal/rat_detail.cpp",
+      "description": "rat1_to_rat0 em linha 259: const auto weight = canon_rat_div(Rational{1}, denominator);",
+      "verdict": "SURVIVED",
+      "suite": "^math_algebra_consolidation_characterization$"
+    }
+  ]
+}
