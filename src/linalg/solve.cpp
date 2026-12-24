@@ -1075,4 +1075,135 @@ DetResult determinant(const Matrix& matrix, const LinalgOptions&) {
   return result;
 }
 
+// --- Subespaços e completos do módulo (rank/permanente/adjudante/nullspace) ---
+
+Result<long long> rank(const Matrix& matrix, const LinalgOptions& options) {
+  const RowReduceResult reduced = row_reduce(matrix, options);
+  if (reduced.failed())
+    return Error{reduced.failure, "rank: redução não decidível para esta matriz"};
+  return static_cast<long long>(reduced.pivot_columns.size());
+}
+
+Result<Matrix> minor(const Matrix& matrix, long long row, long long column) {
+  if (matrix.empty() || row < 1 || row > matrix.rows() || column < 1 || column > matrix.cols())
+    return Error{FailureKind::InvalidArgument, "minor: índice fora do intervalo (1-based)"};
+  std::vector<Vector> kept;
+  for (long long r = 1; r <= matrix.rows(); ++r) {
+    if (r == row) continue;
+    Vector line;
+    for (long long c = 1; c <= matrix.cols(); ++c) {
+      if (c == column) continue;
+      line.push_back(*matrix.try_at(r, c));
+    }
+    kept.push_back(std::move(line));
+  }
+  if (kept.empty()) return Matrix{};  // minor de 1×1: matriz vazia (det = 1 por convenção)
+  return Matrix::from_rows(kept);
+}
+
+Result<Expression> cofactor(const Matrix& matrix, long long row, long long column) {
+  const auto sub = minor(matrix, row, column);
+  if (!ok(sub)) return error_of(sub);
+  DetResult det;
+  if (std::get<Matrix>(sub).rows() == 0) {
+    det.value = number(1);  // det da matriz vazia = 1 por convenção
+    det.failure = FailureKind::None;
+  } else {
+    det = determinant(std::get<Matrix>(sub));
+  }
+  if (det.failed()) return Error{det.failure, "cofactor: determinante do menor indisponível"};
+  return ((row + column) % 2 == 0) ? det.value : negated(det.value);
+}
+
+Result<Matrix> adjugate(const Matrix& matrix, const LinalgOptions& options) {
+  if (!require_square(matrix) || matrix.empty())
+    return Error{FailureKind::InvalidArgument, "adjugate: matriz quadrada não-vazia exigida"};
+  if (matrix.rows() == 1) return Matrix::identity(1);  // adj([[a]]) = [[1]]
+  std::vector<Vector> rows;
+  for (long long r = 1; r <= matrix.rows(); ++r) {
+    Vector line;
+    for (long long c = 1; c <= matrix.cols(); ++c) {
+      const auto entry = cofactor(matrix, c, r);  // transposta: cofator (c, r) na posição (r, c)
+      if (!ok(entry)) return error_of(entry);
+      line.push_back(std::get<Expression>(entry));
+    }
+    rows.push_back(std::move(line));
+  }
+  return Matrix::from_rows(rows);
+}
+
+Result<Expression> permanent(const Matrix& matrix) {
+  if (!require_square(matrix) || matrix.empty() || matrix.rows() > 12)
+    return Error{FailureKind::InvalidArgument,
+                 "permanent: matriz quadrada não-vazia com n <= 12 (Ryser O(n·2^n))"};
+  const auto grid = detail::try_rational_grid(matrix);
+  if (!grid) return Error{FailureKind::NotSupported, "permanent: entradas não-racionais"};
+  const std::size_t n = static_cast<std::size_t>(matrix.rows());
+  // Ryser: per(A) = (-1)^n Σ_{S⊆[n]} (-1)^{|S|} Π_i (Σ_{j∈S} a_{ij})
+  Rational total(0);
+  const std::size_t subsets = std::size_t{1} << n;
+  for (std::size_t mask = 0; mask < subsets; ++mask) {
+    Rational product(1);
+    for (std::size_t i = 0; i < n; ++i) {
+      Rational row_sum(0);
+      for (std::size_t j = 0; j < n; ++j)
+        if (mask & (std::size_t{1} << j)) row_sum = canon_rat_add(row_sum, (*grid)[i][j]);
+      product = canon_rat_mul(product, row_sum);
+    }
+    const int bits = __builtin_popcount(static_cast<unsigned long>(mask));
+    const bool sign = ((n + bits) % 2 == 0);  // (-1)^{n+|S|}
+    total = canon_rat_add(total, sign ? product : canon_rat_neg(product));
+  }
+  return canon_rat_expr(total);
+}
+
+Result<std::vector<Vector>> nullspace(const Matrix& matrix) {
+  const auto grid = detail::try_rational_grid(matrix);
+  if (!grid) return Error{FailureKind::NotSupported, "nullspace: entradas não-racionais"};
+  const detail::RrefResult reduced = detail::rat_rref(*grid);
+  const std::size_t cols = static_cast<std::size_t>(matrix.cols());
+  std::vector<char> is_pivot(cols, 0);
+  for (const long long p : reduced.pivots) is_pivot[static_cast<std::size_t>(p)] = 1;
+  std::vector<Vector> basis;
+  for (std::size_t free_col = 0; free_col < cols; ++free_col) {
+    if (is_pivot[free_col]) continue;
+    Vector vec(cols, number(0));
+    vec[free_col] = number(1);
+    for (std::size_t row = 0; row < reduced.pivots.size(); ++row) {
+      const long long pivot_col = reduced.pivots[row];
+      vec[static_cast<std::size_t>(pivot_col)] = canon_rat_expr(canon_rat_neg(reduced.reduced[row][free_col]));
+    }
+    basis.push_back(std::move(vec));
+  }
+  return basis;
+}
+
+Result<std::vector<Vector>> columnspace(const Matrix& matrix) {
+  const RowReduceResult reduced = row_reduce(matrix);
+  if (reduced.failed())
+    return Error{reduced.failure, "columnspace: redução não decidível para esta matriz"};
+  std::vector<Vector> basis;
+  for (const long long column : reduced.pivot_columns) {
+    Vector vec;
+    for (long long r = 1; r <= matrix.rows(); ++r) vec.push_back(*matrix.try_at(r, column));
+    basis.push_back(std::move(vec));
+  }
+  return basis;
+}
+
+Result<std::vector<Vector>> rowspace(const Matrix& matrix) {
+  const RowReduceResult reduced = row_reduce(matrix);
+  if (reduced.failed())
+    return Error{reduced.failure, "rowspace: redução não decidível para esta matriz"};
+  std::vector<Vector> basis;
+  for (long long r = 1; r <= static_cast<long long>(reduced.rref.rows()); ++r) {
+    const Vector& line = reduced.rref.rows_data()[static_cast<std::size_t>(r - 1)];
+    bool all_zero = true;
+    for (const Expression& entry : line)
+      if (const auto rat = entry.try_rational(); !rat || !rat->is_zero()) { all_zero = false; break; }
+    if (!all_zero) basis.push_back(line);
+  }
+  return basis;
+}
+
 }  // namespace symmath

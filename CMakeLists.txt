@@ -470,7 +470,8 @@ set_tests_properties(math_algebra PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;
 # (receita do bloco comentado acima); futuras suítes linalg_* entram NESTE mesmo add_executable.
 add_executable(symmath_math_linalg
   tests/runner_contract_tests.cpp          # main genérico suite_main (filtro por argv)
-  tests/linalg_vector_geometry_test.cpp)   # [SPRINT-1/F1] pins Ex 1.29 + Ex 11.17 + identidade de ortogonalidade
+  tests/linalg_vector_geometry_test.cpp    # [SPRINT-1/F1] pins Ex 1.29 + Ex 11.17 + identidade de ortogonalidade
+  tests/linalg_subspaces_test.cpp)         # rank/permanent/adjudante/nullspace/columnspace/rowspace
  target_link_libraries(symmath_math_linalg PRIVATE symmath)
 add_test(NAME math_linalg COMMAND symmath_math_linalg linalg)
 set_tests_properties(math_linalg PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")

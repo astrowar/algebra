@@ -117,4 +117,34 @@ struct DetResult {
 // ausência honesta NotSupported — nunca palpite.
 SYMMATH_API DetResult determinant(const Matrix& matrix, const LinalgOptions& options = {});
 
+// Rank (posto) da matriz: número de colunas-pivô da forma reduzida (row_reduce).
+// Recusa nomeada quando a redução não é decidível (entrada simbólica sem condição).
+SYMMATH_API Result<long long> rank(const Matrix& matrix, const LinalgOptions& options = {});
+
+// Submatriz excluindo a linha i e a coluna j (índices 1-based). Índice fora do
+// intervalo é erro previsível (InvalidArgument), nunca corte silencioso.
+SYMMATH_API Result<Matrix> minor(const Matrix& matrix, long long row, long long column);
+
+// Cofator C_{ij} = (-1)^(i+j) · det(minor(i,j)) (índices 1-based).
+SYMMATH_API Result<Expression> cofactor(const Matrix& matrix, long long row, long long column);
+
+// Adjunta (matriz dos cofatores transposta): A · adj(A) = det(A)·I. Matriz
+// quadrada apenas; 1×1 devolve [[1]] (convenção de SymPy/Wolfram).
+SYMMATH_API Result<Matrix> adjugate(const Matrix& matrix, const LinalgOptions& options = {});
+
+// Permanente (soma sobre permutações sem sinais) por inclusão-exclusão de Ryser:
+// O(n·2^n) em racionais exatos, teto n <= 12. Só entradas racionais decidíveis;
+// fora disso, ausência nomeada (NotSupported).
+SYMMATH_API Result<Expression> permanent(const Matrix& matrix);
+
+// Núcleo (nullspace): base do espaço de soluções de A·x = 0, via RREF racional
+// (variáveis livres parametrizam a base). Entrada simbólica: ausência nomeada.
+SYMMATH_API Result<std::vector<Vector>> nullspace(const Matrix& matrix);
+
+// Espaço-coluna: colunas-pivô da matriz original (as mesmas de row_reduce).
+SYMMATH_API Result<std::vector<Vector>> columnspace(const Matrix& matrix);
+
+// Espaço-linha: linhas não-nulas da forma reduzida (RREF) da matriz.
+SYMMATH_API Result<std::vector<Vector>> rowspace(const Matrix& matrix);
+
 }  // namespace symmath
