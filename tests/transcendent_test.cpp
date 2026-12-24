@@ -418,8 +418,22 @@ void test_nv08_funcao_fora_da_rota_motivo_nomeado() {
         "[NUMV-ZETA] zeta'(-1) == -0.1654211437004509 (reflexão)");
   const NumvEvaluated zp_pole = zeta_prime_int(1);
   check(!zp_pole.available, "[NUMV-ZETA] zeta'(1): polo ⇒ ausência nomeada");
-  const NumvEvaluated zp_k2 = numv_eval(value_of(zeta_deriv(number(2), number(2))), 16);
-  check(!zp_k2.available, "[NUMV-ZETA] zeta_deriv(2, ·): k>=2 fora da fatia ⇒ ausência");
+  /* ζ″(s) (k=2): EM 2ª derivada (s>=0) / reflexão 2ª derivada + forma fechada
+   * nos zeros triviais (s<0). k>=3 fora da fatia. */
+  const NumvEvaluated zp2_2 = numv_eval(value_of(zeta_deriv(number(2), number(2))), 16);
+  check(zp2_2.available && std::fabs(zp2_2.value.to_double().value_or(0.0) - 1.989280234298901) <= zp2_2.absolute_error_bound,
+        "[NUMV-ZETA] zeta''(2) == 1.989280234298901 (2ª derivada da EM)");
+  const NumvEvaluated zp2_neg2 = numv_eval(value_of(zeta_deriv(number(2), number(-2))), 16);
+  check(zp2_neg2.available && std::fabs(zp2_neg2.value.to_double().value_or(0.0) + 0.0657635161874252) <= zp2_neg2.absolute_error_bound,
+        "[NUMV-ZETA] zeta''(-2) == -0.0657635161874252 (forma fechada dos zeros triviais)");
+  const NumvEvaluated zp2_neg1 = numv_eval(value_of(zeta_deriv(number(2), number(-1))), 16);
+  check(zp2_neg1.available && std::fabs(zp2_neg1.value.to_double().value_or(0.0) + 0.2502044241096004) <= zp2_neg1.absolute_error_bound,
+        "[NUMV-ZETA] zeta''(-1) == -0.2502044241096004 (reflexão 2ª derivada)");
+  const NumvEvaluated zp2_0 = numv_eval(value_of(zeta_deriv(number(2), number(0))), 16);
+  check(zp2_0.available && std::fabs(zp2_0.value.to_double().value_or(0.0) + 2.006356455908585) <= zp2_0.absolute_error_bound,
+        "[NUMV-ZETA] zeta''(0) == -2.006356455908585 (piso de truncamento EM2)");
+  const NumvEvaluated zp_k3 = numv_eval(value_of(zeta_deriv(number(3), number(2))), 16);
+  check(!zp_k3.available, "[NUMV-ZETA] zeta_deriv(3, ·): k>=3 fora da fatia ⇒ ausência");
   /* Símbolo livre: ausência mantida (causa própria, não 'transcendental'). */
   const NumvEvaluated log_x = numv_eval(make_fn(FnKind::Log, {symbol("x")}), 16);
   check(!log_x.available,

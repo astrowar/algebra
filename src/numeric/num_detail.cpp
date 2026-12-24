@@ -398,12 +398,111 @@ std::optional<double> zeta_prime_reflected(double s) {
                                             : std::nullopt;
 }
 
+// ζ″(s) pela 2ª DERIVADA da Euler–Maclaurin (s >= 0): derivar cada termo de
+// zeta_prime_euler_maclaurin. O termo do polo usa 2/h³ + g″(h), g = expm1(-hL)/h;
+// a 2ª derivada do fatorial crescente usa somas excluindo 1 e 2 fatores.
+// N=60/M=12 (medido): o truncamento assintótico limita a ~1e-8 em s<1 e
+// ~1e-11 em s>=2 — o chamador publica piso de truncamento ESTIMADO (não 64·eps).
+std::optional<double> zeta_double_prime_euler_maclaurin(double s) {
+  if (!std::isfinite(s) || s == 1.0) return std::nullopt;
+  constexpr int kN = 60;
+  constexpr double kBernoulli[12] = {1.0 / 6, -1.0 / 30, 1.0 / 42, -1.0 / 30, 5.0 / 66,
+                                     -691.0 / 2730, 7.0 / 6, -3617.0 / 510, -43867.0 / 798,
+                                     174611.0 / 330, 854513.0 / 138, -236364091.0 / 2730};
+  const double log_n = std::log(static_cast<double>(kN));
+  double result = 0.0;
+  for (int k = 1; k < kN; ++k) {
+    const double lk = std::log(static_cast<double>(k));
+    result += lk * lk * std::pow(static_cast<double>(k), -s);
+  }
+  const double h = s - 1.0;
+  if (std::fabs(h) < 0.01) {
+    result += 2.0 / (h * h * h);
+    double power = 1.0, fact = 1.0;
+    for (int j = 1; j <= 7; ++j) {
+      power *= -log_n;
+      fact *= static_cast<double>(j);
+      if (j >= 3) result += power * static_cast<double>((j - 1) * (j - 2)) / fact * std::pow(h, j - 3);
+    }
+  } else {
+    const double n1 = -log_n * std::exp(-h * log_n) * h - std::expm1(-h * log_n);
+    result += 2.0 / (h * h * h) +
+              (log_n * log_n * h * h * std::exp(-h * log_n) - 2.0 * n1) / (h * h * h);
+  }
+  result += 0.5 * log_n * log_n * std::pow(static_cast<double>(kN), -s);
+  for (int m = 1; m <= 12; ++m) {
+    double rising = 1.0, rising_deriv = 0.0, rising_second = 0.0;
+    for (int i = 0; i <= 2 * m - 2; ++i) rising *= (s + i);
+    for (int j = 0; j <= 2 * m - 2; ++j) {
+      double term = 1.0;
+      for (int i = 0; i <= 2 * m - 2; ++i) if (i != j) term *= (s + i);
+      rising_deriv += term;
+    }
+    for (int j = 0; j <= 2 * m - 2; ++j)
+      for (int k = j + 1; k <= 2 * m - 2; ++k) {
+        double term = 1.0;
+        for (int i = 0; i <= 2 * m - 2; ++i) if (i != j && i != k) term *= (s + i);
+        rising_second += term;
+      }
+    double factorial = 1.0;
+    for (int i = 2; i <= 2 * m; ++i) factorial *= static_cast<double>(i);
+    result += kBernoulli[m - 1] / factorial * std::pow(static_cast<double>(kN), -s - 2.0 * m + 1.0) *
+              (rising_second - 2.0 * rising_deriv * log_n + rising * log_n * log_n);
+  }
+  return std::isfinite(result) ? std::optional<double>(result) : std::nullopt;
+}
+
+// ζ″(s) p/ s<0 via REFLEXÃO 2ª derivada: ζ = F·ζ(1-s), F = 2^s π^{s-1} sin(πs/2) Γ(1-s).
+// ζ″ = ζ·[L² + L′ − 2L·(ζ′(t)/ζ(t)) + ζ″(t)/ζ(t)], t = 1−s, com L = F′/F e
+// L′ = −(π/2)²csc²(πs/2) + ψ′(t). Zeros triviais s=−2n: forma fechada
+// (−1)^n (2n)!/(2^{2n} π^{2n})·ζ(2n+1)·[ln(2π) − ψ(2n+1) − ζ′(2n+1)/ζ(2n+1)].
+std::optional<double> zeta_double_prime_reflected(double s) {
+  if (!std::isfinite(s) || s >= 0.0) return std::nullopt;
+  const double t = 1.0 - s;
+  if (s == std::floor(s) && std::fmod(s, 2.0) == 0.0) {  // s = -2n
+    const long long n = static_cast<long long>(-s / 2.0);
+    if (n < 1 || n > 100) return std::nullopt;
+    const auto zeta_odd = zeta_euler_maclaurin(2.0 * n + 1.0);
+    const auto zeta_prime_odd = zeta_prime_euler_maclaurin(2.0 * n + 1.0);
+    const auto psi_odd = digamma_real(2.0 * n + 1.0);
+    if (!zeta_odd || !zeta_prime_odd || !psi_odd || *zeta_odd == 0.0) return std::nullopt;
+    double factorial = 1.0, two_pow = 1.0;
+    for (long long k = 2; k <= 2 * n; ++k) factorial *= static_cast<double>(k);
+    for (long long k = 0; k < 2 * n; ++k) two_pow *= 2.0;
+    const double coeff = ((n % 2 == 1) ? -1.0 : 1.0) * factorial / (two_pow * std::pow(M_PI, 2.0 * n));
+    const double bracket = std::log(2.0 * M_PI) - *psi_odd - *zeta_prime_odd / *zeta_odd;
+    return std::isfinite(coeff * *zeta_odd * bracket)
+               ? std::optional<double>(coeff * *zeta_odd * bracket)
+               : std::nullopt;
+  }
+  const auto zeta_t = zeta_euler_maclaurin(t);
+  const auto zeta_prime_t = zeta_prime_euler_maclaurin(t);
+  const auto zeta_pp_t = zeta_double_prime_euler_maclaurin(t);
+  const auto psi_t = digamma_real(t);
+  const auto tri_t = trigamma_real(t);
+  if (!zeta_t || !zeta_prime_t || !zeta_pp_t || !psi_t || !tri_t || *zeta_t == 0.0)
+    return std::nullopt;
+  const double zeta_s = std::pow(2.0, s) * std::pow(M_PI, s - 1.0) *
+                        std::sin(M_PI * s / 2.0) * std::tgamma(t) * *zeta_t;
+  const double half_pi = M_PI / 2.0;
+  const double L = std::log(2.0) + std::log(M_PI) + half_pi / std::tan(half_pi * s) - *psi_t;
+  const double Lp = -half_pi * half_pi / (std::sin(half_pi * s) * std::sin(half_pi * s)) + *tri_t;
+  const double value = zeta_s * (L * L + Lp - 2.0 * L * (*zeta_prime_t / *zeta_t) +
+                                 *zeta_pp_t / *zeta_t);
+  return std::isfinite(value) ? std::optional<double>(value) : std::nullopt;
+}
+
 FnDigitization fn_double_2arg(FnKind kind, double a, double b) {
   switch (kind) {
     case FnKind::ZetaDeriv: {
-      // Só k=1 digitizado; k>=2 fora da fatia. s<0 via reflexão; s>=0 via EM derivada.
-      if (a != 1.0 || std::floor(a) != a) return FnDigitization{FnDigitization::Status::Unsupported};
-      const auto value = b < 0.0 ? zeta_prime_reflected(b) : zeta_prime_euler_maclaurin(b);
+      // k=1: EM derivada (s>=0) / reflexão (s<0). k=2: EM 2ª derivada (s>=0) /
+      // reflexão 2ª derivada + forma fechada nos zeros triviais (s<0). k>=3 fora.
+      if (std::floor(a) != a) return FnDigitization{FnDigitization::Status::Unsupported};
+      std::optional<double> value;
+      if (a == 1.0) value = b < 0.0 ? zeta_prime_reflected(b) : zeta_prime_euler_maclaurin(b);
+      else if (a == 2.0)
+        value = b < 0.0 ? zeta_double_prime_reflected(b) : zeta_double_prime_euler_maclaurin(b);
+      else return FnDigitization{FnDigitization::Status::Unsupported};
       if (!value) return FnDigitization{FnDigitization::Status::DomainError};
       return FnDigitization{FnDigitization::Status::Value, *value};
     }

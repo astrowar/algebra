@@ -1011,12 +1011,26 @@ NumvStep numv_evaluate_node(const Expression& node, NumvContext& ctx) {
         if (*kind == FnKind::ZetaDeriv) {
           out.approx_error = std::max(out.approx_error,
                                       64.0 * machine_eps() * (1.0 + std::fabs(digitized.value)));
-          /* ζ′ perto do polo amplifica por |ζ″| ~ 2/h³: mesma propagação honesta. */
+          /* k=2: piso de TRUNCAMENTO assintótico da EM2 (medido, ESTIMADO —
+           * N=60/M=12: ~1e-8 em s<1, ~1e-11 em s>=2; fator 10 de margem). */
+          if (first.track.approx_value == 2.0) {
+            // s<0 usa EM2 em t=1-s (reflexão): o truncamento segue t, não s.
+            const double s_arg = second.track.approx_value >= 0.0 ? second.track.approx_value
+                                                                   : 1.0 - second.track.approx_value;
+            const double trunc = s_arg < 1.0 ? 1e-7 : s_arg < 2.0 ? 1e-8 : s_arg < 3.0 ? 1e-10 : 0.0;
+            if (trunc > 0.0)
+              out.approx_error = std::max(out.approx_error, trunc * (1.0 + std::fabs(digitized.value)));
+          }
+          /* Perto do polo a derivada k amplifica por |ζ^{(k+1)}| ~ k!/h^{k+1}:
+           * k=1 → 2/h³, k=2 → 6/h⁴ (mesma propagação honesta). */
           const double h = second.track.approx_value - 1.0;
-          if (std::fabs(h) > 0.0 && std::fabs(h) < 0.01)
-            out.approx_error = std::max(out.approx_error,
-                                        2.0 * machine_eps() * (1.0 + std::fabs(second.track.approx_value)) /
-                                            (std::fabs(h) * std::fabs(h) * std::fabs(h)));
+          const double order = first.track.approx_value;
+          if (std::fabs(h) > 0.0 && std::fabs(h) < 0.01 && (order == 1.0 || order == 2.0))
+            out.approx_error = std::max(
+                out.approx_error,
+                (order == 2.0 ? 6.0 : 2.0) * machine_eps() *
+                    (1.0 + std::fabs(second.track.approx_value)) /
+                    std::pow(std::fabs(h), order + 2.0));
         }
         out.method = "folha_digitada_2arg";
         return numv_step_ok(out);
