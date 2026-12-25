@@ -206,10 +206,6 @@ long long pv_degree(const PVoly& poly) {
   return -1;
 }
 
-void pv_trim(PVoly& poly) {
-  while (!poly.empty() && kf_is_zero(poly.back())) poly.pop_back();
-}
-
 // CanonPoly -> polinômio em v: cada monômio contribui com seu resto (átomos ≠ v) como coeficiente.
 std::optional<PVoly> pv_split(const CanonPoly& poly, AtomId var, CanonBudget& budget) {
   PVoly powers;

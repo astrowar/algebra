@@ -25,7 +25,7 @@
       "id": "cobertura",
       "brief": "cobertura.md",
       "title": "Comprehensive Code Coverage, Reachability, and Dead Code Audit",
-      "status": "in_progress",
+      "status": "done",
       "depends_on": [
         "correcao"
       ],
