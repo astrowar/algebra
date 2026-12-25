@@ -1348,6 +1348,235 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
       }
       return conv_refuse(recurrence_verdict_name(res.verdict));
     }
+    /* =================== [REPL-COV] FACES SEM COMANDO — autovalores/LP/polinomiais/numéricas ===================
+     * Autovalores: eigenvalues(A) devolve os valores (um por par, com multiplicidade via
+     * repetição — a mesma convenção de Eigenvalues[]); eigenvectors(A) devolve a PRIMEIRA
+     * base de cada autovetor — base vazia (ausência geométrica honesta da lib) vira recusa
+     * nomeada em vez de vetor nulo plausível. charpoly(A,x) = det(x·I − A). LP: lp_minimize/
+     * lp_maximize(custo, A, b, sentidos) com sentidos como símbolos at_least/equal/at_most;
+     * maximize nega o custo (dobragem definicional, mesmas restrições). Faces polinomiais:
+     * gcd (polynomial_gcd), degree (tríestado da lib), coefficient (ausência = recusa),
+     * collect, numerator/denominator (ausência = recusa). part(e, n) extrai a n-ésima parte
+     * (base 1, Index::position). groebner(eqs, vars) resolve via Groebner (mesmo wrapper de
+     * solve). find_maximum(f, x) e roots_system(polys, vars) espelham optimize/roots. */
+    if (name == "eigenvalues" || name == "eigenvectors") {
+      if (args.size() != 1u) return conv_refuse(name == "eigenvalues" ? "eigenvalues_arity" : "eigenvectors_arity");
+      const char* why = nullptr;
+      Matrix m;
+      if (!conv_matrix_arg(args[0], &m, &why)) return conv_refuse(why);
+      if (m.rows() != m.cols()) return conv_refuse("eigen_requires_square");
+      const EigenResult r = symmath::eigensystem(m);
+      if (r.failed()) return conv_refuse(failure_kind_name(r.failure));
+      std::vector<Expression> out_items;
+      if (name == "eigenvalues") {
+        for (const Eigenpair& p : r.pairs)
+          for (long long k = 0; k < p.algebraic_multiplicity; ++k) out_items.push_back(fold_if_pure_numeric(p.value));
+      } else {
+        for (const Eigenpair& p : r.pairs) {
+          if (p.eigenspace_basis.empty()) return conv_refuse("eigenspace_basis_unproven");
+          const Vector& v = p.eigenspace_basis.front();
+          out_items.push_back(list(std::vector<Expression>(v.begin(), v.end())));
+        }
+      }
+      *out = list(std::move(out_items));
+      return true;
+    }
+    if (name == "charpoly") {
+      if (args.size() != 2u) return conv_refuse("charpoly_arity");
+      const char* why = nullptr;
+      Matrix m;
+      if (!conv_matrix_arg(args[0], &m, &why)) return conv_refuse(why);
+      if (m.rows() != m.cols()) return conv_refuse("charpoly_requires_square");
+      if (args[1].type() != NodeType::Symbol) return conv_refuse("charpoly_variable_not_symbol");
+      const auto r = symmath::characteristic_polynomial(m, args[1]);
+      if (!ok(r)) return conv_refuse(failure_kind_name(error_of(r).kind));
+      *out = value_of(r);
+      return true;
+    }
+    if (name == "lp_minimize" || name == "lp_maximize") {
+      const bool maximize = name == "lp_maximize";
+      if (args.size() != 4u) return conv_refuse(maximize ? "lp_maximize_arity" : "lp_minimize_arity");
+      if (!is_list(args[0]) || args[0].args().empty()) return conv_refuse("lp_cost_requires_list");
+      const char* why = nullptr;
+      Matrix cons;
+      if (!conv_matrix_arg(args[1], &cons, &why)) return conv_refuse(why);
+      if (!is_list(args[2]) || args[2].args().empty()) return conv_refuse("lp_rhs_requires_list");
+      if (!is_list(args[3]) || args[3].args().size() != cons.rows())
+        return conv_refuse("lp_senses_dim_mismatch");
+      LinearProgram lp;
+      for (const Expression& c : args[0].args())
+        lp.cost.push_back(maximize ? mul({number(-1), c}) : c);
+      lp.constraints = cons;
+      const std::vector<Expression> rhs_items = args[2].args(); /* UM acesso: args() devolve
+                                                               * por valor — begin()/end() de
+                                                               * temporários distintos é UB */
+      lp.rhs = Vector(rhs_items.begin(), rhs_items.end());
+      for (const Expression& sense : args[3].args()) {
+        const std::string s = is_symbol(sense) ? std::string(identifier_text(sense.symbol_identity())) : std::string();
+        if (s == "at_least") lp.senses.push_back(ConstraintSense::AtLeast);
+        else if (s == "equal") lp.senses.push_back(ConstraintSense::Equal);
+        else if (s == "at_most") lp.senses.push_back(ConstraintSense::AtMost);
+        else return conv_refuse("lp_sense_unknown");
+      }
+      if (static_cast<std::size_t>(lp.cost.size()) != cons.cols()) return conv_refuse("lp_cost_dim_mismatch");
+      if (static_cast<std::size_t>(lp.rhs.size()) != cons.rows()) return conv_refuse("lp_rhs_dim_mismatch");
+      const LpResult r = symmath::linear_programming(lp);
+      if (r.failed()) return conv_refuse(failure_kind_name(r.failure));
+      if (r.status != LpStatus::Optimal) return conv_refuse(lp_status_name(r.status));
+      std::vector<Expression> out_items;
+      out_items.push_back(list(std::vector<Expression>(r.solution.begin(), r.solution.end())));
+      out_items.push_back(maximize ? mul({number(-1), r.objective}) : r.objective);
+      *out = list(std::move(out_items));
+      return true;
+    }
+    if (name == "gcd") {
+      if (args.size() != 2u) return conv_refuse("gcd_arity");
+      const Expression g = symmath::polynomial_gcd(args[0], args[1]);
+      if (g.is_null()) return conv_refuse("gcd_absent");
+      *out = g;
+      return true;
+    }
+    if (name == "numerator" || name == "denominator") {
+      if (args.size() != 1u) return conv_refuse(name == "numerator" ? "numerator_arity" : "denominator_arity");
+      const Expression v = name == "numerator" ? symmath::numerator(args[0]) : symmath::denominator(args[0]);
+      if (v.is_null()) return conv_refuse("fraction_part_absent");
+      *out = v;
+      return true;
+    }
+    if (name == "degree") {
+      if (args.size() != 2u) return conv_refuse("degree_arity");
+      if (args[1].type() != NodeType::Symbol) return conv_refuse("degree_variable_not_symbol");
+      const DegreeResult r = symmath::degree(args[0], args[1]);
+      if (!r.is_polynomial) return conv_refuse("degree_not_polynomial");
+      if (r.is_zero) return conv_refuse("degree_zero_polynomial");
+      *out = number(r.degree);
+      return true;
+    }
+    if (name == "coefficient") {
+      if (args.size() < 2u || args.size() > 3u) return conv_refuse("coefficient_arity");
+      if (args[1].type() != NodeType::Symbol) return conv_refuse("coefficient_variable_not_symbol");
+      if (args.size() == 3u) {
+        const auto n = args[2].try_rational();
+        if (!n || !n->is_integer() || !n->numerator().fits_long_long()) return conv_refuse("coefficient_power_not_integer");
+        const auto c = symmath::coefficient(args[0], args[1], n->numerator().to_long_long());
+        if (!c) return conv_refuse("coefficient_absent");
+        *out = *c;
+      } else {
+        const auto c = symmath::coefficient(args[0], args[1]);
+        if (!c) return conv_refuse("coefficient_absent");
+        *out = *c;
+      }
+      return true;
+    }
+    if (name == "collect") {
+      if (args.size() != 2u) return conv_refuse("collect_arity");
+      if (args[1].type() != NodeType::Symbol) return conv_refuse("collect_variable_not_symbol");
+      *out = symmath::collect(args[0], args[1]);
+      return true;
+    }
+    if (name == "part") {
+      if (args.size() != 2u) return conv_refuse("part_arity");
+      const auto idx = args[1].try_rational();
+      if (!idx || !idx->is_integer() || !idx->numerator().fits_long_long()) return conv_refuse("part_index_not_integer");
+      const long long n = idx->numerator().to_long_long();
+      if (n < 1) return conv_refuse("part_index_out_of_range");
+      const auto r = symmath::part(args[0], position(n));
+      if (!ok(r)) return conv_refuse(failure_kind_name(error_of(r).kind));
+      *out = value_of(r);
+      return true;
+    }
+    if (name == "groebner") {
+      if (args.size() != 2u) return conv_refuse("groebner_arity");
+      if (!is_list(args[0]) || args[0].args().empty()) return conv_refuse("groebner_equations_required");
+      if (!is_list(args[1]) || args[1].args().empty()) return conv_refuse("groebner_variables_required");
+      std::vector<Expression> equations;
+      for (const Expression& eq : args[0].args()) {
+        const bool is_eq = eq.type() == NodeType::Fn && eq.fn_kind() == FnKind::EvEqual;
+        equations.push_back(is_eq ? eq : cond_equal(eq, number(0))); /* forma
+                                                                               * cond_equal exigida
+                                                                               * pela lib: equação
+                                                                               * nua vira == 0 */
+      }
+      SolutionSet set;
+      const char* gb_refusal = nullptr;
+      if (!groebner_solve_system(equations, args[1].args(), &set, &gb_refusal))
+        return conv_refuse(gb_refusal != nullptr ? gb_refusal : "groebner_absent");
+      std::vector<Expression> solutions_out;
+      for (const std::vector<Replacement>& solution : set.solutions) {
+        std::vector<Expression> rules;
+        for (const Replacement& rep : solution) rules.push_back(cond_equal(rep.from, rep.to));
+        solutions_out.push_back(list(std::move(rules)));
+      }
+      *out = list(std::move(solutions_out));
+      return true;
+    }
+    if (name == "find_maximum") {
+      if (args.size() != 2u) return conv_refuse("find_maximum_arity");
+      if (const auto var_refusal = unbound_variable_refusal(args[1])) return conv_refuse(*var_refusal);
+      OptimizationResult r = find_maximum(args[0], {StartPoint{args[1], number(1)}});
+      const sm_status fs = map_failure(r.failure);
+      if (fs != SYM_OP_OK) return conv_refuse(failure_kind_name(r.failure));
+      if (!r.value.trustworthy()) return conv_refuse(numeric_status_name(r.status));
+      *out = approx_to_expr(r.value);
+      return true;
+    }
+    if (name == "roots_system") {
+      if (args.size() != 2u) return conv_refuse("roots_system_arity");
+      if (!is_list(args[0]) || args[0].args().empty()) return conv_refuse("roots_system_polynomials_required");
+      if (!is_list(args[1]) || args[1].args().empty()) return conv_refuse("roots_system_variables_required");
+      RootsResult r = n_roots_system(args[0].args(), args[1].args());
+      if (r.points.empty()) return conv_refuse(numeric_status_name(r.status));
+      std::vector<Expression> points_out;
+      for (const auto& point : r.points) {
+        std::vector<Expression> coords;
+        for (const ComplexApproximation& c : point) coords.push_back(approx_to_expr(c.re));
+        points_out.push_back(list(std::move(coords)));
+      }
+      *out = list(std::move(points_out));
+      return true;
+    }
+    if (name == "ndsolve") {
+      /* ndsolve(f, y, x, x0, x1, y0): f é o LADO DIREITO de y' = f(x, y) em y/x puros
+       * (sem D — a tradução y -> y(x) via substitute constrói o OdeSystem formal). Sistemas:
+       * ndsolve([f1, f2], [y, z], x, x0, x1, [y0, z0]). Saída: list de pares [x_i, y_i]. */
+      if (args.size() != 6u) return conv_refuse("ndsolve_arity");
+      if (args[2].type() != NodeType::Symbol) return conv_refuse("ndsolve_variable_not_symbol");
+      const std::vector<Expression> unknowns = is_list(args[1]) ? args[1].args() : std::vector<Expression>{args[1]};
+      const std::vector<Expression> rhs_list = is_list(args[0]) ? args[0].args() : std::vector<Expression>{args[0]};
+      const std::vector<Expression> inits = is_list(args[5]) ? args[5].args() : std::vector<Expression>{args[5]};
+      if (unknowns.empty() || rhs_list.size() != unknowns.size() || inits.size() != unknowns.size())
+        return conv_refuse("ndsolve_system_dim_mismatch");
+      for (const Expression& u : unknowns)
+        if (u.type() != NodeType::Symbol) return conv_refuse("ndsolve_unknown_not_symbol");
+      OdeSystem system;
+      system.unknowns = unknowns;
+      system.variable = args[2];
+      std::vector<Replacement> replacements;
+      for (const Expression& u : unknowns)
+        replacements.push_back(Replacement{u, custom_function(u.symbol_identity(), {args[2]})});
+      for (std::size_t i = 0; i < rhs_list.size(); ++i) {
+        const Expression translated = substitute(rhs_list[i], replacements);
+        system.equations.push_back(cond_equal(derivative_term(unknowns[i], {1}), translated));
+      }
+      for (std::size_t i = 0; i < unknowns.size(); ++i)
+        system.conditions.push_back(cond_equal(custom_function(unknowns[i].symbol_identity(), {args[3]}), inits[i]));
+      OdeRange range{args[3], args[4]};
+      OdeSolution sol = n_ode_solve(system, range);
+      if (!sol.converged() || sol.branches.empty()) return conv_refuse(numeric_status_name(sol.status));
+      const Interpolant& interp = sol.branches.front();
+      std::vector<Expression> pairs_out;
+      /* values é por COMPONENTE (values[c][i] = valor da componente c no nó i), não por nó. */
+      for (std::size_t i = 0; i < interp.nodes.size(); ++i) {
+        std::vector<Expression> row{rational(interp.nodes[i].numerator(), interp.nodes[i].denominator())};
+        for (const auto& component : interp.values) {
+          if (i < component.size()) row.push_back(approx_to_expr(component[i]));
+        }
+        if (row.size() > 1u) pairs_out.push_back(list(std::move(row)));
+      }
+      if (pairs_out.empty()) return conv_refuse("ndsolve_no_nodes");
+      *out = list(std::move(pairs_out));
+      return true;
+    }
     /* =================== [UI-R1/MULTIVAR — onda R1] FACES das portas do SPRINT-1 ===================
      * Sintaxe conforme moldes N1.4/N2.4/N10.4 de docs/design/api_propostas_calculo.md:
      * variáveis como lista literal [x,y]; matrizes como listas-aninhadas (convenção UI-FACEMAT);

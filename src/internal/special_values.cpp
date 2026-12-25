@@ -210,6 +210,29 @@ std::optional<Expression> special_value_rule(const Expression& node) {
       if (const auto folded = digamma_rational_value(*z_lit)) return folded;
     return std::nullopt;
   }
+  if (node.fn_kind() == FnKind::Binomial && ast_arg_count(node) == 2) {
+    // C(n,k) exato para inteiros 0<=k<=n (orçamento n<=2000, espelho do teto do
+    // fn_double_2arg): produto multiplicativo com redução por gcd a cada passo,
+    // intermediário sempre inteiro. Fora: k<0, k>n ou n>n-teto => átomo preservado.
+    const auto n_lit = ast_arg_at(node, 0).try_rational();
+    const auto k_lit = ast_arg_at(node, 1).try_rational();
+    if (n_lit && k_lit && n_lit->is_integer() && k_lit->is_integer() &&
+        n_lit->numerator().fits_long_long() && k_lit->numerator().fits_long_long()) {
+      const long long n = n_lit->numerator().to_long_long();
+      const long long k0 = k_lit->numerator().to_long_long();
+      if (n >= 0 && k0 >= 0 && k0 <= n && n <= 2000) {
+        const long long k = std::min(k0, n - k0);
+        Rational acc(1);
+        for (long long i = 1; i <= k; ++i) {
+          const auto step = canon_rat_div(canon_rat_mul(acc, Rational(n - k + i)), Rational(i));
+          if (!step) return std::nullopt;
+          acc = *step;  // divisão exata a cada passo: C(n-k+i, i) inteiro
+        }
+        return canon_rat_expr(acc);
+      }
+    }
+    return std::nullopt;
+  }
   if (node.fn_kind() == FnKind::Beta && ast_arg_count(node) == 2) {
     const auto a_lit = ast_arg_at(node, 0).try_rational();
     const auto b_lit = ast_arg_at(node, 1).try_rational();

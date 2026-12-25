@@ -145,7 +145,22 @@ static const char* const catalog_fns[] = {
    * o NOME para a tabela fechada admitir a chamada; as faces pontuais da lib
    * (algebra/complex.hpp) vivem no tradutor. Sem CMD histórico — Expressão-própria como
    * grad/det; ausências da lib viram recusa nomeada na borda (nunca silêncio). */
-  "conj", "abs_c"
+  "conj", "abs_c",
+  /* [REPL-COV] funções especiais já no FnKind da lib (fn_kind_of): zeta/polygamma/
+   * binomial/harmonic_number/zeta_deriv — só faltava o nome na tabela fechada. */
+  "zeta", "polygamma", "binomial", "harmonic_number", "zeta_deriv",
+  /* [REPL-COV] aliases definicionais sec/csc (padrão [HYP-ALIAS]: fábricas sec()/csc()
+   * da lib, zero nó novo). */
+  "sec", "csc",
+  /* [REPL-COV] faces de linalg sem comando: autovalores/autovetores, polinômio
+   * característico e programação linear exata (adapter_expr_ops). */
+  "eigenvalues", "eigenvectors", "charpoly", "lp_minimize", "lp_maximize",
+  /* [REPL-COV] faces polinomiais/estruturais e numéricas sem comando:
+   * gcd (polynomial_gcd), numerator/denominator, degree, coefficient, collect,
+   * part (Index), groebner (solve do sistema via Groebner), find_maximum,
+   * roots_system (varredura diagonal), ndsolve (n_ode_solve). */
+  "gcd", "numerator", "denominator", "degree", "coefficient", "collect", "part",
+  "groebner", "find_maximum", "roots_system", "ndsolve"
 };
 static const char* const catalog_consts[] = { "pi", "e", "I" };  /* unidade imaginaria: I (WL); i eh simbolo livre (indice) */
 

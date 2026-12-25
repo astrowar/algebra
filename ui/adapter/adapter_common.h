@@ -39,6 +39,7 @@
 #include "symmath/core/expression.hpp"
 #include "symmath/core/format.hpp"
 #include "symmath/core/failure.hpp"
+#include "symmath/core/symbol.hpp"   /* [REPL-COV] is_symbol (LP senses) */
 #include "symmath/engine/patterns.hpp"     /* [PATTERNS-REPL] match/replace_all sobre Pattern */
 #include "symmath/engine/composition.hpp"  /* [MAP/APPLY] map_list/try_map_list + recusas nomeadas */
 #include "symmath/numeric/roots.hpp"       /* [MISSÃO repl-expand item 2] n_roots/find_root_bracketed */
@@ -48,6 +49,9 @@
 #include "symmath/inequalities/transformations.hpp" /* [DESIG] auto-redução afim no REPL ('2*k+1>0'→'k>-1/2') */
 #include "symmath/linalg/matrix.hpp"          /* [SPRINT-1/F1] Vector/ponte lista↔matriz */
 #include "symmath/linalg/solve.hpp"        /* [UI-FACEMAT] gap nº7 audit: determinant/inverse (DetResult/InverseResult) */
+#include "symmath/linalg/eigen.hpp"         /* [REPL-COV] eigensystem/characteristic_polynomial */
+#include "symmath/linalg/linear_programming.hpp" /* [REPL-COV] linear_programming exata */
+#include "symmath/numeric/ode.hpp"          /* [REPL-COV] n_ode_solve (ndsolve) */
 #include "symmath/linalg/vector_geometry.hpp" /* [SPRINT-1/F1] cross/norm/angle_cos/project_onto */
 #include "symmath/numeric/integrate.hpp"   /* [MISSÃO repl-expand item 2] n_integrate                   */
 #include "symmath/numeric/optimize.hpp"    /* [MISSÃO repl-expand item 2] find/n_minimize              */

@@ -282,7 +282,14 @@ bool is_expression_op_name(const std::string& n) {
                                          * conj/abs_c sobre faces pontuais já públicas na lib
                                          * (algebra/complex.hpp: complex_conjugate/complex_abs); nó Complex
                                          * já circula na AST desde D28/D29 — só falta a face (gap a11). */
-                                         "conj", "abs_c"};
+                                         "conj", "abs_c",
+                                         /* [REPL-COV] linalg: autovalores/autovetores/charpoly/LP */
+                                         "eigenvalues", "eigenvectors", "charpoly",
+                                         "lp_minimize", "lp_maximize",
+                                         /* [REPL-COV] faces polinomiais/estruturais/numéricas */
+                                         "gcd", "numerator", "denominator", "degree", "coefficient",
+                                         "collect", "part", "groebner", "find_maximum",
+                                         "roots_system", "ndsolve"};
   for (const char* k : kExprOps) {
     if (n == k) return true;
   }
@@ -538,6 +545,14 @@ bool convert_fn(const sm_parse_ctx& pc, const sm_node& nd, Expression* out) {
     }
     if (fn_name == "csch") {
       *out = csch(a);
+      return true;
+    }
+    if (fn_name == "sec") {
+      *out = sec(a);   /* fábrica pública da lib: definicional 1/cos(a) */
+      return true;
+    }
+    if (fn_name == "csc") {
+      *out = csc(a);   /* fábrica pública da lib: definicional 1/sin(a) */
       return true;
     }
     /* [SQRT-ALIAS] gap b9 do repl_gap_audit (§3/§7): 'sqrt(2)' era recusado enquanto limits.md
