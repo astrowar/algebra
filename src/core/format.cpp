@@ -453,6 +453,40 @@ std::string format(const Expression& expression) {
 
 namespace {
 
+// `nonzero(símbolo ± constante)` é a desigualdade símbolo != -constante:
+// `nonzero(-1 + y)` imprime `y != 1`. APRESENTAÇÃO apenas — o Assumption interno
+// segue `nonzero(...)` e os portões estruturais (has_nonzero) não mudam. Só a
+// forma Add com exatamente um Symbol e um Rational; demais sujeitos (Mul, Pow,
+// soma de dois símbolos, aridade ≠ 2) seguem `nonzero(...)`.
+bool try_format_nonzero_inequality(const Assumption& assumption, Buffer& out) {
+  if (assumption.kind != PredicateKind::Nonzero || assumption.subject.is_null() ||
+      assumption.subject.type() != NodeType::Add || ast_arg_count(assumption.subject) != 2u)
+    return false;
+  const Expression first = ast_arg_at(assumption.subject, 0);
+  const Expression second = ast_arg_at(assumption.subject, 1);
+  Expression symbol_part;
+  Rational constant_part{0};
+  bool matched = false;
+  if (first.type() == NodeType::Symbol) {
+    if (const auto rat = second.try_rational()) {
+      symbol_part = first;
+      constant_part = *rat;
+      matched = true;
+    }
+  } else if (second.type() == NodeType::Symbol) {
+    if (const auto rat = first.try_rational()) {
+      symbol_part = second;
+      constant_part = *rat;
+      matched = true;
+    }
+  }
+  if (!matched) return false;
+  out.view(format(symbol_part));
+  out.view(" != ");
+  out.rational(Rational{-constant_part.numerator(), constant_part.denominator()});
+  return true;
+}
+
 // Cauda única das faces format_into: capacidade insuficiente (ou buffer nulo) devolve o
 // tamanho exigido sem escrever parcial — saída truncada passaria por sucesso num visor.
 std::size_t copy_if_fits(const std::string& text, char* buffer, std::size_t capacity) {
@@ -476,6 +510,7 @@ std::size_t format_into(const Expression& expression, char* buffer, std::size_t 
 
 std::string format(const Assumption& assumption) {
   Buffer out;
+  if (try_format_nonzero_inequality(assumption, out)) return out.str();
   out.view(predicate_label(assumption.kind));
   out.character('(');
   dump_assumption_args(assumption, out);

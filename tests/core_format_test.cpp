@@ -249,6 +249,32 @@ void test_dec52_wrappers_intactos() {
         "DEC-52/SHC-073: make_fn(None,{x}) também sai rotulado (antes: '(x)')");
 }
 
+// nonzero(símbolo ± constante) imprime como desigualdade `símbolo != -constante`
+// (dono: nonzero(-1 + y) -> y != 1). APRESENTAÇÃO apenas: o Assumption interno
+// segue nonzero(...); formas fora da fatia (Mul, soma de dois símbolos) intactas.
+void test_nonzero_inequality_format() {
+  check(format(nonzero(make_add({number(-1), Y()}))) == "y != 1",
+        "[FMT-NONZERO] nonzero(-1 + y) -> y != 1");
+  check(format(nonzero(make_add({Y(), number(-1)}))) == "y != 1",
+        "[FMT-NONZERO] nonzero(y - 1) -> y != 1 (constante em segundo)");
+  check(format(nonzero(make_add({number(1), Y()}))) == "y != -1",
+        "[FMT-NONZERO] nonzero(1 + y) -> y != -1");
+  check(format(nonzero(make_add({number(2), Y()}))) == "y != -2",
+        "[FMT-NONZERO] nonzero(2 + y) -> y != -2");
+  check(format(nonzero(make_add({Y(), rational(1, 2)}))) == "y != -1/2",
+        "[FMT-NONZERO] constante fracionária: nonzero(y + 1/2) -> y != -1/2");
+  check(format(nonzero(Y())) == "nonzero(y)",
+        "[FMT-NONZERO] símbolo puro segue nonzero(y) (intacto)");
+  check(format(nonzero(make_mul({number(-1), Y()}))) == "nonzero(mul(-1,y))",
+        "[FMT-NONZERO] Mul(-1,y) fora da fatia: segue dump canônico");
+  check(format(nonzero(make_add({X(), Y()}))) == "nonzero(add(x,y))",
+        "[FMT-NONZERO] soma de dois símbolos fora da fatia: segue dump canônico");
+  check(format(assumptions({nonzero(make_add({number(-1), Y()}))})) == "y != 1",
+        "[FMT-NONZERO] Assumptions com um item imprime a desigualdade");
+  check(nonzero(make_add({number(-1), Y()})).subject.type() == NodeType::Add,
+        "[FMT-NONZERO] interno intacto: Assumption continua nonzero(add(...)) — só a impressão muda");
+}
+
 // Impressão de Complex com parte imaginária negativa (format.cpp: negative_factor):
 // '1-2I' (não '1+-2I'), e predicado Injective com escopo (dump_scoped_fn_predicate).
 void test_complexo_parte_imaginaria_negativa() {
@@ -279,6 +305,7 @@ static int symmath_suite_core_format() {
   scenario("dec52_guard_no_dump", test_dec52_guard_no_dump);
   scenario("dec52_wrappers_intactos", test_dec52_wrappers_intactos);
   scenario("complexo_parte_imaginaria_negativa", test_complexo_parte_imaginaria_negativa);
+  scenario("nonzero_inequality_format", test_nonzero_inequality_format);
   return report("core-format valida");
 }
 

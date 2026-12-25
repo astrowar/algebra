@@ -927,7 +927,8 @@ static void emit_node(const pk_arena* a, unsigned idx, unsigned req, sm_buf* out
        * Ambos os lados em contexto completo de relação. */
       emit_node(a, kid_at(a, idx, 0), PP_REL, out, depth + 1u);
       const bool spaced_rel = nd->len >= 1u &&
-                              (a->src[(size_t)nd->off] == '>' || a->src[(size_t)nd->off] == '<');
+                              (a->src[(size_t)nd->off] == '>' || a->src[(size_t)nd->off] == '<' ||
+                               a->src[(size_t)nd->off] == '!');  /* '!=': 'y != 1' com espaços */
       if (spaced_rel) {
         sm_buf_ch(out, ' ');
       }
@@ -1173,18 +1174,22 @@ size_t sm_render_pretty(const char* src, char* buf, size_t cap) {
      * Ambas são identidades de APRESENTAÇÃO: nenhuma decisão matemática nova, mesma árvore. */
     {
       const char* q = eat_ws(p);
-      if (*q == '=' && q[1] != '=' && q[1] != '\0') {
+      /* '=' simples e '!=' (format(Assumption) imprime nonzero(símbolo ± constante)
+       * como 'símbolo != constante': sem este ramo o bloco de condições caía em
+       * verbatim cru — add(...) — em vez do infix legível). */
+      if ((*q == '!' && q[1] == '=') || (*q == '=' && q[1] != '=' && q[1] != '\0')) {
         const unsigned short op_off = (unsigned short)(q - src); /* span do separador ANTES de
                                                                   * consumir o lado direito (medido:
                                                                   * reusar q depois de eat_ws(r) gravava
                                                                   * o offset do FIM — o emissor lia NUL). */
-        const char* r = q + 1;
+        const unsigned short op_len = (*q == '!') ? 2u : 1u;
+        const char* r = q + op_len;
         unsigned rhs = parse_add(&a, &r);
         q = eat_ws(r);
         if (rhs == PK_NONE || a.bad || (*q != '\0' && *q != ',')) {
           a.bad = true; /* forma incompleta: verbatim honesto, nunca relação inventada */
         } else {
-          unsigned rel = push_node(&a, PK_REL, op_off, 1u);
+          unsigned rel = push_node(&a, PK_REL, op_off, op_len);
           add_kid(&a, rel, root);
           add_kid(&a, rel, rhs);
           p = q;
@@ -1217,16 +1222,17 @@ size_t sm_render_pretty(const char* src, char* buf, size_t cap) {
            * tratado no primeiro elemento, então linhas de sistema caíam em verbatim
            * (medido em solve([x*y==1,x+y==1],[x,y])). */
           q = eat_ws(after_comma);
-          if (*q == '=' && q[1] != '=' && q[1] != '\0') {
+          if ((*q == '!' && q[1] == '=') || (*q == '=' && q[1] != '=' && q[1] != '\0')) {
             const unsigned short op_off = (unsigned short)(q - src);
-            const char* r = q + 1;
+            const unsigned short op_len = (*q == '!') ? 2u : 1u;
+            const char* r = q + op_len;
             unsigned rhs = parse_add(&a, &r);
             q = eat_ws(r);
             if (rhs == PK_NONE || a.bad || (*q != '\0' && *q != ',')) {
               a.bad = true;
               break;
             }
-            unsigned rel = push_node(&a, PK_REL, op_off, 1u);
+            unsigned rel = push_node(&a, PK_REL, op_off, op_len);
             add_kid(&a, rel, nxt);
             add_kid(&a, rel, rhs);
             nxt = rel;
