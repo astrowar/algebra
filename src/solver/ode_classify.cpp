@@ -1,11 +1,13 @@
 // Classificacao de EDO por EQUACAO (migrada do adaptador: classify_deq_equation +
 // helpers de monomio/Leibniz — P0/ode). Ver include/symmath/solver/ode_exact.hpp.
 //
-// Escopo preservado byte-a-byte do adaptador: SO as formas lineares ligadas por
-// sintaxe que o classificador historico reconhecia (direct, constcoef, Cauchy-Euler,
-// Hermite, Airy/SpecialODE, Airy parametrico, ParametricCoefficients, FirstOrderLinear).
-// Separable/Exact/Homogeneous/Bernoulli NAO sao detectadas a partir de equacao aqui:
-// continuam faces declaradas por nome no REPL (OdeSpec/ode_families.hpp), sem chute.
+// Escopo: formas lineares ligadas por sintaxe (direct, constcoef, Cauchy-Euler,
+// Hermite, Airy/SpecialODE, Airy parametrico, ParametricCoefficients, FirstOrderLinear)
+// mais, como FALLBACK quando a coleta linear falha, primeira ordem estruturada:
+// separavel (f(x)*g(y)), linear por slope (y'=a(x)*y+b(x)), Bernoulli
+// (y'+P*y=Q*y^n) e homogenea (y'=F(y/x)) por testes provados por canonicalizacao,
+// e exata M*dx+N*dy=0 quando dM/dy == dN/dx e provado por derivacao. Nada aqui
+// publica familia: so rotula com OdeSpec pronto; a prova de residuo da lib decide.
 //
 // Convenções de publicacao absorvidas pela lib (antes free_side_of/deq_nonzero_or_null
 // no adaptador): o spec devolvido ja esta PRONTO para ode_solve_exact — o lado livre
@@ -22,10 +24,12 @@
 #include <vector>
 
 #include "symmath/algebra/expand.hpp"
+#include "symmath/algebra/rational.hpp"  // cancel: dobrar (x+1)*(x+1)^(-1) -> 1
 #include "symmath/algebra/simplify.hpp"
 #include "symmath/algebra/structural.hpp"  // substitute (valor de a_k em x=2)
 #include "symmath/calculus/differentiate.hpp"
 #include "symmath/core/integer.hpp"
+#include "solver/ode_common.hpp"  // residual_zero_basic: prova de zero por canonicalizacao
 
 namespace symmath {
 
@@ -39,6 +43,10 @@ const char* ode_classification_reason_name(OdeClassificationReason reason) {
     case OdeClassificationReason::AiryParametric: return "airy-parametric";
     case OdeClassificationReason::ParametricCoefficients: return "parametric-coefficients";
     case OdeClassificationReason::FirstOrderLinear: return "linear";
+    case OdeClassificationReason::Separable: return "separable";
+    case OdeClassificationReason::HomogeneousFirstOrder: return "homogeneous";
+    case OdeClassificationReason::Bernoulli: return "bernoulli";
+    case OdeClassificationReason::ExactDifferential: return "exact";
     case OdeClassificationReason::NonconstantFactorUnderDerivative:
       return "nonconstant_factor_under_derivative";
     case OdeClassificationReason::NoDerivativeTerms: return "no_derivative_terms";
@@ -348,6 +356,176 @@ bool ode_classify_contains_approximation(const Expression& node) {
   return false;
 }
 
+/* =================== DISFARCES: termos complexos que são simples ===================
+ * Medido: 'D(y,x,2)+cos(0*x)*y==0' caía em coefficient_unsupported_form e
+ * 'D(y,x,2)+((x+1)/(x+cos(0*x)))*y==0' publicava cos(((x+1)*(x+cos(0*x))^(-1))^(1/2)*x)
+ * — o coeficiente É 1 (cos(0*x)=1), mas a canonicalização padrão não dobra o quociente
+ * (x+1)*(x+1)^(-1). Pipeline por subexpressão LIVRE da dependente e de Derivative:
+ *   full_simplify (cos(0*x)->1, sin(0*x)->0, exp(0*x)->1) + cancel ((x+1)*(x+1)^(-1)->1).
+ * Subárvores com dependente/derivada NÃO são dobradas no topo — só seus filhos livres
+ * (o fator cos(0*x) de cos(0*x)*y dobra; o termo y permanece). Identidades onde a
+ * expressão original é definida; o portão final continua sendo a prova de resíduo da
+ * lib sobre o spec resultante. */
+bool ode_classify_subtree_has_derivative(const Expression& e) {
+  if (e.is_null()) return false;
+  if (is_derivative(e)) return true;
+  for (std::size_t i = 0; i < ast_arg_count(e); ++i)
+    if (ode_classify_subtree_has_derivative(ast_arg_at(e, i))) return true;
+  return false;
+}
+
+/* Par recíproco: A e A^(-1), ou A^k e A^(-k) com k racional. Cancelar o par é
+ * identidade onde a expressão é definida; `cancel()` sozinho distribui o
+ * numerador em vez de cancelar (medido: (x+1)*(x+1)^(-1)*sin(x) ->
+ * (sin(x)*x+sin(x))*(x+1)^(-1)). */
+bool ode_classify_reciprocal_pair(const Expression& a, const Expression& b) {
+  auto as_pow = [](const Expression& e, Expression* base, Rational* exp) -> bool {
+    if (e.type() != NodeType::Pow || ast_arg_count(e) != 2u) return false;
+    const auto r = ast_arg_at(e, 1).try_rational();
+    if (!r) return false;
+    *base = ast_arg_at(e, 0);
+    *exp = *r;
+    return true;
+  };
+  Expression ba;
+  Expression bb;
+  Rational ea{0};
+  Rational eb{0};
+  const bool pa = as_pow(a, &ba, &ea);
+  const bool pb = as_pow(b, &bb, &eb);
+  if (pa && pb)
+    return expr_equal(ba, bb) &&
+           ea.numerator() * eb.denominator() == -eb.numerator() * ea.denominator();
+  if (pa && !pb) return expr_equal(ba, b) && ea == Rational{-1};
+  if (pb && !pa) return expr_equal(bb, a) && eb == Rational{-1};
+  return false;
+}
+
+/* Cancela pares recíprocos em uma lista de fatores (achatada). Retorna false
+ * sem tocar `kept` quando nenhum par cancela. Fatores com derivada nunca
+ * participam de par. */
+bool ode_classify_mul_pair_cancel(const std::vector<Expression>& factors,
+                                  std::vector<Expression>* kept) {
+  std::vector<bool> drop(factors.size(), false);
+  bool any = false;
+  for (std::size_t i = 0; i < factors.size(); ++i) {
+    if (drop[i] || ode_classify_subtree_has_derivative(factors[i])) continue;
+    for (std::size_t j = i + 1; j < factors.size(); ++j) {
+      if (drop[j] || ode_classify_subtree_has_derivative(factors[j])) continue;
+      if (ode_classify_reciprocal_pair(factors[i], factors[j])) {
+        drop[i] = drop[j] = true;
+        any = true;
+        break;
+      }
+    }
+  }
+  if (!any) return false;
+  kept->clear();
+  for (std::size_t i = 0; i < factors.size(); ++i)
+    if (!drop[i]) kept->push_back(factors[i]);
+  return true;
+}
+
+Expression ode_classify_fold_disguises(const Expression& e, const Expression& dependent) {
+  if (e.is_null() || is_derivative(e)) return e;  /* D: pré-expansão já tratou; não tocar */
+  if (ast_arg_count(e) == 0) return e;            /* Symbol/número: folha */
+  std::vector<Expression> rebuilt;
+  for (std::size_t i = 0; i < ast_arg_count(e); ++i)
+    rebuilt.push_back(ode_classify_fold_disguises(ast_arg_at(e, i), dependent));
+  if (e.type() == NodeType::Mul) {
+    std::vector<Expression> flat;
+    for (const Expression& child : rebuilt) {
+      if (child.type() == NodeType::Mul) {
+        for (std::size_t j = 0; j < ast_arg_count(child); ++j) flat.push_back(ast_arg_at(child, j));
+      } else {
+        flat.push_back(child);
+      }
+    }
+    std::vector<Expression> kept;
+    if (ode_classify_mul_pair_cancel(flat, &kept)) {
+      if (kept.empty()) return number(1);
+      if (kept.size() == 1u) return kept.front();
+      return make_mul(kept);
+    }
+    rebuilt = flat;
+  }
+  Expression node;
+  switch (e.type()) {
+    case NodeType::Add: node = make_add(rebuilt); break;
+    case NodeType::Mul: node = make_mul(rebuilt); break;
+    case NodeType::Pow:
+      if (rebuilt.size() != 2u) return e;
+      node = make_pow(rebuilt[0], rebuilt[1]);
+      break;
+    case NodeType::Fn:
+      if (is_custom_function(e)) return custom_function(custom_function_name(e), rebuilt);
+      node = make_fn(e.fn_kind(), rebuilt);
+      break;
+    case NodeType::List: node = list(rebuilt); break;
+    default: return e;  /* formas fora do vocabulário algébrico: intactas */
+  }
+  if (mentions_symbol(node, dependent) || ode_classify_subtree_has_derivative(node))
+    return node;  /* topo não dobra; filhos livres já dobraram individualmente */
+  const Expression folded = cancel(full_simplify(node));
+  return folded.is_null() ? node : folded;
+}
+
+/* Distribui Mul sobre Add (identidade algébrica), sem tocar dentro de Derivative:
+ * 'D(y,x)+(-1)*(sin(x)*y+cos(x))' vira termos separados — sem isto, o lado direito
+ * com soma caía em nonlinear_dependent_term. Parenteses em potências/funções são
+ * apenas redescidos; (a+b)^2 NÃO é expandido aqui (só produto sobre soma). */
+Expression ode_classify_distribute(const Expression& e) {
+  if (e.is_null() || is_derivative(e)) return e;
+  if (e.type() == NodeType::Add) {
+    std::vector<Expression> kids;
+    for (std::size_t i = 0; i < ast_arg_count(e); ++i)
+      kids.push_back(ode_classify_distribute(ast_arg_at(e, i)));
+    return make_add(kids);
+  }
+  if (e.type() == NodeType::Mul) {
+    std::vector<Expression> factors;
+    for (std::size_t i = 0; i < ast_arg_count(e); ++i) {
+      const Expression d = ode_classify_distribute(ast_arg_at(e, i));
+      if (d.type() == NodeType::Mul) {
+        for (std::size_t j = 0; j < ast_arg_count(d); ++j) factors.push_back(ast_arg_at(d, j));
+      } else {
+        factors.push_back(d);
+      }
+    }
+    for (std::size_t idx = 0; idx < factors.size(); ++idx) {
+      if (factors[idx].type() != NodeType::Add) continue;
+      std::vector<Expression> out_terms;
+      for (std::size_t s = 0; s < ast_arg_count(factors[idx]); ++s) {
+        std::vector<Expression> new_factors;
+        for (std::size_t j = 0; j < factors.size(); ++j)
+          if (j != idx) new_factors.push_back(factors[j]);
+        new_factors.push_back(ast_arg_at(factors[idx], s));
+        out_terms.push_back(new_factors.size() == 1u ? new_factors.front()
+                                                     : make_mul(new_factors));
+      }
+      return make_add(out_terms);
+    }
+    return make_mul(factors);
+  }
+  if (ast_arg_count(e) == 0) return e;
+  std::vector<Expression> args;
+  bool changed = false;
+  for (std::size_t i = 0; i < ast_arg_count(e); ++i) {
+    const Expression d = ode_classify_distribute(ast_arg_at(e, i));
+    changed = changed || !expr_equal(d, ast_arg_at(e, i));
+    args.push_back(d);
+  }
+  if (!changed) return e;
+  switch (e.type()) {
+    case NodeType::Pow: return make_pow(args[0], args[1]);
+    case NodeType::Fn:
+      if (is_custom_function(e)) return custom_function(custom_function_name(e), args);
+      return make_fn(e.fn_kind(), args);
+    case NodeType::List: return list(args);
+    default: return e;
+  }
+}
+
 }  // namespace
 
 /* Classificação das classes ligadas por sintaxe. NÃO é detecção universal: fora daqui devolve
@@ -367,8 +545,13 @@ OdeTermCollection collect_ode_terms(const Expression& eq, const Expression& depe
   OdeTermCollection collection;
   /* [DSOLVE/PRE-EXPANSAO] regra do produto sob D ANTES de classificar (lote 188–190 do dono):
    * 'D(D(y,x)*x,x)' vira x·y''+y' structuralmente; o que NÃO expande segue na recusa antiga —
-   * equações já limpas são reescritas IDENTICAS por construção (goldens byte-a-byte). */
-  const Expression eq_norm = ode_classify_preexpand_tree(eq, dependent, variable).first;
+   * equações já limpas são reescritas IDENTICAS por construção (goldens byte-a-byte).
+   * Depois: fold de disfarces livres da dependente (cos(0*x)->1,
+   * (x+1)/(x+cos(0*x))->1) ANTES da distribuição Mul-sobre-Add (lado direito com
+   * soma): distribuir primeiro quebraria o fator (x+1) em x+1 e o par recíproco
+   * (x+1)*(x+1)^(-1) nunca se cancelaria. */
+  const Expression eq_norm = ode_classify_distribute(ode_classify_fold_disguises(
+      ode_classify_preexpand_tree(eq, dependent, variable).first, dependent));
     std::vector<Expression> stack;
     std::vector<Expression> flat;
     stack.push_back(eq_norm.is_null() ? eq : eq_norm);
@@ -787,17 +970,392 @@ void decide_ode_class(OdeClassificationResult& out, const OdeTermCollection& col
     return;
 }
 
+/* =================== FALLBACK DE PRIMEIRA ORDEM ===================
+ * Só roda quando a coleta linear já recusou. Extrai a forma N(x,y)·y' + M(x,y) = 0
+ * (um único termo derivado de ordem 1; M/N livres de derivada) e prova cada
+ * família candidata por canonicalização — sem palpite:
+ *   exata:       dM/dy == dN/dx (derivação) e N depende de y;
+ *   linear:      slope R=-M/N satisfaz dR/dy livre de y (linearidade em y);
+ *   separável:   R = f(x)·g(y) por fatoramento termo a termo;
+ *   Bernoulli:   R = c1·y + cn·y^n (n racional ≠ 0,1), sem termo constante;
+ *   homogênea:   R(kx,ky) ≡ R(x,y) (grau 0) e F(v)=R(1,v) reverte para R.
+ * Cada detector só escreve em `out` no sucesso; na falha a recusa original fica. */
+bool ode_classify_peel_first_order_chain(const Expression& node, const Expression& dependent,
+                                         long long* order_out) {
+  Expression cur = node;
+  long long total = 0;
+  while (is_derivative(cur)) {
+    if (ast_arg_count(cur) != 2u || !is_list(ast_arg_at(cur, 1)) ||
+        ast_arg_count(ast_arg_at(cur, 1)) == 0)
+      return false;
+    for (std::size_t i = 0; i < ast_arg_count(ast_arg_at(cur, 1)); ++i) {
+      const auto k = ast_arg_at(ast_arg_at(cur, 1), i).try_rational();
+      if (!k || !k->is_integer() || !k->numerator().fits_long_long()) return false;
+      const long long ki = k->numerator().to_long_long();
+      if (ki < 0 || total > LLONG_MAX - ki) return false;
+      total += ki;
+    }
+    cur = ast_arg_at(cur, 0);
+  }
+  if (!(cur.type() == NodeType::Symbol &&
+        cur.symbol_identity() == dependent.symbol_identity()))
+    return false;
+  *order_out = total;
+  return true;
+}
+
+struct FirstOrderShape {
+  bool ok = false;
+  Expression coeff;  /* N: coeficiente de y' */
+  Expression rest;   /* M: soma dos termos livres de derivada (eq = N*y' + M) */
+};
+
+FirstOrderShape ode_classify_extract_first_order(const Expression& eq,
+                                                 const Expression& dependent) {
+  FirstOrderShape shape;
+  std::vector<Expression> flat;
+  std::vector<Expression> stack{eq};
+  while (!stack.empty()) {
+    const Expression node = stack.back();
+    stack.pop_back();
+    if (node.is_null()) continue;
+    if (node.type() == NodeType::Add) {
+      for (std::size_t i = 0; i < ast_arg_count(node); ++i) stack.push_back(ast_arg_at(node, i));
+      continue;
+    }
+    flat.push_back(node);
+  }
+  bool coeff_found = false;
+  std::vector<Expression> rest;
+  for (const Expression& term : flat) {
+    if (is_derivative(term)) {
+      long long order = 0;
+      if (coeff_found || !ode_classify_peel_first_order_chain(term, dependent, &order) ||
+          order != 1)
+        return shape;
+      coeff_found = true;
+      shape.coeff = number(1);
+      continue;
+    }
+    if (term.type() == NodeType::Mul) {
+      const auto factors = ode_classify_collect_factors(term);
+      int deriv_factors = 0;
+      long long deriv_order = 0;
+      Expression coeff;
+      for (const Expression& factor : factors) {
+        if (ode_classify_subtree_has_derivative(factor)) {
+          ++deriv_factors;
+          if (!ode_classify_peel_first_order_chain(factor, dependent, &deriv_order) ||
+              deriv_order != 1)
+            return shape;
+        } else {
+          coeff = coeff.is_null() ? factor : ode_classify_fold(make_mul({coeff, factor}));
+        }
+      }
+      if (deriv_factors == 1) {
+        if (coeff_found) return shape;
+        coeff_found = true;
+        shape.coeff = coeff.is_null() ? number(1) : coeff;
+      } else if (deriv_factors == 0) {
+        rest.push_back(term);
+      } else {
+        return shape;  /* dois fatores derivados: fora da forma primeira ordem */
+      }
+      continue;
+    }
+    if (ode_classify_subtree_has_derivative(term)) return shape;  /* Pow(D(y,x),2), sin(D(y,x))... */
+    rest.push_back(term);
+  }
+  if (!coeff_found) return shape;
+  shape.rest = rest.empty() ? number(0)
+                            : (rest.size() == 1u ? rest.front() : make_add(rest));
+  shape.ok = true;
+  return shape;
+}
+
+bool ode_classify_zero_diff(const Expression& a, const Expression& b) {
+  return residual_zero_basic(make_add({a, make_mul({number(-1), b})}));
+}
+
+bool ode_classify_try_exact(const FirstOrderShape& shape, const Expression& dependent,
+                            const Expression& variable, OdeClassificationResult& out) {
+  if (!mentions_symbol(shape.coeff, dependent)) return false;  /* N livre de y: linear, não exata */
+  const Expression dm = differentiate(shape.rest, dependent);
+  const Expression dn = differentiate(shape.coeff, variable);
+  if (dm.is_null() || dn.is_null() || !ode_classify_zero_diff(dm, dn)) return false;
+  out.ok = true;
+  out.reason = OdeClassificationReason::ExactDifferential;
+  out.spec.kind = OdeClass::ExactDifferential;
+  out.spec.variable = variable;
+  out.spec.unknown = dependent;
+  out.spec.exact_mx = shape.rest;
+  out.spec.exact_nx = shape.coeff;
+  return true;
+}
+
+bool ode_classify_try_linear_slope(const Expression& slope, const Expression& dependent,
+                                   const Expression& variable, OdeClassificationResult& out) {
+  const Expression a = full_simplify(differentiate(slope, dependent));
+  if (a.is_null() || mentions_symbol(a, dependent) || residual_zero_basic(a)) return false;
+  const Expression b = full_simplify(ode_classify_fold(make_add(
+      {slope, make_mul({number(-1), make_mul({a, dependent})})})));
+  if (b.is_null() || mentions_symbol(b, dependent)) return false;
+  out.ok = true;
+  out.reason = OdeClassificationReason::FirstOrderLinear;
+  out.spec.kind = OdeClass::FirstOrderLinear;
+  out.spec.variable = variable;
+  out.spec.unknown = dependent;
+  out.spec.px = ode_classify_fold(make_mul({number(-1), a}));
+  out.spec.qx = b;
+  return true;
+}
+
+std::optional<Rational> ode_classify_rational_ratio(const Expression& num, const Expression& den) {
+  const Expression q = full_simplify(make_mul({num, make_pow(den, number(-1))}));
+  if (q.is_null()) return std::nullopt;
+  return q.try_rational();
+}
+
+/* Divide um somando em (parte-x, parte-y); falha se algum fator mistura as duas. */
+bool ode_classify_split_xy(const Expression& summand, const Expression& variable,
+                           const Expression& dependent, Expression* x_part, Expression* y_part) {
+  Expression e = summand;
+  if (mentions_symbol(e, variable) && mentions_symbol(e, dependent)) {
+    const Expression expanded = expand(e);  /* (y/x)^2 -> y^2*x^(-2) */
+    if (!expanded.is_null() && !expr_equal(expanded, e)) e = expanded;
+  }
+  Expression fx;
+  Expression gy;
+  for (const Expression& factor : ode_classify_collect_factors(e)) {
+    const bool has_x = mentions_symbol(factor, variable);
+    const bool has_y = mentions_symbol(factor, dependent);
+    if (has_x && has_y) return false;
+    if (has_y) {
+      gy = gy.is_null() ? factor : ode_classify_fold(make_mul({gy, factor}));
+    } else {
+      fx = fx.is_null() ? factor : ode_classify_fold(make_mul({fx, factor}));
+    }
+  }
+  *x_part = fx.is_null() ? number(1) : fx;
+  *y_part = gy.is_null() ? number(1) : gy;
+  return true;
+}
+
+std::vector<Expression> ode_classify_flatten_add(const Expression& e) {
+  std::vector<Expression> out;
+  if (e.type() == NodeType::Add) {
+    for (std::size_t i = 0; i < ast_arg_count(e); ++i) {
+      const auto kids = ode_classify_flatten_add(ast_arg_at(e, i));
+      out.insert(out.end(), kids.begin(), kids.end());
+    }
+  } else {
+    out.push_back(e);
+  }
+  return out;
+}
+
+bool ode_classify_try_separable_from_summands(const std::vector<Expression>& summands,
+                                              const Expression& dependent,
+                                              const Expression& variable, OdeClassificationResult& out) {
+  if (summands.empty()) return false;
+  struct Part {
+    Expression fx;
+    Expression gy;
+  };
+  std::vector<Part> parts;
+  for (const Expression& s : summands) {
+    Part p;
+    if (!ode_classify_split_xy(s, variable, dependent, &p.fx, &p.gy)) return false;
+    parts.push_back(p);
+  }
+  /* (a) fator-y comum: todos os g_i múltiplos racionais de g_0 -> fx = Σ r_i*f_i. */
+  {
+    Expression f_sum;
+    bool ok = true;
+    for (const Part& p : parts) {
+      const auto ratio = ode_classify_rational_ratio(p.gy, parts.front().gy);
+      if (!ratio) {
+        ok = false;
+        break;
+      }
+      const Expression term = ode_classify_fold(
+          make_mul({rational(ratio->numerator(), ratio->denominator()), p.fx}));
+      f_sum = f_sum.is_null() ? term : ode_classify_fold(make_add({f_sum, term}));
+    }
+    if (ok && !f_sum.is_null() && !residual_zero_basic(f_sum)) {
+      out.ok = true;
+      out.reason = OdeClassificationReason::Separable;
+      out.spec.kind = OdeClass::Separable;
+      out.spec.variable = variable;
+      out.spec.unknown = dependent;
+      out.spec.fx = f_sum;
+      out.spec.gy = parts.front().gy;
+      return true;
+    }
+  }
+  /* (b) fator-x comum: todos os f_i múltiplos racionais de f_0 -> gy = Σ r_i*g_i. */
+  {
+    Expression g_sum;
+    bool ok = true;
+    for (const Part& p : parts) {
+      const auto ratio = ode_classify_rational_ratio(p.fx, parts.front().fx);
+      if (!ratio) {
+        ok = false;
+        break;
+      }
+      const Expression term = ode_classify_fold(
+          make_mul({rational(ratio->numerator(), ratio->denominator()), p.gy}));
+      g_sum = g_sum.is_null() ? term : ode_classify_fold(make_add({g_sum, term}));
+    }
+    if (ok && !g_sum.is_null() && !residual_zero_basic(g_sum)) {
+      out.ok = true;
+      out.reason = OdeClassificationReason::Separable;
+      out.spec.kind = OdeClass::Separable;
+      out.spec.variable = variable;
+      out.spec.unknown = dependent;
+      out.spec.fx = parts.front().fx;
+      out.spec.gy = g_sum;
+      return true;
+    }
+  }
+  return false;
+}
+
+bool ode_classify_try_separable(const Expression& slope, const Expression& dependent,
+                                const Expression& variable, OdeClassificationResult& out) {
+  /* Duas passadas: (1) sem distribuir — preserva gy natural de (y^2-1)/y;
+   * (2) distribuída — y*(1-y) vira -y^2+y e o fator comum sai por somando.
+   * Fold ANTES de distribuir (mesma razão da coleta): (x+1)*(x+1)^(-1)*y deve
+   * cancelar para y, não se partir em x/(x+1) + 1/(x+1). */
+  const Expression folded = ode_classify_fold_disguises(slope, dependent);
+  if (ode_classify_try_separable_from_summands(ode_classify_flatten_add(folded), dependent,
+                                               variable, out))
+    return true;
+  return ode_classify_try_separable_from_summands(
+      ode_classify_flatten_add(ode_classify_distribute(folded)), dependent, variable, out);
+}
+
+bool ode_classify_try_bernoulli(const Expression& slope, const Expression& dependent,
+                                const Expression& variable, OdeClassificationResult& out) {
+  const std::vector<Expression> summands = ode_classify_flatten_add(ode_classify_distribute(
+      ode_classify_fold_disguises(slope, dependent)));
+  Expression c1;
+  Expression cn;
+  Rational n_power{0};
+  bool have_c1 = false;
+  bool have_cn = false;
+  for (const Expression& s : summands) {
+    Expression coeff;
+    bool dep_seen = false;
+    Rational power{0};
+    bool bad = false;
+    for (const Expression& factor : ode_classify_collect_factors(s)) {
+      if (!mentions_symbol(factor, dependent)) {
+        coeff = coeff.is_null() ? factor : ode_classify_fold(make_mul({coeff, factor}));
+        continue;
+      }
+      if (dep_seen) {
+        bad = true;  /* dois fatores com dependente (y*y^2): fora da forma simples */
+        break;
+      }
+      dep_seen = true;
+      if (factor.type() == NodeType::Symbol) {
+        power = Rational{1};
+      } else if (factor.type() == NodeType::Pow && ast_arg_count(factor) == 2u &&
+                 ast_arg_at(factor, 0).type() == NodeType::Symbol &&
+                 ast_arg_at(factor, 0).symbol_identity() == dependent.symbol_identity()) {
+        const auto exp = ast_arg_at(factor, 1).try_rational();
+        if (!exp) {
+          bad = true;
+          break;
+        }
+        power = *exp;
+      } else {
+        bad = true;  /* (y+1), sin(y)...: não é potência pura da dependente */
+        break;
+      }
+    }
+    if (bad) return false;
+    coeff = coeff.is_null() ? number(1) : coeff;
+    if (!dep_seen || power.is_zero()) return false;  /* termo constante: Riccati/linear, não Bernoulli */
+    if (power == Rational{1}) {
+      if (have_c1) return false;
+      have_c1 = true;
+      c1 = coeff;
+    } else {
+      if (have_cn) return false;
+      have_cn = true;
+      cn = coeff;
+      n_power = power;
+    }
+  }
+  if (!have_cn) return false;
+  out.ok = true;
+  out.reason = OdeClassificationReason::Bernoulli;
+  out.spec.kind = OdeClass::Bernoulli;
+  out.spec.variable = variable;
+  out.spec.unknown = dependent;
+  out.spec.px = have_c1 ? ode_classify_fold(make_mul({number(-1), c1})) : number(0);
+  out.spec.qx = cn;
+  out.spec.bernoulli_exponent = rational(n_power.numerator(), n_power.denominator());
+  return true;
+}
+
+bool ode_classify_try_homogeneous(const Expression& slope, const Expression& dependent,
+                                  const Expression& variable, OdeClassificationResult& out) {
+  if (!mentions_symbol(slope, variable) || !mentions_symbol(slope, dependent)) return false;
+  const Expression scale = symbol("ode_scale");
+  const Expression v = symbol("v");
+  if (mentions_symbol(slope, scale) || mentions_symbol(slope, v)) return false;
+  const Expression scaled = substitute(
+      slope, {{variable, make_mul({scale, variable})}, {dependent, make_mul({scale, dependent})}});
+  if (scaled.is_null() || !ode_classify_zero_diff(scaled, slope)) return false;
+  const Expression f_of_v = substitute(slope, {{variable, number(1)}, {dependent, v}});
+  if (f_of_v.is_null() || mentions_symbol(f_of_v, variable) ||
+      mentions_symbol(f_of_v, dependent))
+    return false;
+  const Expression back = substitute(
+      f_of_v, {{v, make_mul({dependent, make_pow(variable, number(-1))})}});
+  if (back.is_null() || !ode_classify_zero_diff(back, slope)) return false;
+  out.ok = true;
+  out.reason = OdeClassificationReason::HomogeneousFirstOrder;
+  out.spec.kind = OdeClass::HomogeneousFirstOrder;
+  out.spec.variable = variable;
+  out.spec.unknown = dependent;
+  out.spec.homogeneous_ratio = f_of_v;
+  return true;
+}
+
+bool ode_classify_try_first_order(const Expression& eq, const Expression& dependent,
+                                  const Expression& variable, OdeClassificationResult& out) {
+  const Expression norm = ode_classify_fold_disguises(
+      ode_classify_preexpand_tree(eq, dependent, variable).first, dependent);
+  const FirstOrderShape shape = ode_classify_extract_first_order(norm, dependent);
+  if (!shape.ok) return false;
+  if (ode_classify_try_exact(shape, dependent, variable, out)) return true;
+  Expression slope = make_mul({number(-1), shape.rest});
+  if (!expr_equal(shape.coeff, number(1)))
+    slope = make_mul({slope, make_pow(shape.coeff, number(-1))});
+  if (ode_classify_try_linear_slope(slope, dependent, variable, out)) return true;
+  if (ode_classify_try_separable(slope, dependent, variable, out)) return true;
+  if (ode_classify_try_bernoulli(slope, dependent, variable, out)) return true;
+  if (ode_classify_try_homogeneous(slope, dependent, variable, out)) return true;
+  return false;
+}
+
 /* Classificação das classes ligadas por sintaxe. NÃO é detecção universal: fora daqui devolve
  * ok=false com motivo tipado (OdeClassificationReason), em vez de chutar classe e publicar família errada.
  * 'variable' é a independente da Equação: entra só para a detecção Cauchy-Euler (coeficientes a_k·x^k).
  * [R6] Orquestração fina: coleta (collect_ode_terms) + decisão (decide_ode_class) — a lógica
- * mora nas duas fases; esta função só liga uma à outra. */
+ * mora nas duas fases; esta função só liga uma à outra. Quando a coleta linear falha,
+ * o fallback de primeira ordem tenta separável/linear-slope/Bernoulli/homogênea/exata. */
 OdeClassificationResult classify_ode_equation(const Expression& eq, const Expression& dependent,
                                        const Expression& variable) {
   OdeClassificationResult out;
   out.spec.variable = variable;
   const OdeTermCollection collection = collect_ode_terms(eq, dependent, variable);
   decide_ode_class(out, collection, variable);
+  if (!out.ok) ode_classify_try_first_order(eq, dependent, variable, out);
   return out;
 }
 }  // namespace symmath

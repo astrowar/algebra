@@ -5,7 +5,8 @@
 // negado, qx nulo-de-fato -> ausência nas classes homogêneas; motivo tipado com literal exato
 // do REPL); [CHARACTERIZATION] = retrato medido do classificador histórico (ex.: Leibniz sob D,
 // cap k<=64 na pré-expansão, linear com qx zero NÃO vira ausência).
-// Separable/Exact/Homogênea/Bernoulli NÃO entram aqui: não são detectadas a partir de equação.
+// Separable/Homogênea/Bernoulli/Exata entram como FALLBACK de primeira ordem (só quando a
+// coleta linear falha), com spec pronto para ode_solve_exact via OdeClass append-only.
 #include "harness.hpp"
 
 #include <symmath/solver/ode_exact.hpp>
@@ -200,6 +201,158 @@ void suite_ode_classify_special_families() {
   });
 }
 
+// -------------------------------------------------- fallback de primeira ordem --
+void suite_ode_classify_first_order_fallback() {
+  run([] {
+    // y' = x/y: separável f=x, g=1/y (antes: nonlinear_dependent_term).
+    const OdeClassificationResult r =
+        classify_ode_equation(eq_of(D1(), make_mul({X(), make_pow(Y(), number(-1))})), Y(), X());
+    check(r.ok && r.reason == OdeClassificationReason::Separable &&
+              r.spec.kind == OdeClass::Separable,
+          "[CONTRACT] y'=x/y -> separable (fallback)");
+    check(expr_equiv(r.spec.fx, X()) && expr_equiv(r.spec.gy, make_pow(Y(), number(-1))),
+          "[CONTRACT] separable fx=x, gy=1/y");
+    const SymbolicOdeResult solved = ode_solve_exact(r.spec);
+    check(solved.failure == FailureKind::None && solved.residual_verified &&
+              solved.implicit_form,
+          "[CONTRACT] spec separável resolve com resíduo provado");
+  });
+  run([] {
+    // y' = y*(1-y): separável autônoma por fator comum (gy = y - y^2).
+    const OdeClassificationResult r = classify_ode_equation(
+        eq_of(D1(), make_mul({Y(), make_add({number(1), make_mul({number(-1), Y()})})})), Y(), X());
+    check(r.ok && r.reason == OdeClassificationReason::Separable &&
+              expr_equiv(r.spec.fx, number(1)) &&
+              expr_equiv(r.spec.gy, make_add({Y(), make_mul({number(-1), make_pow(Y(), number(2))})})),
+          "[CONTRACT] y'=y*(1-y) -> separable com gy=y-y^2");
+    check(ode_solve_exact(r.spec).failure == FailureKind::None,
+          "[CONTRACT] separável autônoma resolve");
+  });
+  run([] {
+    // y' + y = x*y^2: Bernoulli P=1, Q=x, n=2 (antes: nonlinear_dependent_term).
+    const OdeClassificationResult r = classify_ode_equation(
+        eq_of(make_add({D1(), Y()}), make_mul({X(), make_pow(Y(), number(2))})), Y(), X());
+    check(r.ok && r.reason == OdeClassificationReason::Bernoulli &&
+              r.spec.kind == OdeClass::Bernoulli && expr_equiv(r.spec.px, number(1)) &&
+              expr_equiv(r.spec.qx, X()) && expr_equiv(r.spec.bernoulli_exponent, number(2)),
+          "[CONTRACT] y'+y=x*y^2 -> bernoulli P=1,Q=x,n=2");
+    check(ode_solve_exact(r.spec).failure == FailureKind::None,
+          "[CONTRACT] Bernoulli detectada resolve via ode_solve_exact");
+  });
+  run([] {
+    // y' = (y^2-x^2)/(x*y): homogênea grau 0, F(v) = (v^2-1)/v.
+    const Expression v = symbol("v");
+    const Expression slope = make_mul(
+        {make_add({make_pow(Y(), number(2)), make_mul({number(-1), make_pow(X(), number(2))})}),
+         make_pow(make_mul({X(), Y()}), number(-1))});
+    const OdeClassificationResult r = classify_ode_equation(eq_of(D1(), slope), Y(), X());
+    check(r.ok && r.reason == OdeClassificationReason::HomogeneousFirstOrder &&
+              r.spec.kind == OdeClass::HomogeneousFirstOrder,
+          "[CONTRACT] y'=(y^2-x^2)/(x*y) -> homogeneous");
+    check(expr_equiv(r.spec.homogeneous_ratio,
+                     make_mul({make_add({make_pow(v, number(2)), number(-1)}),
+                               make_pow(v, number(-1))})),
+          "[CONTRACT] F(v) = (v^2-1)/v");
+    check(ode_solve_exact(r.spec).failure == FailureKind::None,
+          "[CONTRACT] homogênea detectada resolve");
+  });
+  run([] {
+    // 2x + y + (x-2y)*y' = 0: exata, ∂M/∂y = 1 = ∂N/∂x provado por derivação.
+    const Expression eq = make_add(
+        {make_add({make_mul({number(2), X()}), Y()}),
+         make_mul({make_add({X(), make_mul({number(-2), Y()})}), D1()})});
+    const OdeClassificationResult r = classify_ode_equation(eq, Y(), X());
+    check(r.ok && r.reason == OdeClassificationReason::ExactDifferential &&
+              r.spec.kind == OdeClass::ExactDifferential &&
+              expr_equiv(r.spec.exact_mx, make_add({make_mul({number(2), X()}), Y()})) &&
+              expr_equiv(r.spec.exact_nx, make_add({X(), make_mul({number(-2), Y()})})),
+          "[CONTRACT] 2x+y+(x-2y)y'=0 -> exact M=2x+y, N=x-2y");
+    check(ode_solve_exact(r.spec).failure == FailureKind::None,
+          "[CONTRACT] exata detectada resolve");
+  });
+  run([] {
+    // y' + sin(x)*y = cos(x): linear por slope (coeficiente de y' unitário mas RHS com soma).
+    const OdeClassificationResult r = classify_ode_equation(
+        eq_of(make_add({D1(), make_mul({make_fn(FnKind::Sin, {X()}), Y()})}),
+              make_fn(FnKind::Cos, {X()})),
+        Y(), X());
+    check(r.ok && r.reason == OdeClassificationReason::FirstOrderLinear &&
+              expr_equiv(r.spec.px, make_fn(FnKind::Sin, {X()})) &&
+              expr_equiv(r.spec.qx, make_fn(FnKind::Cos, {X()})),
+          "[CONTRACT] y'+sin(x)y=cos(x) -> linear por slope");
+  });
+  run([] {
+    // Variáveis mutadas: dependente z, independente t — y'=t/z separável em t/z.
+    const Expression t = symbol("t");
+    const Expression z = symbol("z");
+    const OdeClassificationResult r = classify_ode_equation(
+        eq_of(derivative_term(z, {1}), make_mul({t, make_pow(z, number(-1))})), z, t);
+    check(r.ok && r.reason == OdeClassificationReason::Separable &&
+              expr_equiv(r.spec.fx, t) && expr_equiv(r.spec.gy, make_pow(z, number(-1))) &&
+              r.spec.variable == t && r.spec.unknown == z,
+          "[CONTRACT] z'=t/z -> separable em t (independente) / z (dependente)");
+  });
+  run([] {
+    // Literais das razões novas (append-only).
+    check(std::string(ode_classification_reason_name(OdeClassificationReason::Separable)) ==
+              "separable",
+          "[CONTRACT] literal Separable");
+    check(std::string(ode_classification_reason_name(OdeClassificationReason::HomogeneousFirstOrder)) ==
+              "homogeneous",
+          "[CONTRACT] literal HomogeneousFirstOrder");
+    check(std::string(ode_classification_reason_name(OdeClassificationReason::Bernoulli)) ==
+              "bernoulli",
+          "[CONTRACT] literal Bernoulli");
+    check(std::string(ode_classification_reason_name(OdeClassificationReason::ExactDifferential)) ==
+              "exact",
+          "[CONTRACT] literal ExactDifferential");
+    check(std::string(ode_class_name(OdeClass::Bernoulli)) == "bernoulli" &&
+              std::string(ode_class_name(OdeClass::HomogeneousFirstOrder)) ==
+                  "homogeneous-first-order" &&
+              std::string(ode_class_name(OdeClass::ExactDifferential)) == "exact-differential",
+          "[CONTRACT] literais ode_class_name das novas classes");
+  });
+}
+
+// ------------------------------------------------------------- disfarces dobrados --
+void suite_ode_classify_disguises() {
+  run([] {
+    // cos(0*x) É 1: y''+cos(0*x)*y=0 é constcoef [1,0,1], não coefficient_unsupported_form.
+    const OdeClassificationResult r = classify_ode_equation(
+        eq_of(make_add({D2(),
+                        make_mul({make_fn(FnKind::Cos, {make_mul({number(0), X()})}), Y()})}),
+              number(0)),
+        Y(), X());
+    check(r.ok && r.reason == OdeClassificationReason::ConstantCoefficients &&
+              r.spec.coeffs.size() == 3u && expr_equal(r.spec.coeffs[0], number(1)),
+          "[CONTRACT] y''+cos(0*x)*y=0 -> constcoef (cos(0*x)->1)");
+  });
+  run([] {
+    // (x+1)/(x+cos(0*x)) É 1: y''+((x+1)/(x+cos(0*x)))*y=0 é constcoef [1,0,1].
+    const Expression disguise = make_mul(
+        {make_add({X(), number(1)}),
+         make_pow(make_add({X(), make_fn(FnKind::Cos, {make_mul({number(0), X()})})}),
+                  number(-1))});
+    const OdeClassificationResult r =
+        classify_ode_equation(eq_of(make_add({D2(), make_mul({disguise, Y()})}), number(0)), Y(), X());
+    check(r.ok && r.reason == OdeClassificationReason::ConstantCoefficients &&
+              r.spec.coeffs.size() == 3u && expr_equal(r.spec.coeffs[0], number(1)),
+          "[CONTRACT] y''+((x+1)/(x+cos(0*x)))*y=0 -> constcoef (quociente->1)");
+    check(ode_solve_exact(r.spec).failure == FailureKind::None,
+          "[CONTRACT] constcoef dobrado resolve como y''+y=0");
+  });
+  run([] {
+    // y' = cos(0*x) é direct com fx=1 (antes: not-supported no integrador).
+    const OdeClassificationResult r = classify_ode_equation(
+        eq_of(D1(), make_fn(FnKind::Cos, {make_mul({number(0), X()})})), Y(), X());
+    check(r.ok && r.reason == OdeClassificationReason::Direct &&
+              expr_equiv(r.spec.fx, number(1)),
+          "[CONTRACT] y'=cos(0*x) -> direct fx=1");
+    check(ode_solve_exact(r.spec).failure == FailureKind::None,
+          "[CONTRACT] direct dobrado resolve");
+  });
+}
+
 // --------------------------------------------------------------- recusas nomeadas --
 void suite_ode_classify_refusals() {
   run([] {
@@ -276,6 +429,8 @@ int symmath_suite_ode_classify() {
   using namespace symmath::testing;
   scenario("ode_classify/direct", suite_ode_classify_direct);
   scenario("ode_classify/constcoef_linear", suite_ode_classify_constcoef_linear);
+  scenario("ode_classify/first_order_fallback", suite_ode_classify_first_order_fallback);
+  scenario("ode_classify/disguises", suite_ode_classify_disguises);
   scenario("ode_classify/special_families", suite_ode_classify_special_families);
   scenario("ode_classify/refusals", suite_ode_classify_refusals);
   return report("OK suites ode_classify");

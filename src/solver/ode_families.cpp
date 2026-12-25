@@ -155,6 +155,9 @@ OdeFamily ode_family_of_class(OdeClass kind) {
     case OdeClass::ConstantCoefficients: return OdeFamily::ConstantCoefficients;
     case OdeClass::CauchyEuler: return OdeFamily::CauchyEuler;
     case OdeClass::Riccati: return OdeFamily::Riccati;
+    case OdeClass::Bernoulli: return OdeFamily::Bernoulli;
+    case OdeClass::HomogeneousFirstOrder: return OdeFamily::HomogeneousFirstOrder;
+    case OdeClass::ExactDifferential: return OdeFamily::ExactDifferential;
     case OdeClass::Clairaut: return OdeFamily::Clairaut;
     case OdeClass::Lagrange: return OdeFamily::Lagrange;
     default:

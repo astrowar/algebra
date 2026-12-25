@@ -18,6 +18,7 @@
 #include "internal/nonzero_canon.hpp"  /* [CANON-NONZERO] forma canônica do sujeito nonzero(...) */
 #include "solver/ode_common.hpp"       // nth_derivative/integrable_step (versões únicas)
 #include "symmath/solver/ode_exact.hpp"
+#include "symmath/solver/ode_families.hpp"  // dispatch de Bernoulli/homogênea/exata detectadas
 
 #include <algorithm>
 #include <utility>
@@ -57,6 +58,9 @@ const char* ode_class_name(OdeClass kind) {
     case OdeClass::GreenFunction: return "green-function";  // EDO-010: sem face (recusa nomeada)
     case OdeClass::ParametricCoefficients: return "parametric-coefficients";   // quântico-1d ITEM 1
     case OdeClass::HermiteEigenfunction: return "hermite-eigenfunction";       // quântico-1d ITEM 2b
+    case OdeClass::Bernoulli: return "bernoulli";
+    case OdeClass::HomogeneousFirstOrder: return "homogeneous-first-order";
+    case OdeClass::ExactDifferential: return "exact-differential";
   }
   return "?";
 }
@@ -2198,6 +2202,42 @@ SymbolicOdeResult ode_solve_exact(const OdeSpec& spec) {
     // em docs/odo_familias.md). Ausência identificável pelo nome estável da classe, nunca fallback.
     result.failure = FailureKind::NotSupported;
     return result;
+  }
+  if (kind == OdeClass::Bernoulli) {
+    if (spec.px.is_null() || spec.qx.is_null() || spec.bernoulli_exponent.is_null()) {
+      result.failure = FailureKind::InvalidArgument;
+      return result;
+    }
+    OdeBernoulliSpec bs;
+    bs.px = spec.px;
+    bs.qx = spec.qx;
+    bs.exponent = spec.bernoulli_exponent;
+    bs.variable = spec.variable;
+    bs.dependent = spec.unknown;
+    return ode_solve_bernoulli(bs);
+  }
+  if (kind == OdeClass::HomogeneousFirstOrder) {
+    if (spec.homogeneous_ratio.is_null()) {
+      result.failure = FailureKind::InvalidArgument;
+      return result;
+    }
+    OdeHomogeneousSpec hs;
+    hs.ratio_function = spec.homogeneous_ratio;
+    hs.variable = spec.variable;
+    hs.dependent = spec.unknown;
+    return ode_solve_homogeneous(hs);
+  }
+  if (kind == OdeClass::ExactDifferential) {
+    if (spec.exact_mx.is_null() || spec.exact_nx.is_null()) {
+      result.failure = FailureKind::InvalidArgument;
+      return result;
+    }
+    OdeExactSpec es;
+    es.mx = spec.exact_mx;
+    es.nx = spec.exact_nx;
+    es.x_variable = spec.variable;
+    es.y_variable = spec.unknown;
+    return ode_solve_exact_differential(es);
   }
   if (kind == OdeClass::ConstantCoefficients)
     return spec.qx.is_null() ? solve_constant_coefficients(spec, variable)

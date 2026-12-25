@@ -51,10 +51,14 @@ enum class OdeClass {
                           // (parâmetro livre, ex. k², sin(k), 2k+1): raízes da característica em
                           // forma paramétrica; família canônica cos/sin ou exponencial conforme a
                           // forma de c; condição nonzero(...) append-only viaja com o resultado.
-  HermiteEigenfunction    // y''+(2n+1−x²)·y=0 com n∈ℕ₀ pequeno: publica o MEMBRO AUTOVALORADO
+  HermiteEigenfunction,   // y''+(2n+1−x²)·y=0 com n∈ℕ₀ pequeno: publica o MEMBRO AUTOVALORADO
                           // H_n(x)·e^(−x²/2) via recorrência de Hermite (aritmética exacta).
                           // NÃO é o espaço-solução completo: é a subfamília quantizada,
                           // rotulada pela classe (ausência da segunda solução nunca fingida).
+  // --- append-only: detecção automática de primeira ordem a partir de equação ---
+  Bernoulli,              // y' + P(x)·y = Q(x)·y^n (px/qx + bernoulli_exponent) — OAF-003
+  HomogeneousFirstOrder,  // y' = F(y/x) (homogeneous_ratio = F em v) — OAF-002
+  ExactDifferential       // M(x,y)·dx + N(x,y)·dy = 0 (exact_mx/exact_nx) — OAF-001
 };
 
 SYMMATH_API const char* ode_class_name(OdeClass kind);   // diagnostico
@@ -79,16 +83,23 @@ struct OdeSpec {
                                    // verificada por substituição ANTES de reduzir z=y−yp, w=1/z para
                                    // FirstOrderLinear (ausência honesta se o resíduo não fechar).
                                    // Ignorado pelas demais classes.
+  // --- append-only: campos das famílias de primeira ordem detectadas por equação ---
+  Expression bernoulli_exponent;   // Bernoulli: expoente n (racional) de Q(x)·y^n; px/qx carregam P/Q.
+  Expression homogeneous_ratio;    // HomogeneousFirstOrder: F(v) com v = y/x (árvore em v).
+  Expression exact_mx;             // ExactDifferential: M(x,y), coeficiente de dx.
+  Expression exact_nx;             // ExactDifferential: N(x,y), coeficiente de dy.
 };
 
 // ===== Classificação por EQUAÇÃO (P0/ode — migrada do adaptador) ==============================
 // `classify_ode_equation(eq, dependent, variable)` é a detecção AUTOMÁTICA da lib: recebe a
 // equação já montada como soma (o adaptador monta eq = lhs + (-1)*rhs a partir de `lhs==rhs`)
 // e devolve um `OdeSpec` PRONTO para `ode_solve_exact` — sem chute de classe: fora das formas
-// lineares reconhecidas (direct/constcoef/Cauchy-Euler/Hermite/Airy/SpecialODE/paramétrico/
-// FirstOrderLinear) `ok` é false e `reason` é tipado. Separable/Exact/Homogênea/Bernoulli NÃO
-// são detectadas a partir de equação (continuam faces declaradas por nome, com specs próprios
-// em ode_families.hpp); Laplace segue sem facility (recusa nomeada no adaptador).
+// reconhecidas `ok` é false e `reason` é tipado. Além das formas lineares (direct/constcoef/
+// Cauchy-Euler/Hermite/Airy/SpecialODE/paramétrico/FirstOrderLinear), a detecção de primeira
+// ordem cobre separável, homogênea y'=F(y/x), Bernoulli y'+P·y=Q·y^n e exata M·dx+N·dy=0
+// (exatidão provada por derivação antes de rotular), com os dados extras no `OdeSpec`
+// append-only (bernoulli_exponent/homogeneous_ratio/exact_mx/exact_nx). Laplace segue sem
+// facility (recusa nomeada no adaptador).
 //
 // Convenções absorvidas pela lib (antes free_side_of/deq_nonzero_or_null no adaptador): o
 // `spec` já carrega o lado livre NEGADO (eq = parte-com-dependente + free_part = 0, logo
@@ -107,6 +118,10 @@ enum class OdeClassificationReason {
   AiryParametric,                      // "airy-parametric" (P ≡ K·x, K constante-em-x)
   ParametricCoefficients,              // "parametric-coefficients"
   FirstOrderLinear,                    // "linear"
+  Separable,                           // "separable" (detecção de primeira ordem)
+  HomogeneousFirstOrder,               // "homogeneous" (y' = F(y/x))
+  Bernoulli,                           // "bernoulli" (y' + P·y = Q·y^n)
+  ExactDifferential,                   // "exact" (M·dx + N·dy = 0, exatidão provada)
   NonconstantFactorUnderDerivative,    // "nonconstant_factor_under_derivative"
   NoDerivativeTerms,                   // "no_derivative_terms"
   NonlinearDependentTerm,              // "nonlinear_dependent_term"

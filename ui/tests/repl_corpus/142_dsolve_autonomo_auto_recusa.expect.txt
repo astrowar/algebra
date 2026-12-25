@@ -1,2 +1,5 @@
-dsolve(D(y,x)==y-y^2,y)recusado: operacao nao suportada pelo motor <nonlinear_dependent_term>
+dsolve(D(y,x)==y-y^2,y)[exato] <separable> log(y) - log(y - 1)==x + C1
+condicoes:
+nonzero(y), nonzero(-1 + y), nonzero(-y^2 + y)
+solucoes_singulares:1,0
 q[exato] q
