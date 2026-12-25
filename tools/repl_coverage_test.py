@@ -593,6 +593,16 @@ CASES = {
         ("solve(x^3-27==0, x)", ("contains", "x=3")),
         ("solve(x^4-16==0, x)", ("contains", "x=-2")),
     ],
+    "dsolve_variable": [
+        # Sem 3o argumento, a variável vem do primeiro D(...) — antes publicava
+        # família em x (resíduo auto-consistente com a variável errada).
+        ("dsolve(D(F, rho) == rho/(rho^2+1)^(3/2), F)", ("contains", "-(rho^2 + 1)^(-1/2) + C1")),
+        ("dsolve(D(F, rho) == rho/(rho^2+z^2)^(3/2), F)", ("contains", "-(z^2 + rho^2)^(-1/2) + C1")),
+        ("dsolve(D(y, t) == t^2, y)", ("contains", "1/3 * t^3 + C1")),
+        ("dsolve(D(y, t) == t^2, y, t)", ("contains", "1/3 * t^3 + C1")),
+        ("dsolve(D(y, x, 2) + y == 0, y)", ("contains", "cos(x) * C1 + sin(x) * C2")),
+        ("dsolve(D(y, x, 2) == x, y)", ("contains", "1/6 * x^3")),
+    ],
     "session": [
         ("version", ("rc0", None)),
         ("help", ("rc0", None)),

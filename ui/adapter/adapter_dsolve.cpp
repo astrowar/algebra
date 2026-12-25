@@ -675,6 +675,64 @@ sm_status deq_equation_route(const char* const* argv, int argc, sm_result* out) 
     if (!text_to_expr(argv[2], &variable, &var_cat) || variable.is_null()) {
       return SYM_OP_INVALID_ARG;
     }
+  } else {
+    /* [DSOLVE/VAR-DEFAULT] BUG medido: sem 3º argumento o default era sempre x, mas o nó
+     * Derivative NÃO guarda a variável (a conversão formal descarta D(f,r)'s r) —
+     * dsolve(D(F,r)==r/(r^2+1)^(3/2), F) publicava r*(r^2+1)^(-3/2)*x + C1, família
+     * auto-consistente com a variável ERRADA (o resíduo fecha em x, não em r). A variável
+     * só sobrevive no texto bruto: extrai-se do PRIMEIRO D(...) de eq_src (argumento 2,
+     * identificador nu); sem D ou forma não-identificadora, mantém-se o default x. */
+    const char* scan = eq_src;
+    while (*scan != '\0') {
+      if (*scan == 'D' && (scan == eq_src || !(sym_ident_cont((unsigned char)scan[-1]))) &&
+          scan[1] == '(') {
+        unsigned depth = 0;
+        const char* p = scan + 2;
+        const char* arg_start = nullptr;
+        unsigned arg_index = 0;
+        for (; *p != '\0'; ++p) {
+          if (*p == '(') ++depth;
+          if (*p == ')') {
+            if (depth == 0) break;
+            --depth;
+          }
+          if (*p == ',' && depth == 0) {
+            if (arg_index == 1 && arg_start != nullptr) {
+              char name_buf[64];
+              unsigned ni = 0;
+              for (const char* q = arg_start; q < p && ni + 1u < sizeof(name_buf); ++q) {
+                if (*q == ' ' || *q == '\t') continue;
+                name_buf[ni++] = *q;
+              }
+              name_buf[ni] = '\0';
+              bool bare_ident = ni > 0u && sym_ident_start((unsigned char)name_buf[0]);
+              for (unsigned qi = 1; bare_ident && qi < ni; ++qi)
+                bare_ident = sym_ident_cont((unsigned char)name_buf[qi]);
+              if (bare_ident) variable = symbol(name_buf);
+            }
+            arg_index = 1;
+            arg_start = p + 1;
+          } else if (depth == 0 && arg_start == nullptr && arg_index == 0) {
+            arg_start = p;
+          }
+        }
+        if (arg_index == 1 && arg_start != nullptr && *p == ')') {
+          char name_buf[64];
+          unsigned ni = 0;
+          for (const char* q = arg_start; q < p && ni + 1u < sizeof(name_buf); ++q) {
+            if (*q == ' ' || *q == '\t') continue;
+            name_buf[ni++] = *q;
+          }
+          name_buf[ni] = '\0';
+          bool bare_ident = ni > 0u && sym_ident_start((unsigned char)name_buf[0]);
+          for (unsigned qi = 1; bare_ident && qi < ni; ++qi)
+            bare_ident = sym_ident_cont((unsigned char)name_buf[qi]);
+          if (bare_ident) variable = symbol(name_buf);
+        }
+        break;  /* só o primeiro D decide (equações misturadas de variáveis são fora de escopo) */
+      }
+      ++scan;
+    }
   }
   /* Tudo para um lado sem normalizar ANTES da classificação: expand() sobre um nó de derivação formal
    * reescreve a estrutura (medido: 'D(y,x)^2+y==0', que deveria cair em forma não-linear reconhecida,
