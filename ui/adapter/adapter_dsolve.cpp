@@ -855,11 +855,9 @@ sm_status op_deq(const char* const* argv, int argc, sm_result* out) {
       if (!parse_arg(1, &es.mx) || !parse_arg(2, &es.nx)) return SYM_OP_INVALID_ARG;
       if (argc >= 4 && !parse_arg(3, &es.x_variable)) return SYM_OP_INVALID_ARG;
       if (argc >= 5 && !parse_arg(4, &es.y_variable)) return SYM_OP_INVALID_ARG;
-      if (argc < 4) infer_unique_symbol(es.mx, &es.x_variable);
-      Expression inferred_y;
-      if (argc < 5 && infer_unique_symbol(es.nx, &inferred_y) &&
-          (es.x_variable.is_null() || !expr_equal(inferred_y, es.x_variable)))
-        es.y_variable = inferred_y;
+      /* Sem inferência aqui: mx com um único símbolo livre é AMBÍGUO (∂M/∂x = y
+       * ou ∂M/∂y = y) — a convenção x/y da lib é o default; variável renomeada
+       * exige os argumentos explícitos (dsolve(exact, 2*t, 2*u, t, u)). */
       return deq_publish(ode_solve_exact_differential(es), out, &too_big);
     }
     if (*cls == "homog") {

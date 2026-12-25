@@ -121,9 +121,9 @@ def check_dsolve_classes(exe):
            ["1/2 * y^2==1/2 * x^2 + C1"])
     expect(problems, "bernoulli-renamed", exe, "dsolve(bernoulli, 2*t, t, 2)",
            ["exp(t^2)"], ["exp(x"])
-    expect(problems, "exact-renamed", exe, "dsolve(exact, 2*t, 2*u)",
+    expect(problems, "exact-renamed", exe, "dsolve(exact, 2*t, 2*u, t, u)",
            ["u^2 + t^2==C1"], ["x", "y"])
-    expect(problems, "exact-renamed2", exe, "dsolve(exact, t, u)",
+    expect(problems, "exact-renamed2", exe, "dsolve(exact, t, u, t, u)",
            ["1/2 * (u^2 + t^2)==C1"], ["x", "y"])
     # argumento explícito continua vencendo a inferência
     expect(problems, "direct-explicit", exe, "dsolve(direct, t^2, 1, t)",
