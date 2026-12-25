@@ -16,7 +16,7 @@ extern "C" void symmath_engine_init(sm_engine* eng) {
 extern "C" unsigned smu_expr_op_count(void);
 extern "C" const char* smu_expr_op_name(unsigned i);
 namespace {
-const char* const kExportedExprOps[] = {"diff", "intg", "lim", "taylor", "sum", "product", "solve", "at",
+const char* const kExportedExprOps[] = {"diff", "intg", "lim", "taylor", "sum", "product", "solve", "at", "dsolve",
                                         "simplify", "expand", "factor", "together", "apart",
                                         "cancel", "texp", "treduce", "numv",
                                         /* [EXPAND-SIMPLIFY] família expand/simplify (faces da lib) */

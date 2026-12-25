@@ -238,16 +238,101 @@ def check_nonzero_format(exe):
     os irmãos da cadeia de condições."""
     problems = []
     expect(problems, "nz-dsolve", exe, "dsolve(D(y,x)==y*(1-y), y)",
-           ["y != 1", "nonzero(-y^2 + y)"], ["nonzero(-1 + y)", "nonzero(add("])
+           ["y != 1, y != 0"], ["nonzero(-1 + y)", "nonzero(-y^2 + y)", "nonzero(add("])
     expect(problems, "nz-dsolve-2", exe, "dsolve(D(y,x)==y^2+2*y, y)",
-           ["y != -2"], ["nonzero(2 + y)"])
+           ["y != -2, y != 0"], ["nonzero(2 + y)", "nonzero(y^2 + 2 * y)"])
+    expect(problems, "nz-dsolve-3", exe, "dsolve(D(y,x)==(y^2-1)/y, y)",
+           ["y != 1, y != -1, y != 0"], ["nonzero((y^2 - 1) * y^(-1))"])
+    expect(problems, "nz-intg-4", exe, "intg(1/(y^2-1), y)",
+           ["y != 1, y != -1"], ["nonzero(y^2 - 1)"])
     expect(problems, "nz-intg-1", exe, "intg(1/(y-1), y)", ["y != 1"], ["nonzero(-1 + y)"])
     expect(problems, "nz-intg-2", exe, "intg(1/(y+1), y)", ["y != -1"], ["nonzero(1 + y)"])
     expect(problems, "nz-intg-3", exe, "intg(1/(2+y), y)", ["y != -2"], ["nonzero(2 + y)"])
     # Símbolo puro segue nonzero(...) — a fatia não engole formas vizinhas.
     expect(problems, "nz-pure", exe, "dsolve(D(y,x)==x/y, y)", ["nonzero(y)"])
-    expect(problems, "nz-pow", exe, "dsolve(D(y,x)==(y^2-1)/y, y)",
-           ["nonzero((y^2 - 1) * y^(-1))"])  # quociente: fora da fatia símbolo±constante
+    return problems
+
+
+# ------------------------------------------------------------ funções declaradas --
+def check_declared_functions(exe):
+    """Funções "anônimas" (aplicações f(x) estilo Wolfram) só existem declaradas:
+    `f=function(x)` normaliza f(x) para o header f e o dsolve resolve como
+    dependente. Sem declaração, recusa nomeada — nunca família fabricada.
+    `lambda(...)` não é sintaxe do REPL (Lambda é nó de biblioteca, sem reader)."""
+    problems = []
+    # Dependente como símbolo declarado e como aplicação f(x): mesma família.
+    expect_session(problems, "declared-dep-symbol", exe,
+                   ["f=function(x)", "dsolve(D(f(x),x)==x*f(x), f, x)"],
+                   ["<linear>", "exp(1/2 * x^2) * C1"])
+    expect_session(problems, "declared-dep-application", exe,
+                   ["f=function(x)", "dsolve(D(f(x),x)==x*f(x), f(x), x)"],
+                   ["<linear>", "exp(1/2 * x^2) * C1"])
+    expect_session(problems, "declared-dep-2nd", exe,
+                   ["f=function(x)", "dsolve(D(f(x),x,2)+f(x)==0, f, x)"],
+                   ["<constcoef>", "cos(x) * C1 + sin(x) * C2"])
+    # Coeficiente declarado de x: o dsolve RESTAURA f(x) (header f seria constante
+    # silenciosa) e devolve a familia em intg nao avaliado. Funcao de OUTRA
+    # variavel segue constante em x: f(t) imprime como f(t) no coeficiente.
+    expect_session(problems, "declared-coeff", exe,
+                   ["f=function(x)", "dsolve(D(y,x)==f(x)*y, y, x)"],
+                   ["<linear>", "exp(intg(f(x),x)) * C1"])
+    expect_session(problems, "declared-coeff-other-var", exe,
+                   ["f=function(t)", "dsolve(D(y,x)==f(t)*y, y, x)"],
+                   ["<linear>", "exp(f(t) * x) * C1"])
+    # Forma-expressão com dependente declarado: D(f(x),x) formal, diff compõe.
+    expect_session(problems, "declared-expr-form", exe,
+                   ["f=function(x)", "diff(dsolve(D(f(x),x)==x*f(x), f, x), x)"],
+                   ["exp("])
+    # Sem declaração: aplicação desconhecida recusa (erro nomeado, sem [exato]).
+    rc, out = run(exe, "dsolve(D(f(x),x)==x*f(x), f(x), x)", 30.0)
+    if rc == 0 or "[exato]" in out or "erro[nome-desconhecido]" not in out:
+        problems.append(f"undeclared-application: esperado erro nomeado, obtido rc={rc} out={out.strip()!r}")
+    # lambda(...) não é sintaxe do REPL.
+    expect_refuse(problems, "lambda-no-syntax", exe, "eval(lambda(x, x^2))")
+    expect_refuse(problems, "lambda-in-dsolve", exe, "dsolve(D(lambda(x,x^2),x)==0, lambda(x,x^2), x)")
+    return problems
+
+
+# ------------------------------------------- integral indefinida nao avaliada --
+def check_unevaluated_integral(exe):
+    """Funcao declarada desconhecida em coeficiente: a primitiva nao tem forma
+    fechada, mas a familia e PROVAVEL por FTC — o dsolve devolve intg(f(x), x)
+    nao avaliado em vez de demotar f para constante (exp(f*x)) ou recusar.
+    O intg nasce no solver (porta de expressao continua barrada: intg(...) de
+    entrada segue operacao nao suportada)."""
+    problems = []
+    # Linear: y' = f(x)*y -> C*exp(intg(f(x), x)); y' + f(x)*y = 0 -> C*exp(-intg(f(x), x)).
+    expect_session(problems, "intg-linear", exe,
+                   ["f=function(x)", "dsolve(D(y,x)==f(x)*y, y, x)"],
+                   ["<linear>", "exp(intg(f(x),x)) * C1"], ["exp(f * x)"])
+    expect_session(problems, "intg-linear-homog", exe,
+                   ["f=function(x)", "dsolve(D(y,x)+f(x)*y==0, y, x)"],
+                   ["<linear>", "exp(-intg(f(x),x)) * C1"])
+    # Linear com forçante: J preservado nao avaliado (exp dentro do intg).
+    expect_session(problems, "intg-linear-forcing", exe,
+                   ["f=function(x)", "dsolve(D(y,x)==f(x)*y+f(x), y, x)"],
+                   ["<linear>", "exp(intg(f(x),x))", "intg(exp(-intg(f(x),x))"])
+    # Direct: y' = f(x) -> C + intg(f(x), x); ordem 2 itera o intg.
+    expect_session(problems, "intg-direct", exe,
+                   ["f=function(x)", "dsolve(D(y,x)==f(x), y, x)"],
+                   ["<direct>", "intg(f(x),x)"])
+    expect_session(problems, "intg-direct-2nd", exe,
+                   ["f=function(x)", "dsolve(D(y,x,2)==f(x), y, x)"],
+                   ["<direct>", "intg(intg(f(x),x),x)"])
+    # Separavel: y' = f(x)/y -> 1/2*y^2 == C + intg(f(x), x).
+    expect_session(problems, "intg-separable", exe,
+                   ["f=function(x)", "dsolve(D(y,x)==f(x)/y, y, x)"],
+                   ["<separable>", "intg(f(x),x)"])
+    # Classe linear: p e q declarados.
+    expect_session(problems, "intg-class-linear", exe,
+                   ["f=function(x)", "dsolve(linear, f(x), 1)"],
+                   ["exp(-intg(f(x),x))", "intg(exp(intg(f(x),x)),x)"])
+    # Ordem 2 com coeficiente declarado: recusa honesta (sem cos(f^(1/2)*x) fabricado).
+    rc, out = run_session(exe, ["f=function(x)", "dsolve(D(y,x,2)+f(x)*y==0, y, x)"])
+    if "[exato]" in out or "coefficient_unsupported_form" not in out:
+        problems.append(f"intg-2nd-refuse: esperado recusa nomeada, obtido rc={rc} out={out.strip()!r}")
+    # Porta de expressao: intg(...) de ENTRADA segue barrado (o no so nasce no solver).
+    expect_refuse(problems, "intg-input-barred", exe, "intg(f(x), x)")
     return problems
 
 
@@ -305,6 +390,54 @@ def check_seeded(exe):
     return problems
 
 
+# ------------------------------------------------------------ encadeamento --
+def check_chaining(exe):
+    """Saída de solve/dsolve como entrada de outras funções (forma-expressão).
+    dsolve aninhado devolve a família como Expression: diff/intg/simplify/at
+    e bindings a consomem. solve já tinha a forma (lista de regras reparseáveis)."""
+    problems = []
+    # dsolve por equação aninhado: eval devolve a família (dump canônico).
+    expect(problems, "chain-eval-dsolve", exe, "eval(dsolve(D(y,x,2)+y==0, y, x))",
+           ["cos(x)", "sin(x)", "C#1"])
+    expect(problems, "chain-diff-dsolve", exe, "diff(dsolve(D(y,x,2)+y==0, y, x), x)",
+           ["sin(x)", "cos(x)"])
+    expect(problems, "chain-diff-dsolve-lin", exe, "diff(dsolve(D(y,x)==x*y, y, x), x)",
+           ["exp("])
+    expect(problems, "chain-simplify-dsolve", exe, "simplify(dsolve(D(y,x,2)+y==0, y, x))",
+           ["cos(x)", "sin(x)"])
+    # Forma implícita (separável) também devolve Expression (cond_equal).
+    expect(problems, "chain-eval-implicit", exe, "eval(dsolve(D(y,x)==x/y, y, x))",
+           ["pow(y,2)", "pow(x,2)"])
+    # Formas por classe aninhadas.
+    expect(problems, "chain-eval-class", exe, "eval(dsolve(direct, x^2, 1))",
+           ["pow(x,3)", "C#1"])
+    expect(problems, "chain-diff-class", exe, "diff(dsolve(direct, x^2, 1), x)",
+           ["1/3 * 3 * x^2"])
+    expect(problems, "chain-eval-linear-class", exe, "eval(dsolve(linear, 1/x, 1))",
+           ["pow(x,-1)"])
+    # Binding da família e reuso em outra função (sessão).
+    expect_session(problems, "chain-binding", exe,
+                   ["sol = dsolve(D(y,x,2)+y==0, y, x)", "diff(sol, x)"],
+                   ["sin(x)", "cos(x)"])
+    # solve: lista de regras como entrada de at/simplify e binding.
+    expect(problems, "chain-eval-solve", exe, "eval(solve(x^2-1==0, x))",
+           ["list((x==-1),(x==1))"])  # noqa: E501
+    expect(problems, "chain-at-solve", exe, "eval(at(x^2, solve(x-2==0, x)))", ["list(4)"])
+    expect_session(problems, "chain-binding-solve", exe,
+                   ["sol = solve(x^2-1==0, x)", "simplify(sol)"],
+                   ["list((x==-1),(x==1))"])  # noqa: E501
+    # Recusas nomeadas da forma-expressão (sem [exato] fabricado).
+    expect_refuse(problems, "chain-var-required", exe, "eval(dsolve(D(y,x)==y^2, y))")
+    expect_refuse(problems, "chain-laplace", exe, "eval(dsolve(laplace, 1, 2))")
+    expect_refuse(problems, "chain-class-unknown", exe, "eval(dsolve(foo, 1, 2))")
+    expect_refuse(problems, "chain-not-relation", exe, "eval(dsolve(y+1, y, x))")
+    # intg da família exp(x^2/2)*C1 é não-elementar: recusa honesta, não chute.
+    expect_refuse(problems, "chain-intg-nonel", exe, "intg(dsolve(D(y,x)==x*y, y, x), x)")
+    # Guarda: D avulso em eval continua recusando (modo formal não vaza do dsolve).
+    expect_refuse(problems, "chain-d-alone", exe, "eval(D(y,x,2))")
+    return problems
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--exe", default=DEFAULT_EXE)
@@ -317,6 +450,9 @@ def main() -> int:
     failures = 0
     total = 0
     for name, fn in [("families", check_families),
+                     ("declared_functions", check_declared_functions),
+                     ("unevaluated_integral", check_unevaluated_integral),
+                     ("chaining", check_chaining),
                      ("nonzero_format", check_nonzero_format),
                      ("disguises", check_disguises),
                      ("mixed", check_mixed),

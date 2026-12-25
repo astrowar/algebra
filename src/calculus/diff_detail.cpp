@@ -317,6 +317,16 @@ std::optional<Expression> catalog_derivative(const internal::FnSpec& spec, const
 // tabela (gamma/floor/sign/relacionais) mantêm a ausência honesta do default:nullopt antigo.
 std::optional<Expression> diff_fn(const Expression& expression, const Ctx& ctx) {
   if (!expression.node()->fn_payload.identity.empty()) return diff_abstract_fn(expression, ctx);
+  /* [INDEF-INTEGRAL] FTC: d/dx intg(g, x) = g (variável da integral == variável
+   * da derivada). Outra variável: 0 só quando o integrando não depende dela;
+   * senão ausência honesta (derivada parcial de integral é outro problema). */
+  if (expression.fn_kind() == FnKind::IndefiniteIntegral && ast_arg_count(expression) == 2u) {
+    const Expression integrand = ast_arg_at(expression, 0);
+    const Expression integral_var = ast_arg_at(expression, 1);
+    if (expr_equal(integral_var, *ctx.var)) return integrand;
+    if (!mentions_symbol(integrand, *ctx.var)) return number(0);
+    return std::nullopt;
+  }
   /* zeta_deriv(k, u) é bivariado: d/dx = zeta_deriv(k+1, u)·u′ (ordem sobe,
    * sem rebaixar k=0 — a fábrica já dobra k=0 para zeta). Ordem não-inteira
    * literal é ausência honesta. */

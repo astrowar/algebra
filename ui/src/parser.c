@@ -72,6 +72,9 @@ static const char* const catalog_fns[] = {
    * uma função. solve vira FORMA-EXPRESSÃO (lista canônica de regras xi==valor reparseáveis) e 'at'
    * aplica uma expressão em cada regra — um valor por solução (cf. 'f /@ (x /. Solve[eq,x])'). */
   "solve", "at",
+  /* [DSOLVE-EXPR] dsolve como forma-expressão (paridade CMD≡expressão): a família
+   * devolvida é uma Expression, para compor com diff/intg/simplify/at. */
+  "dsolve",
   /* [REPL-UNIVERSAL/fase-algebraica] normalização algébrica + avaliação numérica como
    * FORMA-EXPRESSÃO (dispatch genérico no tradutor; CMDs seguem como açúcar). substitute entra como
    * superfície EXPRESSÃO-PRÓPRIA (não tem CMD histórico — whitelist do guard registra o porquê). */

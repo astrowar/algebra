@@ -6,5 +6,5 @@ k[exato] k
 k = function(t)
 _ = k
 k(t)[exato] k
-dsolve(D(k(t),t)==0,t)recusado: operacao nao suportada pelo motor <coefficient_unsupported_form>
+dsolve(D(k(t),t)==0,t)recusado: operacao nao suportada pelo motor <no_derivative_terms>
 sin = function(x)erro[sintaxe] coluna 1: reserved name 'sin': cannot bind over catalog names or commands

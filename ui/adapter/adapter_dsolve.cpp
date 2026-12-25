@@ -123,6 +123,72 @@ sm_status op_declare_fn(const char* const* argv, int argc, sm_result* out) {
   }
 }
 
+/* [DSOLVE/DECLARED] Restaura aplicações de funções declaradas: a expansão da
+ * sessão normaliza f(x) -> header f (convenção DSolve da casa), o que demotava
+ * uma função de x para constante em coeficientes (dsolve(D(y,x)==f(x)*y) dava
+ * exp(f*x)). Nas rotas do dsolve, símbolos declarados como função de alguma
+ * variável voltam a custom_function(f, {var_declarada}) — EXCETO o dependente
+ * (o header dele é o próprio desconhecido). Só assim o solver vê a dependência
+ * em x e devolve intg(f(x), x) não avaliado em vez de tratar f como parâmetro. */
+bool deq_declared_var_of(const char* name, const char** var_out) {
+  for (unsigned k = 0u; k < g_n_declared_functions; k++) {
+    if (g_declared_vars[k] == nullptr) continue;
+    if (name_span_eq(name, (unsigned)sm_strlen(name), g_declared_functions[k])) {
+      *var_out = g_declared_vars[k];
+      return true;
+    }
+  }
+  return false;
+}
+
+Expression deq_restore_declared(const Expression& e, const Expression& dependent) {
+  if (e.is_null()) return e;
+  if (e.type() == NodeType::Symbol) {
+    if (!dependent.is_null() && e.symbol_identity() == dependent.symbol_identity()) return e;
+    const Identifier id = e.symbol_identity();
+    if (!id.empty()) {
+      const char* var = nullptr;
+      if (deq_declared_var_of(id.data(), &var)) {
+        const Expression app = custom_function(id, {symbol(var)});
+        if (!app.is_null()) return app;
+      }
+    }
+    return e;
+  }
+  const std::vector<Expression> children = e.args();
+  if (children.empty()) return e;
+  std::vector<Expression> rebuilt;
+  bool changed = false;
+  for (const Expression& child : children) {
+    const Expression restored = deq_restore_declared(child, dependent);
+    if (!restored.is_null() && !expr_equal(restored, child)) changed = true;
+    rebuilt.push_back(restored.is_null() ? child : restored);
+  }
+  if (!changed) return e;
+  switch (e.type()) {
+    case NodeType::Add: return make_add(rebuilt);
+    case NodeType::Mul: return make_mul(rebuilt);
+    case NodeType::Pow:
+      if (rebuilt.size() != 2u) return e;
+      return make_pow(rebuilt[0], rebuilt[1]);
+    case NodeType::Fn:
+      if (is_custom_function(e)) return custom_function(custom_function_name(e), rebuilt);
+      return make_fn(e.fn_kind(), rebuilt);
+    case NodeType::List: return list(rebuilt);
+    case NodeType::Derivative: {
+      if (rebuilt.size() != 2u || !is_list(rebuilt[1])) return e;
+      std::vector<long long> orders;
+      for (const Expression& ord : rebuilt[1].args()) {
+        const auto rat = ord.try_rational();
+        if (!rat || !rat->is_integer() || !rat->numerator().fits_long_long()) return e;
+        orders.push_back(rat->numerator().to_long_long());
+      }
+      return derivative_term(rebuilt[0], orders);
+    }
+    default: return e;
+  }
+}
+
 /* [DSOLVE-RAIZ] Diagnóstico honesto do caso medido: y'' + (2/5)·y = 0 exige frequência √(2/5), que NÃO é
  * racional, e o núcleo declara ResourceLimit ("não provei dentro do orçamento") — true, mas mudo sobre o
  * MOTIVO. Aqui a causa vira nome a partir da FORMA: para ordem 2 com coeficientes racionais, a razão
@@ -738,7 +804,10 @@ sm_status deq_equation_route(const char* const* argv, int argc, sm_result* out) 
    * reescreve a estrutura (medido: 'D(y,x)^2+y==0', que deveria cair em forma não-linear reconhecida,
    * chegava ao núcleo como outra coisa e respondia invalid-argument). A normalização aritmética fica nas
    * mãos do classificador, termo a termo, onde ela é necessária e visível. */
-  const Expression eq = make_add({lhs, make_mul({number(-1), rhs})});
+  /* [DSOLVE/DECLARED] f(x) declarado volta a aplicação (exceto o dependente):
+   * coeficientes com função de x não podem virar constante silenciosamente. */
+  const Expression eq = make_add({deq_restore_declared(lhs, dependent),
+                                  make_mul({number(-1), deq_restore_declared(rhs, dependent)})});
   /* [P0/ode] Classificação na lib: classify_ode_equation devolve OdeSpec PRONTO (lado livre
    * já negado, qx nulo-de-fato já convertido em ausência nas classes homogêneas — ex-
    * free_side_of/deq_nonzero_or_null) + motivo tipado. Este wrapper só publica. */
@@ -791,6 +860,181 @@ sm_status deq_equation_route(const char* const* argv, int argc, sm_result* out) 
     return fs;
 }
 
+/* Rota por-classe sobre Expressões já convertidas (args[0] = símbolo da classe).
+ * Compartilhada pelo CMD (op_deq, que parseia argv) e pela forma-expressão
+ * (eval_expression_op): a CMD publica via deq_publish; a forma-expressão
+ * devolve `result.family` direto (status/condições caem, como em `solve`).
+ * shape_ok=false ⇒ aridade/tipo fora do contrato (unknown_class distingue a
+ * classe fora do vocabulário); refusal ⇒ capacidade ausente nomeada. */
+DeqClassOutcome deq_class_solve(const std::vector<Expression>& args) {
+  DeqClassOutcome outcome;
+  if (args.empty() || args[0].type() != NodeType::Symbol) return outcome;
+  std::string cls;
+  if (!deq_symbol_text(args[0], &cls)) return outcome;
+  auto get_arg = [&](std::size_t index, Expression* target) -> bool {
+    if (index >= args.size() || args[index].is_null()) return false;
+    *target = args[index];
+    return true;
+  };
+  const std::size_t argc = args.size();
+  /* [DSOLVE/VAR-INFER] inferência CONSERVADORA de variável independente/dependente
+   * quando o argumento opcional é omitido: só se a expressão tem EXATAMENTE um símbolo
+   * livre distinto. Antes, `dsolve(direct, t^2, 1)` publicava `t^2*x + C1` (integrava
+   * em x — a mesma classe de captura do fix da rota de equação). Ambiguidade (>1
+   * símbolo) mantém o default da lib (x/y) — nunca adivinhar entre candidatos. */
+  auto infer_unique_symbol = [](const Expression& e, Expression* out) -> bool {
+    std::vector<Expression> free_symbols;
+    collect_free_symbols(e, free_symbols);
+    if (free_symbols.empty()) return false;
+    const Expression first = free_symbols.front();
+    for (const Expression& s : free_symbols)
+      if (!expr_equal(s, first)) return false;
+    *out = first;
+    return true;
+  };
+  if (cls == "laplace") {
+    outcome.shape_ok = true;
+    outcome.refusal = "no_laplace_transform";
+    return outcome;
+  }
+  if (cls == "exact") {
+    if (argc < 3) return outcome;
+    OdeExactSpec es;
+    if (!get_arg(1, &es.mx) || !get_arg(2, &es.nx)) return outcome;
+    if (argc >= 4 && !get_arg(3, &es.x_variable)) return outcome;
+    if (argc >= 5 && !get_arg(4, &es.y_variable)) return outcome;
+    Expression exact_dep = es.y_variable.is_null() ? symbol("y") : es.y_variable;
+    es.mx = deq_restore_declared(es.mx, exact_dep);
+    es.nx = deq_restore_declared(es.nx, exact_dep);
+    /* Sem inferência aqui: mx com um único símbolo livre é AMBÍGUO (∂M/∂x = y
+     * ou ∂M/∂y = y) — a convenção x/y da lib é o default; variável renomeada
+     * exige os argumentos explícitos (dsolve(exact, 2*t, 2*u, t, u)). */
+    outcome.shape_ok = true;
+    outcome.result = ode_solve_exact_differential(es);
+    return outcome;
+  }
+  if (cls == "homog") {
+    OdeHomogeneousSpec hs;
+    if (!get_arg(1, &hs.ratio_function)) return outcome;
+    if (argc >= 3 && !get_arg(2, &hs.variable)) return outcome;
+    if (argc >= 4 && !get_arg(3, &hs.dependent)) return outcome;
+    Expression homog_dep = hs.dependent.is_null() ? symbol("y") : hs.dependent;
+    hs.ratio_function = deq_restore_declared(hs.ratio_function, homog_dep);
+    outcome.shape_ok = true;
+    outcome.result = ode_solve_homogeneous(hs);
+    return outcome;
+  }
+  if (cls == "bernoulli") {
+    if (argc < 4) return outcome;
+    OdeBernoulliSpec bs;
+    if (!get_arg(1, &bs.px) || !get_arg(2, &bs.qx) || !get_arg(3, &bs.exponent)) return outcome;
+    if (argc >= 5 && !get_arg(4, &bs.variable)) return outcome;
+    if (argc >= 6 && !get_arg(5, &bs.dependent)) return outcome;
+    Expression bern_dep = bs.dependent.is_null() ? symbol("y") : bs.dependent;
+    bs.px = deq_restore_declared(bs.px, bern_dep);
+    bs.qx = deq_restore_declared(bs.qx, bern_dep);
+    bs.exponent = deq_restore_declared(bs.exponent, bern_dep);
+    if (argc < 5 && !infer_unique_symbol(bs.px, &bs.variable)) infer_unique_symbol(bs.qx, &bs.variable);
+    outcome.shape_ok = true;
+    outcome.result = ode_solve_bernoulli(bs);
+    return outcome;
+  }
+  const Expression default_dependent = symbol("y");
+  OdeSpec spec;
+  if (cls == "direct") {
+    if (argc < 3) return outcome;
+    Expression f, order_expr;
+    if (!get_arg(1, &f) || !get_arg(2, &order_expr)) return outcome;
+    f = deq_restore_declared(f, default_dependent);
+    const auto order = order_expr.try_rational();
+    if (!order || !order->is_integer()) return outcome;
+    if (!order->numerator().fits_long_long()) return outcome;
+    spec.kind = OdeClass::DirectIntegrate;
+    spec.fx = f;
+    spec.order = order->numerator().to_long_long();
+    if (argc >= 4 && !get_arg(3, &spec.variable)) return outcome;
+    if (argc < 4) infer_unique_symbol(f, &spec.variable);
+  } else if (cls == "separable") {
+    if (argc < 3) return outcome;
+    Expression fx, gy;
+    if (!get_arg(1, &fx) || !get_arg(2, &gy)) return outcome;
+    fx = deq_restore_declared(fx, default_dependent);
+    {
+      std::vector<Expression> gy_symbols;
+      collect_free_symbols(gy, gy_symbols);
+      bool gy_unique_declared = gy_symbols.size() == 1u && gy_symbols.front().type() == NodeType::Symbol;
+      if (gy_unique_declared) {
+        const char* dv = nullptr;
+        gy_unique_declared = deq_declared_var_of(gy_symbols.front().symbol_identity().data(), &dv);
+      }
+      if (!gy_unique_declared) gy = deq_restore_declared(gy, default_dependent);
+    }
+    spec.kind = OdeClass::Separable;
+    spec.fx = fx;
+    spec.gy = gy;
+    if (argc >= 4 && !get_arg(3, &spec.variable)) return outcome;
+    if (argc < 4) infer_unique_symbol(fx, &spec.variable);
+    Expression inferred_unknown;
+    if (infer_unique_symbol(gy, &inferred_unknown) &&
+        (spec.variable.is_null() || !expr_equal(inferred_unknown, spec.variable)))
+      spec.unknown = inferred_unknown;
+  } else if (cls == "linear") {
+    if (argc < 3) return outcome;
+    Expression p, q;
+    if (!get_arg(1, &p) || !get_arg(2, &q)) return outcome;
+    p = deq_restore_declared(p, default_dependent);
+    q = deq_restore_declared(q, default_dependent);
+    spec.kind = OdeClass::FirstOrderLinear;
+    spec.px = p;
+    spec.qx = q;
+    if (argc >= 4 && !get_arg(3, &spec.variable)) return outcome;
+    if (argc < 4 && !infer_unique_symbol(p, &spec.variable)) infer_unique_symbol(q, &spec.variable);
+  } else if (cls == "constcoef") {
+    if (argc < 3) return outcome;
+    Expression coeffs_list, q;
+    if (!get_arg(1, &coeffs_list) || !get_arg(2, &q)) return outcome;
+    if (!is_list(coeffs_list)) return outcome;
+    spec.kind = OdeClass::ConstantCoefficients;
+    /* [DSOLVE/UAF] args() devolve o vector POR VALOR: copiar uma vez, usar uma vez. */
+    const std::vector<Expression> coeff_items = coeffs_list.args();
+    spec.coeffs.assign(coeff_items.begin(), coeff_items.end());
+    /* [DSOLVE/ORDEM] A ordem é o maior índice de derivada presente, que é exatamente size-1. */
+    spec.order = spec.coeffs.empty() ? 0LL : (long long)spec.coeffs.size() - 1LL;
+    spec.qx = deq_restore_declared(q, default_dependent);
+    if (argc >= 4 && !get_arg(3, &spec.variable)) return outcome;
+    if (argc < 4) infer_unique_symbol(q, &spec.variable);
+  } else if (cls == "riccati") {
+    /* [DSOLVE/RICCATI] y' = q0+q1·y+q2·y² COM solução particular yp (EDO-010). Aridade FECHADA:
+     *   riccati,q0,q1,q2,yp[,x]
+     * yp é parte do CONTRATO, não opcional: sem ele a lib declara NotSupported e
+     * aridade menor cai no canal nomeado de entrada invalida. Com yp, a família sai
+     * com prova dupla: o hint é auditado por substituição na EDO ORIGINAL e o residuo
+     * da família geral é provado de novo (solve_riccati); hint errado ⇒ ResourceLimit
+     * honesto, jamais chute. */
+    if (argc < 5) return outcome;
+    Expression q0, q1, q2, yp;
+    if (!get_arg(1, &q0) || !get_arg(2, &q1) || !get_arg(3, &q2) || !get_arg(4, &yp)) return outcome;
+    q0 = deq_restore_declared(q0, default_dependent);
+    q1 = deq_restore_declared(q1, default_dependent);
+    q2 = deq_restore_declared(q2, default_dependent);
+    yp = deq_restore_declared(yp, default_dependent);
+    spec.kind = OdeClass::Riccati;
+    spec.coeffs.assign({q0, q1, q2});
+    spec.particular = yp;
+    if (argc >= 6 && !get_arg(5, &spec.variable)) return outcome;
+    if (argc < 6) {
+      if (!infer_unique_symbol(q0, &spec.variable))
+        if (!infer_unique_symbol(q1, &spec.variable)) infer_unique_symbol(q2, &spec.variable);
+    }
+  } else {
+    outcome.unknown_class = true;  /* vocabulário publicado pelo chamador (CMD) */
+    return outcome;
+  }
+  outcome.shape_ok = true;
+  outcome.result = ode_solve_exact(spec);
+  return outcome;
+}
+
 sm_status op_deq(const char* const* argv, int argc, sm_result* out) {
   if (argc < 2 || argc > (int)SYM_UI_MAX_ARGS) return SYM_OP_INVALID_ARG;
   /* Forma por EQUAÇÃO tem precedência: 'dsolve(D(y,x,2)+y==0, y)' não começa com nome de classe. Quando
@@ -823,144 +1067,37 @@ sm_status op_deq(const char* const* argv, int argc, sm_result* out) {
     return SYM_OP_INVALID_ARG;
   }
 
-    auto parse_arg = [&](int index, Expression* target) -> bool {
-      sm_err_cat cat = SYM_ERR_NONE;
-      return text_to_expr(argv[index], target, &cat);
-    };
-    /* [DSOLVE/VAR-INFER] inferência CONSERVADORA de variável independente/dependente
-     * quando o argumento opcional é omitido: só se a expressão tem EXATAMENTE um símbolo
-     * livre distinto. Antes, `dsolve(direct, t^2, 1)` publicava `t^2*x + C1` (integrava
-     * em x — a mesma classe de captura do fix da rota de equação). Ambiguidade (>1
-     * símbolo) mantém o default da lib (x/y) — nunca adivinhar entre candidatos. */
-    auto infer_unique_symbol = [](const Expression& e, Expression* out) -> bool {
-      std::vector<Expression> free_symbols;
-      collect_free_symbols(e, free_symbols);
-      if (free_symbols.empty()) return false;
-      const Expression first = free_symbols.front();
-      for (const Expression& s : free_symbols)
-        if (!expr_equal(s, first)) return false;
-      *out = first;
-      return true;
-    };
-    bool too_big = false;
-    if (*cls == "laplace") {
-      /* A facility nao existe na casa (medido por grep em include/ e src/). A recusa faz parte da
-       * superficie publica em vez de simulacao: forma valida, capacidade ausente. */
-      deq_refuse_qualifier("no_laplace_transform", out);
-      return SYM_OP_NOT_SUPPORTED;
-    }
-    if (*cls == "exact") {
-      if (argc < 3) return SYM_OP_INVALID_ARG;
-      OdeExactSpec es;
-      if (!parse_arg(1, &es.mx) || !parse_arg(2, &es.nx)) return SYM_OP_INVALID_ARG;
-      if (argc >= 4 && !parse_arg(3, &es.x_variable)) return SYM_OP_INVALID_ARG;
-      if (argc >= 5 && !parse_arg(4, &es.y_variable)) return SYM_OP_INVALID_ARG;
-      /* Sem inferência aqui: mx com um único símbolo livre é AMBÍGUO (∂M/∂x = y
-       * ou ∂M/∂y = y) — a convenção x/y da lib é o default; variável renomeada
-       * exige os argumentos explícitos (dsolve(exact, 2*t, 2*u, t, u)). */
-      return deq_publish(ode_solve_exact_differential(es), out, &too_big);
-    }
-    if (*cls == "homog") {
-      OdeHomogeneousSpec hs;
-      if (!parse_arg(1, &hs.ratio_function)) return SYM_OP_INVALID_ARG;
-      if (argc >= 3 && !parse_arg(2, &hs.variable)) return SYM_OP_INVALID_ARG;
-      if (argc >= 4 && !parse_arg(3, &hs.dependent)) return SYM_OP_INVALID_ARG;
-      return deq_publish(ode_solve_homogeneous(hs), out, &too_big);
-    }
-    if (*cls == "bernoulli") {
-      if (argc < 4) return SYM_OP_INVALID_ARG;
-      OdeBernoulliSpec bs;
-      if (!parse_arg(1, &bs.px) || !parse_arg(2, &bs.qx) || !parse_arg(3, &bs.exponent)) {
-        return SYM_OP_INVALID_ARG;
-      }
-      if (argc >= 5 && !parse_arg(4, &bs.variable)) return SYM_OP_INVALID_ARG;
-      if (argc >= 6 && !parse_arg(5, &bs.dependent)) return SYM_OP_INVALID_ARG;
-      if (argc < 5 && !infer_unique_symbol(bs.px, &bs.variable)) infer_unique_symbol(bs.qx, &bs.variable);
-      return deq_publish(ode_solve_bernoulli(bs), out, &too_big);
-    }
-    OdeSpec spec;
-    if (*cls == "direct") {
-      if (argc < 3) return SYM_OP_INVALID_ARG;
-      Expression f, order_expr;
-      if (!parse_arg(1, &f) || !parse_arg(2, &order_expr)) return SYM_OP_INVALID_ARG;
-      const auto order = order_expr.try_rational();
-      if (!order || !order->is_integer()) return SYM_OP_INVALID_ARG;
-      if (!order->numerator().fits_long_long()) return SYM_OP_INVALID_ARG;
-      spec.kind = OdeClass::DirectIntegrate;
-      spec.fx = f;
-      spec.order = order->numerator().to_long_long();
-      if (argc >= 4 && !parse_arg(3, &spec.variable)) return SYM_OP_INVALID_ARG;
-      if (argc < 4) infer_unique_symbol(f, &spec.variable);
-    } else if (*cls == "separable") {
-      if (argc < 3) return SYM_OP_INVALID_ARG;
-      Expression fx, gy;
-      if (!parse_arg(1, &fx) || !parse_arg(2, &gy)) return SYM_OP_INVALID_ARG;
-      spec.kind = OdeClass::Separable;
-      spec.fx = fx;
-      spec.gy = gy;
-      if (argc >= 4 && !parse_arg(3, &spec.variable)) return SYM_OP_INVALID_ARG;
-      if (argc < 4) infer_unique_symbol(fx, &spec.variable);
-      Expression inferred_unknown;
-      if (infer_unique_symbol(gy, &inferred_unknown) &&
-          (spec.variable.is_null() || !expr_equal(inferred_unknown, spec.variable)))
-        spec.unknown = inferred_unknown;
-    } else if (*cls == "linear") {
-      if (argc < 3) return SYM_OP_INVALID_ARG;
-      Expression p, q;
-      if (!parse_arg(1, &p) || !parse_arg(2, &q)) return SYM_OP_INVALID_ARG;
-      spec.kind = OdeClass::FirstOrderLinear;
-      spec.px = p;
-      spec.qx = q;
-      if (argc >= 4 && !parse_arg(3, &spec.variable)) return SYM_OP_INVALID_ARG;
-      if (argc < 4 && !infer_unique_symbol(p, &spec.variable)) infer_unique_symbol(q, &spec.variable);
-    } else if (*cls == "constcoef") {
-      if (argc < 3) return SYM_OP_INVALID_ARG;
-      Expression coeffs_list, q;
-      if (!parse_arg(1, &coeffs_list) || !parse_arg(2, &q)) return SYM_OP_INVALID_ARG;
-      if (!is_list(coeffs_list)) return SYM_OP_INVALID_ARG;
-      spec.kind = OdeClass::ConstantCoefficients;
-      /* [DSOLVE/UAF] args() devolve o vector POR VALOR: chamar duas vezes cria dois temporários e os
-       * iteradores apontavam para heaps diferentes — a mesma armadilha já pinada em audit_polynomial_
-       * base_roots e corrigida em b39742f. Copiar uma vez, usar uma vez. */
-      const std::vector<Expression> coeff_items = coeffs_list.args();
-      spec.coeffs.assign(coeff_items.begin(), coeff_items.end());
-      /* [DSOLVE/ORDEM] Medido: sem a ordem DECLARADA o núcleo responde invalid-argument para listas de
-       * três coeficientes ([1,0,1]) enquanto aceita [1,1] — ele usa OdeSpec::order, não o tamanho da
-       * lista. A ordem é o maior índice de derivada presente, que é exatamente size-1 aqui. */
-      spec.order = spec.coeffs.empty() ? 0LL : (long long)spec.coeffs.size() - 1LL;
-      spec.qx = q;
-      if (argc >= 4 && !parse_arg(3, &spec.variable)) return SYM_OP_INVALID_ARG;
-      if (argc < 4) infer_unique_symbol(q, &spec.variable);
-    } else if (*cls == "riccati") {
-      /* [DSOLVE/RICCATI] y' = q0+q1·y+q2·y² COM solução particular yp (EDO-010). Aridade FECHADA:
-       *   riccati,q0,q1,q2,yp[,x]
-       * yp é parte do CONTRATO, não opcional: sem ele a lib declara NotSupported (Riccati genérica
-       * vai a Bessel/Airy — fora da casa) e aridade menor cai no canal nomeado de entrada invalida,
-       * como toda violação de contrato desta porta. Com yp, a família sai com prova dupla:
-       * o hint é auditado por substituição na EDO ORIGINAL e o residuo da família geral é provado
-       * de novo (solve_riccati); hint errado ⇒ ResourceLimit honesto, jamais chute.
-       * Nota: pela rota de EQUAÇÃO a mesma EDO continua recusando <nonlinear_dependent_term> —
-       * classificação automática NÃO adivinha a Riccati nem o hint; a face é a classe declarada. */
-      if (argc < 5) return SYM_OP_INVALID_ARG;
-      Expression q0, q1, q2, yp;
-      if (!parse_arg(1, &q0) || !parse_arg(2, &q1) || !parse_arg(3, &q2) || !parse_arg(4, &yp)) {
-        return SYM_OP_INVALID_ARG;
-      }
-      spec.kind = OdeClass::Riccati;
-      spec.coeffs.assign({q0, q1, q2});
-      spec.particular = yp;
-      if (argc >= 6 && !parse_arg(5, &spec.variable)) return SYM_OP_INVALID_ARG;
-      if (argc < 6) {
-        if (!infer_unique_symbol(q0, &spec.variable))
-          if (!infer_unique_symbol(q1, &spec.variable)) infer_unique_symbol(q2, &spec.variable);
-      }
-    } else {
-      /* Classe fora do vocabulario: recusa LISTANDO o vocabulario — a acao correta de quem lê é
-       * saber quais formas esta porta aceita, não receber um invalido mudo. */
+  /* A facility de Laplace nao existe na casa (medido por grep em include/ e src/).
+   * A recusa faz parte da superficie publica em vez de simulacao: forma valida,
+   * capacidade ausente. Preservada ANTES do parse dos dados (como antes). */
+  if (*cls == "laplace") {
+    deq_refuse_qualifier("no_laplace_transform", out);
+    return SYM_OP_NOT_SUPPORTED;
+  }
+  /* Rota por-classe sobre Expressões já convertidas: a forma-expressão
+   * (eval_expression_op, "dsolve") entra direto; o CMD parseia argv[1..] aqui. */
+  std::vector<Expression> args;
+  args.push_back(symbol(*cls));
+  for (int index = 1; index < argc; index++) {
+    Expression parsed;
+    sm_err_cat cat = SYM_ERR_NONE;
+    if (!text_to_expr(argv[index], &parsed, &cat) || parsed.is_null())
+      return SYM_OP_INVALID_ARG;
+    args.push_back(parsed);
+  }
+  const DeqClassOutcome outcome = deq_class_solve(args);
+  if (!outcome.shape_ok) {
+    if (outcome.unknown_class) {
       std::string known = "classes:direct,separable,linear,constcoef,exact,homog,bernoulli,riccati";
       copy_capped(known, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
-      return SYM_OP_INVALID_ARG;
     }
-    return deq_publish(ode_solve_exact(spec), out, &too_big);
+    return SYM_OP_INVALID_ARG;
+  }
+  if (outcome.refusal != nullptr) {
+    deq_refuse_qualifier(outcome.refusal, out);
+    return SYM_OP_NOT_SUPPORTED;
+  }
+  bool too_big = false;
+  return deq_publish(outcome.result, out, &too_big);
 }
 

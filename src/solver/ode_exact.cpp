@@ -506,14 +506,78 @@ bool residual_is_zero(const Expression& residual) {
 // nth_derivative/integrable_step: versões únicas em solver/ode_common.hpp.
 
 // y^(n) = f(x): n primitivas + kernel polynomial de grau < n com uma constante por monomio.
+/* [INDEF-INTEGRAL] Fallback não avaliado: integrando com função declarada
+ * desconhecida (custom_function) não tem forma fechada — a primitiva é
+ * preservada como nó IndefiniteIntegral intg(f, x), cuja derivada FTC fecha
+ * as provas de resíduo. Só dispara quando integrate() já recusou; integrandos
+ * sem custom_function seguem a ausência histórica (nada de palpite). */
+bool ode_contains_custom_function(const Expression& e) {
+  if (e.is_null()) return false;
+  if (is_custom_function(e)) return true;
+  for (std::size_t i = 0; i < ast_arg_count(e); ++i)
+    if (ode_contains_custom_function(ast_arg_at(e, i))) return true;
+  return false;
+}
+
+bool ode_contains_indefinite_integral(const Expression& e) {
+  if (e.is_null()) return false;
+  if (e.type() == NodeType::Fn && e.fn_kind() == FnKind::IndefiniteIntegral) return true;
+  for (std::size_t i = 0; i < ast_arg_count(e); ++i)
+    if (ode_contains_indefinite_integral(ast_arg_at(e, i))) return true;
+  return false;
+}
+
+std::optional<Expression> ode_unevaluated_primitive(const Expression& integrand,
+                                                    const Expression& variable) {
+  if (!ode_contains_custom_function(integrand)) return std::nullopt;
+  /* Fator racional fora da integral: intg(-f, x) -> -intg(f, x), intg(2*f, x)
+   * -> 2*intg(f, x) — a família sai em exp(intg(f(x), x)), não exp(-intg(-f, x)). */
+  if (integrand.type() == NodeType::Mul) {
+    std::vector<Expression> factors;
+    for (std::size_t i = 0; i < ast_arg_count(integrand); ++i)
+      if (ast_arg_at(integrand, i).type() == NodeType::Mul) {
+        for (std::size_t j = 0; j < ast_arg_count(ast_arg_at(integrand, i)); ++j)
+          factors.push_back(ast_arg_at(ast_arg_at(integrand, i), j));
+      } else {
+        factors.push_back(ast_arg_at(integrand, i));
+      }
+    Rational coeff{1};
+    std::vector<Expression> rest;
+    for (const Expression& f : factors) {
+      if (const auto rat = f.try_rational()) {
+        coeff = Rational{coeff.numerator() * rat->numerator(),
+                         coeff.denominator() * rat->denominator()};
+      } else {
+        rest.push_back(f);
+      }
+    }
+    if (!coeff.is_one() && !rest.empty()) {
+      const Expression core = rest.size() == 1u ? rest.front() : make_mul(rest);
+      return make_mul({expression_of_rational(coeff),
+                       make_fn(FnKind::IndefiniteIntegral, {core, variable})});
+    }
+  }
+  return make_fn(FnKind::IndefiniteIntegral, {integrand, variable});
+}
+
 SymbolicOdeResult solve_direct_integrate(const OdeSpec& spec, const Expression& variable) {
   SymbolicOdeResult result;
   IntegrateOptions options;
   options.constants = ConstantPolicy::None;
   Expression current = spec.fx;
   for (long long level = 0; level < spec.order; ++level) {
+    if (ode_contains_indefinite_integral(current)) {
+      /* intg já não avaliado (nível anterior caiu no fallback): envolver
+       * iterativamente em vez de realimentar intg ao integrador. */
+      current = make_fn(FnKind::IndefiniteIntegral, {current, variable});
+      continue;
+    }
     IntegrationResult step = integrate(current, variable, Assumptions{}, options);
     if (!integrable_step(step)) {
+      if (const auto prim = ode_unevaluated_primitive(current, variable)) {
+        current = *prim;  /* intg(f(x),x) não avaliado: prova por FTC no resíduo abaixo */
+        continue;
+      }
       // Ausencia nomeada espelhando o oraculo (ex.: e^{x^2} -> not-supported).
       result.failure = step.failure != FailureKind::None ? step.failure : FailureKind::NotSupported;
       return result;
@@ -571,8 +635,28 @@ bool separable_primitives(const OdeSpec& spec, const Expression& unknown_symbol,
   IntegrateOptions options;
   options.constants = ConstantPolicy::None;
   g_integral = integrate(number(1) / spec.gy, unknown_symbol, Assumptions{}, options);
+  bool g_fallback = false;
+  if (!integrable_step(g_integral)) {
+    /* [INDEF-INTEGRAL] gy com função declarada desconhecida: G(y) = intg(1/gy, y)
+     * não avaliado (prova dG/dy == 1/gy por FTC em solve_separable). */
+    if (const auto prim = ode_unevaluated_primitive(number(1) / spec.gy, unknown_symbol)) {
+      g_integral.value = *prim;
+      g_integral.failure = FailureKind::None;
+      g_fallback = true;
+    }
+  }
   f_integral = integrate(spec.fx, variable, Assumptions{}, options);
-  return integrable_step(g_integral) && integrable_step(f_integral);
+  bool f_fallback = false;
+  if (!integrable_step(f_integral)) {
+    /* [INDEF-INTEGRAL] fx com função declarada desconhecida: F(x) = intg(fx, x). */
+    if (const auto prim = ode_unevaluated_primitive(spec.fx, variable)) {
+      f_integral.value = *prim;
+      f_integral.failure = FailureKind::None;
+      f_fallback = true;
+    }
+  }
+  return (integrable_step(g_integral) || g_fallback) &&
+         (integrable_step(f_integral) || f_fallback);
 }
 
 SymbolicOdeResult solve_separable(const OdeSpec& spec, const Expression& variable) {
@@ -730,14 +814,34 @@ bool integrating_primitives(const OdeSpec& spec, const Expression& variable,
   IntegrateOptions options;
   options.constants = ConstantPolicy::None;
   i_integral = integrate(spec.px, variable, Assumptions{}, options);
-  if (!integrable_step(i_integral)) return false;
+  bool i_fallback = false;
+  if (!integrable_step(i_integral)) {
+    /* [INDEF-INTEGRAL] p com função declarada desconhecida: I = intg(p, x) não
+     * avaliado (prova dI/dx == p por FTC em solve_first_order_linear). */
+    if (const auto prim = ode_unevaluated_primitive(spec.px, variable)) {
+      i_integral.value = *prim;
+      i_integral.failure = FailureKind::None;
+      i_fallback = true;
+    } else {
+      return false;
+    }
+  }
   const Expression raw_integrand = make_mul({exp(i_integral.value), spec.qx});
-  std::vector<Expression> candidates{raw_integrand};
-  const Expression unfolded = unfold_exp_of_logs(raw_integrand);
-  if (!expr_equal(unfolded, raw_integrand)) candidates.push_back(unfolded);
-  for (const Expression& candidate : candidates) {
-    j_integral = integrate(candidate, variable, Assumptions{}, options);
-    if (integrable_step(j_integral)) return true;
+  if (!i_fallback) {
+    std::vector<Expression> candidates{raw_integrand};
+    const Expression unfolded = unfold_exp_of_logs(raw_integrand);
+    if (!expr_equal(unfolded, raw_integrand)) candidates.push_back(unfolded);
+    for (const Expression& candidate : candidates) {
+      j_integral = integrate(candidate, variable, Assumptions{}, options);
+      if (integrable_step(j_integral)) return true;
+    }
+  }
+  /* [INDEF-INTEGRAL] J sem forma fechada (px/qx com função declarada): preservar
+   * J = intg(q·e^I, x) não avaliado — a prova de resíduo fecha por FTC. */
+  if (const auto prim = ode_unevaluated_primitive(raw_integrand, variable)) {
+    j_integral.value = *prim;
+    j_integral.failure = FailureKind::None;
+    return true;
   }
   return false;
 }

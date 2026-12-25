@@ -60,7 +60,6 @@ const Exception kExceptions[] = {
     {"eval", "sintaxe nativa: toda linha AVULSA já é eval(expressao)"},
     {"eq", "sintaxe nativa: '==' produz cond_equal dentro de qualquer expressao"},
     {"list", "sintaxe nativa: literal [a,b,..] produz o MESMO no List da fabrica"},
-    {"dsolve", "[BORDA-COMANDO] argv[0] e NOME-de-classe cru + flags estruturadas: nao ha forma-expressao"},
     {"matchq", "[BORDA-COMANDO PATTERNS-REPL] argv de padrao e TEXTO CRU (blanks/.. /cabeças arbitrárias fora da gramática C99): nao ha forma-expressao"},
     {"match", "[BORDA-COMANDO PATTERNS-REPL] idem matchq: padrao em texto cru"},
     {"cases", "[BORDA-COMANDO PATTERNS-REPL] idem matchq: padrao em texto cru"},

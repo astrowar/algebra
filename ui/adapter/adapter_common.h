@@ -192,6 +192,14 @@ bool formal_differentiation_extend(const Expression& e, long long extra,
 bool deq_parse_relation(const char* text, Expression* lhs, Expression* rhs,
                         bool* parsed_as_expression);
 sm_status deq_equation_route(const char* const* argv, int argc, sm_result* out);
+struct DeqClassOutcome {
+  bool shape_ok = false;
+  bool unknown_class = false;
+  const char* refusal = nullptr;
+  SymbolicOdeResult result;
+};
+Expression deq_restore_declared(const Expression& e, const Expression& dependent);
+DeqClassOutcome deq_class_solve(const std::vector<Expression>& args);
 sm_status op_deq(const char* const* argv, int argc, sm_result* out);
 sm_status op_limit(const char* const* argv, int argc, sm_result* out);
 sm_status op_series(const char* const* argv, int argc, sm_result* out);

@@ -14,6 +14,7 @@
 #include "harness.hpp"
 
 #include <symmath/solver/ode_exact.hpp>
+#include <symmath/calculus/differentiate.hpp>
 #include <symmath/core/format.hpp>
 #include <symmath/algebra/simplify.hpp>
 
@@ -456,6 +457,53 @@ void suite_ode_target_non_regression() {
   });
 }
 
+
+// [INDEF-INTEGRAL] Famílias em intg não avaliado (função declarada desconhecida): a primitiva
+// não tem forma fechada, mas a família é PROVADA por FTC (d/dx intg(g,x) == g).
+void suite_ode_target_unevaluated_integral() {
+  run([] {
+    OdeSpec spec;
+    spec.kind = OdeClass::FirstOrderLinear;
+    spec.px = custom_function(Identifier{"f"}, {X()});
+    spec.qx = number(1);
+    const SymbolicOdeResult result = ode_solve_exact(spec);
+    check(result.failure == FailureKind::None && result.residual_verified,
+          "[INDEF-INTEGRAL] linear y'+f(x)*y=1 publica família verificada em intg");
+    check(!result.family.is_null() &&
+          format(result.family).find("intg(f(x),x)") != std::string::npos,
+          "[INDEF-INTEGRAL] família linear contém intg(f(x), x) não avaliado");
+  });
+  run([] {
+    OdeSpec spec;
+    spec.kind = OdeClass::DirectIntegrate;
+    spec.order = 1;
+    spec.fx = custom_function(Identifier{"f"}, {X()});
+    const SymbolicOdeResult result = ode_solve_exact(spec);
+    check(result.failure == FailureKind::None && result.residual_verified &&
+          !result.family.is_null() &&
+          format(result.family).find("intg(f(x),x)") != std::string::npos,
+          "[INDEF-INTEGRAL] direct y'=f(x) publica C + intg(f(x), x)");
+  });
+  run([] {
+    OdeSpec spec;
+    spec.kind = OdeClass::Separable;
+    spec.fx = custom_function(Identifier{"f"}, {X()});
+    spec.gy = Y();
+    const SymbolicOdeResult result = ode_solve_exact(spec);
+    check(result.failure == FailureKind::None && result.residual_verified &&
+          !result.family.is_null() &&
+          format(result.family).find("intg(f(x),x)") != std::string::npos,
+          "[INDEF-INTEGRAL] separável y'=f(x)/y publica intg(f(x), x)");
+  });
+  run([] {
+    const Expression prim =
+        make_fn(FnKind::IndefiniteIntegral, {custom_function(Identifier{"f"}, {X()}), X()});
+    const Expression deriv = differentiate(prim, X());
+    check(!deriv.is_null() && expr_equal(deriv, custom_function(Identifier{"f"}, {X()})),
+          "[INDEF-INTEGRAL] FTC: d/dx intg(f(x), x) == f(x)");
+  });
+}
+
 }  // namespace
 }  // namespace symmath::testing
 
@@ -467,6 +515,7 @@ int symmath_suite_ode_target_families() {
   scenario("ode_target/autonomous", suite_ode_target_autonomous);
   scenario("ode_target/named_refusals", suite_ode_target_named_refusals);
   scenario("ode_target/non_regression", suite_ode_target_non_regression);
+  scenario("ode_target/unevaluated_integral", suite_ode_target_unevaluated_integral);
   return report("OK suites ode_target_families");
 }
 

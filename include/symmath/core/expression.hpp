@@ -115,7 +115,15 @@ enum class FnKind {
   // Representação canônica da derivada (differentiate(zeta(u)) produz
   // zeta_deriv(1, u)·u'); k=0 dobra para zeta(s) na fábrica. Numérico: k=1 via
   // derivada da Euler–Maclaurin (fn_double_2arg); k>=2 fora da fatia.
-  ZetaDeriv
+  ZetaDeriv,
+  // [INDEF-INTEGRAL] APPEND-ONLY: integral INDEFINIDA NÃO AVALIADA intg(f, x)
+  // (2 args: integrando, variável). Existe para famílias de EDO em termos de
+  // funções declaradas desconhecidas (y' = f(x)·y -> C·exp(intg(f(x), x))):
+  // a primitiva não tem forma fechada, mas a família é PROVÁVEL por FTC
+  // (d/dx intg(f,x) = f). Nome "intg" é só impressão; fn_kind_of("intg")
+  // continua sendo barrado pela porta de expressão (is_expression_op_name
+  // tem precedência em convert) — o nó só nasce programaticamente.
+  IndefiniteIntegral
 };
 
 /// Borda de parsing: converte um nome externo no enumerador do catálogo.

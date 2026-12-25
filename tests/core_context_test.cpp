@@ -265,7 +265,10 @@ std::vector<std::pair<FnKind, Expression>> shc024_corpus() {
           {FnKind::LambertW, make_fn(FnKind::LambertW, {x})},
           {FnKind::LambertWm1, make_fn(FnKind::LambertWm1, {x})},
           // [ZETA-DERIV] append-only: zeta_deriv(k, s) via make_fn (fábrica em sum_product).
-          {FnKind::ZetaDeriv, make_fn(FnKind::ZetaDeriv, {N(1), x})}};
+          {FnKind::ZetaDeriv, make_fn(FnKind::ZetaDeriv, {N(1), x})},
+          // [INDEF-INTEGRAL] append-only: intg(f, x) nao avaliado via make_fn — nasce no
+          // solver de EDO; a borda de expressao o barra via is_expression_op_name.
+          {FnKind::IndefiniteIntegral, make_fn(FnKind::IndefiniteIntegral, {x, x})}};
 }
 
 // Cabeçalho impresso de um nó Fn: prefixo até o primeiro '(' (format emite "nome(args,...)").
@@ -283,7 +286,7 @@ void test_shc024_bijecao_nome_kind() {
   for (const auto name : emitted) {
     int hits = 0;
     FnKind found = FnKind::None;
-    for (int k = static_cast<int>(FnKind::None) + 1; k <= static_cast<int>(FnKind::ZetaDeriv); ++k) {   // [ZETA-DERIV] fim do catálogo cresceu
+    for (int k = static_cast<int>(FnKind::None) + 1; k <= static_cast<int>(FnKind::IndefiniteIntegral); ++k) {   // [INDEF-INTEGRAL] fim do catálogo cresceu
       const std::string_view text = fn_kind_name(static_cast<FnKind>(k));
       if (!text.empty() && text == name) { ++hits; found = static_cast<FnKind>(k); }
     }

@@ -281,8 +281,16 @@ static bool try_series_diff(const sm_parse_ctx& pc, const sm_node& nd, const Exp
 
 bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
                         const sm_node& nd, Expression* out) {
+  /* [DSOLVE-EXPR] filhos de dsolve convertidos em modo FORMAL (D(...) vira nó
+   * Derivative, como na rota CMD): eval liga o modo computado para a expressão
+   * inteira e o D aninhado seria avaliado/recusado antes do dsolve classificar.
+   * Save/restore como em op_eval (processo único, sem reentrada). */
+  const bool saved_deriv_mode = g_derivative_computed_mode;
+  if (name == "dsolve") g_derivative_computed_mode = false;
   std::vector<Expression> args;
-  if (!collect_call_args(pc, nd, args)) {
+  const bool collected = collect_call_args(pc, nd, args);
+  g_derivative_computed_mode = saved_deriv_mode;
+  if (!collected) {
     return false; /* falha de conversao dos filhos: propaga (nao eh recusa-de-avaliacao) */
   }
   
@@ -633,6 +641,46 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
       }
       *out = list(rule_lists);
       return true;
+    }
+    if (name == "dsolve") {
+      /* [DSOLVE-EXPR] FORMA-EXPRESSÃO de dsolve (paridade CMD≡expressão, como `solve`):
+       * a família devolvida é uma Expression (cond_equal nas formas implícitas), para
+       * compor com diff/intg/simplify/at e bindings — 'diff(dsolve(D(y,x,2)+y==0,y,x), x)'.
+       * Rota de EQUAÇÃO: (eq, dependente, variável) — a variável é OBRIGATÓRIA aqui
+       * porque o nó Derivative não carrega a variável (a rota CMD a extrai do texto
+       * do primeiro D(...); em expressão não há texto — adivinhar seria captura).
+       * Rota por-classe: deq_class_solve (mesma face do CMD). Status/condições caem,
+       * como em `solve`; a prova de resíduo da lib continua sendo o portão. */
+      if (args.size() < 2u || args.size() > 6u) return conv_refuse("dsolve_arity");
+      if (args[0].type() == NodeType::Fn && args[0].fn_kind() == FnKind::EvEqual &&
+          args[0].args().size() == 2u) {
+        if (args.size() != 3u) return conv_refuse("dsolve_variable_required");
+        if (args[1].type() != NodeType::Symbol) return conv_refuse("dsolve_dependent_not_symbol");
+        if (args[2].type() != NodeType::Symbol) return conv_refuse("dsolve_variable_not_symbol");
+        const std::vector<Expression> sides = args[0].args();
+        /* [DSOLVE/DECLARED] mesmo restore da rota CMD: f(x) declarado volta a
+         * aplicação (exceto o dependente), para intg(f(x), x) não avaliado. */
+        const Expression eq = make_add({deq_restore_declared(sides[0], args[1]),
+                                        make_mul({number(-1), deq_restore_declared(sides[1], args[1])})});
+        const OdeClassificationResult found = classify_ode_equation(eq, args[1], args[2]);
+        if (!found.ok) return conv_refuse(ode_classification_reason_name(found.reason));
+        const SymbolicOdeResult result = ode_solve_exact(found.spec);
+        if (result.failure != FailureKind::None || result.family.is_null())
+          return conv_refuse(failure_kind_name(result.failure));
+        *out = result.family;
+        return true;
+      }
+      if (args[0].type() == NodeType::Symbol) {
+        const DeqClassOutcome outcome = deq_class_solve(args);
+        if (!outcome.shape_ok)
+          return conv_refuse(outcome.unknown_class ? "dsolve_class_unknown" : "dsolve_arity");
+        if (outcome.refusal != nullptr) return conv_refuse(outcome.refusal);
+        if (outcome.result.failure != FailureKind::None || outcome.result.family.is_null())
+          return conv_refuse(failure_kind_name(outcome.result.failure));
+        *out = outcome.result.family;
+        return true;
+      }
+      return conv_refuse("dsolve_requires_relation_or_class");
     }
     if (name == "at") {
       if (args.size() != 2u) return conv_refuse("at_arity");
