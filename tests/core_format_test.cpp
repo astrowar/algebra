@@ -249,6 +249,17 @@ void test_dec52_wrappers_intactos() {
         "DEC-52/SHC-073: make_fn(None,{x}) também sai rotulado (antes: '(x)')");
 }
 
+// Impressão de Complex com parte imaginária negativa (format.cpp: negative_factor):
+// '1-2I' (não '1+-2I'), e predicado Injective com escopo (dump_scoped_fn_predicate).
+void test_complexo_parte_imaginaria_negativa() {
+  check(format(complex_number(number(1), number(-2))) == "1-2I",
+        "[FMT-COMPLEX] complex(1,-2) imprime 1-2I");
+  check(format(complex_number(number(0), number(-3))) == "0-3I",
+        "[FMT-COMPLEX] complex(0,-3) imprime 0-3I (forma polida só para re != 0)");
+  check(format(value_of(injective(symbol("f"), symbol("x")))) == "injective(f,x)",
+        "[FMT-ASSUMP] injective(f,x) imprime sujeito+escopo");
+}
+
 }  // namespace
 
 static int symmath_suite_core_format() {
@@ -267,6 +278,7 @@ static int symmath_suite_core_format() {
   scenario("shc186_canal_honesto_janela_arredondamento", test_shc186_canal_honesto_janela_arredondamento);
   scenario("dec52_guard_no_dump", test_dec52_guard_no_dump);
   scenario("dec52_wrappers_intactos", test_dec52_wrappers_intactos);
+  scenario("complexo_parte_imaginaria_negativa", test_complexo_parte_imaginaria_negativa);
   return report("core-format valida");
 }
 

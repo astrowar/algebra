@@ -183,6 +183,22 @@ void test_definicao_um_lado_ausente() {
         "host witness: at x=-4/9 both sides are 5/9 — the distinction rests on definedness alone");
 }
 
+// Dobras de potências principais de base negativa (equivalence.cpp: half_pi_cos_sin):
+// (-1)^(1/2)=i, (-4)^(1/2)=2i, (-1)^(3/2)=-i — grade de π/2, ramo principal.
+// Controle negativo: expoente fora da grade (1/4) não dobra para valor complexo.
+void test_raizes_principais_base_negativa() {
+  check(equivalent(make_pow(number(-1), rational(1, 2)), imaginary_unit()),
+        "[PRINCIPAL] (-1)^(1/2) == i");
+  check(equivalent(make_pow(number(-4), rational(1, 2)), make_mul({number(2), imaginary_unit()})),
+        "[PRINCIPAL] (-4)^(1/2) == 2i");
+  check(equivalent(make_pow(number(-1), rational(3, 2)), make_mul({number(-1), imaginary_unit()})),
+        "[PRINCIPAL] (-1)^(3/2) == -i");
+  check(!equivalent(make_pow(number(-1), rational(1, 4)), imaginary_unit()),
+        "[PRINCIPAL] (-1)^(1/4) fora da grade π/2: não dobra para i");
+  check(!equivalent(make_pow(number(-1), rational(1, 2)), number(1)),
+        "[PRINCIPAL] (-1)^(1/2) != 1 (controle negativo)");
+}
+
 }  // namespace
 
 static int symmath_suite_core_domain_contracts() {
@@ -196,6 +212,7 @@ static int symmath_suite_core_domain_contracts() {
            test_inverso_cos_quadrado_distinto_de_tan_ao_quadrado);
   scenario("amostragem_testemunha_separa_tan_de_sen", test_amostragem_testemunha_separa_tan_de_sen);
   scenario("definicao_um_lado_ausente", test_definicao_um_lado_ausente);
+  scenario("raizes_principais_base_negativa", test_raizes_principais_base_negativa);
   return report("domain-hole contracts D01/D04/N1 validos");
 }
 
