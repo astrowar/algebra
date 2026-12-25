@@ -217,7 +217,7 @@ condicoes:
 nonzero(x)
 intg(log(2*x), x)[exato] <closed> log(2 * x) * x - x + C
 condicoes:
-nonzero(2 * x)
+x != 0
 intg(log(pi*x), x)[exato] <closed> log(pi * x) * x - x + C
 condicoes:
 nonzero(pi * x)
@@ -226,10 +226,10 @@ condicoes:
 nonzero(e * x)
 intg(log(sqrt(3)*x), x)[exato] <closed> log(3^(1/2) * x) * x - x + C
 condicoes:
-nonzero(3^(1/2) * x)
+x != 0
 intg(log(999*x), x)[exato] <closed> log(999 * x) * x - x + C
 condicoes:
-nonzero(999 * x)
+x != 0
 intg(sqrt(1*x), x)[exato] <closed> 2/3 * x^(3/2) + C
 intg(sqrt(2*x), x)[exato] <closed> 1/3 * (2 * x)^(3/2) + C
 intg(sqrt(pi*x), x)[exato] <closed> 2/3 * pi^(-1) * (pi * x)^(3/2) + C

@@ -9,6 +9,7 @@
 // format_into(expr, buffer, capacidade), que escreve sem alocação.
 #include "internal/ast_args.hpp"
 #include "internal/unreachable.hpp"
+#include "symmath/algebra/factor.hpp"  /* factor(): raízes afins de nonzero(P) na impressão */
 #include "symmath/core/format.hpp"
 #include "symmath/core/constants.hpp"   /* is_constant_named: pi/e provadamente positivos */
 
@@ -453,37 +454,136 @@ std::string format(const Expression& expression) {
 
 namespace {
 
-// `nonzero(símbolo ± constante)` é a desigualdade símbolo != -constante:
-// `nonzero(-1 + y)` imprime `y != 1`. APRESENTAÇÃO apenas — o Assumption interno
-// segue `nonzero(...)` e os portões estruturais (has_nonzero) não mudam. Só a
-// forma Add com exatamente um Symbol e um Rational; demais sujeitos (Mul, Pow,
-// soma de dois símbolos, aridade ≠ 2) seguem `nonzero(...)`.
+// `nonzero(P)` é a conjunção das desigualdades das raízes de P: `nonzero(-1 + y)`
+// imprime `y != 1` e `nonzero(-y^2 + y)` imprime `y != 0, y != 1`. APRESENTAÇÃO
+// apenas — o Assumption interno segue `nonzero(...)` e os portões estruturais
+// (has_nonzero) não mudam. Regra: fatorar o sujeito (factor() sobre Q); se todo
+// fator não-constante é afim no MESMO símbolo (símbolo, `a*s + b`, ou potência
+// racional não-nula de um afim), emitir `s != -b/a` por raiz distinta. Símbolo
+// puro e constante pura seguem `nonzero(...)`; fator fora da fatia (sin(x),
+// soma de dois símbolos, irredutível) devolve ao dump canônico — nada inventado.
+namespace {
+
+void flat_mul_factors(const Expression& e, std::vector<Expression>* out) {
+  if (e.type() == NodeType::Mul) {
+    for (std::size_t i = 0; i < ast_arg_count(e); ++i) flat_mul_factors(ast_arg_at(e, i), out);
+  } else {
+    out->push_back(e);
+  }
+}
+
+// Raiz de um Add afim `a*s + b` (a Rational ≠ 0, b Rational): -b/a.
+bool affine_add_root(const Expression& add, Expression* symbol, Rational* root) {
+  if (add.type() != NodeType::Add || ast_arg_count(add) != 2u) return false;
+  Rational coeff{1};
+  Rational constant{0};
+  bool saw_symbol = false;
+  bool saw_constant = false;
+  for (std::size_t i = 0; i < 2u; ++i) {
+    const Expression part = ast_arg_at(add, i);
+    if (part.type() == NodeType::Symbol) {
+      if (saw_symbol) return false;
+      saw_symbol = true;
+      *symbol = part;
+      continue;
+    }
+    if (const auto rat = part.try_rational()) {
+      if (saw_constant) return false;
+      saw_constant = true;
+      constant = *rat;
+      continue;
+    }
+    if (part.type() == NodeType::Mul) {
+      std::vector<Expression> factors;
+      flat_mul_factors(part, &factors);
+      bool this_symbol = false;
+      Rational product{1};
+      for (const Expression& f : factors) {
+        if (f.type() == NodeType::Symbol) {
+          if (this_symbol) return false;
+          this_symbol = true;
+          *symbol = f;
+        } else if (const auto rat = f.try_rational()) {
+          product = Rational{product.numerator() * rat->numerator(),
+                             product.denominator() * rat->denominator()};
+        } else {
+          return false;
+        }
+      }
+      if (!this_symbol || saw_symbol) return false;
+      saw_symbol = true;
+      coeff = product;
+      continue;
+    }
+    return false;
+  }
+  if (!saw_symbol || !saw_constant || coeff.is_zero()) return false;
+  *root = Rational{-constant.numerator() * coeff.denominator(),
+                   constant.denominator() * coeff.numerator()};
+  return true;
+}
+
+bool collect_nonzero_roots(const Expression& e, bool allow_factor, Expression* symbol,
+                           std::vector<Rational>* roots) {
+  if (e.try_rational()) return true;  /* fator constante: não restringe */
+  if (e.type() == NodeType::Symbol) {
+    if (!symbol->is_null() && !expr_equal(e, *symbol)) return false;
+    *symbol = e;
+    roots->push_back(Rational{0});
+    return true;
+  }
+  if (e.type() == NodeType::Mul) {
+    std::vector<Expression> factors;
+    flat_mul_factors(e, &factors);
+    for (const Expression& f : factors)
+      if (!collect_nonzero_roots(f, allow_factor, symbol, roots)) return false;
+    return true;
+  }
+  if (e.type() == NodeType::Pow && ast_arg_count(e) == 2u) {
+    const auto exp = ast_arg_at(e, 1).try_rational();
+    if (!exp || exp->is_zero()) return false;  /* b^e tem o locus de b só se e ≠ 0 */
+    return collect_nonzero_roots(ast_arg_at(e, 0), allow_factor, symbol, roots);
+  }
+  if (e.type() == NodeType::Add) {
+    Expression sym;
+    Rational root{0};
+    if (affine_add_root(e, &sym, &root)) {
+      if (!symbol->is_null() && !expr_equal(sym, *symbol)) return false;
+      *symbol = sym;
+      roots->push_back(root);
+      return true;
+    }
+    if (!allow_factor) return false;
+    const Expression factored = factor(e);
+    if (factored.is_null() || expr_equal(factored, e)) return false;  /* irredutível */
+    return collect_nonzero_roots(factored, /*allow_factor=*/false, symbol, roots);
+  }
+  return false;
+}
+
+}  // namespace
+
 bool try_format_nonzero_inequality(const Assumption& assumption, Buffer& out) {
   if (assumption.kind != PredicateKind::Nonzero || assumption.subject.is_null() ||
-      assumption.subject.type() != NodeType::Add || ast_arg_count(assumption.subject) != 2u)
+      assumption.subject.type() == NodeType::Symbol || assumption.subject.try_rational())
+    return false;  /* símbolo puro e constante pura seguem `nonzero(...)` */
+  Expression symbol;
+  std::vector<Rational> roots;
+  if (!collect_nonzero_roots(assumption.subject, /*allow_factor=*/true, &symbol, &roots) ||
+      roots.empty() || symbol.is_null())
     return false;
-  const Expression first = ast_arg_at(assumption.subject, 0);
-  const Expression second = ast_arg_at(assumption.subject, 1);
-  Expression symbol_part;
-  Rational constant_part{0};
-  bool matched = false;
-  if (first.type() == NodeType::Symbol) {
-    if (const auto rat = second.try_rational()) {
-      symbol_part = first;
-      constant_part = *rat;
-      matched = true;
-    }
-  } else if (second.type() == NodeType::Symbol) {
-    if (const auto rat = first.try_rational()) {
-      symbol_part = second;
-      constant_part = *rat;
-      matched = true;
-    }
+  std::vector<Rational> distinct;
+  for (const Rational& r : roots) {
+    bool seen = false;
+    for (const Rational& d : distinct) seen = seen || (d == r);
+    if (!seen) distinct.push_back(r);
   }
-  if (!matched) return false;
-  out.view(format(symbol_part));
-  out.view(" != ");
-  out.rational(Rational{-constant_part.numerator(), constant_part.denominator()});
+  for (std::size_t i = 0; i < distinct.size(); ++i) {
+    if (i) out.view(", ");
+    out.view(format(symbol));
+    out.view(" != ");
+    out.rational(distinct[i]);
+  }
   return true;
 }
 
@@ -519,11 +619,32 @@ std::string format(const Assumption& assumption) {
 }
 
 std::string format(const Assumptions& assumptions) {
+  // Dedupe por token na junção: uma condição `nonzero(P)` fatorada expande
+  // para várias desigualdades separadas por ", " (mesmo separador da lista),
+  // e duas condições distintas podem colapsar na mesma desigualdade
+  // (nonzero(-1+y) e nonzero(-y^2+y) ambas dão `y != 1`). Repetir a mesma
+  // restrição é ruído de apresentação — a ordem de primeira ocorrência fica.
+  // ", " só aparece como separador: os dumps de Assumption usam ',' sem espaço.
+  std::vector<std::string> tokens;
+  for (const Assumption& item : assumptions.items()) {
+    const std::string rendered = format(item);
+    std::size_t start = 0;
+    for (;;) {
+      const std::size_t comma = rendered.find(", ", start);
+      const std::string token = rendered.substr(start, comma == std::string::npos
+                                                         ? std::string::npos
+                                                         : comma - start);
+      bool seen = false;
+      for (const std::string& kept : tokens) seen = seen || (kept == token);
+      if (!seen) tokens.push_back(token);
+      if (comma == std::string::npos) break;
+      start = comma + 2;
+    }
+  }
   Buffer out;
-  const auto items = assumptions.items();
-  for (std::size_t index = 0; index < items.size(); ++index) {
-    if (index) out.view(", ");
-    out.view(format(items[index]));
+  for (std::size_t i = 0; i < tokens.size(); ++i) {
+    if (i) out.view(", ");
+    out.view(tokens[i]);
   }
   return out.str();
 }

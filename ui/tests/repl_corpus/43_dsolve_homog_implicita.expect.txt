@@ -1,3 +1,3 @@
 dsolve(homog,(v^2+1)/v)[exato] <generic> 1/2 * (y * x^(-1))^2==C1 + log(x)
 condicoes:
-nonzero(v), nonzero(x), nonzero(v), nonzero(x)
+nonzero(v), nonzero(x)

@@ -265,14 +265,37 @@ void test_nonzero_inequality_format() {
         "[FMT-NONZERO] constante fracionária: nonzero(y + 1/2) -> y != -1/2");
   check(format(nonzero(Y())) == "nonzero(y)",
         "[FMT-NONZERO] símbolo puro segue nonzero(y) (intacto)");
-  check(format(nonzero(make_mul({number(-1), Y()}))) == "nonzero(mul(-1,y))",
-        "[FMT-NONZERO] Mul(-1,y) fora da fatia: segue dump canônico");
+  check(format(nonzero(make_mul({number(-1), Y()}))) == "y != 0",
+        "[FMT-NONZERO] coeficiente -1 some: nonzero(mul(-1,y)) -> y != 0");
   check(format(nonzero(make_add({X(), Y()}))) == "nonzero(add(x,y))",
         "[FMT-NONZERO] soma de dois símbolos fora da fatia: segue dump canônico");
   check(format(assumptions({nonzero(make_add({number(-1), Y()}))})) == "y != 1",
         "[FMT-NONZERO] Assumptions com um item imprime a desigualdade");
   check(nonzero(make_add({number(-1), Y()})).subject.type() == NodeType::Add,
         "[FMT-NONZERO] interno intacto: Assumption continua nonzero(add(...)) — só a impressão muda");
+  // Polinômios fatoráveis: conjunção das raízes distintas (dono: e as demais nonzero(...)).
+  check(format(nonzero(make_add({make_mul({number(-1), pow(Y(), 2)}), Y()}))) == "y != 0, y != 1",
+        "[FMT-NONZERO] nonzero(-y^2 + y) -> y != 0, y != 1 (fatoração -y*(y-1))");
+  check(format(nonzero(make_add({pow(Y(), 2), make_mul({number(2), Y()})}))) == "y != 0, y != -2",
+        "[FMT-NONZERO] nonzero(y^2 + 2*y) -> y != 0, y != -2");
+  check(format(nonzero(make_mul({make_add({pow(Y(), 2), number(-1)}), pow(Y(), number(-1))}))) ==
+            "y != 1, y != -1, y != 0",
+        "[FMT-NONZERO] nonzero((y^2-1)*y^(-1)) -> y != 1, y != -1, y != 0 (numerador e denominador)");
+  check(format(nonzero(pow(make_add({Y(), number(1)}), number(2)))) == "y != -1",
+        "[FMT-NONZERO] potência de afim: nonzero((y+1)^2) -> y != -1 (raiz repetida dedupada)");
+  check(format(nonzero(make_add({make_mul({number(2), Y()}), number(2)}))) == "y != -1",
+        "[FMT-NONZERO] afim com coeficiente: nonzero(2*y + 2) -> y != -1");
+  check(format(nonzero(make_mul({number(2), X()}))) == "x != 0",
+        "[FMT-NONZERO] fator constante some: nonzero(2*x) -> x != 0");
+  check(format(nonzero(make_add({pow(X(), 2), number(1)}))) == "nonzero(add(pow(x,2),1))",
+        "[FMT-NONZERO] irredutível segue dump canônico: nonzero(x^2 + 1)");
+  check(format(nonzero(make_fn(FnKind::Sin, {X()}))) == "nonzero(sin(x))",
+        "[FMT-NONZERO] função não polinomial segue dump canônico: nonzero(sin(x))");
+  // Dedupe na junção: duas condições distintas colapsam na mesma desigualdade.
+  check(format(assumptions({nonzero(make_add({number(-1), Y()})),
+                             nonzero(make_add({make_mul({number(-1), pow(Y(), 2)}), Y()}))})) ==
+            "y != 1, y != 0",
+        "[FMT-NONZERO] junção dedupada: y != 1 aparece uma vez");
 }
 
 // Impressão de Complex com parte imaginária negativa (format.cpp: negative_factor):
