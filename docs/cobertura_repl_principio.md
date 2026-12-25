@@ -96,3 +96,19 @@ tabelas de nomes), `series_extensions.cpp` (recusas de `radius_of_convergence`),
 `diff_detail.cpp` (`rational_slope_of` de `sign(u)`), `format.cpp`,
 `analysis.cpp` (fator π), `series.cpp`, `integ_detail.cpp`, `ode_exact.cpp`,
 `sum_product.cpp`, `limit_detail.cpp`.
+
+## Medição só-REP (2026-12-25, commit 22741b12)
+
+Driver `tools/repl_coverage_test.py` (490 casos) + mutação (73/73 + 3/3) +
+`ctest` do REPL, sobre `build-repl-cov`/`ui/build-adapter-cov` (gcovr):
+**lib 89% (52.908/59.234), ui 88% (9.787/11.095)** — baseline 86%/87%.
+Aplicando o princípio acima, faces API-only viraram comandos REPL:
+`eigenvalues`/`eigenvectors`/`charpoly` (`eigen.cpp` 16%→76%),
+`lp_minimize`/`lp_maximize`, `ode_series`, `logistic`, `transform`, `ndsolve`,
+`groebner`, `roots_system`, `find_maximum`, `gcd`/`numerator`/`denominator`/
+`degree`/`coefficient`/`collect`/`part`, nomes `zeta`/`polygamma`/`binomial`/
+`harmonic_number`/`zeta_deriv`/`sec`/`csc` — gramática em `ui/docs/grammar.md`,
+restantes e razões em `docs/repl_coverage.md`. Bugs achados pelo driver:
+`Si` computava `sin` (recorrência sem o fator `(2k+1)/(2k+3)`); `Ei` não
+digitizava; `simplify` não dobrava `floor`/`sign` de literais nem `binomial(n,k)`;
+segfault em `lp_minimize` (temporários de `args()`).

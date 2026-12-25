@@ -144,6 +144,9 @@ declarada própria em ode_advanced.hpp). Só PVI com condições SUFICIENTES; fa
   passo encolhe até parar (y'=−1/x²) — ai vira StepTooSmall com solução parcial preservada e `reached`
   indicando até onde foi.
 - `n_ode_solve(system, range[, options])`.
+- Face REPL: `ndsolve(f, y, x, x0, x1, y0)` — RHS `y'=f(x,y)` em y/x puros (tradução
+  `y → y(x)` via `substitute` na borda); devolve lista de pares `[x_i, y_i]` por nó;
+  sistemas com listas `[f1, f2], [y, z], ..., [y0, z0]`.
 - `interpolate(interpolant, component, Rational point)` → Approximation: FORA do domínio dos nós é
   ENTRADA INVÁLIDA → exceção real "ponto fora do domínio dos nós (sem extrapolação silenciosa)".
   Saída real da cota em y(1): interpolation porta `bound=unknown` (valor rastreado mas sem certificação).

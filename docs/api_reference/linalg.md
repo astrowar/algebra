@@ -95,6 +95,9 @@ ausência geométrica, não zero plausível).
 - `characteristic_polynomial(A, var)`: det(x·I−A) como ÁRVORE — coeficientes racionais exatos quando
   a matriz é racional (Bareiss/canon_rat); entradas simbólicas permanecem composição (equivalência a
   jusante). Saída real: charpoly de [[2,1],[1,2]] = `mul(add(-1,lambda),add(-3,lambda))`.
+- Faces REPL (`ui/docs/grammar.md`, §[REPL-COV]): `eigenvalues(A)` (um valor por par,
+  multiplicidade via repetição), `eigenvectors(A)` (primeira base de cada par; base vazia ⇒
+  recusa nomeada), `charpoly(A, x)`.
 
 ## linear_programming (`linalg/linear_programming.hpp`) — simplex RACIONAL EXATO
 
@@ -110,6 +113,8 @@ Exata por isso mora em linalg/ (dados racionais + simplex racional = resposta ex
 
 Saídas reais: max 3x+2y s.t. x+y≤4, x≤3, y≤2 (custo negativo) → `obj=-11 sol=3 1 optimal`;
 prog 1-var sem restrições com `assume_nonnegative=false` e custo −1 → `unbounded`.
+- Faces REPL: `lp_minimize(custo, A, b, sentidos)` / `lp_maximize(...)` (sentidos como
+  símbolos `at_least`/`equal`/`at_most`; devolve `list(solução, objetivo)`).
 
 ## Notas do auditor
 

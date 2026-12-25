@@ -216,6 +216,9 @@ Inventário completo e progresso: `docs/sympy_parity_tracker.md`.
 - Natureza: `CAPABILITY_GAP`. **Futuro:** dobra de `floor`/`sign`/`ceiling`
   sobre racionais, valores de `exp`/`log` em `Q(i)·pi`, e regras de inversas
   sob hipóteses declaradas.
+- **Feito:** dobra de `floor`/`sign` de racionais em `simplify` (ao lado de
+  `abs`, em `simplify_candidate.cpp`); `floor(7/2) → 3`, `sign(-3) → -1`
+  pinados em `tools/repl_coverage_test.py`.
 
 ## 21. Funções especiais como átomos sem dobra de valores
 
@@ -232,7 +235,10 @@ Inventário completo e progresso: `docs/sympy_parity_tracker.md`.
   `zeta` (Euler–Maclaurin, erro de máquina p/ s≥1.1), `beta` e `binomial`
   (bivariados via `fn_double_2arg`) e `HarmonicNumber` inteiro — pins em
   `tests/transcendent_test.cpp` `[NUMV-ZETA]/[NUMV-2ARG]/[NUMV-HARMONIC]`.
-  `PolyGamma` e `Ei` seguem `function_outside_route` nomeada.
+  `PolyGamma(0,·)` e `Ei` também digitizam; `Si` corrigido (a recorrência
+  antiga era a do sin — `Si(1)` saía 0.8414). Dobra simbólica de
+  `binomial(n,k)` para inteiros 0≤k≤n≤2000 (produto multiplicativo com
+  redução por gcd em `special_values.cpp`).
 - **Dobra simbólica de ζ inteira (feita):** `simplify(zeta(2m))` em π^{2m}
   e `zeta(-n) = -B_{n+1}/(n+1)` via Bernoulli exatos (Akiyama–Tanigawa),
   `zeta(0)=-1/2`, zeros triviais; `zeta(1)` (polo) e ímpares positivos
@@ -241,7 +247,12 @@ Inventário completo e progresso: `docs/sympy_parity_tracker.md`.
 - Natureza: `CAPABILITY_GAP` restante. **Feito desde então:** dobras de
   `gamma`/`beta` em racionais (inteiros e meios-inteiros), `zeta_deriv`
   simbólico e numérico k=1 e k=2, `digamma` simbólico e numérico
-  (`polygamma(0, z)`), `HarmonicNumber` fracionário via ψ. **Futuro:**
+  (`polygamma(0, z)`), `HarmonicNumber` fracionário via ψ. **Feito (REPL):**
+  faces `eigenvalues`/`eigenvectors`/`charpoly`, `lp_minimize`/`lp_maximize`,
+  `ode_series`, `logistic`, `transform`, `ndsolve`, `groebner`, `roots_system`,
+  `find_maximum` e `gcd`/`numerator`/`denominator`/`degree`/`coefficient`/
+  `collect`/`part` — gramática em `ui/docs/grammar.md`, medição em
+  `docs/repl_coverage.md`. **Futuro:**
   equação funcional como regra de simplificação orientada (só p/ levar a
   valor conhecido — nunca nos dois sentidos), `zeta_deriv(k>=3)`, ordens
   >=1 de `polygamma`, e catálogo de polinômios especiais/Bessel.

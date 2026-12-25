@@ -249,6 +249,47 @@ Catálogo 67→69 funcs (bump PROPOSITAIS). Corpus 374–376. Sem CMD histórico
 como grad/det; aninhamento sob aritmética estrutural segue a política da casa (simplificação de
 somatórios Q(i) é papel de complex_expand, ainda sem face — registrado, não improvisado aqui).
 
+### Faces `[REPL-COV]` — autovalores, LP, polinômios, numéricas e séries
+
+Faces Expressão-própria sobre faces públicas da lib que não tinham comando (medidas
+inalcançáveis pelo REPL; cobertura só-REP de `eigen.cpp` estava a 16%). Sintaxe e
+recusas nomeadas; detalhes e exemplos em `tools/repl_coverage_test.py` (490 casos):
+
+```
+eigenvalues([[1,2],[2,1]])        → list(-1,3)              um por par; multiplicidade via repetição
+                                    (ordem de structural_order da lib)
+eigenvectors([[2,0],[0,3]])       → list(list(1,0),list(0,1))  primeira base de cada par; base vazia
+                                    (ausência geométrica honesta) ⇒ <eigenspace_basis_unproven>
+charpoly([[2,0],[0,3]], x)        → (x - 5) * x + 6         det(x·I − A); recusa <charpoly_requires_square>
+                                    se não-quadrada, <charpoly_variable_not_symbol> se a variável não é símbolo
+lp_minimize([3,2], [[1,2],[2,1]], [6,8], [at_most, at_most])
+                                  → list(list(0,0),0)        list(solução, valor do objetivo); sentidos são
+                                    símbolos at_least/equal/at_most; maximize nega o custo; status não-ótimo
+                                    ⇒ recusa <infeasible>/<unbounded>/<not-supported> (literal da lib)
+gcd(x^2-1, x^2-3*x+2)             → x - 1                   polynomial_gcd; inteiros via igcd (gcd(12,18) → 6)
+numerator(x/(x+1)) / denominator   → x / x + 1              ausência ⇒ <fraction_part_absent>
+degree(x^3+2*x, x)                → 3                       tríestado: <degree_not_polynomial> / <degree_zero_polynomial>
+coefficient(x^3+2*x, x[, n])      → 2                       ausência ⇒ <coefficient_absent>
+collect(x^2+3*x+2*x^2, x)         → 3*x^2 + 3*x
+part(x+2, 1) / part([10,20,30], 2) → x / 20                 Index::position base 1; <part_index_out_of_range>
+                                    fora de alcance; <part_index_not_integer> fora de ℤ
+groebner([x+y-3, x-y-1], [x, y])  → list(list((x==2),(y==1)))  equações nuas viram == 0; base [1] ⇒ list() (vazio provado)
+find_maximum(-x^2+3, x)           → 3                       espelho de optimize (valor, rótulo honesto)
+roots_system([x^2-1, y^2-1], [x, y]) → list(list(-1,-1),...)  produto cartesiano; 1 polinômio ⇒ lista de raízes
+ndsolve(y, y, x, 0, 1, 1)         → list(list(0,1), list(1/10, ...), ...)  RHS y'=f(x,y) em y/x puros;
+                                    list de pares [x_i, y_i] (sistemas: [x_i, y_i, z_i])
+ode_series([1, 0, 1], [A, B])     → A + B*x - 1/2*A*x^2 + ...  Σ c_k·y^(k) = 0 em série; 3º arg opcional [ponto, termos]
+logistic(1, 10)                   → y = 10/(1+C1·e^{-x})    família canônica verificada por substituição
+transform(0+x, algebraic)         → x                       conjuntos: algebraic|polynomial|rational|trigonometric|
+                                    complex|special_function; desconhecido ⇒ <transform_ruleset_unknown>
+```
+
+Nomes de função especiais agora no catálogo: `zeta`, `polygamma`, `binomial`
+(dobra exata para inteiros 0≤k≤n≤2000), `harmonic_number`, `zeta_deriv`, e os
+aliases definicionais `sec`/`csc` (padrão `[HYP-ALIAS]`, fábricas da lib).
+`numv(si(x))`/`numv(ei(x))` digitizam (Si corrigido: a recorrência antiga era a do
+sin; Ei por série + fração continuada de Lentz p/ x<−12).
+
 ### Cálculo multivariado — `[UI-R1/MULTIVAR]` onda R1 (grad/jac/hess/divergence/curl/scalar_curl/classify_critical_point)
 
 Faces Expressão-própria das 8 portas do SPRINT-1 lib (`include/symmath/calculus/vector_ops.hpp`),
