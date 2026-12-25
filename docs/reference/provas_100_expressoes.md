@@ -1,3 +1,5 @@
+> **Status (revisão 2026-12-25, HEAD `32b52bad`):** especificação de conformidade (vereditos esperados); estado atual do motor está nos testes pinados, não nesta tabela de origem.
+
 # 100 expressões para o CAS provar — especificação de conformidade
 
 Origem: definição do usuário (2026-12-13), organizada por capítulos do livro.

@@ -1,3 +1,5 @@
+> **Status: **executado** (Fases 1–9, 2026-12-23, `778149b3`) — baseline e resultados em `MUTATION_BASELINE.md`, `SURVIVING_MUTANTS_ANALYSIS.md`, `tools/mutation/*_results.json`. Registro histórico; não usar como estado vigente.**
+
 # Comprehensive Semantic and Mathematical Mutation Testing for a Computer Algebra System
 
 ## 1. Mission

@@ -1,3 +1,5 @@
+> **Status (revisão 2026-12-25, HEAD `32b52bad`):** contrato vigente; `apply_at_levels` segue em `src/engine/patterns.cpp:618` sem conferência de aridade (decisão A mantida).
+
 # Contrato — aridade de lambda em `apply_at_levels` (ROAD-003, docs-first)
 
 > Slice docs-first recomendado pela triagem do roadmap v0.4 (§2.3) e pela fila ROAD-003 de

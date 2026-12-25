@@ -1,5 +1,12 @@
 # FUTURE — não-equivalências SymPy → SymMath
 
+> **Concluídos e removidos das seções abaixo (2026-12-25, HEAD `32b52bad`):**
+> §15 `Permanent` de matriz — implementado por Ryser em `src/linalg/solve.cpp:1135`
+> (`3d238ff6`). §29 (zeta/derivadas) já estava marcado como implementado.
+> Dobra simbólica de `gamma`/`beta`/`digamma`/`zeta_deriv` k=1–2 e faces
+> de REPL de autovalores/LP/ndsolve etc. constam como "Feito" nas seções
+> correspondentes (§21).
+
 Casos lidos nos testes do SymPy (master `1526a2d`) que **não são equivalentes**
 no motor SymMath: ou o comportamento diverge por decisão de contrato, ou a
 capacidade ainda não existe. Não viram pin verde em `tests/sympy_parity_test.cpp`
@@ -145,14 +152,6 @@ Inventário completo e progresso: `docs/sympy_parity_tracker.md`.
 - Natureza: `CAPABILITY_GAP`. **Futuro:** `expand_log` sob hipóteses de
   positividade declaradas.
 
-## 15. `Permanent` de matriz
-
-- SymPy (`matrices/expressions/tests/test_determinant.py`): `per(ones(3,3)) == 6`;
-  `per` da matriz 3×3 de `test_determinant` vale 103.
-- SymMath: não há API de permanente (só `determinant`).
-- Natureza: `CAPABILITY_GAP` de conveniência. **Futuro:** `permanent` sobre
-  `Matrix` (exaustivo com teto de dimensão declarado, ou via inclusão-exclusão).
-
 ## 16. Trigonometria: valores notáveis fora da grade, simetria e ângulo duplo
 
 - SymPy (`test_trigonometric.py`): `sin(pi/3) == sqrt(3)/2`, `sin(pi/12)`,
@@ -293,8 +292,9 @@ Inventário completo e progresso: `docs/sympy_parity_tracker.md`.
   produto de delta de Kronecker, algoritmo de Gosper e adivinhação de
   somas por padrões.
 - SymMath (medido): não há `singularities()` (só `classify_continuity_at`
-  por laterais); Euler-Maclaurin e AccumBounds já registrados como
-  adiados em `docs/gaps.md` §B5/§FUTURE 5; sem finite-diff, Delta,
+  por laterais); Euler-Maclaurin para somas infinitas segue adiado em `docs/gaps.md` §B5
+  (a Euler–Maclaurin de `zeta`/`zeta_deriv` já existe em `num_detail.cpp`);
+  AccumBounds registrado em §5; sem finite-diff, Delta,
   Gosper ou Guess.
 - Natureza: `CAPABILITY_GAP`. **Futuro:** `singularities` via raízes de
   denominadores (solver já existe) e os itens de B5.
@@ -366,7 +366,8 @@ reabrir só se o SymMath ganhar a superfície correspondente.
   de Bernoulli (alvo ~1 MB de ROM); pares negativos viram 0 sem consultar
   Bernoulli (qualquer magnitude). Excesso de orçamento/overflow preserva a
   expressão exata — nunca cai silenciosamente para `double`. Subir p/ 50 só
-  após medir ROM e intermediários.
+  após medir ROM e intermediários. **Feito:** budget 20 → 50 medido
+  (`cb20762e`); zeta numérica via reflexão p/ s<0 no mesmo lote.
 - **Polo:** a Euler–Maclaurin separa o polo como `1/h + expm1(-h·ln N)/h`
   (h=s−1), sem subtrair números enormes; a cota numérica inclui a
   propagação da quantização do argumento double (`|ζ′|~1/h²`), e

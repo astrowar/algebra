@@ -8,6 +8,7 @@
 // caminho. Com SYMMATH_NO_IO nem as sobrecargas são declaradas: quem precisa de saída usa
 // format_into(expr, buffer, capacidade), que escreve sem alocação.
 #include "internal/ast_args.hpp"
+#include "internal/positivity.hpp"  // R3/SC-45: núcleo único de provably_positive
 #include "internal/unreachable.hpp"
 #include "symmath/algebra/factor.hpp"  /* factor(): raízes afins de nonzero(P) na impressão */
 #include "symmath/core/format.hpp"
@@ -62,31 +63,12 @@ void dump_two_operand_call(const Expression& expression, Buffer& out) {
   out.character(')');
 }
 
-// Positivo PROVADO por leitura estrutural (sem inferência): racional > 0,
-// constante pi/e, potência de base positiva provada com expoente racional > 0,
-// ou produto de fatores positivos. Símbolos e Fn de sinal desconhecido
-// retornam false (disciplina D28: não inventa forma).
-static bool provably_positive(const Expression& e) {
-  switch (e.type()) {
-    case NodeType::Rational:
-      return e.rational_value().sign() > 0;
-    case NodeType::Constant:
-      return is_constant_named(e, "pi") || is_constant_named(e, "e");
-    case NodeType::Pow: {
-      if (ast_arg_count(e) != 2u || ast_arg_at(e, 1).type() != NodeType::Rational) return false;
-      return ast_arg_at(e, 1).rational_value().sign() > 0 && provably_positive(ast_arg_at(e, 0));
-    }
-    case NodeType::Mul: {
-      if (ast_arg_count(e) == 0) return false;
-      for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(e); ++ast_arg_i) {
-        if (!provably_positive(ast_arg_at(e, ast_arg_i))) return false;
-      }
-      return true;
-    }
-    default:
-      return false;
-  }
-}
+// Positivo PROVADO por leitura estrutural (sem inferência): delega ao
+// núcleo único `internal/positivity.hpp` (R3/SC-45, decisão do dono —
+// contrato forte: Pow de base positiva com expoente racional QUALQUER).
+// Fn (incl. exp(u)) fica de fora aqui por decisão de apresentação: o
+// colapso de `-1` no dump só vale para o núcleo racional/pi/e/Pow/Mul.
+static bool provably_positive(const Expression& e) { return provably_positive_core(e); }
 
 // Mul parentizado: '(mul(...))' em vez de 'mul(...)i' — o pretty textual do REPL lê
 // o grupo e o 'i' solto como multiplicação; sem parênteses a linha caía no fallback verbatim.

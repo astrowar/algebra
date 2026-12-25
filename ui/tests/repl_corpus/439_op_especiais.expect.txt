@@ -1914,7 +1914,7 @@ condicoes:
 metodo:fn_digitizada
 precisao:solicitada=16;efetiva=14
 arredondamento:ieee754-round-nearest
-erro_acotado:max=3.4e-15
+erro_acotado:max=9.9e-16
 numv(sin(7) * pi)[aproximado] <machine-approximation> ~2.063984
 condicoes:
 metodo:produto_valores_parciais
@@ -1926,6 +1926,6 @@ condicoes:
 metodo:fn_digitizada
 precisao:solicitada=16;efetiva=14
 arredondamento:ieee754-round-nearest
-erro_acotado:max=2.0e-15
-numv(ei(1))recusado: operacao nao suportada pelo motor
+erro_acotado:max=5.8e-16
+numv(ei(1))[aproximado] ~1.895118
 numv(log(-1))ausente: o motor nao produziu resultado matematico

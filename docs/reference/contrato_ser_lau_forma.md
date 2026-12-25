@@ -1,3 +1,5 @@
+> **Status (revisão 2026-12-25, HEAD `32b52bad`):** decisão **implementada** conforme adotado (árvore aditiva com expoentes negativos no `expression` existente — ver `series.hpp:72`); documento mantido como registro da decisão.
+
 # Contrato SER-LAU — forma do dado Laurent (decisão registrada ANTES do código)
 
 Data: 2026-12-14 · Frente: impl-calculo (lote FASE-B cálculo/séries/integrais) · ID backlog: SER-LAU

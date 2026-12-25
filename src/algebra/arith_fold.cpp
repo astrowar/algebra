@@ -9,6 +9,7 @@
 #include "internal/ast_args.hpp"
 #include "internal/notable_angles.hpp"
 #include "internal/node_build.hpp"
+#include "internal/rat_detail.hpp"   // detail::literal_rational_of (dono único, R1/SC-41)
 #include "internal/poly_canon.hpp"
 #include "internal/special_values.hpp"   // pi_scaled (versão única)
 #include "numeric/num_detail.hpp"
@@ -55,7 +56,7 @@ Expression subst_node(const Expression& expr, const Expression& var, const Expre
 //     emitidos na ordem de primeira aparição: x+x -> 2x, x²+x² -> 2x², 2x+3x -> 5x,
 //     x+(x+1) -> 2x+1 (o achatamento traz o +1 para fora do parêntese); cancelamento total
 //     faz o termo sumir (x + (-x) -> 0);
-//   * FRONTEIRA ASSINTÓTICA (docs/TODO.md §INT-PAR, docs/trace_design.md §4): termos que
+//   * FRONTEIRA ASSINTÓTICA (§INT-PAR, docs/trace_design.md §4): termos que
 //     contêm um nó O(...) (FnKind::BigO) NUNCA são fundidos — seguem a deduplicação estrutural
 //     pura de sempre, preservando a absorção O(x²)+O(x²) = O(x²) sobre a qual series e
 //     truncate_to_order dependem. Formas não-canonicalizáveis (expoente fraco etc.) também
@@ -480,35 +481,6 @@ Expression fold_product(const std::vector<Expression>& factors) {   // [CONSTREF
   return rest.size() == 1 ? rest.front() : make_mul(rest);
 }
 
-// Racional literal de uma forma FECHADA em aritmética racional pura (Rational, Add/Mul de
-// literais, Pow de inteiro por inteiro): lê a forma do parser sem tocar símbolos/constantes.
-// Usada só para reconhecer expoente/base literais em fold_rational_powers.
-std::optional<Rational> literal_rational_of(const Expression& expr) {
-  if (const auto value = expr.try_rational()) return value;
-  if (expr.type() == NodeType::Add || expr.type() == NodeType::Mul) {
-    Rational acc{expr.type() == NodeType::Add ? 1 : 0};
-    bool first = true;
-    for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
-      const auto part = literal_rational_of(ast_arg_at(expr, i));
-      if (!part) return std::nullopt;
-      acc = first ? *part
-                  : expr.type() == NodeType::Add ? canon_rat_add(acc, *part)
-                                                 : canon_rat_mul(acc, *part);
-      first = false;
-    }
-    return acc;
-  }
-  if (expr.type() == NodeType::Pow && ast_arg_count(expr) == 2) {
-    const auto base = literal_rational_of(ast_arg_at(expr, 0));
-    const auto power = literal_rational_of(ast_arg_at(expr, 1));
-    if (!base || !power || !power->is_integer() ||
-        !power->numerator().fits_long_long())
-      return std::nullopt;
-    return num_detail::exact_power(*base, power->numerator().to_long_long());
-  }
-  return std::nullopt;
-}
-
 Expression fold_rational_powers(const Expression& expr) {
   if (expr.is_null() || ast_arg_count(expr) == 0) return expr;
   std::vector<Expression> children;
@@ -523,8 +495,8 @@ Expression fold_rational_powers(const Expression& expr) {
   Expression rebuilt = changed ? Expression(rebuild_node(expr, children, "fold_rational_powers"))
                                : expr;
   if (rebuilt.type() != NodeType::Pow || ast_arg_count(rebuilt) != 2) return rebuilt;
-  const auto base = literal_rational_of(ast_arg_at(rebuilt, 0));
-  const auto power = literal_rational_of(ast_arg_at(rebuilt, 1));
+  const auto base = detail::literal_rational_of(ast_arg_at(rebuilt, 0));
+  const auto power = detail::literal_rational_of(ast_arg_at(rebuilt, 1));
   if (!base || !power) return rebuilt;
   if (base->is_zero() && power->is_zero()) return rebuilt;   // 0^0: política DEC-09 (indeterminado)
   if (power->is_integer() && !power->numerator().fits_long_long()) return rebuilt;

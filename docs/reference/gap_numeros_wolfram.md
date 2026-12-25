@@ -1,3 +1,5 @@
+> **Status (revisão 2026-12-25, HEAD `32b52bad`):** matriz medido em HEAD `104f217`. Desde então: avaliação numérica de complexos (N06 — `numv(√(−1))`, `numv(exp(I·π/2))`) e o comentário "Stub" de `value.hpp` (N14) foram corrigidos. Parser público de literais (N22), dígitos/bases (N21) e álgebra de intervalos (N23) seguem ausentes.
+
 # GAP — Cobertura da implementação NUMÉRICA vs tutorial Wolfram `Numbers.html`
 
 Missão: verificar honestamente a capacidade numérica do SymMath frente à referência externa

@@ -1,3 +1,5 @@
+> **Status (revisão 2026-12-25, HEAD `32b52bad`):** snapshot medido em `381389f` — a fila §3 foi re-verificada: **C2** (`sin²/cos²` afim), **C3** (hiperbólicas afins) e **C7** (`x²/(ax+b)²`) já fecham; **C1** (`1/cos(2x+1)`), **C4** (`√(9−4x²)`), **C5** (produto→soma) e **C6** (`log²(afim)`) seguem recusados. O resultado central (zero erros silenciosos em 2048 casos) segue como registro da medição.
+
 # Fronteira de cobertura de integrais INDEFINIDAS — medição empírica (Entregáveis 1+2)
 
 > Missão ordenada pelo dono: *"não sei se uma integral que seria resolvida pela engine vai mesmo

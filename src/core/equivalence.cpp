@@ -8,6 +8,7 @@
 #include "internal/ast_args.hpp"
 #include "internal/node_build.hpp"
 #include "internal/poly_canon.hpp"
+#include "internal/rat_detail.hpp"   // detail::literal_rational_of (dono único, R1/SC-41)
 #include "internal/trig_identities.hpp"
 #include "numeric/num_detail.hpp"   // num_detail::exact_power/exact_rational_power (dono da exatidão)
 #include "symmath/core/constants.hpp"   // imaginary_unit, is_constant_named
@@ -43,31 +44,6 @@ bool within_work_budget(const Expression& left, const Expression& right, std::si
 // exata E o ângulo (expoente·π) cai em múltiplo de π/2 (cos/sin racionais) — ex.: (-1)^(1/2)=I,
 // (-4)^(1/2)=2I, (-1)^(-1/2)=-I. Ângulo fora da grade (ex.: (-8)^(1/3) = 1 + i√3) permanece
 // ausência honesta. exp(I·c·π) principal segue a mesma grade: exp(I·π/2)=I, exp(I·π)=-1.
-std::optional<Rational> literal_rational_of(const Expression& expr) {
-  if (const auto value = expr.try_rational()) return value;
-  if (expr.type() == NodeType::Add || expr.type() == NodeType::Mul) {
-    Rational acc{expr.type() == NodeType::Add ? 1 : 0};
-    bool first = true;
-    for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
-      const auto part = literal_rational_of(ast_arg_at(expr, i));
-      if (!part) return std::nullopt;
-      acc = first ? *part
-                  : expr.type() == NodeType::Add ? canon_rat_add(acc, *part)
-                                                 : canon_rat_mul(acc, *part);
-      first = false;
-    }
-    return acc;
-  }
-  if (expr.type() == NodeType::Pow && ast_arg_count(expr) == 2) {
-    const auto base = literal_rational_of(ast_arg_at(expr, 0));
-    const auto power = literal_rational_of(ast_arg_at(expr, 1));
-    if (!base || !power || !power->is_integer() ||
-        !power->numerator().fits_long_long())
-      return std::nullopt;
-    return num_detail::exact_power(*base, power->numerator().to_long_long());
-  }
-  return std::nullopt;
-}
 
 // Resíduo de c módulo 2 em aritmética racional exata (piso via divisão de Integer).
 Rational angle_residue_mod2(const Rational& c) {
@@ -111,8 +87,8 @@ Expression fold_principal_powers(const Expression& expr) {
   Expression rebuilt = changed ? Expression(rebuild_node(expr, children, "fold_principal"))
                                : expr;
   if (rebuilt.type() == NodeType::Pow && ast_arg_count(rebuilt) == 2) {
-    const auto base = literal_rational_of(ast_arg_at(rebuilt, 0));
-    const auto power = literal_rational_of(ast_arg_at(rebuilt, 1));
+    const auto base = detail::literal_rational_of(ast_arg_at(rebuilt, 0));
+    const auto power = detail::literal_rational_of(ast_arg_at(rebuilt, 1));
     if (base && power && base->is_zero() && power->is_zero()) return rebuilt;   // 0^0: DEC-09
     if (base && power && power->is_integer() && power->numerator().fits_long_long())
       if (const auto value = num_detail::exact_power(*base, power->numerator().to_long_long()))
@@ -143,7 +119,7 @@ Expression fold_principal_powers(const Expression& expr) {
     for (const Expression& factor : factors) {
       if (is_constant_named(factor, "I")) { saw_i = true; continue; }
       if (is_constant_named(factor, "pi")) { saw_pi = true; continue; }
-      if (const auto literal = literal_rational_of(factor)) {
+      if (const auto literal = detail::literal_rational_of(factor)) {
         coefficient = canon_rat_mul(coefficient, *literal);
         continue;
       }

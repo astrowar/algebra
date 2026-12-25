@@ -1,3 +1,5 @@
+> **Status (revisão 2026-12-25, HEAD `32b52bad`):** especificação + medição em HEAD `89fb390` (build-f3). Os vereditos esperados seguem como especificação; a coluna "Medido" é snapshot da época — estado atual nos testes pinados.
+
 # MATRIZ DE SÉRIES 76 — básicos e pegadinhas
 
 > Irmã das matrizes def56/cross39. Vereditos esperados derivados À MÃO pelo usuário =

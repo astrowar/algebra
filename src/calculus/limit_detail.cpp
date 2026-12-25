@@ -1,6 +1,7 @@
 // limit_detail.cpp — ver limit_detail.hpp. Aritmetica racional via internal/poly_canon
 // (campos canon_rat_* e CanonPoly); nenhuma segunda verdade numerica vive aqui.
 #include "internal/ast_args.hpp"
+#include "internal/positivity.hpp"  // R3/SC-45: núcleo único de provably_positive
 #include "calculus/limit_detail.hpp"
 
 #include <algorithm>
@@ -921,22 +922,12 @@ bool provably_nonzero(const Expression& expr) {
   return expr.type() == NodeType::Fn && expr.fn_kind() == FnKind::Exp && ast_arg_count(expr) == 1;
 }
 
-// Provaveis positivos: racional > 0, constante pi/e, potencia racional de base provavel,
-// produto de fatores provaveis, exp(u). Conservador: qualquer forma fora disso e incerto.
+// Provaveis positivos: núcleo único `internal/positivity.hpp` (R3/SC-45)
+// MAIS `exp(u)` — extensão deste canal de auditoria de domínio apenas
+// (Log/Pow em limites); a impressão não a adota (decisão de apresentação,
+// ver positivity.hpp). Qualquer forma fora disso é incerta.
 bool provably_positive(const Expression& expr) {
-  if (const auto rat = expr.try_rational()) return !rat->is_negative() && !rat->is_zero();
-  if (expr.type() == NodeType::Constant)
-    return is_constant_named(expr, "pi") || is_constant_named(expr, "e");
-  if (expr.type() == NodeType::Pow && ast_arg_count(expr) == 2) {
-    const auto exp = ast_arg_at(expr, 1).try_rational();
-    return exp.has_value() && provably_positive(ast_arg_at(expr, 0));
-  }
-  if (expr.type() == NodeType::Mul) {
-    if (ast_arg_count(expr) == 0) return false;
-    for (std::size_t i = 0; i < ast_arg_count(expr); ++i)
-      if (!provably_positive(ast_arg_at(expr, i))) return false;
-    return true;
-  }
+  if (provably_positive_core(expr)) return true;
   return expr.type() == NodeType::Fn && expr.fn_kind() == FnKind::Exp && ast_arg_count(expr) == 1;
 }
 

@@ -638,13 +638,15 @@ void collect_factors(const Expression& node, std::vector<Expression>& out) {
 }
 
 // Travessia rasa da AST (size_ledger §8 @7c424ce — mesma diretriz do resto desta unidade).
-void collect_denominators(const Expression& node, std::vector<Expression>& out) {
+// [R4/SC-46] Renomeado de `collect_denominators`: coleta bases de potências negativas
+// com símbolo livre (não os denominadores de `algebra_detail::collect_denominators`).
+void collect_negative_power_bases(const Expression& node, std::vector<Expression>& out) {
   if (negative_power_of(node) && has_free_symbol(ast_arg_at(node, 0))) {
     push_unique(out, ast_arg_at(node, 0));
     return;
   }
   for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i)
-    collect_denominators(ast_arg_at(node, ast_arg_i), out);
+    collect_negative_power_bases(ast_arg_at(node, ast_arg_i), out);
 }
 
 // Ordem DECLARADA de determinismo C1: integer(param) primeiro, depois nonzero dos fatores da
@@ -655,8 +657,8 @@ Assumptions zeros_conditions(const Expression& param, const SymbolicLinear& line
   Assumptions conditions = Assumptions{}.with(integer(param));
   std::vector<Expression> divisors;
   collect_factors(linear.slope, divisors);
-  collect_denominators(linear.slope, divisors);
-  if (!linear.offset.is_null()) collect_denominators(linear.offset, divisors);
+  collect_negative_power_bases(linear.slope, divisors);
+  if (!linear.offset.is_null()) collect_negative_power_bases(linear.offset, divisors);
   for (const Expression& divisor : divisors)
     conditions = conditions.with(detail::nonzero_canonical(divisor));
   return conditions;

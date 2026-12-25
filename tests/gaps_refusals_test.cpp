@@ -1,0 +1,141 @@
+// gaps_refusals — pins dos gaps HONESTOS B1–B3/B5 (docs/gaps.md) como
+// contrato de recusa nomeada. Ausência honesta NÃO é bug: o pin fixa que
+// o motor recusa com motivo distinguível (nunca publica palpite), e que
+// os casos vizinhos resolvidos continuam resolvidos. Estado medido
+// contra o motor rebuildado (2026-12-25); se um gap for implementado,
+// ESTE teste é o que deve ser atualizado — deliberadamente, não por
+// regeneração silenciosa.
+#include "harness.hpp"
+
+#include <symmath/calculus/integrate.hpp>
+#include <symmath/linalg/linear_programming.hpp>
+#include <symmath/numeric/optimize.hpp>
+#include <symmath/numeric/sum.hpp>
+#include <symmath/solver/solve.hpp>
+
+using namespace symmath;
+using namespace symmath::testing;
+
+namespace {
+
+Expression fn1(FnKind kind, const Expression& arg) {
+  return make_fn(kind, std::vector<Expression>{arg});
+}
+
+void test_b1_constraints_refused() {
+  group("gap_b1_restricoes");
+  // n_minimize com restrições: recusa nomeada, busca nem começa.
+  const OptimizationResult constrained =
+      n_minimize(make_pow(symbol("x"), number(2)), {symbol("x")},
+                 {cond_geq(symbol("x"), number(2))});
+  check(constrained.status == NumericStatus::NotConverged &&
+            constrained.failure == FailureKind::NotSupported &&
+            constrained.reason != nullptr &&
+            std::string(constrained.reason) == "unsupported_constraints",
+        "n_minimize com x>=2: unsupported_constraints (não NotConverged mudo)");
+  // Sem restrições o mesmo problema converge (o gap é a restrição, não o método).
+  const OptimizationResult free_min = n_minimize(make_pow(symbol("x"), number(2)), {symbol("x")}, {});
+  check(free_min.status == NumericStatus::Converged && free_min.failure == FailureKind::None &&
+            free_min.reason == nullptr,
+        "n_minimize irrestrito x²: converge (contraste com o gap)");
+  // LP: sentidos de dimensão errada => InvalidArgument; irrestrito (min -x
+  // s.t. x>=1) publica Unbounded com prova de status, não falha.
+  LinearProgram mismatch;
+  mismatch.cost = {number(1)};
+  mismatch.constraints = value_of(Matrix::from_rows({{number(1)}}));
+  mismatch.rhs = {number(2)};
+  mismatch.senses = {ConstraintSense::AtLeast, ConstraintSense::AtMost};
+  const LpResult bad = linear_programming(mismatch);
+  check(bad.failed() && bad.failure == FailureKind::InvalidArgument &&
+            bad.status == LpStatus::Unknown,
+        "LP sentidos 2 para 1 restrição: InvalidArgument");
+  LinearProgram unbounded;
+  unbounded.cost = {number(-1)};
+  unbounded.constraints = value_of(Matrix::from_rows({{number(1)}}));
+  unbounded.rhs = {number(1)};
+  unbounded.senses = {ConstraintSense::AtLeast};
+  const LpResult unbounded_result = linear_programming(unbounded);
+  check(!unbounded_result.failed() && unbounded_result.status == LpStatus::Unbounded,
+        "LP min -x s.t. x>=1: Unbounded (status, não falha)");
+  LinearProgram bounded;
+  bounded.cost = {number(1)};
+  bounded.constraints = value_of(Matrix::from_rows({{number(1)}}));
+  bounded.rhs = {number(1)};
+  bounded.senses = {ConstraintSense::AtLeast};
+  const LpResult optimal = linear_programming(bounded);
+  check(optimal.status == LpStatus::Optimal && optimal.failure == FailureKind::None &&
+            equivalent(optimal.objective, number(1)),
+        "LP min x s.t. x>=1: ótimo 1 (fronteira)");
+}
+
+void test_b2_non_elementary_refused() {
+  group("gap_b2_integrais_nao_elementares");
+  const IntegrationResult sin_exp = integrate(fn1(FnKind::Sin, exp(symbol("x"))), symbol("x"));
+  check(!sin_exp.resolved() && sin_exp.value.is_null() &&
+            sin_exp.status == IntegrationStatus::Unevaluated,
+        "∫sin(exp(x)) dx: Unevaluated (não elementar, sem palpite)");
+  const IntegrationResult erf_sq = integrate(fn1(FnKind::Erf, make_pow(symbol("x"), number(2))),
+                                             symbol("x"));
+  check(!erf_sq.resolved() && erf_sq.value.is_null() &&
+            erf_sq.status == IntegrationStatus::Unevaluated,
+        "∫erf(x²) dx: Unevaluated (erf só tem primitiva afim)");
+}
+
+void test_b3_transcendental_frontier() {
+  group("gap_b3_transcendental");
+  const Expression x = symbol("x");
+  // exp(sin x) == exp(sin 1): reduziria a sin(x) = 1 + 2πik (indecidível
+  // aqui) => recusa tipada, sem soluções publicadas.
+  const SolutionSet exp_sin = solve(
+      {cond_equal(exp(fn1(FnKind::Sin, x)), exp(fn1(FnKind::Sin, number(1))))}, {x});
+  check(exp_sin.empty() && exp_sin.failure == FailureKind::NotSupported,
+        "exp(sin(x))==exp(sin(1)): recusa NotSupported, sem soluções");
+  // log(x+1) == c simbólico: faixa de Im(c) indecidível => recusa.
+  const SolutionSet log_symbolic =
+      solve({cond_equal(fn1(FnKind::Log, make_add({x, number(1)})), symbol("c"))}, {x});
+  check(log_symbolic.empty() && log_symbolic.failure == FailureKind::NotSupported,
+        "log(x+1)==c simbólico: recusa NotSupported");
+  // sin(x²)==0: parcial honesto — publica só x=0 com status Unknown
+  // (a família ±√(kπ) não é fingida como completa).
+  const SolutionSet sin_sq = solve({cond_equal(fn1(FnKind::Sin, make_pow(x, number(2))), number(0))},
+                                   {x});
+  check(sin_sq.status == SolveStatus::Unknown && sin_sq.size() == 1 &&
+            sin_sq.failure == FailureKind::None,
+        "sin(x²)==0: parcial Unknown com só x=0 (família não fingida)");
+  // exp(x³)==exp(1): JÁ RESOLVIDO — família paramétrica por ramos
+  // (3 cubos de e^{1+2πik}); pin contra regressão ao gap histórico.
+  const SolutionSet exp_cubic =
+      solve({cond_equal(exp(make_pow(x, number(3))), exp(number(1)))}, {x});
+  check(exp_cubic.status == SolveStatus::Complete && exp_cubic.size() == 3,
+        "exp(x³)==exp(1): Complete com 3 soluções por ramos (gap fechado)");
+}
+
+void test_b5_euler_maclaurin_refused() {
+  group("gap_b5_euler_maclaurin");
+  NSumOptions opt;
+  opt.method = SumMethod::EulerMaclaurin;
+  const NSumResult em = n_sum(make_pow(rational(1, 2), symbol("k")), symbol("k"), number(0),
+                              positive_infinity(), number(1), opt);
+  check(!em.converged() && em.status == NumericStatus::NotConverged &&
+            em.failure == FailureKind::NotSupported &&
+            std::string(sum_method_name(SumMethod::EulerMaclaurin)) == "euler-maclaurin",
+        "n_sum EulerMaclaurin explícito: NotConverged nomeado (método declarado, não implementado)");
+  // Auto sobre a mesma série geométrica publica via outro método — o gap
+  // é o método explícito, não a soma.
+  const NSumResult auto_sum =
+      n_sum(make_pow(rational(1, 2), symbol("k")), symbol("k"), number(0), positive_infinity());
+  check(auto_sum.converged() && auto_sum.method_used != SumMethod::EulerMaclaurin,
+        "n_sum geométrica em Auto: publica por método efetivo diverso");
+}
+
+}  // namespace
+
+int symmath_suite_gaps_refusals() {
+  test_b1_constraints_refused();
+  test_b2_non_elementary_refused();
+  test_b3_transcendental_frontier();
+  test_b5_euler_maclaurin_refused();
+  return report("gaps_refusals OK");
+}
+
+SYM_MATH_REGISTER("gaps_refusals", "gaps_refusals", symmath_suite_gaps_refusals)

@@ -4,8 +4,10 @@
 #include <algorithm>
 #include <utility>
 
+#include "internal/ast_args.hpp"
 #include "internal/poly_canon.hpp"
 #include "internal/trace.hpp"
+#include "numeric/num_detail.hpp"   // num_detail::exact_power
 
 namespace symmath {
 namespace detail {
@@ -63,6 +65,54 @@ void fill_solution_and_nullspace(ExactGauss& result, const RrefResult& reduced, 
 std::optional<Rational> try_rational_entry(const Expression& value) {
   if (value.is_null() || value.type() != NodeType::Rational) return std::nullopt;
   return value.rational_value();
+}
+
+std::optional<Rational> literal_rational_of(const Expression& expr) {
+  if (const auto value = expr.try_rational()) return value;
+  if (expr.type() == NodeType::Add || expr.type() == NodeType::Mul) {
+    Rational acc{expr.type() == NodeType::Add ? 1 : 0};
+    bool first = true;
+    for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
+      const auto part = literal_rational_of(ast_arg_at(expr, i));
+      if (!part) return std::nullopt;
+      acc = first ? *part
+                  : expr.type() == NodeType::Add ? canon_rat_add(acc, *part)
+                                                 : canon_rat_mul(acc, *part);
+      first = false;
+    }
+    return acc;
+  }
+  if (expr.type() == NodeType::Pow && ast_arg_count(expr) == 2) {
+    const auto base = literal_rational_of(ast_arg_at(expr, 0));
+    const auto power = literal_rational_of(ast_arg_at(expr, 1));
+    if (!base || !power || !power->is_integer() ||
+        !power->numerator().fits_long_long())
+      return std::nullopt;
+    return num_detail::exact_power(*base, power->numerator().to_long_long());
+  }
+  return std::nullopt;
+}
+
+std::optional<Integer> integer_nth_root(const Integer& value, unsigned degree, long long budget) {
+  if (value.is_zero()) return Integer{0};
+  if (value.is_negative() || degree < 2) return std::nullopt;
+  Integer low{1}, high = value;
+  for (long long spent = 0; low <= high && spent <= budget; ++spent) {
+    const Integer mid = (low + high) / Integer{2};
+    const Integer power = mid.pow(degree);
+    if (power == value) return mid;
+    if (power < value) low = mid + Integer{1};
+    else high = mid - Integer{1};
+  }
+  return std::nullopt;   // orcamento esgotado ou raiz nao-exata: ausencia honesta, nao truncamento
+}
+
+std::optional<Rational> rational_nth_root(const Rational& value, unsigned degree, long long budget) {
+  if (value.is_negative()) return std::nullopt;   // defensivo: caller so passa c^q com c>=0
+  const auto num = integer_nth_root(value.numerator(), degree, budget);
+  const auto den = integer_nth_root(value.denominator(), degree, budget);
+  if (!num || !den) return std::nullopt;
+  return Rational(*num, *den);
 }
 
 std::optional<RatVec> try_rational_vector(const Vector& vector) {

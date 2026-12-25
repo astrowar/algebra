@@ -922,25 +922,14 @@ std::optional<Expression> equation_as_function(const Expression& entry) {
   return entry.is_null() ? std::nullopt : std::optional<Expression>(entry);
 }
 
-namespace {
-void collect_symbols(const Expression& expr, std::vector<Identifier>& out) {
-  if (expr.is_null()) return;
-  if (expr.type() == NodeType::Symbol) {
-    const Identifier id = expr.symbol_identity();
-    for (const Identifier& seen : out)
-      if (seen == id) return;   // dedupe por identidade (não por texto: ver finding F11)
-    out.push_back(id);
-  }
-  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expr); ++ast_arg_i) {
-    const Expression child = ast_arg_at(expr, ast_arg_i);
-    collect_symbols(child, out);
-  }
-}
-}  // namespace
-
 std::vector<Identifier> free_symbol_ids(const Expression& expression) {
   std::vector<Identifier> ids;
-  collect_symbols(expression, ids);
+  collect_symbol_nodes(expression, [&ids](const Expression& symbol) {
+    const Identifier id = symbol.symbol_identity();
+    for (const Identifier& seen : ids)
+      if (seen == id) return;   // dedupe por identidade (não por texto: ver finding F11)
+    ids.push_back(id);
+  });
   return ids;
 }
 

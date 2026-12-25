@@ -1,49 +1,82 @@
 # CODE_COVERAGE_BASELINE — Cobertura, alcançabilidade e código morto
 
-Baseline: HEAD `aabc240f` (2026-12-25). Missão `cobertura.md` (Fase 1).
+Baseline: HEAD `32b52bad` (2026-12-25). Missão `cobertura.md` (Fase 1).
+**Correção de método (2026-12-25):** os números desta versão substituem os
+da primeira passada, que misturavam os `.gcda` de todos os builds (o
+`gcovr` sem caminho de busca explícito varre a raiz inteira e soma os
+contadores) e contavam linhas não-código como executáveis. A medição
+abaixo é limpa e reproduzível; o método está registrado para que ninguém
+precise redescobrir o erro.
 
 ## Configuração e infraestrutura
 
 | Build | Flags | Papel |
 |---|---|---|
 | `build/` (`host-dev`) | Release, sem cobertura | Build canônico; 41/41 ctest |
-| `build-cov` | `--coverage -O0` | Cobertura das suítes da lib (41/41) |
-| `ui/build-ui-cov` + `build-repl-cov` | `--coverage -O0` (adapter + lib instrumentados) | Cobertura dirigida pelo REPL (383/394) |
+| `build-cov` | `--coverage -O0` (Debug) | Cobertura das suítes da lib (41/41) |
+| `ui/build-ui-cov` + `build-repl-cov` | `--coverage -O0` (adapter + lib instrumentados) | Cobertura dirigida pelo REPL (`ctest` do adapter, 383/394) |
 | `ui/build-adapter` | Release | Referência de comportamento (383/394) |
 
-Ferramentas: `gcov`/`gcovr`/`lcov` instalados; `tools/cov_report.py` parseia
-`.gcov.json.gz` (formato antigo, sem uso nesta passada — os relatórios foram
-gerados direto com `gcovr --json`).
+Ferramentas: `gcovr` 5.0 (`--json`), `gcov`. Medição: apagar todos os
+`.gcda` do build, reconstruir (`cmake --build <build> -j8`), rodar o
+`ctest` completo do build e só então medir com
+`gcovr --json -o out.json -r <pai> .` **dentro do diretório do build**
+(caminho de busca = o próprio build; sem isso o `gcovr` soma os `.gcda`
+de `build-cov`, `build-repl-cov` e `ui/build-ui-cov` no mesmo arquivo e
+infla os percentuais). Linhas executáveis = linhas sem `gcovr/noncode`;
+branch coberta = `count > 0`. `tools/cov_report.py` parseia o formato
+antigo de `.gcov.json.gz` e não foi usado.
 
 ## Resultados medidos
 
-- **Lib-only** (`build-cov`): **86,5% linhas (31.655/36.577), 67,2% branches**.
-- **Via REPL** (`build-ui-cov` + `build-repl-cov`): **84,7% linhas (40.416/47.689),
-  63,4% branches** sobre `src/` + `ui/` (sem `tests/`/`examples/`/`esp32/`).
-  Os 11 testes que falham são exatamente os 11 goldens pré-existentes do
-  build otimizado (confirmado: mesmo conjunto) — o build de cobertura, quando
-  reconstruído do HEAD atual, é comportamento-idêntico.
-- **UI core** (`ui/build`): 9/10 (`test_session`, banner "86 funcs" defasado).
+- **Lib-only** (`build-cov`): **81,2% linhas (28.688/35.336), 63,0% branches
+  (24.110/38.282)** em `src/`; 81,3% linhas (28.900/35.556) incluindo
+  `include/`.
+- **Via REPL, só `ctest`** (`ui/build-ui-cov` + `build-repl-cov`):
+  `src/` **56,1% linhas (19.440/34.661), 43,5% branches**;
+  `ui/` **84,7% linhas (9.568/11.292), 57,6% branches**;
+  `src/`+`ui/` combinados **63,1% linhas (29.008/45.953), 47,0% branches**.
+- **União lib ∪ REPL** (`src/`): **83,3% linhas (29.471/35.398)** — o REPL
+  via `ctest` quase não adiciona linhas além das suítes da lib; a
+  cobertura via REPL com drivers extras (490 casos de
+  `tools/repl_coverage_test.py` + mutação) é outra medição, registrada em
+  `docs/repl_coverage.md` (não reproduzível com o método acima — ver a nota
+  de correção lá).
+- Os 11 testes que falham no `ctest` do adapter são exatamente os 11
+  goldens pré-existentes do build otimizado (mesmo conjunto, confirmado em
+  `ui/README.md` "Estado medido") — o build de cobertura reconstruído do
+  HEAD é comportamento-idêntico.
+- **UI core** (`ui/build`): 9/10 (`test_session`, banner "86 funcs"
+  defasado — catálogo atual: 123 funções).
 
-## Cobertura por módulo (linhas, lib-only)
+## Cobertura por módulo (linhas; lib-only / via REPL)
 
-| `src/core/` | 2495/3936 (63%) | 2357/3911 (60%) |
-| `src/algebra/` | 4526/7251 (62%) | 4497/7113 (63%) |
-| `src/calculus/` | 8226/13082 (62%) | 8121/13068 (62%) |
-| `src/solver/` | 6512/10348 (62%) | 5493/10067 (54%) |
-| `src/linalg/` | 1842/3411 (54%) | 1341/3411 (39%) |
-| `src/numeric/` | 3214/5119 (62%) | 3209/5119 (62%) |
-| `src/inequalities/` | 1041/1785 (58%) | 1040/1785 (58%) |
-| `src/engine/` | 944/2073 (45%) | 857/2073 (41%) |
-| `src/internal/` | 2606/4274 (60%) | 2556/4274 (59%) |
-| `ui/adapter/` | — | 4497/6202 (72%) |
-| `ui/src/` | — | 3552/5134 (69%) |
+| Módulo | Lib-only | Via REPL |
+|---|---|---|
+| `src/core/` | 2352/2505 (93,9%) | 1503/2466 (60,9%) |
+| `src/algebra/` | 4429/5066 (87,4%) | 2966/4928 (60,2%) |
+| `src/calculus/` | 7886/9312 (84,7%) | 5461/9103 (60,0%) |
+| `src/solver/` | 5135/7124 (72,1%) | 4275/7061 (60,5%) |
+| `src/linalg/` | 1321/2426 (54,5%) | 635/2359 (26,9%) |
+| `src/numeric/` | 3180/3548 (89,6%) | 1475/3469 (42,5%) |
+| `src/inequalities/` | 1018/1299 (78,4%) | 628/1276 (49,2%) |
+| `src/engine/` | 855/1302 (65,7%) | 219/1266 (17,3%) |
+| `src/internal/` | 2512/2754 (91,2%) | 2278/2733 (83,4%) |
 
-Piores arquivos (linhas, lib-only): `linalg/linear_programming.cpp` 51%,
-`inequalities/analysis.cpp` 69%, `calculus/differentiate.cpp` 70%,
-`linalg/matrix.cpp` 70%, `linalg/solve.cpp` 75%, `linalg/eigen.cpp` 76%,
-`calculus/series.cpp` 78%. Via REPL os piores caem para `linalg/eigen.cpp`
-16% (API-only) e `engine/rules.cpp` 41%.
+## Piores arquivos (linhas, lib-only)
+
+`linalg/eigen.cpp` 16,9% (95/561) · `engine/rules.cpp` 41,3% ·
+`linalg/linear_programming.cpp` 46,5% · `solver/solve.cpp` 51,1% ·
+`internal/walk.cpp` 51,3% · `engine/term_apply.cpp` 51,6% ·
+`solver/cardano_detail.cpp` 60,2% · `solver/ode_special.cpp` 61,3% ·
+`linalg/solve.cpp` 63,4% · `inequalities/analysis.cpp` 69,1% ·
+`calculus/differentiate.cpp` 69,8% · `linalg/matrix.cpp` 70,0%.
+Via REPL (`ctest` só) os piores são os que o corpus não exerce:
+`engine/rules.cpp` 0,0%, `linalg/eigen.cpp` 0,0% (as faces
+`eigenvalues`/`eigenvectors`/`charpoly`/`lp_*` existem no REPL desde
+`7ea7ba83`, mas nenhum caso do corpus as invoca — ver
+`REACHABILITY_ANALYSIS.md`), `linalg/linear_programming.cpp` 0,0%,
+`numeric/ode.cpp` 0,0%.
 
 ## ROM
 
@@ -55,11 +88,16 @@ medição ROM isolada; será coberta pela próxima rodada do ledger.
 ## Limitações da instrumentação
 
 - **ABI staleness**: `build-repl-cov` pré-existente (02:31) era anterior aos
-  commits recentes; o adapter novo contra a lib velha produziu 66 falhas
+  commits recentes; o adapter novo contra a lib velha produzia 66 falhas
   (segfault em `nonzero()`, `adapter_dsolve.cpp:829`) — artefato de
   desalinhamento, não do código. Reconstruir os dois lados do HEAD atual
   restaurou a paridade (11 falhas). Lição: build de cobertura nunca é
   evidência sem rebuild completo.
+- **Busca do `gcovr`**: sem caminho de busca explícito, o `gcovr` varre a
+  raiz do projeto e soma os `.gcda` de todos os builds — foi assim que a
+  primeira passada produziu "lib 86,5% / REPL 84,7%" (a "via REPL" era a
+  união lib ∪ REPL, não o REPL). A medição correta exige `-r <pai> .`
+  dentro de cada build.
 - `-O0` vs Release: budgets de recursão/tempo podem diferir; as 11 falhas
   idênticas indicam paridade de comportamento nos casos medidos, não prova
   geral.

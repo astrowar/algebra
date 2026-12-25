@@ -1,3 +1,5 @@
+> **Status (revisão 2026-12-25, HEAD `32b52bad`):** matriz de 14/dez, HEAD da época. Desde então: binomial racional (`taylor(√(1+x))`), Laurent (`taylor(1/x)`), `series_coefficient` e `series_sum` (DEC-32) foram implementados; `InverseSeries` e centros irracionais (`taylor(log(1+x), x, 1, 4)`) seguem ausentes. As propostas §5 (SER-BIN/SER-LAU/SER-CROSS/SER-SUM) estão executadas em substância; a matriz §2 é snapshot, não estado vigente.
+
 # GAP ANALYSIS — Séries e Limites frente à referência externa Wolfram
 
 > Missão READ-ONLY (agente `gap-analysis`, 2026-12-14). Referância: tutorial Wolfram

@@ -105,11 +105,12 @@ Cada um fechou com machinery já existente; o defeito era dispatch/gate:
 
 - `solve` sob **Real** com `log(A)==afim`: publicar o ramo `W_−1` exigiria
   decidir `argumento ∈ [-1/e, 0)` — indecidível em geral (funções de `e`).
-- `intg(1/(1+x²)²)`, `intg(sin(exp(x)))`, `intg(erf(x²))` — machinery nova
-  (Weierstrass / primitiva erf não-afim).
+- `intg(sin(exp(x)))`, `intg(erf(x²))` — machinery nova (Weierstrass /
+  primitiva erf não-afim). ~~`intg(1/(1+x²)²)`~~ — corrigido (gaps B2).
 - `solve(sin(x²)==0)` — fronteira SLD-07 (famílias trig não-lineares).
-- `solve(exp(x³)==exp(1))` — Cardano parametrizado em `k`.
-- `lim(exp(x)/x², ∞)`, `lim((1+x)^(1/x), 0)` — dominância / limite log-exp.
+- `solve(exp(x³)==exp(1))` — **parcialmente corrigido**: fatia `p=0`
+  fechada (`docs/gaps.md` B3); cúbicas com `p≠0` seguem recusadas.
+- ~~`lim(exp(x)/x², ∞)`, `lim((1+x)^(1/x), 0)`~~ — corrigidos (gaps B4).
 - `solve(log(A)==c)` com `c` simbólico — gate DEC-28 permanece.
 
 ## 6. Tabela de notáveis — correção

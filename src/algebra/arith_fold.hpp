@@ -33,7 +33,7 @@ Expression subst_var(const Expression& expr, const Expression& var, const Expres
 // [INT-04] Na dobra ADITIVA há também fusão de termos semelhantes por canonicalização polinomial:
 // x+x -> 2x, x²+x² -> 2x², 2x+3x -> 5x; resíduos O(...) e formas não-canonicalizáveis seguem
 // deduplicados estruturalmente (a absorção assintótica O(x²)+O(x²) = O(x²) é contrato —
-// docs/TODO.md §INT-PAR / docs/trace_design.md §4).
+// §INT-PAR / docs/trace_design.md §4).
 Expression fold_exact(const Expression& expr);
 
 // [LAMBERT] Identidade própria W(u·e^u) = u com guarda de faixa por aritmética exata

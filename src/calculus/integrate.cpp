@@ -4,7 +4,7 @@
 //   * a TABELA propõe: cada linha é um par (forma estrutural -> primitiva por formula padrao);
 //   * a DERIVACAO confirma: todo candidato so vira Closed se passa na verificacao independente
 //     calc_detail::confirms_antiderivative (differentiate publico + expand + equivalent), o
-//     criterio oficial de docs/TODO.md §COB-06. Tabela errada NAO publica resultado;
+//     criterio oficial COB-06. Tabela errada NAO publica resultado;
 //     forma fora da tabela devolve Unevaluated honesto — jamais resultado fabricado.
 //   * ConstantPolicy (GeneratedParameters): NamedConstant incrusta "+C"; IndexedConstants incrusta
 //     "C#n" deterministico via IdentifierGenerator (next_generator sai avancado); None omite.
@@ -1103,7 +1103,7 @@ std::optional<Expression> row_lambert(const Expression& e, const Expression& x) 
 }
 
 // --- NÍVEL L4: substituição direta genérica u-sub f(g(x))·g′(x) --------------------------
-// Estratégia (docs/TODO.md §INT nível 4): TESTE DE FORMA estrutural, sem exigir
+// Estratégia (nível 4 §INT): TESTE DE FORMA estrutural, sem exigir
 // simplificação prévia. Um fator do produto é um NÚCLEO tabelado K(g) (Fn elementar ou Pow de
 // expoente racional); o RESTO R deve ser proporcional à jacobiana g′ com razão RACIONAL s —
 // a prova usa só a camada canônica compartilhada (mesma de proportional_scale). A proposta
@@ -2696,7 +2696,7 @@ IntegrationResult integrate(const Expression& expression, const Expression& vari
     return missing(FailureKind::NotSupported, why0);
   }
   IntegrationResult result = resolved(*primitive, run);
-  // F4 (docs/TODO.md §BUG): raízes racionais dos denominadores viram hipóteses
+  // F4 (§BUG): raízes racionais dos denominadores viram hipóteses
   // nonzero(x − raiz) publicáveis pelas Assumptions EXISTENTES — needs_conditions() observa o
   // canal hoje; propagação downstream plena segue GAP documentado no relatório da missão.
   const auto poles = calc_integ::pole_conditions(expression, variable);

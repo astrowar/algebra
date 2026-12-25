@@ -557,7 +557,7 @@ Expression trig_to_exp(const Expression& expression) { return to_exp_tree(expres
 
 Expression exp_to_trig(const Expression& expression) { return to_trig_tree(expression); }
 
-// --- T03 (GAP docs/TODO.md): expansao de potencias GUARDADA por hypotheses ----------------
+// --- T03 (GAP): expansao de potencias GUARDADA por hypotheses ----------------
 // Politicas sound, sem motor de inferencia: as provas vem direto da colecao Assumptions
 // (igualdade estrutural). Sem prova demonstrada a transformacao nao ocorre (ausencia honesta).
 namespace {

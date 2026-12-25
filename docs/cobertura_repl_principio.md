@@ -2,8 +2,8 @@
 
 ## A distinção
 
-Cobertura medida em `build-cov` + `ui/build-cov` (suítes completas, 38/38 e
-391/391) é cobertura de **execução do binário** — inclui os testes de API
+Cobertura medida em `build-cov` + `ui/build-ui-cov` (suítes completas, 41/41 e
+383/394 em HEAD `32b52bad`) é cobertura de **execução do binário** — inclui os testes de API
 C++ e o corpus do REPL. Um teste C++ direto sobre uma face da biblioteca é
 fácil de escrever e faz a linha virar verde. **Isso não prova que o REPL
 cobre o caminho.**
@@ -100,10 +100,14 @@ tabelas de nomes), `series_extensions.cpp` (recusas de `radius_of_convergence`),
 ## Medição só-REP (2026-12-25, commit 22741b12)
 
 Driver `tools/repl_coverage_test.py` (490 casos) + mutação (73/73 + 3/3) +
-`ctest` do REPL, sobre `build-repl-cov`/`ui/build-adapter-cov` (gcovr):
-**lib 89% (52.908/59.234), ui 88% (9.787/11.095)** — baseline 86%/87%.
+`ctest` do REPL, sobre `build-repl-cov`/`ui/build-adapter-cov` (gcovr).
+Os percentuais da época (**lib 89% / ui 88%**) foram medidos com varrimento
+`gcovr` sem busca restrita e **não são reproduzíveis** com o método
+corrigido do `CODE_COVERAGE_BASELINE.md` (REPL via `ctest`: 56,1% em
+`src/`, 84,7% em `ui/`); o driver de 490 casos exerce mais que o `ctest`
+sozinho, mas o percentual só-REP com driver completo não foi re-medido.
 Aplicando o princípio acima, faces API-only viraram comandos REPL:
-`eigenvalues`/`eigenvectors`/`charpoly` (`eigen.cpp` 16%→76%),
+`eigenvalues`/`eigenvectors`/`charpoly` (`eigen.cpp` 16,9% lib-only → exercido pelo driver de 490 casos; percentual só-REP não re-medido),
 `lp_minimize`/`lp_maximize`, `ode_series`, `logistic`, `transform`, `ndsolve`,
 `groebner`, `roots_system`, `find_maximum`, `gcd`/`numerator`/`denominator`/
 `degree`/`coefficient`/`collect`/`part`, nomes `zeta`/`polygamma`/`binomial`/

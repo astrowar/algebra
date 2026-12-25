@@ -4,5 +4,5 @@ condicoes:
 metodo:soma_cotas
 precisao:solicitada=16;efetiva=15
 arredondamento:ieee754-round-nearest
-erro_acotado:max=1.4e-15
+erro_acotado:max=1.3e-15
 q[exato] q

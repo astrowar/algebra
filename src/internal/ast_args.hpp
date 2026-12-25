@@ -19,6 +19,7 @@
 
 #include <cstddef>
 #include <optional>
+#include <utility>
 
 #include "symmath/core/constants.hpp"
 
@@ -31,6 +32,18 @@ std::size_t ast_arg_count(const Expression& expression);
 
 // Direct operand at `index`; null when the receiver or the index is absent.
 Expression ast_arg_at(const Expression& expression, std::size_t index);
+
+// Travessia única de coleta de símbolos: emite cada nó Symbol encontrado, em ordem
+// de travessia (deduplicação é responsabilidade do chamador). Dono único (R1/SC-44):
+// antes duplicado em numeric/num_detail (saída vector<Identifier>) e
+// solver/solve_detail (saída vector<Expression>*).
+template <typename Emit>
+void collect_symbol_nodes(const Expression& expr, Emit&& emit) {
+  if (expr.is_null()) return;
+  if (expr.type() == NodeType::Symbol) emit(expr);
+  for (std::size_t i = 0; i < ast_arg_count(expr); ++i)
+    collect_symbol_nodes(ast_arg_at(expr, i), std::forward<Emit>(emit));
+}
 
 // Literal numérico inteiro: igualdade estrutural contra number(value).
 // Antes vivia como cópia idêntica em cinco TUs de internal/ (conditional_rules,

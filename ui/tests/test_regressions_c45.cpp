@@ -529,10 +529,13 @@ int main() {
   {
     /* [SOLVE-NAMED / SOLVE-SIMP] Recusa de equação transcendental ganha causa e o valor publicado nunca
      * sai vazio: medido antes, 'solve(exp(x)==1,x)' imprmia "x=" mudo (buffer dimensionado pela forma
-     * normalizada e preenchido com a bruta) e a recusa logarithmica dizia só "nao suportada". */
+     * normalizada e preenchido com a bruta) e a recusa logarithmica dizia só "nao suportada".
+     * ATUALIZADO (golden defasado, classe C de docs/gaps.md): o log afim agora resolve —
+     * ln(2x+1)=0 => 2x+1=1 => x=0, completo. O pin fixa o desfecho resolvido, não a recusa antiga. */
     sm_result transc{};
-    HT_CHECK(invoke_list(SYM_OP_SOLVE, {"ln(2*x+1)==0", "x"}, &transc) == SYM_OP_NOT_SUPPORTED);
-    HT_CHECK_STR(transc.qualifier, "transcendental_unsolved");
+    HT_CHECK(invoke_list(SYM_OP_SOLVE, {"ln(2*x+1)==0", "x"}, &transc) == SYM_OP_OK);
+    HT_CHECK_STR(transc.qualifier, "complete");
+    HT_CHECK(strstr(transc.text, "x=0") != nullptr);
     HT_CHECK(std::strlen(transc.qualifier) + 1u <= SYM_UI_MAX_QUAL);   /* cabe inteira no canal */
 
     sm_result exp_sol{};

@@ -18,9 +18,6 @@
 namespace symmath {
 namespace {
 
-bool covered_kind(FnKind kind) {
-  return internal::fn_in_family(kind, internal::kIdentitySurface);
-}
 
 // flatten_add: versão única em poly_canon.hpp (via exp_rules.hpp).
 
@@ -42,7 +39,7 @@ std::optional<Expression> candidate_impl(const Expression& expr, CanonBudget& bu
   // Fold de argumento CONSTANTE canônico: -0*x, 2-2, sin(0)*x... dobram para um Rational
   // via a camada canônica única (Fn viram átomos; polinômio vazio = zero). Sem isso,
   // expand() não desce em Fn e log(-sin(0)*x) ficava log(-0 * x) em vez de log(0).
-  if (base.type() == NodeType::Fn && covered_kind(base.fn_kind()) && ast_arg_count(base) == 1) {
+  if (base.type() == NodeType::Fn && internal::covered_kind(base.fn_kind()) && ast_arg_count(base) == 1) {
     CanonBudget fold_budget{256};
     const auto arg_poly = canon_polynomial(ast_arg_at(base, 0), Assumptions{}, fold_budget);
     if (arg_poly) {

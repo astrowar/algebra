@@ -11,7 +11,7 @@
 //     "cover-up" para os coeficientes; quadrática irreduzível fecha por 2.103-5 (rama atan);
 //   * L7 (G&R 2.322–2.323, 2.72x): классificação LIATE determinística dos fatores de um
 //     produto para a escolha única de u na integração por partes;
-//   * F4 (docs/TODO.md §BUG): condições de polo publicáveis pelas hipóteses
+//   * F4 (§BUG): condições de polo publicáveis pelas hipóteses
 //     EXISTENTES (nonzero(x − raiz)) — canal observável hoje, sem header público novo.
 // Ausência honesta em tudo que não dobra exatamente: nullopt, jamais palpite.
 #pragma once
@@ -94,7 +94,7 @@ std::optional<int> liate_rank(const Expression& factor, const Expression& var);
 // --- F4: condições de polo -------------------------------------------------------------------
 // Raízes RACIONAIS dos denominadores (nós Powexpo-negative) do integrando, publicadas como
 // hipóteses nonzero(x − raiz) — o canal existente de Assumptions (needs_conditions() observa).
-// [DEC-11=A docs/TODO.md §DEC §DEC-11 / CAL-003] Generalizado: também coleta as FONTES de polo
+// [DEC-11=A, docs/archive/questionario_decisoes.md, §DEC-11 / CAL-003] Generalizado: também coleta as FONTES de polo
 // das funções com domínio restrito em qualquer profundidade da AST — tan(u)→nonzero(cos u),
 // recíprocros 1/sin·1/cos(=sec)·1/sinh→nonzero(base), cot-family (tan^{-1})→nonzero(u),
 // log(u)→nonzero(u). Critério é a decomposição definicional, não lista de casos prontos.

@@ -130,7 +130,7 @@ SYMMATH_API Result<Matrix> matrix_power(const Matrix& matrix, long long exponent
 //   * FOLD (mesma politica do matmul/ROAD-002): entradas do tipo Rational iguais a zero
 //     desaparecem definicionalmente; racionais puros combinam EXATOS via canon_rat_* (unica
 //     verdade aritmetica da biblioteca). Entradas simbolicas permanecem NOS de composicao
-//     (add/mul) SEM canonicalizacao — nota MAT-NOTA (docs/TODO.md): estes resultados sao
+//     (add/mul) SEM canonicalizacao — nota MAT-NOTA: estes resultados sao
 //     composicao estrutural, nao prova de igualdade; equivalencia exige expand+equivalent a jusante.
 //   * matrix_scale: o escalar pode ser qualquer Expression (incluindo simbolo livre). Escalar
 //     racional 0 anula TODA a matriz para number(0); racional 1 preserva as entradas

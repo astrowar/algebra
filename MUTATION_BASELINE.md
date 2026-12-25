@@ -1,5 +1,10 @@
 # Mutation Testing Baseline (Phase 1)
 
+> **Registro histórico (congelado):** baseline medido em HEAD `13debc84`
+> (2026-12-23) — os números abaixo descrevem o estado *daquela* campanha
+> (Fases 1–9 concluídas em `778149b3`), não o HEAD atual (`32b52bad`).
+> Não usar como estado vigente.
+
 Established after the consolidation TODO was completed. All numbers below are
 measured on this host, not quoted from history. Mutation campaigns (Phases 2–5)
 must classify a mutant as detected only when the same failure does **not**

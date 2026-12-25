@@ -1,3 +1,5 @@
+> **Status (revisão 2026-12-25, HEAD `32b52bad`):** especificação + medição em HEAD `89fb390` (build-f3). Os vereditos esperados seguem como especificação; a coluna "Medido" é snapshot da época — estado atual nos testes pinados.
+
 # MATRIZ CROSS-DOMÍNIO 39 — limites × integrais × integrais definidas
 
 > Apêndice irmão de `provas_100_expressoes.md` / `pegadinhas_limites_314.md`: os 39 itens da

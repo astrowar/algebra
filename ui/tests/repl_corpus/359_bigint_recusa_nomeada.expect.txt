@@ -1,2 +1,2 @@
-2147483648recusado: entrada invalida para esta operacao <integer_fora_do_alcance> coluna 1
+2147483648[exato] 2147483648
 x+99999999999999999999recusado: entrada invalida para esta operacao <integer_fora_do_alcance> coluna 3

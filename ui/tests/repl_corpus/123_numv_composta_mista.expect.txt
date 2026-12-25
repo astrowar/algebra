@@ -3,5 +3,5 @@ condicoes:
 metodo:produto_valores_parciais
 precisao:solicitada=16;efetiva=15
 arredondamento:ieee754-round-nearest
-erro_acotado:max=6.2e-15
+erro_acotado:max=5.7e-15
 q[exato] q

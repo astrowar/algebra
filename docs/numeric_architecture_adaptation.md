@@ -1,5 +1,10 @@
 # Especificação do Sistema Numérico v1.0 — adaptação ao estado medido do SymMath
 
+> **Verificado em HEAD `32b52bad` (2026-12-25):** `ArbitraryReal` segue
+> ausente (nenhum `BigFloat`/`ArbitraryReal` no código); `NumericalResult`
+> existe como contrato canônico com pontes `result_from_*` (migração das
+> faces segue pendente — decisão D-11 em `docs/decisoes_pendentes_api.md`).
+
 A especificação arquitetural do dono (dez/2026) descreve o sistema numérico alvo: NumericCore /
 NumericalEngine / SymbolicEngine separados, NumericValue unificado, Complex = dois Reais, promoções
 explícitas sem conversão automática para float. Este documento mapeia cada peça da spec sobre o que

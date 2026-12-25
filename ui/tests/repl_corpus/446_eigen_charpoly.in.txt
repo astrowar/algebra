@@ -1,0 +1,8 @@
+eigenvalues([[2,0],[0,3]])
+eigenvalues([[1,2],[2,1]])
+eigenvalues([[1,1],[0,1]])
+eigenvectors([[2,0],[0,3]])
+charpoly([[2,0],[0,3]], x)
+charpoly([[1,2],[2,1]], x)
+eigenvalues([[1,2],[3]])
+eigenvalues([[1,2],[3,4],[5,6]])

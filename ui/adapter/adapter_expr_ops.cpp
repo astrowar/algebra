@@ -279,6 +279,1775 @@ static bool try_series_diff(const sm_parse_ctx& pc, const sm_node& nd, const Exp
   return true;
 }
 
+/* [R6] Handlers de eval_expression_op: um por operação (ou grupo de nomes
+ * alias), registrados em kExprOpHandlers abaixo. Ordem preservada da
+ * cadeia original de `if (name == …)`; cada handler devolve bool e
+ * usa conv_refuse() p/ recusas nomeadas. */
+typedef bool (*ExprOpHandler)(const std::string& name, const sm_parse_ctx& pc,
+                              const sm_node& nd, const std::vector<Expression>& args,
+                              Expression* out);
+
+static bool op_diff(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+    if (args.size() < 2u || args.size() > 3u) return conv_refuse("diff_arity");
+    if (const auto var_refusal = unbound_variable_refusal(args[1])) return conv_refuse(*var_refusal);
+    long order = 1;
+    if (args.size() == 3u && !conv_int_arg(args[2], 1, &order)) {
+      return conv_refuse("diff_order_not_positive_int");
+    }
+    if (try_series_diff(pc, nd, args[1], order, out)) {
+      return true;
+    }
+    /* [D-ZERO-BLINDAGEM] arbitragem do dono: derivar SÍMBOLO LIVRE dobraria a zero por
+     * presunção silenciosa (d[y,x]=0 — y tratado como constante). Recusa NOMEADA acionável;
+     * zero legítimo permanece quando o argumento não é símbolo (constantes/polinômios).
+     * MUNDO FORMAL intocado: portas dedicadas (dsolve/solve/eq/intg/expand) seguem consumindo
+     * nós Derivative formais — regressão pinada no corpus 196.
+     * [DECL-FIRST/declare] refinamento do dono (caso colado): símbolo DECLARADO como função
+     * tem resposta honesta que não é nem zero nem ausência — expõe o nó FORMAL
+     * derivative(func,{ordem}) (mesma apresentação canônica do expand formal). */
+    if (args[0].type() == NodeType::Symbol) {
+      /* [DECL-FIRST/F2] símbolo declarado COM variável registrada segue pela via lib: a
+       * derivation é decidida pela hypothesis FunctionOf(sym,var) — medido: declaração em
+       * OUTRA variável devolve a verdade matemática da derivada parcial (0), nunca o nó
+       * local cego à variável. Sem variável no registro (hosts antigos): nó local legítimo. */
+      if (declared_function_name(args[0])) {
+        const char* rsn1 = nullptr;
+        bool cov1 = false;
+        Expression ext1;
+        if (declared_hypothesized_diff(args[0], args[1], order, &ext1, &rsn1, &cov1) && cov1) {
+          *out = ext1;
+          return true;
+        }
+        if (cov1) {
+          if (rsn1 != nullptr) return conv_refuse(rsn1);
+          return conv_refuse("differentiate_absent");
+        }
+        *out = derivative_term(args[0], {order});
+        return true;
+      }
+      return conv_refuse("function_status_undeclared");
+    }
+    /* [DECL-FIRST/F2] via lib com hypotheses EXPLÍCITAS (Leibniz completa — substitui a
+     * construção parcial anterior); construção local segue como fallback apenas para
+     * declarações antigas sem variável no registro (compat retroativa). */
+    {
+      const char* rsn = nullptr;
+      bool covered = false;
+      Expression ext;
+      if (declared_hypothesized_diff(args[0], args[1], order, &ext, &rsn, &covered)) {
+        *out = ext;
+        return true;
+      }
+      /* construction local serve SÓ declarações antigas sem variável no registro; quando a
+       * declaração TRAZ variável a lib é a autoridade — ausência tipada dela é a resposta
+       * (medido: mismatch y=function(t)/d/dx deixa de ser mascarado pelo fallback). */
+      if (!covered && formal_differentiation_extend(args[0], order, args[1], &ext)) {
+        *out = ext;
+        return true;
+      }
+      if (rsn != nullptr) {
+        /* tentativa COM hypotheses já deu ausência tipada: o literal da lib é a causa */
+        return conv_refuse(rsn);
+      }
+      /* caminho SEM declarações envolvidas: cálculo real atual (byte-idêntico ao pré-F2)
+       * para ordem 1. [W1] a ordem era DESCARTADA aqui (diff(f,x,2) aninhado virava
+       * derivada primeira: simplify(diff(x^2,x,2)-2) publicava -2+2*x). Iterar a
+       * fábrica com canal de razão preserva os literais de recusa em cada passo. */
+      {
+        Expression r = args[0];
+        long long step;
+        for (step = 0; step < order; step++) {
+          const char* r2 = nullptr;
+          Expression next = differentiate_with_reason(r, args[1], Assumptions{}, &r2);
+          if (next.is_null()) {
+            if (r2 != nullptr) return conv_refuse(r2);
+            return conv_refuse("differentiate_absent");
+          }
+          r = next;
+        }
+        *out = r;
+        return true;
+      }
+    }
+}
+
+static bool op_intg(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+    /* MESMA politica do CMD intg: dominio Real declarado por este chamador ([QUAD-PARAM/2a]). */
+    IntegrateOptions opts;
+    opts.domain = AntiderivativeDomain::Real;
+    /* [UIW/G2/E6] RANGES-LISTA como FORMA-EXPRESSÃO da superfície E6 já pública na lib
+     * (integrate_iterated; specs/docs/design/api_propostas_calculo.md §2.E6). DOIS formatos
+     * fechados, detectados pela FORMA dos argumentos (nada de adivinhação):
+     *   R1 — intg(f,[v,lo,hi],...): listas completas de 3 (>=1), convenção WL;
+     *   R2 — intg(f,v,[lo,hi],...): pares variável+lista-de-bordas de 2 (>=1 par);
+     * forma mista/tamanho errado/slot '@' ⇒ recusa nomeada append-only da borda.
+     * Causas tipadas da lib chegam VERBATIM (iter_range_inverted / duplicate_range_variable —
+     * integração_refusal_name é o canal único); recusa nomeada ⇒ recusa nomeada AQUI nas duas
+     * portas (parity CMD≡expr), incluindo a lista invertida que antes publicava 1/4·x² mudo. */
+    /* Gatilho por ENTRADA (qualquer LISTA em args[1] convida ao modo ranges): formas curtas
+     * ([x,0]) caem AQUI e recebem o literal de forma malformada — nunca voltam silenciosamente
+     * para a rota legacy e saíram com outra causa (<intg_no_closed_form> medido RED). */
+    const bool looks_like_ranges =
+        args.size() >= 2u &&
+        ((is_list(args[1])) ||
+         (!is_list(args[1]) && args.size() >= 3u && is_list(args.back())));
+    if (looks_like_ranges) {
+      std::vector<IteratedRange> ranges;
+      const char* shape_refusal = nullptr;
+      std::vector<Expression> range_args(args.begin() + 1, args.end()); /* sem o integrando */
+      if (!conv_ranges_from_call_args(range_args, &ranges, &shape_refusal)) {
+        return conv_refuse(shape_refusal != nullptr ? shape_refusal
+                                                    : "intg_range_shape_invalid");
+      }
+      /* UMA faixa ⇒ integrate_definite (paridade byte-a-byte com a forma legacy plana: mesmos
+       * gates de borda simbólica/domínio; integrate_iterated com 1 range NÃO gateia bordas —
+       * medido: intg(y,[x,0,x]) publicava x·y formal onde intg(y,x,0,x) recusa
+       * <symbolic_bounds_not_rational>). Multifaixas é o território exclusivo da E6. */
+      IntegrationResult r =
+          ranges.size() == 1u ? integrate_definite(args[0], ranges[0], Assumptions(), opts)
+                              : integrate_iterated(args[0], ranges, Assumptions(), opts);
+      if (!r.resolved()) {
+        return conv_refuse(r.refusal != IntegrationRefusal::None
+                               ? integration_refusal_name(r.refusal)
+                               : "intg_definite_unresolved");
+      }
+      if (r.refusal == IntegrationRefusal::IterRangeInverted) {
+        /* dependência invertida NÃO publica valor: a causa tipada da lib é a resposta
+         * (E6 §5.2 pin RED-first exigido exatamente por isto; literal verbatim da lib). */
+        return conv_refuse(integration_refusal_name(r.refusal));
+      }
+      *out = r.value;
+      return true;
+    }
+    if (args.size() == 2u) {
+      if (const auto var_refusal = unbound_variable_refusal(args[1])) return conv_refuse(*var_refusal);
+      IntegrationResult r = integrate(args[0], args[1], Assumptions(), opts);
+      /* Paridade com integrate_one (forma-comando): causa tipada da lib quando classificada;
+       * senão o status carrega o veredito (divergent/unresolved — nunca genérico). */
+      if (!r.resolved())
+        return conv_refuse(r.refusal != IntegrationRefusal::None
+                               ? integration_refusal_name(r.refusal)
+                               : integration_status_name(r.status));
+      *out = r.value;
+      return true;
+    }
+    if (args.size() == 4u) {
+      if (const auto var_refusal = unbound_variable_refusal(args[1])) return conv_refuse(*var_refusal);
+      IteratedRange range{args[1], args[2], args[3]};
+      IntegrationResult r = integrate_definite(args[0], range, Assumptions(), opts);
+      if (!r.resolved())
+        return conv_refuse(r.refusal != IntegrationRefusal::None
+                               ? integration_refusal_name(r.refusal)
+                               : integration_status_name(r.status));
+      *out = r.value;
+      return true;
+    }
+    return conv_refuse("intg_arity");
+}
+
+static bool op_lim(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+    /* [DESIG-REPL/b2-audit] paridade CMD≡expressão: 4º slot OPCIONAL de direção lateral
+     * (mesma convenção Wolfram -1/+1 e mesmas recusas nomeadas do op_limit). */
+    if (args.size() != 3u && args.size() != 4u) return conv_refuse("lim_arity");
+    if (const auto var_refusal = unbound_variable_refusal(args[1])) return conv_refuse(*var_refusal);
+    Direction direction; /* TwoSided por default: forma histórica intacta */
+    if (args.size() == 4u) {
+      /* forma-dobra antes da leitura: '-1' chega como AST de sinal (não racional); o
+       * dobramento é camada de apresentação (nunca decide nada matemático). */
+      const Expression dir_node = simplify(args[3]);
+      const std::optional<Rational> dir_rat = dir_node.try_rational();
+      if (!dir_rat || !dir_rat->is_integer()) {
+        return conv_refuse("limit_direction_invalid");
+      }
+      const long dir = dir_rat->numerator().to_long_long();
+      if (dir < -1 || dir > 1) {
+        return conv_refuse("limit_direction_invalid");
+      }
+      if (dir < 0) {
+        direction.kind = DirectionKind::FromBelow;
+      } else if (dir > 0) {
+        direction.kind = DirectionKind::FromAbove;
+      }
+    }
+    LimitResult r = limit(args[0], limit_point(args[1], args[2], direction));
+    /* Paridade com op_limit: o status tipado (does-not-exist/bounded/unknown) é o nome
+     * da ausência — 'limit_unresolved' genérico escondia que lim(1/x,x,0) é provado
+     * inexistente, não apenas não-resolvido. */
+    if (!r.resolved()) return conv_refuse(limit_status_name(r.status));
+    *out = r.value;
+    return true;
+}
+
+static bool op_taylor(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+    /* [TAYLOR-RENAME] taylor(f,x,x0,n): série de Taylor em torno de x0 (lib: series()).
+     * A semântica de 'n' é a DA CASA (limite exclusivo do resíduo O((x−x0)^n)). */
+    if (args.size() != 4u) return conv_refuse("taylor_arity");
+    if (const auto var_refusal = unbound_variable_refusal(args[1])) return conv_refuse(*var_refusal);
+    long n = 0;
+    if (!conv_int_arg(args[3], 1, &n)) return conv_refuse("taylor_order_not_positive_int");
+    SeriesData data = series(args[0], args[1], n, args[2]);
+    /* data.expression com resíduo O — ver op_taylor (normal_series descarta o O). */
+    Expression poly = data.expression;
+    if (poly.is_null()) return conv_refuse("taylor_absent");
+    *out = poly;
+    return true;
+}
+
+static bool op_sum(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+    /* [SUM-PROD] forma-expressão ≡ CMD (mesma porta evaluate_sum/evaluate_product):
+     * resolvido → forma fechada; preservado → nó Sum/Product (qualifier 'unevaluated'
+     * é só da porta CMD; aqui o nó fala por si). Divergência/recusa → ausência nomeada. */
+    if (args.size() != 4u) return conv_refuse(name == "sum" ? "sum_arity" : "product_arity");
+    if (const auto var_refusal = unbound_variable_refusal(args[1])) return conv_refuse(*var_refusal);
+    
+      if (name == "sum") {
+        const SumOutcome r = evaluate_sum(args[0], args[1], args[2], args[3]);
+        if (r.resolved() || r.preserved()) { *out = r.value; return true; }
+        return conv_refuse("sum_divergent");
+      }
+      const ProductOutcome r = evaluate_product(args[0], args[1], args[2], args[3]);
+      if (r.resolved() || r.preserved()) { *out = r.value; return true; }
+      return conv_refuse("product_not_supported");
+    
+}
+
+static bool op_conj(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+    /* [AUDIT-a11/FACES-CX] conj(z): conjugado de z̄ em Q(i) — inverte o sinal da parte
+     * imaginária e distribui sobre soma/produto/potência inteira de operandos redutíveis
+     * (CM01–CM05 do contrato da lib). Fora do alcance a lib devolve AUSÊNCIA e a borda a
+     * publica como recusa nomeada — jamais z mudo fingindo conjugação (contrato DES-12). */
+    if (args.size() != 1u) return conv_refuse("conj_arity");
+    const auto c = symmath::complex_conjugate(args[0]);
+    if (!c) return conv_refuse("conjugate_out_of_scope");
+    *out = *c;
+    return true;
+}
+
+static bool op_abs_c(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+    /* [AUDIT-a11/FACES-CX] abs_c(z) = |z| = sqrt(re²+im²): RACIONAL EXATO quando re²+im² é
+     * quadrado perfeito (|3+4i|=5, par 3-4-5 clássico); caso contrário a forma simbólica
+     * sqrt(re²+im²) exata (|1+i|=√2) — aproximação nunca promovida a exato em silencio. */
+    if (args.size() != 1u) return conv_refuse("abs_c_arity");
+    const Expression m = symmath::complex_abs(args[0]).value();
+    if (m.is_null()) return conv_refuse("complex_abs_out_of_scope");
+    *out = m;
+    return true;
+}
+
+static bool op_solve(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+    /* [SOLVAL] FORMA-EXPRESSÃO de solve: equação única → lista canônica de regras reparseáveis
+     * xi==valor ( nó EvEqual). Sistemas multi-equação e publicações ricas (status/condições/
+     * multiplicity) seguem pela rota CMD — documentado como borda no progresso da missão. */
+    if (args.size() != 2u) return conv_refuse("solve_arity");
+    std::vector<Expression> unk;
+    if (is_list(args[1])) {
+      /* [FIX-UAF] args() devolve TEMPORÁRIO: iterators sobre ele danglingavam antes da cópia
+       * (medido: 'eval(solve([..],[x,y]))' SEGFAULTAVA com n=1108 elementos fantasma — o mesmo
+       * padrão já registrado no classificador transcendental de op_solve). Cópia nomeada primeiro. */
+      const std::vector<Expression> unk_elems = args[1].args();
+      unk.assign(unk_elems.begin(), unk_elems.end());
+    } else {
+      unk.push_back(args[1]);
+    }
+    if (unk.empty()) return conv_refuse("solve_arity");
+    for (const Expression& unknown : unk)
+      if (const auto var_refusal = unbound_variable_refusal(unknown)) return conv_refuse(*var_refusal);
+    /* Desempacotamento de LISTA de equações MESMO padrão do op_solve (CMD): antes esta rota
+     * passava o nó List INTEIRO como um único membro de {eqs} — medição pós-fiação:
+     * 'eval(solve([x*y==1,...],[x,y]))' saía <solve_unsupported> enquanto o CMD nomeava
+     * <nonlinear_system_out_of_slice>. Paridade comando≡expressão exige a MESMA forma.
+     * Cópia nomeada antes dos iterators (lição FIX-UAF abaixo). */
+    std::vector<Expression> eqs;
+    if (is_list(args[0])) {
+      const std::vector<Expression> items = args[0].args();
+      eqs.assign(items.begin(), items.end());
+    } else {
+      eqs.push_back(args[0]);
+    }
+    /* [DESIG-REPL/INEQ-FACE] paridade CMD≡expressão: mesma core da face de desigualdades
+     * (gap nº6) E MESMAS regras de gate do op_solve: relação pura única → engine; sistema com
+     * relações puras → recusa nomeada própria; sistema MIXTO [eq,ineq] → motor histórico. */
+    {
+      bool saw_pure_relation = false;
+      bool saw_equation_or_other = false;
+      Expression relation_node;
+      for (const Expression& eq : eqs) {
+        InequalityConstraint probe;
+        if (constraint_from_expression(eq, &probe) && probe.relation != Relation::Equal) {
+          saw_pure_relation = true;
+          relation_node = eq;
+        } else {
+          saw_equation_or_other = true;
+        }
+      }
+      if (saw_pure_relation && !saw_equation_or_other) {
+        if (eqs.size() != 1u) return conv_refuse("inequality_system_unsupported");
+        if (unk.size() != 1u) return conv_refuse("solve_needs_single_variable");
+        InequalitySolution solution;
+        const char* why = nullptr;
+        if (!solve_inequality_core(relation_node, unk[0], &solution, &why)) {
+          return conv_refuse(why);
+        }
+        if (solution.empty_proven) return conv_refuse("solve_no_solutions");
+        *out = list(solution.pieces);
+        return true;
+      }
+    }
+    /* [AUDIT-REPL/E1] Paridade CMD≡expressao: sem nenhuma EQUACAO no sistema nao ha o que
+     * resolver — causa propria em vez do generic <solve_unsupported> (medido RED:
+     * 'eval(solve(x,y))' publicava <solve_unsupported>, que diz "motor nao suporta" onde o
+     * diagnostico honesto e "faltou a relacao"). */
+    if (!system_has_equation(eqs)) return conv_refuse("solve_requires_relation");
+    SolutionSet set;
+    
+      set = solve(eqs, unk, Assumptions(), SolveOptions());
+    
+    const sm_status fs = map_failure(set.failure);
+    /* [GROEBNER-REPL] paridade CMD≡expressão: sistemas polinomiais nao-lineares
+     * tentam a rota Groebner antes da recusa (mesma core do op_solve). */
+    bool groebner_handled = false;
+    if (fs != SYM_OP_OK && set.refusal == SolveRefusal::NonlinearSystemOutsideSlice) {
+      const char* gb_refusal = nullptr;
+      groebner_handled = groebner_solve_system(eqs, unk, &set, &gb_refusal);
+      if (!groebner_handled && gb_refusal != nullptr) return conv_refuse(gb_refusal);
+    }
+    if (fs != SYM_OP_OK && !groebner_handled) {
+      /* [SPRINT-0/RECUSAS-CRUAS fiada] paridade CMD≡expressão: causa tipada da lib
+       * (SolutionSet.refusal, append-only) vence o palpite local. */
+      if (set.refusal != SolveRefusal::None) {
+        return conv_refuse(solve_refusal_name(set.refusal));
+      }
+      return conv_refuse("solve_unsupported");
+    }
+    if (set.proven_empty() || set.solutions.empty()) {
+      /* ausência PROVADA ≠ lista-vazia-muda: recusa nomeada (borda registrada na missão) */
+      return conv_refuse("solve_no_solutions");
+    }
+    /* [GROEBNER-REPL] Multi-incognita: lista de listas de regras (uma lista por
+     * solucao). Incognita unica preserva a forma historica: lista plana de regras. */
+    std::vector<Expression> rule_lists;
+    for (const auto& assignment_set : set.solutions) {
+      std::vector<Expression> rules;
+      for (const auto& binding : assignment_set) {
+        const Expression simplified = simplify(binding.to);
+        rules.push_back(make_fn(FnKind::EvEqual,
+                                {binding.from, simplified.is_null() ? binding.to : simplified}));
+      }
+      if (unk.size() == 1u && rules.size() == 1u) {
+        rule_lists.push_back(rules.front());
+      } else {
+        rule_lists.push_back(list(rules));
+      }
+    }
+    *out = list(rule_lists);
+    return true;
+}
+
+static bool op_dsolve(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+    /* [DSOLVE-EXPR] FORMA-EXPRESSÃO de dsolve (paridade CMD≡expressão, como `solve`):
+     * a família devolvida é uma Expression (cond_equal nas formas implícitas), para
+     * compor com diff/intg/simplify/at e bindings — 'diff(dsolve(D(y,x,2)+y==0,y,x), x)'.
+     * Rota de EQUAÇÃO: (eq, dependente, variável) — a variável é OBRIGATÓRIA aqui
+     * porque o nó Derivative não carrega a variável (a rota CMD a extrai do texto
+     * do primeiro D(...); em expressão não há texto — adivinhar seria captura).
+     * Rota por-classe: deq_class_solve (mesma face do CMD). Status/condições caem,
+     * como em `solve`; a prova de resíduo da lib continua sendo o portão. */
+    if (args.size() < 2u || args.size() > 6u) return conv_refuse("dsolve_arity");
+    if (args[0].type() == NodeType::Fn && args[0].fn_kind() == FnKind::EvEqual &&
+        args[0].args().size() == 2u) {
+      if (args.size() != 3u) return conv_refuse("dsolve_variable_required");
+      if (args[1].type() != NodeType::Symbol) return conv_refuse("dsolve_dependent_not_symbol");
+      if (args[2].type() != NodeType::Symbol) return conv_refuse("dsolve_variable_not_symbol");
+      const std::vector<Expression> sides = args[0].args();
+      /* [DSOLVE/DECLARED] mesmo restore da rota CMD: f(x) declarado volta a
+       * aplicação (exceto o dependente), para intg(f(x), x) não avaliado. */
+      const Expression eq = make_add({deq_restore_declared(sides[0], args[1]),
+                                      make_mul({number(-1), deq_restore_declared(sides[1], args[1])})});
+      const OdeClassificationResult found = classify_ode_equation(eq, args[1], args[2]);
+      if (!found.ok) return conv_refuse(ode_classification_reason_name(found.reason));
+      const SymbolicOdeResult result = ode_solve_exact(found.spec);
+      if (result.failure != FailureKind::None || result.family.is_null())
+        return conv_refuse(failure_kind_name(result.failure));
+      *out = result.family;
+      return true;
+    }
+    if (args[0].type() == NodeType::Symbol) {
+      const DeqClassOutcome outcome = deq_class_solve(args);
+      if (!outcome.shape_ok)
+        return conv_refuse(outcome.unknown_class ? "dsolve_class_unknown" : "dsolve_arity");
+      if (outcome.refusal != nullptr) return conv_refuse(outcome.refusal);
+      if (outcome.result.failure != FailureKind::None || outcome.result.family.is_null())
+        return conv_refuse(failure_kind_name(outcome.result.failure));
+      *out = outcome.result.family;
+      return true;
+    }
+    return conv_refuse("dsolve_requires_relation_or_class");
+}
+
+static bool op_at(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+    if (args.size() != 2u) return conv_refuse("at_arity");
+    const char* why = nullptr;
+    Expression result;
+    if (!eval_at_core(args[0], args[1], &result, &why)) {
+      return conv_refuse(why);
+    }
+    *out = result;
+    return true;
+}
+
+static bool op_simplify(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+    /* qualifier genérico estável: nome exato da porta já vem do canal de erro da sessão */
+    if (args.size() != 1u) return conv_refuse("frontier_arity");
+    FrontierReport rep = (name == "simplify") ? simplify_report(args[0])
+                          : (name == "factor") ? factor_report(args[0])
+                          : (name == "together") ? together_report(args[0])
+                                                 : cancel_report(args[0]);
+    if (rep.failed()) {
+      return conv_refuse(rep.reason != nullptr ? rep.reason : "frontier_refused");
+    }
+    if (rep.expression.is_null()) return conv_refuse("frontier_absent");
+    *out = rep.expression;
+    return true;
+}
+
+static bool op_apart(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+    if (args.size() < 1u || args.size() > 2u) return conv_refuse("apart_arity");
+    FrontierReport rep = args.size() == 2u ? apart_report(args[0], args[1])
+                                           : apart_report(args[0]);
+    if (rep.failed()) {
+      return conv_refuse(rep.reason != nullptr ? rep.reason : "frontier_refused");
+    }
+    if (rep.expression.is_null()) return conv_refuse("frontier_absent");
+    *out = rep.expression;
+    return true;
+}
+
+static bool op_expand(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+    if (args.size() != 1u) return conv_refuse("expand_arity");
+    Expression r = expand(args[0]);
+    if (r.is_null()) return conv_refuse("expand_absent");
+    *out = r;
+    return true;
+}
+
+static bool op_texp(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+    if (args.size() != 1u) return conv_refuse("trig_arity");
+    Expression r = (name == "texp") ? trig_expand(args[0]) : trig_reduce(args[0]);
+    if (r.is_null()) return conv_refuse("trig_transform_absent");
+    *out = r;
+    return true;
+}
+
+static bool op_full_simplify(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+    if (args.size() != 1u) return conv_refuse("frontier_arity");
+    FrontierReport rep = (name == "full_simplify") ? full_simplify_report(args[0])
+                          : (name == "expand_all") ? expand_all_report(args[0])
+                                                   : trig_factor_report(args[0]);
+    if (rep.failed()) return conv_refuse(rep.reason != nullptr ? rep.reason : "frontier_refused");
+    if (rep.expression.is_null()) return conv_refuse("frontier_absent");
+    *out = rep.expression;
+    return true;
+}
+
+static bool op_function_expand(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+    if (args.size() != 1u) return conv_refuse("expand_simplify_arity");
+    Expression r;
+    if (name == "function_expand") r = function_expand(args[0]);
+    else if (name == "power_expand") r = power_expand(args[0], Assumptions{});
+    else if (name == "complex_expand") r = complex_expand(args[0], Assumptions{});
+    else if (name == "refine") r = refine(args[0], Assumptions{});
+    else r = piecewise_expand(args[0]);
+    if (r.is_null()) return conv_refuse("expand_simplify_absent");
+    *out = r;
+    return true;
+}
+
+static bool op_reduce(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+    if (args.size() != 2u) return conv_refuse("reduce_arity");
+    const auto as_list = [](const Expression& e) {
+      return is_list(e) ? e.args() : std::vector<Expression>{e};
+    };
+    const std::vector<Expression> eqs = as_list(args[0]);
+    const std::vector<Expression> unk = as_list(args[1]);
+    if (eqs.empty() || unk.empty()) return conv_refuse("reduce_arity");
+    if (eqs.size() == 1u) {
+      InequalityConstraint probe;
+      if (constraint_from_expression(eqs[0], &probe) && probe.relation != Relation::Equal) {
+        if (unk.size() != 1u) return conv_refuse("solve_needs_single_variable");
+        InequalitySolution solution;
+        const char* why = nullptr;
+        if (!solve_inequality_core(eqs[0], unk[0], &solution, &why))
+          return conv_refuse(why);
+        if (solution.empty_proven) return conv_refuse("reduce_empty_set");
+        *out = solution.pieces.size() == 1u ? solution.pieces[0]
+                                            : make_fn(FnKind::EvOr, solution.pieces);
+        return true;
+      }
+    }
+    if (eqs.size() == 1u && unk.size() == 1u) {
+      InequalityConstraint identity;
+      if (constraint_from_expression(eqs[0], &identity) && identity.relation == Relation::Equal &&
+          equivalent(identity.lhs, identity.rhs)) {
+        *out = cond_and({cond_greater(unk[0], negative_infinity()),
+                         cond_less(unk[0], positive_infinity())});
+        return true;
+      }
+    }
+    
+      const ReductionResult reduced = reduce_equations(eqs, unk, Assumptions(), SolveOptions());
+      if (!reduced.resolved()) return conv_refuse("reduce_statement_absent");
+      *out = reduced.statement;
+      return true;
+    
+}
+
+static bool op_numv(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+    /* espelho fiel do op_numeric: só publica o que o motor AVALIOU numericamente; a ausência
+     * mantém as causas tipadas já medidas (transcendentais x não-digitizável). O flag de
+     * apresentação [aproximado] não viaja dentro de expressão — os dígitos '~' vivem no próprio
+     * valor formatado pela ilha Numeric. [NUMV-DISTRIB] compostas com π/e fecham agora pela rota
+     * recursiva estrutural DENTRO da expressão ('1+numv(pi)' dobra para 1+~π).
+     * [SPEC-A4/LN-ALIAS] 'numeric' é alias LONGO append-only desta MESMA porta (numv canônico). */
+    if (args.size() != 1u && args.size() != 2u) return conv_refuse("numv_arity");
+    /* [DESIG-REPL/b1-audit] paridade CMD≡expressão: 2º slot OPCIONAL de dígitos
+     * solicitados (mesma validação/rotulagem do op_numeric). */
+    long long requested_digits = static_cast<long long>(machine_precision().decimal_digits);
+    /* [SPEC-A4/§5-alt-2] o setting da sessão vale quando não há dígitos explícitos na chamada
+     * (a ROTULAGEM fonte:session|explicita vive no laudo da rota CMD — expression-truth não
+     * carrega conditions; paridade de VALOR mantida entre as duas portas). */
+    if (g_precision_setting_digits > 0) {
+      requested_digits = g_precision_setting_digits;
+    }
+    if (args.size() == 2u) {
+      /* dobra-first pela MESMA disciplina do slot de direção do lim (presentation-fold) */
+      const Expression digits_node = simplify(args[1]);
+      const std::optional<Rational> digits_rat = digits_node.try_rational();
+      if (!digits_rat || !digits_rat->is_integer() ||
+          !digits_rat->numerator().fits_long_long() ||
+          digits_rat->numerator().to_long_long() < 1) {
+        return conv_refuse("numv_digits_invalid");
+      }
+      requested_digits = digits_rat->numerator().to_long_long();
+    }
+    Expression val = n_evaluate(args[0]);
+    if (!val.is_null() && is_approximate(val)) {
+      *out = val;
+      return true;
+    }
+    const NumvEvaluated rec =
+        numv_eval(args[0], requested_digits);
+    /* [NUMV-TUDO] numv é para tudo avaliável (decisão do dono): inclusive o puro-exato
+     * (999 -> ~999, 1/2 -> ~0.5) — publica-se a trilha double de qualquer rec disponível. */
+    if (rec.available && (rec.is_complex || rec.value.to_double().has_value())) {
+      *out = rec.is_complex
+                 ? complex_number(approximate(Numeric{rec.complex_re}),
+                                  approximate(Numeric{rec.complex_im}))
+                 : approximate(Numeric{rec.value.to_double().value_or(0.0)});
+      return true;
+    }
+    if (!rec.available &&
+        (rec.refusal == NumvRefusal::SymbolNotBound ||
+         rec.refusal == NumvRefusal::DivisionByZero ||
+         rec.refusal == NumvRefusal::DenominatorNearZero ||
+         rec.refusal == NumvRefusal::ExponentBeyondCap ||
+         rec.refusal == NumvRefusal::BindingCycle ||
+         rec.refusal == NumvRefusal::MagnitudeOutsideDouble ||
+         rec.refusal == NumvRefusal::NonIntegerExponent)) {
+      return conv_refuse(numv_refusal_name(rec.refusal));
+    }
+    if (val.is_null()) return conv_refuse("numeric_absent");
+    if (rec.refusal == NumvRefusal::FunctionOutsideRoute && carries_symbolic_constant(val)) {
+      return conv_refuse("transcendent_not_digitized");   /* resíduo real (item d do dono) */
+    }
+    return conv_refuse("numeric_not_digitizable");
+}
+
+static bool op_substitute(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+    /* substituição escalar da face pública (structural.hpp); simultaneidade multi-par é da lib
+     * (initializer_list/vector<Replacement>) — aqui a forma canônica de 3 argumentos. */
+    if (args.size() != 3u) return conv_refuse("substitute_arity");
+    Expression r = substitute(args[0], args[1], args[2]);
+    if (r.is_null()) return conv_refuse("substitute_absent");
+    *out = r;
+    return true;
+}
+
+static bool op_roots(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+    if (args.size() != 2u) return conv_refuse("roots_arity");
+    if (const auto var_refusal = unbound_variable_refusal(args[1])) return conv_refuse(*var_refusal);
+    RootsResult r = n_roots(args[0], args[1]);
+    const sm_status fs = map_failure(r.failure);
+    if (fs != SYM_OP_OK) return conv_refuse(failure_kind_name(r.failure));
+    if (r.roots.empty()) return conv_refuse("roots_no_witness");
+    std::vector<Expression> items;
+    for (std::size_t k = 0; k < r.roots.size(); k++) {
+      const unsigned long mult =
+          k < r.multiplicities.size() ? r.multiplicities[k] : 1ul;
+      for (unsigned long m = 0; m < (mult > 0ul ? mult : 1ul); m++) {
+        items.push_back(complex_point_expr(r.roots[k]));
+      }
+    }
+    *out = list(items);
+    return true;
+}
+
+static bool op_find_root(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+    /* bordas PRECISAM ser racionais (mesma prova da bisseção da casa: mudança de sinal +
+     * continuidade ⇒ cota rigorosa); borda simbólica cai em recusa nomeada idêntica ao CMD. */
+    if (args.size() != 4u) return conv_refuse("find_root_arity");
+    if (const auto var_refusal = unbound_variable_refusal(args[1])) return conv_refuse(*var_refusal);
+    const auto lo = expand(args[2]).try_rational();
+    const auto hi = expand(args[3]).try_rational();
+    if (!lo.has_value() || !hi.has_value()) {
+      return conv_refuse("find_root_borders_not_rational");
+    }
+    FindRootResult r = find_root_bracketed(args[0], args[1], *lo, *hi);
+    const sm_status fs = map_failure(r.failure);
+    if (fs != SYM_OP_OK) return conv_refuse(failure_kind_name(r.failure));
+    if (r.point.empty()) return conv_refuse("find_root_no_witness");
+    *out = complex_point_expr(r.point[0]);
+    return true;
+}
+
+static bool op_n_sum(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+    if (args.size() < 4u || args.size() > 5u) return conv_refuse((name == "n_sum") ? "n_sum_arity"
+                                                                                    : "n_product_arity");
+    Expression step = number(1);
+    if (args.size() == 5u) step = args[4];
+    if (const auto var_refusal = unbound_variable_refusal(args[1])) return conv_refuse(*var_refusal);
+    NSumResult r = (name == "n_product")
+                       ? n_product(args[0], args[1], args[2], args[3], step)
+                       : n_sum(args[0], args[1], args[2], args[3], step);
+    const sm_status fs = map_failure(r.failure);
+    if (fs != SYM_OP_OK) return conv_refuse(failure_kind_name(r.failure));
+    if (!r.value.trustworthy()) {
+      /* ausência tipada do método (Zero mágico do default jamais publicado — DEC-07/F10) */
+      return conv_refuse(numeric_status_name(r.status));
+    }
+    *out = approx_to_expr(r.value);
+    return true;
+}
+
+static bool op_n_integrate(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+    /* [UIW/G3] MULTIDIMENSÃO como forma-expressão: intg ranges-lista R1 ([v,lo,hi], ≥1 —
+     * SEM o formato de pares R2 aqui: a porta numérica só declara listas completas na lib,
+     * convenção WL NIntegrate). Fubini adaptativo-aninhado é da lib; a borda publica valor±cota
+     * rotulado e as recusas tipadas. Forma malformada ⇒ literal append-only da borda.
+     * [UIW/G3/BORDAS] dobras numéricas nas BORDAS (precedente UI-R1/FOLD): '-1'/'0-1' chegam
+     * como AST não-reduzida (mul(-1,1)/add) e a porta numérica exige racional canônico — a lib
+     * INTEGRA [-1,1] corretamente (medido em probe), então a redução é apresentação, não decisão;
+     * fold_if_pure_numeric só dobra sem símbolo livre (bordas dependentes pi/x intactas). */
+    /* Gatilho por ENTRADA espelhado do intg: QUALQUER lista em args[1] abre o modo ranges —
+     * paridade CMD≡expr para formas curtas ([x,0] → shape_invalid nas duas rotas; medido RED:
+     * a rota expr caía em <n_integrate_arity> enquanto o CMD nomeava a forma). */
+    if (args.size() >= 2u && is_list(args[1])) {
+      std::vector<IteratedRange> ranges;
+      for (std::size_t k = 1u; k < args.size(); k++) {
+        if (!is_list(args[k]) || args[k].args().size() != 3u) {
+          return conv_refuse("n_integrate_range_shape_invalid");
+        }
+        const std::vector<Expression> items = args[k].args(); /* cópia nomeada: lição FIX-UAF */
+        if (const auto var_refusal = unbound_variable_refusal(items[0])) return conv_refuse(*var_refusal);
+        ranges.push_back(
+            IteratedRange{items[0], fold_if_pure_numeric(items[1]), fold_if_pure_numeric(items[2])});
+      }
+      NIntegrationResult r;
+      
+        r = n_integrate(args[0], ranges);
+      
+      const sm_status fs = map_failure(r.failure);
+      if (fs != SYM_OP_OK) return conv_refuse(failure_kind_name(r.failure));
+      if (!r.value.trustworthy()) return conv_refuse(numeric_status_name(r.status));
+      *out = approx_to_expr(r.value);
+      return true;
+    }
+    if (args.size() != 4u) return conv_refuse("n_integrate_arity");
+    if (const auto var_refusal = unbound_variable_refusal(args[1])) return conv_refuse(*var_refusal);
+    NIntegrationResult r = n_integrate(args[0], {IteratedRange{args[1], args[2], args[3]}});
+    const sm_status fs = map_failure(r.failure);
+    if (fs != SYM_OP_OK) return conv_refuse(failure_kind_name(r.failure));
+    if (!r.value.trustworthy()) return conv_refuse(numeric_status_name(r.status));
+    *out = approx_to_expr(r.value);
+    return true;
+}
+
+static bool op_optimize(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+    /* SÓ o valor viaja na forma-expressão (otimalidade não se prova por amostragem: o contrato
+     * da ilha jamais devolve Rigorous). minimo_em/escopo/avisos seguem na rota CMD nomeados. */
+    if (args.size() != 2u) return conv_refuse("optimize_arity");
+    if (const auto var_refusal = unbound_variable_refusal(args[1])) return conv_refuse(*var_refusal);
+    OptimizationResult r = n_minimize(args[0], {args[1]});
+    const sm_status fs = map_failure(r.failure);
+    if (fs != SYM_OP_OK) return conv_refuse(failure_kind_name(r.failure));
+    if (!r.value.trustworthy()) return conv_refuse(numeric_status_name(r.status));
+    *out = approx_to_expr(r.value);
+    return true;
+}
+
+static bool op_cross(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+    if (args.size() != 2u) return conv_refuse("cross_arity");
+    for (std::size_t k = 0; k < 2u; k++) {
+      if (!is_list(args[k]) || args[k].args().size() != 3u) {
+        return conv_refuse("cross_requires_list3");
+      }
+    }
+    /* UM temporário por vetor: args() devolve vector POR VALOR — dois chamados separados
+     * dariam iteradores de origens distintas (o primeiro pin RED mediu exatamente esse trap). */
+    const std::vector<Expression> u_items = args[0].args();
+    const std::vector<Expression> v_items = args[1].args();
+    const Vector u(u_items.begin(), u_items.end());
+    const Vector v(v_items.begin(), v_items.end());
+    const symmath::Vector result = symmath::value_of(cross(u, v));
+    *out = list(std::vector<Expression>(result.begin(), result.end()));
+    return true;
+}
+
+static bool op_norm_sq(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+    if (args.size() != 1u) return conv_refuse("norm_arity");
+    if (!is_list(args[0]) || args[0].args().empty()) return conv_refuse("vector_required");
+    const std::vector<Expression> items = args[0].args();
+    const Vector vec(items.begin(), items.end());
+    *out = (name == "norm_sq") ? symmath::value_of(norm_sq(vec)) : symmath::value_of(norm(vec));
+    return true;
+}
+
+static bool op_angle_cos(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+    if (args.size() != 2u) return conv_refuse("angle_cos_arity");
+    for (std::size_t k = 0; k < 2u; k++) {
+      if (!is_list(args[k]) || args[k].args().empty()) return conv_refuse("vector_required");
+    }
+    if (args[0].args().size() != args[1].args().size()) {
+      return conv_refuse("angle_cos_dim_mismatch");
+    }
+    const std::vector<Expression> u_items = args[0].args();
+    const std::vector<Expression> v_items = args[1].args();
+    const Vector u(u_items.begin(), u_items.end());
+    const Vector v(v_items.begin(), v_items.end());
+    const AngleCosResult r = symmath::angle_cos(u, v);
+    if (r.failure != FailureKind::None) {
+      return conv_refuse(r.reason != nullptr ? r.reason : failure_kind_name(r.failure));
+    }
+    *out = r.cos_theta;
+    return true;
+}
+
+static bool op_project_onto(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+    if (args.size() != 2u) return conv_refuse("project_onto_arity");
+    for (std::size_t k = 0; k < 2u; k++) {
+      if (!is_list(args[k]) || args[k].args().empty()) return conv_refuse("vector_required");
+    }
+    if (args[0].args().size() != args[1].args().size()) {
+      return conv_refuse("project_onto_dim_mismatch");
+    }
+    const std::vector<Expression> v_items = args[0].args();
+    const std::vector<Expression> axis_items = args[1].args();
+    const Vector v(v_items.begin(), v_items.end());
+    const Vector axis(axis_items.begin(), axis_items.end());
+    const ProjectionResult r = symmath::project_onto(v, axis);
+    if (r.failure != FailureKind::None) {
+      return conv_refuse(r.reason != nullptr ? r.reason : failure_kind_name(r.failure));
+    }
+    if (!r.conditions.is_null()) {
+      /* pivô não-decidido: a condição vive na API da lib; publicar valor aqui seria palpite mudo */
+      return conv_refuse("project_onto_pivot_unverified");
+    }
+    *out = list(std::vector<Expression>(r.value.begin(), r.value.end()));
+    return true;
+}
+
+static bool op_vadd(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+    if (args.size() != 2u) return conv_refuse(name == "vadd" ? "vadd_arity" : "vsub_arity");
+    for (std::size_t k = 0; k < 2u; k++) {
+      if (!is_list(args[k]) || args[k].args().empty())
+        return conv_refuse(name == "vadd" ? "vadd_requires_lists" : "vsub_requires_lists");
+    }
+    if (args[0].args().size() != args[1].args().size()) {
+      return conv_refuse(name == "vadd" ? "vadd_dim_mismatch" : "vsub_dim_mismatch");
+    }
+    const std::vector<Expression> a_items = args[0].args();
+    const std::vector<Expression> b_items = args[1].args();
+    const Vector a(a_items.begin(), a_items.end());
+    const Vector b(b_items.begin(), b_items.end());
+    const Vector r = (name == "vadd") ? symmath::value_of(vector_add(a, b)) : symmath::value_of(vector_sub(a, b));
+    *out = list(std::vector<Expression>(r.begin(), r.end()));
+    return true;
+}
+
+static bool op_det(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+    if (args.size() != 1u) return conv_refuse("det_arity");
+    const char* why = nullptr;
+    Matrix m;
+    if (!conv_matrix_arg(args[0], &m, &why)) return conv_refuse(why);
+    /* require_square da lib TRAPA em forma não-quadrada — a fronteira publica causa tipada antes
+     * (medido: det([[1,2],[3]]) sem guard caía em <expression_op_trap> genérico). */
+    if (m.rows() != m.cols())
+      return conv_refuse("det_requires_square");
+    const DetResult r = symmath::determinant(m);
+    if (r.failure != FailureKind::None)
+      return conv_refuse(failure_kind_name(r.failure));
+    *out = r.value;
+    return true;
+}
+
+static bool op_inverse(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+    if (args.size() != 1u) return conv_refuse("inverse_arity");
+    const char* why = nullptr;
+    Matrix m;
+    if (!conv_matrix_arg(args[0], &m, &why)) return conv_refuse(why);
+    if (m.rows() != m.cols())
+      return conv_refuse("inverse_requires_square"); /* idem: guard de forma ANTES do trap da lib */
+    const InverseResult r = symmath::inverse(m);
+    if (r.failure != FailureKind::None)
+      return conv_refuse(failure_kind_name(r.failure));
+    if (r.status == MatrixStatus::Singular)
+      return conv_refuse("matrix_singular_proved"); /* prova de singularidade é PROVA: jamais publica a entrada */
+    if (r.status != MatrixStatus::Invertible)
+      return conv_refuse("inverse_conditions_unverified"); /* pivô simbólico não-decidido: precedente
+                                                            * project_onto_pivot_unverified — valor condicional mudo não sai */
+    if (!r.conditions.is_null())
+      return conv_refuse("inverse_conditions_unverified");
+    *out = matrix_as_nested_list(r.value);
+    return true;
+}
+
+static bool op_matmul(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+    if (args.size() != 2u) return conv_refuse("matmul_arity");
+    const char* why_l = nullptr;
+    const char* why_r = nullptr;
+    Matrix left;
+    Matrix right;
+    if (!conv_matrix_arg(args[0], &left, &why_l)) return conv_refuse(why_l);
+    if (!conv_matrix_arg(args[1], &right, &why_r)) return conv_refuse(why_r);
+    if (left.cols() != right.rows())
+      return conv_refuse("matmul_dim_mismatch"); /* dimensão incompatível é VALIDADA aqui: matmul da lib
+                                                  * exige cols==rows e a borda publica causa tipada antes */
+    *out = matrix_as_nested_list(symmath::value_of(matmul(left, right)));
+    return true;
+}
+
+static bool op_dot(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+    if (args.size() != 2u) return conv_refuse("dot_arity");
+    /* [UI-R1/dot-MxV parity WL] Dot[{{r1,..},{..}},{v}] = linha·vetor (GT Wolfram medido:
+     * Dot[{{1,2},{2,2}},{1,4}] = {9,10}); espelho vetor×matriz também fechado. Uma entrada
+     * ANINHADA (matriz declarada, convenção UI-FACEMAT) + uma plana (vetor) ⇒ produto misto.
+     * Ambas-aninhadas segue para matmul (recusa nomeada abaixo mantém o literal histórico); as
+     * dimensões são validadas AQUI (política cross/norm) antes da leitura das linhas. */
+    const auto nested_side = [&args](std::size_t side) {
+      return !args[side].args().empty() && is_list(args[side].args()[0]);
+    };
+    const bool left_is_matrix = is_list(args[0]) && nested_side(0);
+    const bool right_is_matrix = is_list(args[1]) && nested_side(1);
+    if (left_is_matrix != right_is_matrix) { /* exatamente um lado matriz: produto MxV/VxM */
+      const std::size_t matrix_side = left_is_matrix ? 0u : 1u;
+      Matrix m;
+      const char* why = nullptr;
+      if (!conv_matrix_arg(args[matrix_side], &m, &why)) return conv_refuse(why);
+      /* vetor simples do outro lado: elementos ESCALARES (mesma letra de dot_element_not_scalar) */
+      const std::vector<Expression> v_items = args[1u - matrix_side].args();
+      for (const Expression& el : v_items) {
+        if (is_list(el)) return conv_refuse("dot_element_not_scalar");
+      }
+      const Vector v(v_items.begin(), v_items.end());
+      const std::vector<Vector>& rows = m.rows_data(); /* UM acesso por chamada: rows_data devolve
+                                                       * const-ref estável (sem temporário a iterar) */
+      if (matrix_side == 0u) {
+        if (static_cast<std::size_t>(m.cols()) != v.size()) return conv_refuse("dot_dim_mismatch");
+        std::vector<Expression> comps;
+        for (const Vector& row_vec : rows) {
+          comps.push_back(fold_if_pure_numeric(symmath::value_of(dot(row_vec, v)))); /* linha·v */
+        }
+        *out = list(comps);
+        return true;
+      }
+      if (static_cast<std::size_t>(m.rows()) != v.size()) return conv_refuse("dot_dim_mismatch");
+      std::vector<Expression> comps;
+      for (std::size_t col = 0; col < static_cast<std::size_t>(m.cols()); ++col) {
+        Vector column;
+        column.reserve(rows.size());
+        for (const Vector& row_vec : rows) column.push_back(row_vec[col]);
+        comps.push_back(fold_if_pure_numeric(symmath::value_of(dot(v, column)))); /* v·coluna */
+      }
+      *out = list(comps);
+      return true;
+    }
+    for (std::size_t k = 0; k < 2u; k++) {
+      if (!is_list(args[k]) || args[k].args().empty())
+        return conv_refuse("vector_required"); /* mesma letra de cross/norm */
+    }
+    if (args[0].args().size() != args[1].args().size())
+      return conv_refuse("dot_dim_mismatch");
+    for (std::size_t k = 0; k < 2u; k++) { /* vetor é PLANO: elemento que é lista denuncia erro de digitação
+                                            * (matriz passada onde vetor se espera) com causa nomeada; ambas-
+                                            * aninhadas pedem matmul — registrado na gramática como alternativa */
+      for (const Expression& el : args[k].args()) {
+        if (is_list(el)) return conv_refuse("dot_element_not_scalar");
+      }
+    }
+    const std::vector<Expression> u_items = args[0].args();
+    const std::vector<Expression> v_items = args[1].args();
+    const Vector u(u_items.begin(), u_items.end());
+    const Vector v(v_items.begin(), v_items.end());
+    /* [UI-R1/FOLD BUG-DAS-02] composição pública + DOBRAMENTO quando puramente numérica:
+     * dot([1,2],[3,4]) fecha 11 (RED medido: '1 * 3 + 2 * 4'); simbólicos intactos. */
+    *out = fold_if_pure_numeric(symmath::value_of(dot(u, v)));
+    return true;
+}
+
+static bool op_transpose(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+    if (args.size() != 1u) return conv_refuse("transpose_arity");
+    const char* why = nullptr;
+    Matrix m;
+    if (!conv_matrix_arg(args[0], &m, &why)) return conv_refuse(why);
+    *out = matrix_as_nested_list(m.transpose());
+    return true;
+}
+
+static bool op_rank(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+    if (args.size() != 1u) return conv_refuse("rank_arity");
+    const char* why = nullptr;
+    Matrix m;
+    if (!conv_matrix_arg(args[0], &m, &why)) return conv_refuse(why);
+    const RowReduceResult reduced = symmath::row_reduce(m);
+    if (reduced.failed())
+      return conv_refuse(reduced.failure == FailureKind::NotSupported ? "rank_not_decidable"
+                                                                      : failure_kind_name(reduced.failure));
+    if (!reduced.conditions.is_null())
+      return conv_refuse("rank_conditions_unverified"); /* posto condicional (ex.: x != 3/2):
+                                                        * valor condicional mudo não sai */
+    *out = number(static_cast<long long>(reduced.pivot_columns.size()));
+    return true;
+}
+
+static bool op_permanent(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+    if (args.size() != 1u) return conv_refuse("permanent_arity");
+    const char* why = nullptr;
+    Matrix m;
+    if (!conv_matrix_arg(args[0], &m, &why)) return conv_refuse(why);
+    if (m.rows() != m.cols()) return conv_refuse("permanent_requires_square");
+    const auto r = symmath::permanent(m);
+    if (!ok(r)) return conv_refuse(failure_kind_name(error_of(r).kind));
+    *out = value_of(r);
+    return true;
+}
+
+static bool op_adjugate(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+    if (args.size() != 1u) return conv_refuse("adjugate_arity");
+    const char* why = nullptr;
+    Matrix m;
+    if (!conv_matrix_arg(args[0], &m, &why)) return conv_refuse(why);
+    if (m.rows() != m.cols()) return conv_refuse("adjugate_requires_square");
+    const auto r = symmath::adjugate(m);
+    if (!ok(r)) return conv_refuse(failure_kind_name(error_of(r).kind));
+    *out = matrix_as_nested_list(value_of(r));
+    return true;
+}
+
+static bool op_minor(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+    if (args.size() != 3u) return conv_refuse("minor_arity");
+    const char* why = nullptr;
+    Matrix m;
+    if (!conv_matrix_arg(args[0], &m, &why)) return conv_refuse(why);
+    const auto row = args[1].try_rational();
+    const auto col = args[2].try_rational();
+    if (!row || !col || !row->is_integer() || !col->is_integer() ||
+        !row->numerator().fits_long_long() || !col->numerator().fits_long_long())
+      return conv_refuse("minor_index_not_integer");
+    if (name == "minor") {
+      const auto r = symmath::minor(m, row->numerator().to_long_long(), col->numerator().to_long_long());
+      if (!ok(r)) return conv_refuse(failure_kind_name(error_of(r).kind));
+      *out = matrix_as_nested_list(value_of(r));
+      return true;
+    }
+    const auto r = symmath::cofactor(m, row->numerator().to_long_long(), col->numerator().to_long_long());
+    if (!ok(r)) return conv_refuse(failure_kind_name(error_of(r).kind));
+    *out = value_of(r);
+    return true;
+}
+
+static bool op_nullspace(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+    if (args.size() != 1u) return conv_refuse("subspace_arity");
+    const char* why = nullptr;
+    Matrix m;
+    if (!conv_matrix_arg(args[0], &m, &why)) return conv_refuse(why);
+    const auto r = name == "nullspace"    ? symmath::nullspace(m)
+                : name == "columnspace" ? symmath::columnspace(m)
+                                        : symmath::rowspace(m);
+    if (!ok(r)) return conv_refuse(failure_kind_name(error_of(r).kind));
+    std::vector<Expression> rows;
+    for (const Vector& vec : value_of(r))
+      rows.push_back(list(std::vector<Expression>(vec.begin(), vec.end())));
+    *out = list(rows);
+    return true;
+}
+
+static bool op_parity(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+    if (args.size() != 2u) return conv_refuse("parity_arity");
+    const ParityReport rep = symmath::parity(args[0], args[1]);
+    if (rep.kind != Parity::Even && rep.kind != Parity::Odd) {
+      /* nem Even/Odd PROVADOS: o átomo publicado é 'unknown' (Neither fica reservado na lib);
+       * falha estruturada, se houver, vira recusa com motivo nomeado. */
+      if (rep.failure != FailureKind::None) {
+        return conv_refuse(rep.reason != nullptr ? rep.reason : failure_kind_name(rep.failure));
+      }
+      *out = symbol(parity_name(rep.kind));
+      return true;
+    }
+    *out = symbol(parity_name(rep.kind));
+    return true;
+}
+
+static bool op_classify_continuity_at(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+    if (args.size() != 3u) return conv_refuse("classify_continuity_at_arity");
+    const ContinuityReport rep =
+        classify_continuity_at(args[0], args[1], args[2]);
+    if (rep.failure != FailureKind::None) {
+      return conv_refuse(rep.reason != nullptr ? rep.reason : failure_kind_name(rep.failure));
+    }
+    *out = symbol(continuity_class_name(rep.kind));
+    return true;
+}
+
+static bool op_analyze_rational(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+    if (args.size() != 2u) return conv_refuse("analyze_rational_arity");
+    const RationalShapeReport rep = symmath::analyze_rational(args[0], args[1]);
+    if (!rep.resolved()) return conv_refuse(rational_shape_verdict_name(rep.verdict));
+    std::vector<Expression> components;
+    for (const Hole& hole : rep.holes)
+      components.push_back(list({symbol("hole"), list({hole.location, hole.height})}));
+    for (const RationalSingularity& pole : rep.poles) {
+      std::vector<Expression> entry{symbol("pole"), pole.location,
+                                    number(static_cast<long long>(pole.multiplicity))};
+      if (!pole.side_above.is_null()) entry.push_back(pole.side_above);
+      if (!pole.side_below.is_null()) entry.push_back(pole.side_below);
+      components.push_back(list(entry));
+    }
+    switch (rep.horizontal_case) {
+      case HorizontalAsymptoteCase::ZeroLine:
+      case HorizontalAsymptoteCase::NonzeroConstant:
+        components.push_back(list({symbol("horizontal_asymptote"), rep.horizontal_asymptote}));
+        break;
+      case HorizontalAsymptoteCase::NoneByDegree:
+        components.push_back(list({symbol("no_horizontal_asymptote")}));
+        break;
+      case HorizontalAsymptoteCase::SlantReplaces:
+        components.push_back(list({symbol("slant_asymptote"), rep.slant_asymptote}));
+        break;
+      case HorizontalAsymptoteCase::Unmeasured:
+        break;   // recusa já tratada acima; nada a publicar
+    }
+    if (!rep.crossings.empty())
+      components.push_back(list({symbol("crosses_asymptote"), list(rep.crossings)}));
+    if (rep.real_root_completeness == RealRootCompleteness::IrrationalRealRootsExist ||
+        rep.real_root_completeness == RealRootCompleteness::ResidualOutOfScanScope)
+      components.push_back(list({symbol("real_roots_note"),
+                                 symbol(real_root_completeness_name(rep.real_root_completeness))}));
+    *out = list(components);
+    return true;
+}
+
+static bool op_recurrence(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+    if (args.size() < 2u || args.size() > 3u) return conv_refuse("recurrence_arity");
+    if (!is_list(args[0]) || args[0].args().empty()) return conv_refuse("recurrence_requires_coeff_list");
+    if (!is_list(args[1])) return conv_refuse("recurrence_requires_initial_list");
+    RecurrenceSpec spec;
+    const std::vector<Expression> coeffs = args[0].args();
+    for (const Expression& coeff : coeffs) {
+      const auto rat = expand(coeff).try_rational();
+      if (!rat) return conv_refuse("recurrence_coefficient_not_exact");
+      spec.coefficients.push_back(*rat);
+    }
+    const std::vector<Expression> initials = args[1].args();
+    // Contagem != ordem NÃO é pré-checada aqui: o literal canônico da lib
+    // (initial_count_mismatch) precisa fluir pelo canal de recusa único.
+    spec.initial_values = initials;
+    if (args.size() == 3u) {
+      if (!is_list(args[2]) || args[2].args().size() != 2u)
+        return conv_refuse("recurrence_forcing_requires_pair");
+      const std::vector<Expression> pair = args[2].args();
+      const auto c = expand(pair[0]).try_rational();
+      const auto s = expand(pair[1]).try_rational();
+      if (!c || !s) return conv_refuse("recurrence_forcing_not_exact");
+      spec.forcing = ForcingTerm{*c, *s};
+    }
+    const RecurrenceSolutionResult res = solve_linear_recurrence(spec);
+    if (res.verdict == RecurrenceVerdict::Solved && !res.closed_form.is_null()) {
+      *out = res.closed_form;
+      return true;
+    }
+    if (res.verdict == RecurrenceVerdict::CharacteristicRootsIncomplete && res.period.has_value()) {
+      *out = list({symbol("periodic"), number(*res.period)});
+      return true;
+    }
+    return conv_refuse(recurrence_verdict_name(res.verdict));
+}
+
+static bool op_eigenvalues(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+    if (args.size() != 1u) return conv_refuse(name == "eigenvalues" ? "eigenvalues_arity" : "eigenvectors_arity");
+    const char* why = nullptr;
+    Matrix m;
+    if (!conv_matrix_arg(args[0], &m, &why)) return conv_refuse(why);
+    if (m.rows() != m.cols()) return conv_refuse("eigen_requires_square");
+    const EigenResult r = symmath::eigensystem(m);
+    if (r.failed()) return conv_refuse(failure_kind_name(r.failure));
+    std::vector<Expression> out_items;
+    if (name == "eigenvalues") {
+      for (const Eigenpair& p : r.pairs)
+        for (long long k = 0; k < p.algebraic_multiplicity; ++k) out_items.push_back(fold_if_pure_numeric(p.value));
+    } else {
+      for (const Eigenpair& p : r.pairs) {
+        if (p.eigenspace_basis.empty()) return conv_refuse("eigenspace_basis_unproven");
+        const Vector& v = p.eigenspace_basis.front();
+        out_items.push_back(list(std::vector<Expression>(v.begin(), v.end())));
+      }
+    }
+    *out = list(std::move(out_items));
+    return true;
+}
+
+static bool op_charpoly(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+    if (args.size() != 2u) return conv_refuse("charpoly_arity");
+    const char* why = nullptr;
+    Matrix m;
+    if (!conv_matrix_arg(args[0], &m, &why)) return conv_refuse(why);
+    if (m.rows() != m.cols()) return conv_refuse("charpoly_requires_square");
+    if (args[1].type() != NodeType::Symbol) return conv_refuse("charpoly_variable_not_symbol");
+    const auto r = symmath::characteristic_polynomial(m, args[1]);
+    if (!ok(r)) return conv_refuse(failure_kind_name(error_of(r).kind));
+    *out = value_of(r);
+    return true;
+}
+
+static bool op_lp_minimize(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+    const bool maximize = name == "lp_maximize";
+    if (args.size() != 4u) return conv_refuse(maximize ? "lp_maximize_arity" : "lp_minimize_arity");
+    if (!is_list(args[0]) || args[0].args().empty()) return conv_refuse("lp_cost_requires_list");
+    const char* why = nullptr;
+    Matrix cons;
+    if (!conv_matrix_arg(args[1], &cons, &why)) return conv_refuse(why);
+    if (!is_list(args[2]) || args[2].args().empty()) return conv_refuse("lp_rhs_requires_list");
+    if (!is_list(args[3]) || args[3].args().size() != cons.rows())
+      return conv_refuse("lp_senses_dim_mismatch");
+    LinearProgram lp;
+    for (const Expression& c : args[0].args())
+      lp.cost.push_back(maximize ? mul({number(-1), c}) : c);
+    lp.constraints = cons;
+    const std::vector<Expression> rhs_items = args[2].args(); /* UM acesso: args() devolve
+                                                             * por valor — begin()/end() de
+                                                             * temporários distintos é UB */
+    lp.rhs = Vector(rhs_items.begin(), rhs_items.end());
+    for (const Expression& sense : args[3].args()) {
+      const std::string s = is_symbol(sense) ? std::string(identifier_text(sense.symbol_identity())) : std::string();
+      if (s == "at_least") lp.senses.push_back(ConstraintSense::AtLeast);
+      else if (s == "equal") lp.senses.push_back(ConstraintSense::Equal);
+      else if (s == "at_most") lp.senses.push_back(ConstraintSense::AtMost);
+      else return conv_refuse("lp_sense_unknown");
+    }
+    if (static_cast<std::size_t>(lp.cost.size()) != cons.cols()) return conv_refuse("lp_cost_dim_mismatch");
+    if (static_cast<std::size_t>(lp.rhs.size()) != cons.rows()) return conv_refuse("lp_rhs_dim_mismatch");
+    const LpResult r = symmath::linear_programming(lp);
+    if (r.failed()) return conv_refuse(failure_kind_name(r.failure));
+    if (r.status != LpStatus::Optimal) return conv_refuse(lp_status_name(r.status));
+    std::vector<Expression> out_items;
+    out_items.push_back(list(std::vector<Expression>(r.solution.begin(), r.solution.end())));
+    out_items.push_back(maximize ? mul({number(-1), r.objective}) : r.objective);
+    *out = list(std::move(out_items));
+    return true;
+}
+
+static bool op_gcd(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+    if (args.size() != 2u) return conv_refuse("gcd_arity");
+    const auto a = args[0].try_rational();
+    const auto b = args[1].try_rational();
+    if (a && b && a->is_integer() && b->is_integer()) {
+      *out = number(igcd(a->numerator(), b->numerator())); /* inteiros: igcd da lib
+                                                            * (polynomial_gcd só cobre
+                                                            * polinômios em variável) */
+      return true;
+    }
+    const Expression g = symmath::polynomial_gcd(args[0], args[1]);
+    if (g.is_null()) return conv_refuse("gcd_absent");
+    *out = g;
+    return true;
+}
+
+static bool op_numerator(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+    if (args.size() != 1u) return conv_refuse(name == "numerator" ? "numerator_arity" : "denominator_arity");
+    const Expression v = name == "numerator" ? symmath::numerator(args[0]) : symmath::denominator(args[0]);
+    if (v.is_null()) return conv_refuse("fraction_part_absent");
+    *out = v;
+    return true;
+}
+
+static bool op_degree(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+    if (args.size() != 2u) return conv_refuse("degree_arity");
+    if (args[1].type() != NodeType::Symbol) return conv_refuse("degree_variable_not_symbol");
+    const DegreeResult r = symmath::degree(args[0], args[1]);
+    if (!r.is_polynomial) return conv_refuse("degree_not_polynomial");
+    if (r.is_zero) return conv_refuse("degree_zero_polynomial");
+    *out = number(r.degree);
+    return true;
+}
+
+static bool op_coefficient(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+    if (args.size() < 2u || args.size() > 3u) return conv_refuse("coefficient_arity");
+    if (args[1].type() != NodeType::Symbol) return conv_refuse("coefficient_variable_not_symbol");
+    if (args.size() == 3u) {
+      const auto n = args[2].try_rational();
+      if (!n || !n->is_integer() || !n->numerator().fits_long_long()) return conv_refuse("coefficient_power_not_integer");
+      const auto c = symmath::coefficient(args[0], args[1], n->numerator().to_long_long());
+      if (!c) return conv_refuse("coefficient_absent");
+      *out = *c;
+    } else {
+      const auto c = symmath::coefficient(args[0], args[1]);
+      if (!c) return conv_refuse("coefficient_absent");
+      *out = *c;
+    }
+    return true;
+}
+
+static bool op_collect(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+    if (args.size() != 2u) return conv_refuse("collect_arity");
+    if (args[1].type() != NodeType::Symbol) return conv_refuse("collect_variable_not_symbol");
+    *out = symmath::collect(args[0], args[1]);
+    return true;
+}
+
+static bool op_part(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+    if (args.size() != 2u) return conv_refuse("part_arity");
+    const auto idx = args[1].try_rational();
+    if (!idx || !idx->is_integer() || !idx->numerator().fits_long_long()) return conv_refuse("part_index_not_integer");
+    const long long n = idx->numerator().to_long_long();
+    if (n < 1) return conv_refuse("part_index_out_of_range");
+    const auto r = symmath::part(args[0], position(n));
+    if (!ok(r)) return conv_refuse(failure_kind_name(error_of(r).kind));
+    *out = value_of(r);
+    return true;
+}
+
+static bool op_groebner(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+    if (args.size() != 2u) return conv_refuse("groebner_arity");
+    if (!is_list(args[0]) || args[0].args().empty()) return conv_refuse("groebner_equations_required");
+    if (!is_list(args[1]) || args[1].args().empty()) return conv_refuse("groebner_variables_required");
+    std::vector<Expression> equations;
+    for (const Expression& eq : args[0].args()) {
+      const bool is_eq = eq.type() == NodeType::Fn && eq.fn_kind() == FnKind::EvEqual;
+      equations.push_back(is_eq ? eq : cond_equal(eq, number(0))); /* forma
+                                                                             * cond_equal exigida
+                                                                             * pela lib: equação
+                                                                             * nua vira == 0 */
+    }
+    SolutionSet set;
+    const char* gb_refusal = nullptr;
+    if (!groebner_solve_system(equations, args[1].args(), &set, &gb_refusal))
+      return conv_refuse(gb_refusal != nullptr ? gb_refusal : "groebner_absent");
+    std::vector<Expression> solutions_out;
+    for (const std::vector<Replacement>& solution : set.solutions) {
+      std::vector<Expression> rules;
+      for (const Replacement& rep : solution) rules.push_back(cond_equal(rep.from, rep.to));
+      solutions_out.push_back(list(std::move(rules)));
+    }
+    *out = list(std::move(solutions_out));
+    return true;
+}
+
+static bool op_find_maximum(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+    if (args.size() != 2u) return conv_refuse("find_maximum_arity");
+    if (const auto var_refusal = unbound_variable_refusal(args[1])) return conv_refuse(*var_refusal);
+    OptimizationResult r = find_maximum(args[0], {StartPoint{args[1], number(1)}});
+    const sm_status fs = map_failure(r.failure);
+    if (fs != SYM_OP_OK) return conv_refuse(failure_kind_name(r.failure));
+    if (!r.value.trustworthy()) return conv_refuse(numeric_status_name(r.status));
+    *out = approx_to_expr(r.value);
+    return true;
+}
+
+static bool op_roots_system(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+    if (args.size() != 2u) return conv_refuse("roots_system_arity");
+    if (!is_list(args[0]) || args[0].args().empty()) return conv_refuse("roots_system_polynomials_required");
+    if (!is_list(args[1]) || args[1].args().empty()) return conv_refuse("roots_system_variables_required");
+    if (args[0].args().size() == 1u) {
+      /* sistema de UMA coordenada: n_roots_system delega ao univariado e
+       * devolve raízes em .roots (contrato documentado) — publicar a lista */
+      RootsResult single = n_roots(args[0].args().front(), args[1].args().front(),
+                                   ClosedFormPolicy::RootObjects);
+      std::vector<Expression> roots_out;
+      for (const ComplexApproximation& root : single.roots) roots_out.push_back(approx_to_expr(root.re));
+      if (roots_out.empty()) return conv_refuse(numeric_status_name(single.status));
+      *out = list(std::move(roots_out));
+      return true;
+    }
+    RootsResult r = n_roots_system(args[0].args(), args[1].args());
+    if (r.points.empty()) return conv_refuse(numeric_status_name(r.status));
+    std::vector<Expression> points_out;
+    for (const auto& point : r.points) {
+      std::vector<Expression> coords;
+      for (const ComplexApproximation& c : point) coords.push_back(approx_to_expr(c.re));
+      points_out.push_back(list(std::move(coords)));
+    }
+    *out = list(std::move(points_out));
+    return true;
+}
+
+static bool op_ndsolve(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+    /* ndsolve(f, y, x, x0, x1, y0): f é o LADO DIREITO de y' = f(x, y) em y/x puros
+     * (sem D — a tradução y -> y(x) via substitute constrói o OdeSystem formal). Sistemas:
+     * ndsolve([f1, f2], [y, z], x, x0, x1, [y0, z0]). Saída: list de pares [x_i, y_i]. */
+    if (args.size() != 6u) return conv_refuse("ndsolve_arity");
+    if (args[2].type() != NodeType::Symbol) return conv_refuse("ndsolve_variable_not_symbol");
+    const std::vector<Expression> unknowns = is_list(args[1]) ? args[1].args() : std::vector<Expression>{args[1]};
+    const std::vector<Expression> rhs_list = is_list(args[0]) ? args[0].args() : std::vector<Expression>{args[0]};
+    const std::vector<Expression> inits = is_list(args[5]) ? args[5].args() : std::vector<Expression>{args[5]};
+    if (unknowns.empty() || rhs_list.size() != unknowns.size() || inits.size() != unknowns.size())
+      return conv_refuse("ndsolve_system_dim_mismatch");
+    for (const Expression& u : unknowns)
+      if (u.type() != NodeType::Symbol) return conv_refuse("ndsolve_unknown_not_symbol");
+    OdeSystem system;
+    system.unknowns = unknowns;
+    system.variable = args[2];
+    std::vector<Replacement> replacements;
+    for (const Expression& u : unknowns)
+      replacements.push_back(Replacement{u, custom_function(u.symbol_identity(), {args[2]})});
+    for (std::size_t i = 0; i < rhs_list.size(); ++i) {
+      const Expression translated = substitute(rhs_list[i], replacements);
+      system.equations.push_back(cond_equal(derivative_term(unknowns[i], {1}), translated));
+    }
+    for (std::size_t i = 0; i < unknowns.size(); ++i)
+      system.conditions.push_back(cond_equal(custom_function(unknowns[i].symbol_identity(), {args[3]}), inits[i]));
+    OdeRange range{args[3], args[4]};
+    OdeSolution sol = n_ode_solve(system, range);
+    if (!sol.converged() || sol.branches.empty()) return conv_refuse(numeric_status_name(sol.status));
+    const Interpolant& interp = sol.branches.front();
+    std::vector<Expression> pairs_out;
+    /* values é por COMPONENTE (values[c][i] = valor da componente c no nó i), não por nó. */
+    for (std::size_t i = 0; i < interp.nodes.size(); ++i) {
+      std::vector<Expression> row{rational(interp.nodes[i].numerator(), interp.nodes[i].denominator())};
+      for (const auto& component : interp.values) {
+        if (i < component.size()) row.push_back(approx_to_expr(component[i]));
+      }
+      if (row.size() > 1u) pairs_out.push_back(list(std::move(row)));
+    }
+    if (pairs_out.empty()) return conv_refuse("ndsolve_no_nodes");
+    *out = list(std::move(pairs_out));
+    return true;
+}
+
+static bool op_ode_series(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+    if (args.size() < 2u || args.size() > 3u) return conv_refuse("ode_series_arity");
+    if (!is_list(args[0]) || args[0].args().empty()) return conv_refuse("ode_series_coeffs_required");
+    if (!is_list(args[1])) return conv_refuse("ode_series_initial_required");
+    OdePowerSeriesSpec spec;
+    spec.coefficients = args[0].args();
+    spec.initial_data = args[1].args();
+    if (args.size() == 3u) {
+      if (!is_list(args[2]) || args[2].args().size() != 2u) return conv_refuse("ode_series_options_requires_pair");
+      spec.expansion_point = args[2].args()[0];
+      const auto terms = args[2].args()[1].try_rational();
+      if (!terms || !terms->is_integer() || !terms->numerator().fits_long_long())
+        return conv_refuse("ode_series_terms_not_integer");
+      spec.terms = terms->numerator().to_long_long();
+    }
+    const SymbolicSeriesSolution r = ode_solve_power_series(spec);
+    if (r.failure != FailureKind::None) return conv_refuse(failure_kind_name(r.failure));
+    if (r.series.is_null()) return conv_refuse("ode_series_absent");
+    *out = r.series;
+    return true;
+}
+
+static bool op_logistic(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+    if (args.size() != 2u) return conv_refuse("logistic_arity");
+    OdeLogisticSpec spec;
+    spec.rate = args[0];
+    spec.carrying_capacity = args[1];
+    const SymbolicOdeResult r = ode_solve_logistic(spec);
+    if (r.failure != FailureKind::None) return conv_refuse(failure_kind_name(r.failure));
+    if (r.family.is_null()) return conv_refuse("logistic_absent");
+    *out = r.family;
+    return true;
+}
+
+static bool op_transform(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+    if (args.size() != 2u) return conv_refuse("transform_arity");
+    if (!is_symbol(args[1])) return conv_refuse("transform_ruleset_not_symbol");
+    const std::string set_name(identifier_text(args[1].symbol_identity()));
+    RuleSet rules;
+    if (set_name == "algebraic") rules = algebraic_rules();
+    else if (set_name == "polynomial") rules = polynomial_rules();
+    else if (set_name == "rational") rules = rational_rules();
+    else if (set_name == "trigonometric") rules = trigonometric_rules();
+    else if (set_name == "complex") rules = complex_rules();
+    else if (set_name == "special_function") rules = special_function_rules();
+    else return conv_refuse("transform_ruleset_unknown");
+    const TransformResult r = transform(args[0], rules);
+    if (r.failure != FailureKind::None) return conv_refuse(failure_kind_name(r.failure));
+    *out = r.expression;
+    return true;
+}
+
+static bool op_grad(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+    if (args.size() != 2u) return conv_refuse("grad_arity");
+    std::vector<DiffVar> vars;
+    const char* why = nullptr;
+    if (!conv_vars_arg(args[1], &vars, &why)) return conv_refuse(why);
+    const GradientResult r = symmath::gradient(args[0], vars);
+    if (!r.complete()) {
+      return conv_refuse(r.reason != nullptr ? r.reason : failure_kind_name(r.failure));
+    }
+    std::vector<Expression> comps;
+    comps.reserve(r.components.size());
+    /* [W5] fold de subárvores numéricas FECHADAS (3*2*y -> 6*y), não só a
+     * árvore inteira: fold_if_pure_numeric deixava coeficientes crus. */
+    for (const Expression& c : r.components) comps.push_back(fold_coeffs(c));
+    *out = list(comps);
+    return true;
+}
+
+static bool op_jac(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+    if (args.size() != 2u) return conv_refuse("jac_arity");
+    std::vector<DiffVar> vars;
+    const char* why = nullptr;
+    if (!conv_vars_arg(args[1], &vars, &why)) return conv_refuse(why);
+    const JacobianResult r = symmath::jacobian(args[0], vars);
+    if (!r.complete()) {
+      return conv_refuse(r.reason != nullptr ? r.reason : failure_kind_name(r.failure));
+    }
+    /* matriz-aninhada com componentes dobrados (fold por elemento — BUG-DAS-02) */
+    std::vector<Expression> rows_out;
+    const std::vector<Vector>& rows = r.jacobian.rows_data();
+    rows_out.reserve(rows.size());
+    for (const Vector& row : rows) {
+      std::vector<Expression> folded_row;
+      folded_row.reserve(row.size());
+      for (const Expression& el : row) folded_row.push_back(fold_coeffs(el));
+      rows_out.push_back(list(std::move(folded_row)));
+    }
+    *out = list(std::move(rows_out));
+    return true;
+}
+
+static bool op_hess(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+    if (args.size() != 2u) return conv_refuse("hess_arity");
+    std::vector<DiffVar> vars;
+    const char* why = nullptr;
+    if (!conv_vars_arg(args[1], &vars, &why)) return conv_refuse(why);
+    const HessianResult r = symmath::hessian(args[0], vars);
+    if (r.failure != FailureKind::None) { /* componente bloqueado: recusa tipada da lib */
+      return conv_refuse(r.reason != nullptr ? r.reason : failure_kind_name(r.failure));
+    }
+    /* Schwarz VISÍVEL (pin Ex 6.7): a certeza viaja COMO DADO na publicação — list(H, átomo).
+     * reported_unverified NÃO é recusa (FailureKind::None: parada legítima, precedente
+     * fixed_point_structural_cycle); as mistas legítimas são APRESENTADAS, jamais silenciadas. */
+    std::vector<Expression> rows_out;
+    const std::vector<Vector>& rows = r.hessian.rows_data();
+    rows_out.reserve(rows.size());
+    for (const Vector& row : rows) {
+      std::vector<Expression> folded_row;
+      folded_row.reserve(row.size());
+      for (const Expression& el : row) folded_row.push_back(fold_coeffs(el));
+      rows_out.push_back(list(std::move(folded_row)));
+    }
+    *out = list({list(std::move(rows_out)), symbol(hessian_certainty_name(r.certainty))});
+    return true;
+}
+
+static bool op_divergence(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+    if (args.size() != 2u) return conv_refuse("divergence_arity");
+    std::vector<DiffVar> vars;
+    const char* why = nullptr;
+    if (!conv_vars_arg(args[1], &vars, &why)) return conv_refuse(why);
+    const VectorFieldOutcome r = symmath::divergence(args[0], vars);
+    if (!r.ok()) {
+      return conv_refuse(r.reason != nullptr ? r.reason : failure_kind_name(r.failure));
+    }
+    /* div publica ESCALAR (lista-de-1 na lib, convenção do header): a face REPL desembrulha —
+     * GT Wolfram Div[{yz,xz+2y,xy},{x,y,z}]=2 sai como '2' (molde N2.4). */
+    *out = fold_coeffs(r.value.front());
+    return true;
+}
+
+static bool op_curl(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+    if (args.size() != 2u) return conv_refuse("curl_arity");
+    std::vector<DiffVar> vars;
+    const char* why = nullptr;
+    if (!conv_vars_arg(args[1], &vars, &why)) return conv_refuse(why);
+    const VectorFieldOutcome r = symmath::curl(args[0], vars);
+    if (!r.ok()) {
+      return conv_refuse(r.reason != nullptr ? r.reason : failure_kind_name(r.failure));
+    }
+    std::vector<Expression> comps;
+    comps.reserve(r.value.size());
+    for (const Expression& c : r.value) comps.push_back(fold_coeffs(c));
+    *out = list(std::move(comps));
+    return true;
+}
+
+static bool op_scalar_curl(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+    if (args.size() != 4u) return conv_refuse("scalar_curl_arity");
+    const Expression r = symmath::scalar_curl_2d(args[0], args[1], args[2], args[3]);
+    if (r.is_null()) {
+      /* AUSÊNCIA honesta (critério 7): qualquer derivada fora das regras contamina o TODO —
+       * literal append-only próprio da cara (paridade de comunicação <differentiate_absent>). */
+      return conv_refuse("scalar_curl_absent");
+    }
+    *out = fold_coeffs(r);
+    return true;
+}
+
+static bool op_classify_critical_point(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+    if (args.size() != 3u) return conv_refuse("classify_critical_point_arity");
+    std::vector<DiffVar> vars;
+    const char* why = nullptr;
+    if (!conv_vars_arg(args[2], &vars, &why)) return conv_refuse(why);
+    /* GATES ANTES da chamada: classify REJITA (trap) em vars vazias e dimensão errada — a borda
+     * publica causa tipada antes, política idêntica ao require_square de det (medido no SPIKE). */
+    if (vars.empty()) return conv_refuse("vector_ops_empty_vars"); /* literal da lib reusado */
+    if (!is_list(args[1]) || args[1].args().empty()) {
+      return conv_refuse("classify_point_not_a_vector");
+    }
+    const std::vector<Expression> point_items = args[1].args(); /* UM temporário (trap do cross) */
+    for (const Expression& el : point_items) {
+      if (is_list(el)) return conv_refuse("classify_point_not_a_vector");
+    }
+    if (point_items.size() != vars.size()) {
+      return conv_refuse("classify_point_dim_mismatch");
+    }
+    const Vector point(point_items.begin(), point_items.end());
+    const CriticalPointReport rep = symmath::classify_critical_point(args[0], point, vars);
+    if (rep.failure != FailureKind::None) {
+      return conv_refuse(rep.reason != nullptr ? rep.reason : failure_kind_name(rep.failure));
+    }
+    /* Veredito = átomo canônico da lib (critical_point_class_name: strict_min/strict_max/saddle/
+     * degenerate/not_a_critical_point/unverified). f(p) avaliável acompanha como valor quando há:
+     * list(átomo, valor); sem valor reduzível só o átomo (determinismo de forma documentado). */
+    if (!rep.value_at_point.is_null()) {
+      *out = list({symbol(critical_point_class_name(rep.klass)), fold_if_pure_numeric(rep.value_at_point)});
+    } else {
+      *out = symbol(critical_point_class_name(rep.klass));
+    }
+    return true;
+}
+
+static const struct { const char* name; ExprOpHandler handler; } kExprOpHandlers[] = {
+  {"diff", op_diff},
+  {"intg", op_intg},
+  {"lim", op_lim},
+  {"taylor", op_taylor},
+  {"sum", op_sum},
+  {"product", op_sum},
+  {"conj", op_conj},
+  {"abs_c", op_abs_c},
+  {"solve", op_solve},
+  {"dsolve", op_dsolve},
+  {"at", op_at},
+  {"simplify", op_simplify},
+  {"factor", op_simplify},
+  {"together", op_simplify},
+  {"cancel", op_simplify},
+  {"apart", op_apart},
+  {"expand", op_expand},
+  {"texp", op_texp},
+  {"treduce", op_texp},
+  {"full_simplify", op_full_simplify},
+  {"expand_all", op_full_simplify},
+  {"trig_factor", op_full_simplify},
+  {"function_expand", op_function_expand},
+  {"power_expand", op_function_expand},
+  {"complex_expand", op_function_expand},
+  {"refine", op_function_expand},
+  {"piecewise_expand", op_function_expand},
+  {"reduce", op_reduce},
+  {"numv", op_numv},
+  {"numeric", op_numv},
+  {"substitute", op_substitute},
+  {"roots", op_roots},
+  {"find_root", op_find_root},
+  {"n_sum", op_n_sum},
+  {"n_product", op_n_sum},
+  {"n_integrate", op_n_integrate},
+  {"optimize", op_optimize},
+  {"cross", op_cross},
+  {"norm_sq", op_norm_sq},
+  {"norm", op_norm_sq},
+  {"angle_cos", op_angle_cos},
+  {"project_onto", op_project_onto},
+  {"vadd", op_vadd},
+  {"vsub", op_vadd},
+  {"det", op_det},
+  {"inverse", op_inverse},
+  {"matmul", op_matmul},
+  {"dot", op_dot},
+  {"transpose", op_transpose},
+  {"rank", op_rank},
+  {"permanent", op_permanent},
+  {"adjugate", op_adjugate},
+  {"minor", op_minor},
+  {"cofactor", op_minor},
+  {"nullspace", op_nullspace},
+  {"columnspace", op_nullspace},
+  {"rowspace", op_nullspace},
+  {"parity", op_parity},
+  {"classify_continuity_at", op_classify_continuity_at},
+  {"analyze_rational", op_analyze_rational},
+  {"recurrence", op_recurrence},
+  {"eigenvalues", op_eigenvalues},
+  {"eigenvectors", op_eigenvalues},
+  {"charpoly", op_charpoly},
+  {"lp_minimize", op_lp_minimize},
+  {"lp_maximize", op_lp_minimize},
+  {"gcd", op_gcd},
+  {"numerator", op_numerator},
+  {"denominator", op_numerator},
+  {"degree", op_degree},
+  {"coefficient", op_coefficient},
+  {"collect", op_collect},
+  {"part", op_part},
+  {"groebner", op_groebner},
+  {"find_maximum", op_find_maximum},
+  {"roots_system", op_roots_system},
+  {"ndsolve", op_ndsolve},
+  {"ode_series", op_ode_series},
+  {"logistic", op_logistic},
+  {"transform", op_transform},
+  {"grad", op_grad},
+  {"jac", op_jac},
+  {"hess", op_hess},
+  {"divergence", op_divergence},
+  {"curl", op_curl},
+  {"scalar_curl", op_scalar_curl},
+  {"classify_critical_point", op_classify_critical_point},
+};
+
 bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
                         const sm_node& nd, Expression* out) {
   /* [DSOLVE-EXPR] filhos de dsolve convertidos em modo FORMAL (D(...) vira nó
@@ -294,1560 +2063,9 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
     return false; /* falha de conversao dos filhos: propaga (nao eh recusa-de-avaliacao) */
   }
   
-    if (name == "diff") {
-      if (args.size() < 2u || args.size() > 3u) return conv_refuse("diff_arity");
-      if (const auto var_refusal = unbound_variable_refusal(args[1])) return conv_refuse(*var_refusal);
-      long order = 1;
-      if (args.size() == 3u && !conv_int_arg(args[2], 1, &order)) {
-        return conv_refuse("diff_order_not_positive_int");
-      }
-      if (try_series_diff(pc, nd, args[1], order, out)) {
-        return true;
-      }
-      /* [D-ZERO-BLINDAGEM] arbitragem do dono: derivar SÍMBOLO LIVRE dobraria a zero por
-       * presunção silenciosa (d[y,x]=0 — y tratado como constante). Recusa NOMEADA acionável;
-       * zero legítimo permanece quando o argumento não é símbolo (constantes/polinômios).
-       * MUNDO FORMAL intocado: portas dedicadas (dsolve/solve/eq/intg/expand) seguem consumindo
-       * nós Derivative formais — regressão pinada no corpus 196.
-       * [DECL-FIRST/declare] refinamento do dono (caso colado): símbolo DECLARADO como função
-       * tem resposta honesta que não é nem zero nem ausência — expõe o nó FORMAL
-       * derivative(func,{ordem}) (mesma apresentação canônica do expand formal). */
-      if (args[0].type() == NodeType::Symbol) {
-        /* [DECL-FIRST/F2] símbolo declarado COM variável registrada segue pela via lib: a
-         * derivation é decidida pela hypothesis FunctionOf(sym,var) — medido: declaração em
-         * OUTRA variável devolve a verdade matemática da derivada parcial (0), nunca o nó
-         * local cego à variável. Sem variável no registro (hosts antigos): nó local legítimo. */
-        if (declared_function_name(args[0])) {
-          const char* rsn1 = nullptr;
-          bool cov1 = false;
-          Expression ext1;
-          if (declared_hypothesized_diff(args[0], args[1], order, &ext1, &rsn1, &cov1) && cov1) {
-            *out = ext1;
-            return true;
-          }
-          if (cov1) {
-            if (rsn1 != nullptr) return conv_refuse(rsn1);
-            return conv_refuse("differentiate_absent");
-          }
-          *out = derivative_term(args[0], {order});
-          return true;
-        }
-        return conv_refuse("function_status_undeclared");
-      }
-      /* [DECL-FIRST/F2] via lib com hypotheses EXPLÍCITAS (Leibniz completa — substitui a
-       * construção parcial anterior); construção local segue como fallback apenas para
-       * declarações antigas sem variável no registro (compat retroativa). */
-      {
-        const char* rsn = nullptr;
-        bool covered = false;
-        Expression ext;
-        if (declared_hypothesized_diff(args[0], args[1], order, &ext, &rsn, &covered)) {
-          *out = ext;
-          return true;
-        }
-        /* construction local serve SÓ declarações antigas sem variável no registro; quando a
-         * declaração TRAZ variável a lib é a autoridade — ausência tipada dela é a resposta
-         * (medido: mismatch y=function(t)/d/dx deixa de ser mascarado pelo fallback). */
-        if (!covered && formal_differentiation_extend(args[0], order, args[1], &ext)) {
-          *out = ext;
-          return true;
-        }
-        if (rsn != nullptr) {
-          /* tentativa COM hypotheses já deu ausência tipada: o literal da lib é a causa */
-          return conv_refuse(rsn);
-        }
-        /* caminho SEM declarações envolvidas: cálculo real atual (byte-idêntico ao pré-F2)
-         * para ordem 1. [W1] a ordem era DESCARTADA aqui (diff(f,x,2) aninhado virava
-         * derivada primeira: simplify(diff(x^2,x,2)-2) publicava -2+2*x). Iterar a
-         * fábrica com canal de razão preserva os literais de recusa em cada passo. */
-        {
-          Expression r = args[0];
-          long long step;
-          for (step = 0; step < order; step++) {
-            const char* r2 = nullptr;
-            Expression next = differentiate_with_reason(r, args[1], Assumptions{}, &r2);
-            if (next.is_null()) {
-              if (r2 != nullptr) return conv_refuse(r2);
-              return conv_refuse("differentiate_absent");
-            }
-            r = next;
-          }
-          *out = r;
-          return true;
-        }
-      }
-    }
-    if (name == "intg") {
-      /* MESMA politica do CMD intg: dominio Real declarado por este chamador ([QUAD-PARAM/2a]). */
-      IntegrateOptions opts;
-      opts.domain = AntiderivativeDomain::Real;
-      /* [UIW/G2/E6] RANGES-LISTA como FORMA-EXPRESSÃO da superfície E6 já pública na lib
-       * (integrate_iterated; specs/docs/design/api_propostas_calculo.md §2.E6). DOIS formatos
-       * fechados, detectados pela FORMA dos argumentos (nada de adivinhação):
-       *   R1 — intg(f,[v,lo,hi],...): listas completas de 3 (>=1), convenção WL;
-       *   R2 — intg(f,v,[lo,hi],...): pares variável+lista-de-bordas de 2 (>=1 par);
-       * forma mista/tamanho errado/slot '@' ⇒ recusa nomeada append-only da borda.
-       * Causas tipadas da lib chegam VERBATIM (iter_range_inverted / duplicate_range_variable —
-       * integração_refusal_name é o canal único); recusa nomeada ⇒ recusa nomeada AQUI nas duas
-       * portas (parity CMD≡expr), incluindo a lista invertida que antes publicava 1/4·x² mudo. */
-      /* Gatilho por ENTRADA (qualquer LISTA em args[1] convida ao modo ranges): formas curtas
-       * ([x,0]) caem AQUI e recebem o literal de forma malformada — nunca voltam silenciosamente
-       * para a rota legacy e saíram com outra causa (<intg_no_closed_form> medido RED). */
-      const bool looks_like_ranges =
-          args.size() >= 2u &&
-          ((is_list(args[1])) ||
-           (!is_list(args[1]) && args.size() >= 3u && is_list(args.back())));
-      if (looks_like_ranges) {
-        std::vector<IteratedRange> ranges;
-        const char* shape_refusal = nullptr;
-        std::vector<Expression> range_args(args.begin() + 1, args.end()); /* sem o integrando */
-        if (!conv_ranges_from_call_args(range_args, &ranges, &shape_refusal)) {
-          return conv_refuse(shape_refusal != nullptr ? shape_refusal
-                                                      : "intg_range_shape_invalid");
-        }
-        /* UMA faixa ⇒ integrate_definite (paridade byte-a-byte com a forma legacy plana: mesmos
-         * gates de borda simbólica/domínio; integrate_iterated com 1 range NÃO gateia bordas —
-         * medido: intg(y,[x,0,x]) publicava x·y formal onde intg(y,x,0,x) recusa
-         * <symbolic_bounds_not_rational>). Multifaixas é o território exclusivo da E6. */
-        IntegrationResult r =
-            ranges.size() == 1u ? integrate_definite(args[0], ranges[0], Assumptions(), opts)
-                                : integrate_iterated(args[0], ranges, Assumptions(), opts);
-        if (!r.resolved()) {
-          return conv_refuse(r.refusal != IntegrationRefusal::None
-                                 ? integration_refusal_name(r.refusal)
-                                 : "intg_definite_unresolved");
-        }
-        if (r.refusal == IntegrationRefusal::IterRangeInverted) {
-          /* dependência invertida NÃO publica valor: a causa tipada da lib é a resposta
-           * (E6 §5.2 pin RED-first exigido exatamente por isto; literal verbatim da lib). */
-          return conv_refuse(integration_refusal_name(r.refusal));
-        }
-        *out = r.value;
-        return true;
-      }
-      if (args.size() == 2u) {
-        if (const auto var_refusal = unbound_variable_refusal(args[1])) return conv_refuse(*var_refusal);
-        IntegrationResult r = integrate(args[0], args[1], Assumptions(), opts);
-        /* Paridade com integrate_one (forma-comando): causa tipada da lib quando classificada;
-         * senão o status carrega o veredito (divergent/unresolved — nunca genérico). */
-        if (!r.resolved())
-          return conv_refuse(r.refusal != IntegrationRefusal::None
-                                 ? integration_refusal_name(r.refusal)
-                                 : integration_status_name(r.status));
-        *out = r.value;
-        return true;
-      }
-      if (args.size() == 4u) {
-        if (const auto var_refusal = unbound_variable_refusal(args[1])) return conv_refuse(*var_refusal);
-        IteratedRange range{args[1], args[2], args[3]};
-        IntegrationResult r = integrate_definite(args[0], range, Assumptions(), opts);
-        if (!r.resolved())
-          return conv_refuse(r.refusal != IntegrationRefusal::None
-                                 ? integration_refusal_name(r.refusal)
-                                 : integration_status_name(r.status));
-        *out = r.value;
-        return true;
-      }
-      return conv_refuse("intg_arity");
-    }
-    if (name == "lim") {
-      /* [DESIG-REPL/b2-audit] paridade CMD≡expressão: 4º slot OPCIONAL de direção lateral
-       * (mesma convenção Wolfram -1/+1 e mesmas recusas nomeadas do op_limit). */
-      if (args.size() != 3u && args.size() != 4u) return conv_refuse("lim_arity");
-      if (const auto var_refusal = unbound_variable_refusal(args[1])) return conv_refuse(*var_refusal);
-      Direction direction; /* TwoSided por default: forma histórica intacta */
-      if (args.size() == 4u) {
-        /* forma-dobra antes da leitura: '-1' chega como AST de sinal (não racional); o
-         * dobramento é camada de apresentação (nunca decide nada matemático). */
-        const Expression dir_node = simplify(args[3]);
-        const std::optional<Rational> dir_rat = dir_node.try_rational();
-        if (!dir_rat || !dir_rat->is_integer()) {
-          return conv_refuse("limit_direction_invalid");
-        }
-        const long dir = dir_rat->numerator().to_long_long();
-        if (dir < -1 || dir > 1) {
-          return conv_refuse("limit_direction_invalid");
-        }
-        if (dir < 0) {
-          direction.kind = DirectionKind::FromBelow;
-        } else if (dir > 0) {
-          direction.kind = DirectionKind::FromAbove;
-        }
-      }
-      LimitResult r = limit(args[0], limit_point(args[1], args[2], direction));
-      /* Paridade com op_limit: o status tipado (does-not-exist/bounded/unknown) é o nome
-       * da ausência — 'limit_unresolved' genérico escondia que lim(1/x,x,0) é provado
-       * inexistente, não apenas não-resolvido. */
-      if (!r.resolved()) return conv_refuse(limit_status_name(r.status));
-      *out = r.value;
-      return true;
-    }
-    if (name == "taylor") {
-      /* [TAYLOR-RENAME] taylor(f,x,x0,n): série de Taylor em torno de x0 (lib: series()).
-       * A semântica de 'n' é a DA CASA (limite exclusivo do resíduo O((x−x0)^n)). */
-      if (args.size() != 4u) return conv_refuse("taylor_arity");
-      if (const auto var_refusal = unbound_variable_refusal(args[1])) return conv_refuse(*var_refusal);
-      long n = 0;
-      if (!conv_int_arg(args[3], 1, &n)) return conv_refuse("taylor_order_not_positive_int");
-      SeriesData data = series(args[0], args[1], n, args[2]);
-      /* data.expression com resíduo O — ver op_taylor (normal_series descarta o O). */
-      Expression poly = data.expression;
-      if (poly.is_null()) return conv_refuse("taylor_absent");
-      *out = poly;
-      return true;
-    }
-    if (name == "sum" || name == "product") {
-      /* [SUM-PROD] forma-expressão ≡ CMD (mesma porta evaluate_sum/evaluate_product):
-       * resolvido → forma fechada; preservado → nó Sum/Product (qualifier 'unevaluated'
-       * é só da porta CMD; aqui o nó fala por si). Divergência/recusa → ausência nomeada. */
-      if (args.size() != 4u) return conv_refuse(name == "sum" ? "sum_arity" : "product_arity");
-      if (const auto var_refusal = unbound_variable_refusal(args[1])) return conv_refuse(*var_refusal);
-      
-        if (name == "sum") {
-          const SumOutcome r = evaluate_sum(args[0], args[1], args[2], args[3]);
-          if (r.resolved() || r.preserved()) { *out = r.value; return true; }
-          return conv_refuse("sum_divergent");
-        }
-        const ProductOutcome r = evaluate_product(args[0], args[1], args[2], args[3]);
-        if (r.resolved() || r.preserved()) { *out = r.value; return true; }
-        return conv_refuse("product_not_supported");
-      
-    }
-    if (name == "conj") {
-      /* [AUDIT-a11/FACES-CX] conj(z): conjugado de z̄ em Q(i) — inverte o sinal da parte
-       * imaginária e distribui sobre soma/produto/potência inteira de operandos redutíveis
-       * (CM01–CM05 do contrato da lib). Fora do alcance a lib devolve AUSÊNCIA e a borda a
-       * publica como recusa nomeada — jamais z mudo fingindo conjugação (contrato DES-12). */
-      if (args.size() != 1u) return conv_refuse("conj_arity");
-      const auto c = symmath::complex_conjugate(args[0]);
-      if (!c) return conv_refuse("conjugate_out_of_scope");
-      *out = *c;
-      return true;
-    }
-    if (name == "abs_c") {
-      /* [AUDIT-a11/FACES-CX] abs_c(z) = |z| = sqrt(re²+im²): RACIONAL EXATO quando re²+im² é
-       * quadrado perfeito (|3+4i|=5, par 3-4-5 clássico); caso contrário a forma simbólica
-       * sqrt(re²+im²) exata (|1+i|=√2) — aproximação nunca promovida a exato em silencio. */
-      if (args.size() != 1u) return conv_refuse("abs_c_arity");
-      const Expression m = symmath::complex_abs(args[0]).value();
-      if (m.is_null()) return conv_refuse("complex_abs_out_of_scope");
-      *out = m;
-      return true;
-    }
-    if (name == "solve") {
-      /* [SOLVAL] FORMA-EXPRESSÃO de solve: equação única → lista canônica de regras reparseáveis
-       * xi==valor ( nó EvEqual). Sistemas multi-equação e publicações ricas (status/condições/
-       * multiplicity) seguem pela rota CMD — documentado como borda no progresso da missão. */
-      if (args.size() != 2u) return conv_refuse("solve_arity");
-      std::vector<Expression> unk;
-      if (is_list(args[1])) {
-        /* [FIX-UAF] args() devolve TEMPORÁRIO: iterators sobre ele danglingavam antes da cópia
-         * (medido: 'eval(solve([..],[x,y]))' SEGFAULTAVA com n=1108 elementos fantasma — o mesmo
-         * padrão já registrado no classificador transcendental de op_solve). Cópia nomeada primeiro. */
-        const std::vector<Expression> unk_elems = args[1].args();
-        unk.assign(unk_elems.begin(), unk_elems.end());
-      } else {
-        unk.push_back(args[1]);
-      }
-      if (unk.empty()) return conv_refuse("solve_arity");
-      for (const Expression& unknown : unk)
-        if (const auto var_refusal = unbound_variable_refusal(unknown)) return conv_refuse(*var_refusal);
-      /* Desempacotamento de LISTA de equações MESMO padrão do op_solve (CMD): antes esta rota
-       * passava o nó List INTEIRO como um único membro de {eqs} — medição pós-fiação:
-       * 'eval(solve([x*y==1,...],[x,y]))' saía <solve_unsupported> enquanto o CMD nomeava
-       * <nonlinear_system_out_of_slice>. Paridade comando≡expressão exige a MESMA forma.
-       * Cópia nomeada antes dos iterators (lição FIX-UAF abaixo). */
-      std::vector<Expression> eqs;
-      if (is_list(args[0])) {
-        const std::vector<Expression> items = args[0].args();
-        eqs.assign(items.begin(), items.end());
-      } else {
-        eqs.push_back(args[0]);
-      }
-      /* [DESIG-REPL/INEQ-FACE] paridade CMD≡expressão: mesma core da face de desigualdades
-       * (gap nº6) E MESMAS regras de gate do op_solve: relação pura única → engine; sistema com
-       * relações puras → recusa nomeada própria; sistema MIXTO [eq,ineq] → motor histórico. */
-      {
-        bool saw_pure_relation = false;
-        bool saw_equation_or_other = false;
-        Expression relation_node;
-        for (const Expression& eq : eqs) {
-          InequalityConstraint probe;
-          if (constraint_from_expression(eq, &probe) && probe.relation != Relation::Equal) {
-            saw_pure_relation = true;
-            relation_node = eq;
-          } else {
-            saw_equation_or_other = true;
-          }
-        }
-        if (saw_pure_relation && !saw_equation_or_other) {
-          if (eqs.size() != 1u) return conv_refuse("inequality_system_unsupported");
-          if (unk.size() != 1u) return conv_refuse("solve_needs_single_variable");
-          InequalitySolution solution;
-          const char* why = nullptr;
-          if (!solve_inequality_core(relation_node, unk[0], &solution, &why)) {
-            return conv_refuse(why);
-          }
-          if (solution.empty_proven) return conv_refuse("solve_no_solutions");
-          *out = list(solution.pieces);
-          return true;
-        }
-      }
-      /* [AUDIT-REPL/E1] Paridade CMD≡expressao: sem nenhuma EQUACAO no sistema nao ha o que
-       * resolver — causa propria em vez do generic <solve_unsupported> (medido RED:
-       * 'eval(solve(x,y))' publicava <solve_unsupported>, que diz "motor nao suporta" onde o
-       * diagnostico honesto e "faltou a relacao"). */
-      if (!system_has_equation(eqs)) return conv_refuse("solve_requires_relation");
-      SolutionSet set;
-      
-        set = solve(eqs, unk, Assumptions(), SolveOptions());
-      
-      const sm_status fs = map_failure(set.failure);
-      /* [GROEBNER-REPL] paridade CMD≡expressão: sistemas polinomiais nao-lineares
-       * tentam a rota Groebner antes da recusa (mesma core do op_solve). */
-      bool groebner_handled = false;
-      if (fs != SYM_OP_OK && set.refusal == SolveRefusal::NonlinearSystemOutsideSlice) {
-        const char* gb_refusal = nullptr;
-        groebner_handled = groebner_solve_system(eqs, unk, &set, &gb_refusal);
-        if (!groebner_handled && gb_refusal != nullptr) return conv_refuse(gb_refusal);
-      }
-      if (fs != SYM_OP_OK && !groebner_handled) {
-        /* [SPRINT-0/RECUSAS-CRUAS fiada] paridade CMD≡expressão: causa tipada da lib
-         * (SolutionSet.refusal, append-only) vence o palpite local. */
-        if (set.refusal != SolveRefusal::None) {
-          return conv_refuse(solve_refusal_name(set.refusal));
-        }
-        return conv_refuse("solve_unsupported");
-      }
-      if (set.proven_empty() || set.solutions.empty()) {
-        /* ausência PROVADA ≠ lista-vazia-muda: recusa nomeada (borda registrada na missão) */
-        return conv_refuse("solve_no_solutions");
-      }
-      /* [GROEBNER-REPL] Multi-incognita: lista de listas de regras (uma lista por
-       * solucao). Incognita unica preserva a forma historica: lista plana de regras. */
-      std::vector<Expression> rule_lists;
-      for (const auto& assignment_set : set.solutions) {
-        std::vector<Expression> rules;
-        for (const auto& binding : assignment_set) {
-          const Expression simplified = simplify(binding.to);
-          rules.push_back(make_fn(FnKind::EvEqual,
-                                  {binding.from, simplified.is_null() ? binding.to : simplified}));
-        }
-        if (unk.size() == 1u && rules.size() == 1u) {
-          rule_lists.push_back(rules.front());
-        } else {
-          rule_lists.push_back(list(rules));
-        }
-      }
-      *out = list(rule_lists);
-      return true;
-    }
-    if (name == "dsolve") {
-      /* [DSOLVE-EXPR] FORMA-EXPRESSÃO de dsolve (paridade CMD≡expressão, como `solve`):
-       * a família devolvida é uma Expression (cond_equal nas formas implícitas), para
-       * compor com diff/intg/simplify/at e bindings — 'diff(dsolve(D(y,x,2)+y==0,y,x), x)'.
-       * Rota de EQUAÇÃO: (eq, dependente, variável) — a variável é OBRIGATÓRIA aqui
-       * porque o nó Derivative não carrega a variável (a rota CMD a extrai do texto
-       * do primeiro D(...); em expressão não há texto — adivinhar seria captura).
-       * Rota por-classe: deq_class_solve (mesma face do CMD). Status/condições caem,
-       * como em `solve`; a prova de resíduo da lib continua sendo o portão. */
-      if (args.size() < 2u || args.size() > 6u) return conv_refuse("dsolve_arity");
-      if (args[0].type() == NodeType::Fn && args[0].fn_kind() == FnKind::EvEqual &&
-          args[0].args().size() == 2u) {
-        if (args.size() != 3u) return conv_refuse("dsolve_variable_required");
-        if (args[1].type() != NodeType::Symbol) return conv_refuse("dsolve_dependent_not_symbol");
-        if (args[2].type() != NodeType::Symbol) return conv_refuse("dsolve_variable_not_symbol");
-        const std::vector<Expression> sides = args[0].args();
-        /* [DSOLVE/DECLARED] mesmo restore da rota CMD: f(x) declarado volta a
-         * aplicação (exceto o dependente), para intg(f(x), x) não avaliado. */
-        const Expression eq = make_add({deq_restore_declared(sides[0], args[1]),
-                                        make_mul({number(-1), deq_restore_declared(sides[1], args[1])})});
-        const OdeClassificationResult found = classify_ode_equation(eq, args[1], args[2]);
-        if (!found.ok) return conv_refuse(ode_classification_reason_name(found.reason));
-        const SymbolicOdeResult result = ode_solve_exact(found.spec);
-        if (result.failure != FailureKind::None || result.family.is_null())
-          return conv_refuse(failure_kind_name(result.failure));
-        *out = result.family;
-        return true;
-      }
-      if (args[0].type() == NodeType::Symbol) {
-        const DeqClassOutcome outcome = deq_class_solve(args);
-        if (!outcome.shape_ok)
-          return conv_refuse(outcome.unknown_class ? "dsolve_class_unknown" : "dsolve_arity");
-        if (outcome.refusal != nullptr) return conv_refuse(outcome.refusal);
-        if (outcome.result.failure != FailureKind::None || outcome.result.family.is_null())
-          return conv_refuse(failure_kind_name(outcome.result.failure));
-        *out = outcome.result.family;
-        return true;
-      }
-      return conv_refuse("dsolve_requires_relation_or_class");
-    }
-    if (name == "at") {
-      if (args.size() != 2u) return conv_refuse("at_arity");
-      const char* why = nullptr;
-      Expression result;
-      if (!eval_at_core(args[0], args[1], &result, &why)) {
-        return conv_refuse(why);
-      }
-      *out = result;
-      return true;
-    }
-    /* [FASE-ALGEBRAICA] normalização algébrica como forma-expressão: MESMAS faces dos CMDs
-     * (*_report quando existem — recusa ESTRUTURADA ganha causa nomeada no canal de qualifier). */
-    if (name == "simplify" || name == "factor" || name == "together" || name == "cancel") {
-      /* qualifier genérico estável: nome exato da porta já vem do canal de erro da sessão */
-      if (args.size() != 1u) return conv_refuse("frontier_arity");
-      FrontierReport rep = (name == "simplify") ? simplify_report(args[0])
-                            : (name == "factor") ? factor_report(args[0])
-                            : (name == "together") ? together_report(args[0])
-                                                   : cancel_report(args[0]);
-      if (rep.failed()) {
-        return conv_refuse(rep.reason != nullptr ? rep.reason : "frontier_refused");
-      }
-      if (rep.expression.is_null()) return conv_refuse("frontier_absent");
-      *out = rep.expression;
-      return true;
-    }
-    if (name == "apart") {
-      if (args.size() < 1u || args.size() > 2u) return conv_refuse("apart_arity");
-      FrontierReport rep = args.size() == 2u ? apart_report(args[0], args[1])
-                                             : apart_report(args[0]);
-      if (rep.failed()) {
-        return conv_refuse(rep.reason != nullptr ? rep.reason : "frontier_refused");
-      }
-      if (rep.expression.is_null()) return conv_refuse("frontier_absent");
-      *out = rep.expression;
-      return true;
-    }
-    if (name == "expand") {
-      if (args.size() != 1u) return conv_refuse("expand_arity");
-      Expression r = expand(args[0]);
-      if (r.is_null()) return conv_refuse("expand_absent");
-      *out = r;
-      return true;
-    }
-    if (name == "texp" || name == "treduce") {
-      if (args.size() != 1u) return conv_refuse("trig_arity");
-      Expression r = (name == "texp") ? trig_expand(args[0]) : trig_reduce(args[0]);
-      if (r.is_null()) return conv_refuse("trig_transform_absent");
-      *out = r;
-      return true;
-    }
-    /* [EXPAND-SIMPLIFY] família expand/simplify como forma-expressão: MESMAS faces
-     * dos CMDs (*_report quando existem). Sem acesso às hipóteses da sessão aqui:
-     * as faces com Assumptions usam Assumptions{} — nada é inventado. */
-    if (name == "full_simplify" || name == "expand_all" || name == "trig_factor") {
-      if (args.size() != 1u) return conv_refuse("frontier_arity");
-      FrontierReport rep = (name == "full_simplify") ? full_simplify_report(args[0])
-                            : (name == "expand_all") ? expand_all_report(args[0])
-                                                     : trig_factor_report(args[0]);
-      if (rep.failed()) return conv_refuse(rep.reason != nullptr ? rep.reason : "frontier_refused");
-      if (rep.expression.is_null()) return conv_refuse("frontier_absent");
-      *out = rep.expression;
-      return true;
-    }
-    if (name == "function_expand" || name == "power_expand" || name == "complex_expand" ||
-        name == "refine" || name == "piecewise_expand") {
-      if (args.size() != 1u) return conv_refuse("expand_simplify_arity");
-      Expression r;
-      if (name == "function_expand") r = function_expand(args[0]);
-      else if (name == "power_expand") r = power_expand(args[0], Assumptions{});
-      else if (name == "complex_expand") r = complex_expand(args[0], Assumptions{});
-      else if (name == "refine") r = refine(args[0], Assumptions{});
-      else r = piecewise_expand(args[0]);
-      if (r.is_null()) return conv_refuse("expand_simplify_absent");
-      *out = r;
-      return true;
-    }
-    /* [REDUCE] reduce(expr, x) como forma-expressao: MESMO nucleo do CMD
-     * (desigualdade pura -> enunciado dobrado em `or`; equacoes -> reduce_equations). */
-    if (name == "reduce") {
-      if (args.size() != 2u) return conv_refuse("reduce_arity");
-      const auto as_list = [](const Expression& e) {
-        return is_list(e) ? e.args() : std::vector<Expression>{e};
-      };
-      const std::vector<Expression> eqs = as_list(args[0]);
-      const std::vector<Expression> unk = as_list(args[1]);
-      if (eqs.empty() || unk.empty()) return conv_refuse("reduce_arity");
-      if (eqs.size() == 1u) {
-        InequalityConstraint probe;
-        if (constraint_from_expression(eqs[0], &probe) && probe.relation != Relation::Equal) {
-          if (unk.size() != 1u) return conv_refuse("solve_needs_single_variable");
-          InequalitySolution solution;
-          const char* why = nullptr;
-          if (!solve_inequality_core(eqs[0], unk[0], &solution, &why))
-            return conv_refuse(why);
-          if (solution.empty_proven) return conv_refuse("reduce_empty_set");
-          *out = solution.pieces.size() == 1u ? solution.pieces[0]
-                                              : make_fn(FnKind::EvOr, solution.pieces);
-          return true;
-        }
-      }
-      if (eqs.size() == 1u && unk.size() == 1u) {
-        InequalityConstraint identity;
-        if (constraint_from_expression(eqs[0], &identity) && identity.relation == Relation::Equal &&
-            equivalent(identity.lhs, identity.rhs)) {
-          *out = cond_and({cond_greater(unk[0], negative_infinity()),
-                           cond_less(unk[0], positive_infinity())});
-          return true;
-        }
-      }
-      
-        const ReductionResult reduced = reduce_equations(eqs, unk, Assumptions(), SolveOptions());
-        if (!reduced.resolved()) return conv_refuse("reduce_statement_absent");
-        *out = reduced.statement;
-        return true;
-      
-    }
-    if (name == "numv" || name == "numeric") {
-      /* espelho fiel do op_numeric: só publica o que o motor AVALIOU numericamente; a ausência
-       * mantém as causas tipadas já medidas (transcendentais x não-digitizável). O flag de
-       * apresentação [aproximado] não viaja dentro de expressão — os dígitos '~' vivem no próprio
-       * valor formatado pela ilha Numeric. [NUMV-DISTRIB] compostas com π/e fecham agora pela rota
-       * recursiva estrutural DENTRO da expressão ('1+numv(pi)' dobra para 1+~π).
-       * [SPEC-A4/LN-ALIAS] 'numeric' é alias LONGO append-only desta MESMA porta (numv canônico). */
-      if (args.size() != 1u && args.size() != 2u) return conv_refuse("numv_arity");
-      /* [DESIG-REPL/b1-audit] paridade CMD≡expressão: 2º slot OPCIONAL de dígitos
-       * solicitados (mesma validação/rotulagem do op_numeric). */
-      long long requested_digits = static_cast<long long>(machine_precision().decimal_digits);
-      /* [SPEC-A4/§5-alt-2] o setting da sessão vale quando não há dígitos explícitos na chamada
-       * (a ROTULAGEM fonte:session|explicita vive no laudo da rota CMD — expression-truth não
-       * carrega conditions; paridade de VALOR mantida entre as duas portas). */
-      if (g_precision_setting_digits > 0) {
-        requested_digits = g_precision_setting_digits;
-      }
-      if (args.size() == 2u) {
-        /* dobra-first pela MESMA disciplina do slot de direção do lim (presentation-fold) */
-        const Expression digits_node = simplify(args[1]);
-        const std::optional<Rational> digits_rat = digits_node.try_rational();
-        if (!digits_rat || !digits_rat->is_integer() ||
-            !digits_rat->numerator().fits_long_long() ||
-            digits_rat->numerator().to_long_long() < 1) {
-          return conv_refuse("numv_digits_invalid");
-        }
-        requested_digits = digits_rat->numerator().to_long_long();
-      }
-      Expression val = n_evaluate(args[0]);
-      if (!val.is_null() && is_approximate(val)) {
-        *out = val;
-        return true;
-      }
-      const NumvEvaluated rec =
-          numv_eval(args[0], requested_digits);
-      /* [NUMV-TUDO] numv é para tudo avaliável (decisão do dono): inclusive o puro-exato
-       * (999 -> ~999, 1/2 -> ~0.5) — publica-se a trilha double de qualquer rec disponível. */
-      if (rec.available && (rec.is_complex || rec.value.to_double().has_value())) {
-        *out = rec.is_complex
-                   ? complex_number(approximate(Numeric{rec.complex_re}),
-                                    approximate(Numeric{rec.complex_im}))
-                   : approximate(Numeric{rec.value.to_double().value_or(0.0)});
-        return true;
-      }
-      if (!rec.available &&
-          (rec.refusal == NumvRefusal::SymbolNotBound ||
-           rec.refusal == NumvRefusal::DivisionByZero ||
-           rec.refusal == NumvRefusal::DenominatorNearZero ||
-           rec.refusal == NumvRefusal::ExponentBeyondCap ||
-           rec.refusal == NumvRefusal::BindingCycle ||
-           rec.refusal == NumvRefusal::MagnitudeOutsideDouble ||
-           rec.refusal == NumvRefusal::NonIntegerExponent)) {
-        return conv_refuse(numv_refusal_name(rec.refusal));
-      }
-      if (val.is_null()) return conv_refuse("numeric_absent");
-      if (rec.refusal == NumvRefusal::FunctionOutsideRoute && carries_symbolic_constant(val)) {
-        return conv_refuse("transcendent_not_digitized");   /* resíduo real (item d do dono) */
-      }
-      return conv_refuse("numeric_not_digitizable");
-    }
-    if (name == "substitute") {
-      /* substituição escalar da face pública (structural.hpp); simultaneidade multi-par é da lib
-       * (initializer_list/vector<Replacement>) — aqui a forma canônica de 3 argumentos. */
-      if (args.size() != 3u) return conv_refuse("substitute_arity");
-      Expression r = substitute(args[0], args[1], args[2]);
-      if (r.is_null()) return conv_refuse("substitute_absent");
-      *out = r;
-      return true;
-    }
-    /* [FASE-NUMERICA] ilha numérica como forma-expressão: MESMAS faces dos CMDs (numeric/*);
-     * ausência tipada continua viajando por failure_kind_name/numeric_status_name (canais da casa).
-     * Valores aproximados saem como nós Numeric (~dígitos): o rótulo [aproximado] é coberto pelo
-     * carries_approximate da rota EXPRESSÃO. Perda de apresentação registrada no progresso:
-     * roots perde o sufixo 'mult:n' (a multiplicações viram REPETIÇÕES na lista — o invariante
-     * 'soma das multiplicações == grau' fica visível na contagem); optimize perde minimo_em/escopo
-     * (só o valor; a rota CMD publica o resto nomeado). */
-    if (name == "roots") {
-      if (args.size() != 2u) return conv_refuse("roots_arity");
-      if (const auto var_refusal = unbound_variable_refusal(args[1])) return conv_refuse(*var_refusal);
-      RootsResult r = n_roots(args[0], args[1]);
-      const sm_status fs = map_failure(r.failure);
-      if (fs != SYM_OP_OK) return conv_refuse(failure_kind_name(r.failure));
-      if (r.roots.empty()) return conv_refuse("roots_no_witness");
-      std::vector<Expression> items;
-      for (std::size_t k = 0; k < r.roots.size(); k++) {
-        const unsigned long mult =
-            k < r.multiplicities.size() ? r.multiplicities[k] : 1ul;
-        for (unsigned long m = 0; m < (mult > 0ul ? mult : 1ul); m++) {
-          items.push_back(complex_point_expr(r.roots[k]));
-        }
-      }
-      *out = list(items);
-      return true;
-    }
-    if (name == "find_root") {
-      /* bordas PRECISAM ser racionais (mesma prova da bisseção da casa: mudança de sinal +
-       * continuidade ⇒ cota rigorosa); borda simbólica cai em recusa nomeada idêntica ao CMD. */
-      if (args.size() != 4u) return conv_refuse("find_root_arity");
-      if (const auto var_refusal = unbound_variable_refusal(args[1])) return conv_refuse(*var_refusal);
-      const auto lo = expand(args[2]).try_rational();
-      const auto hi = expand(args[3]).try_rational();
-      if (!lo.has_value() || !hi.has_value()) {
-        return conv_refuse("find_root_borders_not_rational");
-      }
-      FindRootResult r = find_root_bracketed(args[0], args[1], *lo, *hi);
-      const sm_status fs = map_failure(r.failure);
-      if (fs != SYM_OP_OK) return conv_refuse(failure_kind_name(r.failure));
-      if (r.point.empty()) return conv_refuse("find_root_no_witness");
-      *out = complex_point_expr(r.point[0]);
-      return true;
-    }
-    if (name == "n_sum" || name == "n_product") {
-      if (args.size() < 4u || args.size() > 5u) return conv_refuse((name == "n_sum") ? "n_sum_arity"
-                                                                                      : "n_product_arity");
-      Expression step = number(1);
-      if (args.size() == 5u) step = args[4];
-      if (const auto var_refusal = unbound_variable_refusal(args[1])) return conv_refuse(*var_refusal);
-      NSumResult r = (name == "n_product")
-                         ? n_product(args[0], args[1], args[2], args[3], step)
-                         : n_sum(args[0], args[1], args[2], args[3], step);
-      const sm_status fs = map_failure(r.failure);
-      if (fs != SYM_OP_OK) return conv_refuse(failure_kind_name(r.failure));
-      if (!r.value.trustworthy()) {
-        /* ausência tipada do método (Zero mágico do default jamais publicado — DEC-07/F10) */
-        return conv_refuse(numeric_status_name(r.status));
-      }
-      *out = approx_to_expr(r.value);
-      return true;
-    }
-    if (name == "n_integrate") {
-      /* [UIW/G3] MULTIDIMENSÃO como forma-expressão: intg ranges-lista R1 ([v,lo,hi], ≥1 —
-       * SEM o formato de pares R2 aqui: a porta numérica só declara listas completas na lib,
-       * convenção WL NIntegrate). Fubini adaptativo-aninhado é da lib; a borda publica valor±cota
-       * rotulado e as recusas tipadas. Forma malformada ⇒ literal append-only da borda.
-       * [UIW/G3/BORDAS] dobras numéricas nas BORDAS (precedente UI-R1/FOLD): '-1'/'0-1' chegam
-       * como AST não-reduzida (mul(-1,1)/add) e a porta numérica exige racional canônico — a lib
-       * INTEGRA [-1,1] corretamente (medido em probe), então a redução é apresentação, não decisão;
-       * fold_if_pure_numeric só dobra sem símbolo livre (bordas dependentes pi/x intactas). */
-      /* Gatilho por ENTRADA espelhado do intg: QUALQUER lista em args[1] abre o modo ranges —
-       * paridade CMD≡expr para formas curtas ([x,0] → shape_invalid nas duas rotas; medido RED:
-       * a rota expr caía em <n_integrate_arity> enquanto o CMD nomeava a forma). */
-      if (args.size() >= 2u && is_list(args[1])) {
-        std::vector<IteratedRange> ranges;
-        for (std::size_t k = 1u; k < args.size(); k++) {
-          if (!is_list(args[k]) || args[k].args().size() != 3u) {
-            return conv_refuse("n_integrate_range_shape_invalid");
-          }
-          const std::vector<Expression> items = args[k].args(); /* cópia nomeada: lição FIX-UAF */
-          if (const auto var_refusal = unbound_variable_refusal(items[0])) return conv_refuse(*var_refusal);
-          ranges.push_back(
-              IteratedRange{items[0], fold_if_pure_numeric(items[1]), fold_if_pure_numeric(items[2])});
-        }
-        NIntegrationResult r;
-        
-          r = n_integrate(args[0], ranges);
-        
-        const sm_status fs = map_failure(r.failure);
-        if (fs != SYM_OP_OK) return conv_refuse(failure_kind_name(r.failure));
-        if (!r.value.trustworthy()) return conv_refuse(numeric_status_name(r.status));
-        *out = approx_to_expr(r.value);
-        return true;
-      }
-      if (args.size() != 4u) return conv_refuse("n_integrate_arity");
-      if (const auto var_refusal = unbound_variable_refusal(args[1])) return conv_refuse(*var_refusal);
-      NIntegrationResult r = n_integrate(args[0], {IteratedRange{args[1], args[2], args[3]}});
-      const sm_status fs = map_failure(r.failure);
-      if (fs != SYM_OP_OK) return conv_refuse(failure_kind_name(r.failure));
-      if (!r.value.trustworthy()) return conv_refuse(numeric_status_name(r.status));
-      *out = approx_to_expr(r.value);
-      return true;
-    }
-    if (name == "optimize") {
-      /* SÓ o valor viaja na forma-expressão (otimalidade não se prova por amostragem: o contrato
-       * da ilha jamais devolve Rigorous). minimo_em/escopo/avisos seguem na rota CMD nomeados. */
-      if (args.size() != 2u) return conv_refuse("optimize_arity");
-      if (const auto var_refusal = unbound_variable_refusal(args[1])) return conv_refuse(*var_refusal);
-      OptimizationResult r = n_minimize(args[0], {args[1]});
-      const sm_status fs = map_failure(r.failure);
-      if (fs != SYM_OP_OK) return conv_refuse(failure_kind_name(r.failure));
-      if (!r.value.trustworthy()) return conv_refuse(numeric_status_name(r.status));
-      *out = approx_to_expr(r.value);
-      return true;
-    }
-    /* [SPRINT-1/F1 LINALG-CROSS] geometria de vetores como FORMA-EXPRESSÃO (pin do gabarito A1:
-     * cross([2,0,0],[1,3/2,0]) vale (0,0,3); norm([3,4]) vale 5; angle_cos fecha em Q quando as
-     * normas fecham; project_onto Ex 10.23). Vetores são LISTAS literais [a,b,..]; dimensões e
-     * tamanhos são validados AQUI (recusa nomeada append-only) antes da face pública — mesma
-     * disciplina de dsolve/find_root. Borda registrada: project_onto com pivô não-decidido tem
-     * conditions na API da lib; a face REPL recusa nomeado em vez de publicar valor condicional mudo. */
-    if (name == "cross") {
-      if (args.size() != 2u) return conv_refuse("cross_arity");
-      for (std::size_t k = 0; k < 2u; k++) {
-        if (!is_list(args[k]) || args[k].args().size() != 3u) {
-          return conv_refuse("cross_requires_list3");
-        }
-      }
-      /* UM temporário por vetor: args() devolve vector POR VALOR — dois chamados separados
-       * dariam iteradores de origens distintas (o primeiro pin RED mediu exatamente esse trap). */
-      const std::vector<Expression> u_items = args[0].args();
-      const std::vector<Expression> v_items = args[1].args();
-      const Vector u(u_items.begin(), u_items.end());
-      const Vector v(v_items.begin(), v_items.end());
-      const symmath::Vector result = symmath::value_of(cross(u, v));
-      *out = list(std::vector<Expression>(result.begin(), result.end()));
-      return true;
-    }
-    if (name == "norm_sq" || name == "norm") {
-      if (args.size() != 1u) return conv_refuse("norm_arity");
-      if (!is_list(args[0]) || args[0].args().empty()) return conv_refuse("vector_required");
-      const std::vector<Expression> items = args[0].args();
-      const Vector vec(items.begin(), items.end());
-      *out = (name == "norm_sq") ? symmath::value_of(norm_sq(vec)) : symmath::value_of(norm(vec));
-      return true;
-    }
-    if (name == "angle_cos") {
-      if (args.size() != 2u) return conv_refuse("angle_cos_arity");
-      for (std::size_t k = 0; k < 2u; k++) {
-        if (!is_list(args[k]) || args[k].args().empty()) return conv_refuse("vector_required");
-      }
-      if (args[0].args().size() != args[1].args().size()) {
-        return conv_refuse("angle_cos_dim_mismatch");
-      }
-      const std::vector<Expression> u_items = args[0].args();
-      const std::vector<Expression> v_items = args[1].args();
-      const Vector u(u_items.begin(), u_items.end());
-      const Vector v(v_items.begin(), v_items.end());
-      const AngleCosResult r = symmath::angle_cos(u, v);
-      if (r.failure != FailureKind::None) {
-        return conv_refuse(r.reason != nullptr ? r.reason : failure_kind_name(r.failure));
-      }
-      *out = r.cos_theta;
-      return true;
-    }
-    if (name == "project_onto") {
-      if (args.size() != 2u) return conv_refuse("project_onto_arity");
-      for (std::size_t k = 0; k < 2u; k++) {
-        if (!is_list(args[k]) || args[k].args().empty()) return conv_refuse("vector_required");
-      }
-      if (args[0].args().size() != args[1].args().size()) {
-        return conv_refuse("project_onto_dim_mismatch");
-      }
-      const std::vector<Expression> v_items = args[0].args();
-      const std::vector<Expression> axis_items = args[1].args();
-      const Vector v(v_items.begin(), v_items.end());
-      const Vector axis(axis_items.begin(), axis_items.end());
-      const ProjectionResult r = symmath::project_onto(v, axis);
-      if (r.failure != FailureKind::None) {
-        return conv_refuse(r.reason != nullptr ? r.reason : failure_kind_name(r.failure));
-      }
-      if (!r.conditions.is_null()) {
-        /* pivô não-decidido: a condição vive na API da lib; publicar valor aqui seria palpite mudo */
-        return conv_refuse("project_onto_pivot_unverified");
-      }
-      *out = list(std::vector<Expression>(r.value.begin(), r.value.end()));
-      return true;
-    }
-    /* Soma/diferença de VETORES (entidade matemática Vector, não aritmética
-     * de List): vadd/vsub(u,v) componente a componente via lib, com fold
-     * Q-exato. Gram-Schmidt usa vsub para o resíduo — antes o resíduo era
-     * montado à mão porque 'v2 - proj' não avalia (Add de listas). */
-    if (name == "vadd" || name == "vsub") {
-      if (args.size() != 2u) return conv_refuse(name == "vadd" ? "vadd_arity" : "vsub_arity");
-      for (std::size_t k = 0; k < 2u; k++) {
-        if (!is_list(args[k]) || args[k].args().empty())
-          return conv_refuse(name == "vadd" ? "vadd_requires_lists" : "vsub_requires_lists");
-      }
-      if (args[0].args().size() != args[1].args().size()) {
-        return conv_refuse(name == "vadd" ? "vadd_dim_mismatch" : "vsub_dim_mismatch");
-      }
-      const std::vector<Expression> a_items = args[0].args();
-      const std::vector<Expression> b_items = args[1].args();
-      const Vector a(a_items.begin(), a_items.end());
-      const Vector b(b_items.begin(), b_items.end());
-      const Vector r = (name == "vadd") ? symmath::value_of(vector_add(a, b)) : symmath::value_of(vector_sub(a, b));
-      *out = list(std::vector<Expression>(r.begin(), r.end()));
-      return true;
-    }
-    /* [UI-FACEMAT/gap7 audit §5 linhas a1–a3] NÚCLEO MATRICIAL como FORMA-EXPRESSÃO sobre listas-
-     * aninhadas: det([[1,2],[3,4]])==-2; inverse fecha A·A⁻¹=I exato; dot([1,2],[3,4])==10;
-     * matmul costura dimensões; transpose inverte linhas×colunas. Vetores seguem a convenção de
-     * cross (lista literal plana); matrizes seguem o gate declarado conv_matrix_arg acima (recusas
-     * nomeadas append-only: matrix_required/matrix_row_not_a_list/matrix_rows_not_uniform/
-     * matmul_dim_mismatch/dot_*). ausências da lib propagam pelo canal qualifier (literal canônico:
-     * Bareiss fora de Q-aritmética além do teto de cofatores etc.) — ausência ≠ palpite. */
-    if (name == "det") {
-      if (args.size() != 1u) return conv_refuse("det_arity");
-      const char* why = nullptr;
-      Matrix m;
-      if (!conv_matrix_arg(args[0], &m, &why)) return conv_refuse(why);
-      /* require_square da lib TRAPA em forma não-quadrada — a fronteira publica causa tipada antes
-       * (medido: det([[1,2],[3]]) sem guard caía em <expression_op_trap> genérico). */
-      if (m.rows() != m.cols())
-        return conv_refuse("det_requires_square");
-      const DetResult r = symmath::determinant(m);
-      if (r.failure != FailureKind::None)
-        return conv_refuse(failure_kind_name(r.failure));
-      *out = r.value;
-      return true;
-    }
-    if (name == "inverse") {
-      if (args.size() != 1u) return conv_refuse("inverse_arity");
-      const char* why = nullptr;
-      Matrix m;
-      if (!conv_matrix_arg(args[0], &m, &why)) return conv_refuse(why);
-      if (m.rows() != m.cols())
-        return conv_refuse("inverse_requires_square"); /* idem: guard de forma ANTES do trap da lib */
-      const InverseResult r = symmath::inverse(m);
-      if (r.failure != FailureKind::None)
-        return conv_refuse(failure_kind_name(r.failure));
-      if (r.status == MatrixStatus::Singular)
-        return conv_refuse("matrix_singular_proved"); /* prova de singularidade é PROVA: jamais publica a entrada */
-      if (r.status != MatrixStatus::Invertible)
-        return conv_refuse("inverse_conditions_unverified"); /* pivô simbólico não-decidido: precedente
-                                                              * project_onto_pivot_unverified — valor condicional mudo não sai */
-      if (!r.conditions.is_null())
-        return conv_refuse("inverse_conditions_unverified");
-      *out = matrix_as_nested_list(r.value);
-      return true;
-    }
-    if (name == "matmul") {
-      if (args.size() != 2u) return conv_refuse("matmul_arity");
-      const char* why_l = nullptr;
-      const char* why_r = nullptr;
-      Matrix left;
-      Matrix right;
-      if (!conv_matrix_arg(args[0], &left, &why_l)) return conv_refuse(why_l);
-      if (!conv_matrix_arg(args[1], &right, &why_r)) return conv_refuse(why_r);
-      if (left.cols() != right.rows())
-        return conv_refuse("matmul_dim_mismatch"); /* dimensão incompatível é VALIDADA aqui: matmul da lib
-                                                    * exige cols==rows e a borda publica causa tipada antes */
-      *out = matrix_as_nested_list(symmath::value_of(matmul(left, right)));
-      return true;
-    }
-    if (name == "dot") {
-      if (args.size() != 2u) return conv_refuse("dot_arity");
-      /* [UI-R1/dot-MxV parity WL] Dot[{{r1,..},{..}},{v}] = linha·vetor (GT Wolfram medido:
-       * Dot[{{1,2},{2,2}},{1,4}] = {9,10}); espelho vetor×matriz também fechado. Uma entrada
-       * ANINHADA (matriz declarada, convenção UI-FACEMAT) + uma plana (vetor) ⇒ produto misto.
-       * Ambas-aninhadas segue para matmul (recusa nomeada abaixo mantém o literal histórico); as
-       * dimensões são validadas AQUI (política cross/norm) antes da leitura das linhas. */
-      const auto nested_side = [&args](std::size_t side) {
-        return !args[side].args().empty() && is_list(args[side].args()[0]);
-      };
-      const bool left_is_matrix = is_list(args[0]) && nested_side(0);
-      const bool right_is_matrix = is_list(args[1]) && nested_side(1);
-      if (left_is_matrix != right_is_matrix) { /* exatamente um lado matriz: produto MxV/VxM */
-        const std::size_t matrix_side = left_is_matrix ? 0u : 1u;
-        Matrix m;
-        const char* why = nullptr;
-        if (!conv_matrix_arg(args[matrix_side], &m, &why)) return conv_refuse(why);
-        /* vetor simples do outro lado: elementos ESCALARES (mesma letra de dot_element_not_scalar) */
-        const std::vector<Expression> v_items = args[1u - matrix_side].args();
-        for (const Expression& el : v_items) {
-          if (is_list(el)) return conv_refuse("dot_element_not_scalar");
-        }
-        const Vector v(v_items.begin(), v_items.end());
-        const std::vector<Vector>& rows = m.rows_data(); /* UM acesso por chamada: rows_data devolve
-                                                         * const-ref estável (sem temporário a iterar) */
-        if (matrix_side == 0u) {
-          if (static_cast<std::size_t>(m.cols()) != v.size()) return conv_refuse("dot_dim_mismatch");
-          std::vector<Expression> comps;
-          for (const Vector& row_vec : rows) {
-            comps.push_back(fold_if_pure_numeric(symmath::value_of(dot(row_vec, v)))); /* linha·v */
-          }
-          *out = list(comps);
-          return true;
-        }
-        if (static_cast<std::size_t>(m.rows()) != v.size()) return conv_refuse("dot_dim_mismatch");
-        std::vector<Expression> comps;
-        for (std::size_t col = 0; col < static_cast<std::size_t>(m.cols()); ++col) {
-          Vector column;
-          column.reserve(rows.size());
-          for (const Vector& row_vec : rows) column.push_back(row_vec[col]);
-          comps.push_back(fold_if_pure_numeric(symmath::value_of(dot(v, column)))); /* v·coluna */
-        }
-        *out = list(comps);
-        return true;
-      }
-      for (std::size_t k = 0; k < 2u; k++) {
-        if (!is_list(args[k]) || args[k].args().empty())
-          return conv_refuse("vector_required"); /* mesma letra de cross/norm */
-      }
-      if (args[0].args().size() != args[1].args().size())
-        return conv_refuse("dot_dim_mismatch");
-      for (std::size_t k = 0; k < 2u; k++) { /* vetor é PLANO: elemento que é lista denuncia erro de digitação
-                                              * (matriz passada onde vetor se espera) com causa nomeada; ambas-
-                                              * aninhadas pedem matmul — registrado na gramática como alternativa */
-        for (const Expression& el : args[k].args()) {
-          if (is_list(el)) return conv_refuse("dot_element_not_scalar");
-        }
-      }
-      const std::vector<Expression> u_items = args[0].args();
-      const std::vector<Expression> v_items = args[1].args();
-      const Vector u(u_items.begin(), u_items.end());
-      const Vector v(v_items.begin(), v_items.end());
-      /* [UI-R1/FOLD BUG-DAS-02] composição pública + DOBRAMENTO quando puramente numérica:
-       * dot([1,2],[3,4]) fecha 11 (RED medido: '1 * 3 + 2 * 4'); simbólicos intactos. */
-      *out = fold_if_pure_numeric(symmath::value_of(dot(u, v)));
-      return true;
-    }
-    if (name == "transpose") {
-      if (args.size() != 1u) return conv_refuse("transpose_arity");
-      const char* why = nullptr;
-      Matrix m;
-      if (!conv_matrix_arg(args[0], &m, &why)) return conv_refuse(why);
-      *out = matrix_as_nested_list(m.transpose());
-      return true;
-    }
-    /* rank/permanent/adjugate/minor/cofactor/nullspace/columnspace/rowspace — espelho
-     * das APIs de src/linalg/solve.cpp; falhas da lib propagam como recusa nomeada. */
-    if (name == "rank") {
-      if (args.size() != 1u) return conv_refuse("rank_arity");
-      const char* why = nullptr;
-      Matrix m;
-      if (!conv_matrix_arg(args[0], &m, &why)) return conv_refuse(why);
-      const RowReduceResult reduced = symmath::row_reduce(m);
-      if (reduced.failed())
-        return conv_refuse(reduced.failure == FailureKind::NotSupported ? "rank_not_decidable"
-                                                                        : failure_kind_name(reduced.failure));
-      if (!reduced.conditions.is_null())
-        return conv_refuse("rank_conditions_unverified"); /* posto condicional (ex.: x != 3/2):
-                                                          * valor condicional mudo não sai */
-      *out = number(static_cast<long long>(reduced.pivot_columns.size()));
-      return true;
-    }
-    if (name == "permanent") {
-      if (args.size() != 1u) return conv_refuse("permanent_arity");
-      const char* why = nullptr;
-      Matrix m;
-      if (!conv_matrix_arg(args[0], &m, &why)) return conv_refuse(why);
-      if (m.rows() != m.cols()) return conv_refuse("permanent_requires_square");
-      const auto r = symmath::permanent(m);
-      if (!ok(r)) return conv_refuse(failure_kind_name(error_of(r).kind));
-      *out = value_of(r);
-      return true;
-    }
-    if (name == "adjugate") {
-      if (args.size() != 1u) return conv_refuse("adjugate_arity");
-      const char* why = nullptr;
-      Matrix m;
-      if (!conv_matrix_arg(args[0], &m, &why)) return conv_refuse(why);
-      if (m.rows() != m.cols()) return conv_refuse("adjugate_requires_square");
-      const auto r = symmath::adjugate(m);
-      if (!ok(r)) return conv_refuse(failure_kind_name(error_of(r).kind));
-      *out = matrix_as_nested_list(value_of(r));
-      return true;
-    }
-    if (name == "minor" || name == "cofactor") {
-      if (args.size() != 3u) return conv_refuse("minor_arity");
-      const char* why = nullptr;
-      Matrix m;
-      if (!conv_matrix_arg(args[0], &m, &why)) return conv_refuse(why);
-      const auto row = args[1].try_rational();
-      const auto col = args[2].try_rational();
-      if (!row || !col || !row->is_integer() || !col->is_integer() ||
-          !row->numerator().fits_long_long() || !col->numerator().fits_long_long())
-        return conv_refuse("minor_index_not_integer");
-      if (name == "minor") {
-        const auto r = symmath::minor(m, row->numerator().to_long_long(), col->numerator().to_long_long());
-        if (!ok(r)) return conv_refuse(failure_kind_name(error_of(r).kind));
-        *out = matrix_as_nested_list(value_of(r));
-        return true;
-      }
-      const auto r = symmath::cofactor(m, row->numerator().to_long_long(), col->numerator().to_long_long());
-      if (!ok(r)) return conv_refuse(failure_kind_name(error_of(r).kind));
-      *out = value_of(r);
-      return true;
-    }
-    if (name == "nullspace" || name == "columnspace" || name == "rowspace") {
-      if (args.size() != 1u) return conv_refuse("subspace_arity");
-      const char* why = nullptr;
-      Matrix m;
-      if (!conv_matrix_arg(args[0], &m, &why)) return conv_refuse(why);
-      const auto r = name == "nullspace"    ? symmath::nullspace(m)
-                  : name == "columnspace" ? symmath::columnspace(m)
-                                          : symmath::rowspace(m);
-      if (!ok(r)) return conv_refuse(failure_kind_name(error_of(r).kind));
-      std::vector<Expression> rows;
-      for (const Vector& vec : value_of(r))
-        rows.push_back(list(std::vector<Expression>(vec.begin(), vec.end())));
-      *out = list(rows);
-      return true;
-    }
-    /* [SPRINT-1/F2 PARITY] paridade provada + continuidade em ponto como FORMA-EXPRESSÃO.
-     * Vereditos publicam o átomo canônico da lib (parity_name/continuity_class_name): even/odd /
-     * unknown e continuous/removable/jump/infinite/undetermined. UNKNOWN/UNDETERMINED são
-     * vereditos de AUSÊNCIA de prova (I-3), nunca refutação fingida; falhas estruturadas do motor
-     * de limites propagam pelo canal qualifier (ausência NOMEADA). */
-    if (name == "parity") {
-      if (args.size() != 2u) return conv_refuse("parity_arity");
-      const ParityReport rep = symmath::parity(args[0], args[1]);
-      if (rep.kind != Parity::Even && rep.kind != Parity::Odd) {
-        /* nem Even/Odd PROVADOS: o átomo publicado é 'unknown' (Neither fica reservado na lib);
-         * falha estruturada, se houver, vira recusa com motivo nomeado. */
-        if (rep.failure != FailureKind::None) {
-          return conv_refuse(rep.reason != nullptr ? rep.reason : failure_kind_name(rep.failure));
-        }
-        *out = symbol(parity_name(rep.kind));
-        return true;
-      }
-      *out = symbol(parity_name(rep.kind));
-      return true;
-    }
-    if (name == "classify_continuity_at") {
-      if (args.size() != 3u) return conv_refuse("classify_continuity_at_arity");
-      const ContinuityReport rep =
-          classify_continuity_at(args[0], args[1], args[2]);
-      if (rep.failure != FailureKind::None) {
-        return conv_refuse(rep.reason != nullptr ? rep.reason : failure_kind_name(rep.failure));
-      }
-      *out = symbol(continuity_class_name(rep.kind));
-      return true;
-    }
-    /* [SPRINT-2/F2 ANALYZE-RATIONAL] forma racional nomeada do S17 cap 11 como FORMA-EXPRESSÃO:
-     * publica uma LISTA ordenada de componentes rotulados por átomos canônicos da lib
-     * (hole/pole/horizontal_asymptote/no_horizontal_asymptote/slant_asymptote/
-     * crosses_asymptote/real_roots_note). Recusas seguem o literal canônico da lib
-     * (rational_shape_verdict_name — canal tipado append-only); lados de polo publicam os
-     * ±∞ medidos pelo motor de limites; a flag de completude vira nota NOMEADA (nunca chute
-     * de raiz irracional — I-3). */
-    if (name == "analyze_rational") {
-      if (args.size() != 2u) return conv_refuse("analyze_rational_arity");
-      const RationalShapeReport rep = symmath::analyze_rational(args[0], args[1]);
-      if (!rep.resolved()) return conv_refuse(rational_shape_verdict_name(rep.verdict));
-      std::vector<Expression> components;
-      for (const Hole& hole : rep.holes)
-        components.push_back(list({symbol("hole"), list({hole.location, hole.height})}));
-      for (const RationalSingularity& pole : rep.poles) {
-        std::vector<Expression> entry{symbol("pole"), pole.location,
-                                      number(static_cast<long long>(pole.multiplicity))};
-        if (!pole.side_above.is_null()) entry.push_back(pole.side_above);
-        if (!pole.side_below.is_null()) entry.push_back(pole.side_below);
-        components.push_back(list(entry));
-      }
-      switch (rep.horizontal_case) {
-        case HorizontalAsymptoteCase::ZeroLine:
-        case HorizontalAsymptoteCase::NonzeroConstant:
-          components.push_back(list({symbol("horizontal_asymptote"), rep.horizontal_asymptote}));
-          break;
-        case HorizontalAsymptoteCase::NoneByDegree:
-          components.push_back(list({symbol("no_horizontal_asymptote")}));
-          break;
-        case HorizontalAsymptoteCase::SlantReplaces:
-          components.push_back(list({symbol("slant_asymptote"), rep.slant_asymptote}));
-          break;
-        case HorizontalAsymptoteCase::Unmeasured:
-          break;   // recusa já tratada acima; nada a publicar
-      }
-      if (!rep.crossings.empty())
-        components.push_back(list({symbol("crosses_asymptote"), list(rep.crossings)}));
-      if (rep.real_root_completeness == RealRootCompleteness::IrrationalRealRootsExist ||
-          rep.real_root_completeness == RealRootCompleteness::ResidualOutOfScanScope)
-        components.push_back(list({symbol("real_roots_note"),
-                                   symbol(real_root_completeness_name(rep.real_root_completeness))}));
-      *out = list(components);
-      return true;
-    }
-    /* [SPRINT-2/F3 RECURRENCE] solve_linear_recurrence como FORMA-EXPRESSÃO:
-     * recurrence([c1,..,ck], [a0,..,a_{k-1}]) fecha a homogênea; o terceiro argumento opcional
-     * [c,s] adiciona o forçante familiar c·sⁿ. Saída: a forma fechada em símbolo livre n;
-     * periódicas sem forma fechada (par complexo, Ex 6.10 ω) saem como list(periodic, p);
-     * demais vereditos publicam o literal canônico da lib como recusa nomeada. */
-    if (name == "recurrence") {
-      if (args.size() < 2u || args.size() > 3u) return conv_refuse("recurrence_arity");
-      if (!is_list(args[0]) || args[0].args().empty()) return conv_refuse("recurrence_requires_coeff_list");
-      if (!is_list(args[1])) return conv_refuse("recurrence_requires_initial_list");
-      RecurrenceSpec spec;
-      const std::vector<Expression> coeffs = args[0].args();
-      for (const Expression& coeff : coeffs) {
-        const auto rat = expand(coeff).try_rational();
-        if (!rat) return conv_refuse("recurrence_coefficient_not_exact");
-        spec.coefficients.push_back(*rat);
-      }
-      const std::vector<Expression> initials = args[1].args();
-      // Contagem != ordem NÃO é pré-checada aqui: o literal canônico da lib
-      // (initial_count_mismatch) precisa fluir pelo canal de recusa único.
-      spec.initial_values = initials;
-      if (args.size() == 3u) {
-        if (!is_list(args[2]) || args[2].args().size() != 2u)
-          return conv_refuse("recurrence_forcing_requires_pair");
-        const std::vector<Expression> pair = args[2].args();
-        const auto c = expand(pair[0]).try_rational();
-        const auto s = expand(pair[1]).try_rational();
-        if (!c || !s) return conv_refuse("recurrence_forcing_not_exact");
-        spec.forcing = ForcingTerm{*c, *s};
-      }
-      const RecurrenceSolutionResult res = solve_linear_recurrence(spec);
-      if (res.verdict == RecurrenceVerdict::Solved && !res.closed_form.is_null()) {
-        *out = res.closed_form;
-        return true;
-      }
-      if (res.verdict == RecurrenceVerdict::CharacteristicRootsIncomplete && res.period.has_value()) {
-        *out = list({symbol("periodic"), number(*res.period)});
-        return true;
-      }
-      return conv_refuse(recurrence_verdict_name(res.verdict));
-    }
-    /* =================== [REPL-COV] FACES SEM COMANDO — autovalores/LP/polinomiais/numéricas ===================
-     * Autovalores: eigenvalues(A) devolve os valores (um por par, com multiplicidade via
-     * repetição — a mesma convenção de Eigenvalues[]); eigenvectors(A) devolve a PRIMEIRA
-     * base de cada autovetor — base vazia (ausência geométrica honesta da lib) vira recusa
-     * nomeada em vez de vetor nulo plausível. charpoly(A,x) = det(x·I − A). LP: lp_minimize/
-     * lp_maximize(custo, A, b, sentidos) com sentidos como símbolos at_least/equal/at_most;
-     * maximize nega o custo (dobragem definicional, mesmas restrições). Faces polinomiais:
-     * gcd (polynomial_gcd), degree (tríestado da lib), coefficient (ausência = recusa),
-     * collect, numerator/denominator (ausência = recusa). part(e, n) extrai a n-ésima parte
-     * (base 1, Index::position). groebner(eqs, vars) resolve via Groebner (mesmo wrapper de
-     * solve). find_maximum(f, x) e roots_system(polys, vars) espelham optimize/roots. */
-    if (name == "eigenvalues" || name == "eigenvectors") {
-      if (args.size() != 1u) return conv_refuse(name == "eigenvalues" ? "eigenvalues_arity" : "eigenvectors_arity");
-      const char* why = nullptr;
-      Matrix m;
-      if (!conv_matrix_arg(args[0], &m, &why)) return conv_refuse(why);
-      if (m.rows() != m.cols()) return conv_refuse("eigen_requires_square");
-      const EigenResult r = symmath::eigensystem(m);
-      if (r.failed()) return conv_refuse(failure_kind_name(r.failure));
-      std::vector<Expression> out_items;
-      if (name == "eigenvalues") {
-        for (const Eigenpair& p : r.pairs)
-          for (long long k = 0; k < p.algebraic_multiplicity; ++k) out_items.push_back(fold_if_pure_numeric(p.value));
-      } else {
-        for (const Eigenpair& p : r.pairs) {
-          if (p.eigenspace_basis.empty()) return conv_refuse("eigenspace_basis_unproven");
-          const Vector& v = p.eigenspace_basis.front();
-          out_items.push_back(list(std::vector<Expression>(v.begin(), v.end())));
-        }
-      }
-      *out = list(std::move(out_items));
-      return true;
-    }
-    if (name == "charpoly") {
-      if (args.size() != 2u) return conv_refuse("charpoly_arity");
-      const char* why = nullptr;
-      Matrix m;
-      if (!conv_matrix_arg(args[0], &m, &why)) return conv_refuse(why);
-      if (m.rows() != m.cols()) return conv_refuse("charpoly_requires_square");
-      if (args[1].type() != NodeType::Symbol) return conv_refuse("charpoly_variable_not_symbol");
-      const auto r = symmath::characteristic_polynomial(m, args[1]);
-      if (!ok(r)) return conv_refuse(failure_kind_name(error_of(r).kind));
-      *out = value_of(r);
-      return true;
-    }
-    if (name == "lp_minimize" || name == "lp_maximize") {
-      const bool maximize = name == "lp_maximize";
-      if (args.size() != 4u) return conv_refuse(maximize ? "lp_maximize_arity" : "lp_minimize_arity");
-      if (!is_list(args[0]) || args[0].args().empty()) return conv_refuse("lp_cost_requires_list");
-      const char* why = nullptr;
-      Matrix cons;
-      if (!conv_matrix_arg(args[1], &cons, &why)) return conv_refuse(why);
-      if (!is_list(args[2]) || args[2].args().empty()) return conv_refuse("lp_rhs_requires_list");
-      if (!is_list(args[3]) || args[3].args().size() != cons.rows())
-        return conv_refuse("lp_senses_dim_mismatch");
-      LinearProgram lp;
-      for (const Expression& c : args[0].args())
-        lp.cost.push_back(maximize ? mul({number(-1), c}) : c);
-      lp.constraints = cons;
-      const std::vector<Expression> rhs_items = args[2].args(); /* UM acesso: args() devolve
-                                                               * por valor — begin()/end() de
-                                                               * temporários distintos é UB */
-      lp.rhs = Vector(rhs_items.begin(), rhs_items.end());
-      for (const Expression& sense : args[3].args()) {
-        const std::string s = is_symbol(sense) ? std::string(identifier_text(sense.symbol_identity())) : std::string();
-        if (s == "at_least") lp.senses.push_back(ConstraintSense::AtLeast);
-        else if (s == "equal") lp.senses.push_back(ConstraintSense::Equal);
-        else if (s == "at_most") lp.senses.push_back(ConstraintSense::AtMost);
-        else return conv_refuse("lp_sense_unknown");
-      }
-      if (static_cast<std::size_t>(lp.cost.size()) != cons.cols()) return conv_refuse("lp_cost_dim_mismatch");
-      if (static_cast<std::size_t>(lp.rhs.size()) != cons.rows()) return conv_refuse("lp_rhs_dim_mismatch");
-      const LpResult r = symmath::linear_programming(lp);
-      if (r.failed()) return conv_refuse(failure_kind_name(r.failure));
-      if (r.status != LpStatus::Optimal) return conv_refuse(lp_status_name(r.status));
-      std::vector<Expression> out_items;
-      out_items.push_back(list(std::vector<Expression>(r.solution.begin(), r.solution.end())));
-      out_items.push_back(maximize ? mul({number(-1), r.objective}) : r.objective);
-      *out = list(std::move(out_items));
-      return true;
-    }
-    if (name == "gcd") {
-      if (args.size() != 2u) return conv_refuse("gcd_arity");
-      const auto a = args[0].try_rational();
-      const auto b = args[1].try_rational();
-      if (a && b && a->is_integer() && b->is_integer()) {
-        *out = number(igcd(a->numerator(), b->numerator())); /* inteiros: igcd da lib
-                                                              * (polynomial_gcd só cobre
-                                                              * polinômios em variável) */
-        return true;
-      }
-      const Expression g = symmath::polynomial_gcd(args[0], args[1]);
-      if (g.is_null()) return conv_refuse("gcd_absent");
-      *out = g;
-      return true;
-    }
-    if (name == "numerator" || name == "denominator") {
-      if (args.size() != 1u) return conv_refuse(name == "numerator" ? "numerator_arity" : "denominator_arity");
-      const Expression v = name == "numerator" ? symmath::numerator(args[0]) : symmath::denominator(args[0]);
-      if (v.is_null()) return conv_refuse("fraction_part_absent");
-      *out = v;
-      return true;
-    }
-    if (name == "degree") {
-      if (args.size() != 2u) return conv_refuse("degree_arity");
-      if (args[1].type() != NodeType::Symbol) return conv_refuse("degree_variable_not_symbol");
-      const DegreeResult r = symmath::degree(args[0], args[1]);
-      if (!r.is_polynomial) return conv_refuse("degree_not_polynomial");
-      if (r.is_zero) return conv_refuse("degree_zero_polynomial");
-      *out = number(r.degree);
-      return true;
-    }
-    if (name == "coefficient") {
-      if (args.size() < 2u || args.size() > 3u) return conv_refuse("coefficient_arity");
-      if (args[1].type() != NodeType::Symbol) return conv_refuse("coefficient_variable_not_symbol");
-      if (args.size() == 3u) {
-        const auto n = args[2].try_rational();
-        if (!n || !n->is_integer() || !n->numerator().fits_long_long()) return conv_refuse("coefficient_power_not_integer");
-        const auto c = symmath::coefficient(args[0], args[1], n->numerator().to_long_long());
-        if (!c) return conv_refuse("coefficient_absent");
-        *out = *c;
-      } else {
-        const auto c = symmath::coefficient(args[0], args[1]);
-        if (!c) return conv_refuse("coefficient_absent");
-        *out = *c;
-      }
-      return true;
-    }
-    if (name == "collect") {
-      if (args.size() != 2u) return conv_refuse("collect_arity");
-      if (args[1].type() != NodeType::Symbol) return conv_refuse("collect_variable_not_symbol");
-      *out = symmath::collect(args[0], args[1]);
-      return true;
-    }
-    if (name == "part") {
-      if (args.size() != 2u) return conv_refuse("part_arity");
-      const auto idx = args[1].try_rational();
-      if (!idx || !idx->is_integer() || !idx->numerator().fits_long_long()) return conv_refuse("part_index_not_integer");
-      const long long n = idx->numerator().to_long_long();
-      if (n < 1) return conv_refuse("part_index_out_of_range");
-      const auto r = symmath::part(args[0], position(n));
-      if (!ok(r)) return conv_refuse(failure_kind_name(error_of(r).kind));
-      *out = value_of(r);
-      return true;
-    }
-    if (name == "groebner") {
-      if (args.size() != 2u) return conv_refuse("groebner_arity");
-      if (!is_list(args[0]) || args[0].args().empty()) return conv_refuse("groebner_equations_required");
-      if (!is_list(args[1]) || args[1].args().empty()) return conv_refuse("groebner_variables_required");
-      std::vector<Expression> equations;
-      for (const Expression& eq : args[0].args()) {
-        const bool is_eq = eq.type() == NodeType::Fn && eq.fn_kind() == FnKind::EvEqual;
-        equations.push_back(is_eq ? eq : cond_equal(eq, number(0))); /* forma
-                                                                               * cond_equal exigida
-                                                                               * pela lib: equação
-                                                                               * nua vira == 0 */
-      }
-      SolutionSet set;
-      const char* gb_refusal = nullptr;
-      if (!groebner_solve_system(equations, args[1].args(), &set, &gb_refusal))
-        return conv_refuse(gb_refusal != nullptr ? gb_refusal : "groebner_absent");
-      std::vector<Expression> solutions_out;
-      for (const std::vector<Replacement>& solution : set.solutions) {
-        std::vector<Expression> rules;
-        for (const Replacement& rep : solution) rules.push_back(cond_equal(rep.from, rep.to));
-        solutions_out.push_back(list(std::move(rules)));
-      }
-      *out = list(std::move(solutions_out));
-      return true;
-    }
-    if (name == "find_maximum") {
-      if (args.size() != 2u) return conv_refuse("find_maximum_arity");
-      if (const auto var_refusal = unbound_variable_refusal(args[1])) return conv_refuse(*var_refusal);
-      OptimizationResult r = find_maximum(args[0], {StartPoint{args[1], number(1)}});
-      const sm_status fs = map_failure(r.failure);
-      if (fs != SYM_OP_OK) return conv_refuse(failure_kind_name(r.failure));
-      if (!r.value.trustworthy()) return conv_refuse(numeric_status_name(r.status));
-      *out = approx_to_expr(r.value);
-      return true;
-    }
-    if (name == "roots_system") {
-      if (args.size() != 2u) return conv_refuse("roots_system_arity");
-      if (!is_list(args[0]) || args[0].args().empty()) return conv_refuse("roots_system_polynomials_required");
-      if (!is_list(args[1]) || args[1].args().empty()) return conv_refuse("roots_system_variables_required");
-      if (args[0].args().size() == 1u) {
-        /* sistema de UMA coordenada: n_roots_system delega ao univariado e
-         * devolve raízes em .roots (contrato documentado) — publicar a lista */
-        RootsResult single = n_roots(args[0].args().front(), args[1].args().front(),
-                                     ClosedFormPolicy::RootObjects);
-        std::vector<Expression> roots_out;
-        for (const ComplexApproximation& root : single.roots) roots_out.push_back(approx_to_expr(root.re));
-        if (roots_out.empty()) return conv_refuse(numeric_status_name(single.status));
-        *out = list(std::move(roots_out));
-        return true;
-      }
-      RootsResult r = n_roots_system(args[0].args(), args[1].args());
-      if (r.points.empty()) return conv_refuse(numeric_status_name(r.status));
-      std::vector<Expression> points_out;
-      for (const auto& point : r.points) {
-        std::vector<Expression> coords;
-        for (const ComplexApproximation& c : point) coords.push_back(approx_to_expr(c.re));
-        points_out.push_back(list(std::move(coords)));
-      }
-      *out = list(std::move(points_out));
-      return true;
-    }
-    if (name == "ndsolve") {
-      /* ndsolve(f, y, x, x0, x1, y0): f é o LADO DIREITO de y' = f(x, y) em y/x puros
-       * (sem D — a tradução y -> y(x) via substitute constrói o OdeSystem formal). Sistemas:
-       * ndsolve([f1, f2], [y, z], x, x0, x1, [y0, z0]). Saída: list de pares [x_i, y_i]. */
-      if (args.size() != 6u) return conv_refuse("ndsolve_arity");
-      if (args[2].type() != NodeType::Symbol) return conv_refuse("ndsolve_variable_not_symbol");
-      const std::vector<Expression> unknowns = is_list(args[1]) ? args[1].args() : std::vector<Expression>{args[1]};
-      const std::vector<Expression> rhs_list = is_list(args[0]) ? args[0].args() : std::vector<Expression>{args[0]};
-      const std::vector<Expression> inits = is_list(args[5]) ? args[5].args() : std::vector<Expression>{args[5]};
-      if (unknowns.empty() || rhs_list.size() != unknowns.size() || inits.size() != unknowns.size())
-        return conv_refuse("ndsolve_system_dim_mismatch");
-      for (const Expression& u : unknowns)
-        if (u.type() != NodeType::Symbol) return conv_refuse("ndsolve_unknown_not_symbol");
-      OdeSystem system;
-      system.unknowns = unknowns;
-      system.variable = args[2];
-      std::vector<Replacement> replacements;
-      for (const Expression& u : unknowns)
-        replacements.push_back(Replacement{u, custom_function(u.symbol_identity(), {args[2]})});
-      for (std::size_t i = 0; i < rhs_list.size(); ++i) {
-        const Expression translated = substitute(rhs_list[i], replacements);
-        system.equations.push_back(cond_equal(derivative_term(unknowns[i], {1}), translated));
-      }
-      for (std::size_t i = 0; i < unknowns.size(); ++i)
-        system.conditions.push_back(cond_equal(custom_function(unknowns[i].symbol_identity(), {args[3]}), inits[i]));
-      OdeRange range{args[3], args[4]};
-      OdeSolution sol = n_ode_solve(system, range);
-      if (!sol.converged() || sol.branches.empty()) return conv_refuse(numeric_status_name(sol.status));
-      const Interpolant& interp = sol.branches.front();
-      std::vector<Expression> pairs_out;
-      /* values é por COMPONENTE (values[c][i] = valor da componente c no nó i), não por nó. */
-      for (std::size_t i = 0; i < interp.nodes.size(); ++i) {
-        std::vector<Expression> row{rational(interp.nodes[i].numerator(), interp.nodes[i].denominator())};
-        for (const auto& component : interp.values) {
-          if (i < component.size()) row.push_back(approx_to_expr(component[i]));
-        }
-        if (row.size() > 1u) pairs_out.push_back(list(std::move(row)));
-      }
-      if (pairs_out.empty()) return conv_refuse("ndsolve_no_nodes");
-      *out = list(std::move(pairs_out));
-      return true;
-    }
-    /* [REPL-COV] séries de potência e logística (ode_families):
-     * ode_series([c0..cm], [y(x0)..y^(m-1)(x0)], [[x0], n]) — Σ c_k·y^(k) = 0 em série;
-     * terceiro argumento opcional [ponto, termos] (padrão ponto 0, 6 termos). logistic(r, K)
-     * devolve a família canônica K/(1+C·e^{-r·x}) verificada por substituição. */
-    if (name == "ode_series") {
-      if (args.size() < 2u || args.size() > 3u) return conv_refuse("ode_series_arity");
-      if (!is_list(args[0]) || args[0].args().empty()) return conv_refuse("ode_series_coeffs_required");
-      if (!is_list(args[1])) return conv_refuse("ode_series_initial_required");
-      OdePowerSeriesSpec spec;
-      spec.coefficients = args[0].args();
-      spec.initial_data = args[1].args();
-      if (args.size() == 3u) {
-        if (!is_list(args[2]) || args[2].args().size() != 2u) return conv_refuse("ode_series_options_requires_pair");
-        spec.expansion_point = args[2].args()[0];
-        const auto terms = args[2].args()[1].try_rational();
-        if (!terms || !terms->is_integer() || !terms->numerator().fits_long_long())
-          return conv_refuse("ode_series_terms_not_integer");
-        spec.terms = terms->numerator().to_long_long();
-      }
-      const SymbolicSeriesSolution r = ode_solve_power_series(spec);
-      if (r.failure != FailureKind::None) return conv_refuse(failure_kind_name(r.failure));
-      if (r.series.is_null()) return conv_refuse("ode_series_absent");
-      *out = r.series;
-      return true;
-    }
-    if (name == "logistic") {
-      if (args.size() != 2u) return conv_refuse("logistic_arity");
-      OdeLogisticSpec spec;
-      spec.rate = args[0];
-      spec.carrying_capacity = args[1];
-      const SymbolicOdeResult r = ode_solve_logistic(spec);
-      if (r.failure != FailureKind::None) return conv_refuse(failure_kind_name(r.failure));
-      if (r.family.is_null()) return conv_refuse("logistic_absent");
-      *out = r.family;
-      return true;
-    }
-    /* [REPL-COV] motor de regras por conjuntos públicos: transform(expr, nome) com
-     * nome ∈ algebraic|polynomial|rational|trigonometric|complex|special_function.
-     * Recusa nomeada para conjunto desconhecido; falha do motor propaga failure_kind_name. */
-    if (name == "transform") {
-      if (args.size() != 2u) return conv_refuse("transform_arity");
-      if (!is_symbol(args[1])) return conv_refuse("transform_ruleset_not_symbol");
-      const std::string set_name(identifier_text(args[1].symbol_identity()));
-      RuleSet rules;
-      if (set_name == "algebraic") rules = algebraic_rules();
-      else if (set_name == "polynomial") rules = polynomial_rules();
-      else if (set_name == "rational") rules = rational_rules();
-      else if (set_name == "trigonometric") rules = trigonometric_rules();
-      else if (set_name == "complex") rules = complex_rules();
-      else if (set_name == "special_function") rules = special_function_rules();
-      else return conv_refuse("transform_ruleset_unknown");
-      const TransformResult r = transform(args[0], rules);
-      if (r.failure != FailureKind::None) return conv_refuse(failure_kind_name(r.failure));
-      *out = r.expression;
-      return true;
-    }
-    /* =================== [UI-R1/MULTIVAR — onda R1] FACES das portas do SPRINT-1 ===================
-     * Sintaxe conforme moldes N1.4/N2.4/N10.4 de docs/design/api_propostas_calculo.md:
-     * variáveis como lista literal [x,y]; matrizes como listas-aninhadas (convenção UI-FACEMAT);
-     * TUDO permanece expressão (simplify(grad(...)), at(jac(...),sol) funcionam sem rota especial).
-     * Recusas: aridade por face (<face>_arity, padrão cross_arity); forma de vars/point nomeada na
-     * borda (vars_not_a_list/vars_not_symbols/classify_point_not_a_vector/classify_point_dim_mismatch);
-     * SEMÂNTICA (campo-não-lista, vars vazias, mismatch, componente bloqueado) propaga o literal
-     * canônico da PRÓPRIA lib verbatim (vector_field_not_a_list/vector_ops_empty_vars/
-     * vector_field_length_mismatch/curl_needs_3_vars/motivo-próprio do componente; fallback
-     * failure_kind_name — precedente angle_cos). COMPONENTES dobrados via fold_if_pure_numeric
-     * (classe BUG-DAS-02 fechada nesta mesma onda: item 3 do pedido do dono varre estas portas). */
-    if (name == "grad") {
-      if (args.size() != 2u) return conv_refuse("grad_arity");
-      std::vector<DiffVar> vars;
-      const char* why = nullptr;
-      if (!conv_vars_arg(args[1], &vars, &why)) return conv_refuse(why);
-      const GradientResult r = symmath::gradient(args[0], vars);
-      if (!r.complete()) {
-        return conv_refuse(r.reason != nullptr ? r.reason : failure_kind_name(r.failure));
-      }
-      std::vector<Expression> comps;
-      comps.reserve(r.components.size());
-      /* [W5] fold de subárvores numéricas FECHADAS (3*2*y -> 6*y), não só a
-       * árvore inteira: fold_if_pure_numeric deixava coeficientes crus. */
-      for (const Expression& c : r.components) comps.push_back(fold_coeffs(c));
-      *out = list(comps);
-      return true;
-    }
-    if (name == "jac") {
-      if (args.size() != 2u) return conv_refuse("jac_arity");
-      std::vector<DiffVar> vars;
-      const char* why = nullptr;
-      if (!conv_vars_arg(args[1], &vars, &why)) return conv_refuse(why);
-      const JacobianResult r = symmath::jacobian(args[0], vars);
-      if (!r.complete()) {
-        return conv_refuse(r.reason != nullptr ? r.reason : failure_kind_name(r.failure));
-      }
-      /* matriz-aninhada com componentes dobrados (fold por elemento — BUG-DAS-02) */
-      std::vector<Expression> rows_out;
-      const std::vector<Vector>& rows = r.jacobian.rows_data();
-      rows_out.reserve(rows.size());
-      for (const Vector& row : rows) {
-        std::vector<Expression> folded_row;
-        folded_row.reserve(row.size());
-        for (const Expression& el : row) folded_row.push_back(fold_coeffs(el));
-        rows_out.push_back(list(std::move(folded_row)));
-      }
-      *out = list(std::move(rows_out));
-      return true;
-    }
-    if (name == "hess") {
-      if (args.size() != 2u) return conv_refuse("hess_arity");
-      std::vector<DiffVar> vars;
-      const char* why = nullptr;
-      if (!conv_vars_arg(args[1], &vars, &why)) return conv_refuse(why);
-      const HessianResult r = symmath::hessian(args[0], vars);
-      if (r.failure != FailureKind::None) { /* componente bloqueado: recusa tipada da lib */
-        return conv_refuse(r.reason != nullptr ? r.reason : failure_kind_name(r.failure));
-      }
-      /* Schwarz VISÍVEL (pin Ex 6.7): a certeza viaja COMO DADO na publicação — list(H, átomo).
-       * reported_unverified NÃO é recusa (FailureKind::None: parada legítima, precedente
-       * fixed_point_structural_cycle); as mistas legítimas são APRESENTADAS, jamais silenciadas. */
-      std::vector<Expression> rows_out;
-      const std::vector<Vector>& rows = r.hessian.rows_data();
-      rows_out.reserve(rows.size());
-      for (const Vector& row : rows) {
-        std::vector<Expression> folded_row;
-        folded_row.reserve(row.size());
-        for (const Expression& el : row) folded_row.push_back(fold_coeffs(el));
-        rows_out.push_back(list(std::move(folded_row)));
-      }
-      *out = list({list(std::move(rows_out)), symbol(hessian_certainty_name(r.certainty))});
-      return true;
-    }
-    if (name == "divergence") {
-      if (args.size() != 2u) return conv_refuse("divergence_arity");
-      std::vector<DiffVar> vars;
-      const char* why = nullptr;
-      if (!conv_vars_arg(args[1], &vars, &why)) return conv_refuse(why);
-      const VectorFieldOutcome r = symmath::divergence(args[0], vars);
-      if (!r.ok()) {
-        return conv_refuse(r.reason != nullptr ? r.reason : failure_kind_name(r.failure));
-      }
-      /* div publica ESCALAR (lista-de-1 na lib, convenção do header): a face REPL desembrulha —
-       * GT Wolfram Div[{yz,xz+2y,xy},{x,y,z}]=2 sai como '2' (molde N2.4). */
-      *out = fold_coeffs(r.value.front());
-      return true;
-    }
-    if (name == "curl") {
-      if (args.size() != 2u) return conv_refuse("curl_arity");
-      std::vector<DiffVar> vars;
-      const char* why = nullptr;
-      if (!conv_vars_arg(args[1], &vars, &why)) return conv_refuse(why);
-      const VectorFieldOutcome r = symmath::curl(args[0], vars);
-      if (!r.ok()) {
-        return conv_refuse(r.reason != nullptr ? r.reason : failure_kind_name(r.failure));
-      }
-      std::vector<Expression> comps;
-      comps.reserve(r.value.size());
-      for (const Expression& c : r.value) comps.push_back(fold_coeffs(c));
-      *out = list(std::move(comps));
-      return true;
-    }
-    if (name == "scalar_curl") {
-      if (args.size() != 4u) return conv_refuse("scalar_curl_arity");
-      const Expression r = symmath::scalar_curl_2d(args[0], args[1], args[2], args[3]);
-      if (r.is_null()) {
-        /* AUSÊNCIA honesta (critério 7): qualquer derivada fora das regras contamina o TODO —
-         * literal append-only próprio da cara (paridade de comunicação <differentiate_absent>). */
-        return conv_refuse("scalar_curl_absent");
-      }
-      *out = fold_coeffs(r);
-      return true;
-    }
-    if (name == "classify_critical_point") {
-      if (args.size() != 3u) return conv_refuse("classify_critical_point_arity");
-      std::vector<DiffVar> vars;
-      const char* why = nullptr;
-      if (!conv_vars_arg(args[2], &vars, &why)) return conv_refuse(why);
-      /* GATES ANTES da chamada: classify REJITA (trap) em vars vazias e dimensão errada — a borda
-       * publica causa tipada antes, política idêntica ao require_square de det (medido no SPIKE). */
-      if (vars.empty()) return conv_refuse("vector_ops_empty_vars"); /* literal da lib reusado */
-      if (!is_list(args[1]) || args[1].args().empty()) {
-        return conv_refuse("classify_point_not_a_vector");
-      }
-      const std::vector<Expression> point_items = args[1].args(); /* UM temporário (trap do cross) */
-      for (const Expression& el : point_items) {
-        if (is_list(el)) return conv_refuse("classify_point_not_a_vector");
-      }
-      if (point_items.size() != vars.size()) {
-        return conv_refuse("classify_point_dim_mismatch");
-      }
-      const Vector point(point_items.begin(), point_items.end());
-      const CriticalPointReport rep = symmath::classify_critical_point(args[0], point, vars);
-      if (rep.failure != FailureKind::None) {
-        return conv_refuse(rep.reason != nullptr ? rep.reason : failure_kind_name(rep.failure));
-      }
-      /* Veredito = átomo canônico da lib (critical_point_class_name: strict_min/strict_max/saddle/
-       * degenerate/not_a_critical_point/unverified). f(p) avaliável acompanha como valor quando há:
-       * list(átomo, valor); sem valor reduzível só o átomo (determinismo de forma documentado). */
-      if (!rep.value_at_point.is_null()) {
-        *out = list({symbol(critical_point_class_name(rep.klass)), fold_if_pure_numeric(rep.value_at_point)});
-      } else {
-        *out = symbol(critical_point_class_name(rep.klass));
-      }
-      return true;
-    }
-  
-  return conv_refuse("expression_op_unknown"); /* inalcancável enquanto a tabela e a despacha casam */
-}
+  for (const auto& entry : kExprOpHandlers) {
+    if (name == entry.name) return entry.handler(name, pc, nd, args, out);
+  }
 
+  return conv_refuse("expression_op_unknown"); /* inalcancável enquanto a tabela e o despacha casam */
+}

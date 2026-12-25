@@ -1,3 +1,5 @@
+> **Status (revisão 2026-12-25, HEAD `32b52bad`):** proposta **implementada** — Fase 1 (`abstract_function`, `include/symmath/core/expression.hpp:495`), derivada (`diff_abstract_fn`, `src/calculus/diff_detail.cpp:252`) e propriedades declaráveis (`even`/`odd`/`periodic` sobre `abstract_function`, pinadas em `tests/algebra_simplify_rational_test.cpp`). Documento mantido como registro da proposta (citado por `docs/tests/calculus.md`).
+
 # Proposta: Funções abstratas no SymMath
 
 > Texto canônico fornecido pelo usuário (proposta de design, nada implementado). Registrada verbatim com nota de status do orquestrador no topo. Validação contra o código-fonte em andamento — ver tabela de confirmação quando o recon fechar.

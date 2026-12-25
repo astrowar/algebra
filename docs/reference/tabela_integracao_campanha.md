@@ -1,3 +1,5 @@
+> **Status (revisão 2026-12-25, HEAD `32b52bad`):** registro da campanha (~304 casos, snapshot da época); a suíte versionada `tests/integration_campaign_test.cpp` é a fonte do estado atual.
+
 # Tabela de integração — campanha de integrais INDEFINIDAS (~304 casos)
 
 > Missão ordenada pelo dono: "mais uns 300 casos que possivelmente a engine deveria resolver".

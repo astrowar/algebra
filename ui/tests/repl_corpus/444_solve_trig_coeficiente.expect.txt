@@ -14,7 +14,7 @@ solve(sin(x)==a,x)[estado-desconhecido] <branch-limited> resultados:
 condicoes:
 integer(k)
 solve(2*sin(x)==3,x)[exato] <complete> sem solucoes (conjunto vazio provado)
-solve(2*x*cos(x)==0,x)recusado: operacao nao suportada pelo motor
+solve(2*x*cos(x)==0,x)[estado-desconhecido] <unknown> x=0
 solve(cos(x)+sin(x)==0,x)[exato] <complete> x=-1/4 * pi + pi * k
 condicoes:
 integer(k)

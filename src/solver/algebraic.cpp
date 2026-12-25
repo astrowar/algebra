@@ -3,6 +3,7 @@
 // deflate de potências perfeitas para reduzir o gerador à forma mínima.
 #include "symmath/solver/algebraic.hpp"
 
+#include "internal/rat_detail.hpp"
 #include "internal/ast_args.hpp"
 #include "internal/poly_canon.hpp"   // canon_rat_* — única aritmética canônica
 #include "internal/sqrt_detail.hpp"  // isqrt_floor — raiz inteira exata sem teto int64
@@ -25,32 +26,6 @@ Rational evaluate_at(const std::vector<Integer>& poly, const Rational& point) {
   return accumulator;
 }
 
-// Raiz enésima EXATA de racional quando existe (gêmeo racional de detail::exact_sqrt, índice n).
-std::optional<Rational> rational_nth_root(const Rational& value, long long index) {
-  if (index < 2 || value.is_negative() || value.is_zero()) return std::nullopt;
-  const Integer numerator = value.numerator();
-  const Integer denominator = value.denominator();
-  auto nth_root_of = [](const Integer& magnitude, long long index) -> std::optional<Integer> {
-    if (magnitude.is_zero()) return Integer{0};
-    if (magnitude == Integer{1}) return Integer{1};
-    Integer low{0};
-    Integer high = magnitude;
-    while (!(high - low <= Integer{1})) {
-      const Integer middle = (low + high) / Integer{2};
-      if (middle <= low || middle >= high) break;   // defensivo: progressao garantida
-      Integer power{1};
-      for (long long step = 0; step < index && power <= magnitude; ++step) power = power * middle;
-      if (power == magnitude) return middle;
-      if (power < magnitude) low = middle; else high = middle;
-    }
-    return (low.pow(index) == magnitude) ? std::optional<Integer>(low) : std::nullopt;
-  };
-  const auto root_num = nth_root_of(numerator, index);
-  const auto root_den = nth_root_of(denominator, index);
-  if (!root_num || !root_den || root_den->is_zero()) return std::nullopt;
-  return Rational(*root_num, *root_den);
-}
-
 // Deflate até a forma MÍNIMA: enquanto algum fator primo de n permitir raiz n-ésima exata de q,
 // reduz (n,q). Resultado: mesmo número algébrico ⇒ MESMO par (n,q) independentemente do gerador.
 std::pair<long long, Rational> minimal_radical_form(long long exponent, Rational radicand) {
@@ -61,7 +36,16 @@ std::pair<long long, Rational> minimal_radical_form(long long exponent, Rational
     reduced = false;
     for (long long factor = 2; factor <= current_exponent; ++factor) {
       if (current_exponent % factor != 0) continue;
-      const auto root = rational_nth_root(current_radicand, factor);
+      // Dono único detail::rational_nth_root (R2/SC-40); guards antigos preservados:
+      // índice < 2, radicando negativo ou zero => ausência (o dono devolve 0 p/ zero).
+      const auto root = (factor < 2 || current_radicand.is_negative() || current_radicand.is_zero())
+                            ? std::nullopt
+                            : detail::rational_nth_root(
+                                  current_radicand, static_cast<unsigned>(factor),
+                                  static_cast<long long>(std::max(
+                                      current_radicand.numerator().bit_length(),
+                                      current_radicand.denominator().bit_length())) +
+                                      2);
       if (!root || root->is_zero() || root->is_one()) {
         if (root && root->is_one()) { current_exponent /= factor; reduced = true; break; }
         continue;

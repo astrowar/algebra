@@ -1,3 +1,5 @@
+> **Status: **executado** (re-execução 2026-12-25, HEAD `32b52bad`) — entregáveis na raiz (`SEMANTIC_CONSOLIDATION_AUDIT.md`, `MATHEMATICAL_OWNERSHIP.md`, `CONSOLIDATION_ROADMAP.md`, `AUDIT_COVERAGE_MATRIX.md`). Lotes R1–R6 (SC-40…SC-46): R1, R2, R4, R5 e R6 executados (2026-12-25); R3 decision-gated; lotes 0–11 resolvidos em `TODO_CONSOLIDATION.md`.**
+
 # Mission: Repository-Wide Semantic Consolidation and Architectural Simplification
 
 Perform an exhaustive, unbiased audit of the entire codebase to identify opportunities for code elimination, semantic consolidation, computational simplification, and architectural unification.

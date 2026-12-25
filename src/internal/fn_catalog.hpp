@@ -97,5 +97,9 @@ std::optional<FnSpec> fn_spec(FnKind kind);
 // Predicado de pertinência: kind ∈ máscara declarada? (substitui os gates hardcoded)
 bool fn_in_family(FnKind kind, std::uint8_t mask);
 
+// Pertinência à superfície de identidades (kIdentitySurface). Dono único (R1/SC-42):
+// antes duplicado como one-liner idêntico em trig_identities.cpp e simplify_candidate.cpp.
+bool covered_kind(FnKind kind);
+
 }  // namespace internal
 }  // namespace symmath

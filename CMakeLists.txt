@@ -471,10 +471,38 @@ set_tests_properties(math_algebra PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;
 add_executable(symmath_math_linalg
   tests/runner_contract_tests.cpp          # main genérico suite_main (filtro por argv)
   tests/linalg_vector_geometry_test.cpp    # [SPRINT-1/F1] pins Ex 1.29 + Ex 11.17 + identidade de ortogonalidade
-  tests/linalg_subspaces_test.cpp)         # rank/permanent/adjudante/nullspace/columnspace/rowspace
+  tests/linalg_subspaces_test.cpp          # rank/permanent/adjudante/nullspace/columnspace/rowspace
+  tests/linalg_eigensystem_test.cpp)       # P1: eigensystem em matrizes singulares (A·v == λ·v)
  target_link_libraries(symmath_math_linalg PRIVATE symmath)
 add_test(NAME math_linalg COMMAND symmath_math_linalg linalg)
 set_tests_properties(math_linalg PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
+
+# Família gaps_refusals — pins dos gaps honestos B1–B3/B5 (docs/gaps.md)
+# como contrato de recusa nomeada (ausência honesta ≠ bug).
+add_executable(symmath_gaps_refusals
+  tests/runner_contract_tests.cpp
+  tests/gaps_refusals_test.cpp)
+target_link_libraries(symmath_gaps_refusals PRIVATE symmath)
+add_test(NAME gaps_refusals COMMAND symmath_gaps_refusals gaps_refusals)
+set_tests_properties(gaps_refusals PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
+
+# Família engine_guards — pins P2 dos ramos de guarda de rules/walk/differentiate
+# (tetos, ciclo, LevelSpec, ordem negativa, derive_vector bloqueado).
+add_executable(symmath_engine_guards
+  tests/runner_contract_tests.cpp
+  tests/engine_guards_test.cpp)
+target_link_libraries(symmath_engine_guards PRIVATE symmath)
+add_test(NAME engine_guards COMMAND symmath_engine_guards engine_guards)
+set_tests_properties(engine_guards PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
+
+# Família public_diagnostics_smoke — pins de fumaça (TEST_IMPROVEMENT_PLAN P3) para as
+# 19 funções públicas sem caller em árvore (diagnósticos *_name, matrix_negate, ...).
+add_executable(symmath_public_diagnostics_smoke
+  tests/runner_contract_tests.cpp          # main genérico suite_main (filtro por argv)
+  tests/public_diagnostics_smoke_test.cpp)
+target_link_libraries(symmath_public_diagnostics_smoke PRIVATE symmath)
+add_test(NAME public_diagnostics_smoke COMMAND symmath_public_diagnostics_smoke public_diagnostics_smoke)
+set_tests_properties(public_diagnostics_smoke PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
 
 # Família machine_precision — pin da missão "precisão da máquina como parâmetro de config":
 # alvo próprio (regra das famílias: um executável por família, runner genérico compartilhado).
@@ -761,7 +789,8 @@ target_sources(symmath PRIVATE src/core/interval.cpp)      # [F5] aritmética in
 
 add_executable(symmath_math_ode_families
   tests/runner_math_ode_families.cpp         # entry-point LOCAL da familia (padrao runner_math_calculus)
-  tests/ode_families_contract_test.cpp)
+  tests/ode_families_contract_test.cpp
+  tests/ode_special_degenerate_test.cpp)     # P1: parâmetros degenerados de ode_special
 target_link_libraries(symmath_math_ode_families PRIVATE symmath)
 add_test(NAME math_ode_families COMMAND symmath_math_ode_families ode_families)
 set_tests_properties(math_ode_families PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")

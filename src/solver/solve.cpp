@@ -121,7 +121,7 @@ SolutionSet failed_set(FailureKind kind) {
 // [REGRESSAO SOLV-D1 — auditoria de soundness] Quando TODAS as equações polinomiais normatizam
 // para zero IDÊNTICO (ex.: x²+2x+1=(x+1)²), o conjunto-solução são TODOS os x — família infinita
 // que o SolutionSet NÃO tem canal para expressar ("identemente satisfeita" é pré-requisito
-// nomeado do General Solution Manager / Bloco 5 de docs/TODO.md §SLD-SOLV-F3..F5; decisão
+// nomeado do General Solution Manager / Bloco 5 (§SLD-SOLV-F3..F5); decisão
 // vinculante do usuário: nenhum símbolo público novo nesta correção). Fechar com Complete+vazio
 // publicaria proven_empty()==true — falsa completude alegando ausência onde a identidade é
 // satisfeita. Desfecho honesto: status Unknown (não-fechado ⇒ ausência ≠ fato), sem failure (a
@@ -678,33 +678,6 @@ std::optional<PureRootCase> read_pure_root_case(const Expression& equation, cons
   return matched;
 }
 
-// [SLD-08.a] Raiz n-esima EXATA de inteiro nao-negativo por busca binaria monotona (k^n é
-// crescente em k>=1): devolve o nullo quando nao existe raiz exata ou o orcamento esgota.
-// Aritmetica inteira arbitraria via Integer::pow — nenhuma segunda verdade, nenhum float.
-std::optional<Integer> integer_nth_root(const Integer& value, unsigned degree, long long budget) {
-  if (value.is_zero()) return Integer{0};
-  if (value.is_negative() || degree < 2) return std::nullopt;
-  Integer low{1}, high = value;
-  for (long long spent = 0; low <= high && spent <= budget; ++spent) {
-    const Integer mid = (low + high) / Integer{2};
-    const Integer power = mid.pow(degree);
-    if (power == value) return mid;
-    if (power < value) low = mid + Integer{1};
-    else high = mid - Integer{1};
-  }
-  return std::nullopt;   // orcamento esgotado ou raiz nao-exata: ausencia honesta, nao truncamento
-}
-
-// [SLD-08.a] Raiz n-esima racional de Rational >= 0 normalizado (par num/den exato); nullopt
-// quando qualquer lado nao extrai em Q (a real pode existir irracional — recusa nomeada depois).
-std::optional<Rational> rational_nth_root(const Rational& value, unsigned degree, long long budget) {
-  if (value.is_negative()) return std::nullopt;   // defensivo: caller so passa c^q com c>=0
-  const auto num = integer_nth_root(value.numerator(), degree, budget);
-  const auto den = integer_nth_root(value.denominator(), degree, budget);
-  if (!num || !den) return std::nullopt;
-  return Rational(*num, *den);
-}
-
 SolutionSet refuse_radical_rhs(const Expression& equation, const char* reason) {
   (void)equation;
   (void)reason;   // só o canal de tracing consome (evapora quando SYMMATH_TRACE está off)
@@ -840,7 +813,7 @@ std::optional<SolutionSet> radical_rhs_set(const Expression& equation, const Exp
     return shifted_root_set(matched->radicand, target, equation, var, options, false);
   // [SLD-08.a] p >= 2: u^{p/q}=c <=> u = t com t = raiz p-esima NAO-NEGATIVA de c^q em Q
   // (monotonicidade de k↦k^{p/q} em [0,∞) fecha os dois sentidos; base<0 cai fora do ramo).
-  const auto root = rational_nth_root(target, static_cast<unsigned>(matched->numerator),
+  const auto root = detail::rational_nth_root(target, static_cast<unsigned>(matched->numerator),
                                       std::max<long long>(options.limits.iterations, 2));
   if (!root)
     return refuse_radical_rhs(

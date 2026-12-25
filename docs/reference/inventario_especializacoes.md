@@ -1,3 +1,5 @@
+> **Status (revisão 2026-12-25, HEAD `32b52bad`):** o catálogo canônico proposto foi implementado (`src/internal/fn_catalog.*`, dono único dos dados); as referências `file:line` abaixo são snapshot da varredura em `aad797f` e podem ter drifted — use o catálogo atual como fonte, este documento como registro da decisão COB-09.
+
 # Inventário de pontos de especialização por família transcendental
 
 > **Documento canônico e durável** pedido pelo dono: "adicionar ou remover uma função

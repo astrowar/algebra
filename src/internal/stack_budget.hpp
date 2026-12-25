@@ -1,6 +1,6 @@
 // stack_budget.hpp — canal ÚNICO do teto de profundidade defensiva (D4 / SYMMATH_STACK_BUDGET).
 //
-// DONO: frente de otimização de tamanho (lotes docs/size_ledger.md §8 e docs/TODO.md §MED). Consumidores:
+// DONO: frente de otimização de tamanho (lotes docs/size_ledger.md §8 e §MED). Consumidores:
 // limite defensivo LOCAL nó-a-nó do lote CORE-DEPTH-ABORT (node_build.cpp) e futuras unificações em
 // bytes-HWM. Forma acordada com autopiloto-todo: ACCESSOR SEM ARGUMENTOS com ramificação
 // COMPILE-TIME por macros JÁ existentes do build (nenhuma flag global nova — regra §2.10 da missão).

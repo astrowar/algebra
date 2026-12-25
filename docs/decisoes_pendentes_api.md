@@ -1,5 +1,13 @@
 # Decisões pendentes da API — impactos e efeito de longo prazo
 
+> **Verificado em HEAD `32b52bad` (2026-12-25):** D-01…D-14 continuam
+> pendentes de decisão do dono; os estados atuais descritos abaixo foram
+> reconfirmados no código (ex.: construtores implícitos de `NumericValue`
+> em `numeric_facade.hpp:35-42`; `limit_multivariate` stub `NotSupported` em
+> `limit.cpp:216`; pontes `result_from_*` em `numeric/result.hpp`).
+> Linhas citadas podem ter drifted desde a auditoria original — o estado
+> qualitativo, não a linha exata, é o que vale.
+
 Data: 19/dez/2026 · Origem: auditoria da API em 4 zonas (core, algebra/calculus,
 solver/numeric/linalg/engine, umbrella) + lotes 1 (alinhamento header↔código) e 2
 (unificação de ausência, parcial). Este documento **mapeia e analisa**; não decide.
@@ -244,7 +252,7 @@ família **e** com o grep de retornos default-construídos como gate.
 ## D-02 — Construtores implícitos de `NumericValue`
 
 **Estado atual.** `NumericValue(int/long long/Rational/double)` são implícitos
-(`core/numeric_facade.hpp:37-41`), contra a disciplina "explícito somente" de `Numeric`,
+(`core/numeric_facade.hpp:35-42`), contra a disciplina "explícito somente" de `Numeric`,
 `Integer` e `Expression`. `NumericValue(1.5)` vira `MachineReal` sem marca visível;
 `Integer` → `Rational` → `NumericValue` converte em duas etapas de usuário.
 
@@ -469,7 +477,7 @@ ainda não é consultado até o motor de hipóteses chegar.
 
 **Estado atual.** A macro nunca é definida: `CMakeLists.txt` não tem
 `BUILD_SHARED_LIBS`, `install()` ou `export()`. Definir a macro hoje quebra a
-compilação com 60 erros (`SYMMATH_API` sobre `using` alias em 8 sítios,
+compilação (60 erros na auditoria original; contagem não re-medida) (`SYMMATH_API` sobre `using` alias em 8 sítios,
 `complexity.hpp:16`, `engine/composition.hpp:31`).
 
 **Contexto / exemplo.** `SYMMATH_API` é a macro que marca uma declaração como
@@ -563,8 +571,8 @@ de testes verdes em ambos os canais.
 ## D-12 — `limit_multivariate` e `factor_complete`: implementar ou retirar
 
 **Estado atual.** `limit_multivariate` é stub permanente `NotSupported`
-(`src/calculus/limit.cpp:184`); `factor_complete` delega a `factor` sem
-extensão algébrica (`src/algebra/factor.cpp:167`). Ambos estão documentados
+(`src/calculus/limit.cpp:216`); `factor_complete` delega a `factor` sem
+extensão algébrica (`src/algebra/factor.cpp:178`). Ambos estão documentados
 como GAP após o lote 1.
 
 **Contexto / exemplo.** `limit(f, {x -> 0, y -> 0})` (limite simultâneo em

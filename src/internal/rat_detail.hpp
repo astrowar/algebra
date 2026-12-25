@@ -37,6 +37,20 @@ using RatGrid = std::vector<RatVec>;   // linhas; retangular por construcao dos 
 // Literal Rational -> Rational exato; qualquer outra forma é ausencia (sem palpite).
 std::optional<Rational> try_rational_entry(const Expression& value);
 
+// Racional literal de uma forma FECHADA em aritmética racional pura (Rational, Add/Mul de
+// literais, Pow de inteiro por inteiro): lê a forma do parser sem tocar símbolos/constantes.
+// Dono único (R1/SC-41): antes duplicado byte-idêntico em arith_fold.cpp e equivalence.cpp.
+std::optional<Rational> literal_rational_of(const Expression& expr);
+
+// Raiz n-ésima EXATA de inteiro não-negativo por busca binária monotona (k^n é crescente
+// em k>=1), limitada por `budget` (nullopt ao esgotar: ausência honesta, não truncamento).
+// Dono único (R2/SC-40): antes duplicado sem budget em linalg/vector_geometry.cpp.
+std::optional<Integer> integer_nth_root(const Integer& value, unsigned degree, long long budget);
+
+// Raiz n-ésima exata de Rational >= 0 (par num/den exato); nullopt quando qualquer lado não
+// extrai em Q. Dono único (R2/SC-40): antes duplicado em solver/algebraic.cpp.
+std::optional<Rational> rational_nth_root(const Rational& value, unsigned degree, long long budget);
+
 std::optional<RatVec> try_rational_vector(const Vector& vector);
 
 // Matriz inteira como racionais exatos; nullopt se qualquer entrada nao for literal racional.

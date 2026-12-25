@@ -1,6 +1,6 @@
 # Redução/reordenamento de funções grandes — tarefa e status
 
-Origem: `docs/code_structure_audit.md` (análise de 3.398 funções; 592 com
+Estado verificado em HEAD `32b52bad` (2026-12-25). Origem: `docs/code_structure_audit.md` (análise de 3.398 funções; 592 com
 ≥25 linhas, 51 com ≥100). Esta página é o tracker da fila R1–R9. Cada item
 foi feito **sem mudança de comportamento**, com a suíte completa revalidada
 depois de cada um.
@@ -18,7 +18,7 @@ depois de cada um.
 | R2 | Unificar `rational_square_root` no dono `detail::exact_sqrt` | ✅ feito | `src/calculus/integrate.cpp` delega; teto `long long` removido |
 | R3 | Extrair `si_taylor` de `fn_double` | ✅ feito | `src/numeric/num_detail.cpp` |
 | R4 | Extrair `half_line_via_primitive` em `integrate_definite` | ✅ feito | `src/calculus/integrate.cpp`: os dois gates unilaterais (±∞) usam o helper; ordem dos gates intacta |
-| R5 | Tabela de handlers para `eval_expression_op` | ⏳ pendente | `ui/adapter/adapter_expr_ops.cpp`: cadeia de `if (name == …)` por operação |
+| R5 | Tabela de handlers para `eval_expression_op` | ✅ feito | `ui/adapter/adapter_expr_ops.cpp`: 66 handlers `op_*` + tabela `kExprOpHandlers` (87 nomes); 383/394 idêntico ao pré-refatoração |
 | R6 | Extrair decisão de `classify_ode_equation` (427 linhas) | ✅ feito | `src/solver/ode_classify.cpp`: `collect_ode_terms` (coleta) + `decide_ode_class` (decisão) + orquestradora fina |
 | R7 | Unificar `cauchy_bound` em `densepoly` | ✅ feito | `src/internal/dense_rat_poly.{hpp,cpp}`: dona única; `numeric/roots` converte mapa esparso → denso, `solver/root_isolation` consome direto |
 | R8 | Documentar estágios das funções grandes da UI C | ⏳ pendente | `ui/src/session_cmds.c`, `render_pretty.c`, `session.c`, `plot.c` (corpos sem comentários) |
@@ -46,11 +46,8 @@ regressão): `BUG-COB-33` (`x²/(2x−1)²` fecha via expansão B2) e
 - UI (`ui/build-adapter`): só as 11 falhas pré-existentes de goldens
   defasadas falham (documentadas em `ui/README.md`, "Estado medido").
 
-## Próximos passos (R5 → R9 → R8)
+## Próximos passos (R9 → R8) — pendentes em 2026-12-25 (R9: `expand_walk` em `ui/src/session_expand.c:229`; R8: sem comentários de estágios nas funções grandes da UI C)
 
-1. **R5** (maior ganho, maior risco): converter `eval_expression_op` em
-   tabela `nome → handler` preservando ordem e recusas; um handler por
-   commit, com `ctest` do adapter a cada um.
-2. **R9**: `expand_walk` — extrair o scanner de token/identificador e
+1. **R9**: `expand_walk` — extrair o scanner de token/identificador e
    deixar a recursão de bindings numa função própria.
-3. **R8** (zero risco): comentários de estágios nas funções grandes da UI C.
+2. **R8** (zero risco): comentários de estágios nas funções grandes da UI C.

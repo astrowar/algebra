@@ -16,6 +16,7 @@
 // discipline; exceeding it yields the named budget-refusal channel instead of an unbounded loop.
 #include "algebra/expand_factor_detail.hpp"
 
+#include "internal/dense_rat_poly.hpp"   // densepoly::horner (dono único, R1/SC-43)
 #include "internal/sqrt_detail.hpp"   // [REUSE] detail::exact_sqrt — raiz exata compartilhada
 
 #include <cstddef>
@@ -198,10 +199,9 @@ void strip_trailing_zeros(std::vector<Rational>* coeffs) {
   while (!coeffs->empty() && coeffs->back().is_zero()) coeffs->pop_back();
 }
 
+// Horner exato: delega ao dono único densepoly::horner (R1/SC-43).
 Rational horner(const std::vector<Rational>& coeffs, const Rational& x) {
-  Rational acc;   // zero
-  for (auto it = coeffs.rbegin(); it != coeffs.rend(); ++it) acc = canon_rat_add(canon_rat_mul(acc, x), *it);
-  return acc;
+  return densepoly::horner(coeffs, x);
 }
 
 // --- Lazy divisor streams [SHC-196] ---------------------------------------------------------

@@ -82,7 +82,7 @@ Head head(const Expression& expression) {
   return Head::structural(expression.type());
 }
 
-// T04 (docs/TODO.md): cabecalhos Symbolic devem emergir da RewriteTable (definicoes por
+// T04: cabecalhos Symbolic devem emergir da RewriteTable (definicoes por
 // simbolo), mantendo Structural e Symbolic distinguiveis no casamento de padroes.
 
 }  // namespace symmath

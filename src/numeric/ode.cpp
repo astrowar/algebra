@@ -775,7 +775,7 @@ OdeSolution run_adaptive(const CoupledShape& shape, const InitialValues& initial
 
 // ============ EDO-007 Adams–Bashforth/Adams–Moulton PECE (multistep de ordem 4) ============
 //
-// Design registrado no card EDO-007 (docs/TODO.md): preditor AB4(55,−59,37,−9)/24 e corretor
+// Design registrado no card EDO-007: preditor AB4(55,−59,37,−9)/24 e corretor
 // AM4(9,19,−5,1)/24 sobre QUATRO inclinações nodais consecutivas (PECE clássico: prediz com o
 // histórico, avalia no nó PREDITO, corrige, REAMOSTRA no nó aceito — o histórico sempre carrega
 // a reta consistente g(x_i,y_i)). Histórico < 4 => BOOTSTRAP por RK4 na MESMA grade. Coeficientes

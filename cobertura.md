@@ -1,3 +1,5 @@
+> **Status: **executado** (2026-12-25, HEAD `32b52bad`) — entregáveis na raiz (`CODE_COVERAGE_BASELINE.md` etc.). Fases 4–5 de implementação (testes novos + R1–R6) e ROM pendentes; ver `FINAL_VALIDATION_REPORT.md`.**
+
 # Comprehensive Code Coverage, Reachability, and Dead Code Audit for a Computer Algebra System
 
 ## 1. Mission

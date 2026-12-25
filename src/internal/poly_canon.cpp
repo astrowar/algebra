@@ -410,14 +410,14 @@ std::optional<CanonPoly> constant_pow(const Expression& expr, CanonBudget& budge
   return poly;
 }
 
-// [DEC-09=A docs/TODO.md §DEC] Recursão pura sobre args() (AST imutável e acíclica): há símbolo
+// [DEC-09=A, docs/archive/questionario_decisoes.md] Recursão pura sobre args() (AST imutável e acíclica): há símbolo
 // livre na base? Sem cache e sem estado global — contrato C1 preservado.
 std::optional<CanonPoly> poly_pow(const Expression& expr, const Assumptions& assumptions,
                                   CanonBudget& budget, CanonAtoms* registry) {
   if (const auto constant = constant_pow(expr, budget)) return constant;   // base literal + expoente
   const auto normalized = pow_normalized(expr, assumptions);
   if (!normalized) return std::nullopt;
-  // [DEC-09=A docs/TODO.md §DEC §DEC-09/GAP-01] x^0≡1 vale SOMENTE com Nonzero(base) declarado:
+  // [DEC-09=A, docs/archive/questionario_decisoes.md, §DEC-09/GAP-01] x^0≡1 vale SOMENTE com Nonzero(base) declarado:
   // sem hipótese é AUSÊNCIA honesta (em x=0, 0^0 é indeterminado — coerência com o gate de
   // literais EQU-002). Base literal não passa por aqui: constant_pow/rat_pow_integer seguem
   // como antes (0^0 recusado; b≠0 raised a 0 vira 1).

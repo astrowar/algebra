@@ -1,3 +1,5 @@
+> **Status (revisão 2026-12-25, HEAD `32b52bad`):** c (`(1+z/x)^x`) e e (`e^{−2x}√x`) re-verificados como `unknown` — seguem abertos; a/b/d/f já estavam resolvidos no documento.
+
 # Pegadinhas — Example 3.1.4 (seis limites do texto didático do usuário)
 
 Apêndice irmão de `pegadinhas_20_cas.md` e `pegadinhas_40_deriv_limit.md`, aditivo e autocontido:

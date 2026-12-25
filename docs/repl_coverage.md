@@ -1,5 +1,17 @@
 # Cobertura via REPL — medição e o que ficou abaixo de 90%
 
+> **Correção de método (2026-12-25, HEAD `32b52bad`):** os percentuais
+> de cabeçalho desta página (89% lib / 88% ui) foram medidos com um
+> varrimento `gcovr` sem caminho de busca restrito, que soma os `.gcda`
+> de vários builds — **não são reproduzíveis** com o método corrigido do
+> `CODE_COVERAGE_BASELINE.md`, onde o REPL via `ctest` mede 56,1% em
+> `src/` e 84,7% em `ui/`. O que se conserva aqui é o registro da rodada
+> (drivers executados, faces novas, bugs pegos); os percentuais citam a
+> medição da época e não devem ser comparados com os do baseline sem a
+> ressalva acima. As faces `eigenvalues`/`charpoly`/`lp_*` são exercidas
+> por `tools/repl_coverage_test.py` (490 casos), mas **não** pelo corpus
+> — ver `REACHABILITY_ANALYSIS.md`.
+
 Medido com `build-repl-cov` (lib) + `ui/build-adapter-cov` (adapter), compilados
 com `--coverage -O0` e o compilador padrão (`/usr/bin/c++`, g++-11: o gcov do
 sistema não lê `.gcno` de g++-13 e o gcovr descarta esses arquivos em silêncio —

@@ -2,7 +2,7 @@
 // substituicao profunda REAL via Replacement. numerator/denominator ganham EXTRACAO REAL de
 // fracao (T01/F3b): canon unico (internal/poly_canon + algebra/simplify_detail), denominador
 // reduzido por gcd quando ha UM atom compartilhado; fora do dominio racional -> NULL explicito
-// (politica registrada em docs/TODO.md §BUG F3c). n_evaluate agora e
+// (politica registrada, §BUG F3c). n_evaluate agora e
 // REAL (T02/COR-03): politicizacao numerica documentada no anonymous namespace abaixo.
 #include "internal/ast_args.hpp"
 #include "symmath/algebra/structural.hpp"

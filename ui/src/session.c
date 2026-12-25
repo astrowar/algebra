@@ -690,6 +690,9 @@ static bool reject_numeric_form(sm_session* s, const char* text, unsigned len,
   return false;
 }
 
+/* Portas de recusa nomeada antes do parse: (1) formas N(...)/N[...] (use
+ * numv); (2) aplicação IDENT(ident) não-declarada -> dica de declaração;
+ * demais formas seguem a mensagem do parser byte-a-byte. */
 static bool validate_expr(sm_session* s, const char* text) {
   unsigned len = (unsigned)sm_strlen(text);
   unsigned i = 0;
@@ -791,6 +794,9 @@ static void set_last_result(sm_session* s, const char* eff) {
  * argc==2 com a variável declarada habilita o Assumptions EXPLÍCITO {function_of(sym,var)}
  * nos gates (propagação nominal, nunca estado mudo na lib — combinado com diff-operation).
  * argc==1 sem variável segue válido (hosts antigos); REMOÇÃO mantém '!' + nome. */
+/* Monta o comando interno de declaração/remoção ('!' p/ remoção, nome e
+ * variável separados quando há variável) e o despacha; sem variável ou
+ * remoção, buffer único basta. */
 bool notify_declare(sm_session* s, const char* nm, unsigned len,
                            const char* var, unsigned vlen, bool remove) {
   char arg[SYM_UI_MAX_NAME + 2u];
@@ -861,6 +867,9 @@ bool notify_declare(sm_session* s, const char* nm, unsigned len,
  * equivalencia). Retorna true quando a linha foi CONSUMIDA como atribuicao
  * (sucesso ou erro ja impresso); o status vai em *out. O lado esquerdo e o
  * texto FONTE literal; colisao com catalogo/comandos e recusa nomeada. */
+/* Estágios: (1) scan do nome + localizar '=' simples (não '==');
+ * (2) validar nome ('_' reservado, teto, reserved_name); (3) extrair e
+ * validar o RHS; (4) localizar/criar o slot e registrar o binding. */
 static bool try_assign(sm_session* s, const char* p, unsigned len, sm_status* out) {
   unsigned name_end = 1;
   unsigned ws_end;

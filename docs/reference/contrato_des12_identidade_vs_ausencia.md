@@ -1,3 +1,5 @@
+> **Status (revisão 2026-12-25, HEAD `32b52bad`):** contrato vivo; as migrações `*_report` expandiram-se além dos 9 símbolos de §5.2 (hoje ~25 faces `*_report` em `include/symmath/`). As tabelas §2 seguem como inventário de referência; confira a assinatura atual no header antes de citar `file:line`.
+
 # Contrato DES-12 — Identidade vs ausência na fronteira das APIs algébricas
 
 > **STATUS DES12-FRONTIER (doc vivo):** a decisão D5 foi SUPERADA PARCIALMENTE pelo usuário

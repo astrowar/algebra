@@ -2334,3 +2334,18 @@ afim (`sin(2x+1)==0`) e folha constante π (`cos(x)==pi/2`).
 sistema misto (`[x^2==2, x>0]`), recusa nomeada `non_polynomial_inequality`
 (`sin(x)>0`), `1/x>0`, equação sem raiz real (`x^2+1==0` → par complexo) e
 recusa `reduce_statement_absent` para duas desigualdades em lista.
+
+## 446_eigen_charpoly
+Faces de autovalores via REPL (sem corpus até aqui; TEST_IMPROVEMENT_PLAN
+P1): `eigenvalues` de diagonal (`list(2,3)`), de `[[1,2],[2,1]]`
+(`list(-1,3)`), multiplicidade de Jordan `[[1,1],[0,1]]` (`list(1,1)`),
+`eigenvectors` da diagonal (`list(list(1,0),list(0,1))`), `charpoly`
+(`det(x·I−A)`: `(x-5)*x+6` e `(x-2)*x-3`), recusas nomeadas
+`matrix_rows_not_uniform` e `eigen_requires_square`.
+
+## 447_lp_minimize_maximize
+LP exata via REPL (sem corpus até aqui; TEST_IMPROVEMENT_PLAN P1):
+`lp_minimize` de custo `[3,2]` sob duas `at_most` (ótimo na origem),
+`lp_maximize` de `x+y` sob `x+y≤4` (vértice `(4,0)`), `lp_minimize`
+sob `x≥2` (`at_least`), recusa nomeada `lp_senses_dim_mismatch` quando o
+vetor de sentidos não casa com as restrições.

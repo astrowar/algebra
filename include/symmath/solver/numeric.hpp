@@ -74,7 +74,7 @@ SYMMATH_API BoundedRootsOutcome bounded_roots_outcome(const std::vector<Expressi
                                           const std::vector<Expression>& unknowns);
 
 // ADITIVO (gap F10 / DEC-07=B): conversor canônico BoundedValue → Approximation. DECISÃO
-// registrada em docs/TODO.md §DEC §DEC-07:
+// registrada em docs/archive/questionario_decisoes.md §DEC-07:
 //   value = midpoint (somente quando RACIONAL; midpoint/cotas nulos ou não racionais => ausência
 //             tipada Approximation{} Unknown — nunca zero mágico);
 //   error = (upper − lower) / 2 em aritmética RACIONAL exata (canon_rat_*, sem double no caminho);

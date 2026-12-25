@@ -6,7 +6,7 @@
 //   * aritmética exata de racionais → internal/poly_canon (canon_rat_*);
 //   * normalização polinomial/leitura de forma afim → internal/poly_canon;
 //   * verificação de primitiva → differentiate() PÚBLICO + expand() + equivalent() do core
-//     (critério oficial de docs/TODO.md §COB-06: derivar o resultado e conferir
+//     (critério oficial COB-06: derivar o resultado e conferir
 //     com o integrando). Nada daqui reimplementa derivação ou normalização.
 //
 // Dobra numérica: proibida. fold_exact/eval_at só produzem formas quando o resultado é EXATO

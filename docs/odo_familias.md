@@ -1,5 +1,11 @@
 # Famílias de EDO do solver simbólico — matriz família → estado (EDO-010)
 
+> **Estado verificado em HEAD `32b52bad` (2026-12-25):** a matriz abaixo
+> confere com `ode_family_support_status` (`src/solver/ode_families.cpp:93`):
+> Lagrange/ReductionOfOrder/GreenFunction/Frobenius seguem sem face
+> (recusa nomeada); Riccati segue `Recognized` (requer particular
+> verificada); Cauchy–Euler homogênea `Solvable`, forcante recusa.
+
 **Escopo:** as famílias-alvo do catálogo (`LinearFirstOrder` … `GreenFunction`) na superfície
 `ode_solve_exact`/`OdeClass` de `include/symmath/solver/ode_exact.hpp`.
 **Método:** corpus de referência do Mathematica 12.3 mantido pelo agente `ode-oracle`

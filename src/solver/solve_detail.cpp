@@ -824,21 +824,13 @@ std::optional<RootOfParts> root_of_parts(const Expression& node) {
 
 namespace {
 
-// Unico atomo-Symbol livre de uma arvore polinomial (numero/Pow racional nao contam).
-void collect_symbols(const Expression& node, std::vector<Expression>* symbols) {
-  if (node.type() == NodeType::Symbol) {
-    for (const Expression& seen : *symbols)
-      if (seen == node) return;
-    symbols->push_back(node);
-    return;
-  }
-  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i)
-    collect_symbols(ast_arg_at(node, ast_arg_i), symbols);
-}
-
 std::optional<Expression> single_free_symbol(const Expression& polynomial) {
   std::vector<Expression> symbols;
-  collect_symbols(polynomial, &symbols);
+  collect_symbol_nodes(polynomial, [&symbols](const Expression& symbol) {
+    for (const Expression& seen : symbols)
+      if (seen == symbol) return;
+    symbols.push_back(symbol);
+  });
   if (symbols.size() != 1) return std::nullopt;   // ambiguo/parametrico: ausencia honesta
   return symbols.front();
 }

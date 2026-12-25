@@ -1,3 +1,5 @@
+> **Status (revisão 2026-12-25, HEAD `32b52bad`):** FASE A medido em `e33fb4b`; a FASE B (G1/G2, §5) foi executada — F6 (goals alimentando tolerâncias) está resolvido. F3 (condição sobre derivada) e F4 (âncora interna) seguem adiados, como registrado em §3.
+
 # GAP — Par numérico-EDO SymMath × NDSolve (Mathematica 12.3): matriz de lacunas MEDIDA
 
 Missão ordenada pelo dono (dez/2026): aproximar o par numerico-EDO do NDSolve. Alvo oficial colado

@@ -248,12 +248,12 @@ intg(cosh(pi*x), x)[exato] <closed> pi^(-1) * sinh(pi * x) + C
 intg(cosh(e*x), x)[exato] <closed> e^(-1) * sinh(e * x) + C
 intg(cosh(sqrt(3)*x), x)recusado: operacao nao suportada pelo motor <no_verified_primitive>
 intg(cosh(999*x), x)[exato] <closed> 1/999 * sinh(999 * x) + C
-intg(erf(1*x), x)recusado: operacao nao suportada pelo motor <no_verified_primitive>
-intg(erf(2*x), x)recusado: operacao nao suportada pelo motor <no_verified_primitive>
+intg(erf(1*x), x)[exato] <closed> erf(x) * x + exp(-x^2) * pi^(-1/2) + C
+intg(erf(2*x), x)[exato] <closed> 1/2 * (2 * erf(2 * x) * x + exp(-(2 * x)^2) * pi^(-1/2)) + C
 intg(erf(pi*x), x)recusado: operacao nao suportada pelo motor <no_verified_primitive>
 intg(erf(e*x), x)recusado: operacao nao suportada pelo motor <no_verified_primitive>
 intg(erf(sqrt(3)*x), x)recusado: operacao nao suportada pelo motor <no_verified_primitive>
-intg(erf(999*x), x)recusado: operacao nao suportada pelo motor <no_verified_primitive>
+intg(erf(999*x), x)[exato] <closed> 1/999 * (999 * erf(999 * x) * x + exp(-(999 * x)^2) * pi^(-1/2)) + C
 intg(si(1*x), x)recusado: operacao nao suportada pelo motor <no_verified_primitive>
 intg(si(2*x), x)recusado: operacao nao suportada pelo motor <no_verified_primitive>
 intg(si(pi*x), x)recusado: operacao nao suportada pelo motor <no_verified_primitive>

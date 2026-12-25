@@ -1,5 +1,9 @@
 # Auditoria de estrutura do código-fonte — funções grandes (≥25 linhas)
 
+> **Censo de 2026-12-23 (snapshot):** a fila derivada (R1–R9) está em
+> `docs/refactor_large_functions_status.md` — R1–R4, R6, R7 feitos;
+> R5, R8, R9 pendentes em HEAD `32b52bad`.
+
 Medido por extrator heurístico (contagem de chaves, strings/comentários
 neutralizados) sobre `src/`, `include/`, `ui/src/`, `ui/adapter/` e
 `ui/include/` — 80.643 linhas. Excluídos: builds, `tests/`, e o snapshot

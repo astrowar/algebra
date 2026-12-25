@@ -65,5 +65,7 @@ bool fn_in_family(FnKind kind, std::uint8_t mask) {
   return spec && (spec->family & mask) != 0;
 }
 
+bool covered_kind(FnKind kind) { return fn_in_family(kind, kIdentitySurface); }
+
 }  // namespace internal
 }  // namespace symmath

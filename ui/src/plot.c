@@ -21,6 +21,8 @@
 /* ---- parser decimal proprio (strtod e locale-dependente; vedado no nucleo) ----
  * Gramatica aceita: [+-]? digitos [ '.' digitos ] [ ('e'|'E') [+-] digitos ].
  * Qualquer desvio => false (recusa nomeada pela sessao; ausencia != palpite). */
+/* Estágios: (1) sinal; (2) parte inteira; (3) parte fracionária;
+ * (4) expoente opcional. Rejeita entrada sem dígito. */
 static bool scan_decimal(const char* s, unsigned len, double* value_out, unsigned* used_out) {
   unsigned i = 0;
   double sign = 1.0;
@@ -205,6 +207,9 @@ static size_t scratch_put_u16(char* dst, size_t used, size_t cap, unsigned v) {
   return scratch_put(dst, used, cap, line);
 }
 
+/* Estágios: (1) validar ys/opts/cap e geometria; (2) varredura min/max
+ * ignorando NaN/Inf; (3) range degenerado -> padding ±1; (4) heurística
+ * de polos entre amostras finitas; (5) header + grade + eixo. */
 size_t sm_plot_render(const double* ys, const sm_plot_opts* opts, char* out, size_t cap) {
   char scratch[SM_PLOT_SCRATCH];
   char num[64];

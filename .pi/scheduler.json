@@ -12,7 +12,8 @@
       "notes": [
         "Re-execução da campanha anterior (baseline ea43dac7/96f79853): os entregáveis já existem na raiz — ATUALIZÁ-LOS/supersedê-los, não duplicar.",
         "Política §18 do brief: missão inicial é análise + relatórios; NÃO modificar código de produção.",
-        "Baseline a registrar: HEAD atual da branch v2 (após aaf6fddb/d6388c63)."
+        "Baseline a registrar: HEAD atual da branch v2 (após aaf6fddb/d6388c63).",
+        "Relatórios da re-execução feitos; lotes R1–R6 (SC-40…SC-46) pendentes — ver CONSOLIDATION_ROADMAP.md."
       ],
       "deliverables": [
         "SEMANTIC_CONSOLIDATION_AUDIT.md",
@@ -33,7 +34,8 @@
       "notes": [
         "Primeira execução: nenhum entregável existe ainda.",
         "Só despachar quando 'correcao' terminar (dependência explícita do pedido do dono).",
-        "Fases §19: baseline → descoberta → classificação → testes → simplificação → exploração automatizada → validação → iteração. Mudanças pequenas e verificáveis; defeito matemático confirmado ganha teste de regressão."
+        "Fases §19: baseline → descoberta → classificação → testes → simplificação → exploração automatizada → validação → iteração. Mudanças pequenas e verificáveis; defeito matemático confirmado ganha teste de regressão.",
+        "Entregáveis (relatórios/baseline) feitos; Fases 4–5 de implementação (TEST_IMPROVEMENT_PLAN + lotes R1–R6) e medição ROM pendentes — ver FINAL_VALIDATION_REPORT.md. scheduler 'done' = relatórios, não implementação."
       ],
       "deliverables": [
         "CODE_COVERAGE_BASELINE.md",

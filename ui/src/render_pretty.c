@@ -334,6 +334,8 @@ static unsigned parse_add(pk_arena* a, const char** pp) {
 }
 
 /* Termo: grupo (...), lista [...], chamada nome(...) ou atomo. */
+/* Estágios: (1) grupo '(' ... ')' recursivo; (2) átomo (número/símbolo);
+ * (3) chamada nome(args); (4) potência via parse_pow. */
 static unsigned parse_term_raw(pk_arena* a, const char** pp) {
   const char* p = eat_ws(*pp);
   const char* term_start = p; /* primeiro caractere do termo: decide SYM vs NUM */
@@ -510,6 +512,8 @@ static bool name_is(const char* src, unsigned short off, unsigned short len, con
   return (size_t)len == i;
 }
 
+/* Pós-ordem: reescreve os filhos e depois a própria chamada (operação
+ * sobre operadores de lista/cadeia); teto de profundidade marca a.bad. */
 static void rewrite_ops(pk_arena* a, unsigned idx, unsigned depth) {
   unsigned i;
   pk_kind kind;
@@ -818,6 +822,9 @@ static void emit_add_chain(const pk_arena* a, unsigned idx, sm_buf* out, unsigne
   }
 }
 
+/* Emite um nó respeitando precedência: envolve em parênteses quando
+ * prec_of(kind) < req, depois despacha por kind para o emissor da família
+ * (add/mul/pow/chamada/átomo). */
 static void emit_node(const pk_arena* a, unsigned idx, unsigned req, sm_buf* out, unsigned depth) {
   const pk_node* nd = &a->nodes[idx];
   unsigned need = (prec_of(nd->kind) < req) ? 1u : 0u;
@@ -1055,6 +1062,8 @@ static void frac_inc(const char* a, char* dst) {
  * Retorna true e escreve em out SOMENTE se a expansão tem mais de 2 casas;
  * nos demais casos (inteiro, ≤2 casas, token longo, den=0) retorna false e
  * o chamador segue o caminho normal (mantém p/q). */
+/* Estágios: (1) parse num/den inteiros; (2) normaliza (remove zeros à
+ * esquerda); (3) divisão longa com resto -> fração decimal de 2 casas. */
 static bool try_frac_decimal(const char* src, char* out, size_t cap) {
   size_t len = sm_strlen(src);
   if (len == 0u || len > FRAC_DISP_MAX || cap < 2u) return false;
@@ -1127,6 +1136,9 @@ static bool try_frac_decimal(const char* src, char* out, size_t cap) {
 
 /* ---- API -------------------------------------------------------------------- */
 
+/* Pipeline: (1) guarda de aliasing buf/src -> verbatim; (2) fração solta
+ * com decimal -> try_frac_decimal; (3) parse para arena; (4) rewrite_ops;
+ * (5) passe de medida (sm_buf) + passe de escrita; falha -> verbatim. */
 size_t sm_render_pretty(const char* src, char* buf, size_t cap) {
   pk_arena a;
   sm_buf measure;

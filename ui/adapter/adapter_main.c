@@ -182,10 +182,315 @@ static void probe_echo_puts(void* user, const char* s) {
   fflush(stderr);
 }
 
-int main(int argc, char** argv) {
+/* Modo -c: executa instrucoes da linha de comando (captura por fragmento).
+ * Extraido de main() (P4) sem mudar ordem, roteamento ou regra de exit. */
+static int run_c_mode(const char* c_code) {
   sm_engine eng;
   sm_session s;
   sm_io io;
+
+  static char frags[64][512];
+  int nf;
+  int failed = 0;
+  int i;
+  io.user = NULL;
+  io.puts = cap_puts;
+  symmath_engine_init(&eng);
+  sm_session_init(&s, &eng, io);
+  nf = sm_split_instructions(c_code, frags, 64);
+  if (nf < 0) {
+    fprintf(stderr,
+            "erro[tamanho] coluna 1: codigo -c excede o limite de "
+            "instrucoes/tamanho por fragmento\n");
+    return 2;
+  }
+  for (i = 0; i < nf; i++) {
+    sm_status st;
+    bool frag_failed;
+    g_cap_n = 0;
+    g_cap_ovf = false;
+    g_cap[0] = '\0';
+    st = sm_session_run_line(&s, frags[i]);
+    /* Regra de exit registrada: ABSENT eh ausencia HONESTA exibida com
+     * sucesso (exit 0); recusa/invalida/limite/aborto contam como falha.
+     * Roteamento POR FRAGMENTO: saida desta instrucao que falhou vai ao
+     * stderr; fragmentos anteriores tiveram stdout seu. */
+    frag_failed = (st != SYM_OP_OK && st != SYM_OP_ABSENT);
+    if (frag_failed) {
+      failed = 1;
+    }
+    if (g_cap_ovf) {
+      fprintf(stderr,
+              "erro[tamanho] coluna 1: saida do fragmento -c excedeu o "
+              "buffer de captura\n");
+      return 2;
+    }
+    fputs(g_cap, frag_failed ? stderr : stdout);
+    if (s.quit_requested) {
+      break;
+    }
+  }
+  fflush(stdout);
+  fflush(stderr);
+  return failed ? 1 : 0;
+}
+
+/* Modo --script: le o arquivo linha a linha e delega a run_script. */
+static int run_script_file(const char* script_file) {
+
+  FILE* f = fopen(script_file, "r");
+  const char* lines[64];
+  int n = 0;
+  if (f == NULL) {
+    fprintf(stderr, "abrir script falhou\n");
+    return 2;
+  }
+  while (n < 64 && fgets(g_line, (int)sizeof(g_line), f) != NULL) {
+    size_t l = strlen(g_line);
+    if (l > 0 && g_line[l - 1] == '\n') {
+      g_line[l - 1] = '\0';
+    }
+    /* [PORT-Msvc] strdup e POSIX: sob MSVC vira aviso C4996 e o build usa /WX. Trocar por cópia
+     * explicita (mesma semântica, nenhuma extensão): aloca e copia o texto da linha. */
+    lines[n++] = dup_line(g_line);
+  }
+  fclose(f);
+  return run_script(lines, n);
+}
+
+/* Modo --selftest: script fixo com sondas; exit!=0 em falha. */
+static int run_selftest(void) {
+  sm_engine eng;
+  sm_session s;
+  sm_io io;
+  int i;
+  int failed = 0;
+static probe probes[] = {
+  {"[exato]", false},      /* eval rotulado exato */
+  {"ausente", false},      /* ausencia nomeada (lim 1/x em 0: does-not-exist) */
+  {"recusado: operacao nao suportada", false}, /* recusa honesta do motor */
+  {"<decidido>", false},   /* equivalencia rotulada */
+  {"erro[sintaxe] coluna 3", false},
+  /* [PRETTY] Needle re-ancorada quando a apresentacao passou a publicar infix por padrao
+   * (SYM_UI_PRETTY_DEFAULT=1): o slot '_' continua reutilizando a ultima avaliacao, mas a saida
+   * vem legivel ('2 * x + 1'). O pin manteve-se ESTRITAMENTE tao forte: mesma linha do script,
+   * mesmo fato provado (reuso de '_'), so com a forma hoje documentada. Medido no binario apos a
+   * troca: 'add(mul(2,x),1)' deixou de aparecer; '2 * x + 1' aparece exatamente uma vez. */
+  /* [PRETTY-NEUTRAL] Slot do '_' preenchido conforme a apresentacao ativa (ver mais abaixo):
+   * uma string fixa aqui acoplaria o pin ao default e quebraria -DSMU_PRETTY_DEFAULT=OFF. */
+  {NULL, false},
+  {"a = 2x", false}        /* ':vars' lista bindings da sessao */
+};
+static const char* selftest[] = {
+  "2x",                       /* -> [exato] eco na forma de apresentacao (infix por padrao) */
+  "diff(x^2,x)",              /* derivada matematicamente conhecida: 2*x */
+  "lim(1/x,x,0)",             /* inexistente bilateral => canal de ausencia */
+  "intg(exp(x^2),x)",         /* sem primitiva elementar => recusa tipada */
+  "x == x",                   /* equivalencia decidida: verdadeiro */
+  "solve(x^2+1==0,x)",        /* raizes complexas com rotulo de status */
+  "1+",                       /* erro de sintaxe com coluna 3 */
+  "a = 2x",                   /* binding de sessao persiste ate o fim */
+  "_ + 1",                    /* '_' = ultimo resultado avaliavel */
+  ":vars",                    /* listagem de bindings no formato ':cmd' */
+  "quit"
+};
+
+  g_probes_n = (int)(sizeof(probes) / sizeof(probes[0]));
+  io.user = probes;
+  io.puts = probe_puts;
+  symmath_engine_init(&eng);
+  sm_session_init(&s, &eng, io);
+  /* [PRETTY-NEUTRAL] O fato provado aqui e 'o slot _ reutiliza a ultima avaliacao'; a FORMA com
+   * que isso aparece depende da apresentacao ligada. Fixar uma so string acoplaria o pin ao
+   * default e quebraria builds com -DSMU_PRETTY_DEFAULT=OFF (medido: smoke_adapter falhava nesse
+   * build exatamente por isso). Logo a needle e escolhida pelo estado real da sessao: mesma
+   * evidencia, sem dependencia do formato. */
+  {
+    int k;
+    for (k = 0; k < g_probes_n; k++) {
+      if (probes[k].needle == NULL) {
+        probes[k].needle = s.ropts.pretty ? "2 * x + 1" : "add(mul(2,x),1)";
+      }
+    }
+  }
+  for (i = 0; i < (int)(sizeof(selftest) / sizeof(selftest[0])); i++) {
+    sm_session_run_line(&s, selftest[i]);
+  }
+  for (i = 0; i < g_probes_n; i++) {
+    if (!probes[i].seen) {
+      printf("SELFTEST FALHOU: esperava [%s]\n", probes[i].needle);
+      failed = 1;
+    }
+  }
+  printf("selftest %s\n", failed ? "FALHOU" : "ok");
+  return failed;
+}
+
+/* Modo --doctor: descreve o ambiente de entrada sem consumir stdin. */
+static int run_doctor(const char* argv0) {
+
+  int in_tty = SM_HOST_ISATTY(SM_HOST_FILENO(stdin)) ? 1 : 0;
+  int out_tty = SM_HOST_ISATTY(SM_HOST_FILENO(stdout)) ? 1 : 0;
+  printf("doctor sm-ui rev=%s\n", SMU_REV);
+  printf("  argv0         : %s\n", argv0);
+  printf("  stdin  isatty : %s\n", in_tty ? "sim (terminal)" : "NAO (pipe/arquivo/nulo)");
+  printf("  stdout isatty : %s\n", out_tty ? "sim (terminal)" : "NAO (capturado)");
+  if (!in_tty) {
+    printf("  diagnostico    : stdin nao e terminal - o REPL le EOF na hora e encerra; suas\n");
+    printf("                   tecas vao para o shell, o que parece que nao responde ao Enter.\n");
+    printf("  uso correto    : smu                    (interativo, dentro de um terminal)\n");
+    printf("                  smu -c [codigo]         (uma instrucao, em qualquer contexto)\n");
+    printf("                  smu --script arquivo   (linhas de um arquivo)\n");
+  } else {
+    printf("  proximo passo   : rode smu e digite; se ainda assim nao houver resposta, o\n");
+    printf("                   suspect restante eh o processamento de linha (nucleo).\n");
+  }  return 0;
+}
+
+/* REPL interativo via editor de linha do nucleo. */
+static int run_repl(int argc, char** argv) {
+  sm_engine eng;
+  sm_session s;
+  sm_io io;
+  int arg_i;
+  for (arg_i = 1; arg_i < argc; arg_i++) {
+    if (strcmp(argv[arg_i], "--probe") == 0) {
+      g_probe_stdin = 1;
+    }
+  }
+  size_t lines_read = 0;
+  char banner[192];
+  static unsigned char host_line[513]; /* 512 + NUL: espelha SYM_UI_MAX_LINE */
+  io.user = NULL;
+  io.puts = g_probe_stdin ? probe_echo_puts : host_puts;
+  symmath_engine_init(&eng);
+  sm_session_init(&s, &eng, io);
+  s.echo_external = host_terminal_echoes(); /* [ECHO-CHANNEL] um unico autor visivel da digitacao */
+  /* [CLI-complete 6] cabecalho com versao/rev + contagem do catalogo + dica
+   * (somente aqui: --script e --selftest permanecem sem banner). */
+  sm_banner(banner, sizeof(banner));
+  fputs(banner, stdout);
+  fputc('\n', stdout);
+  for (;;) {
+    fputs("\n> ", stdout); /* prompt visivel antes do read bloqueante */
+    fflush(stdout);
+    /* [REPL-READ / CAUSA RAIZ DO "DIGITO E NAO RESPONDE"] getchar() caractere a caractere,
+     * mas entrega da SESSAO uma linha INTEIRA por vez. Duas armadilhas, ambas medidas:
+     *
+     *  (1) O hospede lia com fread(buf, 1, 512, stdin). fread faz LOOP interno ate completar
+     *      os 512 bytes ou tocar EOF; num console o Enter entrega ~4 bytes e o fread segue
+     *      pedindo o restante - o processo ficava parado COM o prompt na tela e o eco do
+     *      terminal funcionando, exatamente o sintoma reportado pelo dono. Por pipe o teste
+     *      passava porque fechar o stdin liberava o fread (tudo respondia de uma vez no fim),
+     *      o que mascarava o defeito em qualquer automacao.
+     *  (2) Entregar byte a byte a sm_session_repl() tambem nao serve: ela chama
+     *      sm_edit_reset() NO INICIO de cada chamada, logo cada caractere apagava a linha
+     *      acumulada e o ENTER completava linha VAZIA (medido: '1+1' + CR sem nenhuma saida,
+     *      enquanto --script e -c avaliam a mesma linha normalmente). Da regra que vale:
+     *      getchar() responde no Enter; o nucleo recebe a linha completa, com o CR junto.
+     *
+     * Excedente de tamanho e chamado por nome, nunca truncamento silencioso. */
+    {
+      int eof_seen = 0;
+      size_t got = 0;
+      /* [REPL-E2] Marque de "o terminador desta linha ja foi DESCARTADO POR NOME": quando o
+       * excedente de tamanho engole o CR, o buffer restante nao e mais uma linha digitada —
+       * eh restos de uma linha oversized Ja nomeadamente descartada. Ressuscitar esses restos no
+       * EOF criaria uma segunda avaliacao do mesmo Conteudo (medido: corpus 145 passava a
+       * publicar 'binding expression too long' colado ao eco). Face legada byte-a-byte. */
+      bool terminator_dropped = false;
+      for (;;) {
+        int c = getchar();
+        unsigned char b;
+        if (c == EOF) {
+          eof_seen = 1;
+          break;
+        }
+        b = (unsigned char)c;
+        if (b == '\n') {
+          b = '\r'; /* normalizacao herdada: o editor trata CR como ENTER */
+        }
+        if (g_probe_stdin) {
+          fprintf(stderr, "[probe] byte %02X\n", (unsigned)b);
+          fflush(stderr);
+        }
+        if (got + 1u >= sizeof(host_line)) {
+          fputs("\ntamanho: linha excede o buffer do hospede; byte extra descartado por nome\n",
+                stdout);
+          terminator_dropped = true; /* inclusive quando o byte perdido era o proprio CR */
+          continue;
+        }
+        host_line[got++] = b;
+        if (b != '\r') {
+          continue;
+        }
+        /* Linha completa (CR incluido): entrega unica ao nucleo. */
+        sm_session_repl(&s, host_line, got);
+        got = 0;
+        lines_read++;
+        /* Fim de linha = fim de resposta visivel: flush imediato, pois stdout fora de terminal
+         * e buffersado por completo (sem isto a saida so sairia no proximo prompt). */
+        fflush(stdout);
+        break;
+      }
+      if (eof_seen) {
+        if (got > 0u) {
+          /* [REPL-E2] Linha pendente no EOF: o editor do nucleo (sm_edit_feed) so COMPLETA linha
+           * em ENTER; entregar 'got' bytes SEM terminador nao avaliava NADA. Medido RED:
+           * printf '2+' caia em "stdin sem dado e sem terminal: nada foi avaliado" enquanto
+           * '2+\n' publicava 'erro[sintaxe] coluna 3: unexpected token' — dados do usuario se
+           * perdiam em silencio (audit E2). O hospede agora fecha a linha com CR exatamente como
+           * se o Enter tivesse sido digitado: MESMA saida nomeada, MESMO contador de linhas,
+           * sessoes multi-linha normais intactas (o laço de cima nao muda).
+           *
+           * EXCECAO legada preservada byte-a-byte (corpus 145): quando o excedente de tamanho ja
+           * comeu o CR desta linha (terminator_dropped), os bytes restantes sao RESTOS de uma
+           * linha oversized JA nomeadamente descartada. Reentrega sem terminador = face atual
+           * intacta (o eco visivel que o golden pinou sai daqui); fecha-la geraria uma segunda
+           * avaliacao do mesmo conteudo ('binding expression too long' colado ao eco — medido).
+           *
+           * Espaco garantido por construcao: host_line tem 513 = SYM_UI_MAX_LINE + 1 e o laço so
+           * armazena enquanto got <= 511, logo got <= 512 e o indice 'got' e sempre o slot NUL
+           * disponivel — nenhum byte de conteudo e tocado e nada estoura.
+           * Texto digitado sem Enter no fim do fluxo: entregue como linha para o parser decidir
+           * honestamente (erro com coluna) em vez de sumir. */
+          const bool close_pending_line = !terminator_dropped;
+          if (close_pending_line) {
+            host_line[got++] = '\r'; /* CR == ENTER na normalizacao ja aplicada no laço de cima */
+          }
+          sm_session_repl(&s, host_line, got);
+          if (close_pending_line) {
+            lines_read++; /* a linha pendente entrou na contagem como qualquer outra */
+          }
+          got = 0;
+          fflush(stdout);
+        }
+        if (lines_read == 0u) {
+          /* [DIAG-STDIN] ausencia nomeada, nunca silencio. */
+          if (!SM_HOST_ISATTY(SM_HOST_FILENO(stdin))) {
+            fputs("\nstdin sem dado e sem terminal: nada foi avaliado.\n", stdout);
+            fputs("rode 'smu --doctor' para o diagnostico do ambiente de entrada.\n", stdout);
+          } else {
+            fputs("\nEOF antes de qualquer linha digitada: nada foi avaliado.\n", stdout);
+            fputs("se foi acidental (Ctrl+Z), rode de novo; 'smu --doctor' mostra o ambiente.\n",
+                  stdout);
+          }
+        }
+        break; /* EOF encerra o REPL (quit tambem ja saiu pelo ramo abaixo) */
+      }
+      if (s.quit_requested) {
+        break;
+      }
+    }
+  }
+  /* EOF com delimitadores abertos = erro honesto nomeado, nunca silencio. */
+  sm_session_eof(&s);
+  fputc('\n', stdout);
+
+  return 0;
+}
+
+int main(int argc, char** argv) {
   int arg_i;
   int want_script = 0;
   int want_c = 0;
@@ -201,7 +506,7 @@ int main(int argc, char** argv) {
     }
   }
   /* Precedencia DECIDIDA e registrada: -c e --script sao mutuamente exclusivos
-   * (erro nomeado, exit 2) — silenciar uma das duas esconderia intencao. */
+   * (erro nomeado, exit 2) - silenciar uma das duas esconderia intencao. */
   if (want_script && want_c) {
     fprintf(stderr,
             "erro[sintaxe] coluna 1: '-c' e '--script' sao mutuamente "
@@ -209,293 +514,16 @@ int main(int argc, char** argv) {
     return 2;
   }
   if (want_c) {
-    static char frags[64][512];
-    int nf;
-    int failed = 0;
-    int i;
-    io.user = NULL;
-    io.puts = cap_puts;
-    symmath_engine_init(&eng);
-    sm_session_init(&s, &eng, io);
-    nf = sm_split_instructions(c_code, frags, 64);
-    if (nf < 0) {
-      fprintf(stderr,
-              "erro[tamanho] coluna 1: codigo -c excede o limite de "
-              "instrucoes/tamanho por fragmento\n");
-      return 2;
-    }
-    for (i = 0; i < nf; i++) {
-      sm_status st;
-      bool frag_failed;
-      g_cap_n = 0;
-      g_cap_ovf = false;
-      g_cap[0] = '\0';
-      st = sm_session_run_line(&s, frags[i]);
-      /* Regra de exit registrada: ABSENT eh ausencia HONESTA exibida com
-       * sucesso (exit 0); recusa/invalida/limite/aborto contam como falha.
-       * Roteamento POR FRAGMENTO: saida desta instrucao que falhou vai ao
-       * stderr; fragmentos anteriores tiveram stdout seu. */
-      frag_failed = (st != SYM_OP_OK && st != SYM_OP_ABSENT);
-      if (frag_failed) {
-        failed = 1;
-      }
-      if (g_cap_ovf) {
-        fprintf(stderr,
-                "erro[tamanho] coluna 1: saida do fragmento -c excedeu o "
-                "buffer de captura\n");
-        return 2;
-      }
-      fputs(g_cap, frag_failed ? stderr : stdout);
-      if (s.quit_requested) {
-        break;
-      }
-    }
-    fflush(stdout);
-    fflush(stderr);
-    return failed ? 1 : 0;
+    return run_c_mode(c_code);
   }
-  static probe probes[] = {
-    {"[exato]", false},      /* eval rotulado exato */
-    {"ausente", false},      /* ausencia nomeada (lim 1/x em 0: does-not-exist) */
-    {"recusado: operacao nao suportada", false}, /* recusa honesta do motor */
-    {"<decidido>", false},   /* equivalencia rotulada */
-    {"erro[sintaxe] coluna 3", false},
-    /* [PRETTY] Needle re-ancorada quando a apresentacao passou a publicar infix por padrao
-     * (SYM_UI_PRETTY_DEFAULT=1): o slot '_' continua reutilizando a ultima avaliacao, mas a saida
-     * vem legivel ('2 * x + 1'). O pin manteve-se ESTRITAMENTE tao forte: mesma linha do script,
-     * mesmo fato provado (reuso de '_'), so com a forma hoje documentada. Medido no binario apos a
-     * troca: 'add(mul(2,x),1)' deixou de aparecer; '2 * x + 1' aparece exatamente uma vez. */
-    /* [PRETTY-NEUTRAL] Slot do '_' preenchido conforme a apresentacao ativa (ver mais abaixo):
-     * uma string fixa aqui acoplaria o pin ao default e quebraria -DSMU_PRETTY_DEFAULT=OFF. */
-    {NULL, false},
-    {"a = 2x", false}        /* ':vars' lista bindings da sessao */
-  };
-  static const char* selftest[] = {
-    "2x",                       /* -> [exato] eco na forma de apresentacao (infix por padrao) */
-    "diff(x^2,x)",              /* derivada matematicamente conhecida: 2*x */
-    "lim(1/x,x,0)",             /* inexistente bilateral => canal de ausencia */
-    "intg(exp(x^2),x)",         /* sem primitiva elementar => recusa tipada */
-    "x == x",                   /* equivalencia decidida: verdadeiro */
-    "solve(x^2+1==0,x)",        /* raizes complexas com rotulo de status */
-    "1+",                       /* erro de sintaxe com coluna 3 */
-    "a = 2x",                   /* binding de sessao persiste ate o fim */
-    "_ + 1",                    /* '_' = ultimo resultado avaliavel */
-    ":vars",                    /* listagem de bindings no formato ':cmd' */
-    "quit"
-  };
-  int i;
-  int failed = 0;
   if (want_script) {
-    FILE* f = fopen(script_file, "r");
-    const char* lines[64];
-    int n = 0;
-    if (f == NULL) {
-      fprintf(stderr, "abrir script falhou\n");
-      return 2;
-    }
-    while (n < 64 && fgets(g_line, (int)sizeof(g_line), f) != NULL) {
-      size_t l = strlen(g_line);
-      if (l > 0 && g_line[l - 1] == '\n') {
-        g_line[l - 1] = '\0';
-      }
-      /* [PORT-Msvc] strdup e POSIX: sob MSVC vira aviso C4996 e o build usa /WX. Trocar por cópia
-       * explicita (mesma semântica, nenhuma extensão): aloca e copia o texto da linha. */
-      lines[n++] = dup_line(g_line);
-    }
-    fclose(f);
-    return run_script(lines, n);
+    return run_script_file(script_file);
   }
   if (argc >= 2 && strcmp(argv[1], "--selftest") == 0) {
-    g_probes_n = (int)(sizeof(probes) / sizeof(probes[0]));
-    io.user = probes;
-    io.puts = probe_puts;
-    symmath_engine_init(&eng);
-    sm_session_init(&s, &eng, io);
-    /* [PRETTY-NEUTRAL] O fato provado aqui e 'o slot _ reutiliza a ultima avaliacao'; a FORMA com
-     * que isso aparece depende da apresentacao ligada. Fixar uma so string acoplaria o pin ao
-     * default e quebraria builds com -DSMU_PRETTY_DEFAULT=OFF (medido: smoke_adapter falhava nesse
-     * build exatamente por isso). Logo a needle e escolhida pelo estado real da sessao: mesma
-     * evidencia, sem dependencia do formato. */
-    {
-      int k;
-      for (k = 0; k < g_probes_n; k++) {
-        if (probes[k].needle == NULL) {
-          probes[k].needle = s.ropts.pretty ? "2 * x + 1" : "add(mul(2,x),1)";
-        }
-      }
-    }
-    for (i = 0; i < (int)(sizeof(selftest) / sizeof(selftest[0])); i++) {
-      sm_session_run_line(&s, selftest[i]);
-    }
-    for (i = 0; i < g_probes_n; i++) {
-      if (!probes[i].seen) {
-        printf("SELFTEST FALHOU: esperava [%s]\n", probes[i].needle);
-        failed = 1;
-      }
-    }
-    printf("selftest %s\n", failed ? "FALHOU" : "ok");
-    return failed;
-  }
-  /* [DIAG-STDIN] --doctor: descreve o ambiente de entrada ANTES de qualquer leitura
-   * bloqueante. Separa, com dado e nao com palpite, tres causas do sintoma "digito e nao
-   * responde": (a) stdin nao e terminal (pipe/redirecionamento/shell que fecha a entrada);
-   * (b) stdout nao e terminal (saida capturada); (c) terminal ok, entao o problema esta no
-   * processamento das linhas. NAO consome stdin: roda e le. */
-  for (arg_i = 1; arg_i < argc; arg_i++) {
-    if (strcmp(argv[arg_i], "--probe") == 0) {
-      g_probe_stdin = 1;
-    }
+    return run_selftest();
   }
   if (argc >= 2 && strcmp(argv[1], "--doctor") == 0) {
-    int in_tty = SM_HOST_ISATTY(SM_HOST_FILENO(stdin)) ? 1 : 0;
-    int out_tty = SM_HOST_ISATTY(SM_HOST_FILENO(stdout)) ? 1 : 0;
-    printf("doctor sm-ui rev=%s\n", SMU_REV);
-    printf("  argv0         : %s\n", argv[0]);
-    printf("  stdin  isatty : %s\n", in_tty ? "sim (terminal)" : "NAO (pipe/arquivo/nulo)");
-    printf("  stdout isatty : %s\n", out_tty ? "sim (terminal)" : "NAO (capturado)");
-    if (!in_tty) {
-      printf("  diagnostico    : stdin nao e terminal - o REPL le EOF na hora e encerra; suas\n");
-      printf("                   tecas vao para o shell, o que parece que nao responde ao Enter.\n");
-      printf("  uso correto    : smu                    (interativo, dentro de um terminal)\n");
-      printf("                  smu -c [codigo]         (uma instrucao, em qualquer contexto)\n");
-      printf("                  smu --script arquivo   (linhas de um arquivo)\n");
-    } else {
-      printf("  proximo passo   : rode smu e digite; se ainda assim nao houver resposta, o\n");
-      printf("                   suspect restante eh o processamento de linha (nucleo).\n");
-    }
-    return 0;
+    return run_doctor(argv[0]);
   }
-
-  /* REPL interativo via editor de linha do nucleo */
-  {
-    size_t lines_read = 0;
-    char banner[192];
-    static unsigned char host_line[513]; /* 512 + NUL: espelha SYM_UI_MAX_LINE */
-    io.user = NULL;
-    io.puts = g_probe_stdin ? probe_echo_puts : host_puts;
-    symmath_engine_init(&eng);
-    sm_session_init(&s, &eng, io);
-    s.echo_external = host_terminal_echoes(); /* [ECHO-CHANNEL] um unico autor visivel da digitacao */
-    /* [CLI-complete 6] cabecalho com versao/rev + contagem do catalogo + dica
-     * (somente aqui: --script e --selftest permanecem sem banner). */
-    sm_banner(banner, sizeof(banner));
-    fputs(banner, stdout);
-    fputc('\n', stdout);
-    for (;;) {
-      fputs("\n> ", stdout); /* prompt visivel antes do read bloqueante */
-      fflush(stdout);
-      /* [REPL-READ / CAUSA RAIZ DO "DIGITO E NAO RESPONDE"] getchar() caractere a caractere,
-       * mas entrega da SESSAO uma linha INTEIRA por vez. Duas armadilhas, ambas medidas:
-       *
-       *  (1) O hospede lia com fread(buf, 1, 512, stdin). fread faz LOOP interno ate completar
-       *      os 512 bytes ou tocar EOF; num console o Enter entrega ~4 bytes e o fread segue
-       *      pedindo o restante - o processo ficava parado COM o prompt na tela e o eco do
-       *      terminal funcionando, exatamente o sintoma reportado pelo dono. Por pipe o teste
-       *      passava porque fechar o stdin liberava o fread (tudo respondia de uma vez no fim),
-       *      o que mascarava o defeito em qualquer automacao.
-       *  (2) Entregar byte a byte a sm_session_repl() tambem nao serve: ela chama
-       *      sm_edit_reset() NO INICIO de cada chamada, logo cada caractere apagava a linha
-       *      acumulada e o ENTER completava linha VAZIA (medido: '1+1' + CR sem nenhuma saida,
-       *      enquanto --script e -c avaliam a mesma linha normalmente). Da regra que vale:
-       *      getchar() responde no Enter; o nucleo recebe a linha completa, com o CR junto.
-       *
-       * Excedente de tamanho e chamado por nome, nunca truncamento silencioso. */
-      {
-        int eof_seen = 0;
-        size_t got = 0;
-        /* [REPL-E2] Marque de "o terminador desta linha ja foi DESCARTADO POR NOME": quando o
-         * excedente de tamanho engole o CR, o buffer restante nao e mais uma linha digitada —
-         * eh restos de uma linha oversized Ja nomeadamente descartada. Ressuscitar esses restos no
-         * EOF criaria uma segunda avaliacao do mesmo Conteudo (medido: corpus 145 passava a
-         * publicar 'binding expression too long' colado ao eco). Face legada byte-a-byte. */
-        bool terminator_dropped = false;
-        for (;;) {
-          int c = getchar();
-          unsigned char b;
-          if (c == EOF) {
-            eof_seen = 1;
-            break;
-          }
-          b = (unsigned char)c;
-          if (b == '\n') {
-            b = '\r'; /* normalizacao herdada: o editor trata CR como ENTER */
-          }
-          if (g_probe_stdin) {
-            fprintf(stderr, "[probe] byte %02X\n", (unsigned)b);
-            fflush(stderr);
-          }
-          if (got + 1u >= sizeof(host_line)) {
-            fputs("\ntamanho: linha excede o buffer do hospede; byte extra descartado por nome\n",
-                  stdout);
-            terminator_dropped = true; /* inclusive quando o byte perdido era o proprio CR */
-            continue;
-          }
-          host_line[got++] = b;
-          if (b != '\r') {
-            continue;
-          }
-          /* Linha completa (CR incluido): entrega unica ao nucleo. */
-          sm_session_repl(&s, host_line, got);
-          got = 0;
-          lines_read++;
-          /* Fim de linha = fim de resposta visivel: flush imediato, pois stdout fora de terminal
-           * e buffersado por completo (sem isto a saida so sairia no proximo prompt). */
-          fflush(stdout);
-          break;
-        }
-        if (eof_seen) {
-          if (got > 0u) {
-            /* [REPL-E2] Linha pendente no EOF: o editor do nucleo (sm_edit_feed) so COMPLETA linha
-             * em ENTER; entregar 'got' bytes SEM terminador nao avaliava NADA. Medido RED:
-             * printf '2+' caia em "stdin sem dado e sem terminal: nada foi avaliado" enquanto
-             * '2+\n' publicava 'erro[sintaxe] coluna 3: unexpected token' — dados do usuario se
-             * perdiam em silencio (audit E2). O hospede agora fecha a linha com CR exatamente como
-             * se o Enter tivesse sido digitado: MESMA saida nomeada, MESMO contador de linhas,
-             * sessoes multi-linha normais intactas (o laço de cima nao muda).
-             *
-             * EXCECAO legada preservada byte-a-byte (corpus 145): quando o excedente de tamanho ja
-             * comeu o CR desta linha (terminator_dropped), os bytes restantes sao RESTOS de uma
-             * linha oversized JA nomeadamente descartada. Reentrega sem terminador = face atual
-             * intacta (o eco visivel que o golden pinou sai daqui); fecha-la geraria uma segunda
-             * avaliacao do mesmo conteudo ('binding expression too long' colado ao eco — medido).
-             *
-             * Espaco garantido por construcao: host_line tem 513 = SYM_UI_MAX_LINE + 1 e o laço so
-             * armazena enquanto got <= 511, logo got <= 512 e o indice 'got' e sempre o slot NUL
-             * disponivel — nenhum byte de conteudo e tocado e nada estoura.
-             * Texto digitado sem Enter no fim do fluxo: entregue como linha para o parser decidir
-             * honestamente (erro com coluna) em vez de sumir. */
-            const bool close_pending_line = !terminator_dropped;
-            if (close_pending_line) {
-              host_line[got++] = '\r'; /* CR == ENTER na normalizacao ja aplicada no laço de cima */
-            }
-            sm_session_repl(&s, host_line, got);
-            if (close_pending_line) {
-              lines_read++; /* a linha pendente entrou na contagem como qualquer outra */
-            }
-            got = 0;
-            fflush(stdout);
-          }
-          if (lines_read == 0u) {
-            /* [DIAG-STDIN] ausencia nomeada, nunca silencio. */
-            if (!SM_HOST_ISATTY(SM_HOST_FILENO(stdin))) {
-              fputs("\nstdin sem dado e sem terminal: nada foi avaliado.\n", stdout);
-              fputs("rode 'smu --doctor' para o diagnostico do ambiente de entrada.\n", stdout);
-            } else {
-              fputs("\nEOF antes de qualquer linha digitada: nada foi avaliado.\n", stdout);
-              fputs("se foi acidental (Ctrl+Z), rode de novo; 'smu --doctor' mostra o ambiente.\n",
-                    stdout);
-            }
-          }
-          break; /* EOF encerra o REPL (quit tambem ja saiu pelo ramo abaixo) */
-        }
-        if (s.quit_requested) {
-          break;
-        }
-      }
-    }
-    /* EOF com delimitadores abertos = erro honesto nomeado, nunca silencio. */
-    sm_session_eof(&s);
-    fputc('\n', stdout);
-  }
-  return 0;
+  return run_repl(argc, argv);
 }

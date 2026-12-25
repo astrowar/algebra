@@ -1,3 +1,5 @@
+> **Status (revisão 2026-12-25, HEAD `32b52bad`):** especificação + medição em HEAD `89fb390` (build-f3). Os vereditos esperados seguem como especificação; a coluna "Medido" é snapshot da época — estado atual nos testes pinados.
+
 # MATRIZ BASE — 56 integrais definidas ("Testes básicos", spec do usuário)
 
 > Irmã de `provas_cross_dominio_39.md`. Vereditos esperados derivados À MÃO pelo usuário =

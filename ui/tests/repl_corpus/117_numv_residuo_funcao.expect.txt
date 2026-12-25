@@ -3,4 +3,4 @@ condicoes:
 metodo:fn_digitizada
 precisao:solicitada=16;efetiva=15
 arredondamento:ieee754-round-nearest
-erro_acotado:max=8.1e-15
+erro_acotado:max=8.0e-15

@@ -7,6 +7,7 @@
 #include <optional>
 #include <string>
 
+#include "internal/rat_detail.hpp"
 #include "internal/ast_args.hpp"
 #include "internal/poly_canon.hpp"   // canon_rat_* (aritmética Rational compartilhada)
 #include "internal/sqrt_detail.hpp"  // detail::exact_sqrt — raiz perfeita é PROVA, nao palpite
@@ -20,24 +21,6 @@ namespace {
  // produto, potência inteira, troca-sinal por mul(-1,·)) como um único racional EXATO.
  // Qualquer folha não-racional ⇒ nullopt (composição estrutural honesta continua sendo o caminho).
 // Aritmética 100% em canon_rat_*/Integer::pow: zero aproximação, zero palpite.
-// Raiz inteira exata de ordem b: devolve r com r^b == n, ou nullopt (prova por
-// quadratura; busca binaria sobre Integer, b limitado pelo chamador).
-std::optional<Integer> integer_nth_root(const Integer& n, unsigned b) {
-  if (b == 0u) return std::nullopt;
-  if (n.is_zero()) return Integer(0);
-  if (n.is_negative()) return std::nullopt;  // raiz real de ordem par nao existe; impar fica fora do escopo
-  if (n == Integer(1)) return Integer(1);
-  Integer lo(0), hi(n);
-  while (lo <= hi) {
-    const Integer mid = (lo + hi) / Integer(2);
-    const Integer powered = mid.pow(b);
-    if (powered == n) return mid;
-    if (powered < n) lo = mid + Integer(1);
-    else hi = mid - Integer(1);
-  }
-  return std::nullopt;
-}
-
 std::optional<Rational> rational_tree_value(const Expression& expr) {
   if (expr.is_null()) return std::nullopt;
   switch (expr.type()) {
@@ -93,8 +76,14 @@ std::optional<Rational> rational_tree_value(const Expression& expr) {
         if (a < -64 || a > 64) return std::nullopt;
         const Integer num_pow = base->numerator().pow(static_cast<unsigned>(a < 0 ? -a : a));
         const Integer den_pow = base->denominator().pow(static_cast<unsigned>(a < 0 ? -a : a));
-        const auto num_root = integer_nth_root(num_pow, static_cast<unsigned>(b));
-        const auto den_root = integer_nth_root(den_pow, static_cast<unsigned>(b));
+        // Dono único detail::integer_nth_root (R2/SC-40): b>=2 garantido aqui
+        // (expoente não-inteiro tem denominador >= 2); budget cobre a busca binária.
+        const auto num_root = detail::integer_nth_root(
+            num_pow, static_cast<unsigned>(b),
+            static_cast<long long>(num_pow.bit_length()) + 2);
+        const auto den_root = detail::integer_nth_root(
+            den_pow, static_cast<unsigned>(b),
+            static_cast<long long>(den_pow.bit_length()) + 2);
         if (!num_root || !den_root) return std::nullopt;
         Rational root(*num_root, *den_root);
         if (a < 0) root = Rational(root.denominator(), root.numerator());

@@ -1,8 +1,6 @@
 # Mathematical Ownership — Evidence-Based Inventory
 
-Baseline: HEAD `ea43dac7` (campanha original). **Re-execução 2026-12-25**
-(baseline `d4fb3b4a`): as linhas marcadas "re-verificado" foram reconfirmadas
-por leitura + grep nesta passada; os achados novos estão no §2 (adicionado).
+Baseline: HEAD `32b52bad` (2026-12-25). **Reconciliação 2026-12-25:** a tabela §1 reflete o estado pós-campanha `TODO_CONSOLIDATION.md` (T0–T11, SC-01…SC-37 resolvidos como DONE/NO-ACTION — ver banners no `SEMANTIC_CONSOLIDATION_AUDIT.md`); as linhas marcadas "re-verificado" foram reconfirmadas por leitura + grep na re-execução (baseline `d4fb3b4a`). Os achados SC-40…SC-46 (§2) foram executados nos lotes R1–R6 (2026-12-25), exceto SC-45 (decision-gated).
 "Owner" = the single implementation other code should
 call. "Competitor" = a second implementation of the same mathematical decision.
 "Justified exception" = a second implementation that is *not* duplication because
@@ -16,27 +14,27 @@ measurement. Unverified items are marked **(unverified)**.
 |---|---|---|---|---|
 | Integer GCD | `Integer::gcd` (`src/core/integer.cpp:534`) | `igcd` alias (`rational_value.cpp:64`) — trivial | `Rational` normalization, `poly_canon::rational_gcd` | **Single owner + alias.** Alias is fine; do not delete (public). |
 | Rational normalization (gcd + sign) | `Rational` type (`src/core/rational_value.cpp`) | `canon_rat_*` wrappers (SC-02) | everywhere | **Single owner.** Wrappers are the redundancy. |
-| `Rational` → `double` (sampling) | `num_detail::rational_to_double` (`src/numeric/num_detail.cpp:885`) | `structural.cpp:311` `DoubleView` wrapper — **re-verificado: delega ao dono** (contrato mais fraco removido); `numeric_core.cpp` já não existe (mesclado) | `NumericValue::to_double`, `optimize`, `ode` | **Single owner + wrapper.** SC-07 resolvido de fato; sem ação. |
+| `Rational` → `double` (sampling) | `num_detail::rational_to_double` (`src/numeric/num_detail.cpp:885`) | `structural.cpp` `DoubleView` wrapper (delega ao dono); `numeric_core.cpp:74` delega a `num_detail` | `NumericValue::to_double`, `optimize`, `ode` | **Single owner + wrappers.** SC-07 resolvido (T9.1/T9.2). |
 | Structural equality | `expr_equal` (`src/core/expression.cpp:294`, `operator==`) | `same_var` ×4 (SC-08); `canon_rat_functions_equal` (rational-function equality — different decision) | all engines | **Single owner.** Wrappers only. |
 | Substitution | `substitute` overloads (`src/algebra/structural.cpp:217–272`) | none found | `solve`, `optimize`, `ui/adapter` | **Single owner.** Positive finding (SC-09). |
-| Polynomial in one variable (dense rational) | `DensePoly` (`src/internal/dense_rat_poly.*`) | `solve_detail.hpp:28` — **re-verificado: é apenas `using DensePoly = densepoly::Dense;`** (alias, não redefinição); `integ_detail::ExprPoly`/`read_poly` | `integ_detail`, `solve_detail`, `solve` | **Single owner + alias.** SC-01/SC-14 parcialmente resolvidos; resta `ExprPoly` (ver SC-41). |
+| Polynomial in one variable (dense rational) | `DensePoly` (`src/internal/dense_rat_poly.*`) | `solve_detail.hpp` — **é apenas `using DensePoly = densepoly::Dense;`** (alias, não redefinição); `integ_detail::ExprPoly`/`read_poly` | `integ_detail`, `solve_detail`, `solve` | **Single owner + alias (T6.1).** `ExprPoly` mantido (invariantes distintos). |
 | Multivariate polynomial (canonical) | `CanonPoly` (`src/internal/poly_canon.*`) | none for multivariate | `polynomial.cpp`, `groebner` (via `pv_*`) | **Single owner.** Do not merge with dense (different invariant). |
-| Univariate divrem / GCD / content | **none** — split: `dense_rat_poly::poly_div`, `poly_canon::division_step`/`rational_gcd`, `polynomial.cpp::pv_divrem`/`pv_gcd` | each other | `integ_detail`, `polynomial`, `groebner`, `limit_detail` | **No owner.** Extract kernel (SC-01). |
+| Univariate divrem / GCD / content | `src/internal/poly_divrem.hpp` (único loop Euclidean, T6.1) usado por `dense_rat_poly::poly_div` e `polynomial.cpp::pv_divrem` | GCDs: `dense_rat_poly` (redução por resto) vs `pv_gcd` (via divrem) — estruturas distintas, não fundidos por desenho | `integ_detail`, `polynomial`, `groebner`, `limit_detail` | **Dono único para divrem (SC-01 núcleo); GCDs mantidos separados.** |
 | Polynomial degree / leading coefficient | Public `degree` (`src/algebra/polynomial.cpp:543`) | local readers in `integ_detail`, `integrate`, `cardano_detail`, `limit_detail` | all solvers | **Partial owner.** Decision helper needed (SC-10). |
-| Affine-in-one-variable extraction | `linear_form` (`src/internal/linear_form.*`) | local extraction in `ode_exact`, `calc_detail`, `limit_detail`, `eigen`, `linalg/solve` | `inequalities`, `solve`, `solve_detail` | **Owner exists; under-adopted** (SC-05). `linalg` systems are a justified exception. |
+| Affine-in-one-variable extraction | `linear_form` (`src/internal/linear_form.*`) + `calc_detail::affine_shape` (racional-only, dono único próprio) | `ode_exact` (decomposição multivariada, não afim); `trig_solve::read_affine` (simbólico) | `inequalities`, `solve`, `solve_detail` | **NO-ACTION (T3.1/T8.2):** contratos distintos (simbólico vs racional); fundir enfraqueceria recusas. |
 | Rational-root enumeration | `solve_detail::divisor_candidates` / `poly_value` / `deflate_by_root` | **(unverified)** possible local copy in `solve.cpp` (SC-16) | `integ_detail` (confirmed via `size_ledger.md` §9.5), `solve` | **Owner identified.** Verify no second enumerator (SC-16). |
 | Partial fractions / cover-up | `calc_integ::cover_up` (`src/calculus/integ_detail.cpp:230`) | none (confirmed in `size_ledger.md` §9.5) | `integrate.cpp` via `ProperPlan` | **Single owner.** Positive finding. |
-| LIATE ordering | `liate_rank` (`src/calculus/integ_detail.cpp:1113`) | `pick_liate` (`src/calculus/integrate.cpp:1279`) | `row_parts` | **Split ownership** (SC-11). One ordering table. |
+| LIATE ordering | `liate_rank` (`src/calculus/integ_detail.cpp`) | `pick_liate` (`src/calculus/integrate.cpp`) — **re-verificado: delega a `liate_rank`** | `row_parts` | **Dono único (T7.1).** |
 | Arctan / inverse-trig rows | `row_atan*` family (`src/calculus/integrate.cpp:640–876`) | each other (4 near-parallel variants) | `integrate_node` dispatch | **Family, not owner.** Unify on denominator shape (SC-11). |
-| Pole / singularity scan | **none** — `integ_detail` pole audit + `integrate.cpp` bound checks + `limit_detail` | each other | definite integration, limits | **No owner** (SC-12). |
+| Pole / singularity scan | `calc_integ::pole_conditions`/`has_interior_pole` (`integ_detail`) | guards locais `carries_*` (checagens de átomo, decisão distinta) | definite integration, limits | **Dono único (T7.2).** |
 | Differentiation (symbolic) | `differentiate` / `diff_detail` (`src/calculus/differentiate.cpp`, `diff_detail.cpp`) | `catalog_derivative` (grep hit, unverified whether it is a table or a second engine) | `series`, `ode`, `integrate` verification | **Owner presumed; verify** `catalog_derivative` (SC-30 adjacent). |
 | Integration dispatch | `integrate_node` / `row_*` (`src/calculus/integrate.cpp`) | `integ_closure`, `integ_radical`, `integ_trigpow` (sub-kernels, not competitors) | public `integrate` | **Single owner + sub-kernels.** Layering is correct (SC-11). |
 | Limits | `limit_detail.cpp` (2,166 LOC) | polynomial/GCD machinery re-derived locally **(unverified)** (SC-15) | public `limit` | **Owner presumed.** Audit local GCD (SC-15). |
 | Series / Taylor | `src/calculus/series.cpp` | `series_extensions.cpp`, Taylor rows in `limit_detail`/`integrate` **(unverified)** | `series`, `limit` | **Owner presumed** (SC-30). |
 | `expand` | `src/algebra/expand.cpp` | `arith_fold` (folding, not distribution) | `simplify`, `integrate` fallback | **Single owner.** `arith_fold` is a different operation. |
 | Arithmetic folding | `src/algebra/arith_fold.cpp` | `simplify_detail` folds **(unverified)** (SC-28) | `simplify`, `expand` | **Owner presumed** (SC-28). |
-| `simplify` rewrite engine | `src/algebra/simplify.cpp` (functor registry, 4-pass cap) | `engine/rules.cpp` `rewrite`, `engine/patterns.cpp` `rewrite_to_stable`, `engine/composition.cpp` `fixed_point` (different contracts) | all public faces | **Four fixed-point loops, one per contract** (SC-20). Unify the *core*, keep the contracts. |
-| Pattern matching | `engine/patterns.cpp` (`MatchQ`, `ReplaceAll`) | `internal/pattern_match.cpp` (unification, **disabled by default**) | `composition.cpp` only (for `pattern_match`) | **Split; one half dead-by-default** (SC-22). Owner decision required. |
+| `simplify` rewrite engine | `src/algebra/simplify.cpp` (functor registry, 4-pass cap) | `engine/rules.cpp` `rewrite`, `engine/patterns.cpp` `rewrite_to_stable`, `engine/composition.cpp` `fixed_point` (different contracts) | all public faces | **Núcleo compartilhado (T5.1):** `src/internal/iterate.hpp` (`iterate_until_stable`) usado por `patterns`/`composition`; `rules`/`simplify` fora por desenho (orçamentos distintos). |
+| Pattern matching | `engine/patterns.cpp` (`MatchQ`, `ReplaceAll`) | `internal/pattern_match.cpp` — **removido (T2.1)**; opção `SYMMATH_PATTERN_MATCH_ENABLED` mantida inerte | `composition.cpp` | **Single owner (SC-22 resolvido).** |
 | Equation-set parsing / normalization | **none** — per-family in `solve.cpp`, `algebraic.cpp`, `trig_solve.cpp`, `recurrence.cpp` | each other | `solve` dispatch | **No owner** (SC-17). |
 | ODE classification | `src/solver/ode_classify.cpp` (807 LOC) | family solvers re-extract order/leading coefficient (SC-18) | `ode_families`, `ode_exact` | **Owner exists; under-adopted** (SC-18). |
 | ODE family solvers | `src/solver/ode_families.cpp`, `ode_exact.cpp`, `ode_special.cpp` | each other only where they share reduction (Bernoulli/Clairaut/logistic all reduce via substitution — **(unverified)** whether shared) | public `dsolve` faces | **Presumed owners.** `ode_special` (Airy/Hermite) is a justified exception (recognition, not reduction). |
@@ -59,30 +57,33 @@ measurement. Unverified items are marked **(unverified)**.
 | Complex (value) | `GaussianValue` (`src/core/gaussian_value.*`) | none at value layer | `numeric`, `algebra/complex` | **Single owner.** |
 | Complex (expression) | `src/algebra/complex.cpp` + `internal/complex_rules.cpp` | **(unverified)** overlap between the two | `simplify` | **Layer distinction justified; overlap unverified** (SC-31). |
 | Formatting | `src/core/format.cpp` (521 LOC) | `ui/` renderers (separate C layer, justified) | public `format` | **Single owner** (library). UI renderers are a different layer. |
-| UI shell / REPL | `ui/src/*.c` | `esp32/repl_nolib/src/ui/src/*.c` (vendored copy, drifted) | host REPL, ESP32 stub | **Two owners for one shell** (SC-33). Generate, don't fork. |
-| C↔C++ adapter | `ui/adapter/adapter_convert.cpp` | per-command adapters re-checking args **(unverified)** (SC-34) | host REPL | **Owner presumed; verify** (SC-34). |
+| UI shell / REPL | `ui/src/*.c` | `esp32/repl_nolib/src/ui/src/*.c` — **gerado por `esp32/sync_nolib_ui.sh` (T10.2), byte-idêntico; nunca editar à mão** | host REPL, ESP32 stub | **Single owner (SC-33 resolvido).** |
+| C↔C++ adapter | `ui/adapter/adapter_convert.cpp` | per-command adapters re-checking args (T10.3: checks de aridade por-op sem ganho em helper) | host REPL | **NO-ACTION (T10.3).** |
 
 ## 2. Achados da re-execução (baseline `d4fb3b4a`, 2026-12-25)
 
 Passes automatizados sobre a árvore atual: censo de 3.140 definições de
 função (heurística col-0), censo de nomes definidos em >1 arquivo, censo de
-618 declarações `SYMMATH_API` (zero sem uso fora de `include/`), cobertura
-medida em `build-cov` (41/41 verde; **86,5% linhas / 67,2% branches** em
-`src/`). Leituras profundas amostrais dos pares abaixo.
+API pública (**762 nomes únicos** com `SYMMATH_API` — o "618" da primeira
+passada contava outra coisa; ver `REACHABILITY_ANALYSIS.md`), cobertura
+medida em `build-cov` (41/41 verde; **81,2% linhas / 63,0% branches** em
+`src/` com o método corrigido do `CODE_COVERAGE_BASELINE.md` — o 86,5%
+anterior era artefato de soma de `.gcda` entre builds). Leituras profundas
+amostrais dos pares abaixo.
 
 | Responsabilidade | Dono atual | Competidor | Veredicto |
 |---|---|---|---|
-| Raiz n-ésima inteira exata (busca binária) | `solver::integer_nth_root` (`src/solver/solve.cpp:684`, com budget) | `src/linalg/vector_geometry.cpp:25` — mesma busca, sem budget, rejeita negativos de qualquer grau | **Duplicação real (SC-40).** Unificar no dono; o chamador de `vector_geometry` adota o budget. |
-| Raiz n-ésima racional exata | `src/solver/solve.cpp:700` (delegada a `integer_nth_root`) | `src/solver/algebraic.cpp:29` — versão autossuficiente, sem budget, guards distintos (índice<2, zero) | **Duplicação real (SC-40).** `algebraic.cpp` deve delegar ao dono. |
-| `literal_rational_of` (Add/Mul de literais racionais) | `src/algebra/arith_fold.cpp:486` | `src/core/equivalence.cpp:46` — **corpos byte-idênticos (25 linhas, diff vazio)** | **Duplicação real (SC-41).** Mover para dono único (`internal/` ou `core`) e delegar. |
-| `covered_kind` (pertinência a `kIdentitySurface`) | `src/internal/simplify_candidate.cpp:21` | `src/internal/trig_identities.cpp:34` — one-liner idêntico | **Duplicação trivial (SC-42).** Extrair para `fn_catalog`. |
-| `horner` (avaliação polinomial racional) | `src/internal/dense_rat_poly.cpp:27` (sobre `Dense`) | `src/algebra/expand_factor_detail.cpp:201` (sobre `std::vector<Rational>`) | **Mesmo algoritmo, containers distintos (SC-43).** Unificar sobre um span de `Rational` ou manter com justificativa de container. |
-| `collect_symbols` (coleta deduplicada) | `src/numeric/num_detail.cpp:926` (saída `vector<Identifier>`) | `src/solver/solve_detail.cpp:828` (saída `vector<Expression>*`) | **Mesma travessia, saídas distintas (SC-44).** Unificar com callback/visitor ou dono único + adaptador. |
+| Raiz n-ésima inteira exata (busca binária) | `detail::integer_nth_root` (`src/internal/rat_detail.cpp`, com budget) | — | **Dono único (SC-40, R2 executado).** `vector_geometry` delega com budget derivado de `bit_length`. |
+| Raiz n-ésima racional exata | `detail::rational_nth_root` (`src/internal/rat_detail.cpp`, delegada a `integer_nth_root`) | — | **Dono único (SC-40, R2 executado).** `algebraic` delega preservando seus guards (índice<2, negativo, zero). |
+| `literal_rational_of` (Add/Mul de literais racionais) | `detail::literal_rational_of` (`src/internal/rat_detail.cpp`) | — | **Dono único (SC-41, R1 executado).** `arith_fold` e `equivalence` delegam. |
+| `covered_kind` (pertinência a `kIdentitySurface`) | `internal::covered_kind` (`src/internal/fn_catalog.cpp`) | — | **Dono único (SC-42, R1 executado).** `trig_identities` e `simplify_candidate` delegam. |
+| `horner` (avaliação polinomial racional) | `densepoly::horner` (`src/internal/dense_rat_poly.cpp`, sobre `Dense`) | `src/linalg/eigen.cpp` `horner_tree` (sobre `Expression` — domínio distinto, mantido) | **Dono único (SC-43, R1 executado).** `expand_factor_detail` e `rational_shape` delegam a `densepoly::horner`. |
+| `collect_symbols` (coleta deduplicada) | `collect_symbol_nodes` template (`src/internal/ast_args.hpp`, callback) | — | **Travessia única (SC-44, R1 executado).** `num_detail` (saída `Identifier`, dedupe por identidade) e `solve_detail` (saída `Expression`, dedupe por igualdade) são adaptadores sobre o template. |
 | Positividade provável | `src/core/format.cpp:69` (exige expoente > 0 no Pow) | `src/calculus/limit_detail.cpp:926` (qualquer expoente racional de base positiva) | **Contratos divergentes (SC-45).** Não fundir sem decidir a semântica: o de `limit_detail` é matematicamente mais forte; o de `format` é conservador por design de impressão. Decisão de dono. |
 | Raiz racional exata (quadrado) | `detail::exact_sqrt` (`src/internal/sqrt_detail.cpp:23`) | `integrate.cpp:578` e `ode_special.cpp:161` — **re-verificado: delegações finas** (R2) | **Single owner.** Sem ação. |
 | Cota de Cauchy | `densepoly::cauchy_bound` (`src/internal/dense_rat_poly.cpp:17`) | `numeric/roots.cpp:168` — **re-verificado: delega** (converte mapa esparso → `Dense`, R7) | **Single owner.** Sem ação. |
 | `fold_pow` | três contratos distintos: exato (`arith_fold.cpp:537`), literal de potência inteira (`complex.cpp:154`), aproximação double (`structural.cpp:385`) | — | **Exceções justificadas.** Domínios e canais de ausência diferentes; não fundir. |
-| `collect_denominators` | `src/algebra/simplify_detail.cpp:325` (via `walk_denominators`) | `src/solver/trig_solve.cpp:641` (potência negativa de símbolo livre) | **Mesmo nome, responsabilidades distintas.** Renomear um (SC-46), não fundir. |
+| `collect_denominators` | `src/algebra/simplify_detail.cpp` (via `walk_denominators`) | `src/solver/trig_solve.cpp` `collect_negative_power_bases` (potência negativa de símbolo livre) | **Renomeado (SC-46, R4 executado); não fundir.** |
 | `subst_node`, `scale_by`, `eval_at`, `exact_power` | donos únicos por contrato (substituição simples vs bindings; escala exata vs plain; avaliador `EvVal` vs `fold_exact`) | — | **Exceções justificadas.** |
 | Integral indefinida não avaliada `intg(f, x)` | `FnKind::IndefiniteIntegral` — fallback em `src/solver/ode_exact.cpp` (`ode_unevaluated_primitive`); derivada FTC em `diff_fn` (`src/calculus/diff_detail.cpp`) | — | **Dono único (novo).** Porta de expressão barrada via `is_expression_op_name`; nó só nasce no solver. |
 | Apresentação de `nonzero(P)` como desigualdade | `try_format_nonzero_inequality` / `collect_nonzero_roots` (`src/core/format.cpp`) | — | **Dono único (novo).** Apresentação apenas; `Assumption` interno intocado. |

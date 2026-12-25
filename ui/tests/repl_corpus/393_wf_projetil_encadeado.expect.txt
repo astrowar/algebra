@@ -4,7 +4,7 @@ vx=v0*2^(1/2)/2[exato] 10 * 2^(1/2)
 vy=v0*2^(1/2)/2[exato] 10 * 2^(1/2)
 R=2*vx*vy/g[exato] 40.82
 T=2*vy/g[exato] 20 * 2^(1/2) * 5/49
-H=vy^2/(2*g)[exato] (10 * 2^(1/2))^2 * 5/98
+H=vy^2/(2*g)[exato] 10.20
 numv(R)[aproximado] ~40.816327
 numv(T)[aproximado] ~2.886150
 numv(H)[aproximado] ~10.204082

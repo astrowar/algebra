@@ -1,0 +1,4 @@
+lp_minimize([3,2], [[1,2],[2,1]], [6,8], [at_most, at_most])
+lp_maximize([1,1], [[1,1]], [4], [at_most])
+lp_minimize([1], [[1]], [2], [at_least])
+lp_maximize([1,1], [[1,1]], [4], [at_most, at_least])

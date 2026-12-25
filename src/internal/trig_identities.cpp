@@ -31,11 +31,6 @@ namespace {
 // is_number: versão única em ast_args.hpp.
 
 
-bool covered_kind(FnKind kind) {
-  // [CAT-C] conjunto identities via CATÁLOGO (TRA-10): kIdentitySurface = os MESMOS kinds do
-  // switch antigo (trig6 + 3 arcos + Exp + Log) — mesma pertinência ⇒ mesmo casamento.
-  return internal::fn_in_family(kind, internal::kIdentitySurface);
-}
 
 // flatten_add/flatten_mul: versões únicas em poly_canon.hpp.
 
@@ -114,7 +109,7 @@ std::optional<Expression> tangent_quotient_rule(const Expression& node) {
 
 bool has_identity_surface(const Expression& expression) {
   if (expression.is_null()) return false;
-  if (expression.type() == NodeType::Fn && covered_kind(expression.fn_kind())) return true;
+  if (expression.type() == NodeType::Fn && internal::covered_kind(expression.fn_kind())) return true;
   for (std::size_t i = 0; i < ast_arg_count(expression); ++i)
     if (has_identity_surface(ast_arg_at(expression, i))) return true;
   return false;
@@ -135,7 +130,7 @@ std::optional<Expression> trig_id_node_rule(const Expression& node, const Assump
     if (auto hit = special_value_rule(node)) return hit;
     return std::nullopt;
   }
-  if (!covered_kind(node.fn_kind())) return std::nullopt;
+  if (!internal::covered_kind(node.fn_kind())) return std::nullopt;
   if (auto hit = special_value_rule(node)) return hit;
   if (auto hit = pi_special_value_rule(node)) return hit;   // TRG-03: antes da Quociente de tan
   if (auto hit = extended_value_rule(node)) return hit;     // exp/log(±infinito)

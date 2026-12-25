@@ -1,3 +1,15 @@
+# Semantic Consolidation Audit — reconciliação (2026-12-25)
+
+**Status atual (HEAD `32b52bad`):** esta auditoria é o registro da campanha
+original (baseline `ea43dac7`). Todos os achados **SC-01…SC-37** foram
+resolvidos na campanha `TODO_CONSOLIDATION.md` (T0–T11) como **DONE** ou
+**NO-ACTION com evidência** — o status de cada um está no banner inserido
+logo abaixo de seu título (e resumido em `CONSOLIDATION_ROADMAP.md`,
+"Reconciliação dos lotes 0–11"). Os achados **SC-40…SC-46** nasceram da
+re-execução (baseline `d4fb3b4a`) e foram executados nos lotes R1–R6
+(2026-12-25), exceto SC-45 (decision-gated).
+Não re-despachar SC-01…SC-37 sem re-verificação individual.
+
 # Semantic Consolidation Audit — Repository-Wide
 
 Baseline: HEAD `ea43dac7` (campanha original). **Re-execução 2026-12-25**
@@ -18,7 +30,7 @@ Inventário medido (baseline `d4fb3b4a`, 2026-12-25):
 
 | Área | Arquivos | LOC | Cobertura (build-cov, 41/41) |
 |---|---|---|---|
-| `include/` + `src/` | 252 | 69.678 | **86,5% linhas / 67,2% branches** (gcovr sobre `src/`) |
+| `include/` + `src/` | 252 | 69.678 | **81,2% linhas / 63,0% branches** (gcovr sobre `src/`, método corrigido — o 86,5% original era artefato de soma de `.gcda`; ver `CODE_COVERAGE_BASELINE.md`) |
 | `ui/` (C/C++, sem build dirs) | 49 | 20.066 | não medida nesta passada (ver AUDIT_COVERAGE_MATRIX.md) |
 | `tests/` | 97 | 25.118 | — |
 | Definições de função (heurística col-0) | — | 3.140 | — |
@@ -38,9 +50,7 @@ raízes, `horner`, `collect_*`, `fold_pow`, `provably_positive`, `eval_at`,
 5 stubs honestos restantes — `ExpToTrig`, `FunctionExpand`,
 `ComplexExpand`, `LimitMultivariate`, `IntegrateOverRegion`), **G**
 (`canon_rat_*` dono único confirmado; tiers de prova de resíduo
-documentados), **H** (`ui/adapter` dividido; `eval_expression_op` ainda
-com 74 `if (name == …)`), **I** (censo de API pública sem uso: zero;
-`docs/TODO.md` citado por 22 arquivos mas inexistente).
+documentados), **H** (`ui/adapter` dividido; `eval_expression_op` convertida em tabela de handlers — R6 executado), **I** (censo de API pública sem uso: zero; citações a `docs/TODO.md` removidas — R5 executado).
 
 ### Achados novos (SC-40…SC-46)
 
@@ -57,8 +67,7 @@ com 74 `if (name == …)`), **I** (censo de API pública sem uso: zero;
 Re-verificações sem achado novo: delegações R2 (`exact_sqrt`) e R7
 (`cauchy_bound`) são finas e documentadas; `fold_pow` ×3 e
 `subst_node`/`scale_by`/`eval_at`/`exact_power` são exceções justificadas
-por contrato. `docs/TODO.md` inexistente citado por 22 arquivos (higiene,
-Batch R5 do roadmap). ROM: nenhum número novo medido nesta passada —
+por contrato. Batch R5 (citações a `docs/TODO.md` removidas) e R6 (`eval_expression_op` em tabela de handlers) executados em 2026-12-25. ROM: nenhum número novo medido nesta passada —
 todas as estimativas seguem *expected/unmeasured*.
 
 ## 0. Inventory summary
@@ -92,6 +101,8 @@ flagged BLOCKED-on-decision.
 ## Group 1 — Polynomial / rational kernels (the largest single opportunity)
 
 ### SC-01 — Five polynomial representations, three GCD/division families
+
+> **Status (reconciliação 2026-12-25, HEAD `32b52bad`)**: DONE (núcleo) — T6.1: `DensePoly` alias de `densepoly::Dense`; `poly_divrem.hpp` único loop Euclidean. GCDs não fundidos por desenho.
 - **Pass:** C, D, G, H. **Granularity:** module / algorithm. **Confidence:** High.
 - **Locations:** `src/internal/poly_canon.cpp` (`CanonPoly`, `canon_poly_mul`, `division_step`,
   `rational_gcd`, `poly_constant_content`); `src/internal/dense_rat_poly.cpp`
@@ -131,6 +142,8 @@ flagged BLOCKED-on-decision.
   does not re-encode `rat_*` wrappers.
 
 ### SC-02 — `rat_*` arithmetic wrappers re-implemented per TU
+
+> **Status (reconciliação 2026-12-25, HEAD `32b52bad`)**: DONE (parcial) — T1.4: `abs_ratio`/`pv_abs` delegam a `detail::rat_abs`; `canon_rat_*` já era dono único.
 - **Pass:** A, C, G. **Granularity:** function. **Confidence:** High.
 - **Locations:** `src/internal/poly_canon.cpp:34–68` (`rat_one`, `rat_neg`, `rat_add`,
   `rat_mul`, `rat_div`, `canon_rat_add/sub/neg/mul/div` — the latter six are thin
@@ -153,6 +166,8 @@ flagged BLOCKED-on-decision.
   (prerequisite for SC-01).
 
 ### SC-03 — Nonzero / sign canonicalization split across three owners
+
+> **Status (reconciliação 2026-12-25, HEAD `32b52bad`)**: Parcial — T11.1: `Assumptions::has_negative` adicionado e `assumption_declares_negative` removido; `nonzero_canon` segue dono da prova de não-nulo. Auditoria completa de autoridade de sinal não executada.
 - **Pass:** C, G. **Granularity:** function. **Confidence:** Medium.
 - **Locations:** `src/internal/nonzero_canon.{cpp,hpp}`; `src/internal/poly_canon.cpp:1135`
   (`is_zero_term`); `src/core/assumptions.cpp` (`has_even`, sign predicates);
@@ -171,6 +186,8 @@ flagged BLOCKED-on-decision.
   before implementation — not completed line-by-line in this audit.
 
 ### SC-04 — Atom interning / key construction duplicated in `poly_canon`
+
+> **Status (reconciliação 2026-12-25, HEAD `32b52bad`)**: NO-ACTION — T11.5: `atom_of` já internava via registro global.
 - **Pass:** A, C. **Granularity:** function. **Confidence:** Medium.
 - **Locations:** `src/internal/poly_canon.cpp:99–217` (`append_numeric_bits`,
   `append_args_key`, `append_leaf_key`, `append_node_key`, `derive_atom_id`);
@@ -192,6 +209,8 @@ flagged BLOCKED-on-decision.
 ## Group 2 — Numeric conversion & sampling
 
 ### SC-05 — Linear-form extraction re-implemented outside `linear_form`
+
+> **Status (reconciliação 2026-12-25, HEAD `32b52bad`)**: NO-ACTION — T3.1: `affine_shape` é racional-only por desenho; migração enfraqueceria recusas.
 - **Pass:** C, D. **Granularity:** algorithm. **Confidence:** High.
 - **Locations:** Owner: `src/internal/linear_form.{cpp,hpp}` (`linear_form`, `decompose`).
   Consumers confirmed: `src/inequalities/transformations.cpp`, `src/solver/solve_detail.cpp`,
@@ -213,6 +232,8 @@ flagged BLOCKED-on-decision.
   **Priority:** P1.
 
 ### SC-06 — `try_rational` / rational-entry extraction (already partially unified)
+
+> **Status (reconciliação 2026-12-25, HEAD `32b52bad`)**: NO-ACTION — T11.5: `try_rational()` é a própria API pública.
 - **Pass:** C. **Granularity:** function. **Confidence:** High (mostly *good* news).
 - **Locations:** `src/internal/rat_detail.cpp:63–107` (`try_rational_entry`,
   `try_rational_vector`, `try_rational_grid`); name census shows `try_rational` ×3.
@@ -223,6 +244,8 @@ flagged BLOCKED-on-decision.
   close as no-action. **Priority:** P3 / close-out check.
 
 ### SC-07 — Three `rational_to_double` implementations, one already superseded
+
+> **Status (reconciliação 2026-12-25, HEAD `32b52bad`)**: DONE — T9.1/T9.2: duplicata estática removida; dono único `num_detail::rational_to_double`.
 - **Pass:** C, G. **Granularity:** function. **Confidence:** High.
 - **Locations:** (1) `src/numeric/num_detail.cpp:389` — delegates to `rational_double`,
   `nullopt` when non-finite (owner, correct); (2) `src/core/numeric_core.cpp:76` —
@@ -242,6 +265,8 @@ flagged BLOCKED-on-decision.
   case (2) mishandles). **Risk:** Medium (layering). **Priority:** P1, decision-gated.
 
 ### SC-08 — `same_var` / variable-identity predicate duplicated 4+ times
+
+> **Status (reconciliação 2026-12-25, HEAD `32b52bad`)**: DONE — T1.1: wrappers `same_var` puros removidos (→ `expr_equal`); `num_detail` retido por guardar nulls/simbolo.
 - **Pass:** A, C. **Granularity:** function. **Confidence:** High.
 - **Locations:** `src/calculus/diff_detail.cpp:20`, `src/calculus/limit_detail.cpp:21`
   (both `return expr_equal(a, b);`), `src/numeric/num_detail.cpp:138`,
@@ -258,6 +283,8 @@ flagged BLOCKED-on-decision.
 ## Group 3 — Integration (largest TU family; do not merge blindly)
 
 ### SC-09 — `substitute` is already single-owner (positive finding, verify only)
+
+> **Status (reconciliação 2026-12-25, HEAD `32b52bad`)**: NO-ACTION — T11.5: `substitute` já é dono único (`structural.cpp`).
 - **Pass:** C, H. **Granularity:** module. **Confidence:** High.
 - **Assessment:** `src/algebra/structural.cpp:217–272` owns all `substitute`
   overloads (vector, single, `GuardedExpression`); `src/numeric/optimize.cpp:45`
@@ -266,6 +293,8 @@ flagged BLOCKED-on-decision.
   belong to SC-07.
 
 ### SC-10 — `degree` / leading-term / content queries split between `polynomial.cpp`
+
+> **Status (reconciliação 2026-12-25, HEAD `32b52bad`)**: DONE (núcleo) — T6.1 (divrem compartilhado); queries de grau/conteúdo não fundidas (representações distintas).
 ### and local readers
 - **Pass:** C, G. **Granularity:** function. **Confidence:** Medium.
 - **Locations:** Public `degree` only in `src/algebra/polynomial.cpp:543`
@@ -283,6 +312,8 @@ flagged BLOCKED-on-decision.
   to confirm refusal semantics match.
 
 ### SC-11 — `integrate.cpp` (4,038 LOC) vs `integ_detail.cpp` (2,150 LOC) vs
+
+> **Status (reconciliação 2026-12-25, HEAD `32b52bad`)**: NO-ACTION — T7.1: `pick_liate` já delega a `liate_rank`; `row_atan*` são leitores distintos.
 ### `integ_closure` / `integ_radical` / `integ_trigpow` / `calc_detail`
 - **Pass:** B, C, D, E, H. **Granularity:** module / pipeline. **Confidence:** High.
 - **Locations:** `src/calculus/integrate.cpp` (row dispatch: `row_*` functions,
@@ -311,6 +342,8 @@ flagged BLOCKED-on-decision.
   REPL corpus cases 64–84, 335–349. **Risk:** Medium. **Priority:** P1.
 
 ### SC-12 — Pole / interior-singularity detection in three places
+
+> **Status (reconciliação 2026-12-25, HEAD `32b52bad`)**: NO-ACTION — T7.2: detecção de polos já é dono único (`pole_conditions`/`has_interior_pole`).
 - **Pass:** C, F. **Granularity:** algorithm. **Confidence:** Medium.
 - **Locations:** `src/calculus/integ_detail.cpp:775–1289` (`collect_poles`,
   `node_collect_poles`, `node_has_interior_pole`, `has_interior_pole`,
@@ -330,6 +363,8 @@ flagged BLOCKED-on-decision.
   **Priority:** P2.
 
 ### SC-13 — Definite-integral folding re-checks the primitive
+
+> **Status (reconciliação 2026-12-25, HEAD `32b52bad`)**: NO-ACTION — T7.3: verificação definitiva é oráculo único (`verified_primitive`).
 - **Pass:** E, F. **Granularity:** pipeline. **Confidence:** Medium.
 - **Locations:** `src/calculus/integrate.cpp` definite path (`improper_primitive`,
   `proper_primitive`, `row_rational`) + `src/calculus/calc_detail.cpp`.
@@ -344,6 +379,8 @@ flagged BLOCKED-on-decision.
   remove verification entirely. **Priority:** P2 (investigate first).
 
 ### SC-14 — `read_poly` / `ExprPoly` vs `DensePoly` vs `CanonPoly` in `integ_detail`
+
+> **Status (reconciliação 2026-12-25, HEAD `32b52bad`)**: DONE (núcleo) — T6.1: `DensePoly` alias; `ExprPoly`/`CanonPoly` mantidos (invariantes distintos).
 - **Pass:** G, D. **Granularity:** representation. **Confidence:** High.
 - **Locations:** `src/calculus/integ_detail.cpp:665–734` (`ExprPoly`, `read_poly`,
   `at_coeff`, `tally_product`); `dense_rat_poly` (`DensePoly`); `poly_canon`
@@ -364,6 +401,8 @@ flagged BLOCKED-on-decision.
 ## Group 4 — Solver / ODE
 
 ### SC-15 — `limit_detail.cpp` (2,166 LOC) re-implements polynomial/root machinery
+
+> **Status (reconciliação 2026-12-25, HEAD `32b52bad`)**: NO-ACTION — T7.3: `limit_detail` já usa `cancel()` + `canon_poly_div`.
 - **Pass:** C, D. **Granularity:** algorithm. **Confidence:** Medium.
 - **Locations:** `src/calculus/limit_detail.cpp` (uses `gcd` — grep hit at file
   level); `src/calculus/limit.cpp` (52 LOC public shell).
@@ -376,6 +415,8 @@ flagged BLOCKED-on-decision.
   SC-01 kernel. **Priority:** P2, investigate-first.
 
 ### SC-16 — `solve.cpp` (1,772 LOC) vs `solve_detail.cpp` (878 LOC): one kernel,
+
+> **Status (reconciliação 2026-12-25, HEAD `32b52bad`)**: NO-ACTION — T11.5: layering `solve`/`solve_detail` verificado bom.
 ### two layers (verify, mostly good)
 - **Pass:** B, C, D. **Granularity:** module. **Confidence:** High.
 - **Assessment:** `solve.cpp` header comment states the design: ready-made
@@ -387,6 +428,8 @@ flagged BLOCKED-on-decision.
   enumerator exists; if found, migrate to `solve_detail`. **Priority:** P3 close-out.
 
 ### SC-17 — `solve` dispatch: equation-set extraction repeated per family
+
+> **Status (reconciliação 2026-12-25, HEAD `32b52bad`)**: NO-ACTION — T11.2: `normalize_equation` já é a única entrada de normalização.
 - **Pass:** F, C. **Granularity:** control flow. **Confidence:** Medium.
 - **Locations:** `src/solver/solve.cpp` (`normalize_equation`, `collect_equality_system`,
   `extract_one_equation`, `solve_without_rows`, `sld05_*` helpers),
@@ -400,6 +443,8 @@ flagged BLOCKED-on-decision.
   renames are free). **Risk:** Medium. **Priority:** P2.
 
 ### SC-18 — ODE families: classification → solver dispatch with per-family
+
+> **Status (reconciliação 2026-12-25, HEAD `32b52bad`)**: NO-ACTION — T8.1: classificadores já consomem `spec.coeffs` pré-extraídos.
 ### re-derivation of order/leading-coefficient
 - **Pass:** C, D, F. **Granularity:** algorithm. **Confidence:** Medium.
 - **Locations:** `src/solver/ode_classify.cpp` (807 LOC), `ode_families.cpp` (772),
@@ -420,6 +465,8 @@ flagged BLOCKED-on-decision.
   **Risk:** Medium. **Priority:** P1 (after SC-05).
 
 ### SC-19 — Trig solve: mono-folder vs affine-folder twin (already partly fixed)
+
+> **Status (reconciliação 2026-12-25, HEAD `32b52bad`)**: NO-ACTION — T8.2: `read_affine` (simbólico) ≠ `affine_shape` (racional).
 - **Pass:** B, D. **Granularity:** algorithm. **Confidence:** High.
 - **Evidence:** `docs/size_ledger.md` §9 (Round 2, R2-TRG-4) already merged the
   mono/affine twin skeletons into `trig_family_folder(..., bool affine_argument, ...)`.
@@ -432,6 +479,8 @@ flagged BLOCKED-on-decision.
   **Priority:** P2.
 
 ### SC-20 — Four independent fixed-point / rewrite loops
+
+> **Status (reconciliação 2026-12-25, HEAD `32b52bad`)**: DONE (parcial por desenho) — T5.1: `src/internal/iterate.hpp` (`iterate_until_stable`) usado por `patterns`/`composition`; `rules`/`simplify` fora (orçamentos distintos).
 - **Pass:** B, F. **Granularity:** control flow. **Confidence:** High.
 - **Locations:** `src/algebra/simplify.cpp:601` (hardcoded `for (int pass = 0; pass < 4; ++pass)`,
   termination by "cost non-negative + pass ceiling"); `src/engine/rules.cpp:341–472`
@@ -461,6 +510,8 @@ flagged BLOCKED-on-decision.
   `simplify.cpp`.
 
 ### SC-21 — `rules.cpp::is_zero` and the `integer_literal` predicate family
+
+> **Status (reconciliação 2026-12-25, HEAD `32b52bad`)**: NO-ACTION — T1.2: `integer_literal` já é dono único em `rules.cpp`.
 - **Pass:** C. **Granularity:** function. **Confidence:** High.
 - **Locations:** `src/engine/rules.cpp:112` (`is_zero` → `integer_literal(e, 0)`);
   `src/internal/ast_args.cpp:22` (`expr_equal(expr, number(value))`); `src/core/*`.
@@ -476,6 +527,8 @@ flagged BLOCKED-on-decision.
 ## Group 5 — Failure / status channels
 
 ### SC-22 — `pattern_match` is disabled by default and partially duplicated by `engine/patterns`
+
+> **Status (reconciliação 2026-12-25, HEAD `32b52bad`)**: DONE — T2.1: `pattern_match` removido (módulo, teste e `add_test`); opção mantida inerte.
 - **Pass:** H, I. **Granularity:** module. **Confidence:** High.
 - **Locations:** `CMakeLists.txt:25` (`SYMMATH_PATTERN_MATCH_ENABLED` default
   **OFF**); `src/internal/pattern_match.{cpp,hpp}` (624 + 151 LOC);
@@ -494,6 +547,8 @@ flagged BLOCKED-on-decision.
   Low on intent.
 
 ### SC-23 — `trace` subsystem: compiled out by default, string-heavy when on
+
+> **Status (reconciliação 2026-12-25, HEAD `32b52bad`)**: NO-ACTION — T11.5: `trace` medido e recusado (`docs/size_ledger.md` §8.4).
 - **Pass:** F, H. **Granularity:** module. **Confidence:** Medium.
 - **Locations:** `src/internal/trace.{cpp,hpp}` (52 + 68 LOC) + `TRACE_STEP` /
   `TRACE_*` macros scattered through `roots.cpp`, `ode.cpp`, `limit_detail.cpp`.
@@ -502,6 +557,8 @@ flagged BLOCKED-on-decision.
   prevent re-investigation. **Priority:** none.
 
 ### SC-24 — Numeric ODE: RK4 / adaptive RK / Adams share stage machinery but
+
+> **Status (reconciliação 2026-12-25, HEAD `32b52bad`)**: NO-ACTION — T11.4: `advance_stepper` já é o helper compartilhado de aceitação RK.
 ### not step acceptance
 - **Pass:** D, E. **Granularity:** algorithm. **Confidence:** Medium.
 - **Locations:** `src/numeric/ode.cpp` (1,049 LOC): `rk4_stages` (235),
@@ -518,6 +575,8 @@ flagged BLOCKED-on-decision.
   **Priority:** P2, investigate-first.
 
 ### SC-25 — `roots.cpp`: bisection and Newton share sampling but not bracket/witness logic
+
+> **Status (reconciliação 2026-12-25, HEAD `32b52bad`)**: NO-ACTION — T11.4: uma família `witness_result`/`BracketWitness` cobre bisseção e Newton.
 - **Pass:** D, E. **Granularity:** algorithm. **Confidence:** Medium.
 - **Locations:** `src/numeric/roots.cpp` (760 LOC): bisection (86–140),
   `newton_once` (470), `newton_component` (619), `witness_result`.
@@ -527,6 +586,8 @@ flagged BLOCKED-on-decision.
   sampling helper is the prerequisite).
 
 ### SC-26 — `inequality_solve.cpp`: verbatim duplicate comparator + local failure mapping
+
+> **Status (reconciliação 2026-12-25, HEAD `32b52bad`)**: DONE — T1.3: comparadores `CriticalBoundary` unificados em `boundary_less()` file-static.
 - **Pass:** A, F. **Granularity:** function. **Confidence:** High.
 - **Locations:** `src/inequalities/inequality_solve.cpp:311` and `:598` — the
   *only* near-verbatim duplicate body in the whole codebase (normalized-hash
@@ -543,6 +604,8 @@ flagged BLOCKED-on-decision.
   **Risk:** Low. **Priority:** P0 (item 1), P2 (item 2, decision-gated).
 
 ### SC-27 — Four failure vocabularies: `FailureKind` / `Status` / `Trap` / `Result` / domain statuses
+
+> **Status (reconciliação 2026-12-25, HEAD `32b52bad`)**: NO-ACTION — T11.5: unificar vocabulários de falha violaria o contrato de honestidade publicado.
 - **Pass:** F, H. **Granularity:** architecture. **Confidence:** High (facts),
   Medium (remedy).
 - **Locations:** `include/symmath/core/failure.hpp` (`FailureKind`, `FrontierReport`);
@@ -567,6 +630,8 @@ flagged BLOCKED-on-decision.
 ## Group 6 — Representation / canonicalization
 
 ### SC-28 — `expand` / `arith_fold` / `simplify_detail`: three fold/expand engines
+
+> **Status (reconciliação 2026-12-25, HEAD `32b52bad`)**: NO-ACTION — T11.3: `arith_fold` é o motor de folds; `simplify_detail` é a camada CanonPoly — não são duplicatas.
 - **Pass:** B, C, D. **Granularity:** algorithm. **Confidence:** Medium.
 - **Locations:** `src/algebra/expand.cpp` (481), `src/algebra/arith_fold.cpp` (588),
   `src/algebra/simplify_detail.cpp` (353), `src/algebra/expand_factor_detail.cpp` (585),
@@ -584,6 +649,8 @@ flagged BLOCKED-on-decision.
   **Risk:** Medium. **Priority:** P2, investigate-first.
 
 ### SC-29 — Linear algebra: `rat_detail` (exact Gauss) vs `linalg/solve.cpp` vs
+
+> **Status (reconciliação 2026-12-25, HEAD `32b52bad`)**: NO-ACTION — T4.2/T4.3: `mat04_*` é eliminação paramétrica; `eigen` já reusa `rat_detail`.
 ### `eigen.cpp` vs `lp_detail` (simplex)
 - **Pass:** C, D, H. **Granularity:** algorithm. **Confidence:** High.
 - **Locations:** `src/internal/rat_detail.cpp:16–249` (`normalize_pivot_row`,
@@ -609,6 +676,8 @@ flagged BLOCKED-on-decision.
   must add coverage evidence first). **Risk:** Medium. **Priority:** P1.
 
 ### SC-30 — Series: `series.cpp` (1,212) vs `series_extensions.cpp` (248) vs
+
+> **Status (reconciliação 2026-12-25, HEAD `32b52bad`)**: NO-ACTION — T11.5: `series.cpp` dona das tabelas; `series_extensions` é extensão aditiva.
 ### Taylor rows inside `integrate.cpp`/`limit_detail.cpp`
 - **Pass:** D, E. **Granularity:** algorithm. **Confidence:** Medium.
 - **Locations:** `src/calculus/series.cpp`, `src/calculus/series_extensions.cpp`
@@ -619,6 +688,8 @@ flagged BLOCKED-on-decision.
   investigate-first. Do not touch until SC-11 lands.
 
 ### SC-31 — Complex numbers: `GaussianValue` vs `algebra/complex.cpp` vs
+
+> **Status (reconciliação 2026-12-25, HEAD `32b52bad`)**: NO-ACTION — T11.5: `GaussianValue` (valor) vs `algebra/complex.cpp` (expressão) — divisão justificada.
 ### `internal/complex_rules.cpp`
 - **Pass:** C, G. **Granularity:** representation. **Confidence:** Medium.
 - **Locations:** `include/symmath/core/gaussian_value.hpp` + `src/core/gaussian_value.cpp`
@@ -632,6 +703,8 @@ flagged BLOCKED-on-decision.
   distinction is explicit rather than assumed.
 
 ### SC-32 — Small utilities: `small_sort`, `flat_hash_map`, `canon_flat_map`,
+
+> **Status (reconciliação 2026-12-25, HEAD `32b52bad`)**: NO-ACTION — T11.5: `canon_flat_map` (ordenado) vs `flat_hash_map` (não ordenado) — contratos distintos.
 ### `text`, `walk`, `ast_args`
 - **Pass:** A, B. **Granularity:** function. **Confidence:** Medium.
 - **Assessment:** `src/internal/small_sort.hpp` (25 LOC) and the two map types
@@ -646,6 +719,8 @@ flagged BLOCKED-on-decision.
 ## Group 7 — UI / adapter / esp32
 
 ### SC-33 — `esp32/repl_nolib` is a divergent vendored copy of `ui/`
+
+> **Status (reconciliação 2026-12-25, HEAD `32b52bad`)**: DONE — T10.1/T10.2: `esp32/sync_nolib_ui.sh` regenera a UI de `ui/` (byte-idêntico); divergências eram drift.
 - **Pass:** A, H, I. **Granularity:** module. **Confidence:** High.
 - **Locations:** `ui/src/*.c` (6,264 LOC C) vs `esp32/repl_nolib/src/ui/src/*.c`
   (12,689 LOC incl. copies); `ui/include/sym/*` vs `esp32/repl_nolib/src/ui/inc/sym/*`.
@@ -669,6 +744,8 @@ flagged BLOCKED-on-decision.
   is intentional ESP32-specific behavior rather than drift — diff review first.
 
 ### SC-34 — Adapter layer: `adapter_ops.cpp` (2,433 LOC) vs `adapter_expr_ops.cpp`
+
+> **Status (reconciliação 2026-12-25, HEAD `32b52bad`)**: NO-ACTION — T10.3: checks de aridade por-op sem ganho em helper.
 ### (1,424) vs `adapter_dsolve.cpp` (877) — conversion duplication
 - **Pass:** C, H. **Granularity:** module. **Confidence:** Medium.
 - **Locations:** `ui/adapter/*.cpp` (5,500+ LOC total); `adapter_common.h` (217).
@@ -688,6 +765,8 @@ flagged BLOCKED-on-decision.
 ## Cross-cutting findings
 
 ### SC-35 — Budget / resource accounting re-implemented per engine
+
+> **Status (reconciliação 2026-12-25, HEAD `32b52bad`)**: NO-ACTION — T11.5: `over_memory_estimate` é o único helper de budget (14 call sites).
 - **Pass:** E, F. **Granularity:** control flow. **Confidence:** Medium.
 - **Locations:** `CanonBudget` (poly_canon), `ResourceLimits` (engine), `stack_budget`
   (44 LOC), `over_memory_estimate` (rules/composition/patterns), per-TU
@@ -703,6 +782,8 @@ flagged BLOCKED-on-decision.
   **Priority:** P3.
 
 ### SC-36 — `expr_equal` vs structural equality vs `simplify`-then-compare
+
+> **Status (reconciliação 2026-12-25, HEAD `32b52bad`)**: NO-ACTION — T11.5: `canon_rat_functions_equal` é o dono da igualdade racional (17 call sites).
 - **Pass:** C, F. **Granularity:** decision. **Confidence:** Medium.
 - **Locations:** `src/core/expression.cpp:294` (`operator==` → `expr_equal`),
   `src/internal/poly_canon.cpp:1099` (`canon_rat_functions_equal`),
@@ -714,6 +795,8 @@ flagged BLOCKED-on-decision.
   it is the single structural-equality authority (good).
 
 ### SC-37 — Dead / unreachable code: none confirmed
+
+> **Status (reconciliação 2026-12-25, HEAD `32b52bad`)**: NO-ACTION — T11.5: nenhum código morto confirmado (só helpers file-static de uso único).
 - **Pass:** I. **Granularity:** function. **Confidence:** Medium.
 - **Evidence:** The unused-definition census (grep-count ≤ 2 across all source
   trees) returned ~450 names, but nearly all are file-static helpers called once
