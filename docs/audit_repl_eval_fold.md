@@ -167,7 +167,7 @@ consistente do modelo de expansão de valores.
 normalização DECL-FIRST `y(x)` → `y`. A isenção de `kind 1` do sombreamento
 restaurou os 4 sem tocar nos goldens.
 
-**Gap de cobertura:** fechado na Fase 1 do refactor (`docs/refactor_repl_plan.md`):
+**Gap de cobertura:** fechado na Fase 1 do refactor (`docs/archive/refactor_repl_plan.md`):
 pins 382–385 do corpus fixam os casos acima e `guard_designators_match_expected`
 em `test_universal_expr` trava a tabela designadora nos dois sentidos.
 

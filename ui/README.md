@@ -80,7 +80,9 @@ cmake --build ui/build-adapter
 # as 8 suítes C99 + smoke_adapter + test_regressions_c45 (pins da camada de adaptador).
 ```
 
-Estado medido em HEAD: `ctest --test-dir ui/build-adapter` → 10/10 verde.s
+Estado medido em HEAD: `ctest --test-dir ui/build` (núcleo C99, sem adaptador) → 9/10
+(`test_session` espera o banner antigo "86 funcs"; o catálogo tem 123 funções).
+`ctest --test-dir ui/build-adapter` → 383/394 (ver "Estado medido" abaixo).
 
 ### Exe autocontido (`SMU_STATIC_LINK`, padrão ON sob MinGW)
 
@@ -160,15 +162,20 @@ redesenha com CR/espaços/backspace — funciona em terminal burro).
   condições do motor nunca descartadas; recusa fala só o que o motor disse.
 ## Estado medido (dez/2026) — drift de goldens do adapter
 
-`ctest --test-dir ui/build-adapter` (adapter ligado contra a lib atual): 7 falhas
-**pré-existentes, de goldens defasados — não de regressão do motor** (o motor
-melhorou depois dos goldens: `intg(erf)`, contagem de funções do banner, etc.).
+`ctest --test-dir ui/build-adapter` (adapter ligado contra a lib atual): 11 falhas
+**pré-existentes, de goldens defasados — não de regressão do motor** (confirmadas
+numa árvore limpa; o motor melhorou depois dos goldens: `intg(erf)`, contagem de
+funções do banner, `numv` residuo/binding, `nonzero` como desigualdade, etc.).
 Atualizar as expectativas exige o fluxo de corpus, não edição de código:
 
 - `test_session` (banner espera "86 funcs")
 - `test_regressions_c45`
+- `repl_corpus_117_numv_residuo_funcao`
+- `repl_corpus_120_numv_binding_sessao`
+- `repl_corpus_123_numv_composta_mista`
 - `repl_corpus_359_bigint_recusa_nomeada`
 - `repl_corpus_393_wf_projetil_encadeado`
 - `repl_corpus_400_wf_equilibrio_estrutura`
+- `repl_corpus_439_op_especiais`
 - `repl_corpus_441_calc_especiais`
 - `repl_corpus_444_solve_trig_coeficiente`

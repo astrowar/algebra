@@ -31,12 +31,12 @@ maquinaria nova quando o problema é uma conexão ausente entre componentes:
 | `STALE_CORPUS` | Golden/pin defasado (C). |
 | `ARCHITECTURAL_DECISION` | Decisão registrada, não gap (D). |
 
-## Fila de correção (bugs) — status: **na fila, não implementado**
+## Fila de correção (bugs) — status: **fechada, exceto B3 (parcial)**
 
-Classificação consolidada da revisão: A1 e A6 estão corrigidos; os demais
-bugs abaixo foram postos na fila (a implementação foi adiada para depois de
-uma análise de estrutura do código-fonte — funções grandes, design e
-reaproveitamento — para que as correções nasçam já sobre trechos legíveis).
+Classificação consolidada da revisão: A1–A6, B1 (canal de recusa), B2 e B4
+estão corrigidos (medido por probes contra o motor rebuildado; os detalhes
+das seções abaixo registram o antes/depois). Só B3 permanece aberto, na fatia
+p=0 fechada e o restante na fila.
 
 | Prioridade | Item | Natureza | Escopo da correção (pré-analisado) |
 |---|---|---|---|
@@ -76,20 +76,22 @@ numv(999) → ~999.000000      numv(1/2) → ~0.500000      numv(pi) → ~3.1415
 
 Goldens 33 e 121 re-pinados; `INDEX.md` atualizado.
 
-### A2. `sqrt(4)` — **na fila** não dobra para `2` em `simplify`/`eq`
+### A2. `sqrt(4)` não dobrava para `2` em `simplify`/`eq` — **corrigido**
 
-A raiz quadrada de um literal racional cujo resultado é racional não é
-reduzida: `simplify(sqrt(4))` devolve `4^(1/2)` e `eq(sqrt(4), 2)` fica
-indeciso. Isso é inconsistente: a integração de `sqrt(4)*x` **já** dobra
-internamente e devolve `x² + C` — a mesma dobra existe, só não está ligada
-nas faces `simplify`/`eq`. Consequência prática: testes de equivalência
-(baseados em `eq`) não reconhecem `sqrt(4) = 2`, e oráculos de mutação
-precisam contornar o caso.
+A raiz quadrada de um literal racional cujo resultado é racional não era
+reduzida: `simplify(sqrt(4))` devolvia `4^(1/2)` e `eq(sqrt(4), 2)` ficava
+indeciso. Inconsistente: a integração de `sqrt(4)*x` **já** dobrava
+internamente e devolvia `x² + C` — a mesma dobra existia, só não estava
+ligada nas faces `simplify`/`eq`.
 
-**Fix**: dobra de `Rational^(1/m)` quando o radicando é potência perfeita
-de ordem `m` (mesma maquinaria que a integração já usa).
+**Corrigido**: dobra de `Rational^(1/m)` quando o radicando é potência
+perfeita de ordem `m` (mesma maquinaria que a integração já usa). Medido:
 
-### A3. `intg(1/(1 + a·x²), x)` só fecha para `a` racional
+```
+simplify(sqrt(4)) → 2          eq(sqrt(4), 2) → <decidido> verdadeiro
+```
+
+### A3. `intg(1/(1 + a·x²), x)` só fechava para `a` racional — **corrigido**
 
 A primitiva de `1/(1+x²)` é `arctan(x)`. Por substituição `t = √a·x`, para
 qualquer `a > 0` vale
@@ -98,32 +100,42 @@ qualquer `a > 0` vale
 ∫ dx/(1 + a·x²) = (1/√a) · arctan(√a·x) + C
 ```
 
-e o motor já faz isso para `a` **racional** (`intg(1/(1+2·x²))` fecha).
-Mas para `a` transcendental (`e`, `π`, `cos(2)` em módulo) a rota exige
-coeficiente racional e recusa com `no_verified_primitive`. Para `a < 0`
+e o motor só fazia isso para `a` **racional** (`intg(1/(1+2·x²))` fechava).
+Para `a` transcendental (`e`, `π`, `cos(2)` em módulo) a rota exigia
+coeficiente racional e recusava com `no_verified_primitive`. Para `a < 0`
 (por exemplo `cos(2) ≈ −0,416`) a primitiva correta é em `artanh` (ou na
 forma logarítmica `log((1+√(−a)·x)/(1−√(−a)·x))`); o catálogo de funções
 não tem `artanh`, mas a forma logarítmica usa apenas `log`, já presente.
 
+**Corrigido** (`row_atan_transcendental_coeff`: atan/log de uma só família
+de radical, sinal por `numv_eval`). Medido:
+
 ```
 intg(1/(1+2*x^2), x)      → fecha (arctan)
-intg(1/(1+e*x^2), x)      → recusado   (a > 0 transcendental: erro de design)
-intg(1/(1+cos(2)*x^2), x) → recusado   (a < 0: falta rota log/artanh)
+intg(1/(1+e*x^2), x)      → fecha (arctan): e^(-1/2) * arctan(e^(1/2) * x) + C
+intg(1/(1+cos(2)*x^2), x) → fecha (forma logarítmica em (-cos(2))^(-1/2))
 ```
 
-### A4. `numv` não avalia `sqrt(-1)` nem `exp` de argumento complexo
+### A4. `numv` não avaliava `sqrt(-1)` nem `exp` de argumento complexo — **corrigido**
 
-`numv(sqrt(-1))` devolve ausência e `numv(exp(I*pi/2))` recusa. Ambos são
-computáveis: `√(−1) = I` (principal) e `exp(I·π/2) = I`. A potência
+`numv(sqrt(-1))` devolvia ausência e `numv(exp(I*pi/2))` recusava. Ambos
+são computáveis: `√(−1) = I` (principal) e `exp(I·π/2) = I`. A potência
 fracionária de base negativa com denominador ímpar (única forma real de
 raiz de negativo) e a exponencial de argumento puramente imaginário não
-têm ramo no avaliador numérico.
+tinham ramo no avaliador numérico.
 
-### A5. `eq` não decide identidades com `I` via raiz/exponencial
+**Corrigido** (potência principal + `exp` complexo no `numv`; porta CMD
+declarava ausência antes de tentar `numv_eval`). Medido: ambos devolvem
+`~0.000000+~1.000000I` com cota de erro declarada.
 
-`eq(sqrt(-1), I)` e `eq(exp(I*pi/2), I)` ficam indecisos. É consequência
-de A2/A4: o oráculo de equivalência não prova essas identidades porque as
-dobras que as sustentam não existem. Segue A2/A4.
+### A5. `eq` não decidia identidades com `I` via raiz/exponencial — **corrigido**
+
+`eq(sqrt(-1), I)` e `eq(exp(I*pi/2), I)` ficavam indecisos. Era consequência
+de A2/A4: o oráculo de equivalência não provava essas identidades porque
+as dobras que as sustentam não existiam.
+
+**Corrigido** (ramo principal no `equivalent`). Medido: ambos devolvem
+`<decidido> verdadeiro`.
 
 ### A6. `solve(exp(x) == x+1)` publicava `x=0` duplicado — **corrigido**
 
@@ -164,15 +176,13 @@ restrições simultaneamente. O ótimo *restrito* pode ser diferente do
 restrição `x ≥ 2`, o mínimo viável é `x = 2` (o ótimo fica na fronteira).
 
 **O que o motor faz hoje.** Se a lista de restrições é **não vazia**, a
-chamada devolve **nenhum resultado** (status "não convergido", falha
-"não suportado", sem ponto, sem valor). O método de busca não tem
+chamada devolve **nenhum resultado** — mas a recusa agora carrega o
+motivo nomeado `OptimizationResult::reason = "unsupported_constraints"`
+(corrigido; distinto de `NotConverged`). O método de busca ainda não tem
 mecanismo algum de viabilidade: ele só avalia a função objetivo nos
 pontos candidatos. Recusar é mais honesto do que ignorar as restrições
 em silêncio e publicar um "mínimo" que pode estar fora do conjunto
-viável — mas a recusa é **demais vaga**: o resultado não distingue
-"restrições não suportadas" de outras ausências (objetivo não
-amostrável, partida não racional), porque o tipo de resultado nem
-carrega um motivo nomeado.
+viável. Resta a capacidade (passos 1–3 abaixo), não o diagnóstico.
 
 **O que uma implementação correta exigiria.**
 
@@ -195,18 +205,16 @@ carrega um motivo nomeado.
    distintos de "não convergido".
 
 **Classificação**: ausência honesta de capacidade (o método não
-suporta restrições), com um defeito de design secundário no canal de
-recusa (sem motivo nomeado). Passos recomendados: primeiro, nome da
-recusa; depois, filtro de viabilidade para desigualdades; igualdades
-por último.
+suporta restrições); o defeito de design secundário no canal de recusa
+(nome da recusa) está corrigido. Passos recomendados: filtro de
+viabilidade para desigualdades; igualdades por último.
 
 ### B2. Integrais sem primitiva elementar conhecida
 
 - `∫ sin(exp(x)) dx` — não elementar (classe de Liouville).
 - `∫ erf(x²) dx` — `erf` só tem primitiva afim implementada.
-- `∫ dx/(1+x²)²` — primitiva elementar existe
-  (`x/(2(1+x²)) + arctan(x)/2`), mas a rota de Weierstrass ainda não
-  cobre esse caso.
+- `∫ dx/(1+x²)²` — **corrigido** (expansão do denominador em `row_rational`
+  → via INT-03): devolve `1/2 * x * (1 + x^2)^(-1) + 1/2 * arctan(x) + C`.
 
 ### B3. Resolução de equações transcendentais
 
@@ -225,12 +233,12 @@ por último.
 - `solve(log(A) == c)` com `c` simbólico: a faixa de `Im(c)` é
   indecidível; o gate atual (DEC-28) recusa o que não é literal real.
 
-### B4. Limites
+### B4. Limites — **corrigido**
 
-- `lim(exp(x)/x², x → ∞) = ∞` — dominância exponencial sobre polinômio;
-  a maquinaria de dominância ainda não cobre esse padrão.
-- `lim((1+x)^(1/x), x → 0) = e` — via `(1/x)·log(1+x) → 1`; a rota
-  log-exp ainda não cobre expoente que explode no ponto.
+- `lim(exp(x)/x², x → ∞) = ∞` — dominância exponencial sobre polinômio
+  (corrigido via recíprocas dominadas): devolve `<exists> +infinity`.
+- `lim((1+x)^(1/x), x → 0) = e` — via `(1/x)·log(1+x) → 1` (corrigido
+  via log-exp): devolve `<exists> e`.
 
 ### B5. Capacidades numéricas adiadas
 
@@ -252,10 +260,12 @@ por último.
 
 ## C — Dados defasados (não é bug)
 
-7 testes de `ui/build-adapter` falham por goldens anteriores às
-melhorias do motor (`intg(erf)`, contagem de funções do banner, etc.):
-`test_session`, `test_regressions_c45`, `repl_corpus_359`,
-`repl_corpus_393`, `repl_corpus_400`, `repl_corpus_441`,
+11 testes de `ui/build-adapter` falham por goldens anteriores às
+melhorias do motor (`intg(erf)`, contagem de funções do banner, `numv`
+residuo/binding, `nonzero` como desigualdade, etc.): `test_session`,
+`test_regressions_c45`, `repl_corpus_117`, `repl_corpus_120`,
+`repl_corpus_123`, `repl_corpus_359`, `repl_corpus_393`,
+`repl_corpus_400`, `repl_corpus_439`, `repl_corpus_441`,
 `repl_corpus_444`. Lista e estado medido em `ui/README.md`
 ("Estado medido"). Atualizar expectativas via fluxo de corpus
 (`corpus_runner --record`), nunca editar código para forçar verde.

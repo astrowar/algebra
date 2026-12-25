@@ -70,7 +70,7 @@ OK porque altera strings observáveis.
 `part([],1)` → erro SINTÁTICO antes da resolução de nome; `part([1,2],1)` → "unknown function name".
 Mesma função, dois caminhos de erro. Raiz registrada: `part` não está no catálogo confirmado de 69
 funcs; a spec verificada existe (`docs/mathScript/Part.md`, WolframScript 12.3) e as faces LU/
-eigensystem/Part estão na fila Sprint 3 (`docs/design/pontos_de_retomada_2026-12.md` item 5).
+eigensystem/Part estão na fila Sprint 3 (`docs/archive/pontos_de_retomada_2026-12.md` item 5).
 **Próximo passo**: ao aterrissar Part/Sprint 3, pinar a ORDEM de validação (resolver nome antes de
 validar argumento) como caracterização; não consertar isoladamente agora (moveria erro sem destino).
 
@@ -108,4 +108,4 @@ mover goldens desproporcionalmente. Cosmético — baixa prioridade.
 7. **Extensões do harness trocadas nesta sessão**: `@tintinweb/pi-subagents` removido; instalados
    `pi-agents@0.47.0` + `pi-scheduler@0.3.2` (carregam em sessão nova / `/reload`).
 
-Retomada segura: `git pull`, ler este arquivo + `docs/design/pontos_de_retomada_2026-12.md`.
+Retomada segura: `git pull`, ler este arquivo + `docs/archive/pontos_de_retomada_2026-12.md`.

@@ -10,7 +10,12 @@ palpite: toda recusa carrega canal nomeado (`FailureKind`) e classe identificáv
 `ode_class_name`. Pins: `tests/ode_target_families_test.cpp` (alvo ctest
 `math_ode_target_families`).
 
-## Medida desta entrega (RED-FIRST)
+## Medida desta entrega (RED-FIRST) — retrato histórico da entrega EDO-010
+
+> Os números abaixo são do momento da entrega (ctest 17/17 era o total da
+> época). O estado atual é medido por `ctest` (41/41 na lib) e pelas
+> seções "Detecção automática" e "Integrais indefinidas não avaliadas"
+> abaixo; esta seção é mantida como registro da entrega, não como estado.
 
 | Métrica | Antes | Depois |
 |---|---|---|
@@ -42,6 +47,9 @@ Legenda: ✔ implementado com prova · ◐ parcial (fatia publicada, resto recus
 |---|---|---|---|---|
 | LinearFirstOrder | ✔ (+correção e^{log}) | fator integrante μ=e^{∫p} | `y'−y/x=x ⇒ y=C·x+x²` (MM LFO05) | — |
 | Separable | ✔ | G(y)=F(x)+C implícita | `y'=xy ⇒ log y = x²/2+C` | raízes irracionais de g fora (gap histórico) |
+| Bernoulli | ✔ (detecção automática) | v = y^{1−n} → linear | `y'+y=x·y² ⇒ v'=−x·v+1` | expoente n simbólico fora |
+| HomogeneousFirstOrder | ✔ (detecção automática) | v = y/x, deg-0 provado | `y'=(y²−x²)/(x·y) ⇒ v'=(v²−1)/v` | integral de F(v) sem forma fechada recusa nomeada |
+| ExactDifferential | ✔ (detecção automática) | M·dx+N·dy=0, ∂M/∂y ≡ ∂N/∂x provado | `2x+y+(x−2y)y'=0` | potencial sem forma fechada recusa nomeada |
 | LinearHigherOrder | ✔ (rota existente) | `DirectIntegrate` (ordem n) / `ConstantCoefficients` ordens 2–4 | `y''=x`; ordem 3/4 vía variação de ordem ≥3 | coef. variável (Airy LHO14) fora da classe |
 | ConstantCoefficients | ✔ | característica P(r); par conjugado direto √Δ irracional | `y''+(2/5)y=0 ⇒ cos(√(2/5)x)…` | forcing polinomial puro/ressonante ainda espelha lacunas do oráculo (follow-up oráculo #2) |
 | CauchyEuler | ✔ NOVO (EDO-010) | equação INDICIAL via y=xʳ; raiz real ρ→xʳ(log x)^j; par α±βi→x^α cos/sin(β ln x) | dupla: `x²y''−3xy'+4y=0 ⇒ x²(C₁+C₂ln x)`; CE01 `(C₁+C₂ln x)/x`; CE03 `cos(ln x), sin(ln x)`; EXTRA1 `x·cos(2ln x)…`; EXTRA2 ±i√5/2 | forcante qx NOT SUPPORTED (variação-de-parâmetros Euler = follow-up); raízes múltiplas complexas usam fallback cardinal declarado |
@@ -56,6 +64,57 @@ Legenda: ✔ implementado com prova · ◐ parcial (fatia publicada, resto recus
 | PowerSeriesGlobal | ◐ (face OAF-004) | série local formal truncada + O(xⁿ) honesto, recorrência verificada diferenciando o corpo | coef. EXATOS batendo com MM (4/7 do corpus PSG) | coeficientes não-racionais fora da classe contratual (PSG03–05) |
 | Frobenius | ✘ (sem face própria) | (camada 2 do EDO-008 declarada mas inoperante — achado do oráculo) | — | ponto singular regular exige série deslocada; follow-up dedicado |
 | GreenFunction | ✘ recusa nomeada | (limitante documentado: kernel resolvente p/ operador 2ª ordem coef. constantes é o mínimo compromisso; Delta/Heaviside fora da AST atual) | — | `green-function`; requer nó custom p/ δ(x−t) — decisão pendente do dono |
+
+
+
+## Detecção automática de primeira ordem (fallback)
+
+`classify_ode_equation` mantém o classificador linear histórico intacto
+(coleta de termos por derivada). Só quando a coleta linear recusa é que
+roda o fallback de primeira ordem, provando cada candidato por
+canonização antes de publicar um `OdeSpec` pronto:
+
+- **Separable** `y' = f(x)·g(y)`: extração de fator comum + verificação
+  `dR/dy` livre de `y` (linear-by-slope) como subcaso;
+- **Bernoulli** `y' + P(x)·y = Q(x)·yⁿ`: potências puras do dependente;
+- **Homogênea** `y' = F(y/x)`: invariância de escala `R(kx, ky) ≡ R(x, y)`
+  de grau 0 + round-trip `F(v) = R(1, v)`;
+- **Exata** `M·dx + N·dy = 0`: `∂M/∂y ≡ ∂N/∂x` provado por diferenciação.
+
+Antes da classificação, uma dobra de disfarces (`full_simplify` + `cancel`
++ cancelamento de pares recíprocos, depois distribuição) colapsa
+`cos(0·x) → 1`, `exp(0·x) → 1` e `(x+1)/(x+cos(0·x)) → 1`. Cada família
+detectada despacha para as faces já provadas de `ode_families.cpp`; a
+prova de resíduo continua sendo o portão de publicação. Sem prova, a
+recusa segue nomeada (nunca palpite de família). Pins:
+`tests/ode_classify_test.cpp` (`suite_ode_classify_first_order_fallback`,
+`suite_ode_classify_disguises`) e o grupo de mutação `families`/
+`disguises` de `tools/repl_dsolve_mutation_test.py`.
+
+## Integrais indefinidas não avaliadas (`intg`)
+
+Quando `integrate()` não tem forma fechada para um integrando com função
+declarada desconhecida (`f = function(x)`), as rotas direct/separável/
+linear preservam a primitiva como o nó append-only
+`FnKind::IndefiniteIntegral` — `intg(f(x), x)` — em vez de demotar `f`
+para constante (`exp(f·x)` é errado quando `f` depende de `x`). A família
+é PROVADA por FTC (`d/dx intg(g, x) = g`, regra em `diff_fn`), então
+`y' = f(x)·y ⇒ C·exp(intg(f(x), x))`, `y' = f(x) ⇒ C + intg(f(x), x)` e
+as variantes separável/linear com `J` não avaliado publicam verificadas.
+O solver nunca alimenta um nó `intg` de volta ao integrador (iteradas
+envolvem: `intg(intg(f(x), x), x)`). O nome `intg` é só impressão:
+`fn_kind_of` o reconhece para roundtrip SHC-024, mas a porta de expressão
+o barra via `is_expression_op_name` — o nó só nasce programaticamente.
+No REPL, `deq_restore_declared` restaura `f(x)` a partir do header `f`
+nas rotas do `dsolve` (exceto o dependente). Pins:
+`tests/ode_target_families_test.cpp`
+(`suite_ode_target_unevaluated_integral`) e o grupo de mutação
+`unevaluated_integral`.
+
+O `dsolve` também tem forma-expressão (paridade CMD ≡ expressão):
+`deq_class_solve` devolve a família como `Expression`, componível com
+`diff`/`intg`/`simplify`/`at`; a forma por equação exige a variável
+explicitamente (`dsolve(eq, y, x)`).
 
 ## Convenções de recusa (canais distintos)
 

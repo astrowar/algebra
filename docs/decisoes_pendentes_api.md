@@ -372,7 +372,7 @@ ordem nova, e tratar sentinelas família por família — nunca em lote global.
 agora tem `FailureKind` tipado (lote 2); `differentiate_with_reason` é out-param
 único; `SquareFreeResult` tem `failure` sem `reason`. Lotes 1–2 adicionaram
 `polynomial_resultant_report`, `polynomial_discriminant_report`,
-`complex_conjugate_report` e `complex_abs_report`. `docs/MIGRATION.md` registra B4
+`complex_conjugate_report` e `complex_abs_report`. `docs/archive/MIGRATION.md` registra B4
 (extensão do padrão DES12-F) como adiado.
 
 **Contexto / exemplo.** Quando `expand(e)` não consegue expandir, ela devolve
@@ -663,7 +663,7 @@ Não duplicadas aqui, apenas apontadas: **OAD-104 a OAD-107** (gate transcendent
 vs opt-in PV, contrato de `locate_ode_events`, vacuidade de `recurrence_verified`,
 família `(0 = C#1)` — `docs/audit_ode_cycle.md`); **SER-RAD** (raio de
 convergência de `series_sum` — `series.hpp`); **B2** (`try_numeric_payload` —
-`docs/MIGRATION.md`); **DEC-35** (enums append-only); **D6/D7/D8** de
+`docs/archive/MIGRATION.md`); **DEC-35** (enums append-only); **D6/D7/D8** de
 `docs/design_falhas.md` (teto de dígitos em `number_from_text`, digitação
 composta, dualidade CMD × expressão).
 

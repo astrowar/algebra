@@ -123,7 +123,7 @@ completa 9/9 checks < 1 s; suíte completa 12/12.
 
 Todas as refações executadas no lugar (include/src/tests/examples/ui + docs vivos), rebuild +
 `ctest --timeout 90` verde após CADA uma em `build-refactor` (logs `ctest_r*.log`). Tabela
-nome-velho → nome-novo completa em **docs/MIGRATION.md**. DEC-35 respeitada (enums: apenas símbolos
+nome-velho → nome-novo completa em **docs/archive/MIGRATION.md**. DEC-35 respeitada (enums: apenas símbolos
 de membros renomeados, valores/posições intocados). Sem aliases duradouros criados.
 
 | # | Veredito | Evidência |

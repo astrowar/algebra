@@ -1,6 +1,6 @@
 # SymMath
 
-Exact symbolic algebra and calculus as a C++17 static library — purely functional, typed, and designed so that a result it cannot prove is reported as absence instead of a guess.
+Exact symbolic algebra and calculus as a C++23 static library — purely functional, typed, and designed so that a result it cannot prove is reported as absence instead of a guess.
 
 ## Overview
 
@@ -44,7 +44,7 @@ Requirements: CMake ≥ 3.20 (presets; o mínimo declarado no projeto é 3.16), 
 ```sh
 cmake --preset host-dev                 # configure canônico de dev/testes (build/)
 cmake --build --preset host-dev -j      # compila a lib + todas as suítes
-ctest --preset host-dev                 # 30 testes registrados (suites + demos)
+ctest --preset host-dev                 # 41 testes registrados (suites + demos)
 ./build/symmath_api_tour.exe            # tour executável da superfície pública
 
 # verificação completa em um comando (lib + REPL + guard strings):
@@ -239,9 +239,7 @@ Four consolidated binaries carry the suite registrations; the examples run as te
 | `math_ode_advanced` | advanced ODE face contracts (events, shooting, stiffness, Jacobian) | 1 | 61 | 0 |
 | `api_tour`, `embedded_min`, `physics_example`, `wolfram_recipes`, `quartic_oscillator`, `demo_*` | examples and demos as executable specifications | 9 binaries | — | 0 |
 
-Host total measured at HEAD (post rewrite-wave): **29/29 ctest entries passing** — the per-binary table above predates the family re-registration wave (algebra/engine/solver families were re-activated with new targets; current registrations live in `CMakeLists.txt`). The UI project reports 10/10 core suites and the adapter project 305/305 (repl_corpus cases + regression pins).
-
-Coverage of the registered targets is partial and stated explicitly: the ctest names for the algebra, engine, solver, adversarial, linalg and cross-domain families are commented out in `CMakeLists.txt` while their test sources still exist under `tests/`, awaiting re-registration per family. No assertion is skipped silently — an unregistered family simply produces no ctest entry.
+Measured at HEAD: the host build passes **41/41 ctest entries**. The UI core build (`ui/build`) passes 9/10 — `test_session` still expects the old "86 funcs" banner (catalog is now 123 functions). The adapter build (`ui/build-adapter`) passes 383/394; the 11 remaining failures are pre-existing golden drift, listed in `ui/README.md` ("Estado medido") and confirmed on a clean tree — they are not regressions of the motor, which improved after the goldens were recorded.
 
 Both profiles are expected to pass, and now do: the decimal-digit publication policy was unified so that host and embedded behaviour is identical. Earlier revisions carried a genuine tension here — the embedded profile compiled out the libc float conversion, which made 16 digit-related assertions fail there while passing on host. Those pins were re-anchored once (never loosened), and the libc fallback was removed from the library entirely. See `docs/size_ledger.md` §13.
 
@@ -256,7 +254,7 @@ Only files present in the tree are listed here.
 | `agents.txt` | language and communication policy, house rules, mission protocol |
 | `SYMMATH_ROM_IMPLEMENTATION.md` | brief and measurement contract for the flash-reduction programme (~1 MiB device class, no ROM-to-RAM decompression) |
 | `docs/size_ledger.md` | size ledger: baseline, every intervention with signed deltas, refusals with data, capability-tiering analysis, digit-publication policy (§13) |
-| `docs/MIGRATION.md` | old-name → new-name table for the API-consistency refactor |
+| `docs/archive/MIGRATION.md` | old-name → new-name table for the API-consistency refactor |
 | `docs/design_review.md` | design review that produced the rename classes A/B |
 | `docs/consulta_wolfram_decisoes.md` | Wolfram-language reference decisions and how they map onto this API |
 | `docs/audit_ode_cycle.md` | audit record of the ODE cycle |
@@ -287,4 +285,4 @@ Stated plainly, because the absence channel is part of the product:
 
 ## Versioning
 
-Current release tag: **v0.6.0**. Measurement history, per-intervention deltas and the reasoning behind each size or behaviour decision live in `docs/size_ledger.md`; API renames are tabulated in `docs/MIGRATION.md`. House rules for contributors — additive-only public headers, golden data never loosened, pending decisions never taken by an executor, measure before claiming — are in `agents.txt`.
+Current release tag: **v0.6.0**. Measurement history, per-intervention deltas and the reasoning behind each size or behaviour decision live in `docs/size_ledger.md`; API renames are tabulated in `docs/archive/MIGRATION.md`. House rules for contributors — additive-only public headers, golden data never loosened, pending decisions never taken by an executor, measure before claiming — are in `agents.txt`.

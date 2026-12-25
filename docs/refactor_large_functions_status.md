@@ -18,7 +18,7 @@ depois de cada um.
 | R2 | Unificar `rational_square_root` no dono `detail::exact_sqrt` | ✅ feito | `src/calculus/integrate.cpp` delega; teto `long long` removido |
 | R3 | Extrair `si_taylor` de `fn_double` | ✅ feito | `src/numeric/num_detail.cpp` |
 | R4 | Extrair `half_line_via_primitive` em `integrate_definite` | ✅ feito | `src/calculus/integrate.cpp`: os dois gates unilaterais (±∞) usam o helper; ordem dos gates intacta |
-| R5 | Tabela de handlers para `eval_expression_op` (1.144 linhas) | ⏳ pendente | `ui/adapter/adapter_expr_ops.cpp`: cadeia de ~40 `if (name == …)` |
+| R5 | Tabela de handlers para `eval_expression_op` | ⏳ pendente | `ui/adapter/adapter_expr_ops.cpp`: cadeia de `if (name == …)` por operação |
 | R6 | Extrair decisão de `classify_ode_equation` (427 linhas) | ✅ feito | `src/solver/ode_classify.cpp`: `collect_ode_terms` (coleta) + `decide_ode_class` (decisão) + orquestradora fina |
 | R7 | Unificar `cauchy_bound` em `densepoly` | ✅ feito | `src/internal/dense_rat_poly.{hpp,cpp}`: dona única; `numeric/roots` converte mapa esparso → denso, `solver/root_isolation` consome direto |
 | R8 | Documentar estágios das funções grandes da UI C | ⏳ pendente | `ui/src/session_cmds.c`, `render_pretty.c`, `session.c`, `plot.c` (corpos sem comentários) |
@@ -43,8 +43,8 @@ regressão): `BUG-COB-33` (`x²/(2x−1)²` fecha via expansão B2) e
 
 - `cmake --build build -j8` — limpo.
 - `ctest --test-dir build -j8` — **41/41** (inclui `sympy_parity`).
-- UI (`ui/build-adapter`): só as 7 goldens stale pré-existentes falham
-  (documentadas em `ui/README.md`).
+- UI (`ui/build-adapter`): só as 11 falhas pré-existentes de goldens
+  defasadas falham (documentadas em `ui/README.md`, "Estado medido").
 
 ## Próximos passos (R5 → R9 → R8)
 
