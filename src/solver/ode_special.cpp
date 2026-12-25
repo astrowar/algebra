@@ -213,15 +213,6 @@ Rational rational_quotient(const Rational& left, const Rational& right) {
 }
 
 /**
- * @details Constrói a expressão racional exata de um racional a partir de seu numerador e denominador.
- * @param value racional a representar
- * @return expressão do racional.
- */
-Expression number_of_rational(const Rational& value) {
-  return rational(value.numerator(), value.denominator());
-}
-
-/**
  * @details Desloca um expoente por um inteiro, usando aritmética racional exata quando o expoente é racional.
  * @param exponent expoente a deslocar
  * @param delta deslocamento inteiro
@@ -229,7 +220,7 @@ Expression number_of_rational(const Rational& value) {
  */
 Expression shifted_exponent(const Expression& exponent, long long delta) {
   if (const auto value = exponent.try_rational())
-    return number_of_rational(
+    return rational_from_value(
         canon_rat_add(*value, Rational(delta)));
   return full_simplify(make_add({exponent, number(delta)}));
 }
@@ -464,7 +455,7 @@ bool monomial_factor(const Expression& factor, const Expression& variable, Expre
                      long long& exponent, unsigned& budget) {
   if (--budget == 0) return false;
   if (auto value = factor.try_rational()) {
-    coefficient = make_mul({coefficient, number_of_rational(*value)});
+    coefficient = make_mul({coefficient, rational_from_value(*value)});
     return true;
   }
   long long chain_power = 0;
@@ -589,9 +580,9 @@ Expression build_argument(const Expression& variable, const Rational& multiplier
                           const Rational& power) {
   if (multiplier == Rational{1} && power == Rational{1}) return variable;
   std::vector<Expression> parts;
-  if (!(multiplier == Rational{1})) parts.push_back(number_of_rational(multiplier));
+  if (!(multiplier == Rational{1})) parts.push_back(rational_from_value(multiplier));
   if (power == Rational{1}) parts.push_back(variable);
-  else parts.push_back(pow(variable, number_of_rational(power)));
+  else parts.push_back(pow(variable, rational_from_value(power)));
   return make_mul(parts);
 }
 
@@ -1192,7 +1183,7 @@ Expression fold_power_expression(const Expression& expression, unsigned& budget)
     if (sum == Rational{1}) {
       kept.push_back(base);
     } else {
-      kept.push_back(make_pow(base, number_of_rational(sum)));
+      kept.push_back(make_pow(base, rational_from_value(sum)));
     }
   }
   return kept.empty() ? number(1) : make_mul(kept);
@@ -1340,7 +1331,7 @@ bool monic_system(const OdeSpec& spec, const Expression& variable, LaurentMap& p
   if (!lead_value || lead_value->is_zero()) return false;
   const Expression factor = rational_quotient(Rational{1}, *lead_value) == Rational{1}
                                 ? number(1)
-                                : number_of_rational(rational_quotient(Rational{1}, *lead_value));
+                                : rational_from_value(rational_quotient(Rational{1}, *lead_value));
   p_map = laurent_scaled(first_order.terms, factor, -entry->first);
   q_map = laurent_scaled(zeroth_order.terms, factor, -entry->first);
   return true;
@@ -1354,7 +1345,7 @@ bool monic_system(const OdeSpec& spec, const Expression& variable, LaurentMap& p
  */
 Expression weight_factor(const Expression& variable, const Rational& weight) {
   if (weight.is_zero()) return Expression();
-  return pow(variable, number_of_rational(weight));
+  return pow(variable, rational_from_value(weight));
 }
 
 /**
@@ -1423,7 +1414,7 @@ std::pair<SymbolicOdeResult, bool> solve_airy_layer(const OdeSpec& spec) {
     // potência exata (A2) vira o argumento literal (ex.: −(−8)^(1/3)·x → 2x) — a MESMA forma
     // que special_derivative produz, sem a qual o auditório de resíduo não casa os átomos.
     argument = full_simplify(make_mul(
-        {number(-1), pow(slope_used, number_of_rational(Rational(1, 3))), variable}));
+        {number(-1), pow(slope_used, rational_from_value(Rational(1, 3))), variable}));
   }
   const auto constants = fresh_constants(spec.coeffs, 2);
   std::vector<Expression> terms{

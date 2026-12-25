@@ -59,4 +59,9 @@ std::vector<std::pair<Identifier, Expression>> fresh_constants(
   return constants;
 }
 
+
+Expression rational_from_value(const Rational& value) {
+  return rational(value.numerator(), value.denominator());
+}
+
 }  // namespace symmath

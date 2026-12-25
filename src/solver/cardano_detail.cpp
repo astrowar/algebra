@@ -22,24 +22,6 @@ namespace solver_detail {
 namespace {
 
 /**
- * @details Subtrai dois racionais por aritmética canônica.
- * @param a minuendo
- * @param b subtraendo
- * @return a − b.
- */
-Rational rs(const Rational& a, const Rational& b) {
-  return canon_rat_add(a, canon_rat_neg(b));
-}
-
-/**
- * @details Multiplica dois racionais por aritmética canônica.
- * @param a fator
- * @param b fator
- * @return a · b.
- */
-Rational rm(const Rational& a, const Rational& b) { return canon_rat_mul(a, b); }
-
-/**
  * @details Multiplica um racional por uma fração fixa não nula dada pelo numerador e denominador inteiros.
  * @param a valor a escalar
  * @param numer numerador da fração fixa
@@ -55,13 +37,13 @@ Rational fk(const Rational& a, long long numer, long long denom = 1) {
  * @param a valor a elevar ao quadrado
  * @return a².
  */
-Rational sq(const Rational& a) { return rm(a, a); }
+Rational sq(const Rational& a) { return canon_rat_mul(a, a); }
 /**
  * @details Eleva um racional ao cubo.
  * @param a valor a elevar ao cubo
  * @return a³.
  */
-Rational cube(const Rational& a) { return rm(a, sq(a)); }
+Rational cube(const Rational& a) { return canon_rat_mul(a, sq(a)); }
 
 /**
  * @details Soma um escalar racional a uma expressão sem criar um nó de adição supérfluo quando o escalar é zero.
@@ -283,8 +265,8 @@ std::optional<DepressedCubic> depress_cubic(const DensePoly& coeffs) {
   if (!big_b || !big_c || !big_d) return std::nullopt;
   DepressedCubic form;
   form.shift = fk(*big_b, 1, 3);
-  form.p = rs(*big_c, fk(sq(*big_b), 1, 3));
-  form.q = canon_rat_add(rs(*big_d, fk(rm(*big_b, *big_c), 1, 3)), fk(cube(*big_b), 2, 27));
+  form.p = canon_rat_sub(*big_c, fk(sq(*big_b), 1, 3));
+  form.q = canon_rat_add(canon_rat_sub(*big_d, fk(canon_rat_mul(*big_b, *big_c), 1, 3)), fk(cube(*big_b), 2, 27));
   form.delta = canon_rat_neg(canon_rat_add(fk(cube(form.p), 4), fk(sq(form.q), 27)));
   return form;
 }
@@ -354,7 +336,7 @@ std::vector<Expression> cardano_terms(const DepressedCubic& form) {
   const auto square = detail::exact_sqrt(disc);
   if (square) {
     push_cube_side(terms, canon_rat_expr(canon_rat_add(half_q_neg, *square)));
-    push_cube_side(terms, canon_rat_expr(rs(half_q_neg, *square)));
+    push_cube_side(terms, canon_rat_expr(canon_rat_sub(half_q_neg, *square)));
     return terms;
   }
   const auto radical = signed_sqrt(Rational{1}, disc);   // disc > 0 neste ramo (delta < 0)
@@ -380,7 +362,7 @@ std::vector<Expression> cubic_multiple_roots(const DepressedCubic& form) {
   const auto double_t = canon_rat_div(canon_rat_neg(fk(form.q, 3)), fk(form.p, 2));
   if (!simple_t || !double_t) return {};
   std::vector<Rational> values;
-  for (const Rational& t : {*simple_t, *double_t}) values.push_back(rs(t, form.shift));
+  for (const Rational& t : {*simple_t, *double_t}) values.push_back(canon_rat_sub(t, form.shift));
   internal::small_sort(values.begin(), values.end());
   values.erase(std::unique(values.begin(), values.end()), values.end());
   std::vector<Expression> roots;
@@ -489,10 +471,10 @@ DepressedQuartic depress_quartic(const std::vector<Rational>& monic) {
   const Rational& a1 = monic[1];
   DepressedQuartic form;
   form.shift = fk(a3, 1, 4);
-  form.p = rs(a2, fk(sq(a3), 3, 8));
-  form.q = canon_rat_add(rs(a1, fk(rm(a2, a3), 1, 2)), fk(cube(a3), 1, 8));
-  form.r = canon_rat_add(canon_rat_add(rs(monic[0], fk(rm(a1, a3), 1, 4)),
-                                       fk(rm(a2, sq(a3)), 1, 16)),
+  form.p = canon_rat_sub(a2, fk(sq(a3), 3, 8));
+  form.q = canon_rat_add(canon_rat_sub(a1, fk(canon_rat_mul(a2, a3), 1, 2)), fk(cube(a3), 1, 8));
+  form.r = canon_rat_add(canon_rat_add(canon_rat_sub(monic[0], fk(canon_rat_mul(a1, a3), 1, 4)),
+                                       fk(canon_rat_mul(a2, sq(a3)), 1, 16)),
                          canon_rat_neg(fk(sq(sq(a3)), 3, 256)));
   return form;
 }
@@ -533,7 +515,7 @@ std::optional<std::vector<Expression>> ferrari_from_resolvent_root(const Depress
   const auto half_q_over_s = canon_rat_div(form.q, s);
   if (!half_q_over_s) return std::nullopt;
   const Rational usum = canon_rat_add(form.p, sq(s));
-  const Rational u = rs(fk(usum, 1, 2), fk(*half_q_over_s, 1, 2));
+  const Rational u = canon_rat_sub(fk(usum, 1, 2), fk(*half_q_over_s, 1, 2));
   const Rational v = canon_rat_add(fk(usum, 1, 2), fk(*half_q_over_s, 1, 2));
   if (!valid_factorization(form, u, v)) return std::nullopt;
   std::vector<Expression> roots = quadratic_roots(Rational{1}, s, u);
@@ -557,7 +539,7 @@ std::optional<std::vector<Expression>> ferrari_rational_factorization(
   const DepressedQuartic form = depress_quartic(monic);
   if (form.q.is_zero()) return std::nullopt;   // bicadraticas seguem pelo ramo proprio
   // Resolvente classical: z³ + 2Pz² + (P²−4R)z − Q² = 0 (grau crescente).
-  const DensePoly resolvent = {canon_rat_neg(sq(form.q)), rs(sq(form.p), fk(form.r, 4)),
+  const DensePoly resolvent = {canon_rat_neg(sq(form.q)), canon_rat_sub(sq(form.p), fk(form.r, 4)),
                                fk(form.p, 2), Rational{1}};
   const RationalProbe probe = probe_rational_root(resolvent, {}, trial_limit);
   if (!probe.root) return std::nullopt;
@@ -638,7 +620,7 @@ std::optional<IntegerFactorPair> find_factor_pair(const std::vector<Rational>& b
   const auto root = exact_sqrt(disc);
   if (!root.has_value() || !root->is_integer()) return std::nullopt;
   // disc ≡ A² (mod 4) ⇒ √disc ≡ A (mod 2) ⇒ b inteiro; a guarda de expansão revalida mesmo isso.
-  const auto b_half = canon_rat_div(rs(quad, *root), Rational{2});
+  const auto b_half = canon_rat_div(canon_rat_sub(quad, *root), Rational{2});
   if (!b_half) return std::nullopt;
   return IntegerFactorPair{*b_half, c, canon_rat_add(quad, canon_rat_neg(*b_half)), *e};
 }
@@ -713,9 +695,9 @@ namespace {
  * @return true somente quando a expansão reproduz todos os coeficientes.
  */
 bool factor_product_matches(const std::vector<Rational>& big, const IntegerFactorPair& f) {
-  const Rational bd = rm(f.b, f.d);
-  const Rational cross = canon_rat_add(rm(f.b, f.e), rm(f.c, f.d));   // b·e + c·d
-  const DensePoly product = {rm(f.c, f.e), cross,
+  const Rational bd = canon_rat_mul(f.b, f.d);
+  const Rational cross = canon_rat_add(canon_rat_mul(f.b, f.e), canon_rat_mul(f.c, f.d));   // b·e + c·d
+  const DensePoly product = {canon_rat_mul(f.c, f.e), cross,
                              canon_rat_add(canon_rat_add(f.c, f.e), bd),
                              canon_rat_add(f.b, f.d), Rational{1}};
   for (std::size_t index = 0; index < big.size(); ++index)

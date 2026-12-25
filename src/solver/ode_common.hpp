@@ -16,6 +16,7 @@
 #include "symmath/calculus/differentiate.hpp"
 #include "symmath/calculus/integrate.hpp"
 #include "symmath/core/identifier_generator.hpp"
+#include "symmath/core/rational_value.hpp"
 
 namespace symmath {
 
@@ -58,5 +59,13 @@ void collect_ids(const Expression& expression, std::vector<Identifier>& out);
  */
 std::vector<std::pair<Identifier, Expression>> fresh_constants(
     const std::vector<Expression>& scope, unsigned long long count);
+
+
+/**
+ * @details Constrói a expressão racional exata de um racional a partir de seu numerador e denominador (versão única; antes havia cópias idênticas em ode_exact.cpp e ode_special.cpp).
+ * @param value racional a representar
+ * @return expressão do racional.
+ */
+Expression rational_from_value(const Rational& value);
 
 }  // namespace symmath
