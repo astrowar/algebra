@@ -160,7 +160,11 @@ static const char* const catalog_fns[] = {
    * part (Index), groebner (solve do sistema via Groebner), find_maximum,
    * roots_system (varredura diagonal), ndsolve (n_ode_solve). */
   "gcd", "numerator", "denominator", "degree", "coefficient", "collect", "part",
-  "groebner", "find_maximum", "roots_system", "ndsolve"
+  "groebner", "find_maximum", "roots_system", "ndsolve",
+  /* [REPL-COV] séries de potência e logística: faces de ode_families sem comando */
+  "ode_series", "logistic",
+  /* [REPL-COV] motor de regras: transform(expr, conjunto) sobre os RuleSets públicos */
+  "transform"
 };
 static const char* const catalog_consts[] = { "pi", "e", "I" };  /* unidade imaginaria: I (WL); i eh simbolo livre (indice) */
 

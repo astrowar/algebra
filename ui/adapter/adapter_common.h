@@ -59,6 +59,8 @@
 #include "symmath/solver/root_isolation.hpp" /* [STORM] pontos críticos algébricos isolados nas desigualdades */
 #include "symmath/solver/ode_families.hpp"
 #include "symmath/solver/recurrence.hpp" /* [SPRINT-2/F3] recurrence: solve_linear_recurrence (D1 cap 6) */
+#include "symmath/solver/ode_families.hpp" /* [REPL-COV] ode_series/logistic (power-series + logistic) */
+#include "symmath/engine/rules.hpp"        /* [REPL-COV] transform(expr, RuleSet) */
 #include "symmath/solver/solve.hpp"
 #include "symmath/algebra/polynomial.hpp"      /* [DESIG-REPL/INEQ-FACE] degree(): gate polinomial */
 #include "symmath/algebra/groebner.hpp"         /* [GROEBNER-REPL] fallback nao-linear de solve */

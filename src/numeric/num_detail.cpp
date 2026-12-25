@@ -18,14 +18,55 @@ namespace num_detail {
 // teto de 80 termos com critério de convergência (termo < 1e-14·(1+|soma|)). nullopt =
 // não-convergência ⇒ DomainError no chamador (ausência honesta, nunca valor parcial).
 std::optional<double> si_taylor(double arg) {
+  // Si(x) = Σ (-1)^k x^{2k+1}/((2k+1)(2k+1)!): t_{k+1} = -t_k·x²·(2k+1)/((2k+2)(2k+3)²).
+  // (A recorrência sem o fator (2k+1)/(2k+3) é a do SIN — bug medido: Si(1) saía 0.8414.)
   double term = arg;
   double result = term;
-  for (int k = 0; k < 80; ++k) {
-    term = -term * (arg * arg) / ((2.0 * k + 2.0) * (2.0 * k + 3.0));
+  for (int k = 0; k < 120; ++k) {
+    const double kk = static_cast<double>(k);
+    term = -term * (arg * arg) * (2.0 * kk + 1.0) / ((2.0 * kk + 2.0) * (2.0 * kk + 3.0) * (2.0 * kk + 3.0));
     result += term;
-    if (std::fabs(term) < 1e-14 * (1.0 + std::fabs(result))) return result;
+    if (std::fabs(term) < 1e-15 * (1.0 + std::fabs(result))) return result;
   }
   return std::nullopt;
+}
+
+// Ei(x) = γ + ln|x| + Σ_{k>=1} x^k/(k·k!) (série convergente p/ todo x).
+// x >= -12: série direta (p/ x>0 termos todos positivos, sem cancelamento;
+// p/ -12<=x<0 cancelamento ainda controlado). x < -12: Ei(-z) = -E1(z) por
+// fração continuada de Lentz (E1(z) = e^{-z}/z · 1/(1+1/(z+1-1/(z+2-...)))),
+// precisão de máquina — a assintótica Σ k!/x^k só dá ~1% aí. x=0: singular.
+std::optional<double> ei_series(double x) {
+  if (!std::isfinite(x) || x == 0.0) return std::nullopt;
+  constexpr double kEulerGamma = 0.5772156649015328606;
+  if (x >= -12.0) {
+    double term = x;   // k = 1: x/(1·1!)
+    double sum = kEulerGamma + std::log(std::fabs(x)) + term;
+    for (int k = 1; k < 400; ++k) {
+      term *= x * static_cast<double>(k) / (static_cast<double>(k + 1) * static_cast<double>(k + 1));
+      sum += term;
+      if (std::fabs(term) < 1e-16 * (1.0 + std::fabs(sum))) return sum;
+    }
+    return std::nullopt;
+  }
+  const double z = -x;   // z > 12: E1(z) por Lentz
+  constexpr double tiny = 1e-300;
+  double f = 1.0;        // b0 = 1 (primeiro denominador é 1 + 1/(z+1 - ...))
+  double c = 1.0;
+  double d = 0.0;
+  for (int k = 1; k <= 200; ++k) {
+    const double ak = (k == 1) ? 1.0 : -static_cast<double>(k);
+    const double bk = z + static_cast<double>(k);
+    d = ak * d + bk;
+    if (std::fabs(d) < tiny) d = tiny;
+    c = bk + ak / c;
+    if (std::fabs(c) < tiny) c = tiny;
+    d = 1.0 / d;
+    const double del = c * d;
+    f *= del;
+    if (std::fabs(del - 1.0) < 1e-16) break;
+  }
+  return std::optional<double>(-std::exp(-z) / z / f);
 }
 
 // ζ(s) por Euler–Maclaurin: soma até N−1 + cauda assintótica com B_{2m} até m=8.
@@ -81,6 +122,12 @@ FnDigitization fn_double(FnKind kind, double arg) {
       const auto si = si_taylor(arg);
       if (!si) return FnDigitization{FnDigitization::Status::DomainError};
       result = *si;
+      break;
+    }
+    case FnKind::Ei: {
+      const auto ei = ei_series(arg);
+      if (!ei) return FnDigitization{FnDigitization::Status::DomainError};
+      result = *ei;
       break;
     }
     case FnKind::LambertW: {
@@ -652,6 +699,7 @@ std::optional<double> fn_double(FnKind kind, double arg) {
     case FnKind::Erf: return std::erf(arg);
     case FnKind::Floor: return std::floor(arg);
     case FnKind::Si: return si_series(arg);
+    case FnKind::Ei: return ei_series(arg);
     case FnKind::Zeta: return zeta_euler_maclaurin(arg);
     case FnKind::HarmonicNumber: {
       if (!std::isfinite(arg) || arg < 0.0) return std::nullopt;
@@ -671,17 +719,17 @@ std::optional<double> fn_double(FnKind kind, double arg) {
   }
 }
 
-// Si(x) = Σ_{k=0}^∞ (−1)^k · x^{2k+1} / ((2k+1)·(2k+1)!): recorrência de termos
-// t_{k+1} = −t_k·x²/((2k+2)(2k+3)). Convergente para todo x; teto de 80 termos com
-// critério de convergência honesto (termo < 1e-14·(1+|soma|)) — fora, ausência.
+// Si(x) = Σ_{k=0}^∞ (−1)^k · x^{2k+1} / ((2k+1)·(2k+1)!): t_{k+1} = −t_k·x²·(2k+1)/((2k+2)(2k+3)²)
+// (mesma recorrência corrigida de si_taylor). Convergente para todo x; teto de 120 termos.
 std::optional<double> si_series(double x) {
   if (!std::isfinite(x)) return std::nullopt;
   double term = x;   // k = 0: x/(1·1!)
   double sum = term;
-  for (int k = 0; k < 80; ++k) {
-    term = -term * (x * x) / ((2.0 * k + 2.0) * (2.0 * k + 3.0));
+  for (int k = 0; k < 120; ++k) {
+    const double kk = static_cast<double>(k);
+    term = -term * (x * x) * (2.0 * kk + 1.0) / ((2.0 * kk + 2.0) * (2.0 * kk + 3.0) * (2.0 * kk + 3.0));
     sum += term;
-    if (std::fabs(term) < 1e-14 * (1.0 + std::fabs(sum))) return sum;
+    if (std::fabs(term) < 1e-15 * (1.0 + std::fabs(sum))) return sum;
   }
   return std::nullopt;
 }

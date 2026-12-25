@@ -1431,6 +1431,14 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
     }
     if (name == "gcd") {
       if (args.size() != 2u) return conv_refuse("gcd_arity");
+      const auto a = args[0].try_rational();
+      const auto b = args[1].try_rational();
+      if (a && b && a->is_integer() && b->is_integer()) {
+        *out = number(igcd(a->numerator(), b->numerator())); /* inteiros: igcd da lib
+                                                              * (polynomial_gcd só cobre
+                                                              * polinômios em variável) */
+        return true;
+      }
       const Expression g = symmath::polynomial_gcd(args[0], args[1]);
       if (g.is_null()) return conv_refuse("gcd_absent");
       *out = g;
@@ -1524,6 +1532,17 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
       if (args.size() != 2u) return conv_refuse("roots_system_arity");
       if (!is_list(args[0]) || args[0].args().empty()) return conv_refuse("roots_system_polynomials_required");
       if (!is_list(args[1]) || args[1].args().empty()) return conv_refuse("roots_system_variables_required");
+      if (args[0].args().size() == 1u) {
+        /* sistema de UMA coordenada: n_roots_system delega ao univariado e
+         * devolve raízes em .roots (contrato documentado) — publicar a lista */
+        RootsResult single = n_roots(args[0].args().front(), args[1].args().front(),
+                                     ClosedFormPolicy::RootObjects);
+        std::vector<Expression> roots_out;
+        for (const ComplexApproximation& root : single.roots) roots_out.push_back(approx_to_expr(root.re));
+        if (roots_out.empty()) return conv_refuse(numeric_status_name(single.status));
+        *out = list(std::move(roots_out));
+        return true;
+      }
       RootsResult r = n_roots_system(args[0].args(), args[1].args());
       if (r.points.empty()) return conv_refuse(numeric_status_name(r.status));
       std::vector<Expression> points_out;
@@ -1575,6 +1594,62 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
       }
       if (pairs_out.empty()) return conv_refuse("ndsolve_no_nodes");
       *out = list(std::move(pairs_out));
+      return true;
+    }
+    /* [REPL-COV] séries de potência e logística (ode_families):
+     * ode_series([c0..cm], [y(x0)..y^(m-1)(x0)], [[x0], n]) — Σ c_k·y^(k) = 0 em série;
+     * terceiro argumento opcional [ponto, termos] (padrão ponto 0, 6 termos). logistic(r, K)
+     * devolve a família canônica K/(1+C·e^{-r·x}) verificada por substituição. */
+    if (name == "ode_series") {
+      if (args.size() < 2u || args.size() > 3u) return conv_refuse("ode_series_arity");
+      if (!is_list(args[0]) || args[0].args().empty()) return conv_refuse("ode_series_coeffs_required");
+      if (!is_list(args[1])) return conv_refuse("ode_series_initial_required");
+      OdePowerSeriesSpec spec;
+      spec.coefficients = args[0].args();
+      spec.initial_data = args[1].args();
+      if (args.size() == 3u) {
+        if (!is_list(args[2]) || args[2].args().size() != 2u) return conv_refuse("ode_series_options_requires_pair");
+        spec.expansion_point = args[2].args()[0];
+        const auto terms = args[2].args()[1].try_rational();
+        if (!terms || !terms->is_integer() || !terms->numerator().fits_long_long())
+          return conv_refuse("ode_series_terms_not_integer");
+        spec.terms = terms->numerator().to_long_long();
+      }
+      const SymbolicSeriesSolution r = ode_solve_power_series(spec);
+      if (r.failure != FailureKind::None) return conv_refuse(failure_kind_name(r.failure));
+      if (r.series.is_null()) return conv_refuse("ode_series_absent");
+      *out = r.series;
+      return true;
+    }
+    if (name == "logistic") {
+      if (args.size() != 2u) return conv_refuse("logistic_arity");
+      OdeLogisticSpec spec;
+      spec.rate = args[0];
+      spec.carrying_capacity = args[1];
+      const SymbolicOdeResult r = ode_solve_logistic(spec);
+      if (r.failure != FailureKind::None) return conv_refuse(failure_kind_name(r.failure));
+      if (r.family.is_null()) return conv_refuse("logistic_absent");
+      *out = r.family;
+      return true;
+    }
+    /* [REPL-COV] motor de regras por conjuntos públicos: transform(expr, nome) com
+     * nome ∈ algebraic|polynomial|rational|trigonometric|complex|special_function.
+     * Recusa nomeada para conjunto desconhecido; falha do motor propaga failure_kind_name. */
+    if (name == "transform") {
+      if (args.size() != 2u) return conv_refuse("transform_arity");
+      if (!is_symbol(args[1])) return conv_refuse("transform_ruleset_not_symbol");
+      const std::string set_name(identifier_text(args[1].symbol_identity()));
+      RuleSet rules;
+      if (set_name == "algebraic") rules = algebraic_rules();
+      else if (set_name == "polynomial") rules = polynomial_rules();
+      else if (set_name == "rational") rules = rational_rules();
+      else if (set_name == "trigonometric") rules = trigonometric_rules();
+      else if (set_name == "complex") rules = complex_rules();
+      else if (set_name == "special_function") rules = special_function_rules();
+      else return conv_refuse("transform_ruleset_unknown");
+      const TransformResult r = transform(args[0], rules);
+      if (r.failure != FailureKind::None) return conv_refuse(failure_kind_name(r.failure));
+      *out = r.expression;
       return true;
     }
     /* =================== [UI-R1/MULTIVAR — onda R1] FACES das portas do SPRINT-1 ===================

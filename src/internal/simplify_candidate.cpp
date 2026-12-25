@@ -95,6 +95,19 @@ std::optional<Expression> candidate_impl(const Expression& expr, CanonBudget& bu
         return lit->sign() < 0 ? make_mul({number(-1), ast_arg_at(base, 0)})
                                 : ast_arg_at(base, 0);
     }
+    // floor/sign de literal racional: mesma disciplina (só literal; domínio estendido
+    // já cai em extended_value_rule). floor truncando: ajuste -1 só p/ negativos.
+    if (ast_arg_count(base) == 1) {
+      if (const auto lit = ast_arg_at(base, 0).try_rational()) {
+        if (base.fn_kind() == FnKind::Sign) return number(lit->sign());
+        if (base.fn_kind() == FnKind::Floor) {
+          const Integer quotient = lit->numerator() / lit->denominator();  // truncado
+          Rational floored{quotient};
+          if (floored > *lit) floored = canon_rat_add(floored, Rational{Integer{-1}});
+          return canon_rat_expr(floored);
+        }
+      }
+    }
   }
   if (base.type() != NodeType::Add) {
     /* Propaga a reconstrucao quando um filho foi reduzido: medido — descartava-se a forma

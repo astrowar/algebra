@@ -321,13 +321,24 @@ void test_nv08_funcao_fora_da_rota_motivo_nomeado() {
             std::fabs(exp_pi.value.to_double().value_or(0.0) - 23.14069263277927) <=
                 exp_pi.absolute_error_bound,
         "[NUMV-DISTRIB] exp(π): digitiza dentro da cota (GT N[E^Pi,17])");
-  /* O resíduo REAL de FunctionOutsideRoute: espécies fora da tabela de fn_double (Ei/Beta),
-   * com motivo NOMEADO POR CASO via fn_name. */
+  /* Ei digitizado (série + fração continuada de Lentz p/ x<-12): GT mpmath
+   * Ei(1)=1.89511781635594, Ei(-20)=-9.8355e-11. Si corrigido: a recorrência
+   * antiga era a do sin (Si(1) saía 0.8414); GT Si(1)=0.946083070367183. */
   const NumvEvaluated ei_one = numv_eval(make_fn(FnKind::Ei, {number(1)}), 16);
-  check(!ei_one.available &&
-            std::strcmp(ei_one.refusal_name_or_empty(), "function_outside_route") == 0 &&
-            ei_one.fn_name != nullptr && std::strcmp(ei_one.fn_name, "ei") == 0,
-        "[NUMV-DISTRIB] ei(1): fora da tabela ⇒ function_outside_route, fn_name='ei'");
+  check(ei_one.available &&
+            std::fabs(ei_one.value.to_double().value_or(0.0) - 1.89511781635594) <=
+                ei_one.absolute_error_bound + 1e-12,
+        "[NUMV-DISTRIB] ei(1) digita dentro da cota (GT mpmath)");
+  const NumvEvaluated ei_neg20 = numv_eval(make_fn(FnKind::Ei, {number(-20)}), 16);
+  check(ei_neg20.available &&
+            std::fabs(ei_neg20.value.to_double().value_or(0.0) + 9.83552529064988e-11) <=
+                std::max(1e-14, ei_neg20.absolute_error_bound),
+        "[NUMV-DISTRIB] ei(-20) via fração continuada (GT mpmath)");
+  const NumvEvaluated si_one = numv_eval(make_fn(FnKind::Si, {number(1)}), 16);
+  check(si_one.available &&
+            std::fabs(si_one.value.to_double().value_or(0.0) - 0.946083070367183) <=
+                si_one.absolute_error_bound + 1e-12,
+        "[NUMV-DISTRIB] si(1) digita Si (não sin) dentro da cota (GT mpmath)");
   /* Beta/Binomial bivariados digitizam via fn_double_2arg (Γ·Γ/Γ e produto
    * inteiro com teto); o resíduo FunctionOutsideRoute fica para Ei/PolyGamma. */
   const NumvEvaluated beta_pair = numv_eval(make_fn(FnKind::Beta, {number(1), number(1)}), 16);

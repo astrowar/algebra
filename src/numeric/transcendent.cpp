@@ -866,6 +866,12 @@ FnErrorBound fn_error_bound(FnKind kind, double x, double delta) {
       }
       return lipschitz(worst);
     }
+    case FnKind::Ei: {
+      // Ei'(x) = e^x/x: singular em 0 (intervalo que toca 0 ⇒ recusa nomeada).
+      if (lo <= 0.0 && hi >= 0.0) return FnErrorBound{true};
+      const double worst = std::max(std::fabs(std::exp(lo) / lo), std::fabs(std::exp(hi) / hi));
+      return lipschitz(worst);
+    }
     case FnKind::Zeta: case FnKind::HarmonicNumber: {
       FnErrorBound b; b.legacy = true; return b;
     }

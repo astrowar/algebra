@@ -289,7 +289,8 @@ bool is_expression_op_name(const std::string& n) {
                                          /* [REPL-COV] faces polinomiais/estruturais/numéricas */
                                          "gcd", "numerator", "denominator", "degree", "coefficient",
                                          "collect", "part", "groebner", "find_maximum",
-                                         "roots_system", "ndsolve"};
+                                         "roots_system", "ndsolve", "ode_series", "logistic",
+                                         "transform"};
   for (const char* k : kExprOps) {
     if (n == k) return true;
   }
