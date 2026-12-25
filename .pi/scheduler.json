@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "description": "Fila de tarefas do projeto (registro durável). Uma tarefa só é despachada quando a anterior termina; 'depends_on' expressa a ordem. Briefs na raiz do repositório.",
+  "queue": [
+    {
+      "id": "correcao",
+      "brief": "correcao.md",
+      "title": "Repository-Wide Semantic Consolidation and Architectural Simplification (auditoria de consolidação semântica)",
+      "status": "queued",
+      "depends_on": [],
+      "rerun": true,
+      "notes": [
+        "Re-execução da campanha anterior (baseline ea43dac7/96f79853): os entregáveis já existem na raiz — ATUALIZÁ-LOS/supersedê-los, não duplicar.",
+        "Política §18 do brief: missão inicial é análise + relatórios; NÃO modificar código de produção.",
+        "Baseline a registrar: HEAD atual da branch v2 (após aaf6fddb/d6388c63)."
+      ],
+      "deliverables": [
+        "SEMANTIC_CONSOLIDATION_AUDIT.md",
+        "MATHEMATICAL_OWNERSHIP.md",
+        "CONSOLIDATION_ROADMAP.md",
+        "AUDIT_COVERAGE_MATRIX.md"
+      ]
+    },
+    {
+      "id": "cobertura",
+      "brief": "cobertura.md",
+      "title": "Comprehensive Code Coverage, Reachability, and Dead Code Audit",
+      "status": "queued",
+      "depends_on": ["correcao"],
+      "rerun": false,
+      "notes": [
+        "Primeira execução: nenhum entregável existe ainda.",
+        "Só despachar quando 'correcao' terminar (dependência explícita do pedido do dono).",
+        "Fases §19: baseline → descoberta → classificação → testes → simplificação → exploração automatizada → validação → iteração. Mudanças pequenas e verificáveis; defeito matemático confirmado ganha teste de regressão."
+      ],
+      "deliverables": [
+        "CODE_COVERAGE_BASELINE.md",
+        "REACHABILITY_ANALYSIS.md",
+        "UNCOVERED_CODE_INVENTORY.md",
+        "TEST_IMPROVEMENT_PLAN.md",
+        "DEAD_CODE_AND_SIMPLIFICATION_PLAN.md",
+        "COVERAGE_AUDIT_MATRIX.md",
+        "FINAL_VALIDATION_REPORT.md"
+      ]
+    }
+  ]
+}
