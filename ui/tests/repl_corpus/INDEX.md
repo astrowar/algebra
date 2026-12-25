@@ -2349,3 +2349,22 @@ LP exata via REPL (sem corpus até aqui; TEST_IMPROVEMENT_PLAN P1):
 `lp_maximize` de `x+y` sob `x+y≤4` (vértice `(4,0)`), `lp_minimize`
 sob `x≥2` (`at_least`), recusa nomeada `lp_senses_dim_mismatch` quando o
 vetor de sentidos não casa com as restrições.
+
+## 448_eigen_grau3
+Grau ≥3 em `eigenvalues`/`eigenvectors`/`charpoly` (446 só exercia 2×2):
+diagonal 3×3 (`list(2,3,4)`, base canônica), bloco de Jordan 3×3 de
+autovalor 1 triplo (defeituoso: `list(1,1,1)`), bloco `[[2,1],[1,2]]⊕[3]`
+(`list(1,3,3)`), `charpoly` da companheira de `x³−1` (`x*x*x - 1`) e recusa
+nomeada `<not-supported>` para os autovalores dela (raízes cúbicas complexas
+de `x³−1`, fora da política exata). Verificado independentemente com sympy
+(`eigenvals`/`charpoly` fatorado) antes de gravar o golden.
+
+## 449_ndsolve
+`ndsolve` (numeric/ode.cpp, zero casos no corpus): `y'=-2y` e `y'=-y` em
+[0,1] com `y(0)=1` (RK4, h=0,1) — último nó dentro de 1e-5 do GT
+independente (`e⁻²=0.1353352832…`, `e⁻¹=0.3678794411…`), e rotação do
+sistema `y'=z, z'=-y` (ótimo `cos`/`-sin`: `0.5403023058…`,
+`-0.8414709848…`, erro <1e-6). A lista completa de nós é pin de
+caracterização da discretização default (como no golden estrutural da suíte
+da lib); o fato matemático pinado é o endpoint na banda. Recusas nomeadas
+`ndsolve_arity` (5 args) e `ndsolve_unknown_not_symbol` (desconhecida `2`).

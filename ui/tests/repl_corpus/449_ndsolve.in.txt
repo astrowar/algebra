@@ -1,0 +1,5 @@
+ndsolve(-2*y,y,x,0,1,1)
+ndsolve(-y,y,x,0,1,1)
+ndsolve([z,-y],[y,z],x,0,1,[1,0])
+ndsolve(y,x,0,1,1)
+ndsolve(-2*y,2,x,0,1,1)

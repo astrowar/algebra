@@ -6,7 +6,7 @@
 #         -DSYMMATH_INCLUDE=<repo>/include -DSYMMATH_LIB=<caminho libsymmath.a>
 # Este projeto NAO edita nem depende do CMakeLists da raiz nem do modules.manifest.
 
-cmake_minimum_required(VERSION 3.13)
+cmake_minimum_required(VERSION 3.20)
 project(symmath_ui C)
 
 set(CMAKE_C_STANDARD 99)
@@ -121,6 +121,48 @@ if(SMU_BUILD_ADAPTER)
       "SMU_BUILD_ADAPTER exige -DSYMMATH_INCLUDE=<repo>/include e "
       "-DSYMMATH_LIB=<libsymmath>")
   endif()
+  # [MULTI-GCC] Falhar alto quando o major do compilador diverge — o
+  # sintoma silencioso é a libgcov do linkador descartar os contadores
+  # de cobertura C++ da lib (gcda nunca gravado; gcovr reporta 0% sem
+  # erro) e, fora de cobertura, ABI/headers de toolchain misturados.
+  # (1) C e CXX deste build precisam ser o mesmo major.
+  if(DEFINED CMAKE_C_COMPILER_VERSION AND DEFINED CMAKE_CXX_COMPILER_VERSION)
+    string(REGEX MATCH "^[0-9]+" _smu_c_major "${CMAKE_C_COMPILER_VERSION}")
+    string(REGEX MATCH "^[0-9]+" _smu_cxx_major "${CMAKE_CXX_COMPILER_VERSION}")
+    if(NOT _smu_c_major STREQUAL _smu_cxx_major)
+      message(FATAL_ERROR
+        "SMU_BUILD_ADAPTER: compiladores C (${CMAKE_C_COMPILER}, "
+        "${CMAKE_C_COMPILER_VERSION}) e CXX (${CMAKE_CXX_COMPILER}, "
+        "${CMAKE_CXX_COMPILER_VERSION}) têm majors diferentes. "
+        "Configure com o mesmo major, ex.: "
+        "-DCMAKE_C_COMPILER=gcc-13 -DCMAKE_CXX_COMPILER=g++-13")
+    endif()
+  endif()
+  # (2) O major deste build precisa casar com o compilador que gerou a
+  # lib (carimbo symmath-compiler.txt ao lado de SYMMATH_LIB, escrito
+  # pelo CMakeLists da raiz). Sem carimbo (lib de build antigo): aviso,
+  # não bloqueio — mas reconstrua a lib para habilitar a checagem.
+  get_filename_component(_smu_lib_dir "${SYMMATH_LIB}" DIRECTORY)
+  if(EXISTS "${_smu_lib_dir}/symmath-compiler.txt" AND DEFINED CMAKE_CXX_COMPILER_VERSION)
+    file(READ "${_smu_lib_dir}/symmath-compiler.txt" _smu_stamp)
+    string(REGEX MATCH "SYMMATH_CXX_COMPILER_VERSION=([0-9]+)" _smu_lib_match "${_smu_stamp}")
+    if(_smu_lib_match AND NOT CMAKE_MATCH_1 STREQUAL _smu_cxx_major)
+      message(FATAL_ERROR
+        "SMU_BUILD_ADAPTER: a lib ${SYMMATH_LIB} foi compilada com "
+        "CXX major ${CMAKE_MATCH_1} (carimbo symmath-compiler.txt), mas "
+        "este build usa ${CMAKE_CXX_COMPILER} "
+        "(${CMAKE_CXX_COMPILER_VERSION}). A libgcov do linkador "
+        "descartaria os contadores de cobertura C++ em silêncio. "
+        "Reconstrua a lib e o UI com o mesmo major, ex.: "
+        "-DCMAKE_C_COMPILER=gcc-13 -DCMAKE_CXX_COMPILER=g++-13")
+    endif()
+  else()
+    message(WARNING
+      "SMU_BUILD_ADAPTER: carimbo symmath-compiler.txt não encontrado "
+      "ao lado de ${SYMMATH_LIB}; checagem de major C/CXX vs lib "
+      "desabilitada. Reconstrua a lib com o CMakeLists atual para "
+      "habilitá-la.")
+  endif()
   # [CLI-complete 6] banner com a revision do repositorio quando git existe;
   # sem git o macro some e o banner omite a rev (ausencia, nunca inventada).
   find_package(Git QUIET)
@@ -163,6 +205,17 @@ if(SMU_BUILD_ADAPTER)
   endif()
   set_target_properties(smu_adapter PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
   add_test(NAME smoke_adapter COMMAND smu_adapter --selftest)
+  # [HOST-PINS] Modos do hospede adapter_main.c que o smoke nao toca:
+  # --doctor (ambiente de entrada), --probe (registro de bytes brutos),
+  # -c (exit/roteamento por fragmento, ABSENT != falha), --script e a
+  # exclusao mutua -c/--script. Script CMake: verifica RESULT+stdout+stderr.
+  foreach(_mode doctor probe c_mode script mutual_exclusion)
+    add_test(NAME adapter_${_mode}
+             COMMAND ${CMAKE_COMMAND}
+                     -DSMU_ADAPTER_EXE=$<TARGET_FILE:smu_adapter>
+                     -DSMU_MODE=${_mode}
+                     -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_adapter_main.cmake)
+  endforeach()
 
   # [CMDLET] Instalacao como comando: o executavel estatico (SMU_STATIC_LINK) nao carrega DLL
   # nenhuma de toolchain, entao copia-lo para uma pasta do PATH o torna invocavel por nome em
@@ -183,39 +236,24 @@ if(SMU_BUILD_ADAPTER)
     file(APPEND "${CMAKE_INSTALL_PREFIX}/bin/smu.cmd" "%~dp0smu_adapter.exe %*\n")
   ]])
 
-  # [BATCH-ui-fixes / cases-c45] adapter-layer regression pins (CTest obligation: registered via
-  # add_test under the same guarded profile; links sym_ui_core + libsymmath like the adapter itself).
-  add_executable(test_regressions_c45 tests/test_regressions_c45.cpp)
-  # [QUAD-PARAM/2a] O pin de confirmacao usa o provador privado do modulo calculus (src/), porque e
-  # ele que prova a identidade radical sem passar pelo oraculo que ja confirmou a publicacao.
-  target_include_directories(test_regressions_c45 PRIVATE ${SYMMATH_INCLUDE} ${CMAKE_CURRENT_SOURCE_DIR}/../src)
-  target_link_libraries(test_regressions_c45 PRIVATE symmath_adapter_lib sym_ui_core ${SYMMATH_LIB})
-  set_target_properties(test_regressions_c45 PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
-  add_test(NAME test_regressions_c45 COMMAND test_regressions_c45)
-
-  # [REPL-UNIVERSAL] Guard anti-regressao 'tudo eh expressao' + pins de avaliacao aninhada
-  # (diretriz do dono): mesmo perfil do c45 — linka sym_ui_core + libsymmath como o adaptador.
-  add_executable(test_universal_expr tests/test_universal_expr.cpp)
-  target_include_directories(test_universal_expr PRIVATE ${SYMMATH_INCLUDE})
-  target_link_libraries(test_universal_expr PRIVATE symmath_adapter_lib sym_ui_core ${SYMMATH_LIB})
-  set_target_properties(test_universal_expr PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
-  add_test(NAME test_universal_expr COMMAND test_universal_expr)
-
-  # [REFACTOR/Fase 6] Propriedades da expansao de bindings sobre sessao REAL
-  # + adaptador (designador, escopo de uso, ciclos, profundidade).
-  add_executable(test_session_expansion tests/test_session_expansion.cpp)
-  target_include_directories(test_session_expansion PRIVATE ${SYMMATH_INCLUDE})
-  target_link_libraries(test_session_expansion PRIVATE symmath_adapter_lib sym_ui_core ${SYMMATH_LIB})
-  set_target_properties(test_session_expansion PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
-  add_test(NAME test_session_expansion COMMAND test_session_expansion)
-
-  # [BUG-1] Teste de PROPRIEDADE do round-trip: format -> sm_render_pretty -> sm_parse deve
-  # devolver uma arvore EQUIVALENTE (evidence/repl_bug_report.md). Linka sym_ui_core + libsymmath.
-  add_executable(test_roundtrip_pretty tests/test_roundtrip_pretty.cpp)
-  target_include_directories(test_roundtrip_pretty PRIVATE ${SYMMATH_INCLUDE})
-  target_link_libraries(test_roundtrip_pretty PRIVATE sym_ui_core ${SYMMATH_LIB})
-  set_target_properties(test_roundtrip_pretty PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
-  add_test(NAME test_roundtrip_pretty COMMAND test_roundtrip_pretty)
+  # Teste de adaptador: mesma receita (symmath_adapter_lib + sym_ui_core + libsymmath).
+  # 2o argumento opcional: diretorio extra de includes (ex.: ../src para o provador privado).
+  function(smu_adapter_test name source)
+    add_executable(${name} ${source})
+    target_include_directories(${name} PRIVATE ${SYMMATH_INCLUDE} ${ARGN})
+    target_link_libraries(${name} PRIVATE symmath_adapter_lib sym_ui_core ${SYMMATH_LIB})
+    set_target_properties(${name} PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
+    add_test(NAME ${name} COMMAND ${name})
+  endfunction()
+  # [BATCH-ui-fixes / cases-c45] adapter-layer regression pins.
+  # [QUAD-PARAM/2a] O pin de confirmacao usa o provador privado do modulo calculus (src/).
+  smu_adapter_test(test_regressions_c45 tests/test_regressions_c45.cpp ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+  # [REPL-UNIVERSAL] Guard anti-regressao 'tudo eh expressao' + pins de avaliacao aninhada.
+  smu_adapter_test(test_universal_expr tests/test_universal_expr.cpp)
+  # [REFACTOR/Fase 6] Propriedades da expansao de bindings sobre sessao REAL + adaptador.
+  smu_adapter_test(test_session_expansion tests/test_session_expansion.cpp)
+  # [BUG-1] Propriedade do round-trip format -> sm_render_pretty -> sm_parse.
+  smu_adapter_test(test_roundtrip_pretty tests/test_roundtrip_pretty.cpp)
 
   # [CORPUS] Suíte orientada a arquivos: cada par tests/repl_corpus/<nn>_<slug>.in.txt /
   # .expect.txt vira UM teste ctest; o runner redireciona o .in.txt via stdin ao processo
@@ -225,7 +263,7 @@ if(SMU_BUILD_ADAPTER)
   # do ctest: ctest não depende de rede nem de licença Wolfram.
   add_executable(corpus_runner tools/corpus_runner.c)
   set(CORPUS_DIR ${CMAKE_CURRENT_SOURCE_DIR}/tests/repl_corpus)
-  file(GLOB CORPUS_IN_FILES ${CORPUS_DIR}/*.in.txt)
+  file(GLOB CORPUS_IN_FILES CONFIGURE_DEPENDS ${CORPUS_DIR}/*.in.txt)  # re-glob a cada build: caso novo entra sem reconfigure manual
   list(SORT CORPUS_IN_FILES)
   foreach(in_file ${CORPUS_IN_FILES})
     get_filename_component(case_stem ${in_file} NAME_WE) # "nn_slug.in.txt" -> "nn_slug"

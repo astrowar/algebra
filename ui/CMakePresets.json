@@ -12,7 +12,7 @@
     {
       "name": "ui-adapter",
       "displayName": "REPL UI + adaptador linkado contra a lib do build canônico da raiz",
-      "description": "Requer o preset host-dev da RAIZ construído antes (lib symmath em <raiz>/build/). Extingue o antigo build-ui-sym (segunda configuração da raiz redundante).",
+      "description": "Requer o preset host-dev da RAIZ construído antes (lib symmath em <raiz>/build/). Extingue o antigo build-ui-sym (segunda configuração da raiz redundante). Em ambiente com vários GCCs, passe -DCMAKE_C_COMPILER/-DCMAKE_CXX_COMPILER com o MESMO major usado na lib (o configure falha alto se divergir — ver symmath-compiler.txt)."
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build-adapter",
       "cacheVariables": {
