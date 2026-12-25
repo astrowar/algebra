@@ -1,6 +1,10 @@
 # Consolidation Roadmap
 
-Baseline: HEAD `ea43dac7`. Every batch is independent and reviewable; no batch
+Baseline: HEAD `ea43dac7` (campanha original). **Re-execução 2026-12-25**
+(baseline `d4fb3b4a`): os lotes novos abaixo (R1–R6) nascem dos achados
+SC-40…SC-46 re-verificados nesta passada; os lotes 0+ abaixo permanecem
+como backlog da campanha original, pendentes de re-verificação individual
+antes de despachar. Every batch is independent and reviewable; no batch
 depends on a pending owner decision unless marked **DECISION-GATED**.
 Global gates for every batch (from `agents.txt`):
 
@@ -23,6 +27,60 @@ Estimated LOC savings are source-level estimates from this audit; ROM impact
 must be measured per batch and reported in `docs/size_ledger.md` style.
 
 ---
+
+
+## Lotes da re-execução (2026-12-25)
+
+### Batch R1 — Duplicações byte-idênticas / triviais (P0, zero-risk)
+- **Scope:** `literal_rational_of` (mover para dono único em `internal/` ou
+  `core`; `equivalence.cpp` delega), `covered_kind` (extrair para
+  `fn_catalog`), `horner` sobre span de `Rational` (ou justificar os dois
+  containers), `collect_symbols` (dono único + adaptador de saída).
+- **Dependencies:** nenhuma. **Preserve:** comportamento byte-a-byte; os
+  dois `literal_rational_of` são idênticos, então a delegação é segura.
+- **Characterization:** pins existentes de `equivalence` e `simplify`
+  cobrem os dois lados; rodar `contract_core` + `math_algebra`.
+- **Acceptance:** zero cópias restantes (grep); suíte verde sem mexer em
+  goldens.
+
+### Batch R2 — Raízes n-ésimas com dono único (P1)
+- **Scope:** unificar `integer_nth_root` (`solve.cpp`, com budget) como
+  dono; `vector_geometry.cpp` e `algebraic.cpp::rational_nth_root`
+  delegam. Preservar o canal de ausência por budget e os guards de índice.
+- **Dependencies:** Batch R1 (mesmo padrão de delegação).
+- **Characterization:** pins de `solve` (raízes radicais) e
+  `vector_geometry`; verificar que o chamador de `vector_geometry` não
+  depende da rejeição de negativos de grau ímpar (hoje "fora do escopo" —
+  se depender, preservar o guard no chamador, não no dono).
+- **Acceptance:** um `integer_nth_root` e um `rational_nth_root` na base.
+
+### Batch R3 — `provably_positive`: decisão de semântica (DECISION-GATED)
+- **Scope:** decidir se o dono único adota o contrato forte de
+  `limit_detail` (qualquer expoente racional de base positiva) ou mantém
+  o conservador de `format` (expoente > 0). A impressão de `format` usa a
+  versão conservadora por decisão de apresentação.
+- **Dependencies:** decisão do dono. **Preserve:** até a decisão, nenhuma
+  fusão — os contratos divergem de propósito.
+
+### Batch R4 — Renomear `collect_denominators` de `trig_solve` (P2)
+- **Scope:** renomear para algo como `collect_negative_power_bases` para
+  parar de sugerir que é o mesmo `collect_denominators` de
+  `simplify_detail` (que delega a `walk_denominators`).
+- **Dependencies:** nenhuma (renomeio local).
+
+### Batch R5 — Higiene de referências a `docs/TODO.md` inexistente (P2)
+- **Scope:** 22 arquivos em `src/`/`include/` citam `docs/TODO.md`
+  (inexistente; a consolidação vive em `TODO_CONSOLIDATION.md` /
+  `docs/gaps.md`). Reapontar as citações para o documento vivo ou remover
+  o marcador quando o fato já está provado por pin.
+- **Dependencies:** nenhuma. **Acceptance:** `grep -r docs/TODO.md src include` vazio.
+
+### Batch R6 — `eval_expression_op` em tabela de handlers (R5 da fila anterior)
+- **Scope:** converter a cadeia de 74 `if (name == …)` de
+  `ui/adapter/adapter_expr_ops.cpp` em tabela `nome → handler`, um handler
+  por commit, preservando ordem e recusas (ver `docs/archive/refactor_repl_plan.md`).
+- **Dependencies:** nenhuma. **Risk:** MEDIUM (borda de expressão inteira).
+  **Acceptance:** `ctest` do adapter a cada handler; 383/394 mantido.
 
 ## Batch 0 — Baseline & characterization harness (no production change)
 - **Scope:** Fresh `host-dev` + `host-embed` + `wsl-embed` builds; record

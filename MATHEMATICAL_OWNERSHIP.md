@@ -1,6 +1,9 @@
 # Mathematical Ownership — Evidence-Based Inventory
 
-Baseline: HEAD `ea43dac7`. "Owner" = the single implementation other code should
+Baseline: HEAD `ea43dac7` (campanha original). **Re-execução 2026-12-25**
+(baseline `d4fb3b4a`): as linhas marcadas "re-verificado" foram reconfirmadas
+por leitura + grep nesta passada; os achados novos estão no §2 (adicionado).
+"Owner" = the single implementation other code should
 call. "Competitor" = a second implementation of the same mathematical decision.
 "Justified exception" = a second implementation that is *not* duplication because
 its domain, representation, or contract genuinely differs. Evidence standard:
@@ -13,10 +16,10 @@ measurement. Unverified items are marked **(unverified)**.
 |---|---|---|---|---|
 | Integer GCD | `Integer::gcd` (`src/core/integer.cpp:534`) | `igcd` alias (`rational_value.cpp:64`) — trivial | `Rational` normalization, `poly_canon::rational_gcd` | **Single owner + alias.** Alias is fine; do not delete (public). |
 | Rational normalization (gcd + sign) | `Rational` type (`src/core/rational_value.cpp`) | `canon_rat_*` wrappers (SC-02) | everywhere | **Single owner.** Wrappers are the redundancy. |
-| `Rational` → `double` (sampling) | `num_detail::rational_to_double` (`src/numeric/num_detail.cpp:389`) | `numeric_core.cpp:76` static duplicate (weaker contract); `structural.cpp:311` `DoubleView` wrapper | `NumericValue::to_double`, `optimize`, `ode` | **Owner identified; duplicate confirmed.** Layering decision needed (SC-07). |
+| `Rational` → `double` (sampling) | `num_detail::rational_to_double` (`src/numeric/num_detail.cpp:885`) | `structural.cpp:311` `DoubleView` wrapper — **re-verificado: delega ao dono** (contrato mais fraco removido); `numeric_core.cpp` já não existe (mesclado) | `NumericValue::to_double`, `optimize`, `ode` | **Single owner + wrapper.** SC-07 resolvido de fato; sem ação. |
 | Structural equality | `expr_equal` (`src/core/expression.cpp:294`, `operator==`) | `same_var` ×4 (SC-08); `canon_rat_functions_equal` (rational-function equality — different decision) | all engines | **Single owner.** Wrappers only. |
 | Substitution | `substitute` overloads (`src/algebra/structural.cpp:217–272`) | none found | `solve`, `optimize`, `ui/adapter` | **Single owner.** Positive finding (SC-09). |
-| Polynomial in one variable (dense rational) | `DensePoly` (`src/internal/dense_rat_poly.*`) | `solve_detail.hpp:25` redefines `DensePoly`; `integ_detail::ExprPoly`/`read_poly` | `integ_detail`, `solve_detail`, `solve` | **Split ownership.** Consolidate (SC-01, SC-14). |
+| Polynomial in one variable (dense rational) | `DensePoly` (`src/internal/dense_rat_poly.*`) | `solve_detail.hpp:28` — **re-verificado: é apenas `using DensePoly = densepoly::Dense;`** (alias, não redefinição); `integ_detail::ExprPoly`/`read_poly` | `integ_detail`, `solve_detail`, `solve` | **Single owner + alias.** SC-01/SC-14 parcialmente resolvidos; resta `ExprPoly` (ver SC-41). |
 | Multivariate polynomial (canonical) | `CanonPoly` (`src/internal/poly_canon.*`) | none for multivariate | `polynomial.cpp`, `groebner` (via `pv_*`) | **Single owner.** Do not merge with dense (different invariant). |
 | Univariate divrem / GCD / content | **none** — split: `dense_rat_poly::poly_div`, `poly_canon::division_step`/`rational_gcd`, `polynomial.cpp::pv_divrem`/`pv_gcd` | each other | `integ_detail`, `polynomial`, `groebner`, `limit_detail` | **No owner.** Extract kernel (SC-01). |
 | Polynomial degree / leading coefficient | Public `degree` (`src/algebra/polynomial.cpp:543`) | local readers in `integ_detail`, `integrate`, `cardano_detail`, `limit_detail` | all solvers | **Partial owner.** Decision helper needed (SC-10). |
@@ -58,6 +61,34 @@ measurement. Unverified items are marked **(unverified)**.
 | Formatting | `src/core/format.cpp` (521 LOC) | `ui/` renderers (separate C layer, justified) | public `format` | **Single owner** (library). UI renderers are a different layer. |
 | UI shell / REPL | `ui/src/*.c` | `esp32/repl_nolib/src/ui/src/*.c` (vendored copy, drifted) | host REPL, ESP32 stub | **Two owners for one shell** (SC-33). Generate, don't fork. |
 | C↔C++ adapter | `ui/adapter/adapter_convert.cpp` | per-command adapters re-checking args **(unverified)** (SC-34) | host REPL | **Owner presumed; verify** (SC-34). |
+
+## 2. Achados da re-execução (baseline `d4fb3b4a`, 2026-12-25)
+
+Passes automatizados sobre a árvore atual: censo de 3.140 definições de
+função (heurística col-0), censo de nomes definidos em >1 arquivo, censo de
+618 declarações `SYMMATH_API` (zero sem uso fora de `include/`), cobertura
+medida em `build-cov` (41/41 verde; **86,5% linhas / 67,2% branches** em
+`src/`). Leituras profundas amostrais dos pares abaixo.
+
+| Responsabilidade | Dono atual | Competidor | Veredicto |
+|---|---|---|---|
+| Raiz n-ésima inteira exata (busca binária) | `solver::integer_nth_root` (`src/solver/solve.cpp:684`, com budget) | `src/linalg/vector_geometry.cpp:25` — mesma busca, sem budget, rejeita negativos de qualquer grau | **Duplicação real (SC-40).** Unificar no dono; o chamador de `vector_geometry` adota o budget. |
+| Raiz n-ésima racional exata | `src/solver/solve.cpp:700` (delegada a `integer_nth_root`) | `src/solver/algebraic.cpp:29` — versão autossuficiente, sem budget, guards distintos (índice<2, zero) | **Duplicação real (SC-40).** `algebraic.cpp` deve delegar ao dono. |
+| `literal_rational_of` (Add/Mul de literais racionais) | `src/algebra/arith_fold.cpp:486` | `src/core/equivalence.cpp:46` — **corpos byte-idênticos (25 linhas, diff vazio)** | **Duplicação real (SC-41).** Mover para dono único (`internal/` ou `core`) e delegar. |
+| `covered_kind` (pertinência a `kIdentitySurface`) | `src/internal/simplify_candidate.cpp:21` | `src/internal/trig_identities.cpp:34` — one-liner idêntico | **Duplicação trivial (SC-42).** Extrair para `fn_catalog`. |
+| `horner` (avaliação polinomial racional) | `src/internal/dense_rat_poly.cpp:27` (sobre `Dense`) | `src/algebra/expand_factor_detail.cpp:201` (sobre `std::vector<Rational>`) | **Mesmo algoritmo, containers distintos (SC-43).** Unificar sobre um span de `Rational` ou manter com justificativa de container. |
+| `collect_symbols` (coleta deduplicada) | `src/numeric/num_detail.cpp:926` (saída `vector<Identifier>`) | `src/solver/solve_detail.cpp:828` (saída `vector<Expression>*`) | **Mesma travessia, saídas distintas (SC-44).** Unificar com callback/visitor ou dono único + adaptador. |
+| Positividade provável | `src/core/format.cpp:69` (exige expoente > 0 no Pow) | `src/calculus/limit_detail.cpp:926` (qualquer expoente racional de base positiva) | **Contratos divergentes (SC-45).** Não fundir sem decidir a semântica: o de `limit_detail` é matematicamente mais forte; o de `format` é conservador por design de impressão. Decisão de dono. |
+| Raiz racional exata (quadrado) | `detail::exact_sqrt` (`src/internal/sqrt_detail.cpp:23`) | `integrate.cpp:578` e `ode_special.cpp:161` — **re-verificado: delegações finas** (R2) | **Single owner.** Sem ação. |
+| Cota de Cauchy | `densepoly::cauchy_bound` (`src/internal/dense_rat_poly.cpp:17`) | `numeric/roots.cpp:168` — **re-verificado: delega** (converte mapa esparso → `Dense`, R7) | **Single owner.** Sem ação. |
+| `fold_pow` | três contratos distintos: exato (`arith_fold.cpp:537`), literal de potência inteira (`complex.cpp:154`), aproximação double (`structural.cpp:385`) | — | **Exceções justificadas.** Domínios e canais de ausência diferentes; não fundir. |
+| `collect_denominators` | `src/algebra/simplify_detail.cpp:325` (via `walk_denominators`) | `src/solver/trig_solve.cpp:641` (potência negativa de símbolo livre) | **Mesmo nome, responsabilidades distintas.** Renomear um (SC-46), não fundir. |
+| `subst_node`, `scale_by`, `eval_at`, `exact_power` | donos únicos por contrato (substituição simples vs bindings; escala exata vs plain; avaliador `EvVal` vs `fold_exact`) | — | **Exceções justificadas.** |
+| Integral indefinida não avaliada `intg(f, x)` | `FnKind::IndefiniteIntegral` — fallback em `src/solver/ode_exact.cpp` (`ode_unevaluated_primitive`); derivada FTC em `diff_fn` (`src/calculus/diff_detail.cpp`) | — | **Dono único (novo).** Porta de expressão barrada via `is_expression_op_name`; nó só nasce no solver. |
+| Apresentação de `nonzero(P)` como desigualdade | `try_format_nonzero_inequality` / `collect_nonzero_roots` (`src/core/format.cpp`) | — | **Dono único (novo).** Apresentação apenas; `Assumption` interno intocado. |
+| Detecção de primeira ordem (fallback) | `ode_classify_try_first_order`/`_exact` (`src/solver/ode_classify.cpp`) | classificador linear histórico (intacto, prioridade) | **Camada de detecção única; faces de solução já provadas.** |
+| Restauração de funções declaradas no dsolve | `deq_restore_declared` (`ui/adapter/adapter_dsolve.cpp`) | — | **Dono único (novo).** Caminho de rebuild por tipo espelha `deq_drop_zero_terms` — candidato a helper genérico de rebuild (R5). |
+
 
 ## 2. Ownership conflicts (ranked by impact)
 

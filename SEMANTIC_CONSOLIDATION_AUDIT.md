@@ -1,10 +1,65 @@
 # Semantic Consolidation Audit — Repository-Wide
 
-Baseline: HEAD `ea43dac7`. Production code was **not modified**. All ROM figures are
-*expected/unmeasured* unless explicitly cited from `docs/size_ledger.md`.
+Baseline: HEAD `ea43dac7` (campanha original). **Re-execução 2026-12-25**
+(baseline `d4fb3b4a`): a §0 abaixo registra o inventário e os passes
+automáticos desta passada; as seções Group 1–7 são o registro da campanha
+original, mantidas como histórico — achados re-verificados nesta passada
+são marcados em `MATHEMATICAL_OWNERSHIP.md` §2. Production code was **not
+modified**. All ROM figures are *expected/unmeasured* unless explicitly
+cited from `docs/size_ledger.md`.
 Confidence: **High** = code read + call-site grep confirms both implementations and
 their contracts; **Medium** = grep/structural evidence, full read of one side pending;
 **Low** = hypothesis requiring characterization before any action.
+
+
+## 0. Re-execução 2026-12-25 — inventário e passes automatizados
+
+Inventário medido (baseline `d4fb3b4a`, 2026-12-25):
+
+| Área | Arquivos | LOC | Cobertura (build-cov, 41/41) |
+|---|---|---|---|
+| `include/` + `src/` | 252 | 69.678 | **86,5% linhas / 67,2% branches** (gcovr sobre `src/`) |
+| `ui/` (C/C++, sem build dirs) | 49 | 20.066 | não medida nesta passada (ver AUDIT_COVERAGE_MATRIX.md) |
+| `tests/` | 97 | 25.118 | — |
+| Definições de função (heurística col-0) | — | 3.140 | — |
+| Declarações `SYMMATH_API` | — | 618 | zero sem uso fora de `include/` |
+
+Piores arquivos de cobertura em `src/` (linhas): `linalg/linear_programming.cpp`
+51%, `inequalities/analysis.cpp` 69%, `calculus/differentiate.cpp` 70%,
+`linalg/matrix.cpp` 70%, `linalg/solve.cpp` 75%, `linalg/eigen.cpp` 76%,
+`calculus/series.cpp` 78%, `solver/solve.cpp` 79%, `solver/ode_special.cpp`
+61%. `src/core/trap.cpp` 0% é defensivo por design (só dispara em entrada
+inválida); `src/internal/input_guards.cpp` 40% é gate de entrada.
+
+Passes executados nesta passada: **A** (censo de nomes definidos em >1
+arquivo + leitura de pares), **B/C** (leitura de pares por responsabilidade:
+raízes, `horner`, `collect_*`, `fold_pow`, `provably_positive`, `eval_at`,
+`subst_node`, `scale_by`, `exact_power`), **F** (`operation_is_stub`:
+5 stubs honestos restantes — `ExpToTrig`, `FunctionExpand`,
+`ComplexExpand`, `LimitMultivariate`, `IntegrateOverRegion`), **G**
+(`canon_rat_*` dono único confirmado; tiers de prova de resíduo
+documentados), **H** (`ui/adapter` dividido; `eval_expression_op` ainda
+com 74 `if (name == …)`), **I** (censo de API pública sem uso: zero;
+`docs/TODO.md` citado por 22 arquivos mas inexistente).
+
+### Achados novos (SC-40…SC-46)
+
+| ID | Pass | Achado | Confiança | Prioridade |
+|---|---|---|---|---|
+| SC-40 | C | `integer_nth_root` e `rational_nth_root` duplicados (`solve.cpp` vs `vector_geometry.cpp`/`algebraic.cpp`); o dono já tem budget, os competidores não | Alta (corpos lidos) | P1 |
+| SC-41 | A | `literal_rational_of` byte-idêntico em `arith_fold.cpp` e `equivalence.cpp` (25 linhas, diff vazio) | Alta (diff) | P0 |
+| SC-42 | A | `covered_kind` one-liner idêntico em `simplify_candidate.cpp` e `trig_identities.cpp` | Alta | P0 |
+| SC-43 | B | `horner` duplicado sobre containers distintos (`vector<Rational>` vs `densepoly::Dense`) | Alta | P1 |
+| SC-44 | B | `collect_symbols` mesma travessia, saídas distintas (`vector<Identifier>` vs `vector<Expression>*`) | Alta | P1 |
+| SC-45 | C | `provably_positive` com contratos divergentes (expoente > 0 em `format` vs qualquer expoente em `limit_detail`) | Alta (corpos lidos) | DECISION-GATED |
+| SC-46 | H | `collect_denominators` de `trig_solve` é responsabilidade distinta com o mesmo nome | Alta | P2 |
+
+Re-verificações sem achado novo: delegações R2 (`exact_sqrt`) e R7
+(`cauchy_bound`) são finas e documentadas; `fold_pow` ×3 e
+`subst_node`/`scale_by`/`eval_at`/`exact_power` são exceções justificadas
+por contrato. `docs/TODO.md` inexistente citado por 22 arquivos (higiene,
+Batch R5 do roadmap). ROM: nenhum número novo medido nesta passada —
+todas as estimativas seguem *expected/unmeasured*.
 
 ## 0. Inventory summary
 
